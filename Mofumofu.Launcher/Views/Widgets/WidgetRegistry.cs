@@ -173,6 +173,8 @@ public static class WidgetRegistry
             "IconFluentSun", 5, 3, 3, 2, WidgetCards.Greeting),
         new("countdown", "假期倒计时", "距离周末还有几天，以及最近几个假期",
             "IconFluentCalendar", 4, 3, 3, 2, WidgetCards.Countdown),
+        new("exams", "考试倒计时", "高考自动按 6 月 7 日倒数，中考起始日可自定义",
+            "IconFluentCalendar", 5, 3, 4, 3, WidgetCards.Exams),
         new("pomodoro", "番茄钟", "25 分钟专注与 5 分钟休息自动轮换，支持暂停、重置与跳过",
             "IconFluentTimer", 4, 3, 3, 2, WidgetCards.Pomodoro),
         new("daily-seed", "每日种子", "按本地日期生成当天固定的 Minecraft 种子，一键复制",

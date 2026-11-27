@@ -113,6 +113,9 @@ public sealed class LocalSettings
 
     public int DesktopLayoutVersion { get; set; }
 
+    public int ZhongkaoMonth { get; set; }
+    public int ZhongkaoDay { get; set; }
+
     public static LocalSettings Current { get; private set; } = new();
 
     private static readonly object Gate = new();
