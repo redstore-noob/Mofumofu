@@ -30,14 +30,20 @@ public partial class HomeView : UserControl
     private const int GridLinesHideDelayMs = 240;
     private const int WidgetDrawerCloseDelayMs = 240;
 
-    private const int Cols = 20;
+    private const int DefaultGridColumns = 20;
+    private const int DefaultGridRows = 9;
+    private const int MinGridColumns = 8;
+    private const int MaxGridColumns = 24;
+    private const int MinGridRows = 4;
+    private const int MaxGridRows = 12;
+    private const int FreeRowLimit = 400;
+    private const int FreeExtraRows = 8;
+
     private const double Gap = 12;
-    private const int MinRows = 9;
-    private const int MaxRows = 40;
     private const double HoldMilliseconds = 1000;
     private const double HoldTolerance = 10;
 
-    private const double RowMinHeight = 48;
+    private const double RowMinHeight = 36;
 
     private const int LayoutVersion = 5;
 
@@ -82,6 +88,9 @@ public partial class HomeView : UserControl
     private bool _overDelete;
     private double _cellWidth = 48;
     private double _rowHeight = 66;
+    private int _cols = DefaultGridColumns;
+    private int _rows = DefaultGridRows;
+    private bool _freeScroll;
     private int _resizeStartW;
     private int _resizeStartH;
     private string _drawerQuery = string.Empty;
@@ -92,6 +101,9 @@ public partial class HomeView : UserControl
     private const int LiftMs = 150;
     private const int LandMs = 220;
     private const int DeleteMs = 240;
+
+    /// <summary>当前模式允许的最大行数：固定模式只到网格行数，自由滚动给到很深的放置范围。</summary>
+    private int RowLimit => _freeScroll ? FreeRowLimit : _rows;
 
     public HomeView()
     {
@@ -472,8 +484,28 @@ public partial class HomeView : UserControl
             150, new CubicEaseOut());
     }
 
+    /// <summary>
+    /// 从本地设置读取主页网格：固定模式（默认）下页面锁在一屏内、不滚动；
+    /// 自由滚动模式下只锁定列数，行方向随组件数量增长。
+    /// </summary>
+    private void ApplyGridSettings()
+    {
+        var settings = LocalSettings.Current;
+        _cols = Math.Clamp(settings.HomeGridColumns, MinGridColumns, MaxGridColumns);
+        _rows = Math.Clamp(settings.HomeGridRows, MinGridRows, MaxGridRows);
+        _freeScroll = settings.HomeFreeScroll;
+
+        BoardScroll.VerticalScrollBarVisibility = _freeScroll
+            ? ScrollBarVisibility.Auto
+            : ScrollBarVisibility.Disabled;
+
+        if (!_freeScroll) BoardScroll.Offset = new Vector(0, 0);
+    }
+
     private void LoadLayout()
     {
+        ApplyGridSettings();
+
         _widgetPages = LocalSettings.Current.DesktopWidgetPages;
         if (_widgetPages.Count == 0)
         {
@@ -533,7 +565,23 @@ public partial class HomeView : UserControl
         }
 
         if (needsDefault) LocalSettings.Current.DesktopLayoutVersion = LayoutVersion;
+        NormalizePlacements();
         SaveLayout();
+    }
+
+    /// <summary>
+    /// 网格设置变化（尤其关闭自由滚动、缩小行列）后，把旧摆放夹回可用范围，避免组件被裁掉。
+    /// 固定模式下行数上限就是用户设置的行数；自由滚动模式只限制列。
+    /// </summary>
+    private void NormalizePlacements()
+    {
+        foreach (var placement in _placements.Values)
+        {
+            placement.W = Math.Clamp(placement.W, 1, _cols);
+            placement.H = Math.Clamp(placement.H, 1, _freeScroll ? FreeRowLimit : _rows);
+            placement.X = Math.Clamp(placement.X, 0, Math.Max(0, _cols - placement.W));
+            placement.Y = Math.Clamp(placement.Y, 0, Math.Max(0, RowLimit - placement.H));
+        }
     }
 
     private void SwitchWidgetPage(int index)
@@ -543,6 +591,7 @@ public partial class HomeView : UserControl
         SaveLayout();
         _activeWidgetPage = index;
         LoadActivePage(applyDefault: false);
+        BoardScroll.Offset = new Vector(0, 0);
         LayoutBoard();
         RebuildPageTabs();
         _ = CloseWidgetDrawerAsync();
@@ -646,13 +695,15 @@ public partial class HomeView : UserControl
         width = Math.Max(360, width);
         WidgetBoard.Width = width;
         WidgetLayer.Width = width;
-        _cellWidth = Math.Max(24, (width - (Cols - 1) * Gap) / Cols);
+        _cellWidth = Math.Max(16, (width - (_cols - 1) * Gap) / _cols);
 
         var viewportHeight = BoardScroll.Viewport.Height;
         if (viewportHeight <= 1) viewportHeight = BoardScroll.Bounds.Height;
         if (viewportHeight > 1)
         {
-            _rowHeight = Math.Max(RowMinHeight, (viewportHeight - 24) / MinRows - Gap);
+            // 固定模式把用户设置的行数铺满一屏；自由滚动模式沿用同一行高，只让画布向下增长。
+            double available = Math.Max(120, viewportHeight - 24 - (_rows - 1) * Gap);
+            _rowHeight = Math.Max(RowMinHeight, available / _rows);
         }
 
         foreach (var widget in _widgets)
@@ -671,14 +722,21 @@ public partial class HomeView : UserControl
             widget.Host.IsVisible = true;
             Canvas.SetLeft(widget.Host, left);
             Canvas.SetTop(widget.Host, top);
-            widget.Host.Width = Math.Max(180, widgetWidth);
-            widget.Host.Height = Math.Max(120, widgetHeight);
+            // 严格按格子尺寸摆放：不要再用 180×120 的最小像素撑开，
+            // 否则列/行调密之后卡片会越出自己的格子压到邻居上。
+            widget.Host.Width = Math.Max(1, widgetWidth);
+            widget.Host.Height = Math.Max(1, widgetHeight);
         }
 
-        var rows = _placements.Count == 0
-            ? MinRows
-            : Math.Max(MinRows, _placements.Values.Max(p => p.Y + p.H));
-        var height = rows * _rowHeight + (rows - 1) * Gap + 24;
+        int usedRows = _placements.Count == 0
+            ? _rows
+            : Math.Max(_rows, _placements.Values.Max(p => p.Y + p.H));
+        int boardRows = _freeScroll ? usedRows + FreeExtraRows : _rows;
+        double height = boardRows * _rowHeight + (boardRows - 1) * Gap + 24;
+
+        // 固定模式画布与视口同高，ScrollViewer 没有可滚动区间；内容已被 NormalizePlacements 夹进网格。
+        if (!_freeScroll && viewportHeight > 1) height = viewportHeight;
+
         WidgetBoard.Height = height;
         WidgetLayer.Height = height;
 
@@ -697,7 +755,7 @@ public partial class HomeView : UserControl
         using (var context = geometry.Open())
         {
             var stepX = _cellWidth + Gap;
-            for (var index = 0; index <= Cols; index++)
+            for (var index = 0; index <= _cols; index++)
             {
                 var x = Math.Min(width, index * stepX);
                 context.BeginFigure(new Point(x, 0), false);
@@ -944,8 +1002,8 @@ public partial class HomeView : UserControl
             var targetX = (int)Math.Round((local.X - _grabOffsetBoard.X) / stepX);
             var targetY = (int)Math.Round((local.Y - _grabOffsetBoard.Y) / stepY);
 
-            _targetX = Math.Clamp(targetX, 0, Math.Max(0, Cols - placement.W));
-            _targetY = Math.Clamp(targetY, 0, MaxRows - placement.H);
+            _targetX = Math.Clamp(targetX, 0, Math.Max(0, _cols - placement.W));
+            _targetY = Math.Clamp(targetY, 0, Math.Max(0, RowLimit - placement.H));
         }
 
         if (_overDelete || boardPoint is null)
@@ -1338,9 +1396,9 @@ public partial class HomeView : UserControl
 
     private (int X, int Y)? FindFreeSpot(int width, int height)
     {
-        for (var y = 0; y <= MaxRows - height; y++)
+        for (var y = 0; y <= RowLimit - height; y++)
         {
-            for (var x = 0; x <= Cols - width; x++)
+            for (var x = 0; x <= _cols - width; x++)
             {
                 if (Fits(null, x, y, width, height)) return (x, y);
             }
@@ -1354,9 +1412,9 @@ public partial class HomeView : UserControl
         (int X, int Y)? best = null;
         var bestDistance = double.MaxValue;
 
-        for (var y = 0; y <= MaxRows - height; y++)
+        for (var y = 0; y <= RowLimit - height; y++)
         {
-            for (var x = 0; x <= Cols - width; x++)
+            for (var x = 0; x <= _cols - width; x++)
             {
                 if (!Fits(id, x, y, width, height)) continue;
 
@@ -1373,7 +1431,7 @@ public partial class HomeView : UserControl
 
     private bool Fits(string? ignoreId, int x, int y, int width, int height)
     {
-        if (x < 0 || y < 0 || x + width > Cols || y + height > MaxRows) return false;
+        if (x < 0 || y < 0 || x + width > _cols || y + height > RowLimit) return false;
 
         foreach (var placement in _placements.Values)
         {
@@ -1415,8 +1473,9 @@ public partial class HomeView : UserControl
         var width = (int)Math.Round(_resizeStartW + deltaColumns);
         var height = (int)Math.Round(_resizeStartH + deltaRows);
 
-        width = Math.Clamp(width, _resizeHost.Definition.MinW, Cols - placement.X);
-        height = Math.Max(_resizeHost.Definition.MinH, height);
+        width = Math.Clamp(width, _resizeHost.Definition.MinW, Math.Max(_resizeHost.Definition.MinW, _cols - placement.X));
+        height = Math.Clamp(height, _resizeHost.Definition.MinH,
+            Math.Max(_resizeHost.Definition.MinH, RowLimit - placement.Y));
 
         if (width == placement.W && height == placement.H) return;
 
@@ -1441,7 +1500,11 @@ public partial class HomeView : UserControl
 
         placement.W = widget.Definition.DefaultW;
         placement.H = widget.Definition.DefaultH;
-        if (placement.X + placement.W > Cols) placement.X = Math.Max(0, Cols - placement.W);
+        placement.W = Math.Min(placement.W, _cols);
+        placement.H = Math.Min(placement.H, _freeScroll ? FreeRowLimit : _rows);
+        if (placement.X + placement.W > _cols) placement.X = Math.Max(0, _cols - placement.W);
+        if (!_freeScroll && placement.Y + placement.H > _rows)
+            placement.Y = Math.Max(0, _rows - placement.H);
 
         SaveLayout();
         LayoutBoard();

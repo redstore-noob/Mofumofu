@@ -50,8 +50,8 @@
     <Grid>
         <ScrollViewer x:Name="BoardScroll"
                       HorizontalScrollBarVisibility="Disabled"
-                      VerticalScrollBarVisibility="Auto">
-            <Canvas x:Name="WidgetBoard" Height="1000" Margin="0,0,0,24">
+                      VerticalScrollBarVisibility="Disabled">
+            <Canvas x:Name="WidgetBoard" Height="1000" ClipToBounds="True">
                 <Canvas x:Name="WidgetLayer" />
 
                 <Path x:Name="GridLines" IsVisible="False" Opacity="0" IsHitTestVisible="False"
