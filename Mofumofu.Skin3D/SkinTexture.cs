@@ -8,7 +8,7 @@ using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 
-namespace Mofumofu.Launcher.Controls.SkinView3D;
+namespace Mofumofu.Skin3D;
 
 internal sealed class SkinTextureData
 {

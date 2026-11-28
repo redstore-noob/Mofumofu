@@ -5,6 +5,7 @@
   <Project Path="NekoSolo/NekoSolo.csproj" />
   <Project Path="Mofumofu.Extension.LogshareService/Mofumofu.Extension.LogshareService.csproj" />
   <Project Path="Mofumofu.RemoteProtocol/Mofumofu.RemoteProtocol.csproj" />
+  <Project Path="Mofumofu.Skin3D/Mofumofu.Skin3D.csproj" />
   <Project Path="tests/Mofumofu.RemoteProtocol.Tests/Mofumofu.RemoteProtocol.Tests.csproj" />
   <Project Path="tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj" />
 </Solution>

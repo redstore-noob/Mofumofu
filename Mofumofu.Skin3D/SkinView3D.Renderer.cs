@@ -9,7 +9,7 @@ using Avalonia.OpenGL;
 using Silk.NET.OpenGL;
 using SilkPixelFormat = Silk.NET.OpenGL.PixelFormat;
 
-namespace Mofumofu.Launcher.Controls.SkinView3D;
+namespace Mofumofu.Skin3D;
 
 public partial class SkinView3D
 {

@@ -1,7 +1,7 @@
 using System;
 using System.Numerics;
 
-namespace Mofumofu.Launcher.Controls.SkinView3D;
+namespace Mofumofu.Skin3D;
 
 public enum SkinAnimation
 {

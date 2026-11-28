@@ -13,7 +13,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.OpenGL.Controls;
 using Avalonia.Threading;
 
-namespace Mofumofu.Launcher.Controls.SkinView3D;
+namespace Mofumofu.Skin3D;
 
 public enum SkinModel
 {

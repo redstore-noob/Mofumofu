@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 
-namespace Mofumofu.Launcher.Controls.SkinView3D;
+namespace Mofumofu.Skin3D;
 
 public enum SkinBodyPart
 {

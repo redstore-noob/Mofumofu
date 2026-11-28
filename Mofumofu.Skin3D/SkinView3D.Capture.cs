@@ -4,7 +4,7 @@ using System.IO;
 using Silk.NET.OpenGL;
 using SilkPixelFormat = Silk.NET.OpenGL.PixelFormat;
 
-namespace Mofumofu.Launcher.Controls.SkinView3D;
+namespace Mofumofu.Skin3D;
 
 /// <summary>
 /// 验收用：设置 MOFU_SKIN_CAPTURE=输出 BMP 路径 后，查看器会在第 N 帧
