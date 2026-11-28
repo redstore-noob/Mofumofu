@@ -88,7 +88,6 @@ public partial class InstancesView : UserControl
     private const int MaxVisibleContentRows = 80;
     private const int MaxVersionCandidates = 200;
 
-    private readonly List<Button> _tabButtons = new();
     private readonly List<Control> _tabPanels = new();
 
     private InstanceInfo? _current;
@@ -134,7 +133,6 @@ public partial class InstancesView : UserControl
         GameDirCombo.Items.Add(new ComboBoxItem { Content = _gameDirectory });
         GameDirCombo.SelectedIndex = 0;
 
-        _tabButtons.AddRange(new[] { TabOverview, TabLaunch, TabJava, TabContent, TabGame, TabManage });
         _tabPanels.AddRange(new Control[]
         {
             OverviewPanel, LaunchSettingsPanel, JavaPanel,
@@ -1452,34 +1450,23 @@ public partial class InstancesView : UserControl
         }
     }
 
-    private void OnTabClick(object? sender, RoutedEventArgs e)
+    private void OnDetailTabChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (sender is not Button { Tag: string tab }) return;
+        // 初始化期间事件先从 TabControl 自身 EndInit 抛出，命名字段尚未赋值，只能走 sender
+        if (sender is not TabControl tabs) return;
+        var next = tabs.SelectedIndex;
+        if (next < 0 || next == _activeTabIndex || next >= _tabPanels.Count) return;
 
-        var next = -1;
-        for (var i = 0; i < _tabButtons.Count; i++)
-        {
-            if (string.Equals((string?)_tabButtons[i].Tag, tab, StringComparison.Ordinal))
-            {
-                next = i;
-                break;
-            }
-        }
-        if (next < 0 || next == _activeTabIndex) return;
-
-        var direction = next >= _activeTabIndex ? 1 : -1;
         _activeTabIndex = next;
 
-        for (var i = 0; i < _tabButtons.Count; i++)
+        for (var i = 0; i < _tabPanels.Count; i++)
         {
-            var active = i == next;
-            _tabButtons[i].Classes.Set("active", active);
-            _tabPanels[i].IsVisible = active;
+            _tabPanels[i].IsVisible = i == next;
         }
 
         // 切换标签后回到顶部，避免上一个长页面的滚动位置带过来
         DetailScroll.Offset = default;
-        AnimateTabSwitch(_tabPanels[next], direction);
+        UiAnimations.FadeThroughIn(_tabPanels[next]);
     }
 
     private void OnMemoryChanged(object? sender, RangeBaseValueChangedEventArgs e)
@@ -2822,40 +2809,8 @@ public partial class InstancesView : UserControl
         Shell.Dialog(panel, L.T("Instances.Manage.Delete", "删除实例"), sender as Control);
     }
 
-    private static readonly TimeSpan TabSwitchDuration = TimeSpan.FromMilliseconds(240);
     private static readonly TimeSpan DetailSwitchDuration = TimeSpan.FromMilliseconds(340);
     private static readonly TimeSpan ListRefreshDuration = TimeSpan.FromMilliseconds(160);
-
-    private void AnimateTabSwitch(Control? panel, int direction)
-    {
-        ResetMotion(panel);
-        if (!UiAnimations.Enabled || panel is null) return;
-
-        panel.Transitions = new Transitions
-        {
-            new DoubleTransition
-            {
-                Property = Visual.OpacityProperty,
-                Duration = TabSwitchDuration,
-                Easing = new CubicEaseOut(),
-            },
-            new TransformOperationsTransition
-            {
-                Property = Visual.RenderTransformProperty,
-                Duration = TabSwitchDuration,
-                Easing = new CubicEaseOut(),
-            },
-        };
-
-        panel.Opacity = 0;
-        panel.RenderTransform = TransformOperations.Parse(
-            $"translateX({(direction >= 0 ? 22 : -22).ToString(CultureInfo.InvariantCulture)}px)");
-        Dispatcher.UIThread.Post(() =>
-        {
-            panel.Opacity = 1;
-            panel.RenderTransform = TransformOperations.Parse("translateX(0px)");
-        }, DispatcherPriority.Render);
-    }
 
     private void AnimateDetailSwitch(int direction)
     {

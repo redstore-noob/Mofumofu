@@ -5,8 +5,6 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Styling;
-using SukiUI;
-using SukiUI.Models;
 
 namespace Mofumofu.Launcher.Services;
 
@@ -71,14 +69,6 @@ public static class ThemeManager
             app.RequestedThemeVariant = variant;
         }
 
-        try
-        {
-            SukiTheme.GetInstance().ChangeBaseTheme(variant);
-        }
-        catch
-        {
-        }
-
         IsLight = theme == "light";
         if (theme == "system" && Application.Current?.PlatformSettings is { } platform)
         {
@@ -89,7 +79,7 @@ public static class ThemeManager
         CurrentAccent = key;
         var accent = ResolveAccent(key, IsLight);
 
-        ApplySukiAccent(key, accent.Primary, accent.Hover);
+        ApplyFluentAccent(accent.Primary, accent.Hover, accent.Pressed);
         ApplyPalette(BuildPalette(IsLight, accent.Primary, accent.Hover, accent.Pressed));
         Version++;
         ThemeChanged?.Invoke();
@@ -136,26 +126,44 @@ public static class ThemeManager
     }
 
     /// <summary>
-    /// 把强调色同步给 SukiUI 自带控件（ToggleButton / Slider / ToggleSwitch 等）。
-    /// 注意主题名每次都要不同：SukiUI 对同名主题不会覆盖，沿用固定名字时只有第一次
-    /// 切换生效，之后这些控件会停在旧颜色上（看起来就像主题色切换不完整）。
+    /// 把强调色同步给主题自带控件（Material 的 Primary/Secondary 系列与旧 Fluent 键）。
+    /// 应用级资源优先于主题资源，直接覆盖画刷即可。
     /// </summary>
-    /// <summary>自定义主题色会反复应用，主题名加序号保证每次都是新的（SukiUI 不覆盖同名主题）。</summary>
-    private static int _sukiThemeSerial;
-
-    private static void ApplySukiAccent(string accentKey, string primary, string hover)
+    private static void ApplyFluentAccent(string primary, string hover, string pressed)
     {
-        try
-        {
-            var suki = SukiTheme.GetInstance();
-            var theme = new SukiColorTheme(
-                $"Mofumofu {accentKey} {++_sukiThemeSerial}", Color.Parse(primary), Color.Parse(hover));
-            suki.AddColorTheme(theme);
-            suki.ChangeColorTheme(theme);
-        }
-        catch
-        {
-        }
+        if (Application.Current is not { } app) return;
+
+        var accent = Color.Parse(primary);
+        app.Resources["SystemAccentColor"] = accent;
+        app.Resources["SystemAccentColorLight1"] = Color.Parse(hover);
+        app.Resources["SystemAccentColorLight2"] = Blend(accent, Colors.White, 0.3);
+        app.Resources["SystemAccentColorLight3"] = Blend(accent, Colors.White, 0.5);
+        app.Resources["SystemAccentColorDark1"] = Color.Parse(pressed);
+        app.Resources["SystemAccentColorDark2"] = Blend(accent, Colors.Black, 0.3);
+        app.Resources["SystemAccentColorDark3"] = Blend(accent, Colors.Black, 0.5);
+        app.Resources["SystemControlHighlightAccentBrush"] = new SolidColorBrush(accent);
+        app.Resources["SystemControlForegroundAccentBrush"] = new SolidColorBrush(accent);
+
+        var onAccent = accent.R * 0.299 + accent.G * 0.587 + accent.B * 0.114 > 140
+            ? Color.Parse("#06121A")
+            : Colors.White;
+        var mid = new SolidColorBrush(accent);
+        var light = new SolidColorBrush(Color.Parse(hover));
+        var dark = new SolidColorBrush(Color.Parse(pressed));
+        var on = new SolidColorBrush(onAccent);
+        app.Resources["MaterialPrimaryMidBrush"] = mid;
+        app.Resources["MaterialPrimaryLightBrush"] = light;
+        app.Resources["MaterialPrimaryDarkBrush"] = dark;
+        app.Resources["MaterialPrimaryMidForegroundBrush"] = on;
+        app.Resources["MaterialPrimaryLightForegroundBrush"] = on;
+        app.Resources["MaterialPrimaryForegroundBrush"] = on;
+        app.Resources["MaterialSecondaryMidBrush"] = mid;
+        app.Resources["MaterialSecondaryLightBrush"] = light;
+        app.Resources["MaterialSecondaryDarkBrush"] = dark;
+        app.Resources["MaterialSecondaryMidForegroundBrush"] = on;
+        app.Resources["MaterialSecondaryLightForegroundBrush"] = on;
+        app.Resources["MaterialSecondaryDarkForegroundBrush"] = on;
+        app.Resources["MaterialSelectionBrush"] = new SolidColorBrush(Blend(accent, Colors.Black, 0.55));
     }
 
     private static Dictionary<string, string[]> BuildPalette(bool light, string accent, string accentHover,
@@ -212,6 +220,8 @@ public static class ThemeManager
                 ["NekoTerminalBrush"] = ["#F4F8FB"],
                 ["NekoTerminalTextBrush"] = ["#1D6B57"],
                 ["NekoDangerSoftBrush"] = ["#FBE7E8"],
+                ["NekoDangerHoverBrush"] = ["#B33238"],
+                ["NekoDangerPressedBrush"] = ["#992B31"],
                 ["NekoSuccessSoftBrush"] = ["#E2F5EC"],
                 ["NekoWarningSoftBrush"] = ["#FDF1DF"],
                 ["NekoInfoSoftBrush"] = ["#E4F0FA"],
@@ -247,6 +257,8 @@ public static class ThemeManager
                 ["NekoTerminalBrush"] = ["#05090C"],
                 ["NekoTerminalTextBrush"] = ["#9FE8D5"],
                 ["NekoDangerSoftBrush"] = ["#3A1B1E"],
+                ["NekoDangerHoverBrush"] = ["#F0565B"],
+                ["NekoDangerPressedBrush"] = ["#D84348"],
                 ["NekoSuccessSoftBrush"] = ["#17342A"],
                 ["NekoWarningSoftBrush"] = ["#3A2E18"],
                 ["NekoInfoSoftBrush"] = ["#16293A"],
@@ -255,6 +267,7 @@ public static class ThemeManager
         foreach (var (k, v) in shape) palette[k] = v;
 
         palette["NekoDangerBrush"] = [light ? "#C93B41" : "#E5484D"];
+        palette["NekoDangerOnBrush"] = ["#FFFFFF"];
         palette["NekoSuccessBrush"] = [light ? "#1F9D63" : "#4CC38A"];
         palette["NekoWarningBrush"] = [light ? "#B9791A" : "#F2AE49"];
         palette["NekoInfoBrush"] = [light ? "#2C7FC0" : "#5AA9E6"];

@@ -1,4 +1,5 @@
 ﻿using Mofumofu.Launcher.Controls;
+using NekoUI.Controls;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -16,7 +17,6 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Plugins;
-using SukiUI.Controls;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;

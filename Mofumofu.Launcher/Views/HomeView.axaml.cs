@@ -1,4 +1,5 @@
 ﻿using Mofumofu.Launcher.Controls;
+using NekoUI.Controls;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -19,7 +20,6 @@ using Avalonia.VisualTree;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Views.Widgets;
 using Mofumofu.Launcher.Web;
-using SukiUI.Controls;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
@@ -255,17 +255,16 @@ public partial class HomeView : UserControl
             var inner = definition.Build();
             if (inner is Border border)
             {
-                // 外观交给外层 GlassCard：内层退化成纯内容容器，去掉底色和描边，
-                // 否则会和 Suki 玻璃的边框叠成「卡中卡」。
+                // 外观交给外层玻璃卡：内层退化成纯内容容器，去掉底色和描边，
+                // 否则会和玻璃卡的边框叠成「卡中卡」。
                 border.Background = Brushes.Transparent;
                 border.BorderThickness = new Thickness(0);
             }
 
-            var glass = new SukiUI.Controls.GlassCard
+            var glass = new NekoCard
             {
-                CornerRadius = new CornerRadius(16),
+                CornerRadius = new CornerRadius(12),
                 Padding = new Thickness(0),
-                IsAnimated = false,
                 Content = inner,
             };
             glass.Loaded += (_, _) => GlassEffects.ApplyToCard(glass);

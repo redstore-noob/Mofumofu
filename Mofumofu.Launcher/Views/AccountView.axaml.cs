@@ -26,11 +26,10 @@ using Mofumofu.Launcher.Mock;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Web;
 using MofuCore.Account;
-using SukiUI.Controls;
 using L = Mofumofu.Launcher.Localization.Localization;
 using Mofumofu.Launcher.Controls;
-using NativeSkinModel = Mofumofu.Launcher.Controls.SkinView3D.SkinModel;
-using NativeSkinAnimation = Mofumofu.Launcher.Controls.SkinView3D.SkinAnimation;
+using NativeSkinModel = Mofumofu.Skin3D.SkinModel;
+using NativeSkinAnimation = Mofumofu.Skin3D.SkinAnimation;
 
 using MofuCore.Config;
 namespace Mofumofu.Launcher.Views;

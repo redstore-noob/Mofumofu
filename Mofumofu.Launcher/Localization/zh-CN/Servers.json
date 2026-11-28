@@ -1,4 +1,8 @@
 ﻿{
+  "Servers.Empty.RemoteTitle": "还没有连接远程服务器",
+  "Servers.Empty.RemoteHint": "在 VPS 上部署 Mofumofu Agent 后，粘贴配对链接即可连接。",
+  "Servers.Source.Local": "本地服务器",
+  "Servers.Source.Remote": "VPS / 远程",
   "Servers.Page.NoLocal": "未找到本机服务器",  "Servers.Action.Refresh": "刷新",
   "Servers.Action.Import": "导入服务器包",
   "Servers.Action.NewServer": "新建服务器",

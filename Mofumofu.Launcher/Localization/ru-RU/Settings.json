@@ -140,7 +140,7 @@
   "Settings.About.HomeOpenFailed": "Не удалось открыть главную страницу проекта: {0}",
   "Settings.About.License": "Лицензия",
   "Settings.About.LicenseButton": "Посмотреть лицензии",
-  "Settings.About.LicenseThirdParty": "Лицензии сторонних компонентов:\n· Avalonia UI 12.1.4 — MIT License\n· SukiUI 7 — MIT License\n· .NET 10 Runtime — MIT License\n· Material Design Icons — Apache License 2.0\n· Шрифт Inter — SIL Open Font License 1.1",
+  "Settings.About.LicenseThirdParty": "Лицензии сторонних компонентов:\n· Avalonia UI 12.2.0 — MIT License\n· .NET 10 Runtime — MIT License\n· Material Design Icons — Apache License 2.0\n· Шрифт Inter — SIL Open Font License 1.1",
   "Settings.Toast.GameDirChanged": "Игровая папка изменена: {0}",
   "Settings.Toast.GameDirReset": "Игровая папка возвращена к значению по умолчанию",
   "Settings.Toast.GameDirOpening": "Игровая папка открыта",

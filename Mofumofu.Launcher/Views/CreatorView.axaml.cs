@@ -1,3 +1,4 @@
+using NekoUI.Controls;
 using Mofumofu.Launcher.Controls;
 using System;
 using System.Collections.Generic;
@@ -31,7 +32,6 @@ using L = Mofumofu.Launcher.Localization.Localization;
 using Mofumofu.Launcher.Models;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Web;
-using SukiUI.Controls;
 
 namespace Mofumofu.Launcher.Views;
 
@@ -452,8 +452,6 @@ public partial class CreatorView : UserControl
 
         switch (tool.Id)
         {
-            case "catalog":
-                return BuildToolCatalogPage();
             case "resourcepack":
                 BuildResourcePackPage(content);
                 break;
@@ -471,66 +469,8 @@ public partial class CreatorView : UserControl
                 BuildPluginPage(content);
                 break;
             default:
-                return BuildToolCatalogPage();
+                break;
         }
-
-        return new ScrollViewer
-        {
-            Content = content,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        };
-    }
-
-    private Control BuildToolCatalogPage()
-    {
-        var buttons = new List<Control>();
-        foreach (var tool in CreatorToolCatalog.Tools.Where(item => item.Id != "catalog"))
-        {
-            var label = new TextBlock
-            {
-                Text = L.T($"Creator.Tool.{tool.Id}.Title", tool.Title),
-                VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-            };
-            Grid.SetColumn(label, 1);
-
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
-            row.Children.Add(new Border
-            {
-                Classes = { "side-nav-icon" },
-                Child = new IconParkIcon
-                {
-                    Kind = tool.IconKey,
-                    Width = 15,
-                    Height = 15,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                },
-            });
-            row.Children.Add(label);
-
-            var button = new Button
-            {
-                Classes = { "side-nav" },
-                Content = row,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-            };
-            ToolTip.SetTip(button, L.T($"Creator.Tool.{tool.Id}.Desc", tool.Description));
-            button.Click += (_, _) => SelectTool(tool);
-            buttons.Add(button);
-        }
-
-        var content = new StackPanel
-        {
-            Margin = new Thickness(2, 13, 10, 24),
-            MaxWidth = 1000,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
-        content.Children.Add(ToolUi.Group("IconFluentGrid",
-            L.T("Creator.Tool.Catalog.Section", "全部工具"),
-            L.T("Creator.Tool.Catalog.Hint", "选择一个工具开始创作。"),
-            buttons.ToArray()));
 
         return new ScrollViewer
         {

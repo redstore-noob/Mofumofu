@@ -7,7 +7,6 @@ public static class CreatorToolCatalog
 {
     public static readonly IReadOnlyList<CreatorTool> Tools = new[]
     {
-        new CreatorTool("catalog", "全部工具", "浏览所有创作工具并直接打开。", "IconFluentGrid", "#5A9CF8"),
         new CreatorTool("resourcepack", "资源包编辑器", "新建/编辑资源包，管理贴图与 pack.mcmeta。", "IconFluentImage", "#3FC6C1"),
         new CreatorTool("command", "命令生成器", "17 种常用命令实时生成：give / summon / effect… 支持选择器、物品组件与 NBT。", "IconFluentCode", "#8B7CF6"),
         new CreatorTool("gradient", "渐变文字", "生成 Minecraft 渐变文字与彩色文本。", "IconFluentFont", "#F2AE49"),

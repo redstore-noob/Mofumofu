@@ -16,7 +16,7 @@ namespace Mofumofu.Launcher.Views;
 /// 统一的登录浏览窗口：竖版、标题栏与主窗口一致、不可缩放，底部只有后退 / 前进。
 /// Windows 上用 WebView2 内嵌登录页（避免 Edge 实例提权冲突），其它平台返回 null 由调用方回退到系统浏览器。
 /// </summary>
-public partial class LoginBrowserWindow : Window
+public partial class LoginBrowserWindow : NekoUI.Controls.NekoWindow
 {
     private const int WsChild = 0x40000000;
     private const int WsVisible = 0x10000000;
@@ -207,17 +207,6 @@ public partial class LoginBrowserWindow : Window
         BackButton.IsEnabled = core.CanGoBack;
         ForwardButton.IsEnabled = core.CanGoForward;
     }
-
-    private void OnTitleBarPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-        BeginMoveDrag(e);
-    }
-
-    private void OnMinimizeClick(object? sender, RoutedEventArgs e) =>
-        WindowState = WindowState.Minimized;
-
-    private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
 
     private void OnBackClick(object? sender, RoutedEventArgs e)
     {

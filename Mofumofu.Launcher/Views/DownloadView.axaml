@@ -1,9 +1,10 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:controls="clr-namespace:Mofumofu.Launcher.Controls"
-             xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
+        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
+             xmlns:ripple="clr-namespace:Material.Ripple;assembly=NekoUI"
              xmlns:views="clr-namespace:Mofumofu.Launcher.Views"
              mc:Ignorable="d" d:DesignWidth="1240" d:DesignHeight="694"
              x:Class="Mofumofu.Launcher.Views.DownloadView"
@@ -14,7 +15,7 @@
         <views:VersionBadgeBrushConverter x:Key="VersionBadge" />
 
         <DataTemplate x:Key="VersionRowTemplate">
-            <Border Classes="row" Padding="10,7" Margin="0,1">
+            <ripple:RippleEffect Classes="row" RaiseOnPointerOver="True" RippleDuration="0.3" FadeOutDuration="0.05" RippleFill="{DynamicResource NekoControlHoverBrush}" RippleOpacity="0.5" Padding="10,7" Margin="0,1">
                 <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,2">
                     <Border Width="38" Height="38" CornerRadius="9" Background="{DynamicResource NekoFieldBrush}">
                         <Image Width="27" Height="27"
@@ -44,15 +45,15 @@
                             VerticalAlignment="Center" Content="{DynamicResource L.Download.Version.Download}"
                             Tag="{Binding Id}" Click="OnDownloadVersionClick" />
                 </Grid>
-            </Border>
+            </ripple:RippleEffect>
         </DataTemplate>
 
         <DataTemplate x:Key="ResourceRowTemplate">
-            <Border Classes="row" Padding="10,8" Margin="0,1">
+            <ripple:RippleEffect Classes="row" RaiseOnPointerOver="True" RippleDuration="0.3" FadeOutDuration="0.05" RippleFill="{DynamicResource NekoControlHoverBrush}" RippleOpacity="0.5" Padding="10,8" Margin="0,1">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,2">
                     <Border Width="40" Height="40" CornerRadius="10" Background="{DynamicResource NekoFieldBrush}">
                         <Grid>
-                            <controls:IconParkIcon Kind="{Binding IconKey}" Width="18" Height="18"
+                            <neko:IconParkIcon Kind="{Binding IconKey}" Width="18" Height="18"
                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                             <Image Tag="{Binding}" Loaded="OnResourceIconLoaded"
                                    Width="40" Height="40" Stretch="UniformToFill" />
@@ -75,8 +76,13 @@
                                     <DataTemplate>
                                         <Border CornerRadius="5" Padding="5,1"
                                                 Background="{DynamicResource NekoAccentSoftBrush}">
-                                            <TextBlock Text="{Binding}" FontSize="9.5"
-                                                       Foreground="{DynamicResource NekoAccentBrush}" />
+                                            <StackPanel Orientation="Horizontal" Spacing="3">
+                                                <Image Width="13" Height="13" VerticalAlignment="Center"
+                                                       IsVisible="{Binding Icon, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                       Source="{Binding Icon, Converter={StaticResource DownloadIcon}}" />
+                                                <TextBlock Text="{Binding Label}" FontSize="9.5" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource NekoAccentBrush}" />
+                                            </StackPanel>
                                         </Border>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -89,12 +95,12 @@
                                 VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="4"
                                     HorizontalAlignment="Right">
-                            <controls:IconParkIcon Kind="IconFluentDownload" Width="12" Height="12" />
+                            <neko:IconParkIcon Kind="IconFluentDownload" Width="12" Height="12" />
                             <TextBlock Text="{Binding Downloads}" FontSize="12" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="4"
                                     HorizontalAlignment="Right">
-                            <controls:IconParkIcon Kind="IconFluentHeart" Width="12" Height="12" />
+                            <neko:IconParkIcon Kind="IconFluentHeart" Width="12" Height="12" />
                             <TextBlock Text="{Binding Likes}" FontSize="11"
                                        Foreground="{DynamicResource NekoMutedBrush}" />
                         </StackPanel>
@@ -103,15 +109,15 @@
                             VerticalAlignment="Center" Content="{DynamicResource L.Download.Resource.Details}"
                             Tag="{Binding}" Click="OnOpenResourceDetailClick" />
                 </Grid>
-            </Border>
+            </ripple:RippleEffect>
         </DataTemplate>
 
         <DataTemplate x:Key="JavaRowTemplate">
-            <Border Classes="row" Padding="10,8" Margin="0,1">
+            <ripple:RippleEffect Classes="row" RaiseOnPointerOver="True" RippleDuration="0.3" FadeOutDuration="0.05" RippleFill="{DynamicResource NekoControlHoverBrush}" RippleOpacity="0.5" Padding="10,8" Margin="0,1">
                 <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,2">
                     <Border Width="40" Height="40" CornerRadius="10"
                             Background="{DynamicResource NekoFieldBrush}">
-                        <controls:IconParkIcon Kind="IconFluentCoffee" Width="18" Height="18"
+                        <neko:IconParkIcon Kind="IconFluentCoffee" Width="18" Height="18"
                                                HorizontalAlignment="Center"
                                                VerticalAlignment="Center" />
                     </Border>
@@ -127,7 +133,7 @@
                             Content="{DynamicResource L.Download.Version.Download}"
                             Tag="{Binding}" Click="OnDownloadJavaCandidateClick" />
                 </Grid>
-            </Border>
+            </ripple:RippleEffect>
         </DataTemplate>
 
         <DataTemplate x:Key="DetailVersionRowTemplate">
@@ -149,7 +155,7 @@
                         </Border>
                         <TextBlock Text="{Binding Size}" Classes="caption"
                                    VerticalAlignment="Center" />
-                        <controls:IconParkIcon Kind="IconArrowRight" Width="12" Height="12" />
+                        <neko:IconParkIcon Kind="IconArrowRight" Width="12" Height="12" />
                     </StackPanel>
                 </Grid>
             </Button>
@@ -161,18 +167,19 @@
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
         </Style>
-        <Style Selector="Border.row">
+        <Style Selector="ripple|RippleEffect.row">
             <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Background" Value="Transparent" />
             <Setter Property="Transitions">
                 <Transitions>
-                    <BrushTransition Property="Background" Duration="0:0:0.16" />
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.16" />
                 </Transitions>
             </Setter>
         </Style>
-        <Style Selector="Border.row:pointerover">
-            <Setter Property="Background" Value="Transparent" />
+        <Style Selector="ripple|RippleEffect.row:pointerover">
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
         </Style>
         <Style Selector="Button.pill /template/ ContentPresenter">
             <Setter Property="Transitions">
@@ -216,6 +223,26 @@
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         </Style>
+        <!-- 选中态由当前选项同步的 selected 类驱动，避免 ListBoxItem 取消选中后样式残留。 -->
+        <Style Selector="ListBox.install-list ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="ListBox.install-list ListBoxItem:not(.selected) /template/ ripple|RippleEffect#PART_Ripple">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBox.install-list ListBoxItem:pointerover /template/ ripple|RippleEffect#PART_Ripple">
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+        </Style>
+        <Style Selector="ListBox.install-list ListBoxItem.selected /template/ ripple|RippleEffect#PART_Ripple">
+            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
+        </Style>
+        <Style Selector="ListBox.install-list ListBoxItem.selected:pointerover /template/ ripple|RippleEffect#PART_Ripple">
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
+        </Style>
     </UserControl.Styles>
 
     <Grid RowDefinitions="Auto,Auto,*">
@@ -223,116 +250,44 @@
             <controls:PageHeader.Actions>
                 <Button Classes="ghost" Height="36" Padding="14,0" Click="OnRefreshClick">
                     <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                        <controls:IconParkIcon Kind="IconRefresh" Width="14" Height="14" />
+                        <neko:IconParkIcon Kind="IconRefresh" Width="14" Height="14" />
                         <TextBlock Text="{DynamicResource L.Download.Action.Refresh}" FontSize="12" />
                     </StackPanel>
                 </Button>
             </controls:PageHeader.Actions>
         </controls:PageHeader>
         <Border Grid.Row="1" Classes="card" Padding="4" Margin="0,8,0,10">
-            <suki:InfoBar
-                Title="警告"
-                Message="下载功能原则上不适用于中华人民共和国中国大陆地区.
-                本消息在中国大陆地区将自动显示，当切换到其他地区时将关闭."
-                Loaded="Control_OnLoaded"
-                x:Name="ChineseMainlandInfoBar" />
+            <neko:NekoInfoBar x:Name="ChineseMainlandInfoBar" Severity="Warning" Loaded="Control_OnLoaded">
+                <StackPanel>
+                    <TextBlock Text="璀﹀憡" FontSize="13" FontWeight="SemiBold"
+                               Foreground="{DynamicResource NekoTextBrush}" />
+                    <TextBlock Margin="0,2,0,0" FontSize="12" TextWrapping="Wrap"
+                               Foreground="{DynamicResource NekoMutedBrush}"
+                               Text="下载功能原则上不适用于中华人民共和国中国大陆地区. 本消息在中国大陆地区将自动显示，当切换到其他地区时将关闭." />
+                </StackPanel>
+            </neko:NekoInfoBar>
         </Border>
         <Grid Grid.Row="2" ColumnDefinitions="236,*" Margin="0,6,0,0">
-            <suki:GlassCard Grid.Column="0" CornerRadius="18" Padding="12,14"
-                            Margin="0,0,16,0" VerticalAlignment="Stretch">
-                <Grid RowDefinitions="Auto,*,Auto">
-                    <StackPanel Grid.Row="1" Spacing="4">
-                        <Button x:Name="TabMinecraft" Classes="side-nav active" Tag="minecraft" Click="OnTabClick">
-                            <Grid ColumnDefinitions="Auto,*">
-                                <Border Classes="side-nav-icon">
-                                    <controls:IconParkIcon Kind="IconCube" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis" FontSize="13"
-                                           Text="{DynamicResource L.Download.Tab.Minecraft}" />
-                            </Grid>
-                        </Button>
-                        <Button x:Name="TabMod" Classes="side-nav" Tag="mod" Click="OnTabClick">
-                            <Grid ColumnDefinitions="Auto,*">
-                                <Border Classes="side-nav-icon">
-                                    <controls:IconParkIcon Kind="IconGrid" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis" FontSize="13"
-                                           Text="{DynamicResource L.Download.Tab.Mod}" />
-                            </Grid>
-                        </Button>
-                        <Button x:Name="TabModpack" Classes="side-nav" Tag="modpack" Click="OnTabClick">
-                            <Grid ColumnDefinitions="Auto,*">
-                                <Border Classes="side-nav-icon">
-                                    <controls:IconParkIcon Kind="IconDownload" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis" FontSize="13"
-                                           Text="{DynamicResource L.Download.Tab.Modpack}" />
-                            </Grid>
-                        </Button>
-                        <Button x:Name="TabShader" Classes="side-nav" Tag="shader" Click="OnTabClick">
-                            <Grid ColumnDefinitions="Auto,*">
-                                <Border Classes="side-nav-icon">
-                                    <controls:IconParkIcon Kind="IconStar" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis" FontSize="13"
-                                           Text="{DynamicResource L.Download.Tab.Shader}" />
-                            </Grid>
-                        </Button>
-                        <Button x:Name="TabResourcePack" Classes="side-nav" Tag="resourcepack" Click="OnTabClick">
-                            <Grid ColumnDefinitions="Auto,*">
-                                <Border Classes="side-nav-icon">
-                                    <controls:IconParkIcon Kind="IconCreator" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis" FontSize="13"
-                                           Text="{DynamicResource L.Download.Tab.ResourcePack}" />
-                            </Grid>
-                        </Button>
-                        <Button x:Name="TabJava" Classes="side-nav" Tag="java" Click="OnTabClick">
-                            <Grid ColumnDefinitions="Auto,*">
-                                <Border Classes="side-nav-icon">
-                                    <controls:IconParkIcon Kind="IconMemory" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis" FontSize="13"
-                                           Text="{DynamicResource L.Download.Tab.Java}" />
-                            </Grid>
-                        </Button>
-                        <Button x:Name="TabExtension" Classes="side-nav" Tag="extension" Click="OnTabClick">
-                            <Grid ColumnDefinitions="Auto,*">
-                                <Border Classes="side-nav-icon">
-                                    <controls:IconParkIcon Kind="IconPlugin" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis" FontSize="13"
-                                           Text="{DynamicResource L.Download.Tab.Extension}" />
-                            </Grid>
-                        </Button>
-                        <Button x:Name="TabTasks" Classes="side-nav" Tag="tasks" Click="OnTabClick">
-                            <Grid ColumnDefinitions="Auto,*">
-                                <Border Classes="side-nav-icon">
-                                    <controls:IconParkIcon Kind="IconClock" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis" FontSize="13"
-                                           Text="{DynamicResource L.Download.Tab.Tasks}" />
-                            </Grid>
-                        </Button>
-                    </StackPanel>
-                </Grid>
-            </suki:GlassCard>
+            <neko:NekoSideView x:Name="SideTabs" Grid.Column="0" ShowContent="False"
+                               Margin="0,0,16,0" SelectedIndex="0"
+                               SelectionChanged="OnSideTabSelectionChanged">
+                <neko:NekoSideViewItem x:Name="TabMinecraft" IconKind="IconCube" Tag="minecraft"
+                                       Header="{DynamicResource L.Download.Tab.Minecraft}" />
+                <neko:NekoSideViewItem x:Name="TabMod" IconKind="IconGrid" Tag="mod"
+                                       Header="{DynamicResource L.Download.Tab.Mod}" />
+                <neko:NekoSideViewItem x:Name="TabModpack" IconKind="IconDownload" Tag="modpack"
+                                       Header="{DynamicResource L.Download.Tab.Modpack}" />
+                <neko:NekoSideViewItem x:Name="TabShader" IconKind="IconStar" Tag="shader"
+                                       Header="{DynamicResource L.Download.Tab.Shader}" />
+                <neko:NekoSideViewItem x:Name="TabResourcePack" IconKind="IconCreator" Tag="resourcepack"
+                                       Header="{DynamicResource L.Download.Tab.ResourcePack}" />
+                <neko:NekoSideViewItem x:Name="TabJava" IconKind="IconMemory" Tag="java"
+                                       Header="{DynamicResource L.Download.Tab.Java}" />
+                <neko:NekoSideViewItem x:Name="TabExtension" IconKind="IconPlugin" Tag="extension"
+                                       Header="{DynamicResource L.Download.Tab.Extension}" />
+                <neko:NekoSideViewItem x:Name="TabTasks" IconKind="IconClock" Tag="tasks"
+                                       Header="{DynamicResource L.Download.Tab.Tasks}" />
+            </neko:NekoSideView>
 
             <Grid Grid.Column="1">
 
@@ -497,14 +452,13 @@
                                 <TextBlock Text="{DynamicResource L.Download.Java.Vendor}"
                                            Classes="caption" VerticalAlignment="Center"
                                            ToolTip.Tip="{DynamicResource L.Download.Java.AdviceBody}" />
-                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <Button x:Name="JavaVendorZuluPill" Classes="pill active" Height="32"
-                                            Content="Zulu" Tag="Zulu" Click="OnJavaVendorPillClick" />
-                                    <Button x:Name="JavaVendorTemurinPill" Classes="pill" Height="32"
-                                            Content="Temurin" Tag="Temurin" Click="OnJavaVendorPillClick" />
-                                    <Button x:Name="JavaVendorOraclePill" Classes="pill" Height="32"
-                                            Content="Oracle" Tag="Oracle" Click="OnJavaVendorPillClick" />
-                                </StackPanel>
+                                <neko:NekoTabControl x:Name="JavaVendorTabs" Classes="strip"
+                                                     SelectedIndex="0" VerticalAlignment="Center"
+                                                     SelectionChanged="OnJavaVendorTabChanged">
+                                    <TabItem Header="Zulu" Tag="Zulu" />
+                                    <TabItem Header="Temurin" Tag="Temurin" />
+                                    <TabItem Header="Oracle" Tag="Oracle" />
+                                </neko:NekoTabControl>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
                                         VerticalAlignment="Center">
@@ -594,15 +548,15 @@
             </ContentControl>
 
         </Grid>
-            <suki:GlassCard x:Name="ResourceDetailPanel" IsVisible="False"
+            <neko:NekoCard x:Name="ResourceDetailPanel" IsVisible="False"
                                      Grid.RowSpan="4" Margin="10,8,10,8" Padding="18,16"
-                                     CornerRadius="18">
+                                     CornerRadius="12">
                 <Grid RowDefinitions="Auto,Auto,*">
                     <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" Margin="0,0,0,12">
                         <Button Classes="icon" Width="34" Height="34" VerticalAlignment="Center"
                                 ToolTip.Tip="{DynamicResource L.Common.Back}"
                                 Click="OnCloseResourceDetailClick">
-                            <controls:IconParkIcon Kind="IconArrowLeft" Width="14" Height="14" />
+                            <neko:IconParkIcon Kind="IconArrowLeft" Width="14" Height="14" />
                         </Button>
                         <Border Grid.Column="1" Width="46" Height="46" CornerRadius="10"
                                 Margin="10,0,12,0" Background="{DynamicResource NekoFieldBrush}"
@@ -695,18 +649,18 @@
                         </Grid>
                     </Grid>
                 </Grid>
-            </suki:GlassCard>
+            </neko:NekoCard>
 
-            <suki:GlassCard x:Name="MinecraftInstallPanel" IsVisible="False"
+            <neko:NekoCard x:Name="MinecraftInstallPanel" IsVisible="False"
                                      Grid.RowSpan="4" Margin="10,8,10,8" Padding="18,16"
-                                     CornerRadius="18">
+                                     CornerRadius="12">
                 <Grid RowDefinitions="Auto,*">
 
                     <Button Classes="icon" Width="36" Height="36"
                             HorizontalAlignment="Left"
                             ToolTip.Tip="{DynamicResource L.Common.Back}"
                             Click="OnCloseMinecraftInstallClick">
-                        <controls:IconParkIcon Kind="IconArrowLeft" Width="15" Height="15" />
+                        <neko:IconParkIcon Kind="IconArrowLeft" Width="15" Height="15" />
                     </Button>
 
                     <Grid Grid.Row="1" Margin="0,10,0,0" MaxWidth="1120"
@@ -725,7 +679,19 @@
                                         <ListBox Grid.Row="1" x:Name="MinecraftLoaderCombo"
                                                  Classes="install-list"
                                                  VerticalAlignment="Stretch"
-                                                 SelectionChanged="OnMinecraftLoaderChanged" />
+                                                 SelectionMode="Single"
+                                                  ContainerPrepared="OnInstallListContainerPrepared"
+                                                  SelectionChanged="OnMinecraftLoaderChanged">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <Image Width="21" Height="21" VerticalAlignment="Center"
+                                                               Source="{Binding Icon, Converter={StaticResource DownloadIcon}}" />
+                                                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
                                     </Grid>
 
                                     <Grid x:Name="MinecraftLoaderVersionRow" Grid.Column="1"
@@ -737,6 +703,8 @@
                                             <ListBox x:Name="MinecraftLoaderVersionCombo"
                                                      Classes="install-list"
                                                      VerticalAlignment="Stretch"
+                                                     SelectionMode="Single"
+                                                     ContainerPrepared="OnInstallListContainerPrepared"
                                                      SelectionChanged="OnMinecraftLoaderVersionChanged" />
                                             <TextBlock x:Name="MinecraftLoaderLoadingText"
                                                        IsVisible="False" Classes="caption"
@@ -760,7 +728,7 @@
                                             Click="OnMinecraftInstallClick">
                                         <StackPanel Orientation="Horizontal" Spacing="8"
                                                     VerticalAlignment="Center">
-                                            <controls:IconParkIcon Kind="IconFluentDownload"
+                                            <neko:IconParkIcon Kind="IconFluentDownload"
                                                       Width="15" Height="15" />
                                             <TextBlock Text="{DynamicResource L.Download.Minecraft.Install}"
                                                        FontSize="13" FontWeight="SemiBold" />
@@ -774,7 +742,7 @@
                         </Border>
                     </Grid>
                 </Grid>
-            </suki:GlassCard>
+            </neko:NekoCard>
 
             </Grid>
         </Grid>

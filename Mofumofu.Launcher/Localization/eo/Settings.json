@@ -140,7 +140,7 @@
   "Settings.About.HomeOpenFailed": "Malsukcesis malfermi la hejmpaĝon de la projekto: {0}",
   "Settings.About.License": "Malfermkoda licenco",
   "Settings.About.LicenseButton": "Vidi la licencon",
-  "Settings.About.LicenseThirdParty": "Licencoj de triapartaj komponantoj:\n· Avalonia UI 12.1.4 — MIT License\n· SukiUI 7 — MIT License\n· .NET 10 Runtime — MIT License\n· Material Design Icons — Apache License 2.0\n· Inter-tiparo — SIL Open Font License 1.1",
+  "Settings.About.LicenseThirdParty": "Licencoj de triapartaj komponantoj:\n· Avalonia UI 12.2.0 — MIT License\n· .NET 10 Runtime — MIT License\n· Material Design Icons — Apache License 2.0\n· Inter-tiparo — SIL Open Font License 1.1",
   "Settings.Toast.GameDirChanged": "Ŝanĝis la ludan dosierujon: {0}",
   "Settings.Toast.GameDirReset": "Restaŭris la defaŭltan ludan dosierujon",
   "Settings.Toast.GameDirOpening": "Malfermis la ludan dosierujon",

@@ -3,7 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:controls="clr-namespace:Mofumofu.Launcher.Controls"
-             xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
+        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
              xmlns:views="clr-namespace:Mofumofu.Launcher.Views"
              mc:Ignorable="d" d:DesignWidth="1240" d:DesignHeight="694"
              x:Class="Mofumofu.Launcher.Views.InstancesView"
@@ -40,7 +40,7 @@
                     <Border Width="32" Height="32" CornerRadius="8"
                             Background="{DynamicResource NekoFieldBrush}">
                         <Grid>
-                            <controls:IconParkIcon Kind="IconFluentBox" Width="15" Height="15"
+                            <neko:IconParkIcon Kind="IconFluentBox" Width="15" Height="15"
                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                             <Image Tag="{Binding}" Loaded="OnContentIconLoaded"
                                    Width="32" Height="32" Stretch="UniformToFill" />
@@ -64,7 +64,7 @@
                     <Border Width="32" Height="32" CornerRadius="8"
                             Background="{DynamicResource NekoFieldBrush}">
                         <Grid>
-                            <controls:IconParkIcon Kind="IconFluentGlobe" Width="15" Height="15"
+                            <neko:IconParkIcon Kind="IconFluentGlobe" Width="15" Height="15"
                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                             <Image Tag="{Binding}" Loaded="OnContentIconLoaded"
                                    Width="32" Height="32" Stretch="UniformToFill" />
@@ -81,22 +81,22 @@
                         <Button Classes="icon" Width="28" Height="28"
                                 ToolTip.Tip="{DynamicResource L.Instances.Worlds.Rewind}"
                                 Click="OnWorldRewindClick">
-                            <controls:IconParkIcon Kind="IconRestore" Width="12" Height="12" />
+                            <neko:IconParkIcon Kind="IconRestore" Width="12" Height="12" />
                         </Button>
                         <Button Classes="icon" Width="28" Height="28"
                                 ToolTip.Tip="{DynamicResource L.Instances.Worlds.Backup}"
                                 Click="OnBackupWorldClick">
-                            <controls:IconParkIcon Kind="IconDisk" Width="12" Height="12" />
+                            <neko:IconParkIcon Kind="IconDisk" Width="12" Height="12" />
                         </Button>
                         <Button Classes="icon" Width="28" Height="28"
                                 ToolTip.Tip="{DynamicResource L.Instances.Worlds.Export}"
                                 Click="OnExportWorldClick">
-                            <controls:IconParkIcon Kind="IconDownload" Width="12" Height="12" />
+                            <neko:IconParkIcon Kind="IconDownload" Width="12" Height="12" />
                         </Button>
                         <Button Classes="icon" Width="28" Height="28"
                                 ToolTip.Tip="{DynamicResource L.Instances.Worlds.Enter}"
                                 Click="OnWorldOpenClick">
-                            <controls:IconParkIcon Kind="IconFolder" Width="12" Height="12" />
+                            <neko:IconParkIcon Kind="IconFolder" Width="12" Height="12" />
                         </Button>
                     </StackPanel>
                 </Grid>
@@ -107,7 +107,7 @@
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="4,2">
                     <Border Width="34" Height="34" CornerRadius="9"
                             Background="{DynamicResource NekoFieldBrush}">
-                        <controls:IconParkIcon Kind="IconFluentCoffee" Width="16" Height="16"
+                        <neko:IconParkIcon Kind="IconFluentCoffee" Width="16" Height="16"
                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <StackPanel Grid.Column="1" Margin="10,0" Spacing="1"
@@ -192,25 +192,25 @@
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button Classes="ghost" Height="36" Padding="12,0" Click="OnImportClick">
                         <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                            <controls:IconParkIcon Kind="IconDownload" Width="14" Height="14" />
+                            <neko:IconParkIcon Kind="IconDownload" Width="14" Height="14" />
                             <TextBlock Text="{DynamicResource L.Instances.Action.Import}" FontSize="12" />
                         </StackPanel>
                     </Button>
                     <Button Classes="ghost" Height="36" Padding="12,0" Click="OnRescanClick">
                         <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                            <controls:IconParkIcon Kind="IconRefresh" Width="14" Height="14" />
+                            <neko:IconParkIcon Kind="IconRefresh" Width="14" Height="14" />
                             <TextBlock Text="{DynamicResource L.Instances.Action.Rescan}" FontSize="12" />
                         </StackPanel>
                     </Button>
                     <Button Classes="ghost" Height="36" Padding="12,0" Click="OnOpenGameDirClick">
                         <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                            <controls:IconParkIcon Kind="IconFolder" Width="14" Height="14" />
+                            <neko:IconParkIcon Kind="IconFolder" Width="14" Height="14" />
                             <TextBlock Text="{DynamicResource L.Instances.Action.OpenGameDir}" FontSize="12" />
                         </StackPanel>
                     </Button>
                     <Button Classes="ghost" Height="36" Padding="12,0" Click="OnRewindClick">
                         <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                            <controls:IconParkIcon Kind="IconRestore" Width="14" Height="14" />
+                            <neko:IconParkIcon Kind="IconRestore" Width="14" Height="14" />
                             <TextBlock Text="{DynamicResource L.Instances.Action.Rewind}" FontSize="12" />
                         </StackPanel>
                     </Button>
@@ -229,7 +229,7 @@
                 <Button Grid.Column="1" Classes="round" Margin="10,0,0,0"
                         ToolTip.Tip="{DynamicResource L.Instances.Action.NewInstance}"
                         Click="OnNewInstanceClick">
-                    <controls:IconParkIcon Kind="IconPlus" Width="16" Height="16" />
+                    <neko:IconParkIcon Kind="IconPlus" Width="16" Height="16" />
                 </Button>
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="10"
                             VerticalAlignment="Center">
@@ -243,7 +243,7 @@
         </Border>
 
         <Grid Grid.Row="2" ColumnDefinitions="330,*">
-            <suki:GlassCard Grid.Column="0" CornerRadius="12" Padding="12" Margin="0,0,12,0"
+            <neko:NekoCard Grid.Column="0" CornerRadius="12" Padding="12" Margin="0,0,12,0"
                             HorizontalContentAlignment="Stretch"
                             VerticalContentAlignment="Stretch">
                 <Grid RowDefinitions="Auto,*">
@@ -266,7 +266,7 @@
                                    IsVisible="False" IsHitTestVisible="False" />
                     </Grid>
                 </Grid>
-            </suki:GlassCard>
+            </neko:NekoCard>
 
             <Border x:Name="DetailPanel" Grid.Column="1" Classes="card" Padding="18">
                 <Grid RowDefinitions="Auto,Auto,*">
@@ -295,7 +295,7 @@
                                 <Button Classes="ghost" Height="34" Padding="10,0" Click="OnAgentInstanceCheck"
                                         ToolTip.Tip="{DynamicResource L.Agent.Task.Instance.Title}">
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                        <controls:IconParkIcon Kind="IconRobot" Width="13" Height="13" />
+                                        <neko:IconParkIcon Kind="IconRobot" Width="13" Height="13" />
                                         <TextBlock Text="{DynamicResource L.Agent.Task.Instance.Action}" FontSize="12" />
                                     </StackPanel>
                                 </Button>
@@ -303,7 +303,7 @@
                                         Click="OnOpenFolderClick">
                                     <StackPanel Orientation="Horizontal" Spacing="6"
                                                 VerticalAlignment="Center">
-                                        <controls:IconParkIcon Kind="IconFolder" Width="13" Height="13" />
+                                        <neko:IconParkIcon Kind="IconFolder" Width="13" Height="13" />
                                         <TextBlock Text="{DynamicResource L.Instances.Detail.OpenFolder}" FontSize="12" />
                                     </StackPanel>
                                 </Button>
@@ -311,7 +311,7 @@
                                         Padding="18,0" Click="OnLaunchClick">
                                     <StackPanel Orientation="Horizontal" Spacing="7"
                                                 VerticalAlignment="Center">
-                                        <controls:IconParkIcon x:Name="DetailLaunchIcon"
+                                        <neko:IconParkIcon x:Name="DetailLaunchIcon"
                                                   Kind="IconPlay" Width="14" Height="14" />
                                         <TextBlock x:Name="DetailLaunchText"
                                                    Text="{DynamicResource L.Instances.Detail.Launch}"
@@ -342,26 +342,16 @@
                         </Grid>
                     </Border>
 
-                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="2" Margin="0,14,0,8">
-                        <Button x:Name="TabOverview" Classes="pill active"
-                                Content="{DynamicResource L.Instances.Tab.Overview}"
-                                Tag="overview" Click="OnTabClick" />
-                        <Button x:Name="TabLaunch" Classes="pill"
-                                Content="{DynamicResource L.Instances.Tab.Launch}"
-                                Tag="launch" Click="OnTabClick" />
-                        <Button x:Name="TabJava" Classes="pill"
-                                Content="{DynamicResource L.Instances.Tab.Java}"
-                                Tag="java" Click="OnTabClick" />
-                        <Button x:Name="TabContent" Classes="pill"
-                                Content="{DynamicResource L.Instances.Tab.Content}"
-                                Tag="content" Click="OnTabClick" />
-                        <Button x:Name="TabGame" Classes="pill"
-                                Content="{DynamicResource L.Instances.Tab.Game}"
-                                Tag="game" Click="OnTabClick" />
-                        <Button x:Name="TabManage" Classes="pill"
-                                Content="{DynamicResource L.Instances.Tab.Manage}"
-                                Tag="manage" Click="OnTabClick" />
-                    </StackPanel>
+                    <neko:NekoTabControl x:Name="DetailTabs" Grid.Row="1" Classes="strip"
+                                         SelectedIndex="0" Margin="0,14,0,8"
+                                         SelectionChanged="OnDetailTabChanged">
+                        <TabItem Header="{DynamicResource L.Instances.Tab.Overview}" Tag="overview" />
+                        <TabItem Header="{DynamicResource L.Instances.Tab.Launch}" Tag="launch" />
+                        <TabItem Header="{DynamicResource L.Instances.Tab.Java}" Tag="java" />
+                        <TabItem Header="{DynamicResource L.Instances.Tab.Content}" Tag="content" />
+                        <TabItem Header="{DynamicResource L.Instances.Tab.Game}" Tag="game" />
+                        <TabItem Header="{DynamicResource L.Instances.Tab.Manage}" Tag="manage" />
+                    </neko:NekoTabControl>
 
                     <ScrollViewer x:Name="DetailScroll" Grid.Row="2"
                                   HorizontalScrollBarVisibility="Disabled"
@@ -417,7 +407,7 @@
                                                               Margin="0,4">
                                                             <Border Width="34" Height="34" CornerRadius="9"
                                                                     Background="{DynamicResource NekoFieldBrush}">
-                                                                <controls:IconParkIcon Kind="{Binding IconKey}"
+                                                                <neko:IconParkIcon Kind="{Binding IconKey}"
                                                                           Width="15" Height="15"
                                                                           HorizontalAlignment="Center"
                                                                           VerticalAlignment="Center" />
@@ -440,14 +430,14 @@
                                                                 <Button Classes="icon" Width="30" Height="30"
                                                                         ToolTip.Tip="{DynamicResource L.Instances.Worlds.Rewind}"
                                                                         Click="OnWorldRewindClick">
-                                                                    <controls:IconParkIcon Kind="IconRestore"
+                                                                    <neko:IconParkIcon Kind="IconRestore"
                                                                               Width="12" Height="12" />
                                                                 </Button>
                                                                 <Button Classes="icon" Width="30" Height="30"
                                                                         ToolTip.Tip="{DynamicResource L.Instances.Worlds.Enter}"
                                                                         Tag="{Binding Name}"
                                                                         Click="OnEnterWorldClick">
-                                                                    <controls:IconParkIcon Kind="IconPlay"
+                                                                    <neko:IconParkIcon Kind="IconPlay"
                                                                               Width="12" Height="12" />
                                                                 </Button>
                                                             </StackPanel>
@@ -595,7 +585,7 @@
                                                 <Grid ColumnDefinitions="*,Auto">
                                                     <StackPanel Orientation="Horizontal" Spacing="8"
                                                                 VerticalAlignment="Center">
-                                                        <controls:IconParkIcon Kind="IconFluentDownload" Width="13" Height="13" />
+                                                        <neko:IconParkIcon Kind="IconFluentDownload" Width="13" Height="13" />
                                                         <TextBlock x:Name="ModUpdateTitle" FontSize="12.5"
                                                                    FontWeight="SemiBold" VerticalAlignment="Center" />
                                                         <TextBlock x:Name="ModUpdateHint" Classes="caption"
@@ -606,7 +596,7 @@
                                                                 Click="OnUpdateAllModsClick" />
                                                         <Button Classes="icon" Width="26" Height="26"
                                                                 Click="OnCloseModUpdatesClick">
-                                                            <controls:IconParkIcon Kind="IconFluentDismiss" Width="11" Height="11" />
+                                                            <neko:IconParkIcon Kind="IconFluentDismiss" Width="11" Height="11" />
                                                         </Button>
                                                     </StackPanel>
                                                 </Grid>
@@ -619,7 +609,7 @@
                                                                     <Border Width="30" Height="30" CornerRadius="7"
                                                                             Background="{DynamicResource NekoFieldBrush}">
                                                                         <Grid>
-                                                                            <controls:IconParkIcon Kind="IconFluentBox"
+                                                                            <neko:IconParkIcon Kind="IconFluentBox"
                                                                                                    Width="14" Height="14"
                                                                                                    HorizontalAlignment="Center"
                                                                                                    VerticalAlignment="Center" />
@@ -803,7 +793,7 @@
                                             <Button Classes="ghost" Margin="0,0,8,8"
                                                     Click="OnUpdateInstanceClick">
                                                 <StackPanel Orientation="Horizontal" Spacing="7">
-                                                    <controls:IconParkIcon Kind="IconRefresh"
+                                                    <neko:IconParkIcon Kind="IconRefresh"
                                                               Width="14" Height="14" />
                                                     <TextBlock Text="{DynamicResource L.Instances.Manage.Update}" FontSize="12" />
                                                 </StackPanel>
@@ -811,7 +801,7 @@
                                             <Button Classes="ghost" Margin="0,0,8,8"
                                                     Click="OnRenameInstanceClick">
                                                 <StackPanel Orientation="Horizontal" Spacing="7">
-                                                    <controls:IconParkIcon Kind="IconCreator"
+                                                    <neko:IconParkIcon Kind="IconCreator"
                                                               Width="14" Height="14" />
                                                     <TextBlock Text="{DynamicResource L.Instances.Manage.Rename}" FontSize="12" />
                                                 </StackPanel>
@@ -819,7 +809,7 @@
                                             <Button Classes="ghost" Margin="0,0,8,8"
                                                     Click="OnDuplicateInstanceClick">
                                                 <StackPanel Orientation="Horizontal" Spacing="7">
-                                                    <controls:IconParkIcon Kind="IconRestore"
+                                                    <neko:IconParkIcon Kind="IconRestore"
                                                               Width="14" Height="14" />
                                                     <TextBlock Text="{DynamicResource L.Instances.Manage.Duplicate}" FontSize="12" />
                                                 </StackPanel>
@@ -827,7 +817,7 @@
                                             <Button Classes="ghost" Margin="0,0,8,8"
                                                     Click="OnOpenFolderClick">
                                                 <StackPanel Orientation="Horizontal" Spacing="7">
-                                                    <controls:IconParkIcon Kind="IconFolder"
+                                                    <neko:IconParkIcon Kind="IconFolder"
                                                               Width="14" Height="14" />
                                                     <TextBlock Text="{DynamicResource L.Instances.Manage.OpenFolder}" FontSize="12" />
                                                 </StackPanel>
@@ -835,7 +825,7 @@
                                             <Button Classes="ghost" Margin="0,0,8,8"
                                                     Click="OnExportModpackClick">
                                                 <StackPanel Orientation="Horizontal" Spacing="7">
-                                                    <controls:IconParkIcon Kind="IconDownload"
+                                                    <neko:IconParkIcon Kind="IconDownload"
                                                               Width="14" Height="14" />
                                                     <TextBlock Text="{DynamicResource L.Instances.Manage.ExportModpack}" FontSize="12" />
                                                 </StackPanel>

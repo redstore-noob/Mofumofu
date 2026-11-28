@@ -1,4 +1,8 @@
 ﻿{
+  "Servers.Empty.RemoteTitle": "リモートサーバーは未接続です",
+  "Servers.Empty.RemoteHint": "VPS に Mofumofu Agent を導入し、ペアリングリンクを貼り付けて接続してください。",
+  "Servers.Source.Local": "ローカルサーバー",
+  "Servers.Source.Remote": "VPS / リモート",
   "Servers.Page.NoLocal": "ローカルサーバーが見つかりません",
   "Servers.Action.Refresh": "更新",
   "Servers.Action.Import": "サーバーパッケージをインポート",

@@ -4,9 +4,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.VisualTree;
-using Mofumofu.Launcher.Services;
+using NekoUI.Services;
+using ThemeTokens = NekoUI.Services.NekoTokens;
 
-namespace Mofumofu.Launcher.Controls;
+namespace NekoUI.Controls;
 
 public sealed class IconParkIcon : Control
 {

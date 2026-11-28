@@ -1,0 +1,437 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:neko="clr-namespace:NekoUI.Controls"
+        xmlns:ripple="clr-namespace:Material.Ripple;assembly=NekoUI"
+        xmlns:assists="clr-namespace:Material.Styles.Assists;assembly=NekoUI">
+    <Styles.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://NekoUI/Themes/NekoTokens.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <!-- 界面字体：SukiUI 同款 Quicksand + CJK 回退 -->
+            <FontFamily x:Key="MaterialDesignFonts">avares://NekoUI/Assets/Fonts#Quicksand, Microsoft YaHei UI, Microsoft YaHei, PingFang SC</FontFamily>
+            <FontFamily x:Key="NekoFontFamily">avares://NekoUI/Assets/Fonts#Quicksand, Microsoft YaHei UI, Microsoft YaHei, PingFang SC</FontFamily>
+
+            <!-- NekoLauncher：自绘窗口栏打包成的可复用窗口 -->
+            <ControlTheme x:Key="{x:Type neko:NekoWindow}" TargetType="neko:NekoWindow">
+                <Setter Property="Background" Value="{DynamicResource NekoSurfaceBrush}" />
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Panel>
+                            <Grid RowDefinitions="40,*">
+                                <Border Name="PART_TitleBar" Grid.Row="0"
+                                        Background="{DynamicResource NekoTitleBarBrush}"
+                                        BorderBrush="{DynamicResource NekoBorderBrush}"
+                                        BorderThickness="0,0,0,1">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" Margin="14,0,8,0">
+                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <Image Source="{TemplateBinding TitleIcon}" Width="18" Height="18"
+                                                   IsVisible="{Binding TitleIcon, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                            <TextBlock Text="{TemplateBinding Title}" FontSize="13.5" FontWeight="SemiBold"
+                                                       VerticalAlignment="Center" Foreground="{DynamicResource NekoTextBrush}" />
+                                            <ContentControl Content="{TemplateBinding TitleBarExtra}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                            <Button Name="PART_MinimizeButton" Classes="icon" Width="34" Height="30">
+                                                <neko:IconParkIcon Kind="IconMinimize" Width="12" Height="12" />
+                                            </Button>
+                                            <Button Name="PART_MaximizeButton" Classes="icon" Width="34" Height="30"
+                                                    IsVisible="{TemplateBinding CanMaximize}">
+                                                <neko:IconParkIcon Name="PART_MaximizeIcon" Kind="IconMaximize" Width="12" Height="12" />
+                                            </Button>
+                                            <Button Name="PART_CloseButton" Classes="icon neko-close" Width="34" Height="30">
+                                                <neko:IconParkIcon Kind="IconClose" Width="12" Height="12" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <ContentPresenter Name="PART_ContentPresenter" Grid.Row="1"
+                                                  Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                  Padding="{TemplateBinding Padding}"
+                                                  Background="{TemplateBinding Background}" />
+                            </Grid>
+                            <Panel IsVisible="{TemplateBinding CanResize}">
+                                <Border Name="PART_ResizeTop" Tag="North" Height="4" VerticalAlignment="Top"
+                                        HorizontalAlignment="Stretch" Background="Transparent" Cursor="SizeNorthSouth" />
+                                <Border Name="PART_ResizeBottom" Tag="South" Height="4" VerticalAlignment="Bottom"
+                                        HorizontalAlignment="Stretch" Background="Transparent" Cursor="SizeNorthSouth" />
+                                <Border Name="PART_ResizeLeft" Tag="West" Width="4" HorizontalAlignment="Left"
+                                        VerticalAlignment="Stretch" Background="Transparent" Cursor="SizeWestEast" />
+                                <Border Name="PART_ResizeRight" Tag="East" Width="4" HorizontalAlignment="Right"
+                                        VerticalAlignment="Stretch" Background="Transparent" Cursor="SizeWestEast" />
+                                <Border Name="PART_ResizeTopLeft" Tag="NorthWest" Width="8" Height="8"
+                                        HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" Cursor="TopLeftCorner" />
+                                <Border Name="PART_ResizeTopRight" Tag="NorthEast" Width="8" Height="8"
+                                        HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" Cursor="TopRightCorner" />
+                                <Border Name="PART_ResizeBottomLeft" Tag="SouthWest" Width="8" Height="8"
+                                        HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomLeftCorner" />
+                                <Border Name="PART_ResizeBottomRight" Tag="SouthEast" Width="8" Height="8"
+                                        HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomRightCorner" />
+                            </Panel>
+                        </Panel>
+                    </ControlTemplate>
+                </Setter>
+            </ControlTheme>
+
+            <!-- SideView：侧边栏 + 内容区，用法与 TabControl 相同 -->
+            <ControlTheme x:Key="{x:Type neko:NekoSideView}" TargetType="neko:NekoSideView">
+                <Setter Property="ItemsPanel">
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Vertical" Spacing="4" />
+                    </ItemsPanelTemplate>
+                </Setter>
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Grid Name="PART_RootGrid" ColumnDefinitions="236,*">
+                            <Border CornerRadius="18" Background="{DynamicResource NekoCardBrush}"
+                                    BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1" Padding="10">
+                                <Grid RowDefinitions="*,Auto">
+                                    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                        <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                                    </ScrollViewer>
+                                    <ContentPresenter Name="PART_Footer" Grid.Row="1" Content="{TemplateBinding Footer}" />
+                                </Grid>
+                            </Border>
+                            <ContentPresenter Name="PART_SelectedContentPresenter" Grid.Column="1"
+                                              Content="{TemplateBinding SelectedContent}"
+                                              ContentTemplate="{TemplateBinding SelectedContentTemplate}"
+                                              Margin="16,0,0,0" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter>
+            </ControlTheme>
+
+            <ControlTheme x:Key="{x:Type neko:NekoSideViewItem}" TargetType="neko:NekoSideViewItem">
+                <Setter Property="Foreground" Value="{DynamicResource NekoNavIdleBrush}" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Border Name="PART_Root" CornerRadius="10" Padding="10,9"
+                                Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <neko:IconParkIcon Kind="{TemplateBinding IconKind}" Width="16" Height="16"
+                                                   VerticalAlignment="Center" />
+                                <ContentPresenter Content="{TemplateBinding Header}"
+                                                  ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                                  VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                    </ControlTemplate>
+                </Setter>
+                <Style Selector="^:pointerover /template/ Border#PART_Root">
+                    <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+                </Style>
+                <Style Selector="^:selected /template/ Border#PART_Root">
+                    <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
+                </Style>
+                <Style Selector="^:selected">
+                    <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </Style>
+            </ControlTheme>
+
+            <!-- TabControl：shadcn 风格胶囊条 + 跟随选中项滑动的指示器 -->
+            <ControlTheme x:Key="{x:Type neko:NekoTabControl}" TargetType="neko:NekoTabControl">
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Grid RowDefinitions="Auto,*">
+                            <Border CornerRadius="999" Background="{DynamicResource NekoFieldSoftBrush}"
+                                    BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1"
+                                    Padding="4" HorizontalAlignment="Left">
+                                <Panel Name="PART_StripPanel">
+                                    <Border Name="PART_Indicator" CornerRadius="999" Width="0"
+                                            Background="{DynamicResource NekoAccentSoftBrush}"
+                                            HorizontalAlignment="Left" VerticalAlignment="Stretch" />
+                                    <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                                </Panel>
+                            </Border>
+                            <Grid Name="PART_ContentHost" Grid.Row="1" Margin="0,10,0,0">
+                                <ContentPresenter Name="PART_SelectedContentPresenter"
+                                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                                <ContentPresenter Name="PART_OldContentPresenter"
+                                                  IsVisible="False"
+                                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            </Grid>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter>
+            </ControlTheme>
+
+            <!-- Expander：0.5s 由快到慢的非线性展开/收缩 -->
+            <ControlTheme x:Key="{x:Type neko:NekoExpander}" TargetType="neko:NekoExpander">
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <StackPanel>
+                            <ToggleButton Name="PART_Header" Classes="neko-expander-header"
+                                          IsChecked="{TemplateBinding IsExpanded, Mode=TwoWay}"
+                                          Content="{TemplateBinding Header}"
+                                          ContentTemplate="{TemplateBinding HeaderTemplate}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate>
+                                        <Border Background="{TemplateBinding Background}" CornerRadius="10" Padding="10,8">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <ContentPresenter Content="{TemplateBinding Content}"
+                                                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                                  VerticalAlignment="Center" />
+                                                <neko:IconParkIcon Name="PART_Chevron" Grid.Column="1" Kind="IconChevronDown"
+                                                                   Width="14" Height="14" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <Border Name="PART_ContentBorder" ClipToBounds="True" Height="0" IsVisible="False">
+                                <ContentPresenter Name="PART_ContentPresenter"
+                                                  Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}" />
+                            </Border>
+                        </StackPanel>
+                    </ControlTemplate>
+                </Setter>
+            </ControlTheme>
+
+            <!-- Capsule：图标 + 文字的小胶囊 -->
+            <ControlTheme x:Key="{x:Type neko:NekoCapsule}" TargetType="neko:NekoCapsule">
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Border CornerRadius="999" Background="{DynamicResource NekoFieldSoftBrush}"
+                                BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1" Padding="10,4">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <neko:IconParkIcon Kind="{TemplateBinding IconKind}" Width="12" Height="12"
+                                                   VerticalAlignment="Center" />
+                                <TextBlock Text="{TemplateBinding Text}" FontSize="11.5"
+                                           Foreground="{DynamicResource NekoMutedBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                    </ControlTemplate>
+                </Setter>
+            </ControlTheme>
+
+            <!-- Card：默认原生 backdrop blur（强度 50），MD3 标准圆角 12 -->
+            <ControlTheme x:Key="{x:Type neko:NekoCard}" TargetType="neko:NekoCard">
+                <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            </ControlTheme>
+
+            <!-- ListBoxItem：悬停水波纹（鼠标中心向两侧扩散 ~0.3s），边框常宽 1 杜绝悬停变宽 -->
+            <ControlTheme x:Key="{x:Type ListBoxItem}" TargetType="ListBoxItem">
+                <Setter Property="Padding" Value="10,8" />
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <ripple:RippleEffect Name="PART_Ripple"
+                                             RaiseOnPointerOver="True"
+                                             RippleDuration="0.3"
+                                             FadeOutDuration="0.05"
+                                             RippleFill="{DynamicResource NekoControlHoverBrush}"
+                                             RippleOpacity="0.5"
+                                             CornerRadius="8"
+                                             BorderThickness="1"
+                                             BorderBrush="Transparent"
+                                             Background="Transparent"
+                                             Padding="{TemplateBinding Padding}">
+                            <ContentPresenter Name="PART_ContentPresenter"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </ripple:RippleEffect>
+                    </ControlTemplate>
+                </Setter>
+                <Style Selector="^:pointerover /template/ ripple|RippleEffect#PART_Ripple">
+                    <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+                </Style>
+                <Style Selector="^:selected /template/ ripple|RippleEffect#PART_Ripple">
+                    <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
+                </Style>
+            </ControlTheme>
+
+        </ResourceDictionary>
+    </Styles.Resources>
+
+    <Style Selector="Window">
+        <Setter Property="FontFamily" Value="{DynamicResource NekoFontFamily}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="PopupRoot">
+        <Setter Property="FontFamily" Value="{DynamicResource NekoFontFamily}" />
+    </Style>
+    <Style Selector="OverlayPopupHost">
+        <Setter Property="FontFamily" Value="{DynamicResource NekoFontFamily}" />
+    </Style>
+
+    <Style Selector="Button.icon">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+    </Style>
+    <Style Selector="Button.icon:pointerover">
+        <Setter Property="Background" Value="{DynamicResource NekoControlHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="Button.icon:pressed">
+        <Setter Property="Background" Value="{DynamicResource NekoControlPressedBrush}" />
+    </Style>
+    <Style Selector="Button.neko-close:pointerover">
+        <Setter Property="Background" Value="{DynamicResource NekoDangerBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoDangerOnBrush}" />
+    </Style>
+
+    <!-- neko-row：无边框菜单行（开始菜单 / 列表行一类）。
+         Material 默认 Button 带 Depth1 阴影，看起来像每行一圈描边，这里归零；
+         悬停/按下只换背景色，不画边框；悬停时左侧显示小高亮竖条。 -->
+    <Style Selector="Button.neko-row">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="Height" Value="38" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="assists:ShadowAssist.ShadowDepth" Value="Depth0" />
+        <Setter Property="assists:ButtonAssist.HoverColor" Value="Transparent" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Name="PART_RootBorder"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="{TemplateBinding CornerRadius}">
+                    <Grid>
+                        <ContentPresenter Name="PART_ContentPresenter"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Padding="{TemplateBinding Padding}"
+                                          RecognizesAccessKey="True"
+                                          Background="Transparent"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        <Border Name="PART_HoverBar"
+                                Width="3" Height="18"
+                                CornerRadius="1.5"
+                                Background="{DynamicResource NekoAccentBrush}"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                Margin="4,0,0,0"
+                                Opacity="0"
+                                IsHitTestVisible="False" />
+                    </Grid>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="Button.neko-row /template/ Border#PART_HoverBar">
+        <Setter Property="Transitions">
+            <Transitions>
+                <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Button.neko-row:pointerover">
+        <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+    </Style>
+    <Style Selector="Button.neko-row:pointerover /template/ Border#PART_HoverBar">
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Button.neko-row.danger:pointerover /template/ Border#PART_HoverBar">
+        <Setter Property="Background" Value="{DynamicResource NekoDangerBrush}" />
+    </Style>
+    <Style Selector="Button.neko-row:pressed">
+        <Setter Property="Background" Value="{DynamicResource NekoControlPressedBrush}" />
+    </Style>
+    <!-- no-bar：底部操作一类的行不需要左侧悬浮竖条 -->
+    <Style Selector="Button.neko-row.no-bar:pointerover /template/ Border#PART_HoverBar">
+        <Setter Property="Opacity" Value="0" />
+    </Style>
+    <!-- featured：菜单里的特色行（桌面），强调色底 + 更高的行高 -->
+    <Style Selector="Button.neko-row.featured">
+        <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Height" Value="60" />
+    </Style>
+    <Style Selector="Button.neko-row.featured:pointerover">
+        <Setter Property="Background" Value="{DynamicResource NekoAccentSoftHoverBrush}" />
+    </Style>
+
+    <!-- neko-action：菜单底部的实体操作按钮（重启 / 退出），叠在 neko-row 模板上使用 -->
+    <Style Selector="Button.neko-action">
+        <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="Height" Value="36" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="FontSize" Value="12.5" />
+    </Style>
+    <Style Selector="Button.neko-action:pointerover">
+        <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
+    </Style>
+    <Style Selector="Button.neko-action:pressed">
+        <Setter Property="Background" Value="{DynamicResource NekoControlPressedBrush}" />
+    </Style>
+    <Style Selector="Button.neko-action.danger">
+        <Setter Property="Background" Value="{DynamicResource NekoDangerSoftBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoDangerBrush}" />
+    </Style>
+    <Style Selector="Button.neko-action.danger:pointerover">
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoDangerBrush}" />
+    </Style>
+
+    <Style Selector="neko|NekoTabControl TabItem">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="CornerRadius" Value="999" />
+        <Setter Property="Padding" Value="14,6" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <!-- 自定义模板：去掉 Material TabItem 的选中下划线与 48px 最小高度 -->
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="{TemplateBinding Background}"
+                        CornerRadius="{TemplateBinding CornerRadius}"
+                        Padding="{TemplateBinding Padding}">
+                    <ContentPresenter Name="PART_HeaderPresenter"
+                                      Content="{TemplateBinding Header}"
+                                      ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="neko|NekoTabControl TabItem:pointerover">
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="neko|NekoTabControl TabItem:selected">
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <!-- strip：只把胶囊条当选择器用（内容面板挂在外部），隐藏内容区 -->
+    <Style Selector="neko|NekoTabControl.strip /template/ Grid#PART_ContentHost">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+
+    <Style Selector="ToggleButton.neko-expander-header">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.neko-expander-header:pointerover">
+        <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+    </Style>
+    <Style Selector="neko|NekoSideViewItem.dim">
+        <Setter Property="Opacity" Value="0.45" />
+    </Style>
+</Styles>

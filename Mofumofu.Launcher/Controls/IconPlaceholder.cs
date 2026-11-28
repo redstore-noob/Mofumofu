@@ -1,3 +1,4 @@
+using NekoUI.Controls;
 using Avalonia.Controls;
 
 namespace Mofumofu.Launcher.Controls;

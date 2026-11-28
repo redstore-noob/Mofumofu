@@ -6,7 +6,7 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
     <ItemGroup>
-        <PackageReference Include="Avalonia" Version="12.1.4" ExcludeAssets="runtime"/>
+        <PackageReference Include="Avalonia" Version="12.2.0" ExcludeAssets="runtime"/>
     </ItemGroup>
     <ItemGroup>
       <Folder Include="Data\" />

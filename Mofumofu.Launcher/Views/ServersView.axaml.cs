@@ -25,7 +25,6 @@ using AvaloniaEdit.Highlighting;
 using AvaloniaEdit.Highlighting.Xshd;
 using AvaloniaEdit.Search;
 using Avalonia.VisualTree;
-using SukiUI.Controls;
 using MofuCore.Tools;
 using CoreServerFiles = MofuCore.Server.ServerFiles;
 using CoreFileEntry = MofuCore.Server.ServerFileEntry;
@@ -60,7 +59,12 @@ public partial class ServersView : UserControl
     private readonly DispatcherTimer _refreshTimer;
 
     private bool _ready;
+    private bool _sourceTabsReady;
+    private bool _syncingSourceTabs;
+    private bool _detailTabsReady;
+    private bool _syncingDetailTabs;
     private bool _localMode;
+    private bool _showRemoteServers;
     private bool _playerRefreshBusy;
     private bool _statusRefreshBusy;
     private int _playerRefreshToken;
@@ -92,7 +96,15 @@ public partial class ServersView : UserControl
         _refreshTimer.Tick += OnRefreshTick;
         _refreshTimer.Start();
 
-        LoadServers();
+        UpdateSourceVisuals();
+        _sourceTabsReady = true;
+        _detailTabsReady = true;
+        _ = InitializeServersAsync();
+    }
+
+    private async Task InitializeServersAsync()
+    {
+        await LoadServersAsync();
         RefreshServerList();
         ServerList.SelectedIndex = _visibleServers.Count > 0 ? 0 : -1;
 
@@ -109,7 +121,7 @@ public partial class ServersView : UserControl
         }
     }
 
-    private bool LoadServers()
+    private async Task<bool> LoadServersAsync()
     {
         if (_consoleBackend is not null)
         {
@@ -123,8 +135,7 @@ public partial class ServersView : UserControl
 
         try
         {
-            IReadOnlyList<BackendRegistration> registrations = ServerBackendRegistry
-                .LoadAsync().GetAwaiter().GetResult();
+            IReadOnlyList<BackendRegistration> registrations = await ServerBackendRegistry.LoadAsync();
             if (registrations.Count > 0)
             {
                 _localMode = registrations.Any(registration => registration.Backend.IsLocal);
@@ -162,12 +173,17 @@ public partial class ServersView : UserControl
         return "—";
     }
 
+    private List<ServerRow> SourceServers => _allServers
+        .Where(server => server.IsLocal != _showRemoteServers)
+        .ToList();
+
     private void RefreshServerList()
     {
         var query = (ServerSearch.Text ?? string.Empty).Trim();
+        List<ServerRow> sourceServers = SourceServers;
         var filtered = string.IsNullOrEmpty(query)
-            ? _allServers
-            : _allServers.Where(s => s.Matches(query)).ToList();
+            ? sourceServers
+            : sourceServers.Where(s => s.Matches(query)).ToList();
 
         var selectedId = (ServerList.SelectedItem as ServerRow)?.ServerId;
         var selectedName = (ServerList.SelectedItem as ServerRow)?.Name;
@@ -179,26 +195,36 @@ public partial class ServersView : UserControl
         }
 
         ServerList.ItemsSource = _visibleServers;
-        CountText.Text = $"{filtered.Count} / {_allServers.Count}";
+        CountText.Text = $"{filtered.Count} / {sourceServers.Count}";
         ListEmptyHint.IsVisible = filtered.Count == 0;
-        ListEmptyTitle.Text = _allServers.Count == 0
-            ? L.T("Servers.Empty.Title", "还没有服务器")
-            : L.T("Servers.List.Empty", "没有找到匹配的服务器");
-        ListEmptyText.Text = _allServers.Count == 0
-            ? L.T("Servers.Empty.Hint", "新建一台服务器，和好友一起开玩吧。")
-            : L.T("Servers.List.NoMatchHint", "换个关键词试试吧");
+        if (sourceServers.Count == 0)
+        {
+            ListEmptyTitle.Text = _showRemoteServers
+                ? L.T("Servers.Empty.RemoteTitle", "还没有连接远程服务器")
+                : L.T("Servers.Empty.Title", "还没有服务器");
+            ListEmptyText.Text = _showRemoteServers
+                ? L.T("Servers.Empty.RemoteHint", "在 VPS 上部署 Mofumofu Agent 后，粘贴配对链接即可连接。")
+                : L.T("Servers.Empty.Hint", "新建一台服务器，和好友一起开玩吧。");
+        }
+        else
+        {
+            ListEmptyTitle.Text = L.T("Servers.List.Empty", "没有找到匹配的服务器");
+            ListEmptyText.Text = L.T("Servers.List.NoMatchHint", "换个关键词试试吧");
+        }
 
         var index = selectedId is not null
             ? filtered.FindIndex(s => s.ServerId == selectedId)
             : filtered.FindIndex(s => s.Name == selectedName);
+        if (index < 0 && filtered.Count > 0) index = 0;
         if (index >= 0)
         {
             ServerList.SelectedIndex = index;
         }
-        else if (filtered.Count == 0)
+        else
         {
             ServerList.SelectedIndex = -1;
             _selectedServerId = null;
+            _selectedBackendKey = null;
             ShowEmptyDetail();
         }
     }
@@ -210,16 +236,57 @@ public partial class ServersView : UserControl
         if (ServerList.SelectedIndex < 0 && _visibleServers.Count > 0) ServerList.SelectedIndex = 0;
     }
 
+    private void OnSourceTabChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_sourceTabsReady || _syncingSourceTabs) return;
+        if ((sender as TabControl)?.SelectedItem is not TabItem { Tag: string tag }) return;
+        SelectSource(string.Equals(tag, "remote", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void SelectSource(bool remote)
+    {
+        _showRemoteServers = remote;
+        UpdateSourceVisuals();
+        RefreshServerList();
+        UpdateChips();
+        if (ServerList.SelectedItem is ServerRow row) LoadDetail(row);
+        else ShowEmptyDetail();
+    }
+
+    private void OnEmptyActionClick(object? sender, RoutedEventArgs e)
+    {
+        if (_showRemoteServers) OnPairRemoteServerClick(sender, e);
+        else OnCreateServerClick(sender, e);
+    }
+
+    private void UpdateSourceVisuals()
+    {
+        _syncingSourceTabs = true;
+        SourceTabs.SelectedIndex = _showRemoteServers ? 1 : 0;
+        _syncingSourceTabs = false;
+        ImportButton.IsVisible = !_showRemoteServers;
+        CreateServerButton.IsVisible = !_showRemoteServers;
+        PairRemoteButton.IsVisible = _showRemoteServers;
+        ListEmptyActionButton.Content = _showRemoteServers
+            ? L.T("Servers.Remote.AddRemote", "连接远程服务器")
+            : L.T("Servers.Action.NewServer", "新建服务器");
+        DetailEmptyActionButton.Content = ListEmptyActionButton.Content;
+        int count = SourceServers.Count;
+        SourceHint.Text = L.T("Servers.Chip.Total", "共 {0} 台服务器", count);
+    }
+
     private void UpdateChips()
     {
-        var running = _allServers.Count(s => s.Online);
-        var stopped = _allServers.Count - running;
-        var players = _allServers.Where(s => s.Online).Sum(s => s.Players);
+        List<ServerRow> servers = SourceServers;
+        var running = servers.Count(s => s.Online);
+        var stopped = servers.Count - running;
+        var players = servers.Where(s => s.Online).Sum(s => s.Players);
 
         RunningChipText.Text = running.ToString();
-        TotalChipText.Text = _allServers.Count.ToString();
+        TotalChipText.Text = servers.Count.ToString();
         StoppedChipText.Text = stopped.ToString();
         PlayersChipText.Text = players.ToString();
+        SourceHint.Text = L.T("Servers.Chip.Total", "共 {0} 台服务器", servers.Count);
     }
 
     private void ShowEmptyDetail()
@@ -993,16 +1060,17 @@ public partial class ServersView : UserControl
         Shell.Toast(L.T("Servers.Toast.Address", "服务器地址：{0}", row.Address));
     }
 
-    private void OnRefreshClick(object? sender, RoutedEventArgs e)
+    private async void OnRefreshClick(object? sender, RoutedEventArgs e)
     {
-        LoadServers();
+        await LoadServersAsync();
+        UpdateSourceVisuals();
         RefreshServerList();
         ServerList.SelectedIndex = _visibleServers.Count > 0 ? 0 : -1;
         UpdateChips();
         if (ServerList.SelectedItem is ServerRow row) LoadDetail(row);
         else ShowEmptyDetail();
 
-        Shell.Toast(L.T("Servers.Toast.Refreshed", "已刷新，共 {0} 台服务器", _allServers.Count));
+        Shell.Toast(L.T("Servers.Toast.Refreshed", "已刷新，共 {0} 台服务器", SourceServers.Count));
     }
 
     private async void OnImportClick(object? sender, RoutedEventArgs e)
@@ -1039,7 +1107,9 @@ public partial class ServersView : UserControl
             }
 
             string id = await CoreServerPackage.ImportAsync(path);
-            LoadServers();
+            _showRemoteServers = false;
+            UpdateSourceVisuals();
+            await LoadServersAsync();
             RefreshServerList();
             int index = IndexOfVisibleServer(id);
             ServerList.SelectedIndex = index >= 0 ? index : (_visibleServers.Count > 0 ? 0 : -1);
@@ -1066,9 +1136,11 @@ public partial class ServersView : UserControl
     private void OnPairRemoteServerClick(object? sender, RoutedEventArgs e)
     {
         var dialog = new RemoteServerPairDialog();
-        dialog.ServerPaired += connection =>
+        dialog.ServerPaired += async connection =>
         {
-            LoadServers();
+            _showRemoteServers = true;
+            UpdateSourceVisuals();
+            await LoadServersAsync();
             RefreshServerList();
             int index = _visibleServers.ToList().FindIndex(server =>
                 server.Backend.BackendKey == connection.BackendKey);
@@ -1083,9 +1155,11 @@ public partial class ServersView : UserControl
     private void OnCreateServerClick(object? sender, RoutedEventArgs e)
     {
         var dialog = new ServerCreateDialog();
-        dialog.ServerCreated += serverId =>
+        dialog.ServerCreated += async serverId =>
         {
-            LoadServers();
+            _showRemoteServers = false;
+            UpdateSourceVisuals();
+            await LoadServersAsync();
             RefreshServerList();
             int index = IndexOfVisibleServer(serverId);
             ServerList.SelectedIndex = index >= 0
@@ -1175,9 +1249,10 @@ public partial class ServersView : UserControl
         base.OnDetachedFromVisualTree(e);
     }
 
-    private void OnDetailTabClick(object? sender, RoutedEventArgs e)
+    private void OnDetailTabChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (sender is Button { Tag: string tab }) ShowDetailTab(tab);
+        if (!_detailTabsReady || _syncingDetailTabs) return;
+        if ((sender as TabControl)?.SelectedItem is TabItem { Tag: string tab }) ShowDetailTab(tab);
     }
 
     private void ShowDetailTab(string tab)
@@ -1189,11 +1264,17 @@ public partial class ServersView : UserControl
         PropertiesPane.IsVisible = tab == "properties";
         ActionsPane.IsVisible = tab == "actions";
 
-        SetTabActive(TabOverview, tab == "overview");
-        SetTabActive(TabFiles, tab == "files");
-        SetTabActive(TabBackups, tab == "backups");
-        SetTabActive(TabProperties, tab == "properties");
-        SetTabActive(TabActions, tab == "actions");
+        _syncingDetailTabs = true;
+        DetailTabs.SelectedIndex = tab switch
+        {
+            "overview" => 0,
+            "files" => 1,
+            "backups" => 2,
+            "properties" => 3,
+            "actions" => 4,
+            _ => 0,
+        };
+        _syncingDetailTabs = false;
 
         if (tab == "files") RefreshFiles();
         else if (tab == "backups") RefreshRewindBackups();
@@ -1208,13 +1289,7 @@ public partial class ServersView : UserControl
             "actions" => ActionsPane,
             _ => null,
         };
-        UiAnimations.Reset(pane);
-        UiAnimations.FadeSwap(pane, 160);
-    }
-
-    private static void SetTabActive(Button button, bool active)
-    {
-        button.Classes.Set("active", active);
+        UiAnimations.FadeThroughIn(pane);
     }
 
     private sealed record FileEntryRow(string Name, bool IsDir, long Size, string Relative)
@@ -2278,14 +2353,14 @@ public partial class ServersView : UserControl
                 "确定要解除与「{0}」的配对吗？只会删除本机保存的令牌，服务器端不受影响。", row.Name)));
 
         var cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
-        var confirm = MofuDialog.Danger(L.T("Servers.Remote.Unpair", "解除配对"), () =>
+        var confirm = MofuDialog.Danger(L.T("Servers.Remote.Unpair", "解除配对"), async () =>
         {
             MofuDialog.Close(content);
             try
             {
                 RemoteServerStore.Delete(row.Backend.BackendKey);
                 row.Backend.Dispose();
-                LoadServers();
+                await LoadServersAsync();
                 RefreshServerList();
                 UpdateChips();
                 ServerList.SelectedIndex = _visibleServers.Count > 0 ? 0 : -1;
@@ -2321,13 +2396,13 @@ public partial class ServersView : UserControl
             L.T("Servers.Delete.Confirm", "确定要删除服务器「{0}」吗？目录、存档与备份都会被删除，无法恢复。", name)));
 
         var cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
-        var confirm = MofuDialog.Danger(L.T("Servers.Delete.Action", "删除"), () =>
+        var confirm = MofuDialog.Danger(L.T("Servers.Delete.Action", "删除"), async () =>
         {
             MofuDialog.Close(content);
             try
             {
                 CoreServer.DeleteServer(id);
-                LoadServers();
+                await LoadServersAsync();
                 RefreshServerList();
                 UpdateChips();
                 ServerList.SelectedIndex = _visibleServers.Count > 0 ? 0 : -1;

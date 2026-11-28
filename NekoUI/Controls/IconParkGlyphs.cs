@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using Avalonia.Media;
 
-namespace Mofumofu.Launcher.Controls;
+namespace NekoUI.Controls;
 
-internal enum IconParkPaint
+public enum IconParkPaint
 {
     None,
     Accent,
@@ -12,13 +12,13 @@ internal enum IconParkPaint
     FieldSoft,
 }
 
-internal sealed record IconParkShape(
+public sealed record IconParkShape(
     Geometry Geometry,
     IconParkPaint FillPaint,
     bool HasStroke,
     IconParkPaint StrokePaint);
 
-internal static class IconParkGlyphs
+public static class IconParkGlyphs
 {
     public static readonly IReadOnlyDictionary<string, IconParkShape[]> ByKey =
         new Dictionary<string, IconParkShape[]>

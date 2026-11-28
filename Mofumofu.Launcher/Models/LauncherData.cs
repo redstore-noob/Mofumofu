@@ -36,10 +36,12 @@ public sealed record ResourceItem(
     string Likes,
     string Category,
     string Icon,
-    IReadOnlyList<string>? Badges = null)
+    IReadOnlyList<ResourceBadge>? Badges = null)
 {
     public string IconKey => Icon;
 }
+
+public sealed record ResourceBadge(string Label, string? Icon = null);
 
 public sealed record ServerConsoleLine(string Time, string Level, string Text);
 

@@ -1,3 +1,4 @@
+using NekoUI.Controls;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -19,7 +20,6 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Media.Transformation;
-using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using MofuCore.Config;
@@ -37,29 +37,6 @@ using Mofumofu.Launcher.Services.Plugins;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
-
-public sealed class DownloadIconConverter : IValueConverter
-{
-    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-    {
-        if (value is not string path || string.IsNullOrWhiteSpace(path))
-        {
-            return null;
-        }
-
-        try
-        {
-            return new Bitmap(AssetLoader.Open(new Uri(path)));
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
-        => throw new NotSupportedException();
-}
 
 public sealed class VersionBadgeBrushConverter : IValueConverter
 {
@@ -117,7 +94,7 @@ public partial class DownloadView : UserControl
         _ => L.T("Download.Task.Status.Downloading", "下载中"),
     };
 
-    private readonly List<Button> _tabButtons = new();
+    private readonly List<NekoSideViewItem> _tabButtons = new();
     private readonly List<Control> _tabPanels = new();
 
     private static event Action? ExtensionTabRequested;
@@ -127,7 +104,7 @@ public partial class DownloadView : UserControl
     private void OnExtensionTabRequested()
     {
         var button = _tabButtons.FirstOrDefault(b => string.Equals(b.Tag as string, "extension", StringComparison.Ordinal));
-        if (button is not null) OnTabClick(button, new RoutedEventArgs());
+        if (button is not null) SideTabs.SelectedItem = button;
     }
 
     private readonly Dictionary<string, TaskCard> _taskCards = new();
@@ -236,8 +213,12 @@ public partial class DownloadView : UserControl
             if (cache is null || cache.Versions.Count == 0) return false;
 
             _allVersions = cache.Versions
-                .Select(entry => new GameVersion(entry.Id, entry.Type, entry.ReleaseDate, entry.Installed, entry.Icon,
-                    VersionTypeKey(entry.TypeKey.Length > 0 ? entry.TypeKey : entry.Type)))
+                .Select(entry =>
+                {
+                    string typeKey = VersionTypeKey(entry.TypeKey.Length > 0 ? entry.TypeKey : entry.Type);
+                    return new GameVersion(entry.Id, entry.Type, entry.ReleaseDate, entry.Installed,
+                        VersionIcon(typeKey), typeKey);
+                })
                 .ToList();
             savedAt = cache.SavedAt;
             return true;
@@ -277,9 +258,23 @@ public partial class DownloadView : UserControl
 
     private static readonly JsonSerializerOptions ServerJsonOptions = new() { WriteIndented = false };
 
-    private static string VersionIcon(string type) => type == "snapshot"
-        ? "avares://Mofumofu.Launcher/Assets/instance-icons/snapshot_version.png"
-        : "avares://Mofumofu.Launcher/Assets/instance-icons/vanilla.png";
+    private static string VersionIcon(string type) => DownloadIconConverter.AssetPath(type switch
+    {
+        "snapshot" => "snapshot_version",
+        "old_alpha" or "old_beta" => "old_version",
+        _ => "vanilla",
+    });
+
+    private static string? LoaderIcon(string loader) => loader switch
+    {
+        "Vanilla" => DownloadIconConverter.AssetPath("vanilla"),
+        "Fabric" or "Quilt" => DownloadIconConverter.AssetPath("fabric"),
+        "Forge" => DownloadIconConverter.AssetPath("forge"),
+        "NeoForge" => DownloadIconConverter.AssetPath("neoforge"),
+        "OptiFine" => DownloadIconConverter.AssetPath("command_block"),
+        "LiteLoader" => DownloadIconConverter.AssetPath("liteloader"),
+        _ => null,
+    };
 
     private void OnRetryVersionsClick(object? sender, RoutedEventArgs e)
     {
@@ -733,9 +728,15 @@ public partial class DownloadView : UserControl
         await Task.WhenAll(LoadVersionsAsync(), LoadResourcesAsync("mod"), LoadResourcesAsync("modpack"));
     }
 
-    private void OnTabClick(object? sender, RoutedEventArgs e)
+    private void OnSideTabSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (sender is not Button { Tag: string tab }) return;
+        if (sender is NekoSideView { SelectedItem: NekoSideViewItem { Tag: string tab } })
+            SelectTab(tab);
+    }
+
+    private void SelectTab(string tab)
+    {
+        if (_tabPanels.Count == 0) return;
 
         if (MinecraftInstallPanel.IsVisible || ResourceDetailPanel.IsVisible)
         {
@@ -759,11 +760,9 @@ public partial class DownloadView : UserControl
         var direction = next >= _activeTabIndex ? 1 : -1;
         _activeTabIndex = next;
 
-        for (var i = 0; i < _tabButtons.Count; i++)
+        for (var i = 0; i < _tabPanels.Count; i++)
         {
-            var active = i == next;
-            _tabButtons[i].Classes.Set("active", active);
-            _tabPanels[i].IsVisible = active;
+            _tabPanels[i].IsVisible = i == next;
         }
 
         if (_tabPanels[next] is ScrollViewer scroll)
@@ -940,6 +939,8 @@ public partial class DownloadView : UserControl
         }
     }
 
+    private sealed record LoaderChoice(ModLoaderKind Kind, string Label, string? Icon);
+
     private static readonly ModLoaderKind[] LoaderChoices =
     [
         ModLoaderKind.Vanilla,
@@ -957,11 +958,12 @@ public partial class DownloadView : UserControl
 
         _minecraftInstallReady = false;
         MinecraftLoaderCombo.ItemsSource = LoaderChoices
-            .Select(kind => kind == ModLoaderKind.Vanilla
-                ? L.T("Download.Minecraft.Vanilla", "原版")
-                : ModLoaderInstaller.DisplayName(kind))
+            .Select(kind => new LoaderChoice(kind,
+                kind == ModLoaderKind.Vanilla ? L.T("Download.Minecraft.Vanilla", "原版") : ModLoaderInstaller.DisplayName(kind),
+                LoaderIcon(kind.ToString())))
             .ToList();
         MinecraftLoaderCombo.SelectedIndex = 0;
+        SyncInstallListSelection(MinecraftLoaderCombo);
         MinecraftLoaderVersionCombo.ItemsSource = null;
         MinecraftLoaderVersionRow.IsVisible = false;
         MinecraftLoaderLoadingText.IsVisible = false;
@@ -985,8 +987,28 @@ public partial class DownloadView : UserControl
         TabHost.IsVisible = true;
     }
 
+    private static void OnInstallListContainerPrepared(object? sender, ContainerPreparedEventArgs e)
+    {
+        if (sender is ListBox list && e.Container is ListBoxItem container)
+        {
+            container.Classes.Set("selected", ReferenceEquals(container.DataContext, list.SelectedItem));
+        }
+    }
+
+    private static void SyncInstallListSelection(ListBox list)
+    {
+        foreach (object? item in list.Items)
+        {
+            if (item is not null && list.ContainerFromItem(item) is ListBoxItem container)
+            {
+                container.Classes.Set("selected", ReferenceEquals(item, list.SelectedItem));
+            }
+        }
+    }
+
     private async void OnMinecraftLoaderChanged(object? sender, SelectionChangedEventArgs e)
     {
+        SyncInstallListSelection(MinecraftLoaderCombo);
         if (!_minecraftInstallReady) return;
 
         ModLoaderKind kind = CurrentMinecraftLoaderKind();
@@ -1015,6 +1037,7 @@ public partial class DownloadView : UserControl
 
     private void OnMinecraftLoaderVersionChanged(object? sender, SelectionChangedEventArgs e)
     {
+        SyncInstallListSelection(MinecraftLoaderVersionCombo);
         if (!_minecraftInstallReady) return;
         ModLoaderKind kind = CurrentMinecraftLoaderKind();
         if (kind == ModLoaderKind.Vanilla) return;
@@ -1045,6 +1068,7 @@ public partial class DownloadView : UserControl
                         : version.DisplayName + " " + L.T("Download.Minecraft.Install.TestBuild", "（测试版）"))
                     .ToList();
                 MinecraftLoaderVersionCombo.SelectedIndex = versions.Count > 0 ? 0 : -1;
+                SyncInstallListSelection(MinecraftLoaderVersionCombo);
                 MinecraftInstallButton.IsEnabled = versions.Count > 0;
                 if (versions.Count == 0)
                 {
@@ -1080,11 +1104,8 @@ public partial class DownloadView : UserControl
         }
     }
 
-    private ModLoaderKind CurrentMinecraftLoaderKind()
-    {
-        int index = MinecraftLoaderCombo.SelectedIndex;
-        return index >= 0 && index < LoaderChoices.Length ? LoaderChoices[index] : ModLoaderKind.Vanilla;
-    }
+    private ModLoaderKind CurrentMinecraftLoaderKind() =>
+        (MinecraftLoaderCombo.SelectedItem as LoaderChoice)?.Kind ?? ModLoaderKind.Vanilla;
 
     private ModLoaderVersionInfo? CurrentMinecraftLoaderVersion()
     {
@@ -1408,10 +1429,10 @@ public partial class DownloadView : UserControl
     private static readonly string[] LoaderOrder =
         ["fabric", "neoforge", "forge", "quilt", "liteloader", "rift"];
 
-    private static IReadOnlyList<string> ResourceBadges(ModrinthProject project, string type)
+    private static IReadOnlyList<ResourceBadge> ResourceBadges(ModrinthProject project, string type)
     {
         const int categoryLimit = 2;
-        List<string> badges = [];
+        List<ResourceBadge> badges = [];
         List<string> categories = project.DisplayCategories.Count > 0
             ? project.DisplayCategories
             : project.Categories;
@@ -1421,7 +1442,7 @@ public partial class DownloadView : UserControl
             if (badges.Count >= categoryLimit) break;
             if (LoaderOrder.Contains(category, StringComparer.OrdinalIgnoreCase)) continue;
             string display = LocalizedModCategory(category);
-            if (!badges.Contains(display)) badges.Add(display);
+            if (!badges.Any(badge => badge.Label == display)) badges.Add(new ResourceBadge(display));
         }
 
         if (type is "mod" or "modpack")
@@ -1429,7 +1450,10 @@ public partial class DownloadView : UserControl
             foreach (string loader in LoaderOrder)
             {
                 if (project.Categories.Contains(loader, StringComparer.OrdinalIgnoreCase))
-                    badges.Add(LoaderBadge(loader));
+                {
+                    string label = LoaderBadge(loader);
+                    badges.Add(new ResourceBadge(label, LoaderIcon(label)));
+                }
             }
         }
 
@@ -2109,8 +2133,7 @@ public partial class DownloadView : UserControl
             _javaCandidates = candidates;
             JavaCandidateList.ItemsSource = candidates;
             JavaEmptyOverlay.IsVisible = candidates.Count == 0;
-            UiAnimations.Reset(JavaCandidateList);
-            UiAnimations.FadeSlideIn(JavaCandidateList, 0.995, 4, 140);
+            UiAnimations.FadeThroughIn(JavaCandidateList);
             JavaCandidateStatus.Text = candidates.Count == 0
                 ? string.Empty
                 : L.T("Download.Java.CandidatesCount", "{0} 个可用版本 · 将自动选择当前平台安装包",
@@ -2130,9 +2153,10 @@ public partial class DownloadView : UserControl
     private void OnRefreshJavaCandidatesClick(object? sender, RoutedEventArgs e) =>
         _ = LoadJavaCandidatesAsync();
 
-    private void OnJavaVendorPillClick(object? sender, RoutedEventArgs e)
+    private void OnJavaVendorTabChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (sender is not Button { Tag: string tag } || !Enum.TryParse(tag, out VendorJavaKind kind))
+        if ((sender as TabControl)?.SelectedItem is not TabItem { Tag: string tag } ||
+            !Enum.TryParse(tag, out VendorJavaKind kind))
         {
             return;
         }
@@ -2143,18 +2167,10 @@ public partial class DownloadView : UserControl
         }
 
         _javaVendorKind = kind;
-        ApplyJavaVendorSelection();
         if (_ready)
         {
             _ = LoadJavaCandidatesAsync();
         }
-    }
-
-    private void ApplyJavaVendorSelection()
-    {
-        JavaVendorZuluPill.Classes.Set("active", _javaVendorKind == VendorJavaKind.Zulu);
-        JavaVendorTemurinPill.Classes.Set("active", _javaVendorKind == VendorJavaKind.Temurin);
-        JavaVendorOraclePill.Classes.Set("active", _javaVendorKind == VendorJavaKind.Oracle);
     }
 
     private async void OnDownloadJavaCandidateClick(object? sender, RoutedEventArgs e)
@@ -2233,32 +2249,7 @@ public partial class DownloadView : UserControl
     private void AnimateTabSwitch(Control? panel, int direction)
     {
         ResetMotion(panel);
-        if (!UiAnimations.Enabled || panel is null) return;
-
-        panel.Transitions = new Transitions
-        {
-            new DoubleTransition
-            {
-                Property = Visual.OpacityProperty,
-                Duration = TabSwitchDuration,
-                Easing = new CubicEaseOut(),
-            },
-            new TransformOperationsTransition
-            {
-                Property = Visual.RenderTransformProperty,
-                Duration = TabSwitchDuration,
-                Easing = new CubicEaseOut(),
-            },
-        };
-
-        panel.Opacity = 0;
-        panel.RenderTransform = TransformOperations.Parse(
-            $"translateX({(direction >= 0 ? 22 : -22).ToString(CultureInfo.InvariantCulture)}px)");
-        Dispatcher.UIThread.Post(() =>
-        {
-            panel.Opacity = 1;
-            panel.RenderTransform = TransformOperations.Parse("translateX(0px)");
-        }, DispatcherPriority.Render);
+        UiAnimations.SlideTiltIn(panel, direction, (int)TabSwitchDuration.TotalMilliseconds);
     }
 
     private void AnimateListRefresh(Control? target)

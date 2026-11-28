@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel;
+using NekoUI.Controls;
 using Mofumofu.Launcher.Controls;
 using System;
 using System.Collections.Generic;
@@ -18,7 +19,6 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Music;
-using SukiUI.Controls;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
@@ -61,6 +61,7 @@ public partial class MusicView : UserControl
     private bool _suppressSelection;
     private bool _suppressSort;
     private bool _suppressSearch;
+    private bool _suppressNav;
     private bool _updatingSlider;
     private bool _savePending;
 
@@ -112,15 +113,18 @@ public partial class MusicView : UserControl
         SyncSelection(_current);
     }
 
-    private void OnSearchNavClick(object? sender, RoutedEventArgs e)
+    private void OnMusicNavSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        TextBox box = UseThreePane ? SearchBox : ListSearch;
-        box.Focus();
-    }
+        if (_suppressNav || !_ready) return;
+        if (sender is not NekoSideView { SelectedItem: NekoSideViewItem { Tag: string tag } }) return;
 
-    private void OnRailClick(object? sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: string tag }) return;
+        if (tag == "search")
+        {
+            TextBox box = UseThreePane ? SearchBox : ListSearch;
+            box.Focus();
+            SyncNavSelection();
+            return;
+        }
 
         _source = tag switch
         {
@@ -152,13 +156,23 @@ public partial class MusicView : UserControl
 
     private bool UseThreePane => _source == MusicSource.Local;
 
+    private void SyncNavSelection()
+    {
+        _suppressNav = true;
+        MusicNav.SelectedIndex = _source switch
+        {
+            MusicSource.Cloud => 2,
+            MusicSource.Favorites => 3,
+            MusicSource.Roam => 4,
+            MusicSource.Playlists => 5,
+            _ => 0,
+        };
+        _suppressNav = false;
+    }
+
     private void UpdateSourceUi()
     {
-        RailLocal.Classes.Set("active", _source == MusicSource.Local);
-        RailCloud.Classes.Set("active", _source == MusicSource.Cloud);
-        RailFavorites.Classes.Set("active", _source == MusicSource.Favorites);
-        RailRoam.Classes.Set("active", _source == MusicSource.Roam);
-        RailPlaylists.Classes.Set("active", _source == MusicSource.Playlists);
+        SyncNavSelection();
 
         NowPane.IsVisible = UseThreePane;
         QueuePane.IsVisible = UseThreePane;

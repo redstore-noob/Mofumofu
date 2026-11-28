@@ -8,7 +8,6 @@ using Avalonia.Media;
 using Avalonia.Media.Transformation;
 using Avalonia.Threading;
 using Mofumofu.Launcher.Services;
-using SukiUI.Controls.GlassMorphism;
 
 namespace Mofumofu.Launcher.Controls;
 
@@ -19,7 +18,7 @@ public class MofuDialogHost : Panel
     private static readonly IBrush PopoverScrimBrush = new SolidColorBrush(Color.FromArgb(0x40, 0x00, 0x00, 0x00));
 
     private Control? _card;
-    private Control? _scrim;
+    private Control? _scrimDim;
     private bool _dismissOnBackdrop;
     private bool _closing;
     private bool _popover;
@@ -54,7 +53,6 @@ public class MofuDialogHost : Panel
         _origin = ResolvePopOrigin(anchor, card);
         UiAnimations.PopFrom(card, _origin, 0.86, 220);
 
-        _scrim = scrim;
         Children.Add(scrim);
         Children.Add(card);
 
@@ -65,7 +63,7 @@ public class MofuDialogHost : Panel
         Dispatcher.UIThread.Post(
             () =>
             {
-                scrim.Opacity = 1;
+                if (_scrimDim is not null) _scrimDim.Opacity = 1;
                 card.Opacity = 1;
                 card.RenderTransform = TransformOperations.Parse("scale(1)");
             },
@@ -104,9 +102,19 @@ public class MofuDialogHost : Panel
 
     internal bool PresentPopover(Control anchor, Control card, bool dismissOnBackdrop)
     {
+        // 宿主在关闭状态是 IsVisible=false，不参与布局，Bounds 恒为 0；
+        // 所以尺寸取窗口客户区、锚点也换算到窗口，再按同一坐标系摆位。
+        // （宿主铺满整个客户区，二者原点一致。）
         var top = TopLevel.GetTopLevel(anchor);
-        var anchorPoint = top is null ? null : anchor.TranslatePoint(new Point(0, 0), top);
-        if (top is null || anchorPoint is null) return false;
+        if (top is null) return false;
+
+        var available = top is Window window ? window.ClientSize : top.Bounds.Size;
+        var anchorPoint = anchor.TranslatePoint(new Point(0, 0), top);
+        if (anchorPoint is null) return false;
+
+        var hostWidth = available.Width;
+        var hostHeight = available.Height;
+        if (hostWidth <= 0 || hostHeight <= 0) return false;
 
         Children.Clear();
         _closing = false;
@@ -116,43 +124,41 @@ public class MofuDialogHost : Panel
 
         var scrim = CreateScrim(PopoverScrimBrush, blur: false);
 
-        var available = top is Window window ? window.ClientSize : new Size(1280, 800);
-        var limitWidth = Math.Max(120, available.Width - 24);
-        var limitHeight = Math.Max(120, available.Height - 24);
-        if (double.IsNaN(card.MaxHeight) || card.MaxHeight > limitHeight) card.MaxHeight = limitHeight;
-
-        card.Measure(new Size(limitWidth, limitHeight));
-        var size = card.DesiredSize;
-        if (size.Width <= 0 || size.Height <= 0) return false;
-
         const double gap = 8;
         const double edge = 12;
 
-        var x = anchorPoint.Value.X + anchor.Bounds.Width - size.Width;
-        var y = anchorPoint.Value.Y + anchor.Bounds.Height + gap;
-        if (y + size.Height + edge > available.Height)
-        {
-            y = anchorPoint.Value.Y - size.Height - gap;
-        }
+        var anchorTop = anchorPoint.Value.Y;
+        var anchorBottom = anchorTop + anchor.Bounds.Height;
+        var anchorRight = anchorPoint.Value.X + anchor.Bounds.Width;
 
-        y = Math.Max(edge, y);
-        x = Math.Clamp(x, edge, Math.Max(edge, available.Width - size.Width - edge));
+        var spaceAbove = anchorTop - gap - edge;
+        var spaceBelow = hostHeight - anchorBottom - gap - edge;
 
-        var centerX = anchorPoint.Value.X + anchor.Bounds.Width / 2;
-        var centerY = anchorPoint.Value.Y + anchor.Bounds.Height / 2;
-        var origin = new RelativePoint(
-            Math.Clamp((centerX - x) / size.Width, 0, 1),
-            Math.Clamp((centerY - y) / size.Height, 0, 1),
-            RelativeUnit.Relative);
+        // 底栏锚点优先向上展开；只有上方确实更挤时才落到下方。
+        var placeAbove = spaceAbove >= spaceBelow;
 
+        // 关键：不再对「还没入树」的卡片做 Measure 再按 DesiredSize 定位
+        // （脱离可视树的控件量出来的高度不准，会把面板顶出窗口底部）。
+        // 改成贴边对齐 + 外边距兜住上下边界，高度只由 MaxHeight 约束。
+        card.MaxHeight = Math.Max(120, placeAbove ? spaceAbove : spaceBelow);
+
+        var cardWidth = double.IsNaN(card.Width) ? 320 : card.Width;
+        var right = Math.Max(edge, hostWidth - anchorRight);
+        right = Math.Min(right, Math.Max(edge, hostWidth - edge - cardWidth));
+
+        card.HorizontalAlignment = HorizontalAlignment.Right;
+        card.VerticalAlignment = placeAbove ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+        card.Margin = placeAbove
+            ? new Thickness(0, 0, right, hostHeight - anchorTop + gap)
+            : new Thickness(0, anchorBottom + gap, right, 0);
+
+        // 从锚点那一侧长出来：向上展开就从右下角起，向下就是右上角。
+        var origin = new RelativePoint(1, placeAbove ? 1 : 0, RelativeUnit.Relative);
         UiAnimations.PopFrom(card, origin, 0.82, 220);
-        Canvas.SetLeft(card, x);
-        Canvas.SetTop(card, y);
 
-        var stage = new Canvas();
+        var stage = new Grid();
         stage.Children.Add(card);
 
-        _scrim = scrim;
         Children.Add(scrim);
         Children.Add(stage);
 
@@ -163,7 +169,7 @@ public class MofuDialogHost : Panel
         Dispatcher.UIThread.Post(
             () =>
             {
-                scrim.Opacity = 1;
+                if (_scrimDim is not null) _scrimDim.Opacity = 1;
                 card.Opacity = 1;
                 card.RenderTransform = TransformOperations.Parse("scale(1)");
             },
@@ -173,25 +179,26 @@ public class MofuDialogHost : Panel
         return true;
     }
 
-    private Border CreateScrim(IBrush brush, bool blur)
+    /// <summary>
+    /// 自写遮罩：模糊层保持静态，只让上面的纯色压暗层做 150ms 淡入淡出。
+    /// 之前整层 Opacity 动画会让整屏 backdrop 模糊逐帧重算，弹窗一开就掉帧；
+    /// 拆开之后弹窗卡片动画期间模糊层不再变化，合成器可以复用已有结果。
+    /// </summary>
+    private Control CreateScrim(IBrush brush, bool blur)
     {
-        var layer = new Panel();
+        var scrim = new Panel { Background = Brushes.Transparent };
 
-        if (blur && GlassEffects.Enabled && BlurBackground.IsGpuBlurAvailable)
+        if (blur && GlassEffects.BlurActive)
         {
-            layer.Children.Add(new BlurBackground
+            scrim.Children.Add(new Border
             {
-                IntensityFactor = 1d,
-                // 只留薄薄一层霜，压暗与色调仍交给上面的纯色遮罩，避免浅色主题发白。
-                OverlayOpacity = 0.35,
+                BackdropEffect = new BlurEffect { Radius = GlassEffects.BlurRadius },
             });
         }
 
-        layer.Children.Add(new Border { Background = brush });
-
-        var scrim = new Border
+        var dim = new Border
         {
-            Child = layer,
+            Background = brush,
             Opacity = 0,
             Transitions = new Transitions
             {
@@ -202,6 +209,8 @@ public class MofuDialogHost : Panel
                 },
             },
         };
+        scrim.Children.Add(dim);
+        _scrimDim = dim;
 
         scrim.PointerPressed += (_, _) =>
         {
@@ -216,9 +225,8 @@ public class MofuDialogHost : Panel
         if (!IsVisible || _closing) return;
         _closing = true;
 
-        // 简单淡出：先压暗再摘除，避免弹窗"啪"地消失；
-        // 浮层与居中弹窗都缩回弹出原点（触发控件方向），没锚点时原点就是窗口中心
-        if (_scrim is not null) _scrim.Opacity = 0;
+        // 简单淡出：只淡出压暗层，让模糊层保持稳定；浮层与居中弹窗都缩回弹出原点。
+        if (_scrimDim is not null) _scrimDim.Opacity = 0;
         if (_card is not null)
         {
             if (_popover)
@@ -236,7 +244,7 @@ public class MofuDialogHost : Panel
             {
                 Children.Clear();
                 _card = null;
-                _scrim = null;
+                _scrimDim = null;
                 _popover = false;
                 IsVisible = false;
                 _closing = false;

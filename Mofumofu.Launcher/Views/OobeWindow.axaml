@@ -1,13 +1,14 @@
-<Window xmlns="https://github.com/avaloniaui"
+<neko:NekoWindow xmlns="https://github.com/avaloniaui"
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:controls="clr-namespace:Mofumofu.Launcher.Controls"
+        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
                  x:Class="Mofumofu.Launcher.Views.OobeWindow"
                  Title="Mofumofu Launcher"
+                 TitleIcon="avares://Mofumofu.Launcher/Assets/favicon.ico"
                  Width="980" Height="680"
                  MinWidth="900" MinHeight="600"
                  CanResize="False"
-                 ExtendClientAreaToDecorationsHint="True"
-                 ExtendClientAreaTitleBarHeightHint="-1"
+                 CanMaximize="False"
                  Background="{DynamicResource NekoSurfaceBrush}"
                  WindowStartupLocation="CenterScreen">
     <Window.Styles>
@@ -59,36 +60,7 @@
         </Style>
     </Window.Styles>
 
-    <Grid RowDefinitions="40,*">
-        <Border Grid.Row="0"
-                Background="{DynamicResource NekoTitleBarBrush}"
-                BorderBrush="{DynamicResource NekoBorderBrush}"
-                BorderThickness="0,0,0,1"
-                PointerPressed="OnTitleBarPressed">
-            <Grid ColumnDefinitions="Auto,*,Auto" Margin="14,0,8,0">
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <Image Source="avares://Mofumofu.Launcher/Assets/favicon.ico" Width="18" Height="18" />
-                    <TextBlock Text="Mofumofu Launcher" FontSize="13.5" FontWeight="SemiBold"
-                               VerticalAlignment="Center" Foreground="{DynamicResource NekoTextBrush}" />
-                </StackPanel>
-
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2"
-                            VerticalAlignment="Center">
-                    <Button Classes="icon" Width="34" Height="30"
-                            ToolTip.Tip="{DynamicResource L.Shell.TitleBar.Minimize}"
-                            Click="OnMinimizeClick">
-                        <controls:IconParkIcon Kind="IconMinimize" Width="12" Height="12" />
-                    </Button>
-                    <Button Classes="icon" Width="34" Height="30"
-                            ToolTip.Tip="{DynamicResource L.Shell.TitleBar.Close}"
-                            Click="OnCloseClick">
-                        <controls:IconParkIcon Kind="IconClose" Width="12" Height="12" />
-                    </Button>
-                </StackPanel>
-            </Grid>
-        </Border>
-
-        <Grid Grid.Row="1" ColumnDefinitions="282,*">
+    <Grid ColumnDefinitions="282,*">
         <Border Grid.Column="0" Padding="26,28,22,24"
                 Background="{DynamicResource NekoCardBrush}"
                 BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="0,0,1,0">
@@ -187,7 +159,7 @@
                                     <Grid ColumnDefinitions="Auto,*">
                                         <Border Width="30" Height="30" CornerRadius="9"
                                                 Background="{DynamicResource NekoAccentSoftBrush}">
-                                            <controls:IconParkIcon Kind="IconFluentGlobe" Width="15" Height="15"
+                                            <neko:IconParkIcon Kind="IconFluentGlobe" Width="15" Height="15"
                                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
                                         <TextBlock Grid.Column="1" Text="{DynamicResource L.Oobe.Language}"
@@ -367,5 +339,4 @@
             </Border>
         </Grid>
         </Grid>
-    </Grid>
-</Window>
+</neko:NekoWindow>

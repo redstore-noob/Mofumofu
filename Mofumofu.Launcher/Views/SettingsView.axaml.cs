@@ -1,3 +1,4 @@
+using NekoUI.Controls;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -12,6 +13,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
@@ -27,7 +29,6 @@ using MofuCore.Launch;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Wallpaper;
-using SukiUI.Controls;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
@@ -55,7 +56,7 @@ public partial class SettingsView : UserControl
     private int _activeTab;
     private TextBox? _searchBox;
     private StackPanel[] _tabPanels = Array.Empty<StackPanel>();
-    private Button[] _tabButtons = Array.Empty<Button>();
+    private NekoSideViewItem[] _tabButtons = Array.Empty<NekoSideViewItem>();
     private readonly List<Border> _accentSwatches = new();
 
     private DateTime _lastSearchReveal = DateTime.MinValue;
@@ -116,7 +117,11 @@ public partial class SettingsView : UserControl
         BackgroundOpacitySlider.Value = settings.BackgroundOpacity;
         WindowOpacityValue.Text = $"{settings.WindowOpacity}%";
         BackgroundOpacityValue.Text = $"{settings.BackgroundOpacity}%";
-        SquareCornerToggle.IsChecked = settings.SquareCorners;
+        HomeGridColumnsSlider.Value = Math.Clamp(settings.HomeGridColumns, 8, 24);
+        HomeGridRowsSlider.Value = Math.Clamp(settings.HomeGridRows, 4, 12);
+        HomeGridColumnsValue.Text = $"{(int)HomeGridColumnsSlider.Value}";
+        HomeGridRowsValue.Text = $"{(int)HomeGridRowsSlider.Value}";
+        HomeFreeScrollToggle.IsChecked = settings.HomeFreeScroll;
 
         CloseActionCombo.SelectedIndex = Math.Max(0, Array.IndexOf(CloseActions, settings.CloseAction));
         SingleInstanceToggle.IsChecked = settings.SingleInstance;
@@ -201,12 +206,9 @@ public partial class SettingsView : UserControl
 
     private void SelectTab(int index)
     {
+        if (_tabPanels.Length == 0) return;
+        var direction = index >= _activeTab ? 1 : -1;
         _activeTab = index;
-
-        for (var i = 0; i < _tabButtons.Length; i++)
-        {
-            _tabButtons[i].Classes.Set("active", i == index);
-        }
 
         if (_searchBox is not null && !string.IsNullOrWhiteSpace(_searchBox.Text))
         {
@@ -223,14 +225,14 @@ public partial class SettingsView : UserControl
         }
 
         ContentScroll.Offset = new Avalonia.Vector(0, 0);
-        UiAnimations.FadeSwap(_tabPanels[index], 170);
+        UiAnimations.SlideTiltIn(_tabPanels[index], direction);
     }
 
-    private void OnTabGameClick(object? sender, RoutedEventArgs e) => SelectTab(0);
-    private void OnTabGeneralClick(object? sender, RoutedEventArgs e) => SelectTab(1);
-    private void OnTabAppearanceClick(object? sender, RoutedEventArgs e) => SelectTab(2);
-    private void OnTabNetworkClick(object? sender, RoutedEventArgs e) => SelectTab(3);
-    private void OnTabAboutClick(object? sender, RoutedEventArgs e) => SelectTab(4);
+    private void OnSideSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (sender is NekoSideView { SelectedIndex: >= 0 } sideView)
+            SelectTab(sideView.SelectedIndex);
+    }
 
     private void OnSearchTextChanged(object? sender, TextChangedEventArgs e)
     {
@@ -282,7 +284,6 @@ public partial class SettingsView : UserControl
 
             if (i < _tabButtons.Length)
             {
-                _tabButtons[i].Classes.Set("active", !searching && i == _activeTab);
                 _tabButtons[i].Classes.Set("dim", searching && !tabVisible);
             }
         }
@@ -950,7 +951,7 @@ public partial class SettingsView : UserControl
             presetRows.Children.Add(row);
         }
 
-        var presets = new Expander
+        var presets = new NekoExpander
         {
             Header = L.T("Settings.Appearance.Accent.Presets", "预设色板"),
             IsExpanded = true,
@@ -1283,12 +1284,27 @@ public partial class SettingsView : UserControl
         RequestAppearanceApply();
     }
 
-    private void OnSquareCornersChanged(object? sender, RoutedEventArgs e)
+    private void OnHomeGridColumnsChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    {
+        HomeGridColumnsValue.Text = $"{e.NewValue:0}";
+        if (_loading) return;
+
+        LocalSettings.Current.HomeGridColumns = (int)Math.Round(e.NewValue);
+    }
+
+    private void OnHomeGridRowsChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    {
+        HomeGridRowsValue.Text = $"{e.NewValue:0}";
+        if (_loading) return;
+
+        LocalSettings.Current.HomeGridRows = (int)Math.Round(e.NewValue);
+    }
+
+    private void OnHomeFreeScrollChanged(object? sender, RoutedEventArgs e)
     {
         if (_loading) return;
 
-        LocalSettings.Current.SquareCorners = SquareCornerToggle.IsChecked == true;
-        RequestAppearanceApply();
+        LocalSettings.Current.HomeFreeScroll = HomeFreeScrollToggle.IsChecked == true;
     }
 
     private void OnStartBarPlacementChanged(object? sender, SelectionChangedEventArgs e)
@@ -1927,8 +1943,7 @@ public partial class SettingsView : UserControl
 
         var licenseText = licenseBody + L.T("Settings.About.LicenseThirdParty",
             "第三方组件许可：\n" +
-            "· Avalonia UI 12.1.4 — MIT License\n" +
-            "· SukiUI 7 — MIT License\n" +
+            "· Avalonia UI 12.2.0 — MIT License\n" +
             "· .NET 10 Runtime — MIT License\n" +
             "· Material Design Icons — Apache License 2.0\n" +
             "· Inter 字体 — SIL Open Font License 1.1");

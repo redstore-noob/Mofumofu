@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Mofumofu.Launcher.Controls"
+        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="520"
@@ -26,15 +27,13 @@
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                     <Border Width="30" Height="30" CornerRadius="9"
                             Background="{DynamicResource NekoAccentSoftBrush}">
-                        <controls:IconParkIcon Kind="IconFluentImage" Width="15" Height="15"
+                        <neko:IconParkIcon Kind="IconFluentImage" Width="15" Height="15"
                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <TextBlock Text="{DynamicResource L.Wallpaper.Title}" FontSize="14.5"
                                FontWeight="SemiBold" VerticalAlignment="Center" />
                 </StackPanel>
                 <ToggleSwitch Grid.Column="2" x:Name="EnabledSwitch"
-                              OnContent="{DynamicResource L.Common.Enabled}"
-                              OffContent="{DynamicResource L.Common.Disabled}"
                               IsCheckedChanged="OnEnabledChanged" />
             </Grid>
 

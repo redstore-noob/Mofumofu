@@ -1,17 +1,24 @@
-<Window xmlns="https://github.com/avaloniaui"
+<neko:NekoWindow xmlns="https://github.com/avaloniaui"
                   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Mofumofu.Launcher.Controls"
+        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
                   xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
                   xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
                   xmlns:views="clr-namespace:Mofumofu.Launcher.Views"
                   mc:Ignorable="d" d:DesignWidth="1280" d:DesignHeight="820"
                   x:Class="Mofumofu.Launcher.MainWindow"
                   Title="Mofumofu Launcher"
+                  TitleIcon="avares://Mofumofu.Launcher/Assets/favicon.ico"
                   Width="1280" Height="820"
                   MinWidth="980" MinHeight="640"
-                  WindowStartupLocation="CenterScreen"
-                  ExtendClientAreaToDecorationsHint="True"
-                  ExtendClientAreaTitleBarHeightHint="-1">
+                  WindowStartupLocation="CenterScreen">
+
+    <neko:NekoWindow.TitleBarExtra>
+        <Border x:Name="BetaBadge" Classes="beta-badge" IsVisible="False"
+                VerticalAlignment="Center">
+            <TextBlock Text="BETA" FontSize="10" FontWeight="Bold" LetterSpacing="1" />
+        </Border>
+    </neko:NekoWindow.TitleBarExtra>
 
     <Window.Styles>
         <!-- 开始菜单文字不可选中：不响应指针，避免出现 I-beam / 拖选 -->
@@ -27,47 +34,9 @@
         <Border x:Name="HeroGlowLayer" Background="{StaticResource NekoHeroGlowBrush}" IsHitTestVisible="False" />
         <Border x:Name="WallpaperDimLayer" Background="{DynamicResource NekoBackdropDimBrush}" IsHitTestVisible="False" IsVisible="False" />
 
-        <Grid RowDefinitions="40,*">
-            <Border x:Name="TitleBar"
-                    Grid.Row="0"
-                    Background="{DynamicResource NekoTitleBarBrush}"
-                    BorderBrush="{DynamicResource NekoBorderBrush}"
-                    BorderThickness="0,0,0,1"
-                    PointerPressed="OnShellTitleBarPressed"
-                    DoubleTapped="OnShellTitleBarDoubleTap">
-                <Grid ColumnDefinitions="Auto,*,Auto" Margin="14,0,8,0">
-                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <Image Source="avares://Mofumofu.Launcher/Assets/favicon.ico" Width="18" Height="18" />
-                        <TextBlock Text="Mofumofu Launcher" FontSize="13.5" FontWeight="SemiBold"
-                                   VerticalAlignment="Center" Foreground="{DynamicResource NekoTextBrush}" />
-                        <Border x:Name="BetaBadge" Classes="beta-badge" IsVisible="False"
-                                VerticalAlignment="Center">
-                            <TextBlock Text="BETA" FontSize="10" FontWeight="Bold" LetterSpacing="1" />
-                        </Border>
-                    </StackPanel>
-
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2"
-                                VerticalAlignment="Center">
-                        <Button Classes="icon" Width="34" Height="30" ToolTip.Tip="{DynamicResource L.Shell.TitleBar.Minimize}"
-                                Click="OnMinimizeClick">
-                            <controls:IconParkIcon Kind="IconMinimize" Width="12" Height="12" />
-                        </Button>
-                        <Button x:Name="MaximizeButton" Classes="icon" Width="34" Height="30"
-                                ToolTip.Tip="{DynamicResource L.Shell.TitleBar.Maximize}" Click="OnMaximizeClick">
-                            <controls:IconParkIcon x:Name="MaximizeIcon" Kind="IconMaximize"
-                                      Width="12" Height="12" />
-                        </Button>
-                        <Button Classes="icon" Width="34" Height="30" ToolTip.Tip="{DynamicResource L.Shell.TitleBar.Close}"
-                                Click="OnCloseClick">
-                            <controls:IconParkIcon Kind="IconClose" Width="12" Height="12" />
-                        </Button>
-                    </StackPanel>
-                </Grid>
-            </Border>
-
-            <Grid Grid.Row="1">
+        <Grid>
                 <Grid RowDefinitions="*,Auto">
-                    <ContentControl x:Name="PageHost" Grid.Row="0" Margin="20,16,20,12" />
+                    <Panel x:Name="PageHost" Grid.Row="0" Margin="20,16,20,12" />
 
                     <Border x:Name="StartBar"
                             Grid.Row="1"
@@ -80,7 +49,7 @@
                             <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                                 <Button x:Name="StartButton" Classes="nav" ToolTip.Tip="{DynamicResource L.Shell.StartBar.Start}"
                                         Click="OnStartButtonClick">
-                                    <controls:IconParkIcon Kind="IconGrid" Width="18" Height="18" />
+                                    <neko:IconParkIcon Kind="IconGrid" Width="18" Height="18" />
                                 </Button>
                                 <Border Width="1" Height="24" Margin="8,0"
                                         Background="{StaticResource NekoBorderBrush}" />
@@ -92,36 +61,29 @@
                                         VerticalAlignment="Center">
                                 <StackPanel x:Name="PluginTrayPanel" Orientation="Horizontal"
                                             Spacing="3" VerticalAlignment="Center" />
-                                <Button x:Name="InstanceChip" Classes="instance-chip" Height="46"
-                                        MaxWidth="286" Click="OnInstanceChipClick"
+                                <Button x:Name="InstanceChip" Classes="instance-chip" Height="36"
+                                        MinWidth="152" MaxWidth="220" Click="OnInstanceChipClick"
                                         ToolTip.Tip="{DynamicResource L.Shell.StartBar.InstanceTip}">
-                                    <Grid ColumnDefinitions="Auto,Auto,Auto,Auto" VerticalAlignment="Center">
-                                        <Border Width="28" Height="28" CornerRadius="8" BorderThickness="1"
-                                                Background="{DynamicResource NekoFieldSoftBrush}"
-                                                BorderBrush="{DynamicResource NekoBorderBrush}">
-                                            <Panel>
-                                                <controls:IconParkIcon x:Name="InstanceChipFallback" Kind="IconCube"
-                                                                       Width="16" Height="16" />
-                                                <Image x:Name="InstanceChipIcon" Width="20" Height="20"
-                                                       Stretch="Uniform" IsVisible="False" />
-                                            </Panel>
-                                        </Border>
-                                        <StackPanel Grid.Column="1" Margin="8,0,0,0" MaxWidth="190"
-                                                    VerticalAlignment="Center">
-                                            <TextBlock x:Name="InstanceChipName" FontSize="12.5" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource NekoTextBrush}"
-                                                       TextTrimming="CharacterEllipsis" MaxLines="1" />
-                                            <TextBlock x:Name="InstanceChipMeta" FontSize="11"
-                                                       Foreground="{DynamicResource NekoMutedBrush}"
-                                                       TextTrimming="CharacterEllipsis" MaxLines="1" />
-                                        </StackPanel>
-                                        <Border x:Name="InstanceChipRunDot" Grid.Column="2" Margin="8,0,0,0"
-                                                Width="6" Height="6" CornerRadius="3"
-                                                Background="{DynamicResource NekoAccentBrush}"
-                                                VerticalAlignment="Center" IsVisible="False" />
-                                        <controls:IconParkIcon Grid.Column="3" Margin="6,0,0,0"
-                                                               Kind="IconChevronDown" Width="12" Height="12"
-                                                               VerticalAlignment="Center" />
+                                    <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                                        <Panel Width="24" Height="24" VerticalAlignment="Center">
+                                            <Border x:Name="InstanceChipFallback" CornerRadius="6"
+                                                    Background="{DynamicResource NekoAccentSoftBrush}">
+                                                <neko:IconParkIcon Kind="IconCube" Width="14" Height="14"
+                                                                   HorizontalAlignment="Center"
+                                                                   VerticalAlignment="Center" />
+                                            </Border>
+                                            <Border x:Name="InstanceChipIconBox" CornerRadius="6"
+                                                    ClipToBounds="True" IsVisible="False">
+                                                <Image x:Name="InstanceChipIcon" Width="24" Height="24"
+                                                       Stretch="UniformToFill" />
+                                            </Border>
+                                        </Panel>
+                                        <TextBlock x:Name="InstanceChipName" Grid.Column="1" Margin="7,0,0,0"
+                                                   FontSize="12" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" MaxLines="1" />
+                                        <neko:IconParkIcon Grid.Column="2" Margin="6,0,0,0"
+                                                           Kind="IconChevronDown" Width="12" Height="12"
+                                                           VerticalAlignment="Center" />
                                     </Grid>
                                 </Button>
                                 <ComboBox x:Name="AccountCombo" Classes="startbar" Height="36" MinWidth="152"
@@ -135,7 +97,7 @@
                                                     <Border x:Name="HeadFallback" CornerRadius="6"
                                                             Background="{DynamicResource NekoAccentSoftBrush}"
                                                             IsVisible="{Binding !HasHead}">
-                                                        <controls:IconParkIcon Kind="IconAccount" Width="14" Height="14" />
+                                                        <neko:IconParkIcon Kind="IconAccount" Width="14" Height="14" />
                                                     </Border>
                                                     <Border CornerRadius="6" ClipToBounds="True" IsVisible="{Binding HasHead}">
                                                         <Image Source="{Binding Head}" Width="24" Height="24"
@@ -148,15 +110,10 @@
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
-                                <Button x:Name="LogButton" Classes="ghost" Height="38" Width="38"
-                                        Padding="0" Click="OnOpenLaunchLogClick"
-                                        ToolTip.Tip="{DynamicResource L.Shell.StartBar.LogTip}">
-                                    <controls:IconParkIcon Kind="IconFluentCode" Width="16" Height="16" />
-                                </Button>
                                 <Button x:Name="LaunchButton" Classes="primary" Height="38" Padding="18,0"
                                         Click="OnLaunchButtonClick">
                                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <controls:IconParkIcon x:Name="LaunchIcon" Kind="IconPlay"
+                                        <neko:IconParkIcon x:Name="LaunchIcon" Kind="IconPlay"
                                                   Width="14" Height="14" />
                                         <TextBlock x:Name="LaunchText" Text="{DynamicResource L.Shell.StartBar.Launch}" FontSize="13"
                                                    FontWeight="SemiBold" />
@@ -170,8 +127,8 @@
                 <Grid x:Name="StartMenuOverlay" IsVisible="False" Background="Transparent"
                       PointerPressed="OnStartMenuOverlayPointerPressed">
                     <Border x:Name="StartMenuCard"
-                            Width="360"
-                            Height="600"
+                            Width="380"
+                            MaxHeight="680"
                             HorizontalAlignment="Left"
                             VerticalAlignment="Bottom"
                             Margin="16,0,0,70"
@@ -179,35 +136,15 @@
                             Background="{DynamicResource NekoDialogBrush}"
                             BorderBrush="{StaticResource NekoBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="12">
-                        <ScrollViewer Margin="10,12,10,8"
+                            CornerRadius="16"
+                            BoxShadow="0 14 38 0 #59000000">
+                        <ScrollViewer Margin="12,14,12,12"
                                       VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled">
-                            <StackPanel x:Name="StartMenuPanel" Spacing="2" />
+                            <StackPanel x:Name="StartMenuPanel" Spacing="3" />
                         </ScrollViewer>
                     </Border>
                 </Grid>
-
-            </Grid>
-        </Grid>
-
-        <Grid Grid.RowSpan="2">
-            <Border VerticalAlignment="Top" Height="5" Background="Transparent"
-                    Cursor="SizeNorthSouth" PointerPressed="OnResizeTop" />
-            <Border VerticalAlignment="Bottom" Height="5" Background="Transparent"
-                    Cursor="SizeNorthSouth" PointerPressed="OnResizeBottom" />
-            <Border HorizontalAlignment="Left" Width="5" Background="Transparent"
-                    Cursor="SizeWestEast" PointerPressed="OnResizeLeft" />
-            <Border HorizontalAlignment="Right" Width="5" Background="Transparent"
-                    Cursor="SizeWestEast" PointerPressed="OnResizeRight" />
-            <Border HorizontalAlignment="Left" VerticalAlignment="Top" Width="9" Height="9"
-                    Background="Transparent" Cursor="TopLeftCorner" PointerPressed="OnResizeTopLeft" />
-            <Border HorizontalAlignment="Right" VerticalAlignment="Top" Width="9" Height="9"
-                    Background="Transparent" Cursor="TopRightCorner" PointerPressed="OnResizeTopRight" />
-            <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="9" Height="9"
-                    Background="Transparent" Cursor="BottomLeftCorner" PointerPressed="OnResizeBottomLeft" />
-            <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="9" Height="9"
-                    Background="Transparent" Cursor="BottomRightCorner" PointerPressed="OnResizeBottomRight" />
         </Grid>
 
         <Border x:Name="FileDropOverlay" IsVisible="False" IsHitTestVisible="False"
@@ -221,7 +158,7 @@
                     <Border Width="42" Height="42" CornerRadius="12"
                             Background="{DynamicResource NekoAccentSoftBrush}"
                             HorizontalAlignment="Center">
-                        <controls:IconParkIcon Kind="IconFluentDownload" Width="20" Height="20"
+                        <neko:IconParkIcon Kind="IconFluentDownload" Width="20" Height="20"
                                                HorizontalAlignment="Center"
                                                VerticalAlignment="Center" />
                     </Border>
@@ -248,4 +185,4 @@
 
         <controls:LanguageTransitionOverlay x:Name="LanguageTransition" IsVisible="False" />
     </Panel>
-</Window>
+</neko:NekoWindow>

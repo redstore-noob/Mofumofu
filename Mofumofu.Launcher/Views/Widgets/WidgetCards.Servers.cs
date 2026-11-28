@@ -15,7 +15,6 @@ using Avalonia.VisualTree;
 using MofuCore.Launch;
 using MofuCore.OnlineGame;
 using Mofumofu.Launcher.Services;
-using SukiUI.Controls;
 using L = Mofumofu.Launcher.Localization.Localization;
 using Mofumofu.Launcher.Controls;
 

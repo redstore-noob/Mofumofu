@@ -18,7 +18,7 @@ public static class ServerBackendRegistry
     public static async Task<IReadOnlyList<BackendRegistration>> LoadAsync(
         CancellationToken cancellationToken = default)
     {
-        List<BackendRegistration> result = (await LoadLocalAsync(cancellationToken)).ToList();
+        List<BackendRegistration> result = (await LoadLocalAsync(cancellationToken).ConfigureAwait(false)).ToList();
         try
         {
             foreach (RemoteServerConnection connection in RemoteServerStore.List())
@@ -48,6 +48,6 @@ public static class ServerBackendRegistry
                 result.Add(new BackendRegistration(backend, backend.CurrentDescription));
             }
             return (IReadOnlyList<BackendRegistration>)result;
-        }, cancellationToken);
+        }, cancellationToken).ConfigureAwait(false);
     }
 }

@@ -1,3 +1,4 @@
+using NekoUI.Controls;
 using Mofumofu.Launcher.Controls;
 using System;
 using System.Collections.Generic;
@@ -30,7 +31,7 @@ using Mofumofu.Launcher.Web;
 
 namespace Mofumofu.Launcher;
 
-public partial class MainWindow : Window
+public partial class MainWindow : NekoWindow
 {
     private const int ToastExitAnimationMs = 260;
     private const int StartMenuAnimationMs = 160;
@@ -81,7 +82,6 @@ public partial class MainWindow : Window
         BuildStartMenu();
         ReloadStartBarChoices();
         SyncLaunchState();
-        UpdateMaximizeIcon();
         Navigate("home");
         // 插件系统启动扫描：后台优先级跑在首帧之后，不挡窗口出现
         Dispatcher.UIThread.Post(() => Services.Plugins.PluginManager.Initialize(),
@@ -99,14 +99,6 @@ public partial class MainWindow : Window
         GlassEffects.SetEnabled(LocalSettings.Current.PanelBlur);
         WallpaperService.Instance.Changed += OnWallpaperChanged;
         ApplyWallpaperBackdrop();
-
-        PropertyChanged += (_, args) =>
-        {
-            if (args.Property == WindowStateProperty)
-            {
-                UpdateMaximizeIcon();
-            }
-        };
 
         KeyDown += OnWindowKeyDown;
 
@@ -257,6 +249,8 @@ public partial class MainWindow : Window
     };
 
     private string _currentPage = "home";
+    private Control? _currentHost;
+    private int _pageZIndex;
 
     private bool OpenAgentTask(AgentTaskDraft task)
     {
@@ -290,20 +284,48 @@ public partial class MainWindow : Window
             created = true;
         }
 
-        // 点当前页自己的按钮时不要重设 Content：那会走一遍摘挂载，页面的
+        // 点当前页自己的按钮时不要重设内容：那会走一遍摘挂载，页面的
         // AttachedToVisualTree / Loaded 全部重跑，看起来就是"点一下卡一下"。
-        bool switched = !ReferenceEquals(PageHost.Content, host);
+        bool switched = !ReferenceEquals(_currentHost, host);
+        var oldHost = _currentHost;
 
         _currentPage = pageId;
         if (switched)
         {
-            PageHost.Content = host;
+            _currentHost = host;
+
+            // 新旧页面都留在同一个 Panel 里做交叉淡入淡出：不把旧页面挪到另一个宿主，
+            // 避免整棵子树摘挂载、Loaded/Attached 重跑（设置页会重新扫描 Java，
+            // Agent 页会重读设置）。之前那次重挂载才是切页动画卡顿的主要来源。
+            host.IsHitTestVisible = true;
+            host.Opacity = 1;
+            host.ZIndex = ++_pageZIndex;
+            if (!PageHost.Children.Contains(host)) PageHost.Children.Add(host);
 
             // 毛玻璃只要在新页面第一次挂上来时套一次；缓存页面切回来效果没变，
-            // 每次都全窗口扫一遍可视树纯属浪费。
-            if (created) GlassEffects.Refresh();
+            // 每次都全窗口扫一遍可视树纯属浪费。扫描推迟到本次渲染之后，
+            // 避免页面切换的入场动画还没开始就先卡一整段同步工作。
+            if (created)
+                Dispatcher.UIThread.Post(GlassEffects.Refresh, DispatcherPriority.Background);
 
-            UiAnimations.SlideInFromRight(host);
+            if (oldHost is not null)
+            {
+                oldHost.IsHitTestVisible = false;
+                if (UiAnimations.Enabled)
+                {
+                    // MD3 fade through：旧页 90ms 淡出，新页 210ms 从 92% 放大淡入。
+                    UiAnimations.FadeThrough(oldHost, host, () => RemoveTransitionHost(oldHost));
+                }
+                else
+                {
+                    RemoveTransitionHost(oldHost);
+                    UiAnimations.FadeThroughIn(host);
+                }
+            }
+            else
+            {
+                UiAnimations.FadeThroughIn(host);
+            }
         }
 
         StartMenuOverlay.IsVisible = false;
@@ -314,9 +336,6 @@ public partial class MainWindow : Window
             button.Classes.Set("active", id == pageId);
         }
 
-        _lastSquareCornerPage = page;
-        ApplySquareCorners(LocalSettings.Current.SquareCorners);
-
         // 切换页超过一帧就记一条，方便以后定位"哪个页面一进来就卡"。
         double elapsedMs = System.Diagnostics.Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
         if (elapsedMs > 16)
@@ -326,7 +345,15 @@ public partial class MainWindow : Window
         }
     }
 
-    private Control? _lastSquareCornerPage;
+    /// <summary>交叉淡出结束后把旧页面从 PageHost 里摘掉；如果它又被导航回来则保留。</summary>
+    private void RemoveTransitionHost(Control host)
+    {
+        host.IsHitTestVisible = true;
+        if (!ReferenceEquals(host, _currentHost) && PageHost.Children.Contains(host))
+        {
+            PageHost.Children.Remove(host);
+        }
+    }
 
     private void OnPluginContentChanged() => Dispatcher.UIThread.Post(RefreshCurrentPageHost);
 
@@ -340,7 +367,12 @@ public partial class MainWindow : Window
 
         var host = PageComposer.Current.Wrap(_currentPage, page);
         _hostCache[_currentPage] = host;
-        PageHost.Content = host;
+
+        if (_currentHost is { } oldHost) PageHost.Children.Remove(oldHost);
+        PageHost.Children.Add(host);
+        _currentHost = host;
+        host.Opacity = 1;
+        host.ZIndex = ++_pageZIndex;
         GlassEffects.Refresh();
     }
 
@@ -368,7 +400,8 @@ public partial class MainWindow : Window
             if (agent is not null) _pageCache.Add("mofuagent", agent);
             _hostCache.Clear();
             if (agentHost is not null) _hostCache.Add("mofuagent", agentHost);
-            PageHost.Content = null;
+            PageHost.Children.Clear();
+            _currentHost = null;
             await YieldFrame();
 
             BuildStartMenu();
@@ -451,8 +484,10 @@ public partial class MainWindow : Window
     {
         StartMenuPanel.Children.Clear();
 
+        AddMenuHeader();
         AddDesktopRow();
 
+        AddSectionCaption(L.T("Shell.StartMenu.Pages", "页面"));
         foreach (var entry in PageRegistry)
         {
             AddMenuRow(entry.Id, PageLabel(entry.Id, entry.Label), entry.IconKey);
@@ -462,84 +497,72 @@ public partial class MainWindow : Window
         {
             AddPluginMenuRow(pluginPageId, pluginPage.Label, pluginPage.Icon);
         }
+    }
 
-        StartMenuPanel.Children.Add(new Border
+    /// <summary>菜单顶部标识：应用图标 + 名称 + 版本号。</summary>
+    private void AddMenuHeader()
+    {
+        var iconTile = new Border
         {
-            Height = 1,
-            Margin = new Thickness(8, 6, 8, 6),
-            Background = (IBrush)FindRes("NekoBorderBrush")!,
+            Width = 34,
+            Height = 34,
+            CornerRadius = new CornerRadius(9),
+            Background = (IBrush)FindRes("NekoAccentSoftBrush")!,
+            Child = new IconParkIcon
+            {
+                Kind = "IconCube",
+                Width = 18,
+                Height = 18,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+
+        var version = typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
+        var titles = new StackPanel
+        {
+            Spacing = 1,
+            Margin = new Thickness(10, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = L.T("Shell.AppTitle", "Mofumofu Launcher"),
+                    FontSize = 13.5,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = (IBrush)FindRes("NekoTextBrush")!,
+                },
+                new TextBlock
+                {
+                    Text = "v" + version,
+                    FontSize = 10.5,
+                    Foreground = (IBrush)FindRes("NekoDimBrush")!,
+                },
+            },
+        };
+
+        var header = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            Margin = new Thickness(4, 0, 4, 8),
+        };
+        header.Children.Add(iconTile);
+        Grid.SetColumn(titles, 1);
+        header.Children.Add(titles);
+        StartMenuPanel.Children.Add(header);
+    }
+
+    private void AddSectionCaption(string text)
+    {
+        StartMenuPanel.Children.Add(new TextBlock
+        {
+            Text = text,
+            FontSize = 10.5,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = (IBrush)FindRes("NekoDimBrush")!,
+            Margin = new Thickness(8, 4, 0, 2),
         });
-
-        AddExitActionsRow();
-    }
-
-    private void AddExitActionsRow()
-    {
-        var quit = new Button
-        {
-            Classes = { "menu-row" },
-            HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
-            Content = BuildMenuRowContent(L.T("Shell.StartMenu.Quit", "退出启动器"), "IconClose", danger: true),
-        };
-        quit.Click += (_, _) => ExitApplication();
-
-        var restart = new Button
-        {
-            Classes = { "menu-row" },
-            HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
-            Content = BuildMenuRowContent(L.T("Shell.StartMenu.Restart", "重启启动器"), "IconRefresh", danger: false),
-        };
-        restart.Click += (_, _) => RestartLauncher();
-
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,6,*") };
-        Grid.SetColumn(quit, 0);
-        Grid.SetColumn(restart, 2);
-        row.Children.Add(quit);
-        row.Children.Add(restart);
-        StartMenuPanel.Children.Add(row);
-    }
-
-    /// <summary>重启启动器：先拉起一份新实例（带 --restart 让新实例等旧实例释放单实例锁），再退出当前实例。</summary>
-    private void RestartLauncher()
-    {
-        try
-        {
-            string? executable = Environment.ProcessPath;
-            if (string.IsNullOrEmpty(executable))
-            {
-                Shell.Toast(L.T("Shell.StartMenu.RestartFailed", "找不到当前启动器，无法重启，将直接退出。"));
-                ExitApplication();
-                return;
-            }
-
-            var info = new ProcessStartInfo(executable)
-            {
-                UseShellExecute = true,
-                WorkingDirectory = AppContext.BaseDirectory,
-            };
-
-            if (string.Equals(Path.GetFileNameWithoutExtension(executable), "dotnet", StringComparison.OrdinalIgnoreCase))
-            {
-                string? entryAssembly = Assembly.GetEntryAssembly()?.Location;
-                if (!string.IsNullOrEmpty(entryAssembly)) info.ArgumentList.Add(entryAssembly);
-            }
-
-            info.ArgumentList.Add("--restart");
-            foreach (string argument in Program.LaunchArguments)
-            {
-                if (string.Equals(argument, "--restart", StringComparison.OrdinalIgnoreCase)) continue;
-                info.ArgumentList.Add(argument);
-            }
-
-            Process.Start(info);
-        }
-        catch (Exception ex)
-        {
-            MofuCore.Log.LogWrite.Write("WARN", "重启启动器失败：" + ex.Message);
-            Shell.Toast(L.T("Shell.StartMenu.RestartFailed", "找不到当前启动器，无法重启，将直接退出。"));
-        }
-
-        ExitApplication();
     }
 
     private void AddDesktopRow()
@@ -595,18 +618,25 @@ public partial class MainWindow : Window
             Children =
             {
                 thumb,
-                new TextBlock
+                new StackPanel
                 {
-                    Text = L.T("Shell.StartMenu.Desktop", "桌面"),
-                    FontSize = 13,
-                    FontWeight = FontWeight.Medium,
+                    Spacing = 1,
                     VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                    Foreground = (IBrush)FindRes("NekoTextBrush")!,
+                    Children =
+                    {
+                        new TextBlock
+                        {
+                            Text = L.T("Shell.StartMenu.Desktop", "桌面"),
+                            FontSize = 13,
+                            FontWeight = FontWeight.SemiBold,
+                            Foreground = (IBrush)FindRes("NekoTextBrush")!,
+                        },
+                    },
                 },
             },
         };
 
-        var button = new Button { Classes = { "menu-row" }, Height = 46, Content = content };
+        var button = new Button { Classes = { "neko-row", "featured" }, Content = content };
         button.Click += (_, _) => Navigate("home");
         AttachTaskbarToggleMenu(button, "home");
         StartMenuPanel.Children.Add(button);
@@ -616,7 +646,7 @@ public partial class MainWindow : Window
     {
         var button = new Button
         {
-            Classes = { "menu-row" },
+            Classes = { "neko-row" },
             Content = BuildMenuRowContent(label, iconKey),
         };
 
@@ -626,8 +656,26 @@ public partial class MainWindow : Window
         StartMenuPanel.Children.Add(button);
     }
 
-    private Control BuildMenuRowContent(string label, string iconKey, bool danger = false)
+    private Control BuildMenuRowContent(string label, string iconKey) =>
+        BuildMenuRowContent(label, new IconParkIcon { Kind = iconKey });
+
+    /// <summary>菜单行内容：图标放在小圆角底托里，文字跟随主题色。</summary>
+    private Control BuildMenuRowContent(string label, Control icon)
     {
+        icon.Width = 14;
+        icon.Height = 14;
+        icon.HorizontalAlignment = HorizontalAlignment.Center;
+        icon.VerticalAlignment = VerticalAlignment.Center;
+
+        var tile = new Border
+        {
+            Width = 26,
+            Height = 26,
+            CornerRadius = new CornerRadius(7),
+            Background = (IBrush)FindRes("NekoFieldSoftBrush")!,
+            Child = icon,
+        };
+
         return new StackPanel
         {
             Orientation = Avalonia.Layout.Orientation.Horizontal,
@@ -635,21 +683,13 @@ public partial class MainWindow : Window
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             Children =
             {
-                new IconParkIcon
-                {
-                    Kind = iconKey,
-                    Width = 16,
-                    Height = 16,
-                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                },
+                tile,
                 new TextBlock
                 {
                     Text = label,
                     FontSize = 13,
                     VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                    Foreground = danger
-                        ? (IBrush)FindRes("NekoDangerBrush")!
-                        : (IBrush)FindRes("NekoTextBrush")!,
+                    Foreground = (IBrush)FindRes("NekoTextBrush")!,
                 },
             },
         };
@@ -865,29 +905,7 @@ public partial class MainWindow : Window
 
     private void AddPluginMenuRow(string id, string label, Control icon)
     {
-        icon.Width = 16;
-        icon.Height = 16;
-        icon.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
-
-        var content = new StackPanel
-        {
-            Orientation = Avalonia.Layout.Orientation.Horizontal,
-            Spacing = 10,
-            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            Children =
-            {
-                icon,
-                new TextBlock
-                {
-                    Text = label,
-                    FontSize = 13,
-                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                    Foreground = (IBrush)FindRes("NekoTextBrush")!,
-                },
-            },
-        };
-
-        var button = new Button { Classes = { "menu-row" }, Content = content };
+        var button = new Button { Classes = { "neko-row" }, Content = BuildMenuRowContent(label, icon) };
         button.Click += (_, _) => Navigate(id);
         AttachTaskbarToggleMenu(button, id);
         StartMenuPanel.Children.Add(button);
@@ -1060,7 +1078,7 @@ public partial class MainWindow : Window
     {
         if (DialogHost.Manager is null) return;
 
-        // Rewind 之类的自定义弹窗内容自带标题与不透明底板：不要再让 Suki 画半透明标题带，
+        // Rewind 之类的自定义弹窗内容自带标题与不透明底板：不要再让弹窗宿主画半透明标题带，
         // 否则标题条会透出下层页面、和内容叠在一起。
         var selfTitled = title is "Rewind" or "快照";
 
@@ -1145,26 +1163,18 @@ public partial class MainWindow : Window
         InstanceChipName.Text = hasInstance
             ? instance!.Name
             : L.T("Shell.StartBar.SelectInstance", "选择实例");
-        InstanceChipMeta.Text = hasInstance ? BuildInstanceMeta(instance!) : string.Empty;
-        InstanceChipMeta.IsVisible = hasInstance;
+        InstanceChipName.Foreground = ThemeTokens.Brush(
+            hasInstance ? "NekoTextBrush" : "NekoMutedBrush");
 
+        var hasIcon = instance?.Icon is not null;
         InstanceChipIcon.Source = instance?.Icon;
-        InstanceChipIcon.IsVisible = instance?.Icon is not null;
-        InstanceChipFallback.IsVisible = instance?.Icon is null;
-        InstanceChipRunDot.IsVisible = hasInstance && GameState.IsRunning;
+        InstanceChipIconBox.IsVisible = hasIcon;
+        InstanceChipFallback.IsVisible = !hasIcon;
 
         InstanceChip.IsEnabled = !GameState.IsRunning;
         ToolTip.SetTip(InstanceChip, L.T(
             GameState.IsRunning ? "Shell.StartBar.InstanceBusy" : "Shell.StartBar.InstanceTip",
             GameState.IsRunning ? "游戏运行中，无法切换实例" : "切换游戏实例"));
-    }
-
-    private static string BuildInstanceMeta(InstanceSnapshot instance)
-    {
-        var loader = instance.Loader == "Vanilla"
-            ? L.T("Download.Minecraft.Vanilla", "原版")
-            : instance.Loader;
-        return $"{instance.Version} · {loader} · {L.T("Shell.Picker.Mods", "{0} 个模组", instance.ModCount)}";
     }
 
     private void OnInstanceChipClick(object? sender, RoutedEventArgs e)
@@ -1277,10 +1287,6 @@ public partial class MainWindow : Window
     private TrayIcon? _trayIcon;
     private bool _forceClose;
     private bool _closePromptOpen;
-    private readonly HashSet<Control> _squareAppliedPages = [];
-    private readonly Dictionary<Border, CornerRadius> _squareBorderBackup = new();
-    private readonly Dictionary<TextBox, CornerRadius> _squareTextBackup = new();
-
     public void ApplyAppearanceSettings()
     {
         var settings = LocalSettings.Current;
@@ -1305,42 +1311,6 @@ public partial class MainWindow : Window
         }
 
         ApplyWallpaperBackdrop();
-        RestoreSquareCorners();
-        ApplySquareCorners(settings.SquareCorners);
-    }
-
-    private void ApplySquareCorners(bool square)
-    {
-        if (!square) return;
-        if (PageHost?.Content is not Control target) return;
-
-        if (!_squareAppliedPages.Add(target)) return;
-
-        foreach (var visual in PageHost.GetVisualDescendants())
-        {
-            switch (visual)
-            {
-                case Border border when border.CornerRadius != default:
-                    _squareBorderBackup[border] = border.CornerRadius;
-                    border.CornerRadius = default;
-                    break;
-
-                case TextBox textBox when textBox.CornerRadius != default:
-                    _squareTextBackup[textBox] = textBox.CornerRadius;
-                    textBox.CornerRadius = default;
-                    break;
-            }
-        }
-    }
-
-    private void RestoreSquareCorners()
-    {
-        foreach (var (border, radius) in _squareBorderBackup) border.CornerRadius = radius;
-        foreach (var (textBox, radius) in _squareTextBackup) textBox.CornerRadius = radius;
-
-        _squareBorderBackup.Clear();
-        _squareTextBackup.Clear();
-        _squareAppliedPages.Clear();
     }
 
     private void InitializeTrayIcon()
@@ -1627,12 +1597,6 @@ public partial class MainWindow : Window
         await CloseStartMenuAsync();
     }
 
-
-    private void OnOpenLaunchLogClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-    {
-        Navigate("launchconsole");
-    }
-
     private void OnLaunchButtonClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if (GameState.IsRunning)
@@ -1656,68 +1620,6 @@ public partial class MainWindow : Window
         GameState.Start();
         Navigate("launchconsole");
     }
-
-    private static bool IsButtonSource(object? source)
-    {
-        return source is Visual visual &&
-               (visual is Button || visual.FindAncestorOfType<Button>(true) is not null);
-    }
-
-    private void OnShellTitleBarPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-        if (IsButtonSource(e.Source)) return;
-
-        if (WindowState == WindowState.Maximized)
-        {
-            WindowState = WindowState.Normal;
-        }
-
-        BeginMoveDrag(e);
-    }
-
-    private void OnShellTitleBarDoubleTap(object? sender, TappedEventArgs e)
-    {
-        if (IsButtonSource(e.Source)) return;
-        ToggleMaximize();
-    }
-
-    private void ToggleMaximize()
-    {
-        WindowState = WindowState == WindowState.Maximized
-            ? WindowState.Normal
-            : WindowState.Maximized;
-    }
-
-    private void UpdateMaximizeIcon()
-    {
-        if (MaximizeIcon is null) return;
-        MaximizeIcon.Kind = WindowState == WindowState.Maximized
-            ? "IconRestore"
-            : "IconMaximize";
-    }
-
-    private void OnMinimizeClick(object? sender, RoutedEventArgs e) =>
-        WindowState = WindowState.Minimized;
-
-    private void OnMaximizeClick(object? sender, RoutedEventArgs e) => ToggleMaximize();
-
-    private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
-
-    private void Resize(WindowEdge edge, PointerPressedEventArgs e)
-    {
-        if (WindowState == WindowState.Maximized) return;
-        BeginResizeDrag(edge, e);
-    }
-
-    private void OnResizeTop(object? sender, PointerPressedEventArgs e) => Resize(WindowEdge.North, e);
-    private void OnResizeBottom(object? sender, PointerPressedEventArgs e) => Resize(WindowEdge.South, e);
-    private void OnResizeLeft(object? sender, PointerPressedEventArgs e) => Resize(WindowEdge.West, e);
-    private void OnResizeRight(object? sender, PointerPressedEventArgs e) => Resize(WindowEdge.East, e);
-    private void OnResizeTopLeft(object? sender, PointerPressedEventArgs e) => Resize(WindowEdge.NorthWest, e);
-    private void OnResizeTopRight(object? sender, PointerPressedEventArgs e) => Resize(WindowEdge.NorthEast, e);
-    private void OnResizeBottomLeft(object? sender, PointerPressedEventArgs e) => Resize(WindowEdge.SouthWest, e);
-    private void OnResizeBottomRight(object? sender, PointerPressedEventArgs e) => Resize(WindowEdge.SouthEast, e);
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {

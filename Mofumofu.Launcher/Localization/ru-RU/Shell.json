@@ -1,7 +1,7 @@
 ﻿{
   "Shell.AppTitle": "Mofumofu Launcher",
   "Shell.StartMenu.Desktop": "Рабочий стол",
-  "Shell.StartMenu.Quit": "Выйти из лаунчера",
+  "Shell.StartMenu.Pages": "Страницы",
   "Shell.StartBar.NoVersion": "Версия не выбрана",
   "Shell.StartBar.NoAccount": "Аккаунт не выбран",
   "Shell.StartBar.Start": "Старт",

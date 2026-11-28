@@ -73,7 +73,14 @@ public sealed class LocalSettings
 
     public bool SingleInstance { get; set; } = true;
 
-    public bool SquareCorners { get; set; }
+    /// <summary>主页网格列数（横向分割）。</summary>
+    public int HomeGridColumns { get; set; } = 20;
+
+    /// <summary>主页网格行数（纵向分割）。</summary>
+    public int HomeGridRows { get; set; } = 9;
+
+    /// <summary>关闭时组件必须摆进固定网格；开启后可以无限向下放置并滚动。</summary>
+    public bool HomeFreeScroll { get; set; }
 
     public string DownloadSource { get; set; } = "bmcl";
     public string DownloadFallbackSource { get; set; } = "official";

@@ -1,9 +1,9 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:controls="clr-namespace:Mofumofu.Launcher.Controls"
-             xmlns:suki="using:SukiUI.Controls"
+        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
              mc:Ignorable="d" d:DesignWidth="1240" d:DesignHeight="720"
              x:Class="Mofumofu.Launcher.Views.MusicView">
     <UserControl.Resources>
@@ -14,7 +14,7 @@
                         ClipToBounds="True"
                         VerticalAlignment="Center">
                     <Panel>
-                        <controls:IconParkIcon Kind="IconFluentMusic"
+                        <neko:IconParkIcon Kind="IconFluentMusic"
                                   Width="16" Height="16"
                                   HorizontalAlignment="Center"
                                   VerticalAlignment="Center" />
@@ -35,14 +35,14 @@
                               ToolTip.Tip="{DynamicResource L.Pages.Music.Favorite}"
                               VerticalAlignment="Center">
                     <Panel>
-                        <controls:IconParkIcon Classes="heart-off" Kind="IconFluentHeart" Width="15" Height="15" />
-                        <controls:IconParkIcon Classes="heart-on" Kind="IconFluentHeartFilled" Width="15" Height="15" />
+                        <neko:IconParkIcon Classes="heart-off" Kind="IconFluentHeart" Width="15" Height="15" />
+                        <neko:IconParkIcon Classes="heart-on" Kind="IconFluentHeartFilled" Width="15" Height="15" />
                     </Panel>
                 </ToggleButton>
                 <Button Grid.Column="3" Classes="player" Width="30" Height="30" Margin="4,0,0,0"
                         Click="OnItemAddToPlaylistClick"
                         ToolTip.Tip="{DynamicResource L.Pages.Music.Playlists.Add}">
-                    <controls:IconParkIcon Kind="IconFluentMusic" Width="14" Height="14" />
+                    <neko:IconParkIcon Kind="IconFluentMusic" Width="14" Height="14" />
                 </Button>
                 <TextBlock Grid.Column="4" Text="{Binding DurationDisplay}"
                            Classes="caption" VerticalAlignment="Center"
@@ -87,19 +87,6 @@
             <Setter Property="CornerRadius" Value="9" />
         </Style>
 
-        <Style Selector="Button.music-tab">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="0" />
-            <Setter Property="Padding" Value="4,0,4,8" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
-            <Setter Property="FontSize" Value="13" />
-        </Style>
-        <Style Selector="Button.music-tab.active">
-            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-        </Style>
-
         <Style Selector="ToggleButton.fav">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
@@ -112,16 +99,16 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
         </Style>
-        <Style Selector="ToggleButton.fav controls|IconParkIcon.heart-on">
+        <Style Selector="ToggleButton.fav neko|IconParkIcon.heart-on">
             <Setter Property="IsVisible" Value="False" />
         </Style>
         <Style Selector="ToggleButton.fav:checked">
             <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
         </Style>
-        <Style Selector="ToggleButton.fav:checked controls|IconParkIcon.heart-on">
+        <Style Selector="ToggleButton.fav:checked neko|IconParkIcon.heart-on">
             <Setter Property="IsVisible" Value="True" />
         </Style>
-        <Style Selector="ToggleButton.fav:checked controls|IconParkIcon.heart-off">
+        <Style Selector="ToggleButton.fav:checked neko|IconParkIcon.heart-off">
             <Setter Property="IsVisible" Value="False" />
         </Style>
 
@@ -152,96 +139,34 @@
         <controls:PageHeader />
 
         <Grid Grid.Row="1" ColumnDefinitions="236,*,332" Margin="0,2,0,0">
-        <suki:GlassCard Grid.Column="0" CornerRadius="18" Padding="12,14"
-                        Margin="0,0,16,0" VerticalAlignment="Stretch">
-            <Grid RowDefinitions="Auto,*,Auto">
-                <StackPanel Grid.Row="1" Spacing="4">
-                    <Button x:Name="RailLocal" Classes="side-nav active" Tag="local" Click="OnRailClick"
-                            ToolTip.Tip="{DynamicResource L.Pages.Music.Source.Local}">
-                        <Grid ColumnDefinitions="Auto,*">
-                            <Border Classes="side-nav-icon">
-                                <controls:IconParkIcon Kind="IconHome" Width="15" Height="15"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <TextBlock Grid.Column="1" Margin="11,0,0,0"
-                                       Text="{DynamicResource L.Pages.Music.Nav.Home}"
-                                       VerticalAlignment="Center" />
-                        </Grid>
-                    </Button>
-                    <Button Classes="side-nav" Click="OnSearchNavClick"
-                            ToolTip.Tip="{DynamicResource L.Pages.Music.SearchPlaceholder}">
-                        <Grid ColumnDefinitions="Auto,*">
-                            <Border Classes="side-nav-icon">
-                                <controls:IconParkIcon Kind="IconSearch" Width="15" Height="15"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <TextBlock Grid.Column="1" Margin="11,0,0,0"
-                                       Text="{DynamicResource L.Pages.Music.Search}"
-                                       VerticalAlignment="Center" />
-                        </Grid>
-                    </Button>
-                    <Button x:Name="RailCloud" Classes="side-nav" Tag="cloud" Click="OnRailClick"
-                            ToolTip.Tip="{DynamicResource L.Pages.Music.Source.Cloud}">
-                        <Grid ColumnDefinitions="Auto,*">
-                            <Border Classes="side-nav-icon">
-                                <controls:IconParkIcon Kind="IconGlobe" Width="15" Height="15"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <TextBlock Grid.Column="1" Margin="11,0,0,0"
-                                       Text="{DynamicResource L.Pages.Music.Nav.Library}"
-                                       VerticalAlignment="Center" />
-                        </Grid>
-                    </Button>
-                    <Button x:Name="RailFavorites" Classes="side-nav" Tag="favorites" Click="OnRailClick"
-                            ToolTip.Tip="{DynamicResource L.Pages.Music.Rail.Favorites}">
-                        <Grid ColumnDefinitions="Auto,*">
-                            <Border Classes="side-nav-icon">
-                                <controls:IconParkIcon Kind="IconFluentHeart" Width="15" Height="15"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <TextBlock Grid.Column="1" Margin="11,0,0,0"
-                                       Text="{DynamicResource L.Pages.Music.Nav.Liked}"
-                                       VerticalAlignment="Center" />
-                        </Grid>
-                    </Button>
-                    <Button x:Name="RailRoam" Classes="side-nav" Tag="roam" Click="OnRailClick"
-                            ToolTip.Tip="{DynamicResource L.Pages.Music.Rail.Roam}">
-                        <Grid ColumnDefinitions="Auto,*">
-                            <Border Classes="side-nav-icon">
-                                <controls:IconParkIcon Kind="IconFluentSparkle" Width="15" Height="15"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <TextBlock Grid.Column="1" Margin="11,0,0,0"
-                                       Text="{DynamicResource L.Pages.Music.Nav.Roam}"
-                                       VerticalAlignment="Center" />
-                        </Grid>
-                    </Button>
-                    <Button x:Name="RailPlaylists" Classes="side-nav" Tag="playlists" Click="OnRailClick"
-                            ToolTip.Tip="{DynamicResource L.Pages.Music.Nav.Playlists}">
-                        <Grid ColumnDefinitions="Auto,*">
-                            <Border Classes="side-nav-icon">
-                                <controls:IconParkIcon Kind="IconFluentMusic" Width="15" Height="15"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <TextBlock Grid.Column="1" Margin="11,0,0,0"
-                                       Text="{DynamicResource L.Pages.Music.Nav.Playlists}"
-                                       VerticalAlignment="Center" />
-                        </Grid>
-                    </Button>
-                </StackPanel>
-
-                <Button Grid.Row="2" x:Name="LoginButton" Classes="ghost" Height="32" Margin="0,10,0,0"
+        <neko:NekoSideView x:Name="MusicNav" Grid.Column="0" ShowContent="False"
+                           Margin="0,0,16,0" SelectedIndex="0"
+                           SelectionChanged="OnMusicNavSelectionChanged">
+            <neko:NekoSideView.Footer>
+                <Button x:Name="LoginButton" Classes="ghost" Height="32" Margin="0,10,0,0"
                         IsVisible="False" Click="OnCloudLoginClick"
                         HorizontalContentAlignment="Stretch">
                     <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                        <controls:IconParkIcon Kind="IconAccount" Width="14" Height="14" />
+                        <neko:IconParkIcon Kind="IconAccount" Width="14" Height="14" />
                         <TextBlock x:Name="LoginButtonText" FontSize="12" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Button>
-            </Grid>
-        </suki:GlassCard>
+            </neko:NekoSideView.Footer>
+            <neko:NekoSideViewItem x:Name="RailLocal" IconKind="IconHome" Tag="local"
+                                   Header="{DynamicResource L.Pages.Music.Nav.Home}" />
+            <neko:NekoSideViewItem x:Name="RailSearch" IconKind="IconSearch" Tag="search"
+                                   Header="{DynamicResource L.Pages.Music.Search}" />
+            <neko:NekoSideViewItem x:Name="RailCloud" IconKind="IconGlobe" Tag="cloud"
+                                   Header="{DynamicResource L.Pages.Music.Nav.Library}" />
+            <neko:NekoSideViewItem x:Name="RailFavorites" IconKind="IconFluentHeart" Tag="favorites"
+                                   Header="{DynamicResource L.Pages.Music.Nav.Liked}" />
+            <neko:NekoSideViewItem x:Name="RailRoam" IconKind="IconFluentSparkle" Tag="roam"
+                                   Header="{DynamicResource L.Pages.Music.Nav.Roam}" />
+            <neko:NekoSideViewItem x:Name="RailPlaylists" IconKind="IconFluentMusic" Tag="playlists"
+                                   Header="{DynamicResource L.Pages.Music.Nav.Playlists}" />
+        </neko:NekoSideView>
 
-        <suki:GlassCard x:Name="NowPane" Grid.Column="1" CornerRadius="24">
+        <neko:NekoCard x:Name="NowPane" Grid.Column="1" CornerRadius="12">
             <Grid>
                 <Border Background="{DynamicResource NekoHeroGlowBrush}" IsHitTestVisible="False" />
                 <Border Background="{DynamicResource NekoAccentSoftBrush}" Opacity="0.16"
@@ -253,15 +178,15 @@
                             <Button x:Name="FavButton" Classes="player"
                                     ToolTip.Tip="{DynamicResource L.Pages.Music.Favorite}"
                                     Click="OnFavoriteClick">
-                                <controls:IconParkIcon x:Name="FavHeartIcon" Kind="IconFluentHeart" Width="17" Height="17" />
+                                <neko:IconParkIcon x:Name="FavHeartIcon" Kind="IconFluentHeart" Width="17" Height="17" />
                             </Button>
                             <Button x:Name="LoopButton" Classes="player"
                                     ToolTip.Tip="{DynamicResource L.Pages.Music.Loop}" Click="OnLoopClick">
-                                <controls:IconParkIcon Kind="IconFluentRepeat" Width="17" Height="17" />
+                                <neko:IconParkIcon Kind="IconFluentRepeat" Width="17" Height="17" />
                             </Button>
                             <Button Classes="player" ToolTip.Tip="{DynamicResource L.Pages.Music.Stop}"
                                     Click="OnStopClick">
-                                <controls:IconParkIcon Kind="IconStop" Width="15" Height="15" />
+                                <neko:IconParkIcon Kind="IconStop" Width="15" Height="15" />
                             </Button>
                         </StackPanel>
                     </Grid>
@@ -276,7 +201,7 @@
                                 <Border Width="86" Height="86" CornerRadius="43"
                                         Background="{DynamicResource NekoAccentSoftBrush}"
                                         HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                <controls:IconParkIcon Kind="IconFluentMusic" Width="40" Height="40"
+                                <neko:IconParkIcon Kind="IconFluentMusic" Width="40" Height="40"
                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Grid>
                             <Image Source="{Binding CoverImage}" Stretch="UniformToFill" />
@@ -295,7 +220,7 @@
                                 Background="{DynamicResource NekoAccentSoftBrush}"
                                 VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Spacing="5">
-                                <controls:IconParkIcon Kind="IconFluentSpeaker" Width="12" Height="12" />
+                                <neko:IconParkIcon Kind="IconFluentSpeaker" Width="12" Height="12" />
                                 <TextBlock Text="{DynamicResource L.Pages.Music.HiRes}" FontSize="10.5" />
                             </StackPanel>
                         </Border>
@@ -315,14 +240,14 @@
                         <StackPanel Orientation="Horizontal" Spacing="18" VerticalAlignment="Center">
                             <Button Classes="player" Click="OnPrevClick"
                                     ToolTip.Tip="{DynamicResource L.Pages.Music.Prev}">
-                                <controls:IconParkIcon Kind="IconMediaPrevious" Width="20" Height="20" />
+                                <neko:IconParkIcon Kind="IconMediaPrevious" Width="20" Height="20" />
                             </Button>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
                                     HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Button Classes="player" Click="OnRewind10Click"
                                     ToolTip.Tip="{DynamicResource L.Pages.Music.Rewind10}">
-                                <controls:IconParkIcon Kind="IconFluentArrowCounterclockwise"
+                                <neko:IconParkIcon Kind="IconFluentArrowCounterclockwise"
                                           Width="18" Height="18" />
                             </Button>
                             <Button x:Name="PlayButton" Width="62" Height="62" CornerRadius="31"
@@ -331,22 +256,22 @@
                                     BorderThickness="0" Padding="0"
                                     HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                     ToolTip.Tip="{DynamicResource L.Pages.Music.Play}" Click="OnPlayPauseClick">
-                                <controls:IconParkIcon x:Name="PlayIcon" Kind="IconPlay" Width="22" Height="22" />
+                                <neko:IconParkIcon x:Name="PlayIcon" Kind="IconPlay" Width="22" Height="22" />
                             </Button>
                             <Button Classes="player" Click="OnForward10Click"
                                     ToolTip.Tip="{DynamicResource L.Pages.Music.Forward10}">
-                                <controls:IconParkIcon Kind="IconFluentArrowClockwise" Width="18" Height="18" />
+                                <neko:IconParkIcon Kind="IconFluentArrowClockwise" Width="18" Height="18" />
                             </Button>
                         </StackPanel>
                         <Button Grid.Column="2" Classes="player" Click="OnNextClick"
                                 ToolTip.Tip="{DynamicResource L.Pages.Music.Next}">
-                            <controls:IconParkIcon Kind="IconMediaNext" Width="20" Height="20" />
+                            <neko:IconParkIcon Kind="IconMediaNext" Width="20" Height="20" />
                         </Button>
                     </Grid>
 
                     <Grid Grid.Row="5" ColumnDefinitions="Auto,*,Auto" Margin="0,16,0,0"
                           VerticalAlignment="Bottom">
-                        <controls:IconParkIcon Kind="IconFluentSpeaker" Width="16" Height="16" VerticalAlignment="Center" />
+                        <neko:IconParkIcon Kind="IconFluentSpeaker" Width="16" Height="16" VerticalAlignment="Center" />
                         <Slider x:Name="VolumeSlider" Grid.Column="1" Margin="12,0" Minimum="0" Maximum="100"
                                 Value="72" ValueChanged="OnVolumeChanged" />
                         <TextBlock x:Name="VolumeText" Grid.Column="2" Text="72%" Classes="caption"
@@ -354,23 +279,24 @@
                     </Grid>
                 </Grid>
             </Grid>
-        </suki:GlassCard>
+        </neko:NekoCard>
 
-        <suki:GlassCard x:Name="QueuePane" Grid.Column="2" CornerRadius="22" Padding="16,18" Margin="12,0,0,0">
+        <neko:NekoCard x:Name="QueuePane" Grid.Column="2" CornerRadius="12" Padding="16,18" Margin="12,0,0,0">
             <Grid RowDefinitions="Auto,Auto,Auto,*">
                 <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel Orientation="Horizontal" Spacing="16">
-                        <Button Classes="music-tab active" Content="{DynamicResource L.Pages.Music.Tab.NowPlaying}" />
-                        <Button Classes="music-tab" Content="{DynamicResource L.Pages.Music.Tab.Playlist}" />
-                    </StackPanel>
+                    <neko:NekoTabControl x:Name="QueueTabs" Classes="strip" SelectedIndex="0"
+                                         VerticalAlignment="Center">
+                        <TabItem Header="{DynamicResource L.Pages.Music.Tab.NowPlaying}" />
+                        <TabItem Header="{DynamicResource L.Pages.Music.Tab.Playlist}" />
+                    </neko:NekoTabControl>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                         <Button Classes="icon-soft" Width="30" Height="30"
                                 ToolTip.Tip="{DynamicResource L.Pages.Music.Rescan}" Click="OnRescanClick">
-                            <controls:IconParkIcon Kind="IconRefresh" Width="14" Height="14" />
+                            <neko:IconParkIcon Kind="IconRefresh" Width="14" Height="14" />
                         </Button>
                         <Button Classes="icon-soft" Width="30" Height="30"
                                 ToolTip.Tip="{DynamicResource L.Pages.Music.PickFolder}" Click="OnPickFolderClick">
-                            <controls:IconParkIcon Kind="IconFolder" Width="14" Height="14" />
+                            <neko:IconParkIcon Kind="IconFolder" Width="14" Height="14" />
                         </Button>
                     </StackPanel>
                 </Grid>
@@ -404,14 +330,14 @@
                     </Border>
                 </Grid>
             </Grid>
-        </suki:GlassCard>
+        </neko:NekoCard>
 
-        <suki:GlassCard x:Name="ListPane" Grid.Column="1" Grid.ColumnSpan="2"
-                                CornerRadius="22" Padding="20,18" IsVisible="False">
+        <neko:NekoCard x:Name="ListPane" Grid.Column="1" Grid.ColumnSpan="2"
+                                CornerRadius="12" Padding="20,18" IsVisible="False">
             <Grid RowDefinitions="Auto,Auto,Auto,*">
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Orientation="Horizontal" Spacing="10">
-                        <controls:IconParkIcon x:Name="ListIcon" Kind="IconFluentSparkle"
+                        <neko:IconParkIcon x:Name="ListIcon" Kind="IconFluentSparkle"
                                   Width="18" Height="18" VerticalAlignment="Center" />
                         <TextBlock x:Name="ListTitleText" FontSize="18" FontWeight="Bold"
                                    VerticalAlignment="Center" />
@@ -455,7 +381,7 @@
                                TextWrapping="Wrap" MaxWidth="300" TextAlignment="Center" />
                 </Grid>
             </Grid>
-        </suki:GlassCard>
+        </neko:NekoCard>
         </Grid>
     </Grid>
 </UserControl>

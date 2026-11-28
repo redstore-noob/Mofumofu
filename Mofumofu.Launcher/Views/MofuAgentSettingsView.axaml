@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:controls="clr-namespace:Mofumofu.Launcher.Controls"
+        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
              mc:Ignorable="d" d:DesignWidth="1280" d:DesignHeight="720"
              x:Class="Mofumofu.Launcher.Views.MofuAgentSettingsView"
              Background="Transparent">
@@ -89,7 +90,7 @@
         <Grid ColumnDefinitions="Auto,*,Auto" Height="34" Margin="0,0,0,10">
             <Button Classes="round" Width="32" Height="32" VerticalAlignment="Center"
                     Click="OnBack" ToolTip.Tip="{DynamicResource L.Agent.Settings.T01}">
-                <controls:IconParkIcon Kind="IconArrowLeft" Width="16" Height="16" />
+                <neko:IconParkIcon Kind="IconArrowLeft" Width="16" Height="16" />
             </Button>
             <TextBlock Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center"
                        Text="{DynamicResource L.Agent.Settings.L01}" FontSize="11.5"
@@ -97,7 +98,7 @@
             <Button Grid.Column="2" Classes="ghost" Height="30" Padding="12,0" VerticalAlignment="Center"
                     Click="OnBack">
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                    <controls:IconParkIcon Kind="IconFluentChat" Width="14" Height="14" />
+                    <neko:IconParkIcon Kind="IconFluentChat" Width="14" Height="14" />
                     <TextBlock Text="{DynamicResource L.Agent.Settings.L02}" FontSize="11.5" />
                 </StackPanel>
             </Button>
@@ -157,7 +158,7 @@
                                                 HorizontalAlignment="Stretch" Click="OnAddProvider">
                                             <StackPanel Orientation="Horizontal" Spacing="6"
                                                         HorizontalAlignment="Center">
-                                                <controls:IconParkIcon Kind="IconPlus" Width="12" Height="12" />
+                                                <neko:IconParkIcon Kind="IconPlus" Width="12" Height="12" />
                                                 <TextBlock Text="{DynamicResource L.Agent.Settings.L07}" FontSize="11.5" />
                                             </StackPanel>
                                         </Button>
@@ -177,7 +178,7 @@
                                             <Border Width="42" Height="42" CornerRadius="13"
                                                     Background="{DynamicResource NekoAccentSoftBrush}"
                                                     HorizontalAlignment="Center">
-                                                <controls:IconParkIcon Kind="IconPlus" Width="20" Height="20"
+                                                <neko:IconParkIcon Kind="IconPlus" Width="20" Height="20"
                                                                        HorizontalAlignment="Center"
                                                                        VerticalAlignment="Center" />
                                             </Border>
@@ -296,7 +297,7 @@
                                             <Button x:Name="FetchModelsButton" Grid.Column="2" Classes="ghost"
                                                     Height="30" Padding="9,0" FontSize="11" Click="OnFetchModels">
                                                 <StackPanel Orientation="Horizontal" Spacing="5">
-                                                    <controls:IconParkIcon Kind="IconRefresh" Width="11" Height="11" />
+                                                    <neko:IconParkIcon Kind="IconRefresh" Width="11" Height="11" />
                                                     <TextBlock Text="{DynamicResource L.Agent.Settings.L17}" FontSize="11" />
                                                 </StackPanel>
                                             </Button>

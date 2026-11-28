@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Mofumofu.Launcher.Controls"
+        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
              x:Class="Mofumofu.Launcher.Controls.PageHeader">
     
     <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,10">
@@ -10,7 +11,7 @@
                 CornerRadius="16"
                 Margin="0,0,10,0"
                 Click="OnBackClick">
-            <controls:IconParkIcon Kind="IconArrowLeft" Width="16" Height="16" />
+            <neko:IconParkIcon Kind="IconArrowLeft" Width="16" Height="16" />
         </Button>
 
         <ContentControl x:Name="ActionsHost"

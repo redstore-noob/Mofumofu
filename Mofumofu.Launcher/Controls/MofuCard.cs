@@ -24,9 +24,9 @@ public static class MofuCard
             BoxShadow = new BoxShadows(
                 new BoxShadow
                 {
-                    OffsetY = 24,
-                    Blur = 64,
-                    Color = Color.FromArgb(0x88, 0, 0, 0),
+                    OffsetY = 18,
+                    Blur = 36,
+                    Color = Color.FromArgb(0x66, 0, 0, 0),
                 },
                 new BoxShadow[]
                 {
@@ -53,9 +53,9 @@ public static class MofuCard
             BoxShadow = new BoxShadows(
                 new BoxShadow
                 {
-                    OffsetY = 14,
-                    Blur = 36,
-                    Color = Color.FromArgb(0x55, 0, 0, 0),
+                    OffsetY = 12,
+                    Blur = 24,
+                    Color = Color.FromArgb(0x44, 0, 0, 0),
                 },
                 new BoxShadow[]
                 {

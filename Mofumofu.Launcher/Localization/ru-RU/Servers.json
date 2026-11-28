@@ -1,4 +1,8 @@
 ﻿{
+  "Servers.Empty.RemoteTitle": "Удалённые серверы не подключены",
+  "Servers.Empty.RemoteHint": "Установите Mofumofu Agent на VPS и вставьте ссылку сопряжения.",
+  "Servers.Source.Local": "Локальные серверы",
+  "Servers.Source.Remote": "VPS / Удалённые",
   "Servers.Page.NoLocal": "Локальные серверы не найдены",
   "Servers.Action.Refresh": "Обновить",
   "Servers.Action.Import": "Импорт пакета сервера",

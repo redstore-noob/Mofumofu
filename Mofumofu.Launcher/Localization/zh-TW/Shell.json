@@ -1,7 +1,7 @@
 ﻿{
   "Shell.AppTitle": "Mofumofu Launcher",
   "Shell.StartMenu.Desktop": "桌面",
-  "Shell.StartMenu.Quit": "退出啟動器",
+  "Shell.StartMenu.Pages": "頁面",
   "Shell.StartBar.NoVersion": "未選擇版本",
   "Shell.StartBar.NoAccount": "未選擇帳號",
   "Shell.StartBar.Start": "開始",

@@ -1,7 +1,7 @@
 ﻿{
   "Shell.AppTitle": "Mofumofu Launcher",
   "Shell.StartMenu.Desktop": "Desktop",
-  "Shell.StartMenu.Quit": "Launcher beenden",
+  "Shell.StartMenu.Pages": "Seiten",
   "Shell.StartBar.NoVersion": "Keine Version gewählt",
   "Shell.StartBar.NoAccount": "Kein Konto gewählt",
   "Shell.StartBar.Start": "Start",

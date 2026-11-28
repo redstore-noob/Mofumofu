@@ -1,9 +1,7 @@
 ﻿{
   "Shell.AppTitle": "Mofumofu Launcher",
   "Shell.StartMenu.Desktop": "Desktop",
-  "Shell.StartMenu.Quit": "Quit launcher",
-  "Shell.StartMenu.Restart": "Restart launcher",
-  "Shell.StartMenu.RestartFailed": "Could not locate the launcher executable, shutting down instead.",
+  "Shell.StartMenu.Pages": "Pages",
   "Shell.StartBar.NoVersion": "No version",
   "Shell.StartBar.NoAccount": "No account",
   "Shell.StartBar.Start": "Start",

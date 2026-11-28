@@ -1,4 +1,8 @@
 ﻿{
+  "Servers.Empty.RemoteTitle": "還沒有連接遠端伺服器",
+  "Servers.Empty.RemoteHint": "在 VPS 上部署 Mofumofu Agent 後，貼上配對連結即可連接。",
+  "Servers.Source.Local": "本機伺服器",
+  "Servers.Source.Remote": "VPS / 遠端",
   "Servers.Page.NoLocal": "未找到本机伺服器",
   "Servers.Action.Refresh": "重新整理",
   "Servers.Action.Import": "匯入伺服器包",

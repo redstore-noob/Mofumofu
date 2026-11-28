@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:controls="clr-namespace:Mofumofu.Launcher.Controls"
+        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
              mc:Ignorable="d" d:DesignWidth="1240" d:DesignHeight="694"
              x:Class="Mofumofu.Launcher.Views.LaunchConsoleView"
              Background="Transparent">
@@ -47,13 +48,13 @@
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button Classes="ghost" Height="36" Padding="14,0" Click="OnCancelClick">
                         <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                            <controls:IconParkIcon Kind="IconStop" Width="14" Height="14" />
+                            <neko:IconParkIcon Kind="IconStop" Width="14" Height="14" />
                             <TextBlock Text="{DynamicResource L.Launch.Action.Cancel}" FontSize="12" />
                         </StackPanel>
                     </Button>
                     <Button Classes="primary" Height="36" Padding="16,0" Click="OnBackClick">
                         <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                            <controls:IconParkIcon Kind="IconHome" Width="14" Height="14" />
+                            <neko:IconParkIcon Kind="IconHome" Width="14" Height="14" />
                             <TextBlock Text="{DynamicResource L.Launch.Action.BackToDesktop}" FontSize="12" />
                         </StackPanel>
                     </Button>
@@ -67,7 +68,7 @@
                     <Grid ColumnDefinitions="Auto,*,Auto">
                         <Border Width="30" Height="30" CornerRadius="8"
                                 Background="{DynamicResource NekoAccentSoftBrush}">
-                            <controls:IconParkIcon Kind="IconPlay" Width="14" Height="14"
+                            <neko:IconParkIcon Kind="IconPlay" Width="14" Height="14"
                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <StackPanel Grid.Column="1" Margin="10,0" Spacing="1"

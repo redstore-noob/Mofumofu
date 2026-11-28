@@ -1,4 +1,5 @@
 ﻿using Mofumofu.Launcher.Controls;
+using NekoUI.Controls;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -1124,7 +1125,7 @@ public static class RewindDialogContent
         {
             Background = ThemeTokens.Brush("NekoDialogSolidBrush"),
             CornerRadius = new CornerRadius(12),
-            // 用负外边距把底板铺到 SukiDialog 的内边距上，避免边缘透出下层页面
+            // 用负外边距把底板铺到弹窗卡片的内边距上，避免边缘透出下层页面
             Margin = new Thickness(-18, -14, -18, -14),
             Padding = new Thickness(20, 16, 20, 14),
             Child = root,

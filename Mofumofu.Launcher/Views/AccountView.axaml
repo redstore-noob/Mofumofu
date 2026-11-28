@@ -3,7 +3,8 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:controls="clr-namespace:Mofumofu.Launcher.Controls"
-             xmlns:skin="clr-namespace:Mofumofu.Launcher.Controls.SkinView3D"
+        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
+             xmlns:skin="using:Mofumofu.Skin3D"
              mc:Ignorable="d" d:DesignWidth="1240" d:DesignHeight="720"
              x:Class="Mofumofu.Launcher.Views.AccountView">
     
@@ -205,7 +206,7 @@
                 <Button Classes="primary" Height="38" CornerRadius="10" Padding="16,0"
                         Click="OnAddAccountClick">
                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <controls:IconParkIcon Kind="IconFluentPerson" Width="15" Height="15" />
+                        <neko:IconParkIcon Kind="IconFluentPerson" Width="15" Height="15" />
                         <TextBlock Text="{DynamicResource L.Account.Add.Title}" FontSize="12.5"
                                    VerticalAlignment="Center" />
                     </StackPanel>
@@ -269,7 +270,7 @@
                                                                 Background="{DynamicResource NekoWarningSoftBrush}"
                                                                 IsVisible="{Binding IsDefault}">
                                                             <StackPanel Orientation="Horizontal" Spacing="3">
-                                                                <controls:IconParkIcon Kind="IconFluentStarFilled"
+                                                                <neko:IconParkIcon Kind="IconFluentStarFilled"
                                                                                       Width="10" Height="10" />
                                                                 <TextBlock Text="{DynamicResource L.Account.List.DefaultBadge}"
                                                                            FontSize="10.5"
@@ -286,13 +287,13 @@
                                                             ToolTip.Tip="{DynamicResource L.Account.List.SetDefault}"
                                                             IsVisible="{Binding IsNotDefault}"
                                                             Click="OnSetDefaultClick">
-                                                        <controls:IconParkIcon Kind="IconFluentStar"
+                                                        <neko:IconParkIcon Kind="IconFluentStar"
                                                                                Width="13" Height="13" />
                                                     </Button>
                                                     <Button Classes="row-action danger"
                                                             ToolTip.Tip="{DynamicResource L.Common.Delete}"
                                                             Click="OnDeleteAccountClick">
-                                                        <controls:IconParkIcon Kind="IconFluentDismiss"
+                                                        <neko:IconParkIcon Kind="IconFluentDismiss"
                                                                                Width="13" Height="13" />
                                                     </Button>
                                                 </StackPanel>
@@ -320,7 +321,7 @@
                                    Classes="section-title" VerticalAlignment="Center" />
                         <Border Grid.Column="1" Classes="stage-chip" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Spacing="5">
-                                <controls:IconParkIcon Kind="IconFluentCube" Width="12" Height="12" />
+                                <neko:IconParkIcon Kind="IconFluentCube" Width="12" Height="12" />
                                 <TextBlock Text="3D" FontSize="10.5" FontWeight="SemiBold"
                                            Foreground="{DynamicResource NekoMutedBrush}" />
                             </StackPanel>
@@ -365,7 +366,7 @@
                             <Button Classes="skin-tool" ToolTip.Tip="{DynamicResource L.Account.Skin.Refresh}"
                                     Click="OnRefreshSkinClick">
                                 <Grid ColumnDefinitions="Auto,*">
-                                    <controls:IconParkIcon Kind="IconFluentArrowClockwise" Width="15" Height="15"
+                                    <neko:IconParkIcon Kind="IconFluentArrowClockwise" Width="15" Height="15"
                                                            VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"
                                                FontSize="12" TextTrimming="CharacterEllipsis"
@@ -375,7 +376,7 @@
                             <Button Classes="skin-tool" ToolTip.Tip="{DynamicResource L.Account.Skin.Edit}"
                                     Click="OnEditSkinClick">
                                 <Grid ColumnDefinitions="Auto,*">
-                                    <controls:IconParkIcon Kind="IconFluentPaint" Width="15" Height="15"
+                                    <neko:IconParkIcon Kind="IconFluentPaint" Width="15" Height="15"
                                                            VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"
                                                FontSize="12" TextTrimming="CharacterEllipsis"
@@ -385,7 +386,7 @@
                             <Button Classes="skin-tool" ToolTip.Tip="{DynamicResource L.Account.Skin.Upload}"
                                     Click="OnUploadSkinClick">
                                 <Grid ColumnDefinitions="Auto,*">
-                                    <controls:IconParkIcon Kind="IconFluentGlobe" Width="15" Height="15"
+                                    <neko:IconParkIcon Kind="IconFluentGlobe" Width="15" Height="15"
                                                            VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"
                                                FontSize="12" TextTrimming="CharacterEllipsis"
@@ -395,7 +396,7 @@
                             <Button Classes="skin-tool" ToolTip.Tip="{DynamicResource L.Account.Skin.Local}"
                                     Click="OnLocalSkinClick">
                                 <Grid ColumnDefinitions="Auto,*">
-                                    <controls:IconParkIcon Kind="IconFluentFolder" Width="15" Height="15"
+                                    <neko:IconParkIcon Kind="IconFluentFolder" Width="15" Height="15"
                                                            VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"
                                                FontSize="12" TextTrimming="CharacterEllipsis"
@@ -405,7 +406,7 @@
                             <Button Classes="skin-tool" ToolTip.Tip="{DynamicResource L.Account.Skin.Library}"
                                     Click="OnSkinLibraryClick">
                                 <Grid ColumnDefinitions="Auto,*">
-                                    <controls:IconParkIcon Kind="IconFluentImage" Width="15" Height="15"
+                                    <neko:IconParkIcon Kind="IconFluentImage" Width="15" Height="15"
                                                            VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"
                                                FontSize="12" TextTrimming="CharacterEllipsis"
@@ -437,7 +438,7 @@
                     <Border Classes="card" CornerRadius="18" Padding="14,12">
                         <StackPanel Spacing="10">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <controls:IconParkIcon Kind="IconFluentWrench" Width="15" Height="15"
+                                <neko:IconParkIcon Kind="IconFluentWrench" Width="15" Height="15"
                                                        VerticalAlignment="Center" />
                                 <TextBlock Text="{DynamicResource L.Account.Appearance.Title}"
                                            Classes="section-title" VerticalAlignment="Center" />
@@ -448,8 +449,6 @@
                                     <TextBlock Text="{DynamicResource L.Account.Cape.Title}"
                                                Classes="option-title" />
                                     <ToggleSwitch x:Name="CapeSwitch" IsChecked="False"
-                                                  OnContent="{DynamicResource L.Account.Cape.Show}"
-                                                  OffContent="{DynamicResource L.Account.Cape.Hide}"
                                                   IsCheckedChanged="OnCapeToggled" />
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <Button Classes="ghost" Height="28" Padding="11,0" FontSize="11"
@@ -492,7 +491,7 @@
                         <Button Classes="ghost" Height="36" CornerRadius="10" Padding="12,0"
                                 Click="OnCloseSkinEditorClick">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <controls:IconParkIcon Kind="IconArrowLeft" Width="15" Height="15" />
+                                <neko:IconParkIcon Kind="IconArrowLeft" Width="15" Height="15" />
                                 <TextBlock Text="{DynamicResource L.Account.Skin.Editor.Back}" FontSize="12.5" />
                             </StackPanel>
                         </Button>
@@ -502,7 +501,7 @@
                                        Foreground="{DynamicResource NekoTextBrush}" />
                         </StackPanel>
                         <Border Grid.Column="2" Classes="section-icon" VerticalAlignment="Center">
-                            <controls:IconParkIcon Kind="IconFluentPaint" Width="16" Height="16"
+                            <neko:IconParkIcon Kind="IconFluentPaint" Width="16" Height="16"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                     </Grid>

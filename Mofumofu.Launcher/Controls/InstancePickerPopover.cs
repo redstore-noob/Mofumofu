@@ -1,3 +1,4 @@
+using NekoUI.Controls;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -178,16 +179,33 @@ public sealed class InstancePickerPopover : Border
         bool running,
         Action<string> onPick)
     {
-        var iconBox = new Border
+        var iconHost = new Panel
         {
-            Width = 28,
-            Height = 28,
-            CornerRadius = new CornerRadius(8),
-            Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
-            BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
-            BorderThickness = new Thickness(1),
-            Child = BuildIcon(item),
+            Width = 24,
+            Height = 24,
+            VerticalAlignment = VerticalAlignment.Center,
         };
+        iconHost.Children.Add(new Border
+        {
+            CornerRadius = new CornerRadius(6),
+            Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
+            Child = new IconParkIcon { Kind = "IconCube", Width = 14, Height = 14 },
+        });
+        if (item.Icon is not null)
+        {
+            iconHost.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(6),
+                ClipToBounds = true,
+                Child = new Image
+                {
+                    Source = item.Icon,
+                    Width = 24,
+                    Height = 24,
+                    Stretch = Stretch.UniformToFill,
+                },
+            });
+        }
 
         var text = new StackPanel
         {
@@ -243,7 +261,7 @@ public sealed class InstancePickerPopover : Border
         }
 
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
-        grid.Children.Add(iconBox);
+        grid.Children.Add(iconHost);
 
         var textHost = new Border { Padding = new Thickness(8, 0, 8, 0), Child = text };
         Grid.SetColumn(textHost, 1);
@@ -263,22 +281,6 @@ public sealed class InstancePickerPopover : Border
             onPick(item.Id);
         };
         return button;
-    }
-
-    private static Control BuildIcon(InstanceSnapshot item)
-    {
-        if (item.Icon is not null)
-        {
-            return new Image
-            {
-                Source = item.Icon,
-                Width = 20,
-                Height = 20,
-                Stretch = Stretch.Uniform,
-            };
-        }
-
-        return new IconParkIcon { Kind = "IconCube", Width = 15, Height = 15 };
     }
 
     private static string BuildMeta(InstanceSnapshot item)

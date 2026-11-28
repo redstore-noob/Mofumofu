@@ -1,4 +1,8 @@
 ﻿{
+  "Servers.Empty.RemoteTitle": "Keine Remote-Server verbunden",
+  "Servers.Empty.RemoteHint": "Installiere Mofumofu Agent auf deinem VPS und füge dann den Pairing-Link ein.",
+  "Servers.Source.Local": "Lokale Server",
+  "Servers.Source.Remote": "VPS / Remote",
   "Servers.Page.NoLocal": "Keine lokalen Server gefunden",
   "Servers.Action.Refresh": "Aktualisieren",
   "Servers.Action.Import": "Serverpaket importieren",

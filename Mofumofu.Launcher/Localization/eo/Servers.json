@@ -1,4 +1,8 @@
 ﻿{
+  "Servers.Empty.RemoteTitle": "Neniuj foraj serviloj konektitaj",
+  "Servers.Empty.RemoteHint": "Instalu Mofumofu Agent sur via VPS kaj algluu la parigan ligilon.",
+  "Servers.Source.Local": "Lokaj serviloj",
+  "Servers.Source.Remote": "VPS / Foraj",
   "Servers.Page.NoLocal": "Neniu loka servilo trovita",
   "Servers.Action.Refresh": "Ĝisdatigi",
   "Servers.Action.Import": "Importi servilan pakon",

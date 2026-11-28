@@ -1,0 +1,42 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StaticResource x:Key="PrimaryHueLightBrush" ResourceKey="MaterialPrimaryLightBrush" />
+  <StaticResource x:Key="PrimaryHueLightForegroundBrush" ResourceKey="MaterialPrimaryLightForegroundBrush" />
+  <StaticResource x:Key="PrimaryHueMidBrush" ResourceKey="MaterialPrimaryMidBrush" />
+  <StaticResource x:Key="PrimaryHueMidForegroundBrush" ResourceKey="MaterialPrimaryMidForegroundBrush" />
+  <StaticResource x:Key="PrimaryHueDarkBrush" ResourceKey="MaterialPrimaryDarkBrush" />
+  <StaticResource x:Key="PrimaryHueDarkForegroundBrush" ResourceKey="MaterialPrimaryForegroundBrush" />
+  <StaticResource x:Key="SecondaryHueLightBrush" ResourceKey="MaterialSecondaryLightBrush" />
+  <StaticResource x:Key="SecondaryHueLightForegroundBrush" ResourceKey="MaterialSecondaryLightForegroundBrush" />
+  <StaticResource x:Key="SecondaryHueMidBrush" ResourceKey="MaterialSecondaryMidBrush" />
+  <StaticResource x:Key="SecondaryHueDarkBrush" ResourceKey="MaterialSecondaryDarkBrush" />
+  <StaticResource x:Key="SecondaryHueDarkForegroundBrush" ResourceKey="MaterialSecondaryDarkForegroundBrush" />
+  <StaticResource x:Key="ValidationErrorBrush" ResourceKey="MaterialValidationErrorBrush" />
+  <StaticResource x:Key="MaterialDesignBackground" ResourceKey="MaterialBackgroundBrush" />
+  <StaticResource x:Key="MaterialDesignPaper" ResourceKey="MaterialPaperBrush" />
+  <StaticResource x:Key="MaterialDesignCardBackground" ResourceKey="MaterialCardBackgroundBrush" />
+  <StaticResource x:Key="MaterialDesignToolBarBackground" ResourceKey="MaterialToolBarBackgroundBrush" />
+  <StaticResource x:Key="MaterialDesignBody" ResourceKey="MaterialBodyBrush" />
+  <StaticResource x:Key="MaterialDesignBodyLight" ResourceKey="MaterialBodyLightBrush" />
+  <StaticResource x:Key="MaterialDesignColumnHeader" ResourceKey="MaterialColumnHeaderBrush" />
+  <StaticResource x:Key="MaterialDesignCheckBoxOff" ResourceKey="MaterialCheckBoxOffBrush" />
+  <StaticResource x:Key="MaterialDesignCheckBoxDisabled" ResourceKey="MaterialCheckBoxDisabledBrush" />
+  <StaticResource x:Key="MaterialDesignTextBoxBorder" ResourceKey="MaterialTextBoxBorderBrush" />
+  <StaticResource x:Key="MaterialDesignDivider" ResourceKey="MaterialDividerBrush" />
+  <StaticResource x:Key="MaterialDesignSelection" ResourceKey="MaterialSelectionBrush" />
+  <StaticResource x:Key="MaterialDesignToolForeground" ResourceKey="MaterialToolForegroundBrush" />
+  <StaticResource x:Key="MaterialDesignToolBackground" ResourceKey="MaterialToolBackgroundBrush" />
+  <StaticResource x:Key="MaterialDesignFlatButtonClick" ResourceKey="MaterialFlatButtonClickBrush" />
+  <StaticResource x:Key="MaterialDesignFlatButtonRipple" ResourceKey="MaterialFlatButtonRippleBrush" />
+  <StaticResource x:Key="MaterialDesignToolTipBackground" ResourceKey="MaterialToolTipBackgroundBrush" />
+  <StaticResource x:Key="MaterialDesignChipBackground" ResourceKey="MaterialChipBackgroundBrush" />
+  <StaticResource x:Key="MaterialDesignSnackbarBackground" ResourceKey="MaterialSnackbarBackgroundBrush" />
+  <StaticResource x:Key="MaterialDesignSnackbarMouseOver" ResourceKey="MaterialSnackbarMouseOverBrush" />
+  <StaticResource x:Key="MaterialDesignSnackbarRipple" ResourceKey="MaterialSnackbarRippleBrush" />
+  <StaticResource x:Key="MaterialDesignTextFieldBoxBackground" ResourceKey="MaterialTextFieldBoxBackgroundBrush" />
+  <StaticResource x:Key="MaterialDesignTextFieldBoxHoverBackground" ResourceKey="MaterialTextFieldBoxHoverBackgroundBrush" />
+  <StaticResource x:Key="MaterialDesignTextFieldBoxDisabledBackground" ResourceKey="MaterialTextFieldBoxDisabledBackgroundBrush" />
+  <StaticResource x:Key="MaterialDesignTextAreaBorder" ResourceKey="MaterialTextAreaBorderBrush" />
+  <StaticResource x:Key="MaterialDesignTextAreaInactiveBorder" ResourceKey="MaterialTextAreaInactiveBorderBrush" />
+  <StaticResource x:Key="MaterialDesignDataGridRowHoverBackground" ResourceKey="MaterialDataGridRowHoverBackgroundBrush" />
+</ResourceDictionary>

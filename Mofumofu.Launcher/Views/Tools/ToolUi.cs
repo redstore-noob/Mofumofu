@@ -1,3 +1,4 @@
+using NekoUI.Controls;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -146,8 +147,6 @@ internal static class ToolUi
     public static ToggleSwitch Switch(bool isChecked = false) => new()
     {
         IsChecked = isChecked,
-        OnContent = L.T("Common.Enabled", "开"),
-        OffContent = L.T("Common.Disabled", "关"),
         VerticalAlignment = VerticalAlignment.Center,
     };
 

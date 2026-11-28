@@ -28,7 +28,7 @@ public sealed class OobeJavaItem
     public override string ToString() => DisplayName;
 }
 
-public partial class OobeWindow : Window
+public partial class OobeWindow : NekoUI.Controls.NekoWindow
 {
     private readonly List<StackPanel> _steps;
     private readonly Border[] _stepItems;
@@ -76,17 +76,6 @@ public partial class OobeWindow : Window
             }
         };
     }
-
-    private void OnTitleBarPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-        BeginMoveDrag(e);
-    }
-
-    private void OnMinimizeClick(object? sender, RoutedEventArgs e) =>
-        WindowState = WindowState.Minimized;
-
-    private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
 
     private void OnGlobeLanguageSelected(string code)
     {

@@ -140,7 +140,7 @@
   "Settings.About.HomeOpenFailed": "Projektseite konnte nicht geöffnet werden: {0}",
   "Settings.About.License": "Open-Source-Lizenzen",
   "Settings.About.LicenseButton": "Lizenzen ansehen",
-  "Settings.About.LicenseThirdParty": "Lizenzen von Drittkomponenten:\n· Avalonia UI 12.1.4 — MIT License\n· SukiUI 7 — MIT License\n· .NET 10 Runtime — MIT License\n· Material Design Icons — Apache License 2.0\n· Inter-Schrift — SIL Open Font License 1.1",
+  "Settings.About.LicenseThirdParty": "Lizenzen von Drittkomponenten:\n· Avalonia UI 12.2.0 — MIT License\n· .NET 10 Runtime — MIT License\n· Material Design Icons — Apache License 2.0\n· Inter-Schrift — SIL Open Font License 1.1",
   "Settings.Toast.GameDirChanged": "Spielverzeichnis geändert: {0}",
   "Settings.Toast.GameDirReset": "Standard-Spielverzeichnis wiederhergestellt",
   "Settings.Toast.GameDirOpening": "Spielverzeichnis geöffnet",

@@ -1,3 +1,4 @@
+using NekoUI.Controls;
 using System;
 using System.Globalization;
 using Avalonia;
@@ -49,6 +50,7 @@ public sealed class MofuPager : UserControl
 
         _jump = new TextBox
         {
+            Classes = { "pager" },
             Width = 44,
             Height = 26,
             MinWidth = 0,

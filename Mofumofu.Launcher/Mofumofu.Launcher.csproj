@@ -11,12 +11,12 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Avalonia" Version="12.1.4" />
+        <PackageReference Include="Avalonia" Version="12.2.0" />
         <PackageReference Include="Avalonia.AvaloniaEdit" Version="12.0.0" />
-        <PackageReference Include="Avalonia.Desktop" Version="12.1.4" />
+        <PackageReference Include="Avalonia.Desktop" Version="12.2.0" />
         <!-- 运行时解析插件 axaml 样式（IStyleLoad）所需 -->
-        <PackageReference Include="Avalonia.Markup.Xaml.Loader" Version="12.1.4" />
-        <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.4" />
+        <PackageReference Include="Avalonia.Markup.Xaml.Loader" Version="12.2.0" />
+        <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.0" />
         <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3">
             <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
             <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
@@ -24,8 +24,7 @@
         <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4258.31" />
         <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
         <PackageReference Include="NAudio" Version="2.2.1" />
-        <PackageReference Include="Silk.NET.OpenGL" Version="2.22.0" />
-        <PackageReference Include="SukiUI" Version="7.0.2-nightly20261002.475" />
+        <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.0" />
     </ItemGroup>
 
     <ItemGroup>
@@ -33,6 +32,7 @@
         <ProjectReference Include="..\Mofumofu.RemoteProtocol\Mofumofu.RemoteProtocol.csproj" />
         <ProjectReference Include="..\Mofumofu.Skin3D\Mofumofu.Skin3D.csproj" />
         <ProjectReference Include="..\Mofumofu.ExtensionAPI\Mofumofu.ExtensionAPI.csproj" />
+        <ProjectReference Include="..\NekoUI\NekoUI.csproj" />
     </ItemGroup>
 
     <ItemGroup>
