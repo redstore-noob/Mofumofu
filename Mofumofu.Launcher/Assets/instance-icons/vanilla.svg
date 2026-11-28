@@ -1,0 +1,33 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 0 288 288" role="img" aria-labelledby="title">
+  <title id="title">Bright grass block</title>
+
+  <!-- Two earth faces; one continuous silhouette keeps their join seamless. -->
+  <path fill="#aa7049" d="M128 12 244 70v145l-116 58-116-58V70Z"/>
+  <path fill="#c48c5b" d="M12 70l116 58v145L12 215Z"/>
+
+  <!-- Left face: the sunlit soil and its stepped grass edge. -->
+  <g transform="matrix(14.5 7.25 0 10 12 70)">
+    <path fill="#dba772" d="M1 4h2v1H1z M4 6h2v1H4z M0 9h2v1H0z M3 11h2v1H3z M6 12h2v1H6z"/>
+    <path fill="#b07950" d="M5 4h2v1H5z M2 7h1v1h1v1H2z M6 8h2v1H6z M1 12h1v1H1z"/>
+    <path fill="#e8b983" d="M1 7h1v1H1z M6 10h1v1H6z"/>
+    <path fill="#65ad3d" d="M0 0h8v2.75H7v.75H6v-1H5v.5H4v.75H3V2.5H2V3H1V2.25H0Z"/>
+    <path fill="#7cc448" d="M0 0h2v1.15H0z M3 0h2v1.15H3z M6 0h2v1.15H6z"/>
+  </g>
+
+  <!-- Right face: a warmer shadow preserves the cube's depth. -->
+  <g transform="matrix(14.5 -7.25 0 10 128 128)">
+    <path fill="#c08958" d="M1 5h2v1H1z M5 4h2v1H5z M4 8h2v1H4z M1 11h2v1H1z M6 11h2v1H6z"/>
+    <path fill="#945c3b" d="M4 5h1v1h1v1H4z M0 8h2v1H0z M6 8h1v1H6z M3 12h2v1H3z"/>
+    <path fill="#d29b68" d="M3 9h1v1H3z M5 11h1v1H5z"/>
+    <path fill="#4e9035" d="M0 0h8v2.25H7v.5H6v.75H5v-1H4v.5H3v1H2V2.5H1v.25H0Z"/>
+    <path fill="#5fa33c" d="M0 0h2v1.15H0z M3 0h2v1.15H3z M6 0h1v1.15H6z"/>
+  </g>
+
+  <!-- Sparse, large patches suggest a pixel texture without the noise. -->
+  <path fill="#8bd754" d="M128 12 244 70 128 128 12 70Z"/>
+  <g transform="matrix(14.5 7.25 -14.5 7.25 128 12)">
+    <path fill="#a3e66c" d="M1 1h2v1H2v1H1z M4 2h2v1H4z M1 5h2v1H1z M5 5h2v1H6v1H5z"/>
+    <path fill="#75be45" d="M4 0h2v1H4z M3 3h2v1H4v1H3z M7 3h1v2H7z M0 6h1v1H0z M3 7h2v1H3z"/>
+    <path fill="#b4ee7d" d="M2 4h1v1H2z M6 1h1v1H6z"/>
+  </g>
+</svg>

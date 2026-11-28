@@ -1,0 +1,35 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 0 288 288" role="img" aria-labelledby="title">
+  <title id="title">Carved pumpkin</title>
+
+  <path fill="#c57a25" d="M128 12 244 70v145l-116 58-116-58V70Z"/>
+  <path fill="#ec9933" d="M12 70l116 58v145L12 215Z"/>
+
+  <!-- Sunlit face, with dark angular cuts and a warm inner lip. -->
+  <g transform="matrix(14.5 7.25 0 18.125 12 70)">
+    <path fill="#f5a941" d="M.45 .4H2v7.27H.45z M3 .4h1.55v7.27H3z M5.65 .4h1.55v7.27H5.65z"/>
+    <path fill="#d8852b" d="M0 0h.45v8H0z M2.45 .65h.45V7.6h-.45z M5.03 .65h.45V7.6h-.45z M7.55 .25H8V8h-.45Z"/>
+    <path fill="#ffbb55" d="M.45 0h1.5v.8H.45z M3 .05h1.55v.75H3z M5.65 0h1.55v.8H5.65z M.45 6.9h1.4v.75H.45z M5.65 6.9h1.55v.75H5.65z"/>
+    <path fill="#ffba50" d="M1.17 1.72h1.17v.54h.55v.65h.55v1.22H1.17Z M4.56 2.91h.55v-.65h.55v-.54h1.17v2.41H4.56Z M1.1 4.55h1.45v.56h1.18v-.55h.62v.55h1.12v-.56H6.9v2.1H5.65v-.56H4.6v.6H3.36v-.6H2.35v.56H1.1Z"/>
+    <path fill="#74391d" d="M1.27 1.73h1.03v.55h.55v.65h.5v.94H1.27Z M4.65 2.93h.5v-.65h.55v-.55h1.03v2.14H4.65Z"/>
+    <path fill="#71371c" d="M1.21 4.55h1.28v.56h1.27v-.56h.5v.56h1.25v-.56h1.28v1.82H5.75v-.55H4.49v.59h-.98v-.59H2.26v.55H1.21Z"/>
+    <path fill="#a45022" d="M1.27 3.54h2.08v.33H1.27Z M4.65 3.54h2.08v.33H4.65Z M2.49 5.11h1.27v.28H2.49Z M4.26 5.11h1.25v.28H4.26Z"/>
+  </g>
+
+  <!-- Shadowed ribs. -->
+  <g transform="matrix(14.5 -7.25 0 18.125 128 128)">
+    <path fill="#d4892c" d="M.45 .45H2v7.15H.45Z M3 .45h1.55V7.6H3Z M5.65 .45h1.55V7.6H5.65Z"/>
+    <path fill="#a96321" d="M0 0h.45v8H0Z M2.45 .65h.45V7.6h-.45Z M5.03 .65h.45V7.6h-.45Z M7.55 .3H8V8h-.45Z"/>
+    <path fill="#e49a3c" d="M.45 0H2v.75H.45Z M3 0h1.55v.75H3Z M5.65 0h1.55v.75H5.65Z M.75 2.1h.55v2.15H.75Z M3.4 2.6h.55v3.15H3.4Z M6.05 1.4h.55v2.15h-.55Z"/>
+    <path fill="#b86e23" d="M1.65 4.4h.35v2.2h-.35Z M4.2 5h.35v2h-.35Z M6.85 4.1h.35v2.45h-.35Z"/>
+  </g>
+
+  <!-- Short steps in the skin radiate out from the stem. -->
+  <path fill="#ffae42" d="M128 12 244 70 128 128 12 70Z"/>
+  <g transform="matrix(14.5 7.25 -14.5 7.25 128 12)">
+    <path fill="#ffd079" d="M.45 .55H2v.9H.45Z M4.8 .4h1.6v1H4.8Z M1.2 3.05h1v1.65h-1Z M.45 6.1H2v1.35H.45Z M3 6.7h1.6v.85H3Z M6.2 4.95h1.15v1.55H6.2Z"/>
+    <path fill="#e88f2e" d="M2.55 0h.65v2.05H4v1h-1.4v-1h-.65v-.65h.6Z M0 2.5h2v.55h1.3v.85H2v-.7H0Z M5.05 2.6H6.4v-.65h1.6v.75H6.4v.75H5.05Z M4.6 5h.75v1.05h.95V8h-.85V6.35H4.6Z M2.55 5.35h1v.65h-.7v1.5h-.7V6h.4Z"/>
+    <path fill="#d58b2d" d="M3.35 3.2h1.3v.55h.6v1.1h-.8v.55H3.4v-.65h-.6v-.9h.55Z"/>
+    <path fill="#987635" d="M3.6 3.35h.9v.6h.55v.75H4.4v.45h-.85V4.6h-.5v-.65h.55Z"/>
+    <path fill="#c99a43" d="M3.6 3.35h.9v.6h.55v.35H3.6Z"/>
+  </g>
+</svg>

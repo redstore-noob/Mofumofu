@@ -1,0 +1,61 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 0 288 288" role="img" aria-labelledby="title">
+  <title id="title">Bright command block</title>
+  <defs>
+    <path id="socket" d="M2.2 1.25h3.6v.55h.45v.45h.5v3.5h-.5v.45H5.8v.55H2.2V6.2h-.45v-.45h-.5v-3.5h.5V1.8h.45Z"/>
+    <path id="panel" d="M2.42 1.85h3.16v.55h.55v3.2h-.55v.55H2.42V5.6h-.55V2.4h.55Z"/>
+    <path id="casing-light" d="M.5 .5H2V1H1v1H.5Z M5.85 .5h1.65V2H7V1H5.85Z M.5 6H1v1h1v.5H.5Z M7 6h.5v1.5H6V7h1Z M3.4 7.05h1.2v.45H3.4Z"/>
+    <path id="casing-shade" d="M2.65 .5h1.6V1h-1.6Z M.5 3.1H1v1.45H.5Z M7 3.5h.5v1.4H7Z M2.15 6.95h.65v.55h-.65Z M5.15 7h.55v.5h-.55Z"/>
+  </defs>
+
+  <path fill="#bc754b" d="M128 12 244 70v145l-116 58-116-58V70Z"/>
+  <path fill="#d78e5a" d="M12 70l116 58v145L12 215Z"/>
+
+  <!-- Sunlit face -->
+  <g transform="matrix(14.5 7.25 0 18.125 12 70)">
+    <path fill="#e8a977" d="M0 0h8v.45H0Z M0 0h.45v8H0Z"/>
+    <path fill="#bd774d" d="M7.58 .45H8V8H0v-.38h7.58Z"/>
+    <use href="#casing-light" fill="#efb788"/>
+    <use href="#casing-shade" fill="#c98254"/>
+    <use href="#socket" fill="#885938"/>
+    <use href="#panel" fill="#c5c2c2"/>
+    <path fill="#ded8d4" d="M2.42 1.85h3.16v.55H2.42Z M1.87 2.4h.42v3.2h-.42Z"/>
+    <path fill="#a7a3aa" d="M5.7 2.4h.43v3.2H5.7Z M2.42 5.7h3.16v.45H2.42Z"/>
+    <path fill="#de695a" d="M3.7 2.72h.58v.62h-.58Z M4.95 3.7h.58v.62h-.58Z"/>
+    <path fill="#dd9b43" d="M2.47 3.7h.58v.62h-.58Z"/>
+    <path fill="#78a052" d="M3.7 4.7h.58v.62h-.58Z"/>
+    <path fill="#a75651" d="M3.7 3.7h.58v.62h-.58Z"/>
+  </g>
+
+  <!-- Shadowed face -->
+  <g transform="matrix(14.5 -7.25 0 18.125 128 128)">
+    <path fill="#d28a58" d="M0 0h8v.4H0Z M0 0h.4v8H0Z"/>
+    <path fill="#a86644" d="M7.6 .4H8V8H0v-.38h7.6Z"/>
+    <use href="#casing-light" fill="#d89b70"/>
+    <use href="#casing-shade" fill="#a76a46"/>
+    <use href="#socket" fill="#6e4936"/>
+    <use href="#panel" fill="#a7a5ac"/>
+    <path fill="#c0bdc0" d="M2.42 1.85h3.16v.55H2.42Z M1.87 2.4h.42v3.2h-.42Z"/>
+    <path fill="#8e8b96" d="M5.7 2.4h.43v3.2H5.7Z M2.42 5.7h3.16v.45H2.42Z"/>
+    <path fill="#76a057" d="M4.65 2.72h.58v.62h-.58Z"/>
+    <path fill="#ba5b50" d="M3.27 2.72h.58v.62h-.58Z M2.47 3.7h.58v.62h-.58Z M4.65 4.7h.58v.62h-.58Z"/>
+    <path fill="#a74f4b" d="M3.7 3.7h.58v.62h-.58Z"/>
+    <path fill="#cc904b" d="M3.27 4.7h.58v.62h-.58Z"/>
+  </g>
+
+  <!-- Bright copper top and its inset control panel -->
+  <g transform="matrix(14.5 7.25 -14.5 7.25 128 12)">
+    <path fill="#efa674" d="M0 0h8v8H0Z"/>
+    <path fill="#f8bc8b" d="M0 0h8v.42H.42V8H0Z"/>
+    <path fill="#da9063" d="M7.58 .42H8V8H.42v-.42h7.16Z"/>
+    <use href="#casing-light" fill="#ffd0a2"/>
+    <use href="#casing-shade" fill="#df9463"/>
+    <use href="#socket" fill="#976749"/>
+    <use href="#panel" fill="#d5d4da"/>
+    <path fill="#ece7e5" d="M2.42 1.85h3.16v.55H2.42Z M1.87 2.4h.42v3.2h-.42Z"/>
+    <path fill="#b9b5bb" d="M5.7 2.4h.43v3.2H5.7Z M2.42 5.7h3.16v.45H2.42Z"/>
+    <path fill="#76aa54" d="M2.62 2.67h.62v.62h-.62Z"/>
+    <path fill="#df9d49" d="M4.72 3.67h.62v.62h-.62Z"/>
+    <path fill="#e97161" d="M2.62 4.68h.62v.62h-.62Z M3.68 3.67h.62v.62h-.62Z"/>
+    <path fill="#bb5d54" d="M3.68 2.67h.62v.62h-.62Z M4.72 2.67h.62v.62h-.62Z M3.68 4.68h.62v.62h-.62Z"/>
+  </g>
+</svg>

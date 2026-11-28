@@ -1,0 +1,104 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 288" role="img" aria-labelledby="title">
+  <title id="title">LiteLoader chicken</title>
+
+  <!-- Golden legs and feet, from farthest to nearest. -->
+  <g transform="matrix(11 5.5 0 -11 82.05 210.475)">
+    <path fill="#d8a84c" d="M2.05 .4h3.1v.55h-3.1Z"/>
+  </g>
+  <g transform="matrix(11 -5.5 0 -11 99.65 258.325)">
+    <path fill="#c39542" d="M3.55 .4H5V.95H3.55Z"/>
+  </g>
+  <g transform="matrix(11 5.5 11 -5.5 43 219.55)">
+    <path fill="#f6d878" d="M2.05 3.55h3.1V5H3.86v1.96h-.91V5h-.9Z"/>
+    <path fill="#e0b45c" d="M2.05 3.55h.65v.82h-.65Z"/>
+  </g>
+  <g transform="matrix(11 5.5 0 -11 106.8 198.1)">
+    <path fill="#efd075" d="M2.95 .95h.91v4.6h-.91Z"/>
+  </g>
+  <g transform="matrix(11 -5.5 0 -11 85.46 251.23)">
+    <path fill="#cfa550" d="M5.8 .95h1.16v4.6H5.8Z"/>
+  </g>
+  <g transform="matrix(11 5.5 0 -11 86.45 208.275)">
+    <path fill="#ddaf56" d="M5.95 .18h3.15v.58H5.95Z"/>
+  </g>
+  <g transform="matrix(11 -5.5 0 -11 143.1 280.05)">
+    <path fill="#c59646" d="M3.95 .18h1.55v.58H3.95Z"/>
+  </g>
+  <g transform="matrix(11 5.5 11 -5.5 43 221.64)">
+    <path fill="#ffe28a" d="M5.95 3.95H9.1V5.5H8v2.2H6.85V5.5h-.9Z"/>
+    <path fill="#efc568" d="M7.9 3.95h1.2v.8H7.9Z M5.95 4.15h.75v.62h-.75Z"/>
+  </g>
+  <g transform="matrix(11 5.5 0 -11 115.05 193.975)">
+    <path fill="#f7d37a" d="M6.85 .76H8v4.79H6.85Z"/>
+  </g>
+  <g transform="matrix(11 -5.5 0 -11 131 274)">
+    <path fill="#d6ab55" d="M6.55 .76H7.7v4.79H6.55Z"/>
+  </g>
+
+  <!-- Rounded-by-steps body and a raised wing. -->
+  <g transform="matrix(11 5.5 0 -11 70.5 216.25)">
+    <path fill="#e2e9ed" d="M1.05 4.85h8v7.65h-8Z"/>
+    <path fill="#d1dce4" d="M1.05 4.85h8v.95H6.7v.8H4.1v-.8H1.05Z M6.3 7.8h1.35v2.35H6.3Z"/>
+    <path fill="#f2f5f5" d="M1.05 9.05h1.45v2.95H1.05Z M4.9 8.75h1.15v2.35H4.9Z"/>
+  </g>
+  <g transform="matrix(11 -5.5 0 -11 142.55 279.775)">
+    <path fill="#b8c7d2" d="M2.5 4.85h8.25v7.65H2.5Z"/>
+    <path fill="#aabac7" d="M2.5 4.85h8.25v1.3H8.8v.6H7.4v-.6H2.5Z M9.25 8.35h1.5v1.55h-1.5Z"/>
+    <path fill="#ccd8df" d="M2.5 11.65h8.25v.85H2.5Z"/>
+  </g>
+  <g transform="matrix(11 5.5 11 -5.5 43 92.5)">
+    <path fill="#f5f8f9" d="M1.05 2.5h8v8.25h-8Z"/>
+    <path fill="#e1e9ee" d="M4.65 4h1.5v1.55H4.65Z M7.75 5.75h1.3v1.9h-1.3Z M3.25 8.9h1.5v1.85h-1.5Z M6.75 9.55h1.2v1.2h-1.2Z"/>
+    <path fill="#fff" d="M5.6 6.55h1.7v1.7h-1.7Z M7.55 3.1h1.5v1.35h-1.5Z"/>
+  </g>
+  <g transform="matrix(11 5.5 0 -11 78.75 212.125)">
+    <path fill="#e1e9ed" d="M9.05 6.8h.6v5.05h-.6Z"/>
+  </g>
+  <g transform="matrix(11 -5.5 0 -11 149.15 283.075)">
+    <path fill="#d4dee4" d="M3.25 6.8H4v-.75h3.3v.6h1.4v5.2H3.25Z"/>
+    <path fill="#becbd5" d="M4 6.05h3.3v.6h1.4V8H7.1v-.65H5.45V8H4Z"/>
+    <path fill="#e9eef1" d="M3.25 9.45h1.15v.75h1.6v.7h2.7v.95H3.25Z"/>
+  </g>
+  <g transform="matrix(11 5.5 11 -5.5 43 99.65)">
+    <path fill="#f4f8f8" d="M9.05 3.25h.6V8.7h-.6Z"/>
+  </g>
+
+  <!-- Head and stepped white brow. -->
+  <g transform="matrix(11 5.5 0 -11 47.95 227.525)">
+    <path fill="#f0f3f4" d="M.35 8.4H4.9v8.05H.35Z"/>
+    <path fill="#dce5e9" d="M.35 8.4H4.9v1.2H3.8v.55H2.3v-.55H.35Z"/>
+    <path fill="#4b4142" d="M.35 12.05h.85v1.14H.35Z M3.83 12.05H4.9v1.14H3.83Z"/>
+    <path fill="#fcfcf9" d="M.35 14.45H4.9v2H.35Z"/>
+  </g>
+  <g transform="matrix(11 -5.5 0 -11 96.9 256.95)">
+    <path fill="#c9d6de" d="M.45 8.4h4.2v8.05H.45Z"/>
+    <path fill="#b9c9d5" d="M.45 8.4h4.2v1.2H3.4v1.3H2.3v-.75H.45Z M2.9 12.3h1.75v1.35H2.9Z"/>
+    <path fill="#e4ebed" d="M.45 15.15h4.2v1.3H.45Z"/>
+  </g>
+  <g transform="matrix(11 5.5 11 -5.5 43 49.05)">
+    <path fill="#fffdf8" d="M.35 .45H4.9v4.2H.35Z"/>
+    <path fill="#e7ecec" d="M1.35 2.65H2.7v1.2H1.35Z M3.3 1.2h1.1v1.15H3.3Z"/>
+  </g>
+
+  <!-- Red wattle and bright ochre beak. -->
+  <g transform="matrix(11 5.5 0 -11 26.5 238.25)">
+    <path fill="#e45948" d="M1.15 8.35H3.5v2.05H1.15Z"/>
+    <path fill="#f27158" d="M1.15 9.45h1v.95h-1Z"/>
+  </g>
+  <g transform="matrix(11 -5.5 0 -11 81.5 249.25)">
+    <path fill="#bc483c" d="M-1.5 8.35H.6v2.05h-2.1Z"/>
+  </g>
+  <g transform="matrix(11 5.5 0 -11 18.8 242.1)">
+    <path fill="#dda745" d="M.62 10.05h4v2h-4Z"/>
+    <path fill="#bc8a3a" d="M.62 10.05h4v.75h-4Z"/>
+  </g>
+  <g transform="matrix(11 -5.5 0 -11 93.82 255.41)">
+    <path fill="#c4943e" d="M-2.2 10.05H.55v2H-2.2Z"/>
+    <path fill="#a67636" d="M-2.2 10.05H.55v.75H-2.2Z"/>
+  </g>
+  <g transform="matrix(11 5.5 11 -5.5 43 97.45)">
+    <path fill="#f8cc60" d="M.62-2.2h4V.55h-4Z"/>
+    <path fill="#e3ac4b" d="M.62-1.25h.85v.67H.62Z M3.77-1.25h.85v.67h-.85Z"/>
+    <path fill="#ffdd82" d="M1.6-2.2h1.85v1.03H1.6Z"/>
+  </g>
+</svg>

@@ -1,0 +1,31 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 0 288 288" role="img" aria-labelledby="title">
+  <title id="title">Snow-covered dirt block</title>
+
+  <path fill="#aa7049" d="M128 12 244 70v145l-116 58-116-58V70Z"/>
+  <path fill="#c48c5b" d="M12 70l116 58v145L12 215Z"/>
+
+  <!-- Snow banks end in coarse ice-blue steps over the soil. -->
+  <g transform="matrix(14.5 7.25 0 10 12 70)">
+    <path fill="#dba772" d="M1 6.5h2v1H1z M4 8h2v1H4z M0 10h2v1H0z M3 11.5h2v1H3z M6 12h2v1H6z"/>
+    <path fill="#b07950" d="M2 8.75h1v1h1v1H2z M6 7h2v1H6z M1 12h1v1H1z"/>
+    <path fill="#a7cdd5" d="M0 0h8v4.8H7v.65H6V5H5v.75H4v-.5H3v.55H2V5H1v-.5H0Z"/>
+    <path fill="#e6f2f5" d="M0 0h8v4.35H7v.5H6V4.4H5v.7H4v-.45H3v.5H2v-.7H1v-.5H0Z"/>
+    <path fill="#f2fbfc" d="M0 0h2v1.25H0z M3 0h2v1.2H3z M6 0h2v1.05H6z M1 2.45h2v.8H1z"/>
+    <path fill="#d4e8ed" d="M5 2.75h2v.9H5z M3 3.75h1v.9H3z"/>
+  </g>
+  <g transform="matrix(14.5 -7.25 0 10 128 128)">
+    <path fill="#c08958" d="M1 7h2v1H1z M5 6h2v1H5z M4 8.75h2v1H4z M1 11h2v1H1z M6 11h2v1H6z"/>
+    <path fill="#945c3b" d="M0 9h2v1H0z M6 8h1v1H6z M3 12h2v1H3z"/>
+    <path fill="#d29b68" d="M3 9.5h1v1H3z M5 11h1v1H5z"/>
+    <path fill="#92b7c1" d="M0 0h8v4.45H7V5H6v.55H5v-.6H4v.75H3v-.4H2v.5H1V5H0Z"/>
+    <path fill="#cedfe4" d="M0 0h8v3.95H7v.55H6V5H5v-.6H4v.65H3V4.7H2v.55H1v-.8H0Z"/>
+    <path fill="#dcebef" d="M0 0h2v1.15H0z M4 0h2v1.15H4z M6 2.3h2v.85H6z"/>
+    <path fill="#bdd5dc" d="M2 3.1h1v.85H2z M4 3.4h2v.85H4z"/>
+  </g>
+
+  <path fill="#f5fcff" d="M128 12 244 70 128 128 12 70Z"/>
+  <g transform="matrix(14.5 7.25 -14.5 7.25 128 12)">
+    <path fill="#e7f6fa" d="M1 1h2v1H2v1H1z M4 2h2v1H4z M1 5h2v1H1z M5 5h2v1H6v1H5z M3 7h2v1H3z"/>
+    <path fill="#fff" d="M3 3h2v1H4v1H3z M6 1h1v1H6z M5 7h2v1H5z M0 6h1v1H0z"/>
+  </g>
+</svg>

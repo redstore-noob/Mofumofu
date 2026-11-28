@@ -1,0 +1,14 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 288" role="img" aria-labelledby="title">
+  <title id="title">Fabric cloth</title>
+
+  <!-- A diagonal swatch, with a rolled corner and a shaded lower fold. -->
+  <g transform="matrix(16 0 0 16 40 32)">
+    <path fill="#78664f" d="M7 0H8V1H9V2h1v1h1v1h1v1h1v2h-1v1h-2v1H9v1H8v1H7v1H6v2H4v-1H3v-1H2v-1H1v-1H0V8h1V7h1V6h1V5h1V4h1V3h1V1h1Z"/>
+    <path fill="#f1e1bc" d="M7 1h1v1h1v1h1v1h1v1h1v1h-1v1h-1v1H9v1H8v1H7v1H6v1H5v1H4v-1H3v-1H2v-1H1V8h1V7h1V6h1V5h1V4h1V3h1Z"/>
+    <path fill="#d8be93" d="M1 9h1v1h1v1h1v1h1v1H4v-1H3v-1H2v-1H1Z M5 12v-1h1v-1h1V9h1V8h1V7h1V6h1v1h-1v1H9v1H8v1H7v1H6v1Z"/>
+    <path fill="#e6d0a8" d="M5 5h1v1h1v1h1v1H6V7H5Z M2 8h1v1H2Z"/>
+    <path fill="#fff1d0" d="M7 1h1v1H7Z M6 3h1v1H6Z M4 5h1v1H4Z M3 7h1v1H3Z M8 3h1v1h1v1h1v1h-1V5H9V4H8Z"/>
+    <path fill="#a28b6c" d="M8 2h1v1H8Z M9 3h1v1H9Z M10 4h1v1h-1Z M11 5h1v1h-1Z"/>
+    <path fill="#c5a780" d="M11 6h1v1h-1Z M3 11h1v1H3Z"/>
+  </g>
+</svg>
