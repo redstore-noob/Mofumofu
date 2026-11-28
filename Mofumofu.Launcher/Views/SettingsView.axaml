@@ -894,6 +894,19 @@
                                         </StackPanel>
                                     </Grid>
                                 </Border>
+                                <Border Classes="setting-row" Tag="QQ 群 qq group 交流 聊天 chat 1108330006">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.QqGroup}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.About.QqGroupHint}" Classes="row-hint"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Classes="ghost" Height="32" Padding="14,0"
+                                                VerticalAlignment="Center"
+                                                Content="{DynamicResource L.Settings.About.QqGroupButton}"
+                                                Click="OnCopyQqGroupClick" />
+                                    </Grid>
+                                </Border>
                                 <Border Classes="setting-row" Tag="开源 open source 许可 license mit 第三方 third party">
                                     <Grid ColumnDefinitions="*,Auto">
                                         <StackPanel Spacing="2" Margin="0,0,16,0">

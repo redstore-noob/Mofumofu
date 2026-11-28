@@ -1924,6 +1924,19 @@ public partial class SettingsView : UserControl
             : L.T("Settings.About.HomeOpenFailed", "打开项目主页失败：{0}", error));
     }
 
+    private async void OnCopyQqGroupClick(object? sender, RoutedEventArgs e)
+    {
+        const string groupNumber = "1108330006";
+        if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+        {
+            Shell.Toast(L.T("Settings.About.QqGroupCopyFailed", "剪贴板不可用，请手动记下群号 {0}", groupNumber));
+            return;
+        }
+
+        await clipboard.SetTextAsync(groupNumber);
+        Shell.Toast(L.T("Settings.About.QqGroupCopied", "群号 {0} 已复制，去 QQ 搜索加入吧", groupNumber));
+    }
+
     private void OnShowLicenseClick(object? sender, RoutedEventArgs e)
     {
         const string licenseBody =
