@@ -67,8 +67,10 @@ public partial class HomeView : UserControl
     private List<DesktopWidgetPage> _widgetPages = new();
     private int _activeWidgetPage;
 
-    private DispatcherTimer? _holdTimer;
     private DispatcherTimer? _holdProgressTimer;
+    private long _holdStartedAt;
+    /// <summary>长按进度动画代次：新一轮按下时 +1，让上一轮还在淡出的爪印收尾逻辑不再隐藏新爪印。</summary>
+    private int _holdGeneration;
     private WidgetHost? _pressHost;
     private WidgetHost? _dragHost;
     private WidgetHost? _resizeHost;
@@ -811,16 +813,7 @@ public partial class HomeView : UserControl
         _lastPointer = _pressPoint;
         _pressPointer = e.Pointer;
 
-        _holdTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(HoldMilliseconds) };
-        _holdTimer.Tick += (_, _) =>
-        {
-            StopHoldTimer();
-            if (_pressing && _pressHost is not null)
-            {
-                BeginDrag(_pressHost);
-            }
-        };
-        _holdTimer.Start();
+        // 长按计时与进度动画共用同一个计时器：爪印按满的瞬间就进入拖拽，不会两者错拍。
         StartHoldProgress(widget);
     }
 
@@ -929,7 +922,7 @@ public partial class HomeView : UserControl
     {
         if (!_placements.TryGetValue(widget.Definition.Id, out var placement)) return;
 
-        StopHoldProgress();
+        StopHoldProgress(completed: true);
         _pressing = false;
         _pressHost = null;
         _dragging = true;
@@ -1128,7 +1121,6 @@ public partial class HomeView : UserControl
 
     private void CancelPress()
     {
-        StopHoldTimer();
         StopHoldProgress();
         _pressing = false;
         _pressHost = null;
@@ -1143,23 +1135,46 @@ public partial class HomeView : UserControl
         GridLines.IsVisible = true;
         GridLines.Opacity = 0;
 
-        HoldBar.Width = Math.Max(64, Math.Min(220, widget.Host.Width - 12));
-        Canvas.SetLeft(HoldBar, Math.Max(0, Canvas.GetLeft(widget.Host) + 6));
-        Canvas.SetTop(HoldBar, Math.Max(0, Canvas.GetTop(widget.Host) - 8));
-        HoldProgress.Value = 0;
-        HoldBar.IsVisible = true;
+        // 新一轮长按：作废上一轮爪印的收尾计时器（它可能还在淡出）
+        _holdGeneration++;
+        PositionHoldPaw(widget);
+        HoldPaw.Progress = 0;
+        HoldPaw.RenderTransformOrigin = RelativePoint.Center;
+        HoldPaw.IsVisible = true;
+        PlayMotion(HoldPaw, Transform(0, 6, 0.6), Transform(0, 0, 1), 160, new CubicEaseOut(), 0, 1);
 
-        _holdProgressTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
-        _holdProgressTimer.Tick += (_, _) =>
-        {
-            HoldProgress.Value = Math.Min(1, HoldProgress.Value + 0.032);
-            GridLines.Opacity = 0.6 * HoldProgress.Value;
-            if (HoldProgress.Value >= 1)
-            {
-                StopHoldProgress();
-            }
-        };
+        _holdStartedAt = Environment.TickCount64;
+        _holdProgressTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _holdProgressTimer.Tick += (_, _) => TickHoldProgress();
         _holdProgressTimer.Start();
+    }
+
+    /// <summary>把爪印贴在卡片正上方居中；卡片太靠顶放不下时，退到卡片内部上沿。</summary>
+    private void PositionHoldPaw(WidgetHost widget)
+    {
+        if (widget.Host.TranslatePoint(new Point(0, 0), HoldOverlay) is not { } origin) return;
+
+        var size = HoldPaw.Width;
+        var above = origin.Y - size - 8;
+        Canvas.SetLeft(HoldPaw, origin.X + widget.Host.Bounds.Width / 2 - size / 2);
+        Canvas.SetTop(HoldPaw, above >= 4 ? above : origin.Y + 10);
+    }
+
+    private void TickHoldProgress()
+    {
+        // 按真实经过时间算进度，而不是按 tick 次数累加，掉帧时也准时按满
+        var progress = Math.Min(1, (Environment.TickCount64 - _holdStartedAt) / HoldMilliseconds);
+        HoldPaw.Progress = progress;
+        GridLines.Opacity = 0.6 * progress;
+        if (progress < 1) return;
+
+        if (_pressing && _pressHost is not null)
+        {
+            BeginDrag(_pressHost);
+        }
+
+        // BeginDrag 正常会自己收尾；万一它提前返回（例如布局里已没有该组件），这里兜底停掉计时器
+        StopHoldProgress();
     }
 
     private void HideGridLinesAnimated()
@@ -1178,19 +1193,36 @@ public partial class HomeView : UserControl
         }
     }
 
-    private void StopHoldProgress()
+    /// <summary>
+    /// 结束长按进度。<paramref name="completed"/> 为 true 表示按满（爪印"盖章"放大淡出），
+    /// 否则是中途松手 / 移出容差（爪印缩回淡出）。
+    /// </summary>
+    private void StopHoldProgress(bool completed = false)
     {
-        _holdProgressTimer?.Stop();
+        var timer = _holdProgressTimer;
         _holdProgressTimer = null;
-        HoldBar.IsVisible = false;
-        HoldProgress.Value = 0;
-    }
+        _holdStartedAt = 0;
+        if (timer is null) return;
 
-    private void StopHoldTimer()
-    {
-        if (_holdTimer is null) return;
-        _holdTimer.Stop();
-        _holdTimer = null;
+        timer.Stop();
+        var generation = ++_holdGeneration;
+        HoldPaw.RenderTransformOrigin = RelativePoint.Center;
+        if (completed)
+        {
+            HoldPaw.Progress = 1;
+            PlayMotion(HoldPaw, Transform(0, 0, 1), Transform(0, -5, 1.3), 200, new CubicEaseOut(), 1, 0);
+        }
+        else
+        {
+            PlayMotion(HoldPaw, Transform(0, 0, 1), Transform(0, 2, 0.62), 140, new CubicEaseOut(), 1, 0);
+        }
+
+        DispatcherTimer.RunOnce(() =>
+        {
+            if (generation != _holdGeneration) return;
+            HoldPaw.IsVisible = false;
+            HoldPaw.Progress = 0;
+        }, TimeSpan.FromMilliseconds(completed ? 230 : 170));
     }
 
     private static double Distance(Point a, Point b) =>

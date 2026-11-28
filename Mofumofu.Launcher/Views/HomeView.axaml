@@ -213,13 +213,13 @@
                        Foreground="{DynamicResource NekoDangerBrush}" />
         </Border>
 
+        <!-- 长按进度：猫爪印章，四个趾垫依次鼓起、最后鼓起掌心；按满后"盖章"淡出 -->
         <Canvas x:Name="HoldOverlay" IsHitTestVisible="False">
-            <Border x:Name="HoldBar" IsVisible="False" Height="4" Width="160"
-                    CornerRadius="2" Background="{DynamicResource NekoOverlayBrush}"
-                    BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1"
-                    Padding="1">
-                <ProgressBar x:Name="HoldProgress" Minimum="0" Maximum="1" Value="0" Height="4" />
-            </Border>
+            <controls:HoldPawIndicator x:Name="HoldPaw" IsVisible="False" Width="44" Height="44"
+                                       FillBrush="{DynamicResource NekoAccentBrush}"
+                                       TrackBrush="{DynamicResource NekoMutedBrush}"
+                                       ChipBrush="{DynamicResource NekoDialogBrush}"
+                                       ChipBorderBrush="{DynamicResource NekoAccentBrush}" />
         </Canvas>
     </Grid>
 </UserControl>
