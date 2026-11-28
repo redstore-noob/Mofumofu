@@ -1,0 +1,126 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 252" role="img" aria-labelledby="title">
+  <title id="title">Bright blocky fox</title>
+
+  <!-- Tail, with a stepped cream-white tip. -->
+  <g transform="matrix(7.5 -3.75 0 -7.5 75.5 250.75)">
+    <path fill="#bf632c" d="M19.5 8.6h11v5h-11Z"/>
+    <path fill="#a85529" d="M20.5 8.6h10v1.15h-3.9v.55h-3v-.55h-3.1Z"/>
+    <path fill="#d27732" d="M23 11.2h2.9v.8h1.3v1.1h-1.7v-.95H23Z"/>
+    <path fill="#decbbb" d="M27.3 13.6h3.2v-5h-2.7v1.05h-.85v1.1h.85v1.2h-.5Z"/>
+    <path fill="#c7ac97" d="M27.8 8.6h2.7v.9h-2.7Z"/>
+    <path fill="#ecdccc" d="M27.3 12.25h3.2v1.35h-3.2Z"/>
+  </g>
+  <g transform="matrix(7.5 3.75 7.5 -3.75 26 124)">
+    <path fill="#ff9d49" d="M1.65 19.5h4.95v11H1.65Z"/>
+    <path fill="#ffb663" d="M2.25 21h1.1v2.15h-.55v1.2H1.65v-1.2h.6Z M4.6 24h1.15v2.85H4.6Z"/>
+    <path fill="#fff3e6" d="M1.65 26.6h1.1v.7h1.2v-.45h1.25v.45h1.4v3.2H1.65Z"/>
+    <path fill="#efd6bb" d="M1.65 27.3h1.1v.8h-1.1Z M4.6 28.05h1.05v.8H4.6Z"/>
+  </g>
+
+  <!-- Legs: far pair first, so the near pair reads in front. -->
+  <g transform="matrix(7.5 3.75 0 -7.5 148.25 164.875)">
+    <path fill="#bc6b36" d="M1.15 1.3h1.7v6.95h-1.7Z"/>
+    <path fill="#69473e" d="M1.15 1.3h1.7v1.35h-1.7Z"/>
+  </g>
+  <g transform="matrix(7.5 -3.75 0 -7.5 47.375 236.6875)">
+    <path fill="#a2582d" d="M16.3 1.3h2.5v6.95h-2.5Z"/>
+    <path fill="#543931" d="M16.3 1.3h2.5v1.35h-2.5Z"/>
+  </g>
+  <g transform="matrix(7.5 3.75 0 -7.5 74.75 201.625)">
+    <path fill="#bc6b36" d="M1 .5h1.85v8H1Z"/>
+    <path fill="#69473e" d="M1 .5h1.85v1.4H1Z"/>
+  </g>
+  <g transform="matrix(7.5 -3.75 0 -7.5 47.375 236.6875)">
+    <path fill="#a2582d" d="M6.5 .5h2.9v8H6.5Z"/>
+    <path fill="#543931" d="M6.5 .5h2.9v1.4H6.5Z"/>
+  </g>
+  <g transform="matrix(7.5 3.75 0 -7.5 150.5 163.75)">
+    <path fill="#df883e" d="M5.5 .8h2v7.45h-2Z"/>
+    <path fill="#765044" d="M5.5 .8h2v1.45h-2Z"/>
+  </g>
+  <g transform="matrix(7.5 -3.75 0 -7.5 82.25 254.125)">
+    <path fill="#b96330" d="M16.6 .8h2.85v7.45H16.6Z"/>
+    <path fill="#5b3e34" d="M16.6 .8h2.85v1.45H16.6Z"/>
+  </g>
+  <g transform="matrix(7.5 3.75 0 -7.5 80.75 198.625)">
+    <path fill="#e48c43" d="M5.4 0h2.1v8.4H5.4Z"/>
+    <path fill="#765044" d="M5.4 0h2.1v1.45H5.4Z"/>
+  </g>
+  <g transform="matrix(7.5 -3.75 0 -7.5 82.25 254.125)">
+    <path fill="#bf6b35" d="M7.3 0h2.8v8.4H7.3Z"/>
+    <path fill="#5b3e34" d="M7.3 0h2.8v1.45H7.3Z"/>
+  </g>
+
+  <!-- Torso. -->
+  <g transform="matrix(7.5 3.75 0 -7.5 75.5 201.25)">
+    <path fill="#e69043" d="M.55 7.15H7.5v5.65H.55Z"/>
+  </g>
+  <g transform="matrix(7.5 -3.75 0 -7.5 82.25 254.125)">
+    <path fill="#cf752f" d="M6.6 7.15H21v5.65H6.6Z"/>
+    <path fill="#b46331" d="M6.6 7.15H21v1h-3.25v.6h-3.1v-.6h-2.1v.8h-2.5v-.8H6.6Z"/>
+    <path fill="#e78a37" d="M9.75 10.8h2.3v.75h1.55v.9h-2.45v-.75h-1.4Z M16 10.3h2v.95h1.3v.8H17v-.95h-1Z"/>
+  </g>
+  <g transform="matrix(7.5 3.75 7.5 -3.75 26 130)">
+    <path fill="#fba14b" d="M.55 6.6H7.5V21H.55Z"/>
+    <path fill="#ffb565" d="M1.45 10.3h1.25v2.4H1.45Z M4.85 12.85h1.45v1.65h-.8v1.4H4.3v-1.4h.55Z M1.75 17.25h1.35v1.8H1.75Z"/>
+    <path fill="#ed903e" d="M5.9 8.15h1.6v1.5H5.9Z M4.85 18h1.4v1.2h1.25v1.1H6.25v-1.1h-1.4Z"/>
+  </g>
+
+  <!-- Head, cheeks, and dark sleepy eyes. -->
+  <g transform="matrix(7.5 3.75 0 -7.5 33.5 222.25)">
+    <path fill="#e48a3e" d="M0 4.6h8V12H0Z"/>
+    <path fill="#cc702f" d="M0 8h1v1h1v1H0Z M6.65 9H8v1.05H6.65Z"/>
+    <path fill="#ffdfb7" d="M0 4.6h8v2.35H6.75V6.1h-1v-.65h-3.5v.65h-1v.85H0Z"/>
+    <path fill="#543733" d="M.55 7.05h1.8v.95H.55Z M5.65 7.05h1.8V8h-1.8Z"/>
+  </g>
+  <g transform="matrix(7.5 -3.75 0 -7.5 86 256)">
+    <path fill="#c56b2f" d="M1 4.6h6V12H1Z"/>
+    <path fill="#b4612c" d="M4.65 5.55H7v2.4H5.85V6.9h-1.2Z"/>
+    <path fill="#e0b58d" d="M1 4.6h2.85v.9H2.8v.7H1Z"/>
+    <path fill="#5a3c33" d="M1 7.05h1.05V8H1Z"/>
+  </g>
+  <g transform="matrix(7.5 3.75 7.5 -3.75 26 136)">
+    <path fill="#ffab55" d="M0 1h8v6H0Z"/>
+    <path fill="#ffba6b" d="M1.75 1h2.7v1.1H3.1v1.1H1.75Z M4.75 4.3h1.4v1.1h-1.4Z"/>
+    <path fill="#f29945" d="M0 4.25h1.35v1.2H0Z M6.65 5.75H8V7H6.65Z"/>
+  </g>
+
+  <!-- Upright, dark-tipped ears. -->
+  <g transform="matrix(7.5 3.75 0 -7.5 38.9 219.55)">
+    <path fill="#c47849" d="M.35 12h1.72v4.35H.35Z"/>
+    <path fill="#ffdec2" d="M.35 13.1h1.42v2.5H.35Z"/>
+    <path fill="#543b39" d="M.35 15.6h1.72v.75H.35Z"/>
+  </g>
+  <g transform="matrix(7.5 -3.75 0 -7.5 41.525 233.7625)">
+    <path fill="#9e5630" d="M1.72 12h1.71v4.35h-1.71Z"/>
+    <path fill="#443133" d="M1.72 15.2h1.71v1.15h-1.71Z"/>
+  </g>
+  <g transform="matrix(7.5 3.75 7.5 -3.75 26 103.375)">
+    <path fill="#684748" d="M.35 1.72h1.72v1.71H.35Z M5.73 1.65h1.75v1.8H5.73Z"/>
+  </g>
+  <g transform="matrix(7.5 3.75 0 -7.5 38.375 219.8125)">
+    <path fill="#df975d" d="M5.73 12h1.75v4.35h-1.75Z"/>
+    <path fill="#ffdec2" d="M5.73 13.1h1.45v2.5h-1.45Z"/>
+    <path fill="#543b39" d="M5.73 15.6h1.75v.75h-1.75Z"/>
+  </g>
+  <g transform="matrix(7.5 -3.75 0 -7.5 82.1 254.05)">
+    <path fill="#a55b34" d="M1.65 12h1.8v4.35h-1.8Z"/>
+    <path fill="#443133" d="M1.65 15.2h1.8v1.15h-1.8Z"/>
+  </g>
+
+  <!-- Protruding muzzle and little dark nose. -->
+  <g transform="matrix(7.5 3.75 0 -7.5 10.25 233.875)">
+    <path fill="#ffdfb7" d="M1.05 3h5.9v3.55h-5.9Z"/>
+    <path fill="#e6934f" d="M1.05 4.8h5.9v1.75h-5.9Z"/>
+    <path fill="#463235" d="M2.85 4.8h2.2v1.75h-2.2Z"/>
+  </g>
+  <g transform="matrix(7.5 -3.75 0 -7.5 78.125 252.0625)">
+    <path fill="#ddb38d" d="M-2.1 3h3.2v3.55h-3.2Z"/>
+    <path fill="#bd672f" d="M-2.1 4.8h3.2v1.75h-3.2Z"/>
+  </g>
+  <g transform="matrix(7.5 3.75 7.5 -3.75 26 176.875)">
+    <path fill="#ffad5e" d="M1.05-2.1h5.9v3.2h-5.9Z"/>
+    <path fill="#ffbd73" d="M1.75-.7h2.25v1.1H1.75Z"/>
+    <path fill="#644749" d="M2.85-2.1h2.2v.55h-2.2Z"/>
+  </g>
+</svg>
