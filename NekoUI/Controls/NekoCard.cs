@@ -36,8 +36,8 @@ public class NekoCard : ContentControl
         BorderThickness = new Thickness(1);
         CornerRadius = new CornerRadius(12);
         // 设计规范：卡片默认使用原生 backdrop blur，强度 50，保证文字可读性。
-        SetCurrentValue(BackgroundEffectProperty,
-            BlurRadius > 0 ? new BlurEffect { Radius = BlurRadius } : null);
+        // 若宿主已关闭全局毛玻璃，新建卡片不能再偷偷带上模糊。
+        SetCurrentValue(BackgroundEffectProperty, NekoGlass.CreateEffect(BlurRadius));
 
         Template = new FuncControlTemplate<NekoCard>((card, scope) =>
         {
@@ -73,8 +73,7 @@ public class NekoCard : ContentControl
         base.OnPropertyChanged(change);
         if (change.Property == BlurRadiusProperty)
         {
-            SetCurrentValue(BackgroundEffectProperty,
-                BlurRadius > 0 ? new BlurEffect { Radius = BlurRadius } : null);
+            SetCurrentValue(BackgroundEffectProperty, NekoGlass.CreateEffect(BlurRadius));
         }
         else if (change.Property == CornerRadiusProperty)
         {

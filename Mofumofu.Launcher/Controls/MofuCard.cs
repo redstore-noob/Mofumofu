@@ -15,7 +15,9 @@ public static class MofuCard
     {
         return new Border
         {
-            Background = MofuDialogHost.Res("NekoDialogSolidBrush", Color.FromArgb(0xFF, 0x12, 0x1A, 0x24)),
+            // 对话框卡片也走 NekoUI 毛玻璃：NekoDialogBrush 只是半透明底，
+            // 真正的模糊由 GlassEffects 在弹层挂进可视树后补上。
+            Background = MofuDialogHost.Res("NekoDialogBrush", Color.FromArgb(0xFF, 0x12, 0x1A, 0x24)),
             BorderBrush = MofuDialogHost.Res("NekoBorderBrush", Color.FromArgb(0xFF, 0x26, 0x30, 0x3D)),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(16),
@@ -45,7 +47,7 @@ public static class MofuCard
     {
         return new Border
         {
-            Background = MofuDialogHost.Res("NekoDialogSolidBrush", Color.FromArgb(0xFF, 0x12, 0x1A, 0x24)),
+            Background = MofuDialogHost.Res("NekoDialogBrush", Color.FromArgb(0xFF, 0x12, 0x1A, 0x24)),
             BorderBrush = MofuDialogHost.Res("NekoBorderBrush", Color.FromArgb(0xFF, 0x26, 0x30, 0x3D)),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),
