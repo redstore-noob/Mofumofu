@@ -100,11 +100,7 @@ func WriteInitialProperties(directory string, port, maxPlayers int, motd string)
 func WriteStartScript(directory string, core Core, coreVersion, jarName, javaPath string) (string, error) {
 	var launch string
 	if core == CoreNeoForge {
-		argsName := "unix_args.txt"
-		if runtime.GOOS == "windows" {
-			argsName = "win_args.txt"
-		}
-		launch = "@libraries/net/neoforged/neoforge/" + coreVersion + "/" + argsName + " nogui"
+		launch = "@libraries/net/neoforged/neoforge/" + coreVersion + "/" + neoforgeArgsName(runtime.GOOS) + " nogui"
 	} else {
 		launch = "-jar " + SanitizeFileName(jarName) + " nogui"
 	}

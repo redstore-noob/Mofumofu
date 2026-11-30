@@ -349,14 +349,10 @@ func (c *Client) installNeoForge(ctx context.Context, request Request, target, j
 	}
 
 	argsDirectory := filepath.Join(target, "libraries", "net", "neoforged", "neoforge", version)
-	// NeoForge 安装器会同时生成 win_args.txt 和 unix_args.txt；必须按运行平台挑选，
-	// 与 WriteStartScript 里的启动脚本保持一致，否则 Linux 上会引用到 Windows 参数文件。
-	argsNames := []string{"unix_args.txt", "win_args.txt"}
-	if runtime.GOOS == "windows" {
-		argsNames = []string{"win_args.txt", "unix_args.txt"}
-	}
+	// 候选顺序由 neoforgeArgsName/neoforgeArgsCandidates 统一决定，
+	// 与 WriteStartScript 引用的是同一个判断。
 	argsFile := ""
-	for _, name := range argsNames {
+	for _, name := range neoforgeArgsCandidates(runtime.GOOS) {
 		candidate := filepath.Join(argsDirectory, name)
 		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
 			argsFile = candidate
