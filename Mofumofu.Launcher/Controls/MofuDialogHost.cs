@@ -66,6 +66,8 @@ public class MofuDialogHost : Panel
                 if (_scrimDim is not null) _scrimDim.Opacity = 1;
                 card.Opacity = 1;
                 card.RenderTransform = TransformOperations.Parse("scale(1)");
+                // 弹层是动态挂进可视树的：补一次毛玻璃扫描，卡片 / 内部普通 Border 都会跟上全局开关。
+                GlassEffects.Refresh();
             },
             DispatcherPriority.Background);
 
@@ -172,6 +174,8 @@ public class MofuDialogHost : Panel
                 if (_scrimDim is not null) _scrimDim.Opacity = 1;
                 card.Opacity = 1;
                 card.RenderTransform = TransformOperations.Parse("scale(1)");
+                // 弹层是动态挂进可视树的：补一次毛玻璃扫描，卡片 / 内部普通 Border 都会跟上全局开关。
+                GlassEffects.Refresh();
             },
             DispatcherPriority.Background);
 

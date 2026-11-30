@@ -1,4 +1,5 @@
 using Avalonia;
+using MofuCore.Log;
 using System;
 using System.Diagnostics;
 using System.Linq;
@@ -20,6 +21,7 @@ class Program
     public static void Main(string[] args)
     {
         LaunchArguments = args;
+        EnableHighResolutionTimer();
         AppDomain.CurrentDomain.UnhandledException += (_, e) => LogCrash("AppDomain", e.ExceptionObject as Exception);
         System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, e) =>
         {
@@ -68,6 +70,17 @@ class Program
 
         try
         {
+            // 在进入 Avalonia 消息循环前申请系统调度资源；失败只写日志，不阻塞启动。
+            Services.PerformanceTuning.Apply();
+
+            // 历史日志只保留最近一个月；当前运行中的日志文件由 CleanupOldLogs 自动跳过。
+            int removedLogs = LogWrite.CleanupOldLogs();
+            if (removedLogs > 0)
+            {
+                LogWrite.Write("INFO",
+                    $"已自动清理 {removedLogs} 个超过 {LogWrite.DefaultRetentionDays} 天的日志文件");
+            }
+
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
         finally
@@ -131,6 +144,31 @@ class Program
     }
 
     private const int SwRestore = 9;
+
+    /// <summary>
+    /// Windows 默认定时器精度约 15.6ms：按 16ms 走的动画定时器（DispatcherTimer / 渲染时钟）
+    /// 实际要等到 31ms 才触发，动画掉到约 32 帧且忽快忽慢。进程存活期间把精度提到 1ms。
+    /// </summary>
+    private static void EnableHighResolutionTimer()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        try
+        {
+            timeBeginPeriod(1);
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => timeEndPeriod(1);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[timer] timeBeginPeriod failed: {ex.Message}");
+        }
+    }
+
+    [DllImport("winmm.dll")]
+    private static extern uint timeBeginPeriod(uint milliseconds);
+
+    [DllImport("winmm.dll")]
+    private static extern uint timeEndPeriod(uint milliseconds);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern nint FindWindow(string? className, string? windowName);

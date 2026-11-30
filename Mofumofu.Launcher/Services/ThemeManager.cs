@@ -12,6 +12,13 @@ public static class ThemeManager
 {
     public static event Action? ThemeChanged;
 
+    /// <summary>面板底色画刷（毛玻璃与纯色共用同一套键），面板不透明度作用于这些画刷的 alpha。</summary>
+    private static readonly string[] PanelOpacityBrushKeys =
+        ["NekoCardBrush", "NekoCardSolidBrush", "NekoCardSoftBrush"];
+
+    /// <summary>本次主题应用时各画刷的基础颜色（未乘面板不透明度），用于重算 alpha 时避免叠加。</summary>
+    private static readonly Dictionary<string, Color> BaseBrushColors = new();
+
     public static bool IsLight { get; private set; }
 
     public static string CurrentTheme { get; private set; } = "dark";
@@ -54,7 +61,11 @@ public static class ThemeManager
 
     public static void Apply(string theme) => Apply(theme, null);
 
-    public static void Apply(string theme, string? accentKey)
+    /// <param name="notify">
+    /// 为 false 时只刷新画刷与资源，不触发 ThemeChanged。
+    /// 取色器拖动时高频调用，不能让各页面每次都重建（例如开始菜单）。
+    /// </param>
+    public static void Apply(string theme, string? accentKey, bool notify = true)
     {
         CurrentTheme = theme;
         var variant = theme switch
@@ -82,7 +93,7 @@ public static class ThemeManager
         ApplyFluentAccent(accent.Primary, accent.Hover, accent.Pressed);
         ApplyPalette(BuildPalette(IsLight, accent.Primary, accent.Hover, accent.Pressed));
         Version++;
-        ThemeChanged?.Invoke();
+        if (notify) ThemeChanged?.Invoke();
     }
 
     public static bool IsCustomAccent(string? key) =>
@@ -199,6 +210,8 @@ public static class ThemeManager
                 ["NekoCardSolidBrush"] = ["#FFFFFF"],
                 ["NekoCardSoftBrush"] = ["#FFF1F5F9"],
                 ["NekoCardHoverBrush"] = ["#E6EEF4"],
+                // 毛玻璃弹层：卡片色降到 ~72% 不透明，让 backdrop blur 透得出来
+                ["NekoGlassBrush"] = ["#B8FFFFFF"],
                 ["NekoSurfaceBrush"] = ["#F2F5F8"],
                 ["NekoFieldBrush"] = ["#E7EEF5"],
                 ["NekoFieldSoftBrush"] = ["#EEF3F8"],
@@ -236,6 +249,7 @@ public static class ThemeManager
                 ["NekoCardSolidBrush"] = ["#1A2332"],
                 ["NekoCardSoftBrush"] = ["#F2141C29"],
                 ["NekoCardHoverBrush"] = ["#222D3F"],
+                ["NekoGlassBrush"] = ["#B81A2332"],
                 ["NekoSurfaceBrush"] = ["#0A0E15"],
                 ["NekoFieldBrush"] = ["#16202B"],
                 ["NekoFieldSoftBrush"] = ["#0F151E"],
@@ -305,6 +319,7 @@ public static class ThemeManager
             {
                 case SolidColorBrush brush when colors.Length > 0:
                     brush.Color = Color.Parse(colors[0]);
+                    BaseBrushColors[key] = brush.Color;
                     break;
                 case LinearGradientBrush gradient:
                     for (var i = 0; i < gradient.GradientStops.Count && i < colors.Length; i++)
@@ -313,6 +328,27 @@ public static class ThemeManager
                     }
                     break;
             }
+        }
+
+        ApplyPanelOpacity();
+    }
+
+    /// <summary>
+    /// 把用户设置的面板不透明度（0-100）乘到面板底色画刷的 alpha 上。
+    /// 基准颜色取自最近一次主题应用，重复调用不会叠加。
+    /// </summary>
+    public static void ApplyPanelOpacity()
+    {
+        if (Application.Current is null) return;
+
+        var factor = Math.Clamp(LocalSettings.Current.PanelOpacity, 0, 100) / 100.0;
+        foreach (var key in PanelOpacityBrushKeys)
+        {
+            if (!BaseBrushColors.TryGetValue(key, out var baseColor)) continue;
+            if (!Application.Current.TryFindResource(key, out var resource) || resource is not SolidColorBrush brush) continue;
+
+            var alpha = (byte)Math.Round(baseColor.A * factor);
+            brush.Color = Color.FromArgb(alpha, baseColor.R, baseColor.G, baseColor.B);
         }
     }
 }

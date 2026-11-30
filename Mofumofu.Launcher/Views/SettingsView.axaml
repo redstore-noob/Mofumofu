@@ -1,4 +1,4 @@
-﻿<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -146,6 +146,154 @@
         <Style Selector="Button.accent-custom.selected">
             <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
+        </Style>
+        <!-- 关于页：跟主页 / 设置卡片同一套 NekoUI 玻璃表面 + 主题令牌 -->
+        <Style Selector="Border.about-hero">
+            <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="20" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+        <Style Selector="Border.about-app-icon">
+            <Setter Property="Width" Value="92" />
+            <Setter Property="Height" Value="92" />
+            <Setter Property="CornerRadius" Value="26" />
+            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+        <Style Selector="TextBlock.about-wordmark">
+            <Setter Property="FontSize" Value="30" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.about-wordmark-light">
+            <Setter Property="FontSize" Value="30" />
+            <Setter Property="FontWeight" Value="Light" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+        </Style>
+        <Style Selector="TextBlock.about-project-mark">
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="LetterSpacing" Value="1.6" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+        </Style>
+        <Style Selector="TextBlock.about-version">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
+        </Style>
+        <Style Selector="TextBlock.about-hint">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="Border.about-stat-icon">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Background" Value="{DynamicResource NekoFieldBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+        <Style Selector="TextBlock.about-stat-label">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+        </Style>
+        <Style Selector="TextBlock.about-stat-value">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.about-section-title">
+            <Setter Property="FontSize" Value="14.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.about-section-desc">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoDimBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="Border.about-chip">
+            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="999" />
+            <Setter Property="Padding" Value="9,3" />
+        </Style>
+        <Style Selector="TextBlock.about-chip-text">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+        </Style>
+        <Style Selector="Button.about-link-row">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="RenderTransform" Value="none" />
+        </Style>
+        <Style Selector="Button.about-link-row /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="10" />
+        </Style>
+        <Style Selector="Button.about-link-row:pointerover">
+            <Setter Property="RenderTransform" Value="none" />
+        </Style>
+        <Style Selector="Button.about-link-row:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Button.about-link-row:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource NekoPressBrush}" />
+        </Style>
+        <Style Selector="Border.about-link-icon">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.about-ghost-link">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="9,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+            <Setter Property="RenderTransform" Value="none" />
+        </Style>
+        <Style Selector="Button.about-ghost-link /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="7" />
+        </Style>
+        <Style Selector="Button.about-ghost-link:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+            <Setter Property="RenderTransform" Value="none" />
+        </Style>
+        <Style Selector="Button.about-ghost-link:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Button.about-ghost-link:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource NekoPressBrush}" />
+        </Style>
+        <Style Selector="Button.about-ghost-link.danger">
+            <Setter Property="Foreground" Value="{DynamicResource NekoDangerBrush}" />
+        </Style>
+        <Style Selector="Button.about-ghost-link.danger:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource NekoDangerSoftBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoDangerBrush}" />
         </Style>
     </UserControl.Styles>
 
@@ -430,6 +578,16 @@
                                                       IsCheckedChanged="OnSingleInstanceChanged" />
                                     </Grid>
                                 </Border>
+                                <Border Classes="setting-row" Tag="性能 performance 优先级 priority cpu 算力 ecoqos 节流 throttle high">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.General.Window.PerformanceMode}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.General.Window.PerformanceModeHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="PerformanceModeToggle"
+                                                      IsCheckedChanged="OnPerformanceModeChanged" />
+                                    </Grid>
+                                </Border>
                             </StackPanel>
                         </neko:NekoCard>
 
@@ -477,7 +635,7 @@
                                                Text="{DynamicResource L.Settings.Appearance.Theme.Title}" Classes="group-title"
                                                VerticalAlignment="Center" />
                                 </Grid>
-                                <Border Classes="setting-row" Tag="UI 涓婚 theme 娣辫壊 dark 娴呰壊 light 璺熼殢绯荤粺 system">
+                                <Border Classes="setting-row" Tag="UI 主题 theme 深色 dark 浅色 light 跟随系统 system">
                                     <Grid ColumnDefinitions="*,Auto">
                                         <StackPanel Spacing="2" Margin="0,0,16,0">
                                             <TextBlock Text="{DynamicResource L.Settings.Appearance.Theme.Ui}" Classes="row-label" />
@@ -502,6 +660,7 @@
                                                   SelectionChanged="OnIconPaletteChanged">
                                             <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.IconPalette.Theme}" />
                                             <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.IconPalette.Colorful}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.IconPalette.Mono}" />
                                         </ComboBox>
                                     </Grid>
                                 </Border>
@@ -621,18 +780,48 @@
                                                       IsCheckedChanged="OnPanelBlurChanged" />
                                     </Grid>
                                 </Border>
-                                <Border Classes="setting-row" Tag="窗口不透明度 window opacity 透明度 transparency 窗口 window">
+                                <Border Classes="setting-row" Tag="UI 动画 animation 过渡 transition 页面 page 侧栏 sidebar 标签 tab">
                                     <Grid ColumnDefinitions="*,Auto">
                                         <StackPanel Spacing="2" Margin="0,0,16,0">
-                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.Opacity}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.UiAnimations}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.UiAnimationsHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="UiAnimationsToggle"
+                                                      IsCheckedChanged="OnUiAnimationsChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row" Tag="窗口动画 window animation 打开 open 关闭 close 最大化 maximize 缩放 scale">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.WindowAnimations}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.WindowAnimationsHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="WindowAnimationsToggle"
+                                                      IsCheckedChanged="OnWindowAnimationsChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row" Tag="自绘窗口栏 custom chrome 标题栏 title bar 系统原生 native">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.CustomChrome}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.CustomChromeHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="CustomChromeToggle"
+                                                      IsCheckedChanged="OnCustomChromeChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row" Tag="面板不透明度 panel opacity 面板 panel 透明 transparency">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.PanelOpacity}" Classes="row-label" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
                                                     VerticalAlignment="Center">
-                                            <TextBlock x:Name="WindowOpacityValue" Text="100%" Classes="value-text" />
-                                            <Slider x:Name="WindowOpacitySlider" Classes="ctl"
-                                                    Minimum="40" Maximum="100" Value="100"
+                                            <TextBlock x:Name="PanelOpacityValue" Text="100%" Classes="value-text" />
+                                            <Slider x:Name="PanelOpacitySlider" Classes="ctl"
+                                                    Minimum="0" Maximum="100" Value="100"
                                                     TickFrequency="5" IsSnapToTickEnabled="True"
-                                                    ValueChanged="OnWindowOpacityChanged" />
+                                                    ValueChanged="OnPanelOpacityChanged" />
                                         </StackPanel>
                                     </Grid>
                                 </Border>
@@ -817,121 +1006,306 @@
                         </neko:NekoCard>
                     </StackPanel>
 
-                    <StackPanel x:Name="AboutPanel" IsVisible="False"
-                                Tag="关于 about 版本 version 应用 app 许可 license mit 开源 open source 贡献者 contributor 作者 author 技术栈 stack avalonia fluent .net">
+                    <StackPanel x:Name="AboutPanel" IsVisible="False" Spacing="14" MaxWidth="980" HorizontalAlignment="Stretch"
+                                Tag="关于 about project mofumofu 版本 version 应用 app 许可 license apache 开源 open source 贡献者 contributor 作者 author 技术栈 stack avalonia fluent .net 日志 log 清除 clear">
 
-                        <neko:NekoCard Tag="关于 about 版本 version 应用 app 技术栈 stack avalonia fluent dotnet" Classes="setting-group" CornerRadius="12" Padding="18,14" Margin="0,0,0,12">
-                            <StackPanel>
-                                <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
-                                    <Border Width="30" Height="30" CornerRadius="9"
-                                            Background="{DynamicResource NekoAccentSoftBrush}">
-                                        <neko:IconParkIcon Kind="IconFluentInfo" Width="15" Height="15"
-                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <TextBlock Grid.Column="1" Margin="10,0,0,0"
-                                               Text="{DynamicResource L.Settings.About.Title}" Classes="group-title"
-                                               VerticalAlignment="Center" />
-                                </Grid>
-                                <Border Margin="0,6,0,2" CornerRadius="8" ClipToBounds="True">
-                                    <Panel>
-                                        <controls:TileFadeBackdrop TileSize="26" Gap="6"
-                                                                   TileColor="#002FA7"
-                                                                   CornerRadius="8" />
-                                        <Border>
-                                            <Border.Background>
-                                                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
-                                                    <GradientStop Color="#D90B1B2B" Offset="0" />
-                                                    <GradientStop Color="#8C0B1B2B" Offset="0.3" />
-                                                    <GradientStop Color="#000B1B2B" Offset="0.56" />
-                                                </LinearGradientBrush>
-                                            </Border.Background>
-                                        </Border>
-                                        <Grid ColumnDefinitions="Auto,*" Margin="18">
+                        <!-- 顶部品牌区：当前主题强调色的流动光带 + 玻璃卡片，不用写死的 macOS 灰 -->
+                        <Border Classes="about-hero">
+                            <Grid>
+                                <controls:AboutHeroArtwork IsHitTestVisible="False" />
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="22" Margin="28,24">
+                                    <Grid Grid.Column="0" Width="92" Height="92" VerticalAlignment="Center">
+                                        <Border Classes="about-app-icon">
                                             <Image x:Name="AboutMascotImage" Cursor="Hand"
                                                    Source="avares://Mofumofu.Launcher/Assets/mascot-neko.png"
-                                                   Width="72" Height="72" VerticalAlignment="Center"
+                                                   Stretch="UniformToFill"
                                                    PointerPressed="OnAboutMascotPressed" />
-                                            <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="6"
-                                                        VerticalAlignment="Center"
-                                                        ToolTip.Tip="{DynamicResource L.Settings.About.AppName}">
+                                        </Border>
+                                    </Grid>
 
-                                                <TextBlock x:Name="AboutWordmark"
-                                                           FontFamily="Consolas, Cascadia Mono, Menlo, monospace"
-                                                           FontSize="16" LineHeight="8" LetterSpacing="-0.8"
-                                                           Foreground="White" />
-                                                <TextBlock x:Name="AboutVersionText" FontSize="12" Foreground="#CCFFFFFF" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                                        <StackPanel Orientation="Horizontal" Spacing="7" Margin="1,0,0,2">
+                                            <Border Width="14" Height="2" CornerRadius="1"
+                                                    Background="{DynamicResource NekoAccentBrush}"
+                                                    VerticalAlignment="Center" />
+                                            <TextBlock Text="Project Mofumofu" Classes="about-project-mark"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="Mofumofu" Classes="about-wordmark" />
+                                            <TextBlock Text="Launcher" Classes="about-wordmark-light" Margin="9,0,0,0" />
+                                            <Border Classes="about-chip" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <Ellipse Width="6" Height="6" Fill="{DynamicResource NekoSuccessBrush}"
+                                                             VerticalAlignment="Center" />
+                                                    <TextBlock Text="Avalonia · .NET" Classes="about-chip-text" />
+                                                </StackPanel>
+                                            </Border>
+                                        </WrapPanel>
+                                        <Border Background="Transparent" Cursor="Hand"
+                                                HorizontalAlignment="Left"
+                                                ToolTip.Tip="{DynamicResource L.Settings.About.DebugUnlockTooltip}"
+                                                PointerPressed="OnAboutVersionPressed">
+                                            <TextBlock x:Name="AboutVersionText" Classes="about-version" Margin="0,3,0,0" />
+                                        </Border>
+                                        <TextBlock x:Name="AboutUpdateHint" Classes="about-hint" Margin="0,3,0,0" />
+
+                                        <WrapPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                            <Button x:Name="AboutUpdateButton" Classes="primary" Height="34" Padding="15,0"
+                                                    Margin="0,0,8,0" Click="OnCheckUpdateClick">
+                                                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                                    <neko:IconParkIcon Kind="IconRefresh" Width="14" Height="14" />
+                                                    <TextBlock Text="{DynamicResource L.Settings.About.Update}" FontSize="12.5" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Classes="ghost" Height="34" Padding="14,0" Margin="0,0,8,0"
+                                                    Click="OnShowLicenseClick">
+                                                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                                    <neko:IconParkIcon Kind="IconFluentInfo" Width="14" Height="14" />
+                                                    <TextBlock Text="{DynamicResource L.Settings.About.License}" FontSize="12.5" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Classes="ghost" Height="34" Padding="14,0" Margin="0,0,8,0"
+                                                    Click="OnOpenProjectHomeClick">
+                                                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                                    <neko:IconParkIcon Kind="IconHome" Width="14" Height="14" />
+                                                    <TextBlock Text="{DynamicResource L.Settings.About.HomeButton}" FontSize="12.5" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Classes="ghost" Height="34" Padding="14,0"
+                                                    Click="OnOpenProjectSiteClick">
+                                                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                                    <neko:IconParkIcon Kind="IconFluentGlobe" Width="14" Height="14" />
+                                                    <TextBlock Text="{DynamicResource L.Settings.About.SiteButton}" FontSize="12.5" />
+                                                </StackPanel>
+                                            </Button>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                        </Border>
+
+                        <!-- 版本 / 框架 / 运行时规格 -->
+                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+                            <neko:NekoCard Grid.Column="0" CornerRadius="14" Padding="16,14">
+                                <StackPanel Spacing="7">
+                                    <Border Classes="about-stat-icon">
+                                        <neko:IconParkIcon Kind="IconFluentCode" Width="15" Height="15"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock x:Name="AboutLabelFramework" Classes="about-stat-label" />
+                                    <TextBlock x:Name="AboutFrameworkValue" Classes="about-stat-value" />
+                                </StackPanel>
+                            </neko:NekoCard>
+                            <neko:NekoCard Grid.Column="1" CornerRadius="14" Padding="16,14">
+                                <StackPanel Spacing="7">
+                                    <Border Classes="about-stat-icon">
+                                        <neko:IconParkIcon Kind="IconMemory" Width="15" Height="15"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock x:Name="AboutLabelRuntime" Classes="about-stat-label" />
+                                    <TextBlock x:Name="AboutRuntimeValue" Classes="about-stat-value" />
+                                </StackPanel>
+                            </neko:NekoCard>
+                            <neko:NekoCard Grid.Column="2" CornerRadius="14" Padding="16,14">
+                                <StackPanel Spacing="7">
+                                    <Border Classes="about-stat-icon">
+                                        <neko:IconParkIcon Kind="IconFluentInfo" Width="15" Height="15"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock x:Name="AboutLabelFileVersion" Classes="about-stat-label" />
+                                    <TextBlock x:Name="AboutFileVersionValue" Classes="about-stat-value" />
+                                </StackPanel>
+                            </neko:NekoCard>
+                        </Grid>
+
+                        <Grid ColumnDefinitions="1.18*,*" ColumnSpacing="12">
+                            <!-- 技术栈 -->
+                            <neko:NekoCard Grid.Column="0" CornerRadius="16" Padding="18,16">
+                                <StackPanel Spacing="11">
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <Border Width="32" Height="32" CornerRadius="9"
+                                                Background="{DynamicResource NekoAccentSoftBrush}">
+                                            <neko:IconParkIcon Kind="IconFluentCode" Width="15" Height="15"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.ProjectTitle}"
+                                                       Classes="about-section-title" />
+                                            <TextBlock Text="{DynamicResource L.Settings.About.ProjectHint}"
+                                                       Classes="about-section-desc" />
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <WrapPanel Orientation="Horizontal">
+                                        <Border Classes="about-chip" Margin="0,0,6,6">
+                                            <TextBlock Text="Avalonia 12" Classes="about-chip-text" />
+                                        </Border>
+                                        <Border Classes="about-chip" Margin="0,0,6,6">
+                                            <TextBlock Text=".NET 10" Classes="about-chip-text" />
+                                        </Border>
+                                        <Border Classes="about-chip" Margin="0,0,6,6">
+                                            <TextBlock Text="C# 14" Classes="about-chip-text" />
+                                        </Border>
+                                        <Border Classes="about-chip" Margin="0,0,6,6">
+                                            <TextBlock Text="XAML" Classes="about-chip-text" />
+                                        </Border>
+                                        <Border Classes="about-chip" Margin="0,0,6,6">
+                                            <TextBlock Text="NekoUI" Classes="about-chip-text" />
+                                        </Border>
+                                    </WrapPanel>
+
+                                    <Border Height="1" Background="{DynamicResource NekoBorderBrush}" />
+
+                                    <Button Classes="about-link-row" Click="OnOpenProjectHomeClick">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                                            <Border Classes="about-link-icon">
+                                                <neko:IconParkIcon Kind="IconHome" Width="14" Height="14"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
+                                                        VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource L.Settings.About.HomeButton}"
+                                                           FontSize="12.5" Foreground="{DynamicResource NekoTextBrush}" />
+                                                <TextBlock Text="{DynamicResource L.Settings.About.HomeHint}"
+                                                           Classes="caption" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
+                                            <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
+                                                               RenderTransform="rotate(-90deg)"
+                                                               VerticalAlignment="Center" />
                                         </Grid>
-                                    </Panel>
-                                </Border>
-                                <Border Classes="setting-row" Tag="自动检查更新 auto check update">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="2" Margin="0,0,16,0">
-                                            <TextBlock Text="{DynamicResource L.Settings.About.AutoCheck}" Classes="row-label" />
-                                            <TextBlock x:Name="AboutAutoCheckHint" Classes="row-hint"
-                                                       Text="{DynamicResource L.Settings.About.AutoCheckHint}"
-                                                       TextWrapping="Wrap" IsVisible="False" />
+                                    </Button>
+
+                                    <Button Classes="about-link-row" Click="OnOpenProjectSiteClick">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                                            <Border Classes="about-link-icon">
+                                                <neko:IconParkIcon Kind="IconFluentGlobe" Width="14" Height="14"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
+                                                        VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource L.Settings.About.SiteButton}"
+                                                           FontSize="12.5" Foreground="{DynamicResource NekoTextBrush}" />
+                                                <TextBlock Text="{DynamicResource L.Settings.About.SiteHint}"
+                                                           Classes="caption" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
+                                                               RenderTransform="rotate(-90deg)"
+                                                               VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                </StackPanel>
+                            </neko:NekoCard>
+
+                            <!-- 维护与支持 -->
+                            <neko:NekoCard Grid.Column="1" CornerRadius="16" Padding="18,16">
+                                <StackPanel Spacing="10">
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <Border Width="32" Height="32" CornerRadius="9"
+                                                Background="{DynamicResource NekoAccentSoftBrush}">
+                                            <neko:IconParkIcon Kind="IconFluentHeart" Width="15" Height="15"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.SupportTitle}"
+                                                       Classes="about-section-title" />
+                                            <TextBlock Text="{DynamicResource L.Settings.About.SupportHint}"
+                                                       Classes="about-section-desc" />
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,0">
+                                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.AutoCheck}"
+                                                       FontSize="12.5" Foreground="{DynamicResource NekoTextBrush}" />
+                                            <TextBlock Text="{DynamicResource L.Settings.About.AutoCheckHint}"
+                                                       Classes="caption" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <ToggleSwitch Grid.Column="1" x:Name="AutoCheckUpdateToggle"
-                                                      VerticalAlignment="Center"
+                                                      VerticalAlignment="Center" Margin="12,0,0,0"
                                                       IsCheckedChanged="OnAutoCheckUpdatesChanged" />
                                     </Grid>
-                                </Border>
-                                <Border Classes="setting-row" Tag="检查更新 check update 版本 version">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="2" Margin="0,0,16,0">
-                                            <TextBlock Text="{DynamicResource L.Settings.About.Update}" Classes="row-label" />
-                                            <TextBlock x:Name="AboutUpdateHint" Classes="row-hint" />
+
+                                    <Border Height="1" Background="{DynamicResource NekoBorderBrush}" />
+
+                                    <Button Classes="about-link-row" Click="OnCopyQqGroupClick">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                                            <Border Classes="about-link-icon">
+                                                <neko:IconParkIcon Kind="IconFluentChat" Width="14" Height="14"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
+                                                        VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource L.Settings.About.QqGroupButton}"
+                                                           FontSize="12.5" Foreground="{DynamicResource NekoTextBrush}" />
+                                                <TextBlock Text="1108330006" Classes="caption" />
+                                            </StackPanel>
+                                            <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
+                                                               RenderTransform="rotate(-90deg)"
+                                                               VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+
+                                    <Button Classes="about-link-row" Click="OnShowLicenseClick">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                                            <Border Classes="about-link-icon">
+                                                <neko:IconParkIcon Kind="IconFluentInfo" Width="14" Height="14"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
+                                                        VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource L.Settings.About.License}"
+                                                           FontSize="12.5" Foreground="{DynamicResource NekoTextBrush}" />
+                                                <TextBlock Text="{DynamicResource L.Settings.About.LicenseButton}"
+                                                           Classes="caption" />
+                                            </StackPanel>
+                                            <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
+                                                               RenderTransform="rotate(-90deg)"
+                                                               VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+
+                                    <Button Classes="about-link-row" Click="OnClearLogsClick">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                                            <Border Classes="about-link-icon">
+                                                <neko:IconParkIcon Kind="IconFluentDocument" Width="14" Height="14"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
+                                                        VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource L.Settings.About.ClearLogs}"
+                                                           FontSize="12.5" Foreground="{DynamicResource NekoTextBrush}" />
+                                                <TextBlock Text="{DynamicResource L.Settings.About.ClearLogsHint}"
+                                                           Classes="caption" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
+                                                               RenderTransform="rotate(-90deg)"
+                                                               VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+
+                                    <Button Classes="about-ghost-link danger" HorizontalAlignment="Left"
+                                            Click="OnResetSettingsClick">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <neko:IconParkIcon Kind="IconRefresh" Width="12" Height="12"
+                                                               VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource L.Settings.About.ResetButton}" FontSize="12" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
-                                                    VerticalAlignment="Center">
-                                            <Button Classes="primary" Height="32" Padding="14,0" x:Name="AboutUpdateButton"
-                                                    Content="{DynamicResource L.Settings.About.UpdateButton}" Click="OnCheckUpdateClick" />
-                                            <Button Classes="ghost" Height="32" Padding="14,0"
-                                                    Content="{DynamicResource L.Settings.About.HomeButton}" Click="OnOpenProjectHomeClick" />
-                                            <Button Classes="ghost" Height="32" Padding="14,0"
-                                                    Content="{DynamicResource L.Settings.About.SiteButton}" Click="OnOpenProjectSiteClick" />
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
-                                <Border Classes="setting-row" Tag="QQ 群 qq group 交流 聊天 chat 1108330006">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="2" Margin="0,0,16,0">
-                                            <TextBlock Text="{DynamicResource L.Settings.About.QqGroup}" Classes="row-label" />
-                                            <TextBlock Text="{DynamicResource L.Settings.About.QqGroupHint}" Classes="row-hint"
-                                                       TextWrapping="Wrap" />
-                                        </StackPanel>
-                                        <Button Grid.Column="1" Classes="ghost" Height="32" Padding="14,0"
-                                                VerticalAlignment="Center"
-                                                Content="{DynamicResource L.Settings.About.QqGroupButton}"
-                                                Click="OnCopyQqGroupClick" />
-                                    </Grid>
-                                </Border>
-                                <Border Classes="setting-row" Tag="开源 open source 许可 license mit 第三方 third party">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="2" Margin="0,0,16,0">
-                                            <TextBlock Text="{DynamicResource L.Settings.About.License}" Classes="row-label" />
-                                        </StackPanel>
-                                        <Button Grid.Column="1" Classes="ghost" Height="32" Padding="14,0"
-                                                Content="{DynamicResource L.Settings.About.LicenseButton}" Click="OnShowLicenseClick" />
-                                    </Grid>
-                                </Border>
-                                <Border Classes="setting-row" Tag="重置启动器设置 reset launcher settings 恢复默认 factory defaults">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="2" Margin="0,0,16,0">
-                                            <TextBlock Text="{DynamicResource L.Settings.About.Reset}" Classes="row-label" />
-                                            <TextBlock Text="{DynamicResource L.Settings.About.ResetHint}" Classes="row-hint"
-                                                       TextWrapping="Wrap" />
-                                        </StackPanel>
-                                        <Button Grid.Column="1" Classes="Danger" Height="32" Padding="14,0"
-                                                VerticalAlignment="Center"
-                                                Content="{DynamicResource L.Settings.About.ResetButton}"
-                                                Click="OnResetSettingsClick" />
-                                    </Grid>
-                                </Border>
-                            </StackPanel>
-                        </neko:NekoCard>
+                                    </Button>
+                                </StackPanel>
+                            </neko:NekoCard>
+                        </Grid>
+
+                        <!-- 底部版权 -->
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4" Margin="0,2,0,4">
+                            <TextBlock Classes="caption" Text="Project Mofumofu · ™ &amp; © 2026 Mofumofu · Apache License 2.0"
+                                       VerticalAlignment="Center" />
+                            <Button Classes="about-ghost-link" Click="OnShowLicenseClick"
+                                    Content="{DynamicResource L.Settings.About.License}" />
+                        </StackPanel>
                     </StackPanel>
+
+
 
                 </StackPanel>
             </ScrollViewer>

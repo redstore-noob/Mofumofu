@@ -26,6 +26,7 @@ using MofuCore.Config;
 using MofuCore.Download.Minecraft;
 using MofuCore.Java;
 using MofuCore.Launch;
+using MofuCore.Log;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Wallpaper;
@@ -60,6 +61,21 @@ public partial class SettingsView : UserControl
     private readonly List<Border> _accentSwatches = new();
 
     private DateTime _lastSearchReveal = DateTime.MinValue;
+    private DateTime _aboutVersionLastTap;
+    private int _aboutVersionTapCount;
+
+    /// <summary>调试页 / 命令行截图用：直接切到「关于」分栏。</summary>
+    public void ShowAboutTab() => SideTabs.SelectedIndex = 4;
+
+    /// <summary>调试页 / 命令行截图用：直接切到「通用」分栏。</summary>
+    public void ShowGeneralTab() => SideTabs.SelectedIndex = 1;
+
+    /// <summary>调试页 / 命令行截图用：直接切到「界面」分栏并露出动画开关。</summary>
+    public void ShowAppearanceTab()
+    {
+        SideTabs.SelectedIndex = 2;
+        DispatcherTimer.RunOnce(() => CustomChromeToggle.BringIntoView(), TimeSpan.FromMilliseconds(600));
+    }
 
     public SettingsView()
     {
@@ -70,7 +86,6 @@ public partial class SettingsView : UserControl
         _tabButtons = new[] { TabGame, TabGeneral, TabAppearance, TabNetwork, TabAbout };
 
         LanguageGlobeControl.LanguageSelected += OnGlobeLanguageSelected;
-        AboutWordmark.Text = MofuWordmark();
 
         LoadSettings();
         _loading = false;
@@ -109,13 +124,19 @@ public partial class SettingsView : UserControl
         UpdateAccentSelection();
 
         AccentFollowToggle.IsChecked = settings.AccentFollowBackground;
-        IconPaletteCombo.SelectedIndex = string.Equals(settings.IconPalette, "theme", StringComparison.OrdinalIgnoreCase)
-            ? 0
-            : 1;
+        IconPaletteCombo.SelectedIndex = settings.IconPalette?.ToLowerInvariant() switch
+        {
+            "theme" => 0,
+            "mono" => 2,
+            _ => 1,
+        };
         PanelBlurToggle.IsChecked = settings.PanelBlur;
-        WindowOpacitySlider.Value = settings.WindowOpacity;
+        UiAnimationsToggle.IsChecked = settings.UiAnimations;
+        WindowAnimationsToggle.IsChecked = settings.WindowAnimations;
+        CustomChromeToggle.IsChecked = settings.CustomWindowChrome;
+        PanelOpacitySlider.Value = settings.PanelOpacity;
+        PanelOpacityValue.Text = $"{settings.PanelOpacity}%";
         BackgroundOpacitySlider.Value = settings.BackgroundOpacity;
-        WindowOpacityValue.Text = $"{settings.WindowOpacity}%";
         BackgroundOpacityValue.Text = $"{settings.BackgroundOpacity}%";
         HomeGridColumnsSlider.Value = Math.Clamp(settings.HomeGridColumns, 8, 24);
         HomeGridRowsSlider.Value = Math.Clamp(settings.HomeGridRows, 4, 12);
@@ -125,6 +146,7 @@ public partial class SettingsView : UserControl
 
         CloseActionCombo.SelectedIndex = Math.Max(0, Array.IndexOf(CloseActions, settings.CloseAction));
         SingleInstanceToggle.IsChecked = settings.SingleInstance;
+        PerformanceModeToggle.IsChecked = settings.PerformanceMode;
 
         LanguageGlobeControl.SetLanguage(settings.Language);
 
@@ -207,8 +229,8 @@ public partial class SettingsView : UserControl
     private void SelectTab(int index)
     {
         if (_tabPanels.Length == 0) return;
-        var direction = index >= _activeTab ? 1 : -1;
-        _activeTab = index;
+        int previous = _activeTab;
+        var direction = index >= previous ? 1 : -1;
 
         if (_searchBox is not null && !string.IsNullOrWhiteSpace(_searchBox.Text))
         {
@@ -224,8 +246,28 @@ public partial class SettingsView : UserControl
             RefreshJavaList();
         }
 
+        // 动画打在整个内容区（ScrollViewer）上而不是单个面板上：面板在 ScrollViewer 里会被裁掉转角，
+        // 而且各面板是竖着排的 StackPanel，没法叠在一起。旧内容先顺着方向荡出去，送完再换页荡进来。
+        bool animateOut = UiAnimations.Enabled && previous != index
+                          && previous >= 0 && previous < _tabPanels.Length
+                          && _tabPanels[previous].IsVisible;
+        if (animateOut)
+        {
+            UiAnimations.SwingOut(ContentScroll, direction, () =>
+            {
+                _activeTab = index;
+                ContentScroll.Offset = new Avalonia.Vector(0, 0);
+                ApplySearch(_searchBox?.Text);
+                UiAnimations.SwingIn(ContentScroll, direction);
+            });
+            return;
+        }
+
+        _activeTab = index;
         ContentScroll.Offset = new Avalonia.Vector(0, 0);
-        UiAnimations.SlideTiltIn(_tabPanels[index], direction);
+        // 无动画分支必须同步刷新面板可见性；否则 SelectedIndex 变了，内容还停在上一页。
+        ApplySearch(_searchBox?.Text);
+        UiAnimations.SwingIn(ContentScroll, direction);
     }
 
     private void OnSideSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -710,6 +752,19 @@ public partial class SettingsView : UserControl
         LocalSettings.Current.SingleInstance = SingleInstanceToggle.IsChecked == true;
     }
 
+    private void OnPerformanceModeChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+
+        bool enabled = PerformanceModeToggle.IsChecked == true;
+        LocalSettings.Current.PerformanceMode = enabled;
+        if (enabled)
+            PerformanceTuning.Apply();
+        else
+            PerformanceTuning.Disable();
+        LocalSettings.Save();
+    }
+
     private void OnGlobeLanguageSelected(string code)
     {
         if (_loading) return;
@@ -724,9 +779,14 @@ public partial class SettingsView : UserControl
     {
         if (_loading) return;
 
-        var colorful = IconPaletteCombo.SelectedIndex != 0;
-        LocalSettings.Current.IconPalette = colorful ? "colorful" : "theme";
-        IconParkIcon.UseColorfulPalette = colorful;
+        var mode = IconPaletteCombo.SelectedIndex switch
+        {
+            0 => "theme",
+            2 => "mono",
+            _ => "colorful",
+        };
+        LocalSettings.Current.IconPalette = mode;
+        IconParkIcon.PaletteMode = mode;
     }
 
     private void OnThemeChanged(object? sender, SelectionChangedEventArgs e)
@@ -819,101 +879,20 @@ public partial class SettingsView : UserControl
     private void ShowCustomAccentDialog()
     {
         var start = ThemeManager.AccentColor(LocalSettings.Current.AccentColor);
+        var originalAccent = LocalSettings.Current.AccentColor;
+        var theme = LocalSettings.Current.Theme;
 
-        var wheel = new ColorWheel
+        // 取色器本体在 NekoUI 里；库不做多语言，文案和提示都由这边接事件处理
+        var picker = new NekoColorPicker
         {
-            Width = 340,
-            Height = 300,
             Color = start,
-            HorizontalAlignment = HorizontalAlignment.Center,
+            OriginalColor = start,
+            InvalidHexMessage = L.T("Settings.Appearance.Accent.Invalid", "颜色格式不正确，请使用 #RRGGBB"),
         };
-
-        var hexBox = new TextBox
-        {
-            Text = ToHex(start),
-            Width = 128,
-            Height = 34,
-            MaxLength = 9,
-            VerticalAlignment = VerticalAlignment.Center,
-            FontFamily = new FontFamily("Consolas, Cascadia Mono, monospace"),
-        };
-        var redBox = ColorChannelBox(start.R);
-        var greenBox = ColorChannelBox(start.G);
-        var blueBox = ColorChannelBox(start.B);
-
-        var syncingFields = false;
-        void SyncFields(Color color)
-        {
-            if (syncingFields) return;
-
-            syncingFields = true;
-            try
-            {
-                hexBox.Text = ToHex(color);
-                redBox.Text = color.R.ToString();
-                greenBox.Text = color.G.ToString();
-                blueBox.Text = color.B.ToString();
-            }
-            finally
-            {
-                syncingFields = false;
-            }
-        }
-
-        wheel.ColorChanged += SyncFields;
-
-        void CommitChannelFields()
-        {
-            if (syncingFields) return;
-
-            var color = Color.FromArgb(255,
-                ParseChannel(redBox.Text) ?? wheel.Color.R,
-                ParseChannel(greenBox.Text) ?? wheel.Color.G,
-                ParseChannel(blueBox.Text) ?? wheel.Color.B);
-
-            syncingFields = true;
-            try
-            {
-                wheel.Color = color;
-                hexBox.Text = ToHex(color);
-            }
-            finally
-            {
-                syncingFields = false;
-            }
-        }
-
-        hexBox.TextChanged += (_, _) =>
-        {
-            if (syncingFields) return;
-            if (!Color.TryParse((hexBox.Text ?? string.Empty).Trim(), out var parsed)) return;
-
-            var color = Color.FromArgb(255, parsed.R, parsed.G, parsed.B);
-            syncingFields = true;
-            try
-            {
-                wheel.Color = color;
-                redBox.Text = color.R.ToString();
-                greenBox.Text = color.G.ToString();
-                blueBox.Text = color.B.ToString();
-            }
-            finally
-            {
-                syncingFields = false;
-            }
-        };
-
-        foreach (var box in new[] { redBox, greenBox, blueBox })
-        {
-            box.LostFocus += (_, _) => CommitChannelFields();
-            box.KeyDown += (_, e) =>
-            {
-                if (e.Key != Key.Enter) return;
-
-                CommitChannelFields();
-                e.Handled = true;
-            };
-        }
+        picker.HexCopied += hex =>
+            Shell.Toast(L.T("Settings.Appearance.Accent.Copied", "已复制颜色 {0}", hex));
+        picker.HexCopyFailed += () =>
+            Shell.Toast(L.T("Screenshots.NoClipboard", "剪贴板不可用"));
 
         var recentPanel = new WrapPanel { Orientation = Orientation.Horizontal };
         void RefreshRecent()
@@ -925,7 +904,7 @@ public partial class SettingsView : UserControl
                 if (!Color.TryParse(hex, out var color)) continue;
 
                 any = true;
-                recentPanel.Children.Add(ColorDot(color, 26, () => wheel.Color = color));
+                recentPanel.Children.Add(ColorDot(color, 26, () => picker.Color = color));
             }
 
             if (!any)
@@ -945,7 +924,7 @@ public partial class SettingsView : UserControl
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             foreach (var shade in PaletteShades(Color.Parse(option.Hex)))
             {
-                row.Children.Add(ColorDot(shade, 22, () => wheel.Color = shade));
+                row.Children.Add(ColorDot(shade, 22, () => picker.Color = shade));
             }
 
             presetRows.Children.Add(row);
@@ -966,27 +945,7 @@ public partial class SettingsView : UserControl
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(18),
             Padding = new Thickness(18),
-            Child = new StackPanel
-            {
-                Spacing = 12,
-                Children =
-                {
-                    wheel,
-                    new StackPanel
-                    {
-                        Orientation = Orientation.Horizontal,
-                        Spacing = 12,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        Children =
-                        {
-                            FieldBlock("HEX", hexBox),
-                            FieldBlock("R", redBox),
-                            FieldBlock("G", greenBox),
-                            FieldBlock("B", blueBox),
-                        },
-                    },
-                },
-            },
+            Child = picker,
         };
 
         var rightCard = new Border
@@ -1034,16 +993,6 @@ public partial class SettingsView : UserControl
             Classes = { "dialog-secondary", "dialog-action" },
         };
 
-        apply.Click += (_, _) =>
-        {
-            var color = wheel.Color;
-            var hex = ToHex(Color.FromArgb(255, color.R, color.G, color.B));
-            RememberRecentColor(hex);
-            CloseActiveDialog(apply);
-            ApplyAccent(hex);
-        };
-        cancel.Click += (_, _) => CloseActiveDialog(cancel);
-
         var content = new StackPanel
         {
             Spacing = 14,
@@ -1068,32 +1017,50 @@ public partial class SettingsView : UserControl
         };
 
         Shell.Dialog(content, L.T("Settings.Appearance.Accent.PickerTitle", "自定义主题色"));
-    }
 
-    private static TextBox ColorChannelBox(byte value) => new()
-    {
-        Text = value.ToString(),
-        Width = 58,
-        Height = 34,
-        MaxLength = 3,
-        TextAlignment = TextAlignment.Center,
-        VerticalAlignment = VerticalAlignment.Center,
-    };
-
-    private static byte? ParseChannel(string? text) =>
-        byte.TryParse((text ?? string.Empty).Trim(), out var value) ? value : null;
-
-    private static Control FieldBlock(string label, Control box)
-    {
-        var stack = new StackPanel { Spacing = 4 };
-        stack.Children.Add(new TextBlock
+        // 实时预览：拖动时只换画刷（不广播 ThemeChanged，避免各页面高频重建），并做节流。
+        // 无论以哪种方式关掉弹窗（取消 / Esc / 点遮罩 / 右上角叉），没点「应用」就还原主题色。
+        var manager = apply.FindAncestorOfType<MofuDialogHost>(true)?.Manager;
+        var previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(90) };
+        previewTimer.Tick += (_, _) =>
         {
-            Text = label,
-            Classes = { "caption" },
-            HorizontalAlignment = HorizontalAlignment.Center,
-        });
-        stack.Children.Add(box);
-        return stack;
+            previewTimer.Stop();
+            ThemeManager.Apply(theme, picker.Hex, notify: false);
+        };
+
+        // 拖动 / 输入都连续触发，靠定时器节流
+        picker.ColorChanged += _ =>
+        {
+            if (!previewTimer.IsEnabled) previewTimer.Start();
+        };
+
+        void ClosePreview(bool commit)
+        {
+            previewTimer.Stop();
+            if (manager is not null) manager.OnDialogDismissed -= OnDialogDismissed;
+            CloseActiveDialog(apply);
+
+            if (!commit)
+            {
+                ThemeManager.Apply(theme, originalAccent);
+                return;
+            }
+
+            // 输入框里可能还有没提交的文本
+            picker.CommitFields();
+            var hex = picker.Hex;
+            RememberRecentColor(hex);
+            ApplyAccent(hex);
+        }
+
+        void OnDialogDismissed(object? sender, EventArgs e) => ClosePreview(false);
+        if (manager is not null) manager.OnDialogDismissed += OnDialogDismissed;
+
+        apply.Click += (_, _) => ClosePreview(true);
+        cancel.Click += (_, _) => ClosePreview(false);
+
+        // 输入框里按 Enter 直接应用
+        picker.Confirmed += _ => ClosePreview(true);
     }
 
     private static Border ColorDot(Color color, double size, Action onPick)
@@ -1140,8 +1107,6 @@ public partial class SettingsView : UserControl
             visual.FindAncestorOfType<MofuDialogHost>(true)?.Manager?.DismissDialog();
         }
     }
-
-    private static string ToHex(Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
 
     private async void OnAccentFollowChanged(object? sender, RoutedEventArgs e)
     {
@@ -1266,13 +1231,43 @@ public partial class SettingsView : UserControl
         RequestAppearanceApply();
     }
 
-    private void OnWindowOpacityChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    private void OnUiAnimationsChanged(object? sender, RoutedEventArgs e)
     {
-        WindowOpacityValue.Text = $"{e.NewValue:0}%";
         if (_loading) return;
 
-        LocalSettings.Current.WindowOpacity = (int)Math.Round(e.NewValue);
-        RequestAppearanceApply();
+        bool enabled = UiAnimationsToggle.IsChecked == true;
+        LocalSettings.Current.UiAnimations = enabled;
+        UiAnimations.Enabled = enabled;
+        LocalSettings.Save();
+    }
+
+    private void OnWindowAnimationsChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+
+        bool enabled = WindowAnimationsToggle.IsChecked == true;
+        LocalSettings.Current.WindowAnimations = enabled;
+        NekoWindow.GlobalAnimationsEnabled = enabled;
+        LocalSettings.Save();
+    }
+
+    private void OnCustomChromeChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+
+        bool enabled = CustomChromeToggle.IsChecked == true;
+        LocalSettings.Current.CustomWindowChrome = enabled;
+        NekoWindow.GlobalCustomChrome = enabled;
+        LocalSettings.Save();
+    }
+
+    private void OnPanelOpacityChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    {
+        PanelOpacityValue.Text = $"{e.NewValue:0}%";
+        if (_loading) return;
+
+        LocalSettings.Current.PanelOpacity = (int)Math.Round(e.NewValue);
+        ThemeManager.ApplyPanelOpacity();
     }
 
     private void OnBackgroundOpacityChanged(object? sender, RangeBaseValueChangedEventArgs e)
@@ -1529,15 +1524,28 @@ public partial class SettingsView : UserControl
     private void RefreshAboutVersions()
     {
         var version = LauncherVersion();
+        var fileVersion = LauncherFileVersion();
         AboutVersionText.Text = L.T("Settings.About.VersionLine", "版本 {0}", version);
-        AboutUpdateHint.Text = L.T("Settings.About.UpdateHint", "当前版本 {0}（文件版本 {1}）", version,
-            LauncherFileVersion());
+
+        // 规格表：UI 框架 / 运行时 / 文件版本
+        AboutLabelFramework.Text = L.T("Settings.About.Label.Framework", "UI 框架");
+        AboutLabelRuntime.Text = L.T("Settings.About.Label.Runtime", "运行时");
+        AboutLabelFileVersion.Text = L.T("Settings.About.Label.FileVersion", "文件版本");
+        AboutFrameworkValue.Text = $"Avalonia {ComponentVersion(typeof(Avalonia.Application))}";
+        AboutRuntimeValue.Text = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription;
+        AboutFileVersionValue.Text = fileVersion;
+
+        // 自编译快照版：更新提示换成警告色；其余用弱化文字色。
+        // 走主题令牌，浅色主题下也保持足够对比度（之前写死的 #98989F 在亮色玻璃上偏灰）。
+        var isSnapshot = version.Contains("Snapshot", StringComparison.OrdinalIgnoreCase);
+        AboutUpdateHint.Foreground = ThemeTokens.Brush(isSnapshot ? "NekoWarningBrush" : "NekoMutedBrush");
+        AboutUpdateHint.Text = isSnapshot
+            ? L.T("Settings.About.AutoCheckHint", "自编译版不适用喵！")
+            : UpdateSummary();
         _loading = true;
         AutoCheckUpdateToggle.IsChecked = LocalSettings.Current.AutoCheckUpdates;
         // 自编译版没有 CI 注入的发布 tag，自动更新不适用
-        var isSnapshot = version.Contains("Snapshot", StringComparison.OrdinalIgnoreCase);
         AutoCheckUpdateToggle.IsEnabled = !isSnapshot;
-        AboutAutoCheckHint.IsVisible = isSnapshot;
         _loading = false;
     }
 
@@ -1545,6 +1553,41 @@ public partial class SettingsView : UserControl
     {
         if (_loading) return;
         LocalSettings.Current.AutoCheckUpdates = AutoCheckUpdateToggle.IsChecked == true;
+    }
+
+    private void OnAboutVersionPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        RegisterAboutVersionTap(DateTime.UtcNow);
+    }
+
+    /// <summary>命令行 / 调试验证用：走与真实点击完全相同的连点计数逻辑。</summary>
+    public void SimulateAboutVersionTapForDebug() => RegisterAboutVersionTap(DateTime.UtcNow);
+
+    private void RegisterAboutVersionTap(DateTime now)
+    {
+        if ((now - _aboutVersionLastTap).TotalMilliseconds > 1500)
+            _aboutVersionTapCount = 0;
+        _aboutVersionLastTap = now;
+        _aboutVersionTapCount++;
+
+        if (_aboutVersionTapCount >= 5)
+        {
+            _aboutVersionTapCount = 0;
+            LocalSettings.Current.DebugModeEnabled = true;
+            LocalSettings.Save();
+            Shell.Toast(L.T("Settings.About.DebugModeOn", "已进入开发者模式"));
+            if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop &&
+                desktop.MainWindow is MainWindow main)
+            {
+                main.RefreshStartMenu();
+            }
+            Shell.Go("debug");
+            return;
+        }
+
+        Shell.Toast(L.T("Settings.About.DebugTapHint", "再点 {0} 下进入开发者模式",
+            5 - _aboutVersionTapCount));
     }
 
     private bool _mascotRedhead;
@@ -1563,30 +1606,11 @@ public partial class SettingsView : UserControl
     private static Bitmap MascotBitmap(string file) =>
         new(Avalonia.Platform.AssetLoader.Open(new Uri($"avares://Mofumofu.Launcher/Assets/{file}")));
 
-    // 点阵在代码里拼，保证列对齐；█ 代替 # 让字身实心
-    private static string MofuWordmark()
-    {
-        var glyphs = new Dictionary<char, string[]>
-        {
-            ['M'] = new[] { "#...#", "##.##", "#.#.#", "#...#", "#...#", "#...#" },
-            ['O'] = new[] { ".###.", "#...#", "#...#", "#...#", "#...#", ".###." },
-            ['F'] = new[] { "#####", "#....", "#....", "####.", "#....", "#...." },
-            ['U'] = new[] { "#...#", "#...#", "#...#", "#...#", "#...#", ".###." },
-        };
-        var rows = new string[6];
-        for (var r = 0; r < rows.Length; r++)
-        {
-            rows[r] = string.Join(" ", "MOFUMOFU".Select(ch => glyphs[ch][r]));
-        }
-        return string.Join("\n", rows).Replace('#', '█').Replace('.', ' ');
-    }
-
     private bool _checkingUpdate;
     private GitHubUpdater.ReleaseInfo? _pendingUpdateRelease;
 
     private void ResetAboutUpdateHint() =>
-        AboutUpdateHint.Text = L.T("Settings.About.UpdateHint", "当前版本 {0}（文件版本 {1}）",
-            LauncherVersion(), LauncherFileVersion());
+        AboutUpdateHint.Text = UpdateSummary();
 
     private async void OnCheckUpdateClick(object? sender, RoutedEventArgs e)
     {
@@ -1721,6 +1745,38 @@ public partial class SettingsView : UserControl
 
         content.Children.Add(MofuDialog.Footer(cancel, restart));
         Shell.Dialog(content, L.T("Settings.About.Update.InstallTitle", "安装更新"));
+    }
+
+    private async void OnClearLogsClick(object? sender, RoutedEventArgs e)
+    {
+        var content = MofuDialog.Stack(width: 420);
+        content.Children.Add(MofuDialog.Message(L.T("Settings.About.ClearLogsConfirmBody",
+            "将删除日志目录中的全部 .txt / .log 文件。当前日志会在下次写入时重新创建；此操作不可恢复。")));
+
+        var cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
+        var clear = MofuDialog.Danger(L.T("Settings.About.ClearLogsConfirmAction", "清除全部日志"), async () =>
+        {
+            MofuDialog.Close(content);
+            try
+            {
+                int deleted = await LogWrite.ClearLogsAsync();
+                if (deleted < 0)
+                {
+                    Shell.Toast(L.T("Settings.About.ClearLogsFailed", "清除日志失败"));
+                }
+                else
+                {
+                    Shell.Toast(L.T("Settings.About.ClearLogsDone", "已清除 {0} 个日志文件", deleted));
+                }
+            }
+            catch (Exception error)
+            {
+                Shell.Toast(L.T("Settings.About.ClearLogsFailed", "清除日志失败：{0}", error.Message));
+            }
+        });
+
+        content.Children.Add(MofuDialog.Footer(cancel, clear));
+        Shell.Dialog(content, L.T("Settings.About.ClearLogsConfirmTitle", "确认清除启动器日志？"), sender as Control);
     }
 
     private void OnResetSettingsClick(object? sender, RoutedEventArgs e)

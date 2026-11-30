@@ -26,6 +26,11 @@ public partial class App : Application
     {
         LocalSettings.Load();
 
+        // 全局外观开关必须在创建任何 NekoWindow 前落地；Oobe / 主窗口 / 登录窗都继承这组默认值。
+        UiAnimations.Enabled = LocalSettings.Current.UiAnimations;
+        NekoWindow.GlobalAnimationsEnabled = LocalSettings.Current.WindowAnimations;
+        NekoWindow.GlobalCustomChrome = LocalSettings.Current.CustomWindowChrome;
+
         try
         {
             YamlRead.EnsureGameDirectory();
@@ -48,8 +53,7 @@ public partial class App : Application
         Localization.Localization.Initialize();
 
         ThemeManager.Apply(LocalSettings.Current.Theme, LocalSettings.Current.AccentColor);
-        IconParkIcon.UseColorfulPalette =
-            !string.Equals(LocalSettings.Current.IconPalette, "theme", StringComparison.OrdinalIgnoreCase);
+        IconParkIcon.PaletteMode = LocalSettings.Current.IconPalette;
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {

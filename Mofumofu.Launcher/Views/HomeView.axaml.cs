@@ -1706,6 +1706,7 @@ public partial class HomeView : UserControl
         RefreshDrawer();
         WidgetDrawer.RenderTransform = TransformOperations.Parse("translateX(380px)");
         WidgetDrawer.IsVisible = true;
+        GlassEffects.ApplyToCardSurface(WidgetDrawer);
         Dispatcher.UIThread.Post(() =>
             WidgetDrawer.RenderTransform = TransformOperations.Parse("translateX(0px)"),
             DispatcherPriority.Render);

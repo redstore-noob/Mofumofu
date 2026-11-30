@@ -57,8 +57,23 @@ public sealed class LocalSettings
     public string StartBarPlacement { get; set; } = "bottom";
     public bool StartBarAutoHide { get; set; }
     public bool PanelBlur { get; set; } = true;
+    public int PanelOpacity { get; set; } = 100;
 
-    public int WindowOpacity { get; set; } = 100;
+    /// <summary>页面 / 侧栏 / 标签切换等 UI 过渡动画。</summary>
+    public bool UiAnimations { get; set; } = true;
+
+    /// <summary>NekoWindow 打开、关闭、最大化 / 还原的动画。</summary>
+    public bool WindowAnimations { get; set; } = true;
+
+    /// <summary>使用 NekoUI 自绘标题栏；关闭后使用系统原生窗口栏。</summary>
+    public bool CustomWindowChrome { get; set; } = true;
+
+    /// <summary>关于页 5 连点版本号后解锁。CI 构建默认不显示调试入口。</summary>
+    public bool DebugModeEnabled { get; set; }
+
+    /// <summary>向系统申请高性能调度（Windows 高优先级 / 关闭 EcoQoS，macOS 高 QoS）。</summary>
+    public bool PerformanceMode { get; set; } = true;
+
     public int BackgroundOpacity { get; set; } = 80;
     public bool AccentFollowBackground { get; set; }
     public string AccentColor { get; set; } = "klein";
