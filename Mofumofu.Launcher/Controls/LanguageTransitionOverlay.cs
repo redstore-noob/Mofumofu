@@ -52,6 +52,16 @@ public sealed class LanguageTransitionOverlay : Control
 
     public void Play(Action swap)
     {
+        // UI 动画关闭时语言切换直接重建页面，不播全屏问候语 / 淡出遮罩。
+        if (!UiAnimations.Enabled)
+        {
+            _timer.Stop();
+            _clock.Reset();
+            IsVisible = false;
+            swap();
+            return;
+        }
+
         if (!_clock.IsRunning)
         {
             _swap = swap;

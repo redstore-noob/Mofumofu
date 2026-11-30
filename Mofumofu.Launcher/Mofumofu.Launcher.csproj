@@ -10,6 +10,15 @@
         <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
     </PropertyGroup>
 
+    <!--
+        GitHub Actions 会自动设置 CI=true。CI 构建定义 MOFU_CI，
+        调试页仍然编译进产物，但默认不在菜单 / 页面中显示；
+        用户可在关于页连点版本号 5 下解锁。
+    -->
+    <PropertyGroup Condition="'$(CI)' == 'true' or '$(GITHUB_ACTIONS)' == 'true'">
+        <DefineConstants>$(DefineConstants);MOFU_CI</DefineConstants>
+    </PropertyGroup>
+
     <ItemGroup>
         <PackageReference Include="Avalonia" Version="12.2.0" />
         <PackageReference Include="Avalonia.AvaloniaEdit" Version="12.0.0" />

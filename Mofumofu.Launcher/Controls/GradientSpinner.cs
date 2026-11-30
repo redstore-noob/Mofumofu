@@ -31,11 +31,20 @@ public sealed class GradientSpinner : UserControl
         ApplyBrush();
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
-        _timer.Tick += (_, _) => Rotate();
+        _timer.Tick += (_, _) =>
+        {
+            // UI 动画关闭时加载圈也停下来，避免仍在后台每 16ms 唤醒渲染。
+            if (!UiAnimations.Enabled)
+            {
+                _timer.Stop();
+                return;
+            }
+            Rotate();
+        };
         AttachedToVisualTree += (_, _) =>
         {
             ApplyBrush();
-            _timer.Start();
+            if (UiAnimations.Enabled) _timer.Start();
         };
         DetachedFromVisualTree += (_, _) => _timer.Stop();
     }

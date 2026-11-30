@@ -20,8 +20,9 @@ internal static class WidgetChrome
     public const double BodySize = 11.5;
     public const double ValueSize = 20;
 
-    public static Border Card(Control content, bool live = false) =>
-        new()
+    public static Border Card(Control content, bool live = false)
+    {
+        var card = new Border
         {
             Background = ThemeTokens.Brush("NekoCardBrush"),
             BorderBrush = ThemeTokens.Brush(live ? "NekoAccentLineBrush" : "NekoBorderBrush"),
@@ -30,6 +31,12 @@ internal static class WidgetChrome
             Padding = new Thickness(16, 14, 16, 14),
             Child = content,
         };
+
+        // 小组件是运行时新建的普通 Border，不在 NekoCard 的扫描范围里；
+        // 建好就先套一次毛玻璃，后续全局开关变化由 GlassEffects.Refresh 统一刷新。
+        GlassEffects.ApplyToCardSurface(card);
+        return card;
+    }
 
     public static Border Card(string value, Control? action, Control? body, bool live = false) =>
         CardWithValue(value, action, body, live).Card;

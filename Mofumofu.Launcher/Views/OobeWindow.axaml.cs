@@ -74,6 +74,9 @@ public partial class OobeWindow : NekoUI.Controls.NekoWindow
                 UiAnimations.Reset(content);
                 UiAnimations.FadeSlideIn(content, 0.99, 10, 220);
             }
+
+            // 首次启动向导也是独立主窗口：给卡片 / 步骤面板补一次 NekoUI 毛玻璃。
+            Dispatcher.UIThread.Post(GlassEffects.Refresh, DispatcherPriority.Background);
         };
     }
 

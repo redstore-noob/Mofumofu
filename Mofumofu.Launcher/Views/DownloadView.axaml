@@ -259,7 +259,7 @@
         <Border Grid.Row="1" Classes="card" Padding="4" Margin="0,8,0,10">
             <neko:NekoInfoBar x:Name="ChineseMainlandInfoBar" Severity="Warning" Loaded="Control_OnLoaded">
                 <StackPanel>
-                    <TextBlock Text="璀﹀憡" FontSize="13" FontWeight="SemiBold"
+                    <TextBlock Text="警告" FontSize="13" FontWeight="SemiBold"
                                Foreground="{DynamicResource NekoTextBrush}" />
                     <TextBlock Margin="0,2,0,0" FontSize="12" TextWrapping="Wrap"
                                Foreground="{DynamicResource NekoMutedBrush}"
@@ -329,7 +329,8 @@
                                 <ScrollViewer x:Name="VersionListScroll"
                                               HorizontalScrollBarVisibility="Disabled"
                                               VerticalScrollBarVisibility="Auto">
-                                    <ItemsControl x:Name="VersionList"
+                                    <!-- 右侧留出滚动条宽度：否则 Auto 隐藏滚动条会压在“下载”按钮上 -->
+                                    <ItemsControl x:Name="VersionList" Margin="0,0,10,0"
                                                   ItemTemplate="{StaticResource VersionRowTemplate}" />
                                 </ScrollViewer>
                                 <Border x:Name="VersionLoadingOverlay" IsVisible="False"
@@ -369,7 +370,7 @@
                             <ScrollViewer x:Name="ModListScroll"
                                           HorizontalScrollBarVisibility="Disabled"
                                           VerticalScrollBarVisibility="Auto">
-                                <ItemsControl x:Name="ModList"
+                                <ItemsControl x:Name="ModList" Margin="0,0,10,0"
                                               ItemTemplate="{StaticResource ResourceRowTemplate}" />
                             </ScrollViewer>
                         </Border>
@@ -392,7 +393,7 @@
                             <ScrollViewer x:Name="ModpackListScroll"
                                           HorizontalScrollBarVisibility="Disabled"
                                           VerticalScrollBarVisibility="Auto">
-                                <ItemsControl x:Name="ModpackList"
+                                <ItemsControl x:Name="ModpackList" Margin="0,0,10,0"
                                               ItemTemplate="{StaticResource ResourceRowTemplate}" />
                             </ScrollViewer>
                         </Border>
@@ -415,7 +416,7 @@
                             <ScrollViewer x:Name="ShaderListScroll"
                                           HorizontalScrollBarVisibility="Disabled"
                                           VerticalScrollBarVisibility="Auto">
-                                <ItemsControl x:Name="ShaderList"
+                                <ItemsControl x:Name="ShaderList" Margin="0,0,10,0"
                                               ItemTemplate="{StaticResource ResourceRowTemplate}" />
                             </ScrollViewer>
                         </Border>
@@ -438,7 +439,7 @@
                             <ScrollViewer x:Name="ResourcePackListScroll"
                                           HorizontalScrollBarVisibility="Disabled"
                                           VerticalScrollBarVisibility="Auto">
-                                <ItemsControl x:Name="ResourcePackList"
+                                <ItemsControl x:Name="ResourcePackList" Margin="0,0,10,0"
                                               ItemTemplate="{StaticResource ResourceRowTemplate}" />
                             </ScrollViewer>
                         </Border>
@@ -475,7 +476,7 @@
                                 <ScrollViewer x:Name="JavaCandidateScroll"
                                               HorizontalScrollBarVisibility="Disabled"
                                               VerticalScrollBarVisibility="Auto">
-                                    <ItemsControl x:Name="JavaCandidateList"
+                                    <ItemsControl x:Name="JavaCandidateList" Margin="0,0,10,0"
                                                   ItemTemplate="{StaticResource JavaRowTemplate}" />
                                 </ScrollViewer>
                                 <Border x:Name="JavaLoadingOverlay" IsVisible="False"
@@ -629,7 +630,7 @@
                                 <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                                               VerticalScrollBarVisibility="Auto">
                                     <StackPanel>
-                                        <ItemsControl x:Name="DetailVersionList"
+                                        <ItemsControl x:Name="DetailVersionList" Margin="0,0,10,0"
                                                       ItemTemplate="{StaticResource DetailVersionRowTemplate}" />
                                         <Border x:Name="DetailVersionsLoading" IsVisible="False"
                                                 Padding="20">

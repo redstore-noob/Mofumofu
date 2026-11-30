@@ -33,6 +33,7 @@
   "Shell.Page.Creator": "ツール",
   "Shell.Page.Settings": "設定",
   "Shell.Page.LaunchConsole": "起動コンソール",
+  "Shell.Page.Debug": "デバッグ",
   "Shell.StartBar.LogTip": "起動ログ",
   "Shell.StartBar.InstanceTip": "ゲームインスタンスを切り替え",
   "Shell.StartBar.SelectInstance": "インスタンスを選択",
@@ -45,5 +46,11 @@
   "Shell.Picker.EmptyHint": "先にダウンロードページでゲームバージョンをインストールしてください",
   "Shell.Picker.GoDownload": "ダウンロードへ",
   "Shell.Picker.Manage": "インスタンスを管理",
-  "Shell.Picker.SearchPlaceholder": "名前・バージョン・ローダーを検索"
+  "Shell.Picker.SearchPlaceholder": "名前・バージョン・ローダーを検索",
+  "Shell.Picker.Count": "{0} 件",
+  "Shell.AccountPicker.Title": "アカウント",
+  "Shell.AccountPicker.Manage": "アカウントを管理",
+  "Shell.AccountPicker.Empty": "アカウントがまだありません",
+  "Shell.AccountPicker.EmptyHint": "アカウントページで Microsoft ログイン、またはオフラインアカウントを追加できます",
+  "Shell.AccountPicker.GoManage": "アカウントページへ"
 }

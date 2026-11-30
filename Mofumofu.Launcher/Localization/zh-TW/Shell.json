@@ -33,6 +33,7 @@
   "Shell.Page.Creator": "工具",
   "Shell.Page.Settings": "設定",
   "Shell.Page.LaunchConsole": "啟動控制台",
+  "Shell.Page.Debug": "偵錯",
   "Shell.StartBar.LogTip": "啟動日誌",
   "Shell.StartBar.InstanceTip": "切換遊戲實例",
   "Shell.StartBar.SelectInstance": "選擇實例",
@@ -45,5 +46,11 @@
   "Shell.Picker.EmptyHint": "請先到下載頁安裝一個遊戲版本",
   "Shell.Picker.GoDownload": "前往下載",
   "Shell.Picker.Manage": "管理實例",
-  "Shell.Picker.SearchPlaceholder": "搜尋實例名稱 / 版本 / 載入器"
+  "Shell.Picker.SearchPlaceholder": "搜尋實例名稱 / 版本 / 載入器",
+  "Shell.Picker.Count": "{0} 個",
+  "Shell.AccountPicker.Title": "帳號",
+  "Shell.AccountPicker.Manage": "管理帳號",
+  "Shell.AccountPicker.Empty": "還沒有登入任何帳號",
+  "Shell.AccountPicker.EmptyHint": "到帳號頁登入正版或新增離線帳號",
+  "Shell.AccountPicker.GoManage": "前往帳號頁"
 }

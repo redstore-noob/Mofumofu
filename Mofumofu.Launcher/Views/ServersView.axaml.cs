@@ -1257,6 +1257,7 @@ public partial class ServersView : UserControl
 
     private void ShowDetailTab(string tab)
     {
+        string? previous = _activeDetailTab;
         _activeDetailTab = tab;
         OverviewPane.IsVisible = tab == "overview";
         FilesPane.IsVisible = tab == "files";
@@ -1265,31 +1266,55 @@ public partial class ServersView : UserControl
         ActionsPane.IsVisible = tab == "actions";
 
         _syncingDetailTabs = true;
-        DetailTabs.SelectedIndex = tab switch
-        {
-            "overview" => 0,
-            "files" => 1,
-            "backups" => 2,
-            "properties" => 3,
-            "actions" => 4,
-            _ => 0,
-        };
+        DetailTabs.SelectedIndex = DetailTabIndex(tab);
         _syncingDetailTabs = false;
 
         if (tab == "files") RefreshFiles();
         else if (tab == "backups") RefreshRewindBackups();
         else if (tab == "properties") BuildPropertiesEditor();
 
-        Control? pane = tab switch
+        // 五个面板叠在 DetailContent 的同一格里：切标签时旧面板顺着方向荡出、新面板荡入叠成交叉过渡。
+        // 换一台服务器时标签会重置回概览，这时只让新面板荡入（旧面板已经不属于这台服务器）。
+        Control? pane = DetailPaneOf(tab);
+        bool changed = !string.Equals(previous, tab, StringComparison.Ordinal);
+        Control? previousPane = changed ? DetailPaneOf(previous) : null;
+        foreach (Control other in DetailPanes())
         {
-            "overview" => OverviewPane,
-            "files" => FilesPane,
-            "backups" => BackupPane,
-            "properties" => PropertiesPane,
-            "actions" => ActionsPane,
-            _ => null,
-        };
-        UiAnimations.FadeThroughIn(pane);
+            if (!ReferenceEquals(other, pane)) other.ZIndex = 0;
+        }
+
+        int nextIndex = DetailTabIndex(tab);
+        int previousIndex = changed ? DetailTabIndex(previous) : nextIndex;
+        UiAnimations.SwingSwap(previousPane, pane, nextIndex >= previousIndex ? 1 : -1);
+    }
+
+    private static int DetailTabIndex(string? tab) => tab switch
+    {
+        "overview" => 0,
+        "files" => 1,
+        "backups" => 2,
+        "properties" => 3,
+        "actions" => 4,
+        _ => 0,
+    };
+
+    private Control? DetailPaneOf(string? tab) => tab switch
+    {
+        "overview" => OverviewPane,
+        "files" => FilesPane,
+        "backups" => BackupPane,
+        "properties" => PropertiesPane,
+        "actions" => ActionsPane,
+        _ => null,
+    };
+
+    private IEnumerable<Control> DetailPanes()
+    {
+        yield return OverviewPane;
+        yield return FilesPane;
+        yield return BackupPane;
+        yield return PropertiesPane;
+        yield return ActionsPane;
     }
 
     private sealed record FileEntryRow(string Name, bool IsDir, long Size, string Relative)

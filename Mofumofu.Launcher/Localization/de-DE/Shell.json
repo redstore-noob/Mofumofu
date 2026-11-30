@@ -33,6 +33,7 @@
   "Shell.Page.Creator": "Werkzeuge",
   "Shell.Page.Settings": "Einstellungen",
   "Shell.Page.LaunchConsole": "Startkonsole",
+  "Shell.Page.Debug": "Debug",
   "Shell.StartBar.LogTip": "Startprotokoll",
   "Shell.StartBar.InstanceTip": "Spielinstanz wechseln",
   "Shell.StartBar.SelectInstance": "Instanz wählen",
@@ -45,5 +46,11 @@
   "Shell.Picker.EmptyHint": "Installiere zuerst eine Spielversion auf der Download-Seite",
   "Shell.Picker.GoDownload": "Zum Download",
   "Shell.Picker.Manage": "Instanzen verwalten",
-  "Shell.Picker.SearchPlaceholder": "Name, Version oder Loader suchen"
+  "Shell.Picker.SearchPlaceholder": "Name, Version oder Loader suchen",
+  "Shell.Picker.Count": "{0} gesamt",
+  "Shell.AccountPicker.Title": "Konten",
+  "Shell.AccountPicker.Manage": "Konten verwalten",
+  "Shell.AccountPicker.Empty": "Noch keine Konten",
+  "Shell.AccountPicker.EmptyHint": "Melde dich auf der Kontoseite mit Microsoft an oder füge ein Offline-Konto hinzu",
+  "Shell.AccountPicker.GoManage": "Zur Kontoseite"
 }

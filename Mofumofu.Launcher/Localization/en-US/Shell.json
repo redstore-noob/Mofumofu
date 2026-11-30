@@ -33,6 +33,7 @@
   "Shell.Page.Creator": "Tools",
   "Shell.Page.Settings": "Settings",
   "Shell.Page.LaunchConsole": "Launch console",
+  "Shell.Page.Debug": "Debug",
   "Shell.StartBar.LogTip": "Launch log",
   "Shell.StartBar.InstanceTip": "Switch game instance",
   "Shell.StartBar.SelectInstance": "Select instance",
@@ -45,4 +46,10 @@
   "Shell.Picker.EmptyHint": "Install a game version from the Download page first",
   "Shell.Picker.GoDownload": "Go to Download",
   "Shell.Picker.Manage": "Manage instances",
-  "Shell.Picker.SearchPlaceholder": "Search name, version, or loader"}
+  "Shell.Picker.SearchPlaceholder": "Search name, version, or loader",
+  "Shell.Picker.Count": "{0} total",
+  "Shell.AccountPicker.Title": "Accounts",
+  "Shell.AccountPicker.Manage": "Manage accounts",
+  "Shell.AccountPicker.Empty": "No accounts yet",
+  "Shell.AccountPicker.EmptyHint": "Sign in with Microsoft or add an offline account on the Account page",
+  "Shell.AccountPicker.GoManage": "Open Account page"}

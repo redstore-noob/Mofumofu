@@ -1,7 +1,8 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:Mofumofu.Launcher.Controls"
-        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI">
+        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
+        xmlns:mat="clr-namespace:Material.Styles.Controls;assembly=NekoUI">
     <Styles.Resources>
 <!--
              这里是唯一允许出现颜色字面量的地方：初值是深色主题，实际取值由
@@ -535,41 +536,57 @@
         <Setter Property="Opacity" Value="0.78" />
     </Style>
 
+    <!-- 实例选择面板的行：隐藏 Material 自带的悬停叠层（PART_HoverEffect），背景设在 Button 本身，
+         借 PART_RootBorder 自带的 BrushTransition 得到顺滑的 hover；.selected = 当前实例 -->
     <Style Selector="Button.instance-row">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="CornerRadius" Value="8" />
-        <Setter Property="Padding" Value="8" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="8,6" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Stretch" />
     </Style>
-    <Style Selector="Button.instance-row:pointerover /template/ ContentPresenter">
+    <Style Selector="Button.instance-row /template/ Border#PART_HoverEffect">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Button.instance-row:pointerover">
         <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
-        <Setter Property="BorderThickness" Value="0" />
     </Style>
-    <Style Selector="Button.instance-row:pressed /template/ ContentPresenter">
+    <Style Selector="Button.instance-row:pressed">
         <Setter Property="Background" Value="{DynamicResource NekoPressBrush}" />
+    </Style>
+    <Style Selector="Button.instance-row.selected">
+        <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+    </Style>
+    <Style Selector="Button.instance-row.selected:pointerover">
+        <Setter Property="Background" Value="{DynamicResource NekoAccentSoftHoverBrush}" />
+    </Style>
+    <Style Selector="Button.instance-row.selected:pressed">
+        <Setter Property="Background" Value="{DynamicResource NekoPressBrush}" />
+    </Style>
+    <Style Selector="Button.instance-row:focus-visible">
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
     </Style>
 
-    <Style Selector="ComboBox.startbar">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Padding" Value="8,0" />
-        <Setter Property="VerticalContentAlignment" Value="Center" />
+    <!-- 实例选择面板的搜索框：外层胶囊 Border（picker-search-host）承担底色与聚焦描边；
+         内层 TextBox 去掉 Material 的直角模糊背景、下划线与内边距 -->
+    <Style Selector="Border.picker-search-host:focus-within">
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
     </Style>
-    <Style Selector="ComboBox.startbar /template/ Border#Background">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
+    <Style Selector="TextBox.picker-search /template/ Border#PART_NekoBlur">
+        <Setter Property="IsVisible" Value="False" />
     </Style>
-    <Style Selector="ComboBox.startbar:pointerover /template/ Border#Background">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="8" />
+    <Style Selector="TextBox.picker-search /template/ mat|MaterialUnderline#PART_Underline">
+        <Setter Property="IsVisible" Value="False" />
     </Style>
-    <Style Selector="ComboBox.startbar:pressed /template/ Border#Background">
-        <Setter Property="Background" Value="{DynamicResource NekoPressBrush}" />
-        <Setter Property="CornerRadius" Value="8" />
+    <Style Selector="TextBox.picker-search /template/ Panel#PART_TextContainer">
+        <Setter Property="Margin" Value="0" />
+    </Style>
+    <Style Selector="TextBox.picker-search /template/ TextBlock#PART_PlaceholderText">
+        <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+        <Setter Property="Opacity" Value="1" />
     </Style>
 
     <Style Selector="Button.primary:pressed /template/ ContentPresenter">
@@ -821,6 +838,19 @@
     <Style Selector="Button.dialog-secondary:pointerover">
         <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
         <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <!-- Material 按钮模板最底层还有 PART_RootBorder 画 Button.Background（主题默认洋红）。
+         浅色按钮的底色、字色统一压到 ContentPresenter 上，并把根层透明化，避免四角露出洋红、字变成白字 -->
+    <Style Selector="Button.dialog-secondary /template/ Border#PART_RootBorder">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.dialog-secondary /template/ ContentPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        <Setter Property="FontWeight" Value="Normal" />
+    </Style>
+    <Style Selector="Button.dialog-secondary:pointerover /template/ ContentPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
     </Style>
     <Style Selector="Button.dialog-secondary:pointerover /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />

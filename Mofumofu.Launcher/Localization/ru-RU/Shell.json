@@ -33,6 +33,7 @@
   "Shell.Page.Creator": "Инструменты",
   "Shell.Page.Settings": "Настройки",
   "Shell.Page.LaunchConsole": "Консоль запуска",
+  "Shell.Page.Debug": "Отладка",
   "Shell.StartBar.LogTip": "Журнал запуска",
   "Shell.StartBar.InstanceTip": "Сменить игровой экземпляр",
   "Shell.StartBar.SelectInstance": "Выбрать экземпляр",
@@ -45,5 +46,11 @@
   "Shell.Picker.EmptyHint": "Сначала установите версию игры на странице загрузки",
   "Shell.Picker.GoDownload": "К загрузке",
   "Shell.Picker.Manage": "Управление экземплярами",
-  "Shell.Picker.SearchPlaceholder": "Поиск по имени, версии или загрузчику"
+  "Shell.Picker.SearchPlaceholder": "Поиск по имени, версии или загрузчику",
+  "Shell.Picker.Count": "Всего: {0}",
+  "Shell.AccountPicker.Title": "Аккаунты",
+  "Shell.AccountPicker.Manage": "Управление аккаунтами",
+  "Shell.AccountPicker.Empty": "Аккаунтов пока нет",
+  "Shell.AccountPicker.EmptyHint": "Войдите через Microsoft или добавьте оффлайн-аккаунт на странице аккаунтов",
+  "Shell.AccountPicker.GoManage": "К аккаунтам"
 }

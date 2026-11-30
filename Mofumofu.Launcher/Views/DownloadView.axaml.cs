@@ -117,6 +117,8 @@ public partial class DownloadView : UserControl
 
     private List<GameVersion> _allVersions = [];
     private VendorJavaKind _javaVendorKind = VendorJavaKind.Zulu;
+    // Java 厂商标签往哪边切的（1 右 / -1 左）：候选列表是异步拉回来再刷新的，刷新时顺着这个方向荡入
+    private int _javaVendorDirection = 1;
     private IReadOnlyList<VendorJavaCandidate> _javaCandidates = [];
     private List<ModrinthVersion> _detailVersions = [];
     private List<string> _detailGameVersions = [];
@@ -757,19 +759,27 @@ public partial class DownloadView : UserControl
         }
         if (next < 0 || next == _activeTabIndex) return;
 
-        var direction = next >= _activeTabIndex ? 1 : -1;
+        int previous = _activeTabIndex;
+        var direction = next >= previous ? 1 : -1;
         _activeTabIndex = next;
 
+        // 旧页不立刻藏：留在原地顺着方向荡出去，和新页的荡入叠在一起（面板都放在 Grid 的同一格）。
+        // 新页垫在上面从透明荡入，下面的旧页透出来，形成交叉过渡；旧页荡完再真正藏掉。
         for (var i = 0; i < _tabPanels.Count; i++)
         {
+            if (i == previous) continue;
             _tabPanels[i].IsVisible = i == next;
+            _tabPanels[i].ZIndex = 0;
+            _tabPanels[i].IsHitTestVisible = true;
         }
+
+        UiAnimations.SwingSwap(_tabPanels[previous], _tabPanels[next], direction,
+            (int)TabSwitchDuration.TotalMilliseconds);
 
         if (_tabPanels[next] is ScrollViewer scroll)
         {
             scroll.Offset = default;
         }
-        AnimateTabSwitch(_tabPanels[next], direction);
 
         if (string.Equals(tab, "java", StringComparison.Ordinal))
         {
@@ -2133,7 +2143,8 @@ public partial class DownloadView : UserControl
             _javaCandidates = candidates;
             JavaCandidateList.ItemsSource = candidates;
             JavaEmptyOverlay.IsVisible = candidates.Count == 0;
-            UiAnimations.FadeThroughIn(JavaCandidateList);
+            // 列表是异步回来的：顺着刚才切标签的方向荡入，和其它标签页的切页过场一个语言
+            UiAnimations.SwingIn(JavaCandidateList, _javaVendorDirection, 260);
             JavaCandidateStatus.Text = candidates.Count == 0
                 ? string.Empty
                 : L.T("Download.Java.CandidatesCount", "{0} 个可用版本 · 将自动选择当前平台安装包",
@@ -2159,6 +2170,14 @@ public partial class DownloadView : UserControl
             !Enum.TryParse(tag, out VendorJavaKind kind))
         {
             return;
+        }
+
+        // 记下切页方向：往右切从右侧荡入，往左切从左侧荡入
+        if (sender is TabControl vendorTabs && e.AddedItems.Count > 0 && e.RemovedItems.Count > 0)
+        {
+            int added = vendorTabs.Items.IndexOf(e.AddedItems[0]!);
+            int removed = vendorTabs.Items.IndexOf(e.RemovedItems[0]!);
+            if (added >= 0 && removed >= 0) _javaVendorDirection = added >= removed ? 1 : -1;
         }
 
         if (_javaVendorKind == kind && _javaCandidates.Count > 0)
@@ -2243,14 +2262,8 @@ public partial class DownloadView : UserControl
         }
     }
 
-    private static readonly TimeSpan TabSwitchDuration = TimeSpan.FromMilliseconds(240);
+    private static readonly TimeSpan TabSwitchDuration = TimeSpan.FromMilliseconds(320);
     private static readonly TimeSpan ListRefreshDuration = TimeSpan.FromMilliseconds(180);
-
-    private void AnimateTabSwitch(Control? panel, int direction)
-    {
-        ResetMotion(panel);
-        UiAnimations.SlideTiltIn(panel, direction, (int)TabSwitchDuration.TotalMilliseconds);
-    }
 
     private void AnimateListRefresh(Control? target)
     {

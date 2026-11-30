@@ -46,7 +46,14 @@ public partial class LoginBrowserWindow : NekoUI.Controls.NekoWindow
         InitializeComponent();
 
         Title = L.T("Account.Login.DialogTitle", "Microsoft 登录");
-        Opened += async (_, _) => await AttachAsync();
+        Opened += async (_, _) =>
+        {
+            // 登录窗口是独立 NekoWindow，补一次全窗口毛玻璃扫描（底栏 / 标题栏）。
+            Avalonia.Threading.Dispatcher.UIThread.Post(
+                Mofumofu.Launcher.Services.GlassEffects.Refresh,
+                Avalonia.Threading.DispatcherPriority.Background);
+            await AttachAsync();
+        };
         SizeChanged += (_, _) => UpdateBounds();
         Closed += (_, _) =>
         {

@@ -370,7 +370,8 @@
                             </TabItem>
                         </neko:NekoTabControl>
 
-                        <Grid Grid.Row="2">
+                        <!-- 五个面板叠在同一格做交叉荡入荡出；裁切住，荡出的面板不会探出卡片边缘 -->
+                        <Grid Grid.Row="2" ClipToBounds="True">
                             <ScrollViewer x:Name="OverviewPane" VerticalScrollBarVisibility="Auto"
                                           HorizontalScrollBarVisibility="Disabled">
                                 <StackPanel x:Name="DetailBody" Spacing="12" Margin="16,12,16,16">

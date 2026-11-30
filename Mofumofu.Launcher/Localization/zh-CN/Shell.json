@@ -33,6 +33,7 @@
   "Shell.Page.Creator": "工具",
   "Shell.Page.Settings": "设置",
   "Shell.Page.LaunchConsole": "启动控制台",
+  "Shell.Page.Debug": "调试",
   "Shell.StartBar.LogTip": "启动日志",
   "Shell.StartBar.InstanceTip": "切换游戏实例",
   "Shell.StartBar.SelectInstance": "选择实例",
@@ -45,4 +46,10 @@
   "Shell.Picker.EmptyHint": "先去下载页安装一个游戏版本",
   "Shell.Picker.GoDownload": "前往下载",
   "Shell.Picker.Manage": "管理实例",
-  "Shell.Picker.SearchPlaceholder": "搜索实例名称 / 版本 / 加载器"}
+  "Shell.Picker.SearchPlaceholder": "搜索实例名称 / 版本 / 加载器",
+  "Shell.Picker.Count": "{0} 个",
+  "Shell.AccountPicker.Title": "账号",
+  "Shell.AccountPicker.Manage": "管理账号",
+  "Shell.AccountPicker.Empty": "还没有登录任何账号",
+  "Shell.AccountPicker.EmptyHint": "去账号页登录正版或添加离线账号",
+  "Shell.AccountPicker.GoManage": "前往账号页"}

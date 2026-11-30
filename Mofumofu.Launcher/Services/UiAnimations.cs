@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Avalonia;
@@ -10,6 +11,7 @@ using Avalonia.Media;
 using Avalonia.Media.Transformation;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using NekoUI.Services;
 
 namespace Mofumofu.Launcher.Services;
 
@@ -18,7 +20,18 @@ public static class UiAnimations
     private const int LayoutSettleMs = 16;
     private const int TransitionPaddingMs = 30;
 
-    public static bool Enabled { get; set; } = true;
+    private static bool _enabled = true;
+
+    /// <summary>动画总开关。同时镜像到 NekoUI 的荡入 / 荡出引擎（<see cref="NekoSwing"/>）。</summary>
+    public static bool Enabled
+    {
+        get => _enabled;
+        set
+        {
+            _enabled = value;
+            NekoSwing.Enabled = value;
+        }
+    }
 
     /// <summary>
     /// 每个控件的动画代次。用弱引用表，页面被回收后不会把整棵可视树留在静态字典里。
@@ -60,7 +73,7 @@ public static class UiAnimations
     /// <summary>
     /// MD3 fade through：旧内容先 90ms 淡出（emphasized accelerate），新内容再 210ms
     /// 从 92% 缩放淡入（emphasized decelerate）。用于顶级页面与标签内容切换；
-    /// 侧栏 NekoSideView 的切页保留 SlideTiltIn 的偏转动画。
+    /// 侧栏 NekoSideView 的切页用 SwingIn / SwingOut 的透视荡入荡出。
     /// 全程走 Avalonia Transitions（跟随渲染时钟逐帧插值），不再自己用定时器轮询写属性。
     /// </summary>
     public static void FadeThrough(Control? outgoing, Control? incoming, Action? finished = null)
@@ -166,67 +179,32 @@ public static class UiAnimations
         PlayIn(target, 0, 0, 0.92, 210, Md3EmphasizedDecelerate, fullFade: true);
     }
 
-    private static TransformOperations MakeCardTransform(double offsetX, double degrees) =>
-        TransformOperations.Parse(
-            $"translate({Number(offsetX)}px, 0px) rotate({Number(degrees)}deg)");
+    // 切页的荡入 / 荡出（侧栏 NekoSideView、各页面的标签面板、NekoTabControl 内容）：
+    // 引擎在 NekoUI 的 NekoSwing 里，这里只是转发，让启动器侧沿用同一套调用名。
+    // 荡入 / 荡出的参数（64px / 20° / 320ms、48px / 14° / 180ms、easeOutCubic、前 45% 淡入）见 NekoSwing。
 
     /// <summary>
-    /// 侧栏开页（仅 NekoSideView 使用）：内容面板保留左右横移并带 20° 偏转切入，
-    /// 侧栏本身不动。其他场景请用 MD3 的 FadeThrough / FadeThroughIn。
+    /// 切页荡入：内容带透视地从侧面荡进来转向正面，前 45% 完成淡入，所以能看清"荡"的过程。320ms。
+    /// 控件正在荡出时（荡出到一半被切回来）从当前姿态接力折返，不会先闪回正面再荡入。
     /// </summary>
-    public static void SlideTiltIn(Control? target, int direction = 1, int milliseconds = 240)
-    {
-        if (target is null) return;
+    public static void SwingIn(Control? target, int direction = 1, int milliseconds = 320) =>
+        NekoSwing.In(target, direction, milliseconds);
 
-        target.Transitions = null;
-        target.RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative);
+    /// <summary>
+    /// 切页荡出：内容顺着切页方向带透视地荡出去并淡出，180ms，位移和透明度同步走完。
+    /// 正在荡入时被切走则从当前姿态接力。结束后保持隐藏姿态，
+    /// <paramref name="finished"/> 用来把控件真正藏起来（IsVisible=false）。
+    /// </summary>
+    public static void SwingOut(Control? target, int direction = 1, Action? finished = null, int milliseconds = 180) =>
+        NekoSwing.Out(target, direction, finished, milliseconds);
 
-        if (!Enabled)
-        {
-            CancelPending(target);
-            target.Opacity = 1;
-            target.RenderTransform = TransformOperations.Parse("none");
-            return;
-        }
-
-        AnimationState state = BeginAnimation(target);
-        int generation = state.Generation;
-
-        double sign = direction >= 0 ? 1 : -1;
-        int duration = Math.Max(60, milliseconds);
-
-        target.Opacity = 0;
-        target.RenderTransform = MakeCardTransform(sign * 22, sign * 20);
-        target.Transitions = new Transitions
-        {
-            new DoubleTransition
-            {
-                Property = Visual.OpacityProperty,
-                Duration = TimeSpan.FromMilliseconds(duration),
-                Easing = new CubicEaseOut(),
-            },
-            new TransformOperationsTransition
-            {
-                Property = Visual.RenderTransformProperty,
-                Duration = TimeSpan.FromMilliseconds(duration),
-                Easing = new CubicEaseOut(),
-            },
-        };
-
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (!IsCurrent(target, generation)) return;
-            target.Opacity = 1;
-            target.RenderTransform = MakeCardTransform(0, 0);
-        }, DispatcherPriority.Render);
-
-        ScheduleCleanup(target, generation, duration + TransitionPaddingMs, () =>
-        {
-            target.Transitions = null;
-            target.Opacity = 1;
-            target.RenderTransform = TransformOperations.Parse("none");
-        });
-    }
+    /// <summary>
+    /// 叠放在同一格的两个标签面板交叉切换：旧页顺着方向荡出淡出，新页从另一侧荡入淡入，两页叠在一起。
+    /// 用于实例详情 / 服务器详情这类把所有面板放在同一个 Grid 格子里的标签页。
+    /// 其它面板的隐藏与 ZIndex 归零由调用方负责。
+    /// </summary>
+    public static void SwingSwap(Control? outgoing, Control? incoming, int direction, int milliseconds = 320) =>
+        NekoSwing.Swap(outgoing, incoming, direction, milliseconds);
 
     private static void PlayIn(Control? target, double offsetX, double offsetY, double fromScale,
         int milliseconds, Easing easing, bool fullFade = false)
@@ -372,6 +350,8 @@ public static class UiAnimations
     {
         if (target is null) return;
         CancelPending(target);
+        // 进行中的荡入 / 荡出也要一起作废，否则它会继续往同一个控件上写姿态。
+        NekoSwing.Reset(target);
         target.Transitions = null;
         target.Opacity = 1;
         target.RenderTransform = TransformOperations.Parse("none");

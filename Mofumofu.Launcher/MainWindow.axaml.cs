@@ -20,6 +20,7 @@ using Avalonia.Media.Transformation;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using MofuCore.Log;
 using Mofumofu.Launcher.Localization;
 
 using L = Mofumofu.Launcher.Localization.Localization;
@@ -48,7 +49,17 @@ public partial class MainWindow : NekoWindow
         ("plugins", "插件", "IconPlugin", "扩展与权限"),
         ("mofuagent", "MofuAgent", "IconRobot", "内置智能体 · 会操作启动器"),
         ("settings", "设置", "IconSettings", "启动器选项"),
+        ("debug", "调试", "IconFluentCode", "启动器日志与 NekoUI 控件检查"),
     };
+
+#if MOFU_CI
+    private const bool IsCiBuild = true;
+#else
+    private const bool IsCiBuild = false;
+#endif
+
+    /// <summary>本地构建始终可用；CI 构建需要关于页 5 连点版本号解锁。</summary>
+    public static bool DebugPageAvailable => !IsCiBuild || LocalSettings.Current.DebugModeEnabled;
 
     private static readonly Dictionary<string, (string Label, Control Icon, Func<Control> Factory, bool IsTool)> PluginPages = new();
 
@@ -60,6 +71,11 @@ public partial class MainWindow : NekoWindow
 
     public MainWindow()
     {
+        // 主窗口创建前先把全局开关同步给 NekoWindow；base 构造已经注册了当前窗口实例。
+        UiAnimations.Enabled = LocalSettings.Current.UiAnimations;
+        NekoWindow.GlobalAnimationsEnabled = LocalSettings.Current.WindowAnimations;
+        NekoWindow.GlobalCustomChrome = LocalSettings.Current.CustomWindowChrome;
+
         InitializeComponent();
 
         DialogHost.Manager.OnDialogShown += (_, _) => WebRegionHost.SuspendAll();
@@ -83,6 +99,9 @@ public partial class MainWindow : NekoWindow
         ReloadStartBarChoices();
         SyncLaunchState();
         Navigate("home");
+#if !MOFU_CI
+        HandleDebugLaunchArguments();
+#endif
         // 插件系统启动扫描：后台优先级跑在首帧之后，不挡窗口出现
         Dispatcher.UIThread.Post(() => Services.Plugins.PluginManager.Initialize(),
             DispatcherPriority.Background);
@@ -90,8 +109,15 @@ public partial class MainWindow : NekoWindow
         ApplyAppearanceSettings();
         UpdateBetaBadge();
         Closing += OnWindowClosing;
-        // 模板/视觉树要到窗口打开后才完整，壁纸开启时再补一次透明处理
-        Opened += (_, _) => ApplyWallpaperBackdrop();
+        // 模板/视觉树要到窗口打开后才完整，壁纸开启时再补一次透明处理。
+        // 某些启动方式 / 第二实例激活会把窗口留在最小化状态，首帧强制恢复，
+        // 否则任务栏里只剩一条 157×25 的“棍子”。
+        Opened += (_, _) =>
+        {
+            if (WindowState == WindowState.Minimized)
+                WindowState = WindowState.Normal;
+            ApplyWallpaperBackdrop();
+        };
 
         ThemeManager.ThemeChanged += OnThemeChanged;
         L.LanguageChanged += OnLanguageChanged;
@@ -185,6 +211,8 @@ public partial class MainWindow : NekoWindow
     {
         FileDropDetail.Text = detail;
         FileDropOverlay.IsVisible = true;
+        if (FileDropOverlay.Child is Border card)
+            GlassEffects.ApplyToGlassSurface(card);
     }
 
     private void HideFileDropOverlay() => FileDropOverlay.IsVisible = false;
@@ -228,6 +256,167 @@ public partial class MainWindow : NekoWindow
         (this.TryFindResource(key, out var local) ? local : null)
         ?? (Application.Current is { } app && app.TryFindResource(key, out var global) ? global : null);
 
+#if !MOFU_CI
+    /// <summary>
+    /// 本地调试入口：
+    /// <c>--page debug</c> 直接打开某页；<c>--screenshot &lt;file&gt;</c> 渲染当前界面，
+    /// 配合 <c>--shot-delay 1500</c> / <c>--shot-exit</c> 可在无人工操作时检查布局。
+    /// CI 构建会被 MOFU_CI 整段编译剔除。
+    /// </summary>
+    private void HandleDebugLaunchArguments()
+    {
+        string? theme = DebugArgument("--theme");
+        if (string.Equals(theme, "dark", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(theme, "light", StringComparison.OrdinalIgnoreCase))
+        {
+            ThemeManager.Apply(theme!, LocalSettings.Current.AccentColor);
+        }
+
+        string? blur = DebugArgument("--blur");
+        if (string.Equals(blur, "off", StringComparison.OrdinalIgnoreCase))
+        {
+            LocalSettings.Current.PanelBlur = false;
+            GlassEffects.SetEnabled(false);
+        }
+        else if (string.Equals(blur, "on", StringComparison.OrdinalIgnoreCase))
+        {
+            LocalSettings.Current.PanelBlur = true;
+            GlassEffects.SetEnabled(true);
+        }
+
+        string? performance = DebugArgument("--performance");
+        if (string.Equals(performance, "off", StringComparison.OrdinalIgnoreCase))
+        {
+            LocalSettings.Current.PerformanceMode = false;
+            PerformanceTuning.Disable();
+        }
+        else if (string.Equals(performance, "on", StringComparison.OrdinalIgnoreCase))
+        {
+            LocalSettings.Current.PerformanceMode = true;
+            PerformanceTuning.Apply();
+        }
+
+        string? page = DebugArgument("--page");
+        if (!string.IsNullOrWhiteSpace(page)) Navigate(page);
+
+        if (Program.LaunchArguments.Any(arg =>
+                string.Equals(arg, "--settings-about", StringComparison.OrdinalIgnoreCase)))
+        {
+            Navigate("settings");
+            if (_pageCache.TryGetValue("settings", out Control? settings) && settings is SettingsView view)
+                view.ShowAboutTab();
+        }
+
+        if (Program.LaunchArguments.Any(arg =>
+                string.Equals(arg, "--settings-general", StringComparison.OrdinalIgnoreCase)))
+        {
+            Navigate("settings");
+            if (_pageCache.TryGetValue("settings", out Control? settings) && settings is SettingsView view)
+                view.ShowGeneralTab();
+        }
+
+        if (Program.LaunchArguments.Any(arg =>
+                string.Equals(arg, "--settings-appearance", StringComparison.OrdinalIgnoreCase)))
+        {
+            Navigate("settings");
+            if (_pageCache.TryGetValue("settings", out Control? settings) && settings is SettingsView view)
+                view.ShowAppearanceTab();
+        }
+
+        if (Program.LaunchArguments.Any(arg =>
+                string.Equals(arg, "--about-taps", StringComparison.OrdinalIgnoreCase)))
+        {
+            Navigate("settings");
+            if (_pageCache.TryGetValue("settings", out Control? settings) && settings is SettingsView view)
+            {
+                for (var i = 0; i < 5; i++)
+                    view.SimulateAboutVersionTapForDebug();
+            }
+        }
+
+
+
+        if (Program.LaunchArguments.Any(arg =>
+                string.Equals(arg, "--debug-logs", StringComparison.OrdinalIgnoreCase)))
+        {
+            Navigate("debug");
+            if (_pageCache.TryGetValue("debug", out Control? debugPage) && debugPage is DebugView debugView)
+                debugView.ShowLogsTab();
+        }
+
+        if (Program.LaunchArguments.Any(arg =>
+                string.Equals(arg, "--debug-bottom", StringComparison.OrdinalIgnoreCase)))
+        {
+            Navigate("debug");
+            if (_pageCache.TryGetValue("debug", out Control? debugPage) && debugPage is DebugView debugView)
+                debugView.ScrollGalleryToEnd();
+        }
+
+        if (Program.LaunchArguments.Any(arg =>
+                string.Equals(arg, "--debug-window", StringComparison.OrdinalIgnoreCase)))
+        {
+            Navigate("debug");
+            if (_pageCache.TryGetValue("debug", out Control? debugPage) && debugPage is DebugView debugView)
+                debugView.OpenNekoWindowSample();
+        }
+
+        if (Program.LaunchArguments.Any(arg =>
+                string.Equals(arg, "--debug-fps", StringComparison.OrdinalIgnoreCase)))
+        {
+            Navigate("debug");
+            if (_pageCache.TryGetValue("debug", out Control? debugPage) && debugPage is DebugView debugView)
+                debugView.EnableFpsOverlay();
+        }
+
+        string? screenshot = DebugArgument("--screenshot");
+        if (string.IsNullOrWhiteSpace(screenshot)) return;
+
+        int delay = int.TryParse(DebugArgument("--shot-delay"), out int parsedDelay)
+            ? Math.Clamp(parsedDelay, 200, 15000)
+            : 1600;
+        bool exitAfter = Program.LaunchArguments.Any(arg =>
+            string.Equals(arg, "--shot-exit", StringComparison.OrdinalIgnoreCase));
+
+        DispatcherTimer.RunOnce(() =>
+        {
+            try
+            {
+                int width = Math.Max(1, (int)Math.Ceiling(RootPanel.Bounds.Width));
+                int height = Math.Max(1, (int)Math.Ceiling(RootPanel.Bounds.Height));
+                using var bitmap = new RenderTargetBitmap(new PixelSize(width, height), new Vector(96, 96));
+                bitmap.Render(RootPanel);
+
+                string fullPath = Path.GetFullPath(screenshot);
+                string? directory = Path.GetDirectoryName(fullPath);
+                if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
+                bitmap.Save(fullPath, PngBitmapEncoderOptions.Default);
+                LogWrite.Write("INFO", $"调试截图已保存：{fullPath} ({width}×{height})");
+            }
+            catch (Exception error)
+            {
+                LogWrite.Write("ERROR", "调试截图失败：" + error);
+            }
+            finally
+            {
+                if (exitAfter)
+                    Environment.Exit(0);
+            }
+        }, TimeSpan.FromMilliseconds(delay));
+    }
+
+    private static string? DebugArgument(string name)
+    {
+        string[] args = Program.LaunchArguments;
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (!string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase)) continue;
+            return i + 1 < args.Length ? args[i + 1] : string.Empty;
+        }
+
+        return null;
+    }
+#endif
+
     private Control CreatePage(string id) => id switch
     {
         "home" => new HomeView(),
@@ -243,6 +432,7 @@ public partial class MainWindow : NekoWindow
         "creator" => new CreatorView(),
         "launchconsole" => new LaunchConsoleView(),
         "settings" => new SettingsView(),
+        "debug" => new DebugView(),
         _ => PluginPages.TryGetValue(id, out var pluginPage)
             ? pluginPage.Factory()
             : new HomeView(),
@@ -267,6 +457,9 @@ public partial class MainWindow : NekoWindow
 
     private void Navigate(string pageId)
     {
+        // CI 构建里调试页默认不可达；关于页 5 连点把 DebugModeEnabled 置 true 后才能导航。
+        if (pageId == "debug" && !DebugPageAvailable) return;
+
         long startedAt = System.Diagnostics.Stopwatch.GetTimestamp();
 
         bool created = false;
@@ -442,27 +635,35 @@ public partial class MainWindow : NekoWindow
             var inApp = on && WallpaperService.Instance.UsesInAppSurface;
             var surface = (IBrush?)FindRes("NekoSurfaceBrush");
 
+            // 背景不透明度：低于 100% 时背景层（渐变底 / 应用内壁纸）透出桌面，
+            // 窗口本身也要转透明，DWM 才会把后面的桌面透上来；控件各画各的，不受影响
+            var bgOpacity = Math.Clamp(LocalSettings.Current.BackgroundOpacity, 0, 100) / 100.0;
+            var seeThrough = bgOpacity < 0.999;
+
             InAppWallpaper.IsVisible = inApp;
+            InAppWallpaper.Opacity = bgOpacity;
             int blurPercent = WallpaperService.Instance.BlurPercent;
             int dimPercent = WallpaperService.Instance.DimPercent;
             InAppWallpaper.SetBlurPercent(inApp ? blurPercent : 0);
             WallpaperDimLayer.IsVisible = on && dimPercent > 0;
             WallpaperDimLayer.Opacity = Math.Clamp(dimPercent, 0, 100) / 100.0;
             BackdropLayer.IsVisible = !on;
+            BackdropLayer.Opacity = bgOpacity;
             HeroGlowLayer.IsVisible = !on;
-            RootPanel.Background = on ? Brushes.Transparent : surface;
+            HeroGlowLayer.Opacity = bgOpacity;
+            RootPanel.Background = (on || seeThrough) ? Brushes.Transparent : surface;
 
-            // 窗口自身背景：开壁纸时透明（透出 DWM 的透明层），关壁纸时用面板色兜底
-            Background = on ? Brushes.Transparent : surface;
+            // 窗口自身背景：开壁纸或背景可透视时透明（透出 DWM），否则用面板色兜底
+            Background = (on || seeThrough) ? Brushes.Transparent : surface;
 
             var blurOn = LocalSettings.Current.PanelBlur;
-            if (inApp)
+            if (inApp && !seeThrough)
             {
                 TransparencyLevelHint = [WindowTransparencyLevel.None];
             }
             else
             {
-                TransparencyLevelHint = on
+                TransparencyLevelHint = (on || seeThrough)
                     ? [WindowTransparencyLevel.Transparent]
                     : blurOn
                         ? [WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.None]
@@ -480,6 +681,9 @@ public partial class MainWindow : NekoWindow
         }
     }
 
+    /// <summary>解锁调试页后刷新开始菜单入口。</summary>
+    public void RefreshStartMenu() => BuildStartMenu();
+
     private void BuildStartMenu()
     {
         StartMenuPanel.Children.Clear();
@@ -490,6 +694,7 @@ public partial class MainWindow : NekoWindow
         AddSectionCaption(L.T("Shell.StartMenu.Pages", "页面"));
         foreach (var entry in PageRegistry)
         {
+            if (entry.Id == "debug" && !DebugPageAvailable) continue;
             AddMenuRow(entry.Id, PageLabel(entry.Id, entry.Label), entry.IconKey);
         }
 
@@ -704,6 +909,7 @@ public partial class MainWindow : NekoWindow
 
         foreach (var id in LocalSettings.Current.TaskbarPages.ToList())
         {
+            if (id == "debug" && !DebugPageAvailable) continue;
             var iconKey = TaskbarIconKey(id);
             if (iconKey is null) continue;
 
@@ -1091,7 +1297,8 @@ public partial class MainWindow : NekoWindow
             .TryShow();
     }
 
-    private bool _suppressStartBarSelection;
+    private List<AccountChoice> _accountChoices = [];
+    private AccountChoice? _selectedAccount;
     private IReadOnlyList<InstanceSnapshot> _instanceSnapshots = Array.Empty<InstanceSnapshot>();
 
     private void ReloadStartBarChoices()
@@ -1110,21 +1317,15 @@ public partial class MainWindow : NekoWindow
         var desiredAccount = accounts.FirstOrDefault(a => a.Name == GameState.SelectedAccount)
                              ?? accounts.FirstOrDefault();
 
-        _suppressStartBarSelection = true;
-        try
-        {
-            AccountCombo.ItemsSource = accounts;
-            AccountCombo.SelectedItem = desiredAccount;
-        }
-        finally
-        {
-            _suppressStartBarSelection = false;
-        }
+        _accountChoices = accounts;
+        _selectedAccount = desiredAccount;
 
         if (desiredAccount is not null && desiredAccount.Name != GameState.SelectedAccount)
         {
             GameState.SetAccount(desiredAccount.Name);
         }
+
+        UpdateAccountChip(_selectedAccount);
     }
 
     private InstanceSnapshot? FindSelectedInstance()
@@ -1138,20 +1339,10 @@ public partial class MainWindow : NekoWindow
 
     private void SyncStartBarSelection()
     {
-        _suppressStartBarSelection = true;
-        try
-        {
-            if (AccountCombo.ItemsSource is IEnumerable<AccountChoice> accounts)
-            {
-                var match = accounts.FirstOrDefault(a => a.Name == GameState.SelectedAccount);
-                if (match is not null) AccountCombo.SelectedItem = match;
-            }
-        }
-        finally
-        {
-            _suppressStartBarSelection = false;
-        }
+        var match = _accountChoices.FirstOrDefault(a => a.Name == GameState.SelectedAccount);
+        if (match is not null) _selectedAccount = match;
 
+        UpdateAccountChip(_selectedAccount);
         UpdateInstanceChip(FindSelectedInstance());
     }
 
@@ -1206,13 +1397,41 @@ public partial class MainWindow : NekoWindow
             string.Equals(item.Id, id, StringComparison.OrdinalIgnoreCase)));
     }
 
-    private void OnAccountSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    private void OnAccountChipClick(object? sender, RoutedEventArgs e)
     {
-        if (_suppressStartBarSelection || AccountCombo.SelectedItem is not AccountChoice choice) return;
+        var picker = new AccountPickerPopover(
+            _accountChoices,
+            _selectedAccount,
+            SelectAccount,
+            () => Shell.Go("account"));
 
+        MofuPopover.Show(AccountChip, picker, true);
+    }
+
+    private void SelectAccount(AccountChoice choice)
+    {
         GameState.SetAccount(choice.Name);
         LocalSettings.Current.SelectedAccountName = choice.Name;
         LocalSettings.Save();
+        _selectedAccount = choice;
+        UpdateAccountChip(choice);
+    }
+
+    private void UpdateAccountChip(AccountChoice? account)
+    {
+        if (AccountChipName is null) return;
+
+        var hasAccount = account is not null;
+        AccountChipName.Text = hasAccount
+            ? account!.DisplayName
+            : L.T("Shell.StartBar.NoAccount", "未选择账号");
+        AccountChipName.Foreground = ThemeTokens.Brush(
+            hasAccount ? "NekoTextBrush" : "NekoMutedBrush");
+
+        var hasHead = account?.Head is not null;
+        AccountChipIcon.Source = account?.Head;
+        AccountChipIconBox.IsVisible = hasHead;
+        AccountChipFallback.IsVisible = !hasHead;
     }
 
     private static List<VersionChoice> BuildVersionChoices()
@@ -1251,8 +1470,8 @@ public partial class MainWindow : NekoWindow
         {
         }
 
-        var current = GameState.SelectedAccount;
-        if (!string.IsNullOrWhiteSpace(current)) names.Add(current);
+        // 没选账号时 GameState.SelectedAccount 返回的是「未选择账号」占位文案，不能当成账号名并进列表
+        if (GameState.HasSelectedAccount) names.Add(GameState.SelectedAccount);
 
         var choices = new List<AccountChoice>();
         foreach (var name in names.Distinct(StringComparer.OrdinalIgnoreCase))
@@ -1265,14 +1484,18 @@ public partial class MainWindow : NekoWindow
         return choices;
     }
 
-    private static async System.Threading.Tasks.Task FillSkinHeadAsync(AccountChoice choice)
+    private async System.Threading.Tasks.Task FillSkinHeadAsync(AccountChoice choice)
     {
         try
         {
             var head = await SkinHeadService.LoadHeadAsync(choice.Name).ConfigureAwait(false);
             if (head is null) return;
 
-            await Dispatcher.UIThread.InvokeAsync(() => choice.Head = head);
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                choice.Head = head;
+                if (ReferenceEquals(choice, _selectedAccount)) UpdateAccountChip(choice);
+            });
         }
         catch
         {
@@ -1289,27 +1512,11 @@ public partial class MainWindow : NekoWindow
     private bool _closePromptOpen;
     public void ApplyAppearanceSettings()
     {
-        var settings = LocalSettings.Current;
-
-        try
-        {
-            Opacity = Math.Clamp(settings.WindowOpacity, 40, 100) / 100.0;
-        }
-        catch
-        {
-        }
-
-        if (BackdropLayer is not null)
-        {
-            try
-            {
-                BackdropLayer.Opacity = Math.Clamp(settings.BackgroundOpacity, 0, 100) / 100.0;
-            }
-            catch
-            {
-            }
-        }
-
+        UiAnimations.Enabled = LocalSettings.Current.UiAnimations;
+        NekoWindow.GlobalAnimationsEnabled = LocalSettings.Current.WindowAnimations;
+        NekoWindow.GlobalCustomChrome = LocalSettings.Current.CustomWindowChrome;
+        CustomChrome = LocalSettings.Current.CustomWindowChrome;
+        // 背景不透明度统一在 ApplyWallpaperBackdrop 里套（连带窗口透明切换）
         ApplyWallpaperBackdrop();
     }
 
@@ -1565,6 +1772,8 @@ public partial class MainWindow : NekoWindow
     {
         UiAnimations.Reset(StartMenuCard);
         StartMenuOverlay.IsVisible = true;
+        // 开始菜单是动态显隐的浮层，显示时补一次 NekoUI 毛玻璃。
+        GlassEffects.ApplyToGlassSurface(StartMenuCard);
         StartButton.Classes.Set("active", true);
 
         UiAnimations.PopIn(StartMenuCard, 0.86, 18, 220);

@@ -33,6 +33,7 @@
   "Shell.Page.Creator": "Iloj",
   "Shell.Page.Settings": "Agordoj",
   "Shell.Page.LaunchConsole": "Lanĉkonzolo",
+  "Shell.Page.Debug": "Sensigo",
   "Shell.StartBar.LogTip": "Lanĉa protokolo",
   "Shell.StartBar.InstanceTip": "Ŝanĝi ludinstancon",
   "Shell.StartBar.SelectInstance": "Elekti instancon",
@@ -45,5 +46,11 @@
   "Shell.Picker.EmptyHint": "Unue instalu ludversion en la Elŝuta paĝo",
   "Shell.Picker.GoDownload": "Al Elŝutoj",
   "Shell.Picker.Manage": "Administri instancojn",
-  "Shell.Picker.SearchPlaceholder": "Serĉi nomon, version aŭ ŝargilon"
+  "Shell.Picker.SearchPlaceholder": "Serĉi nomon, version aŭ ŝargilon",
+  "Shell.Picker.Count": "{0} entute",
+  "Shell.AccountPicker.Title": "Kontoj",
+  "Shell.AccountPicker.Manage": "Administri kontojn",
+  "Shell.AccountPicker.Empty": "Ankoraŭ neniu konto",
+  "Shell.AccountPicker.EmptyHint": "Ensalutu per Microsoft aŭ aldonu eksterretan konton en la konta paĝo",
+  "Shell.AccountPicker.GoManage": "Al konta paĝo"
 }

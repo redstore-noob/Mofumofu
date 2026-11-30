@@ -1457,16 +1457,22 @@ public partial class InstancesView : UserControl
         var next = tabs.SelectedIndex;
         if (next < 0 || next == _activeTabIndex || next >= _tabPanels.Count) return;
 
+        int previous = _activeTabIndex;
         _activeTabIndex = next;
 
+        // 四个面板叠放在 DetailScroll 里同一个 Grid 格子：旧面板荡出、新面板荡入叠成交叉过渡。
+        // 其余面板藏掉、ZIndex 归零，保证只有这两层参与叠放。
         for (var i = 0; i < _tabPanels.Count; i++)
         {
+            if (i == previous) continue;
             _tabPanels[i].IsVisible = i == next;
+            _tabPanels[i].ZIndex = 0;
+            _tabPanels[i].IsHitTestVisible = true;
         }
 
         // 切换标签后回到顶部，避免上一个长页面的滚动位置带过来
         DetailScroll.Offset = default;
-        UiAnimations.FadeThroughIn(_tabPanels[next]);
+        UiAnimations.SwingSwap(_tabPanels[previous], _tabPanels[next], next >= previous ? 1 : -1);
     }
 
     private void OnMemoryChanged(object? sender, RangeBaseValueChangedEventArgs e)

@@ -5,6 +5,7 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -13,11 +14,17 @@ using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Controls;
 
-/// <summary>底栏实例芯片展开后的选择面板：搜索、最近使用、全部实例。</summary>
+/// <summary>
+/// 底栏实例芯片展开后的选择面板：搜索、最近使用、全部实例。
+/// 外层 Border 只负责投影（ClipToBounds 会把 BoxShadow 裁掉），内层才是实际的半透明面板，
+/// 配色与首页卡片同一套令牌（NekoCardBrush / NekoBorderBrush），行与搜索框的样式在 AppStyles.axaml。
+/// </summary>
 public sealed class InstancePickerPopover : Border
 {
+    private const double RowIconSize = 28;
+
     private readonly List<(Control Container, List<(Button Row, string Haystack)> Rows)> _groups = [];
-    private readonly TextBlock _noMatch;
+    private readonly Panel _noMatch;
 
     public InstancePickerPopover(
         IReadOnlyList<InstanceSnapshot> items,
@@ -27,27 +34,40 @@ public sealed class InstancePickerPopover : Border
         Action onManage,
         Action onDownload)
     {
-        Width = 380;
-        MaxHeight = 460;
-        Background = ThemeTokens.Brush("NekoDialogSolidBrush");
-        BorderBrush = ThemeTokens.Brush("NekoBorderBrush");
-        BorderThickness = new Thickness(1);
-        CornerRadius = new CornerRadius(12);
-        ClipToBounds = true;
+        Width = 392;
+        MaxHeight = 480;
+        Background = Brushes.Transparent;
+        BoxShadow = new BoxShadows(
+            new BoxShadow
+            {
+                OffsetY = 12,
+                Blur = 24,
+                Color = Color.FromArgb(0x44, 0, 0, 0),
+            },
+            new BoxShadow[]
+            {
+                new()
+                {
+                    OffsetY = 1,
+                    Blur = 4,
+                    Color = Color.FromArgb(0x1A, 0, 0, 0),
+                },
+            });
 
-        _noMatch = new TextBlock
+        _noMatch = BuildNoMatch();
+
+        Child = new Border
         {
-            Text = L.T("Shell.Picker.NoMatch", "没有匹配的实例"),
-            FontSize = 11.5,
-            Margin = new Thickness(8, 16, 8, 16),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Foreground = ThemeTokens.Brush("NekoMutedBrush"),
-            IsVisible = false,
+            Background = ThemeTokens.Brush("NekoCardBrush"),
+            BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(14),
+            ClipToBounds = true,
+            Padding = new Thickness(10),
+            Child = items.Count == 0
+                ? BuildEmpty(onDownload)
+                : BuildBody(items, selectedId, runningId, onPick, onManage),
         };
-
-        Child = items.Count == 0
-            ? BuildEmpty(onDownload)
-            : BuildBody(items, selectedId, runningId, onPick, onManage);
     }
 
     private Control BuildBody(
@@ -57,14 +77,17 @@ public sealed class InstancePickerPopover : Border
         Action<string> onPick,
         Action onManage)
     {
-        var search = new TextBox
-        {
-            PlaceholderText = L.T("Shell.Picker.SearchPlaceholder", "搜索实例名称 / 版本 / 加载器"),
-            Classes = { "search" },
-            Margin = new Thickness(8, 8, 8, 4),
-            FontSize = 12.5,
-        };
+        var searchHost = BuildSearchHost(out var search);
         search.TextChanged += (_, _) => ApplyFilter(search.Text);
+        search.KeyDown += (_, e) =>
+        {
+            // 有内容时 Esc 先清空搜索，再按一次才关面板（关面板由 MofuDialogHost 处理）
+            if (e.Key == Key.Escape && !string.IsNullOrEmpty(search.Text))
+            {
+                search.Clear();
+                e.Handled = true;
+            }
+        };
 
         var list = new StackPanel { Spacing = 2 };
         var sorted = items.ToList();
@@ -82,18 +105,20 @@ public sealed class InstancePickerPopover : Border
         var scroll = new ScrollViewer
         {
             Content = list,
-            MaxHeight = 300,
+            MaxHeight = 296,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Margin = new Thickness(0, 4, 0, 0),
         };
 
         var manage = new Button
         {
-            Classes = { "instance-row" },
+            Classes = { "dialog-action", "dialog-secondary" },
+            Height = 34,
+            MinWidth = 0,
+            FontSize = 12,
             HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
             Content = BuildManageContent(),
-            Margin = new Thickness(8, 4, 8, 8),
         };
         manage.Click += (_, _) =>
         {
@@ -103,6 +128,8 @@ public sealed class InstancePickerPopover : Border
 
         var footer = new Border
         {
+            Margin = new Thickness(0, 6, 0, 0),
+            Padding = new Thickness(0, 8, 0, 0),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(0, 1, 0, 0),
             Child = manage,
@@ -110,9 +137,9 @@ public sealed class InstancePickerPopover : Border
 
         var body = new Grid
         {
-            RowDefinitions = new RowDefinitions("Auto,Auto,Auto"),
+            RowDefinitions = new RowDefinitions("Auto,*,Auto"),
         };
-        body.Children.Add(search);
+        body.Children.Add(searchHost);
         Grid.SetRow(scroll, 1);
         body.Children.Add(scroll);
         Grid.SetRow(footer, 2);
@@ -122,21 +149,97 @@ public sealed class InstancePickerPopover : Border
         return body;
     }
 
+    /// <summary>胶囊搜索框：外面一层 Border 承担底色与聚焦描边，里面是去掉 Material 外观的 TextBox。</summary>
+    private static Border BuildSearchHost(out TextBox search)
+    {
+        search = new TextBox
+        {
+            Classes = { "picker-search" },
+            PlaceholderText = L.T("Shell.Picker.SearchPlaceholder", "搜索实例名称 / 版本 / 加载器"),
+            FontSize = 12.5,
+            MinHeight = 0,
+            Padding = new Thickness(0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(0),
+            Foreground = ThemeTokens.Brush("NekoTextBrush"),
+            CaretBrush = ThemeTokens.Brush("NekoAccentBrush"),
+            VerticalContentAlignment = VerticalAlignment.Center,
+        };
+
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        grid.Children.Add(new IconParkIcon
+        {
+            Kind = "IconSearch",
+            Width = 14,
+            Height = 14,
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        Grid.SetColumn(search, 1);
+        grid.Children.Add(search);
+
+        return new Border
+        {
+            Classes = { "picker-search-host" },
+            Height = 36,
+            CornerRadius = new CornerRadius(10),
+            Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
+            BorderBrush = Brushes.Transparent,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(10, 0, 10, 0),
+            Child = grid,
+        };
+    }
+
+    private static Control BuildGroupHeader(string title, int count)
+    {
+        var header = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            Margin = new Thickness(8, 10, 8, 4),
+        };
+        header.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = 11,
+            FontWeight = FontWeight.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = ThemeTokens.Brush("NekoMutedBrush"),
+        });
+
+        var counter = new TextBlock
+        {
+            Text = L.T("Shell.Picker.Count", "{0} 个", count),
+            FontSize = 11,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = ThemeTokens.Brush("NekoDimBrush"),
+        };
+        Grid.SetColumn(counter, 1);
+        header.Children.Add(counter);
+        return header;
+    }
+
     private static Control BuildManageContent()
     {
         var panel = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 6,
-            HorizontalAlignment = HorizontalAlignment.Center,
+            Spacing = 7,
+            VerticalAlignment = VerticalAlignment.Center,
         };
-        panel.Children.Add(new IconParkIcon { Kind = "IconFolder", Width = 13, Height = 13 });
+        panel.Children.Add(new IconParkIcon
+        {
+            Kind = "IconFolder",
+            Width = 13,
+            Height = 13,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
         panel.Children.Add(new TextBlock
         {
             Text = L.T("Shell.Picker.Manage", "管理实例"),
-            FontSize = 11.5,
+            FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = ThemeTokens.Brush("NekoMutedBrush"),
         });
         return panel;
     }
@@ -150,16 +253,8 @@ public sealed class InstancePickerPopover : Border
         Action<string> onPick)
     {
         var container = new StackPanel { Spacing = 2 };
-        container.Children.Add(new TextBlock
-        {
-            Text = title,
-            FontSize = 11,
-            FontWeight = FontWeight.Medium,
-            Margin = new Thickness(8, 8, 8, 2),
-            Foreground = ThemeTokens.Brush("NekoMutedBrush"),
-        });
-
         var rows = new List<(Button Row, string Haystack)>();
+
         foreach (var item in items)
         {
             var selected = string.Equals(item.Id, selectedId, StringComparison.OrdinalIgnoreCase);
@@ -169,6 +264,7 @@ public sealed class InstancePickerPopover : Border
             rows.Add((row, BuildHaystack(item)));
         }
 
+        container.Children.Insert(0, BuildGroupHeader(title, rows.Count));
         host.Children.Add(container);
         _groups.Add((container, rows));
     }
@@ -179,52 +275,57 @@ public sealed class InstancePickerPopover : Border
         bool running,
         Action<string> onPick)
     {
-        var iconHost = new Panel
+        var iconHost = new Border
         {
-            Width = 24,
-            Height = 24,
+            Width = RowIconSize,
+            Height = RowIconSize,
+            CornerRadius = new CornerRadius(8),
+            Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        iconHost.Children.Add(new Border
-        {
-            CornerRadius = new CornerRadius(6),
-            Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
-            Child = new IconParkIcon { Kind = "IconCube", Width = 14, Height = 14 },
-        });
         if (item.Icon is not null)
         {
-            iconHost.Children.Add(new Border
+            iconHost.ClipToBounds = true;
+            iconHost.BorderBrush = ThemeTokens.Brush("NekoBorderBrush");
+            iconHost.BorderThickness = new Thickness(1);
+            iconHost.Child = new Image
             {
-                CornerRadius = new CornerRadius(6),
-                ClipToBounds = true,
-                Child = new Image
-                {
-                    Source = item.Icon,
-                    Width = 24,
-                    Height = 24,
-                    Stretch = Stretch.UniformToFill,
-                },
-            });
+                Source = item.Icon,
+                Width = RowIconSize,
+                Height = RowIconSize,
+                Stretch = Stretch.UniformToFill,
+            };
+        }
+        else
+        {
+            iconHost.Child = new IconParkIcon
+            {
+                Kind = "IconCube",
+                Width = 15,
+                Height = 15,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
         }
 
         var text = new StackPanel
         {
-            Spacing = 1,
+            Spacing = 2,
             VerticalAlignment = VerticalAlignment.Center,
         };
         text.Children.Add(new TextBlock
         {
             Text = item.Name,
-            FontSize = 12.5,
+            FontSize = 13,
             FontWeight = selected ? FontWeight.SemiBold : FontWeight.Normal,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
-            Foreground = ThemeTokens.Brush(selected ? "NekoAccentBrush" : "NekoTextBrush"),
+            Foreground = ThemeTokens.Brush("NekoTextBrush"),
         });
         text.Children.Add(new TextBlock
         {
             Text = BuildMeta(item),
-            FontSize = 11,
+            FontSize = 11.5,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
             Foreground = ThemeTokens.Brush("NekoMutedBrush"),
@@ -233,7 +334,7 @@ public sealed class InstancePickerPopover : Border
         var trailing = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 6,
+            Spacing = 8,
             VerticalAlignment = VerticalAlignment.Center,
         };
         if (running)
@@ -243,7 +344,7 @@ public sealed class InstancePickerPopover : Border
                 Width = 6,
                 Height = 6,
                 CornerRadius = new CornerRadius(3),
-                Background = ThemeTokens.Brush("NekoAccentBrush"),
+                Background = ThemeTokens.Brush("NekoSuccessBrush"),
                 VerticalAlignment = VerticalAlignment.Center,
             });
             trailing.Children.Add(new TextBlock
@@ -257,30 +358,76 @@ public sealed class InstancePickerPopover : Border
 
         if (selected)
         {
-            trailing.Children.Add(new IconParkIcon { Kind = "IconCheck", Width = 14, Height = 14 });
+            trailing.Children.Add(BuildCheckBadge());
         }
 
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
         grid.Children.Add(iconHost);
 
-        var textHost = new Border { Padding = new Thickness(8, 0, 8, 0), Child = text };
+        var textHost = new Border { Padding = new Thickness(10, 0, 8, 0), Child = text };
         Grid.SetColumn(textHost, 1);
         grid.Children.Add(textHost);
 
         Grid.SetColumn(trailing, 2);
         grid.Children.Add(trailing);
 
+        var layer = new Panel();
+        layer.Children.Add(grid);
+        if (selected)
+        {
+            // 当前实例的左侧指示条：从内容区向左探出，贴着行内边距的边缘
+            layer.Children.Add(new Border
+            {
+                Width = 3,
+                Height = 18,
+                CornerRadius = new CornerRadius(1.5),
+                Background = ThemeTokens.Brush("NekoAccentBrush"),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(-5, 0, 0, 0),
+                IsHitTestVisible = false,
+            });
+        }
+
         var button = new Button
         {
             Classes = { "instance-row" },
-            Content = grid,
+            Content = layer,
         };
+        if (selected)
+        {
+            button.Classes.Add("selected");
+        }
+
         button.Click += (_, _) =>
         {
             MofuPopover.Close(this);
             onPick(item.Id);
         };
         return button;
+    }
+
+    /// <summary>选中标记：强调色圆底 + 对勾，颜色不走 IconPark 的随机调色板。</summary>
+    private static Control BuildCheckBadge()
+    {
+        return new Border
+        {
+            Width = 18,
+            Height = 18,
+            CornerRadius = new CornerRadius(9),
+            Background = ThemeTokens.Brush("NekoAccentBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new Avalonia.Controls.Shapes.Path
+            {
+                Data = StreamGeometry.Parse("M5,9.5 L8,12.5 L13,6.5"),
+                Stroke = ThemeTokens.Brush("NekoAccentOnBrush"),
+                StrokeThickness = 2,
+                StrokeLineCap = PenLineCap.Round,
+                StrokeJoin = PenLineJoin.Round,
+                Width = 18,
+                Height = 18,
+            },
+        };
     }
 
     private static string BuildMeta(InstanceSnapshot item)
@@ -300,27 +447,64 @@ public sealed class InstancePickerPopover : Border
         return $"{item.Name} {item.Id} {item.Version} {item.Loader} {loader} {item.ModCount}";
     }
 
-    private Control BuildEmpty(Action onDownload)
+    private static Panel BuildNoMatch()
     {
         var panel = new StackPanel
         {
-            Spacing = 8,
-            Margin = new Thickness(24, 24, 24, 20),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Spacing = 6,
+            Margin = new Thickness(0, 18, 0, 20),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            IsVisible = false,
         };
         panel.Children.Add(new IconParkIcon
         {
-            Kind = "IconCube",
-            Width = 28,
-            Height = 28,
+            Kind = "IconSearch",
+            Width = 18,
+            Height = 18,
+            Opacity = 0.6,
             HorizontalAlignment = HorizontalAlignment.Center,
         });
         panel.Children.Add(new TextBlock
         {
+            Text = L.T("Shell.Picker.NoMatch", "没有匹配的实例"),
+            FontSize = 12,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Foreground = ThemeTokens.Brush("NekoMutedBrush"),
+        });
+        return panel;
+    }
+
+    private Control BuildEmpty(Action onDownload)
+    {
+        var panel = new StackPanel
+        {
+            Spacing = 6,
+            Margin = new Thickness(18, 22, 18, 18),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        panel.Children.Add(new Border
+        {
+            Width = 44,
+            Height = 44,
+            CornerRadius = new CornerRadius(22),
+            Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Child = new IconParkIcon
+            {
+                Kind = "IconCube",
+                Width = 22,
+                Height = 22,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        });
+        panel.Children.Add(new TextBlock
+        {
             Text = L.T("Shell.Picker.Empty", "还没有任何实例"),
-            FontSize = 13,
+            FontSize = 13.5,
             FontWeight = FontWeight.SemiBold,
             HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 6, 0, 0),
             Foreground = ThemeTokens.Brush("NekoTextBrush"),
         });
         panel.Children.Add(new TextBlock
@@ -337,8 +521,11 @@ public sealed class InstancePickerPopover : Border
         {
             Content = L.T("Shell.Picker.GoDownload", "前往下载"),
             Classes = { "primary", "dialog-action" },
+            Height = 34,
+            MinWidth = 0,
+            Padding = new Thickness(16, 0),
             HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 8, 0, 0),
+            Margin = new Thickness(0, 10, 0, 0),
         };
         go.Click += (_, _) =>
         {
