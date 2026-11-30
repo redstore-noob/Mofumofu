@@ -399,13 +399,15 @@ jobs:
           go-version-file: Mofumofu.ServerAgent/go.mod
           cache-dependency-path: Mofumofu.ServerAgent/go.sum
 
-      - name: Test Go Agent
+      # 发版前的快速门禁，只保留确定性强、几十秒内能出结果的检查。
+      # 完整的跨平台测试与 -race 由 ci.yml 在每次 push 时跑，避免一个慢测试
+      # 拖垮整条发版链（曾经 race 失败导致三个平台产物白打、Release 被跳过）。
+      - name: Verify Go Agent
         working-directory: Mofumofu.ServerAgent
         run: |
           test -z "$(gofmt -l .)"
-          go test ./...
           go vet ./...
-          CGO_ENABLED=1 go test -race ./...
+          go test ./...
 
       - name: Test remote protocol
         run: dotnet test tests/Mofumofu.RemoteProtocol.Tests/Mofumofu.RemoteProtocol.Tests.csproj -c Release

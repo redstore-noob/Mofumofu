@@ -1,0 +1,64 @@
+name: CI
+
+# 日常门禁：每次 push / PR 都跑，让 Go 侧的平台差异在提交当天暴露，
+# 而不是攒到打 tag 发版时才发现。release.yml 只负责打包与发布。
+
+on:
+  push:
+    branches: ['**']
+    tags: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: Mofumofu.ServerAgent/go.mod
+          cache-dependency-path: Mofumofu.ServerAgent/go.sum
+
+      - name: gofmt
+        working-directory: Mofumofu.ServerAgent
+        shell: bash
+        run: test -z "$(gofmt -l .)"
+
+      - name: go vet
+        working-directory: Mofumofu.ServerAgent
+        run: go vet ./...
+
+      - name: go test
+        working-directory: Mofumofu.ServerAgent
+        run: go test ./...
+
+  go-race:
+    name: Go race detector
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: Mofumofu.ServerAgent/go.mod
+          cache-dependency-path: Mofumofu.ServerAgent/go.sum
+
+      - name: go test -race
+        working-directory: Mofumofu.ServerAgent
+        run: CGO_ENABLED=1 go test -race ./...
