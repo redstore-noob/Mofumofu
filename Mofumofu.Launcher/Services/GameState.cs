@@ -56,6 +56,21 @@ public static class GameState
         }
     }
 
+    /// <summary>
+    /// 是否真的选了账号。没选时 <see cref="SelectedAccount"/> 返回的是「未选择账号」占位文案，
+    /// 调用方不能把它当成账号名用（和 <see cref="HasSelectedVersion"/> 对「未选择版本」的处理一致）。
+    /// </summary>
+    public static bool HasSelectedAccount
+    {
+        get
+        {
+            var account = SelectedAccount;
+            return !string.IsNullOrWhiteSpace(account)
+                   && !string.Equals(account, L.T("Shell.StartBar.NoAccount", "未选择账号"),
+                       StringComparison.Ordinal);
+        }
+    }
+
     public static event Action? Changed;
 
     public static void Start()

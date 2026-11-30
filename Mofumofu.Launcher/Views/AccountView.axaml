@@ -2,166 +2,39 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:controls="clr-namespace:Mofumofu.Launcher.Controls"
         xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
              xmlns:skin="using:Mofumofu.Skin3D"
              mc:Ignorable="d" d:DesignWidth="1240" d:DesignHeight="720"
              x:Class="Mofumofu.Launcher.Views.AccountView">
-    
+
     <UserControl.Styles>
-        
+        <!-- 动画下拉：弹层走窗口覆盖层，避免被舞台裁切 -->
         <Style Selector="ComboBox#SkinAnimationCombo /template/ Popup#PART_Popup">
             <Setter Property="ShouldUseOverlayLayer" Value="True" />
         </Style>
 
-        
-        <Style Selector="#AccountList ListBoxItem">
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Margin" Value="0,0,0,6" />
-            <Setter Property="CornerRadius" Value="12" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-        </Style>
-        
-        <Style Selector="#AccountList ListBoxItem /template/ ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="12" />
-        </Style>
-        <Style Selector="#AccountList ListBoxItem:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-        </Style>
-        <Style Selector="#AccountList ListBoxItem:pressed /template/ ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
-        </Style>
-        <Style Selector="#AccountList ListBoxItem:selected /template/ ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
-        </Style>
-        <Style Selector="#AccountList ListBoxItem:selected:pressed /template/ ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
-        </Style>
-
-        <Style Selector="Border.account-row">
+        <!-- 舞台：整页就是 3D 预览，其余都是浮层 -->
+        <Style Selector="Border.stage">
             <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="18" />
+        </Style>
+
+        <!-- 顶部账号芯片：扁平安静，悬停描边强调色 -->
+        <Style Selector="Button.account-chip">
+            <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="12" />
-            <Setter Property="Padding" Value="10,9" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="Padding" Value="6,12,0,10" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
             <Setter Property="Transitions">
                 <Transitions>
-                    <BrushTransition Property="Background" Duration="0:0:0.14" />
                     <BrushTransition Property="BorderBrush" Duration="0:0:0.14" />
                 </Transitions>
             </Setter>
-        </Style>
-        <Style Selector="#AccountList ListBoxItem:pointerover Border.account-row">
-            <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
-        </Style>
-        <Style Selector="#AccountList ListBoxItem:selected Border.account-row">
-            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
-        </Style>
-        
-        <Style Selector="Border.selection-bar">
-            <Setter Property="IsVisible" Value="False" />
-        </Style>
-        <Style Selector="#AccountList ListBoxItem:selected Border.selection-bar">
-            <Setter Property="IsVisible" Value="True" />
-        </Style>
-        
-        <Style Selector="StackPanel.row-actions">
-            <Setter Property="Opacity" Value="0.45" />
-            <Setter Property="Transitions">
-                <Transitions>
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.16" />
-                </Transitions>
-            </Setter>
-        </Style>
-        <Style Selector="#AccountList ListBoxItem:pointerover StackPanel.row-actions">
-            <Setter Property="Opacity" Value="1" />
-        </Style>
-        <Style Selector="#AccountList ListBoxItem:selected StackPanel.row-actions">
-            <Setter Property="Opacity" Value="1" />
-        </Style>
-        
-        <Style Selector="Button.row-action">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="7" />
-            <Setter Property="Width" Value="26" />
-            <Setter Property="Height" Value="26" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
-        <Style Selector="Button.row-action:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource NekoFieldBrush}" />
-        </Style>
-        <Style Selector="Button.row-action.danger:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource NekoDangerSoftBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoDangerBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-        </Style>
-
-        
-        <Style Selector="Button.primary /template/ ContentPresenter">
-            <Setter Property="CornerRadius" Value="10" />
-        </Style>
-
-        
-        <Style Selector="Border.account-panel">
-            <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="18" />
-            <Setter Property="Padding" Value="10" />
-        </Style>
-        <Style Selector="Border.section-icon">
-            <Setter Property="Width" Value="30" />
-            <Setter Property="Height" Value="30" />
-            <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-        </Style>
-        <Style Selector="Border.stage-card">
-            <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="18" />
-        </Style>
-        <Style Selector="Border.stage-chip">
-            <Setter Property="Background" Value="{DynamicResource NekoCardSolidBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="Padding" Value="9,6" />
-        </Style>
-        <Style Selector="ComboBox#SkinAnimationCombo">
-            <Setter Property="Background" Value="{DynamicResource NekoCardSolidBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="Height" Value="32" />
-            <Setter Property="Padding" Value="10,0" />
-            <Setter Property="FontSize" Value="11.5" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
-
-        
-        <Style Selector="Button.skin-tool">
-            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="Height" Value="38" />
-            <Setter Property="Padding" Value="12,0" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="Template">
                 <ControlTemplate>
                     <Border Background="{TemplateBinding Background}"
@@ -177,15 +50,122 @@
                 </ControlTemplate>
             </Setter>
         </Style>
-        <Style Selector="Button.skin-tool:pointerover">
-            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+        <Style Selector="Button.account-chip:pointerover">
             <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
         </Style>
-        <Style Selector="Button.skin-tool:pressed">
-            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftHoverBrush}" />
+        <Style Selector="Button.account-chip:pressed">
+            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
         </Style>
 
-        
+        <!-- 外观卡折叠后的圆形入口 -->
+        <Style Selector="Button.floating">
+            <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Width" Value="38" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.14" />
+                </Transitions>
+            </Setter>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalContentAlignment="Center"
+                                          VerticalContentAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.floating:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        </Style>
+
+        <!-- 底部工具坞 -->
+        <Style Selector="Border.dock">
+            <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="Padding" Value="4" />
+        </Style>
+        <Style Selector="Button.dock-item">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.14" />
+                </Transitions>
+            </Setter>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalContentAlignment="Center"
+                                          VerticalContentAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.dock-item:pointerover">
+            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+        </Style>
+        <Style Selector="Button.dock-item:pressed">
+            <Setter Property="Background" Value="{DynamicResource NekoAccentHoverBrush}" />
+        </Style>
+        <Style Selector="Button.dock-item TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+        </Style>
+        <Style Selector="Button.dock-item:pointerover TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        </Style>
+
+        <!-- 名称牌 -->
+        <Style Selector="Border.nameplate">
+            <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="Padding" Value="6,4" />
+        </Style>
+        <Style Selector="Border.plate-tag">
+            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="7,2" />
+        </Style>
+        <Style Selector="Border.plate-tag-accent">
+            <Setter Property="Background" Value="{DynamicResource NekoWarningSoftBrush}" />
+        </Style>
+
+        <!-- 外观卡 -->
+        <Style Selector="Border.appearance">
+            <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="Padding" Value="14" />
+        </Style>
         <Style Selector="Border.option-card">
             <Setter Property="Background" Value="{DynamicResource NekoCardSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
@@ -198,12 +178,130 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
         </Style>
+        <Style Selector="ComboBox#SkinAnimationCombo">
+            <Setter Property="Background" Value="{DynamicResource NekoCardSolidBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <!-- 空状态里的图标底座 -->
+        <Style Selector="Border.empty-icon">
+            <Setter Property="Width" Value="46" />
+            <Setter Property="Height" Value="46" />
+            <Setter Property="CornerRadius" Value="15" />
+            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
+        <Style Selector="Button.primary /template/ ContentPresenter">
+            <Setter Property="CornerRadius" Value="10" />
+        </Style>
+
+        <!-- 皮肤编辑器覆盖层 -->
+        <Style Selector="Border.section-icon">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
     </UserControl.Styles>
 
-    <Grid RowDefinitions="Auto,*">
-        <controls:PageHeader Grid.Row="0">
-            <controls:PageHeader.Actions>
-                <Button Classes="primary" Height="38" CornerRadius="10" Padding="16,0"
+    <Grid>
+        <!-- 浮层网格：舞台跨满三行，首尾两行只有控件本身可点击，空白处照常透给 3D 预览 -->
+        <Grid RowDefinitions="Auto,*,Auto">
+
+            <!-- 3D 舞台 -->
+            <Border Grid.RowSpan="3" Classes="stage" ClipToBounds="True">
+                <Grid>
+                    <skin:SkinView3D x:Name="NativeSkinViewer"
+                                     Animation="Idle"
+                                     Background="Transparent" />
+
+                    <Grid IsHitTestVisible="False">
+                        <Border Background="{DynamicResource NekoHeroGlowBrush}"
+                                Opacity="0.45" />
+                        <Border Width="3" Height="3" CornerRadius="2"
+                                HorizontalAlignment="Left" VerticalAlignment="Top"
+                                Margin="18,18,0,0"
+                                Background="{DynamicResource NekoAccentLineBrush}" />
+                        <Border Width="3" Height="3" CornerRadius="2"
+                                HorizontalAlignment="Right" VerticalAlignment="Top"
+                                Margin="0,18,18,0"
+                                Background="{DynamicResource NekoAccentLineBrush}" />
+                    </Grid>
+
+                    <!-- 空状态：一个账号都没有时引导添加 -->
+                    <StackPanel x:Name="EmptyHint" IsVisible="False"
+                                MaxWidth="320"
+                                HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Spacing="10">
+                        <Border Classes="empty-icon" HorizontalAlignment="Center">
+                            <neko:IconParkIcon Kind="IconFluentPerson" Width="20" Height="20"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="{DynamicResource L.Account.Empty.Title}"
+                                   FontSize="16" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource NekoTextBrush}"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource L.Account.Empty.Hint}"
+                                   Classes="caption" TextWrapping="Wrap"
+                                   TextAlignment="Center" HorizontalAlignment="Center" />
+                        <Button Classes="primary" Height="38" CornerRadius="10" Padding="16,0"
+                                Margin="0,4,0,0" HorizontalAlignment="Center"
+                                Click="OnAddAccountClick">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <neko:IconParkIcon Kind="IconPlus" Width="14" Height="14" />
+                                <TextBlock Text="{DynamicResource L.Account.Add.Title}" FontSize="12.5"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 顶栏：返回 + 账号芯片 …… 添加账号 -->
+            <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" Margin="16">
+                <Button Classes="round" Width="32" Height="32" CornerRadius="16"
+                        ToolTip.Tip="{DynamicResource L.Common.Back}"
+                        Click="OnBackClick">
+                    <neko:IconParkIcon Kind="IconArrowLeft" Width="16" Height="16" />
+                </Button>
+
+                <Button x:Name="AccountChip" Grid.Column="1" Classes="account-chip"
+                        Margin="10,0,0,0"
+                        Click="OnAccountChipClick">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Grid Width="26" Height="26" VerticalAlignment="Center">
+                            <Border x:Name="ChipFallback" CornerRadius="7"
+                                    Background="{DynamicResource NekoAccentSoftBrush}">
+                                <TextBlock x:Name="ChipInitial" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource NekoAccentBrush}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="ChipHeadBox" CornerRadius="7" ClipToBounds="True"
+                                    IsVisible="False">
+                                <Image x:Name="ChipHead" Width="26" Height="26"
+                                       Stretch="UniformToFill"
+                                       RenderOptions.BitmapInterpolationMode="None" />
+                            </Border>
+                        </Grid>
+                        <TextBlock x:Name="ChipName" FontSize="12.5" FontWeight="SemiBold"
+                                   MaxWidth="200" TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" />
+                        <neko:IconParkIcon Kind="IconChevronDown" Width="12" Height="12"
+                                           VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+
+                <Button Grid.Column="3" Classes="primary" Height="38" CornerRadius="10" Padding="16,0"
                         Click="OnAddAccountClick">
                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                         <neko:IconParkIcon Kind="IconFluentPerson" Width="15" Height="15" />
@@ -211,211 +309,55 @@
                                    VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-            </controls:PageHeader.Actions>
-        </controls:PageHeader>
-
-        <Grid Grid.Row="1" ColumnDefinitions="310,*,288">
-            
-            <Grid Grid.Column="0" Margin="0,0,12,0">
-                <Border Classes="account-panel" VerticalAlignment="Stretch">
-                    <Grid RowDefinitions="*">
-                        <ListBox x:Name="AccountList"
-                                 Background="Transparent"
-                                 BorderThickness="0"
-                                 Padding="0"
-                                 SelectionChanged="OnAccountSelectionChanged">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid>
-                                        <Border Classes="account-row">
-                                            <Grid ColumnDefinitions="Auto,*,Auto">
-                                                
-                                                <Grid Width="42" Height="42" VerticalAlignment="Center">
-                                                    <Border CornerRadius="11" Background="{Binding AvatarBrush}"
-                                                            IsVisible="{Binding HasFallback}">
-                                                        <TextBlock Text="{Binding Initial}"
-                                                                   FontSize="17" FontWeight="Bold"
-                                                                   Foreground="{Binding InitialBrush}"
-                                                                   HorizontalAlignment="Center"
-                                                                   VerticalAlignment="Center" />
-                                                    </Border>
-                                                    <Border CornerRadius="11" ClipToBounds="True"
-                                                            Background="{DynamicResource NekoFieldSoftBrush}"
-                                                            IsVisible="{Binding HasHead}">
-                                                        <Image Source="{Binding Head}" Width="42" Height="42"
-                                                               Stretch="UniformToFill"
-                                                               RenderOptions.BitmapInterpolationMode="None" />
-                                                    </Border>
-                                                    
-                                                    <Border Width="11" Height="11" CornerRadius="6"
-                                                            HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                                            Margin="0,0,-2,-2"
-                                                            Background="{Binding TypeBadgeFg}"
-                                                            BorderBrush="{DynamicResource NekoCardSolidBrush}"
-                                                            BorderThickness="2" />
-                                                </Grid>
-
-                                                <StackPanel Grid.Column="1" Margin="10,0,6,0"
-                                                            Spacing="5" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Name}" FontSize="13"
-                                                               FontWeight="SemiBold"
-                                                               TextTrimming="CharacterEllipsis" />
-                                                    <StackPanel Orientation="Horizontal" Spacing="4">
-                                                        <Border CornerRadius="6" Padding="6,2"
-                                                                Background="{Binding TypeBadgeBg}">
-                                                            <TextBlock Text="{Binding TypeLabel}" FontSize="10.5"
-                                                                       Foreground="{Binding TypeBadgeFg}" />
-                                                        </Border>
-                                                        <Border CornerRadius="6" Padding="6,2"
-                                                                Background="{DynamicResource NekoWarningSoftBrush}"
-                                                                IsVisible="{Binding IsDefault}">
-                                                            <StackPanel Orientation="Horizontal" Spacing="3">
-                                                                <neko:IconParkIcon Kind="IconFluentStarFilled"
-                                                                                      Width="10" Height="10" />
-                                                                <TextBlock Text="{DynamicResource L.Account.List.DefaultBadge}"
-                                                                           FontSize="10.5"
-                                                                           Foreground="{DynamicResource NekoWarningBrush}" />
-                                                            </StackPanel>
-                                                        </Border>
-                                                    </StackPanel>
-                                                </StackPanel>
-
-                                                <StackPanel Grid.Column="2" Classes="row-actions"
-                                                            Orientation="Vertical" Spacing="2"
-                                                            VerticalAlignment="Center">
-                                                    <Button Classes="row-action"
-                                                            ToolTip.Tip="{DynamicResource L.Account.List.SetDefault}"
-                                                            IsVisible="{Binding IsNotDefault}"
-                                                            Click="OnSetDefaultClick">
-                                                        <neko:IconParkIcon Kind="IconFluentStar"
-                                                                               Width="13" Height="13" />
-                                                    </Button>
-                                                    <Button Classes="row-action danger"
-                                                            ToolTip.Tip="{DynamicResource L.Common.Delete}"
-                                                            Click="OnDeleteAccountClick">
-                                                        <neko:IconParkIcon Kind="IconFluentDismiss"
-                                                                               Width="13" Height="13" />
-                                                    </Button>
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                        
-                                        <Border Classes="selection-bar"
-                                                Width="3" Height="28" CornerRadius="2"
-                                                HorizontalAlignment="Left" VerticalAlignment="Center"
-                                                Margin="3,0,0,0" IsHitTestVisible="False"
-                                                Background="{DynamicResource NekoAccentBrush}" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                    </Grid>
-                </Border>
             </Grid>
 
-            
-            <Border Grid.Column="1" Classes="stage-card" Margin="0,0,12,0">
-                <Grid RowDefinitions="Auto,*">
-                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="16,14,16,10">
-                        <TextBlock Text="{DynamicResource L.Account.Skin.Title}"
-                                   Classes="section-title" VerticalAlignment="Center" />
-                        <Border Grid.Column="1" Classes="stage-chip" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                <neko:IconParkIcon Kind="IconFluentCube" Width="12" Height="12" />
-                                <TextBlock Text="3D" FontSize="10.5" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource NekoMutedBrush}" />
+            <!-- 右侧外观卡：垂直居中靠右，可折叠成一个小圆钮 -->
+            <Grid Grid.Row="1" Margin="0,0,16,0"
+                  HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Border x:Name="AppearanceCard" Classes="appearance" Width="232">
+                    <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <neko:IconParkIcon Kind="IconFluentWrench" Width="15" Height="15"
+                                               VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Margin="8,0,0,0"
+                                       Text="{DynamicResource L.Account.Appearance.Title}"
+                                       Classes="section-title" VerticalAlignment="Center" />
+                            <Button Grid.Column="2" Classes="icon" Click="OnToggleAppearanceClick">
+                                <neko:IconParkIcon Kind="IconClose" Width="14" Height="14" />
+                            </Button>
+                        </Grid>
+
+                        <Border Classes="option-card">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="{DynamicResource L.Account.Cape.Title}"
+                                           Classes="option-title" />
+                                <ToggleSwitch x:Name="CapeSwitch" IsChecked="False"
+                                              IsCheckedChanged="OnCapeToggled" />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Button Classes="ghost" Height="28" Padding="11,0" FontSize="11"
+                                            CornerRadius="8" Click="OnEditCapeClick"
+                                            Content="{DynamicResource L.Account.Cape.Edit}" />
+                                    <Button x:Name="ResetCapeButton" Classes="ghost" Height="28"
+                                            Padding="11,0" FontSize="11" CornerRadius="8"
+                                            Click="OnResetCapeClick"
+                                            Content="{DynamicResource L.Account.Cape.Reset}" />
+                                </StackPanel>
                             </StackPanel>
                         </Border>
-                    </Grid>
-                    
-                    <Border Grid.Row="1" Margin="16,0,16,16" CornerRadius="14" ClipToBounds="True"
-                            Background="{DynamicResource NekoFieldSoftBrush}"
-                            BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1">
-                        <Grid>
-                            <skin:SkinView3D x:Name="NativeSkinViewer"
-                                             Animation="Idle"
-                                             Background="Transparent" />
-                            
-                            <Grid IsHitTestVisible="False">
-                                <Border Background="{DynamicResource NekoHeroGlowBrush}"
-                                        Opacity="0.45" />
-                                <Border Height="1" Margin="48,0,48,52"
-                                        VerticalAlignment="Bottom"
-                                        Background="{DynamicResource NekoBorderBrush}"
-                                        Opacity="0.7" />
-                                <Border Width="3" Height="3" CornerRadius="2"
-                                        HorizontalAlignment="Left" VerticalAlignment="Top"
-                                        Margin="18,18,0,0"
-                                        Background="{DynamicResource NekoAccentLineBrush}" />
-                                <Border Width="3" Height="3" CornerRadius="2"
-                                        HorizontalAlignment="Right" VerticalAlignment="Top"
-                                        Margin="0,18,18,0"
-                                        Background="{DynamicResource NekoAccentLineBrush}" />
-                            </Grid>
-                        </Grid>
-                    </Border>
-                </Grid>
-            </Border>
 
-            
-            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto"
-                          HorizontalScrollBarVisibility="Disabled">
-                <StackPanel Spacing="12" Margin="0,0,0,6">
-                    <Border Classes="card" CornerRadius="18" Padding="12">
-                        <StackPanel Spacing="7">
-                            <Button Classes="skin-tool" ToolTip.Tip="{DynamicResource L.Account.Skin.Refresh}"
-                                    Click="OnRefreshSkinClick">
-                                <Grid ColumnDefinitions="Auto,*">
-                                    <neko:IconParkIcon Kind="IconFluentArrowClockwise" Width="15" Height="15"
-                                                           VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"
-                                               FontSize="12" TextTrimming="CharacterEllipsis"
-                                               Text="{DynamicResource L.Account.Skin.Refresh}" />
-                                </Grid>
-                            </Button>
-                            <Button Classes="skin-tool" ToolTip.Tip="{DynamicResource L.Account.Skin.Edit}"
-                                    Click="OnEditSkinClick">
-                                <Grid ColumnDefinitions="Auto,*">
-                                    <neko:IconParkIcon Kind="IconFluentPaint" Width="15" Height="15"
-                                                           VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"
-                                               FontSize="12" TextTrimming="CharacterEllipsis"
-                                               Text="{DynamicResource L.Account.Skin.Edit}" />
-                                </Grid>
-                            </Button>
-                            <Button Classes="skin-tool" ToolTip.Tip="{DynamicResource L.Account.Skin.Upload}"
-                                    Click="OnUploadSkinClick">
-                                <Grid ColumnDefinitions="Auto,*">
-                                    <neko:IconParkIcon Kind="IconFluentGlobe" Width="15" Height="15"
-                                                           VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"
-                                               FontSize="12" TextTrimming="CharacterEllipsis"
-                                               Text="{DynamicResource L.Account.Skin.Upload}" />
-                                </Grid>
-                            </Button>
-                            <Button Classes="skin-tool" ToolTip.Tip="{DynamicResource L.Account.Skin.Local}"
-                                    Click="OnLocalSkinClick">
-                                <Grid ColumnDefinitions="Auto,*">
-                                    <neko:IconParkIcon Kind="IconFluentFolder" Width="15" Height="15"
-                                                           VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"
-                                               FontSize="12" TextTrimming="CharacterEllipsis"
-                                               Text="{DynamicResource L.Account.Skin.Local}" />
-                                </Grid>
-                            </Button>
-                            <Button Classes="skin-tool" ToolTip.Tip="{DynamicResource L.Account.Skin.Library}"
-                                    Click="OnSkinLibraryClick">
-                                <Grid ColumnDefinitions="Auto,*">
-                                    <neko:IconParkIcon Kind="IconFluentImage" Width="15" Height="15"
-                                                           VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"
-                                               FontSize="12" TextTrimming="CharacterEllipsis"
-                                               Text="{DynamicResource L.Account.Skin.Library}" />
-                                </Grid>
-                            </Button>
+                        <Border Classes="option-card">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="{DynamicResource L.Account.Model.Title}"
+                                           Classes="option-title" />
+                                <ComboBox x:Name="SkinModelCombo" HorizontalAlignment="Stretch"
+                                          SelectedIndex="0" SelectionChanged="OnSkinModelChanged">
+                                    <ComboBoxItem Content="{DynamicResource L.Account.Model.Classic}" />
+                                    <ComboBoxItem Content="{DynamicResource L.Account.Model.Slim}" />
+                                </ComboBox>
+                            </StackPanel>
+                        </Border>
 
-                            <Border Classes="divider" Margin="0,5" />
-
+                        <Border Classes="option-card">
                             <StackPanel Spacing="6">
                                 <TextBlock Text="{DynamicResource L.Account.Skin.Animation.Title}"
                                            Classes="caption" />
@@ -432,56 +374,96 @@
                                     <ComboBoxItem Content="{DynamicResource L.Account.Skin.Animation.Waving}" Tag="{x:Static skin:SkinAnimation.Waving}" />
                                 </ComboBox>
                             </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <Button x:Name="AppearanceOpenButton" Classes="floating" IsVisible="False"
+                        ToolTip.Tip="{DynamicResource L.Account.Appearance.Title}"
+                        Click="OnToggleAppearanceClick">
+                    <neko:IconParkIcon Kind="IconFluentWrench" Width="15" Height="15" />
+                </Button>
+            </Grid>
+
+            <!-- 底部：名称牌 + 工具坞 -->
+            <StackPanel Grid.Row="2" Margin="0,0,0,16" Spacing="10"
+                        HorizontalAlignment="Center">
+                    <Border x:Name="Plate" Classes="nameplate" HorizontalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock x:Name="PlateName" FontSize="12.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource NekoTextBrush}"
+                                       VerticalAlignment="Center" />
+                            <Border Classes="plate-tag" VerticalAlignment="Center">
+                                <TextBlock x:Name="PlateType" FontSize="10.5"
+                                           Foreground="{DynamicResource NekoMutedBrush}" />
+                            </Border>
+                            <Border x:Name="PlateDefault" Classes="plate-tag plate-tag-accent"
+                                    IsVisible="False" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="3">
+                                    <neko:IconParkIcon Kind="IconFluentStarFilled"
+                                                       Width="10" Height="10" />
+                                    <TextBlock Text="{DynamicResource L.Account.List.DefaultBadge}"
+                                               FontSize="10.5"
+                                               Foreground="{DynamicResource NekoWarningBrush}" />
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </Border>
 
-                    <Border Classes="card" CornerRadius="18" Padding="14,12">
-                        <StackPanel Spacing="10">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <neko:IconParkIcon Kind="IconFluentWrench" Width="15" Height="15"
+                    <Border x:Name="Dock" Classes="dock" HorizontalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <Button Classes="dock-item" ToolTip.Tip="{DynamicResource L.Account.Skin.Refresh}"
+                                    Click="OnRefreshSkinClick">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <neko:IconParkIcon Kind="IconFluentArrowClockwise" Width="14" Height="14"
                                                        VerticalAlignment="Center" />
-                                <TextBlock Text="{DynamicResource L.Account.Appearance.Title}"
-                                           Classes="section-title" VerticalAlignment="Center" />
-                            </StackPanel>
-
-                            <Border Classes="option-card">
-                                <StackPanel Spacing="8">
-                                    <TextBlock Text="{DynamicResource L.Account.Cape.Title}"
-                                               Classes="option-title" />
-                                    <ToggleSwitch x:Name="CapeSwitch" IsChecked="False"
-                                                  IsCheckedChanged="OnCapeToggled" />
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <Button Classes="ghost" Height="28" Padding="11,0" FontSize="11"
-                                                CornerRadius="8" Click="OnEditCapeClick"
-                                                Content="{DynamicResource L.Account.Cape.Edit}" />
-                                        <Button x:Name="ResetCapeButton" Classes="ghost" Height="28"
-                                                Padding="11,0" FontSize="11" CornerRadius="8"
-                                                Click="OnResetCapeClick"
-                                                Content="{DynamicResource L.Account.Cape.Reset}" />
-                                    </StackPanel>
+                                    <TextBlock Text="{DynamicResource L.Account.Dock.Refresh}" FontSize="12"
+                                               VerticalAlignment="Center" />
                                 </StackPanel>
-                            </Border>
-
-                            <Border Classes="option-card">
-                                <StackPanel Spacing="8">
-                                    <TextBlock Text="{DynamicResource L.Account.Model.Title}"
-                                               Classes="option-title" />
-                                    <ComboBox x:Name="SkinModelCombo" HorizontalAlignment="Stretch"
-                                              SelectedIndex="0" SelectionChanged="OnSkinModelChanged">
-                                        <ComboBoxItem Content="{DynamicResource L.Account.Model.Classic}" />
-                                        <ComboBoxItem Content="{DynamicResource L.Account.Model.Slim}" />
-                                    </ComboBox>
+                            </Button>
+                            <Button Classes="dock-item" ToolTip.Tip="{DynamicResource L.Account.Skin.Edit}"
+                                    Click="OnEditSkinClick">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <neko:IconParkIcon Kind="IconFluentPaint" Width="14" Height="14"
+                                                       VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource L.Account.Dock.Edit}" FontSize="12"
+                                               VerticalAlignment="Center" />
                                 </StackPanel>
-                            </Border>
+                            </Button>
+                            <Button Classes="dock-item" ToolTip.Tip="{DynamicResource L.Account.Skin.Upload}"
+                                    Click="OnUploadSkinClick">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <neko:IconParkIcon Kind="IconFluentGlobe" Width="14" Height="14"
+                                                       VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource L.Account.Dock.Upload}" FontSize="12"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="dock-item" ToolTip.Tip="{DynamicResource L.Account.Skin.Local}"
+                                    Click="OnLocalSkinClick">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <neko:IconParkIcon Kind="IconFluentFolder" Width="14" Height="14"
+                                                       VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource L.Account.Dock.Local}" FontSize="12"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="dock-item" ToolTip.Tip="{DynamicResource L.Account.Skin.Library}"
+                                    Click="OnSkinLibraryClick">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <neko:IconParkIcon Kind="IconFluentImage" Width="14" Height="14"
+                                                       VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource L.Account.Dock.Library}" FontSize="12"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                     </Border>
-
-                    
-                </StackPanel>
-            </ScrollViewer>
+            </StackPanel>
         </Grid>
 
-        <Grid x:Name="SkinEditorOverlay" Grid.RowSpan="2" IsVisible="False"
+        <!-- 3D 皮肤编辑器：铺满整页的覆盖层 -->
+        <Grid x:Name="SkinEditorOverlay" IsVisible="False"
               Background="{DynamicResource NekoSurfaceBrush}" ClipToBounds="True">
             <Grid RowDefinitions="Auto,*">
                 <Border Padding="16,12" BorderThickness="0,0,0,1"
@@ -502,7 +484,7 @@
                         </StackPanel>
                         <Border Grid.Column="2" Classes="section-icon" VerticalAlignment="Center">
                             <neko:IconParkIcon Kind="IconFluentPaint" Width="16" Height="16"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                     </Grid>
                 </Border>

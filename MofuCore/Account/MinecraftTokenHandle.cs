@@ -1031,6 +1031,10 @@ public class MinecraftTokenHandle
 
     public IReadOnlyList<AuthlibCredential> LoadAuthlibCredentials() => _store.LoadAuthlibCredentials();
 
+    /// <summary>按档案 UUID + 认证服务器地址移除一条外置登录凭据；没匹配到返回 false。</summary>
+    public bool RemoveAuthlibCredential(string profileUuid, string apiRoot) =>
+        _store.RemoveAuthlibCredential(profileUuid, apiRoot);
+
     public void SaveOfflineAccount(string username) => _store.SaveOfflineAccount(username);
 
     public IReadOnlyList<string> LoadOfflineAccounts() => _store.LoadOfflineAccounts();
@@ -1269,11 +1273,83 @@ public class MinecraftTokenCrypto
 
     public MinecraftTokenCrypto(string? storageDirectory = null)
     {
-        _storageDirectory = string.IsNullOrWhiteSpace(storageDirectory) ? DefaultStorageDirectory : storageDirectory!;
+        _storageDirectory = string.IsNullOrWhiteSpace(storageDirectory) ? ResolveDefaultStorageDirectory() : storageDirectory!;
     }
 
     public static string DefaultStorageDirectory =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Mofumofu");
+
+    private const string VaultFileName = "accounts.token";
+
+    private static string? _resolvedDefaultDirectory;
+    private static string? _resolvedDefaultDataRoot;
+
+    /// <summary>
+    /// 默认凭据库目录。%APPDATA%\Mofumofu 写不进去（受限运行环境、只读重定向等）时，
+    /// 退回启动器数据目录（<see cref="MofuCore.Config.YamlRead.DataRoot"/> 下的 Mofumofu），
+    /// 避免「账号读得出来、改了写不回去」。不做迁移：退回目录从空库开始。
+    /// </summary>
+    public static string ResolveDefaultStorageDirectory()
+    {
+        string dataRoot = MofuCore.Config.YamlRead.DataRoot;
+        if (_resolvedDefaultDirectory is not null
+            && string.Equals(_resolvedDefaultDataRoot, dataRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            return _resolvedDefaultDirectory;
+        }
+
+        string primary = DefaultStorageDirectory;
+        string fallback = Path.Combine(dataRoot, MofuCore.Config.YamlRead.DataDirectoryName);
+        string resolved = primary;
+
+        if (!string.Equals(primary, fallback, StringComparison.OrdinalIgnoreCase))
+        {
+            // 退回目录里已经有凭据库：之前迁过，继续用它，两边不来回切
+            if (File.Exists(Path.Combine(fallback, VaultFileName)))
+            {
+                resolved = fallback;
+            }
+            else if (!CanWriteTo(primary))
+            {
+                resolved = fallback;
+            }
+        }
+
+        _resolvedDefaultDirectory = resolved;
+        _resolvedDefaultDataRoot = dataRoot;
+        return resolved;
+    }
+
+    private static bool CanWriteTo(string directory)
+    {
+        string? probe = null;
+        try
+        {
+            Directory.CreateDirectory(directory);
+            probe = Path.Combine(directory, "." + Guid.NewGuid().ToString("N") + ".tmp");
+            File.WriteAllText(probe, string.Empty);
+            File.Delete(probe);
+            probe = null;
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        finally
+        {
+            if (probe is not null)
+            {
+                try
+                {
+                    File.Delete(probe);
+                }
+                catch
+                {
+                }
+            }
+        }
+    }
 
     public string StorageDirectory => _storageDirectory;
 

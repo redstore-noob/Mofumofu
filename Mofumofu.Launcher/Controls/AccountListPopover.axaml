@@ -1,0 +1,166 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
+             x:Class="Mofumofu.Launcher.Controls.AccountListPopover">
+
+    <UserControl.Styles>
+        <Style Selector="Button.account-row">
+            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="10,9" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.14" />
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.14" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Button.account-row:pointerover">
+            <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
+        </Style>
+        <Style Selector="Button.account-row:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+        </Style>
+
+        <!-- 行内操作：默认 45% 透明，悬停整行时才完全显形 -->
+        <Style Selector="StackPanel.row-actions">
+            <Setter Property="Opacity" Value="0.45" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.16" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Button.account-row:pointerover StackPanel.row-actions">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+
+        <Style Selector="Button.row-action">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.row-action:pointerover /template/ Border#PART_RootBorder">
+            <Setter Property="Background" Value="{DynamicResource NekoFieldBrush}" />
+        </Style>
+        <Style Selector="Button.row-action.danger:pointerover /template/ Border#PART_RootBorder">
+            <Setter Property="Background" Value="{DynamicResource NekoDangerSoftBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Border Background="{DynamicResource NekoCardBrush}"
+            BorderBrush="{DynamicResource NekoBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="14"
+            ClipToBounds="True"
+            Padding="10"
+            Width="296">
+        <Grid RowDefinitions="Auto,Auto">
+            <Grid ColumnDefinitions="*,Auto" Margin="2,0,2,8">
+                <TextBlock Text="{DynamicResource L.Shell.AccountPicker.Title}"
+                           Classes="section-title" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="ghost" Height="28" Padding="10,0" FontSize="11.5"
+                        CornerRadius="8" Click="OnAddClick">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <neko:IconParkIcon Kind="IconPlus" Width="12" Height="12" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource L.Account.Add.Title}" FontSize="11.5"
+                                   Foreground="{DynamicResource NekoTextBrush}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <ScrollViewer Grid.Row="1" MaxHeight="336"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl x:Name="AccountRows">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Classes="account-row" Margin="0,0,0,6" Click="OnPickClick">
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <Grid Width="42" Height="42" VerticalAlignment="Center">
+                                        <Border CornerRadius="11" Background="{Binding AvatarBrush}"
+                                                IsVisible="{Binding HasFallback}">
+                                            <TextBlock Text="{Binding Initial}"
+                                                       FontSize="17" FontWeight="Bold"
+                                                       Foreground="{Binding InitialBrush}"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                        </Border>
+                                        <Border CornerRadius="11" ClipToBounds="True"
+                                                Background="{DynamicResource NekoFieldSoftBrush}"
+                                                IsVisible="{Binding HasHead}">
+                                            <Image Source="{Binding Head}" Width="42" Height="42"
+                                                   Stretch="UniformToFill"
+                                                   RenderOptions.BitmapInterpolationMode="None" />
+                                        </Border>
+                                        <Border Width="11" Height="11" CornerRadius="6"
+                                                HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                Margin="0,0,-2,-2"
+                                                Background="{Binding TypeBadgeFg}"
+                                                BorderBrush="{DynamicResource NekoCardSolidBrush}"
+                                                BorderThickness="2" />
+                                    </Grid>
+
+                                    <StackPanel Grid.Column="1" Margin="10,0,6,0"
+                                                Spacing="5" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Name}" FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <Border CornerRadius="6" Padding="6,2"
+                                                    Background="{Binding TypeBadgeBg}">
+                                                <TextBlock Text="{Binding TypeLabel}" FontSize="10.5"
+                                                           Foreground="{Binding TypeBadgeFg}" />
+                                            </Border>
+                                            <Border CornerRadius="6" Padding="6,2"
+                                                    Background="{DynamicResource NekoWarningSoftBrush}"
+                                                    IsVisible="{Binding IsDefault}">
+                                                <StackPanel Orientation="Horizontal" Spacing="3">
+                                                    <neko:IconParkIcon Kind="IconFluentStarFilled"
+                                                                       Width="10" Height="10" />
+                                                    <TextBlock Text="{DynamicResource L.Account.List.DefaultBadge}"
+                                                               FontSize="10.5"
+                                                               Foreground="{DynamicResource NekoTextBrush}" />
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="2" Classes="row-actions"
+                                                Orientation="Vertical" Spacing="2"
+                                                VerticalAlignment="Center">
+                                        <Button Classes="row-action"
+                                                ToolTip.Tip="{DynamicResource L.Account.List.SetDefault}"
+                                                IsVisible="{Binding IsNotDefault}"
+                                                Click="OnSetDefaultClick">
+                                            <neko:IconParkIcon Kind="IconFluentStar"
+                                                               Width="13" Height="13" />
+                                        </Button>
+                                        <Button Classes="row-action danger"
+                                                ToolTip.Tip="{DynamicResource L.Common.Delete}"
+                                                Click="OnDeleteClick">
+                                            <neko:IconParkIcon Kind="IconFluentDismiss"
+                                                               Width="13" Height="13" />
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Grid>
+    </Border>
+</UserControl>

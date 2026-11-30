@@ -1,0 +1,329 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia.Media.Imaging;
+using Mofumofu.Launcher.Models;
+using L = Mofumofu.Launcher.Localization.Localization;
+using MofuCore.Config;
+
+namespace Mofumofu.Launcher.Services;
+
+/// <summary>
+/// 皮肤解析入口与本地自定义皮肤 / 披风文件。
+/// 解析顺序：本机自定义皮肤 → Mojang 档案（含 24h 缓存，见 <see cref="MojangProfileService"/>）
+/// → 客户端 jar 内置贴图（见 <see cref="ClientSkinExtractor"/>）→ 启动器内嵌贴图。
+/// </summary>
+internal static class SkinTextureService
+{
+    private const long MaxTextureBytes = SizeLimits.SkinTextureMaximumBytes;
+    internal static readonly string RootDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Mofumofu.Launcher", "skins");
+
+    private static readonly string CustomDirectory = Path.Combine(RootDirectory, "custom");
+
+    /// <summary>离线皮肤目录（顺序即展示顺序）。</summary>
+    public static IReadOnlyList<OfflineSkinChoice> Catalog { get; } = new[]
+    {
+        new OfflineSkinChoice("steve", "Steve", false),
+        new OfflineSkinChoice("alex", "Alex", true),
+        new OfflineSkinChoice("noor", "Noor", true),
+        new OfflineSkinChoice("sunny", "Sunny", false),
+        new OfflineSkinChoice("ari", "Ari", true),
+        new OfflineSkinChoice("zuri", "Zuri", true),
+        new OfflineSkinChoice("makena", "Makena", false),
+        new OfflineSkinChoice("kai", "Kai", true),
+        new OfflineSkinChoice("efe", "Efe", true),
+    };
+
+    public static OfflineSkinChoice FindChoice(string? id) =>
+        Catalog.FirstOrDefault(choice => string.Equals(choice.Id, id, StringComparison.OrdinalIgnoreCase))
+        ?? Catalog[0];
+
+    // ---------------- 对外解析 ----------------
+
+    public static async Task<SkinTexture?> ResolveAsync(
+        AccountRow row, bool slimHint, bool forceRefresh, CancellationToken cancellationToken)
+    {
+        // 1) 用户自选的本地皮肤优先（仅本机预览）
+        if (row.CustomSkinPath is { Length: > 0 } customPath && File.Exists(customPath))
+        {
+            var customData = TryReadDataUrl(customPath);
+            if (customData is not null)
+            {
+                return WithLocalCape(new SkinTexture(row.Name, customData, null, slimHint, "custom"), row);
+            }
+        }
+
+        // 2) 正版账号：本地缓存（24h）→ Mojang 档案 → 过期缓存兜底
+        if (row.IsMicrosoft)
+        {
+            var cached = MojangProfileService.ReadCache(row.Name);
+            if (!forceRefresh && cached is not null && MojangProfileService.IsFresh(cached))
+            {
+                return WithLocalCape(cached.ToTexture(), row);
+            }
+
+            var fetched = await MojangProfileService.FetchAsync(row.Name, cancellationToken);
+            if (fetched is not null)
+            {
+                MojangProfileService.WriteCache(row.Name, fetched);
+
+                return WithLocalCape(fetched, row);
+            }
+
+            if (cached is not null && !string.IsNullOrEmpty(cached.Skin))
+            {
+                return WithLocalCape(cached.ToTexture(), row);
+            }
+        }
+
+        // 3) 离线目录：客户端 jar 里的官方 Steve / Alex 等贴图
+        var choice = FindChoice(row.OfflineSkinId);
+        var bytes = await ClientSkinExtractor.ResolveDefaultBytesAsync(choice, cancellationToken);
+        if (bytes is null) return await ResolveEmbeddedAsync(row, cancellationToken);
+
+        return WithLocalCape(
+            new SkinTexture(row.Name, ToDataUrl(bytes), null, choice.Slim, "client-jar"), row);
+    }
+
+    /// <summary>无网络、无缓存、无客户端 jar 时也必须给出完整皮肤，而不是白模。</summary>
+    public static async Task<SkinTexture?> ResolveEmbeddedAsync(
+        AccountRow row, CancellationToken cancellationToken)
+    {
+        var choice = FindChoice(row.OfflineSkinId);
+        var bytes = await ClientSkinExtractor.ReadEmbeddedDefaultAsync(choice.Slim, cancellationToken);
+        if (bytes is null) return null;
+
+        return WithLocalCape(
+            new SkinTexture(row.Name, ToDataUrl(bytes), null, choice.Slim, "builtin"), row);
+    }
+
+    /// <summary>账号设置了本地自定义披风时，用它替换纹理结果里的披风（官方披风优先级低于本地披风）。</summary>
+    private static SkinTexture WithLocalCape(SkinTexture texture, AccountRow row)
+    {
+        var cape = ReadCapeDataUrl(row.Name);
+
+        return cape is null
+            ? texture
+            : texture with { CapeDataUrl = cape };
+    }
+
+    public static async Task<byte[]?> ResolveCatalogBytesAsync(
+        OfflineSkinChoice choice, CancellationToken cancellationToken) =>
+        await ClientSkinExtractor.ResolveDefaultBytesAsync(choice, cancellationToken);
+
+    // ---------------- 本地自定义皮肤 ----------------
+
+    public static string CustomSkinPath(string accountName) =>
+        Path.Combine(CustomDirectory, Sanitize(accountName) + ".png");
+
+    public static string? ExistingCustomSkin(string accountName)
+    {
+        var path = CustomSkinPath(accountName);
+
+        return File.Exists(path) ? path : null;
+    }
+
+    public static string SaveCustomSkin(string sourcePath, string accountName)
+    {
+        var target = CustomSkinPath(accountName);
+        Directory.CreateDirectory(CustomDirectory);
+        File.Copy(sourcePath, target, overwrite: true);
+
+        return target;
+    }
+
+    // ---------------- 本地自定义披风（仅启动器预览） ----------------
+
+    private static readonly string CapeDirectory = Path.Combine(RootDirectory, "capes");
+
+    public static string CapePath(string accountName) =>
+        Path.Combine(CapeDirectory, Sanitize(accountName) + ".png");
+
+    public static string? ExistingCape(string accountName)
+    {
+        var path = CapePath(accountName);
+
+        return File.Exists(path) ? path : null;
+    }
+
+    public static string SaveCape(string sourcePath, string accountName)
+    {
+        var target = CapePath(accountName);
+        Directory.CreateDirectory(CapeDirectory);
+        File.Copy(sourcePath, target, overwrite: true);
+
+        return target;
+    }
+
+    public static void DeleteCape(string accountName)
+    {
+        try
+        {
+            File.Delete(CapePath(accountName));
+        }
+        catch (IOException)
+        {
+            // 删除失败等价于没有自定义披风
+        }
+    }
+
+    /// <summary>读取账号的自定义披风并转 data URL；没有或读取失败返回 null。</summary>
+    public static string? ReadCapeDataUrl(string accountName)
+    {
+        var path = CapePath(accountName);
+
+        return File.Exists(path) ? TryReadDataUrl(path) : null;
+    }
+
+    /// <summary>校验披风文件：PNG、≤4 MiB、宽高比 2:1（64×32 / 128×64 等）。</summary>
+    public static bool TryValidateCapeFile(string path, out string error)
+    {
+        error = string.Empty;
+
+        try
+        {
+            if (!string.Equals(Path.GetExtension(path), ".png", StringComparison.OrdinalIgnoreCase))
+            {
+                error = L.T("Account.Cape.InvalidPng", "披风文件必须是 PNG 图片");
+
+                return false;
+            }
+
+            var info = new FileInfo(path);
+            if (!info.Exists)
+            {
+                error = L.T("Account.Local.Missing", "皮肤文件不存在");
+
+                return false;
+            }
+
+            if (info.Length <= 0 || info.Length > MaxTextureBytes)
+            {
+                error = L.T("Account.Local.TooLarge", "皮肤文件为空或超过 4 MiB");
+
+                return false;
+            }
+
+            using var bitmap = new Bitmap(path);
+            var size = bitmap.PixelSize;
+            if (size.Width != size.Height * 2)
+            {
+                error = L.T("Account.Cape.BadSize", "披风纹理的宽高比需要是 2:1（例如 64×32 或 128×64）");
+
+                return false;
+            }
+
+            return true;
+        }
+        catch
+        {
+            error = L.T("Account.Local.BadPng", "皮肤文件不是有效的 PNG 图片");
+
+            return false;
+        }
+    }
+
+    /// <summary>校验皮肤文件：PNG、≤4 MiB、64×64 或旧版 64×32。</summary>
+    public static bool TryValidateSkinFile(string path, out string error)
+    {
+        error = string.Empty;
+
+        try
+        {
+            if (!string.Equals(Path.GetExtension(path), ".png", StringComparison.OrdinalIgnoreCase))
+            {
+                error = L.T("Account.Local.InvalidPng", "皮肤文件必须是 PNG 图片");
+
+                return false;
+            }
+
+            var info = new FileInfo(path);
+            if (!info.Exists)
+            {
+                error = L.T("Account.Local.Missing", "皮肤文件不存在");
+
+                return false;
+            }
+
+            if (info.Length <= 0 || info.Length > MaxTextureBytes)
+            {
+                error = L.T("Account.Local.TooLarge", "皮肤文件为空或超过 4 MiB");
+
+                return false;
+            }
+
+            using var bitmap = new Bitmap(path);
+            var size = bitmap.PixelSize;
+            if (size.Width != 64 || (size.Height != 64 && size.Height != 32))
+            {
+                error = L.T("Account.Local.BadSize", "Minecraft Java 皮肤必须是 64×64（或旧版 64×32）");
+
+                return false;
+            }
+
+            return true;
+        }
+        catch
+        {
+            error = L.T("Account.Local.BadPng", "皮肤文件不是有效的 PNG 图片");
+
+            return false;
+        }
+    }
+
+    // ---------------- 小工具 ----------------
+
+    /// <summary><see cref="ToDataUrl"/> 的逆操作：从 data URL 取回 PNG 字节，格式不对返回 <c>null</c>。</summary>
+    public static byte[]? TryDecodeDataUrl(string? dataUrl)
+    {
+        if (string.IsNullOrEmpty(dataUrl)) return null;
+
+        try
+        {
+            var comma = dataUrl.IndexOf(',');
+            if (comma < 0 || comma + 1 >= dataUrl.Length) return null;
+
+            return Convert.FromBase64String(dataUrl[(comma + 1)..]);
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
+    private static string? TryReadDataUrl(string path)
+    {
+        try
+        {
+            var bytes = File.ReadAllBytes(path);
+
+            return bytes.Length > 0 ? ToDataUrl(bytes) : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    public static string ToDataUrl(byte[] bytes) =>
+        "data:image/png;base64," + Convert.ToBase64String(bytes);
+
+    private static string Sanitize(string value)
+    {
+        var builder = new StringBuilder(value.Length);
+        foreach (var ch in value)
+        {
+            builder.Append(char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '_');
+        }
+
+        var result = builder.ToString().Trim('_');
+
+        return result.Length == 0 ? "account" : result;
+    }
+}
