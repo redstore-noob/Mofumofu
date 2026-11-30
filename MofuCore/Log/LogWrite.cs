@@ -209,6 +209,59 @@ public class LogWrite
         }
     }
 
+    /// <summary>日志默认保留天数。超过这个天数的历史日志会在启动时自动清理。</summary>
+    public const int DefaultRetentionDays = 30;
+
+    /// <summary>
+    /// 清理超过指定天数的历史日志。当前运行中的日志文件永远保留，
+    /// 避免启动时把正在写入的日志删掉。返回删除数量，失败返回 -1。
+    /// </summary>
+    public static int CleanupOldLogs(int days = DefaultRetentionDays)
+    {
+        if (days <= 0) return 0;
+
+        string directory = LogDirectory;
+        if (!Directory.Exists(directory)) return 0;
+
+        DateTime cutoff = DateTime.UtcNow.AddDays(-days);
+        int deleted = 0;
+        try
+        {
+            lock (__writeLock)
+            {
+                foreach (string pattern in new[] { "*.log", "*.txt" })
+                {
+                    foreach (string file in Directory.EnumerateFiles(directory, pattern))
+                    {
+                        if (string.Equals(file, LogFilePath, StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        try
+                        {
+                            if (File.GetLastWriteTimeUtc(file) >= cutoff) continue;
+                            File.Delete(file);
+                            deleted++;
+                        }
+                        catch
+                        {
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            AddLog("ERROR", "自动清理旧日志失败: " + e.Message);
+            return -1;
+        }
+
+        return deleted;
+    }
+
+    public static Task<int> CleanupOldLogsAsync(int days = DefaultRetentionDays,
+        CancellationToken cancellationToken = default) =>
+        Task.Run(() => CleanupOldLogs(days), cancellationToken);
+
     public static int ClearLogs()
     {
         string directory = LogDirectory;
