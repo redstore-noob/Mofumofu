@@ -27,6 +27,8 @@
     <SolidColorBrush x:Key="NekoInfoSoftBrush" Color="#16293A" />
 
     <SolidColorBrush x:Key="NekoCardBrush" Color="#F21A2332" />
+    <!-- 毛玻璃弹层（下拉、浮层）用：卡片色降到 ~72% 不透明，让 backdrop blur 透得出来 -->
+    <SolidColorBrush x:Key="NekoGlassBrush" Color="#B81A2332" />
     <SolidColorBrush x:Key="NekoCardSolidBrush" Color="#1A2332" />
     <SolidColorBrush x:Key="NekoCardSoftBrush" Color="#F2141C29" />
     <SolidColorBrush x:Key="NekoCardHoverBrush" Color="#222D3F" />

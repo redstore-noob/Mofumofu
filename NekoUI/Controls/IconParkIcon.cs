@@ -28,7 +28,7 @@ public sealed class IconParkIcon : Control
 
     private static readonly Dictionary<string, IBrush?[]> ColorfulBrushes = new(StringComparer.Ordinal);
     private static readonly List<WeakReference<IconParkIcon>> LiveIcons = new();
-    private static bool _useColorfulPalette = true;
+    private static string _paletteMode = "colorful";
 
     public IconParkIcon()
     {
@@ -36,12 +36,19 @@ public sealed class IconParkIcon : Control
         Height = 16;
     }
 
-    public static bool UseColorfulPalette
+    /// <summary>
+    /// 图标配色模式："theme"（跟随主题强调色）、"colorful"（多彩）或 "mono"（黑白）。
+    /// </summary>
+    public static string PaletteMode
     {
-        get => _useColorfulPalette;
+        get => _paletteMode;
         set
         {
-            _useColorfulPalette = value;
+            _paletteMode = string.Equals(value, "colorful", StringComparison.OrdinalIgnoreCase)
+                ? "colorful"
+                : string.Equals(value, "mono", StringComparison.OrdinalIgnoreCase)
+                    ? "mono"
+                    : "theme";
             NotifyPaletteChanged();
         }
     }
@@ -135,7 +142,25 @@ public sealed class IconParkIcon : Control
 
     private static IBrush?[] BrushesFor(string key)
     {
-        if (!_useColorfulPalette)
+        if (string.Equals(_paletteMode, "mono", StringComparison.OrdinalIgnoreCase))
+        {
+            // 黑白：正文色（浅色主题下是黑，深色主题下是白）+ 弱化灰，随主题自动翻转
+            var text = ThemeTokens.Brush("NekoTextBrush") as SolidColorBrush
+                ?? new SolidColorBrush(Color.Parse("#E9EEF6"));
+            var muted = ThemeTokens.Brush("NekoMutedBrush") as SolidColorBrush
+                ?? new SolidColorBrush(Color.Parse("#93A0B4"));
+
+            return
+            [
+                null,
+                text,
+                new SolidColorBrush(WithAlpha(text.Color, 0x33)),
+                muted,
+                new SolidColorBrush(WithAlpha(muted.Color, 0x22)),
+            ];
+        }
+
+        if (!string.Equals(_paletteMode, "colorful", StringComparison.OrdinalIgnoreCase))
         {
             return
             [

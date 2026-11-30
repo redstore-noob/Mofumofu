@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
@@ -6,8 +6,11 @@ using Avalonia;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.VisualTree;
+using NekoUI.Controls;
 
 namespace Material.Styles.Assists
 {
@@ -41,21 +44,74 @@ namespace Material.Styles.Assists
         static ComboBoxAssist()
         {
             ComboBox.IsDropDownOpenProperty.Changed.AddClassHandler<ComboBox>(OnIsDropDownOpenChanged);
+
+            // Neko mod: 下拉项在逻辑树上挂在 ComboBox 下面，GotFocus / RequestBringIntoView 会顺着逻辑链
+            // 冒泡到外层页面的 ScrollViewer。下拉走 OverlayLayer 后和页面同属一个视觉根，外层 ScrollViewer
+            // 会把下拉项当成自己的内容去滚——点开下拉时页面莫名跳动。在 ComboBox 这层截断。
+            InputElement.GotFocusEvent.AddClassHandler<ComboBox>(
+                (combo, e) => StopRoutingFromDropDown(combo, e, e.Source));
+            Control.RequestBringIntoViewEvent.AddClassHandler<ComboBox>(
+                (combo, e) => StopRoutingFromDropDown(combo, e, e.TargetObject));
+        }
+
+        private static void StopRoutingFromDropDown(ComboBox combo, RoutedEventArgs e, object? origin)
+        {
+            if (origin is Visual visual && FindPopup(combo)?.IsInsidePopup(visual) == true)
+                e.Handled = true;
+        }
+
+        private static Popup? FindPopup(ComboBox combo)
+        {
+            foreach (var descendant in combo.GetVisualDescendants())
+            {
+                if (descendant is Popup { Name: "PART_Popup" } candidate)
+                    return candidate;
+            }
+            return null;
+        }
+
+        private static readonly ConditionalWeakTable<ComboBox, TopLevel> OutsideClickRoots = new();
+
+        /// <summary>在顶层用隧道路由拦下「点在 ComboBox 和下拉卡之外」的按下，带动画地收起。</summary>
+        private static void HookOutsideClick(ComboBox combo)
+        {
+            if (OutsideClickRoots.TryGetValue(combo, out _)) return;
+
+            TopLevel? top = TopLevel.GetTopLevel(combo);
+            if (top is null) return;
+
+            var weak = new WeakReference<ComboBox>(combo);
+            top.AddHandler(InputElement.PointerPressedEvent, (_, e) =>
+            {
+                if (!weak.TryGetTarget(out var owner) || !owner.IsDropDownOpen) return;
+                if (e.Source is Visual source
+                    && (IsInside(source, owner) || IsInsidePopup(source, owner))) return;
+                owner.IsDropDownOpen = false;
+            }, RoutingStrategies.Tunnel, handledEventsToo: true);
+            OutsideClickRoots.AddOrUpdate(combo, top);
+        }
+
+        private static bool IsInside(Visual source, Visual root)
+        {
+            foreach (var ancestor in source.GetVisualAncestors())
+            {
+                if (ReferenceEquals(ancestor, root)) return true;
+            }
+            return false;
+        }
+
+        private static bool IsInsidePopup(Visual source, ComboBox combo)
+        {
+            return FindPopup(combo)?.Child is Control card && IsInside(source, card);
         }
 
         private static void OnIsDropDownOpenChanged(ComboBox combo, AvaloniaPropertyChangedEventArgs e)
         {
+            ApplyDropGlass(combo);
+
             if (!GetAnimateDropDown(combo)) return;
 
-            Popup? popup = null;
-            foreach (var descendant in combo.GetVisualDescendants())
-            {
-                if (descendant is Popup { Name: "PART_Popup" } candidate)
-                {
-                    popup = candidate;
-                    break;
-                }
-            }
+            Popup? popup = FindPopup(combo);
             if (popup is null) return;
 
             if (!WatchedPopups.TryGetValue(combo, out var watched) || !ReferenceEquals(watched, popup))
@@ -63,6 +119,10 @@ namespace Material.Styles.Assists
                 // 先解绑再恢复开关状态，最后才订阅 Closed，避免解绑瞬间的关闭事件反写 IsDropDownOpen 造成重入
                 popup.ClearValue(Popup.IsOpenProperty);
                 popup.IsOpen = combo.IsDropDownOpen;
+                // Neko mod: 自带的 light-dismiss 会把 IsOpen 直接置 false，点外面关闭时没有收起动画。
+                // 关掉它，改由我们在顶层拦 PointerPressed，统一走 IsDropDownOpen 这条带动画的路
+                popup.IsLightDismissEnabled = false;
+                HookOutsideClick(combo);
                 popup.Closed += (_, _) =>
                 {
                     if (combo.IsDropDownOpen) combo.IsDropDownOpen = false;
@@ -100,13 +160,38 @@ namespace Material.Styles.Assists
             _ = AnimateDropDownAsync(combo, popup, card, open, current, fromOpacity, fromScale);
         }
 
+        /// <summary>
+        /// 下拉打开时把全局毛玻璃（NekoGlass / GlassEffects）套到 PART_NekoDropBlur 上。
+        /// 关着的下拉不在窗口视觉树里，GlassEffects.Refresh 扫不到，必须在打开这一刻补。
+        /// </summary>
+        private static void ApplyDropGlass(ComboBox combo)
+        {
+            if (FindPopup(combo)?.Child is not { } child) return;
+
+            Border? blur = null;
+            foreach (var d in child.GetVisualDescendants())
+            {
+                if (d is Border { Name: "PART_NekoDropBlur" } b)
+                {
+                    blur = b;
+                    break;
+                }
+            }
+            if (blur is null) return;
+
+            blur.BackdropEffect = NekoGlass.CreateEffect();
+            var key = NekoGlass.Enabled ? "NekoGlassBrush" : "NekoCardSolidBrush";
+            if (Application.Current is { } app && app.TryFindResource(key, out var resource) && resource is IBrush brush)
+                blur.Background = brush;
+        }
+
         private static async Task AnimateDropDownAsync(ComboBox combo, Popup popup, Control card,
             bool open, int generation, double fromOpacity, double fromScale)
         {
             Easing easing = open ? new CircularEaseOut() : new CubicEaseIn();
-            int duration = open ? 200 : 140;
+            int duration = open ? 200 : 170;
             double toOpacity = open ? 1 : 0;
-            double toScale = open ? 1 : 0.8;
+            double toScale = open ? 1 : 0.78;
             var startedAt = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {

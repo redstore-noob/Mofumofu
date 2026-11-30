@@ -5,9 +5,13 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 
-namespace Mofumofu.Launcher.Controls;
+namespace NekoUI.Controls;
 
-public sealed class ColorWheel : Control
+/// <summary>
+/// 色轮：外圈色相环 + 内圈饱和度圆盘 + 右侧明度条。
+/// 布局按实际尺寸自适应（色环靠左、随高度缩放，右侧留给明度条），基准尺寸 340x300。
+/// </summary>
+public class ColorWheel : Control
 {
     private const int RingSegments = 72;
 
@@ -22,9 +26,15 @@ public sealed class ColorWheel : Control
     private double _sat;
     private double _val = 1;
 
+    // 圆盘手柄的方位角（弧度）。饱和度只由半径决定，手柄要跟手就得单独记角度，
+    // 不能直接用色相角——否则点哪儿手柄都不在指针下面。
+    private double _discAngle;
+
     public ColorWheel()
     {
         ClipToBounds = true;
+        Cursor = new Cursor(StandardCursorType.Hand);
+        Focusable = true;
         var initial = Colors.White;
         var (h, s, v) = ToHsv(initial);
         _hue = h;
@@ -32,6 +42,7 @@ public sealed class ColorWheel : Control
         _val = v;
     }
 
+    /// <summary>颜色变化（拖动、键盘微调、外部设色都会触发）。</summary>
     public event Action<Color>? ColorChanged;
 
     public Color Color
@@ -50,6 +61,8 @@ public sealed class ColorWheel : Control
         _hue = h;
         _sat = s;
         _val = v;
+        // 外部设色时手柄回到色相方向；拖动中由指针决定
+        if (_dragMode == 0) _discAngle = h * Math.PI / 180;
         InvalidateVisual();
     }
 
@@ -106,19 +119,26 @@ public sealed class ColorWheel : Control
         var ringPos = new Point(
             layout.Center.X + Math.Sin(ringAngle) * layout.RingKnobRadius,
             layout.Center.Y - Math.Cos(ringAngle) * layout.RingKnobRadius);
-        context.DrawEllipse(new SolidColorBrush(FromHsv(_hue, 1, 1)),
-            new Pen(Brushes.White, 2.5), ringPos, 9, 9);
+        DrawKnob(context, ringPos, 9, FromHsv(_hue, 1, 1));
 
         var satPos = new Point(
-            layout.Center.X + Math.Sin(ringAngle) * _sat * layout.DiscRadius,
-            layout.Center.Y - Math.Cos(ringAngle) * _sat * layout.DiscRadius);
-        context.DrawEllipse(new SolidColorBrush(FromHsv(_hue, _sat, _val)),
-            new Pen(Brushes.White, 2.5), satPos, 7.5, 7.5);
+            layout.Center.X + Math.Sin(_discAngle) * _sat * layout.DiscRadius,
+            layout.Center.Y - Math.Cos(_discAngle) * _sat * layout.DiscRadius);
+        DrawKnob(context, satPos, 7.5, FromHsv(_hue, _sat, _val));
 
         var sliderY = layout.SliderRect.Y + (1 - _val) * layout.SliderRect.Height;
         var sliderKnob = new Rect(
             layout.SliderRect.X - 4, sliderY - 8, layout.SliderRect.Width + 8, 16);
-        context.DrawRectangle(Brushes.White, null, sliderKnob, 8, 8);
+        context.DrawRectangle(Brushes.White, new Pen(new SolidColorBrush(Color.FromArgb(0x90, 0, 0, 0)), 1),
+            sliderKnob, 8, 8);
+    }
+
+    // 外圈压一层半透明黑描边：浅色（黄/青）上纯白手柄几乎看不见
+    private static void DrawKnob(DrawingContext context, Point center, double radius, Color color)
+    {
+        context.DrawEllipse(new SolidColorBrush(color),
+            new Pen(new SolidColorBrush(Color.FromArgb(0x99, 0, 0, 0)), 4), center, radius, radius);
+        context.DrawEllipse(null, new Pen(Brushes.White, 2), center, radius, radius);
     }
 
     private void EnsureRing(Layout layout)
@@ -174,9 +194,10 @@ public sealed class ColorWheel : Control
     {
         var width = Bounds.Width > 1 ? Bounds.Width : 340;
         var height = Bounds.Height > 1 ? Bounds.Height : 300;
-        var center = new Point(130, height / 2);
+        var outer = Math.Max(60, Math.Min(126, height / 2 - 4));
+        var center = new Point(outer + 4, height / 2);
         var slider = new Rect(width - 56, 40, 26, Math.Max(80, height - 80));
-        return new Layout(center, 126, 104, 98, 115, slider);
+        return new Layout(center, outer, outer * 104 / 126, outer * 98 / 126, outer * 115 / 126, slider);
     }
 
     private readonly record struct Layout(
@@ -186,6 +207,7 @@ public sealed class ColorWheel : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        Focus();
         var point = e.GetPosition(this);
         var layout = ComputeLayout();
 
@@ -248,6 +270,43 @@ public sealed class ColorWheel : Control
         e.Handled = true;
     }
 
+    // 键盘微调：左右=色相，上下=明度，Ctrl+左右=饱和度；按住 Shift 步进放大
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+
+        var step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 10 : 1;
+        var fine = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 0.2 : 0.05;
+        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        switch (e.Key)
+        {
+            case Key.Left when ctrl:
+                _sat = Math.Clamp(_sat - fine, 0, 1);
+                break;
+            case Key.Right when ctrl:
+                _sat = Math.Clamp(_sat + fine, 0, 1);
+                break;
+            case Key.Left:
+                _hue = ((_hue - step) % 360 + 360) % 360;
+                break;
+            case Key.Right:
+                _hue = (_hue + step) % 360;
+                break;
+            case Key.Up:
+                _val = Math.Clamp(_val + fine, 0, 1);
+                break;
+            case Key.Down:
+                _val = Math.Clamp(_val - fine, 0, 1);
+                break;
+            default:
+                return;
+        }
+
+        e.Handled = true;
+        InvalidateVisual();
+        RaiseColorChanged();
+    }
+
     private void UpdateHue(Point point, Layout layout)
     {
         var dx = point.X - layout.Center.X;
@@ -260,6 +319,7 @@ public sealed class ColorWheel : Control
     {
         var distance = Math.Clamp(Distance(point, layout.Center) / layout.DiscRadius, 0, 1);
         _sat = distance;
+        _discAngle = Math.Atan2(point.X - layout.Center.X, layout.Center.Y - point.Y);
     }
 
     private void UpdateValue(Point point, Layout layout)

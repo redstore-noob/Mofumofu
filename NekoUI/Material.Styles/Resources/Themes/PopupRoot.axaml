@@ -5,6 +5,8 @@
     <Setter Property="FontSize" Value="{DynamicResource MaterialDesignFontSize}" />
     <Setter Property="FontWeight" Value="Normal" />
     <Setter Property="FontStyle" Value="Normal" />
+    <!-- Neko mod: PopupRoot 是独立顶层，Foreground 继承链到这里断掉、默认是黑；深色下 Flyout / ToolTip 文字会发黑 -->
+    <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
     <Setter Property="Background" Value="{x:Null}" />
     <Setter Property="TransparencyLevelHint" Value="Transparent" />
     <Setter Property="Inline.TextDecorations" Value="" />

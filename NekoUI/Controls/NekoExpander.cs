@@ -7,6 +7,7 @@ using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Media;
 using Avalonia.Styling;
+using NekoUI.Services;
 
 namespace NekoUI.Controls;
 
@@ -55,6 +56,15 @@ public class NekoExpander : Expander
     private async void Animate(bool expand)
     {
         if (_contentBorder is null || _presenter is null) return;
+
+        // UI 动画总开关关闭时，展开 / 收起直接到位，不播 0.5s 高度动画。
+        if (!NekoSwing.Enabled)
+        {
+            _animation?.Cancel();
+            _contentBorder.IsVisible = expand;
+            _contentBorder.Height = double.NaN;
+            return;
+        }
 
         _animation?.Cancel();
         _animation = new CancellationTokenSource();

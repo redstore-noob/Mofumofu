@@ -17,9 +17,16 @@
                 <Setter Property="Background" Value="{DynamicResource NekoSurfaceBrush}" />
                 <Setter Property="Template">
                     <ControlTemplate>
-                        <Panel>
-                            <Grid RowDefinitions="40,*">
-                                <Border Name="PART_TitleBar" Grid.Row="0"
+                        <Panel Name="PART_Root">
+                            <!-- Neko mod: VisualLayerManager 必须铺满整个窗口，不能只包内容行。
+                                 OverlayLayer 弹层的锚点坐标是相对 TopLevel 根视觉（含标题栏）算的，
+                                 Canvas.SetTop 却落在 overlay 层里；VLM 缩在标题栏下面会让弹层整体下移一个标题栏。
+                                 标准 Window 模板就是 VLM 包全部内容。部件名必须是 PART_VisualLayerManager，
+                                 TopLevel.OnApplyTemplate 才找得到；Window.OnApplyTemplate 会自动启用各层。 -->
+                            <VisualLayerManager Name="PART_VisualLayerManager">
+                            <Grid RowDefinitions="Auto,*">
+                                <Border Name="PART_TitleBar" Grid.Row="0" Height="40"
+                                        IsVisible="{TemplateBinding CustomChrome}"
                                         Background="{DynamicResource NekoTitleBarBrush}"
                                         BorderBrush="{DynamicResource NekoBorderBrush}"
                                         BorderThickness="0,0,0,1">
@@ -32,15 +39,15 @@
                                             <ContentControl Content="{TemplateBinding TitleBarExtra}" VerticalAlignment="Center" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                                            <Button Name="PART_MinimizeButton" Classes="icon" Width="34" Height="30">
-                                                <neko:IconParkIcon Kind="IconMinimize" Width="12" Height="12" />
+                                            <Button Name="PART_MinimizeButton" Classes="icon neko-caption" Width="34" Height="30">
+                                                <neko:CaptionIcon Kind="Minimize" Width="10" Height="10" />
                                             </Button>
-                                            <Button Name="PART_MaximizeButton" Classes="icon" Width="34" Height="30"
+                                            <Button Name="PART_MaximizeButton" Classes="icon neko-caption" Width="34" Height="30"
                                                     IsVisible="{TemplateBinding CanMaximize}">
-                                                <neko:IconParkIcon Name="PART_MaximizeIcon" Kind="IconMaximize" Width="12" Height="12" />
+                                                <neko:CaptionIcon Name="PART_MaximizeIcon" Kind="Maximize" Width="10" Height="10" />
                                             </Button>
-                                            <Button Name="PART_CloseButton" Classes="icon neko-close" Width="34" Height="30">
-                                                <neko:IconParkIcon Kind="IconClose" Width="12" Height="12" />
+                                            <Button Name="PART_CloseButton" Classes="icon neko-caption neko-close" Width="34" Height="30">
+                                                <neko:CaptionIcon Kind="Close" Width="10" Height="10" />
                                             </Button>
                                         </StackPanel>
                                     </Grid>
@@ -51,22 +58,31 @@
                                                   Padding="{TemplateBinding Padding}"
                                                   Background="{TemplateBinding Background}" />
                             </Grid>
-                            <Panel IsVisible="{TemplateBinding CanResize}">
+                            </VisualLayerManager>
+                            <Panel IsVisible="{TemplateBinding CustomChrome}">
                                 <Border Name="PART_ResizeTop" Tag="North" Height="4" VerticalAlignment="Top"
+                                        IsVisible="{TemplateBinding CanResize}"
                                         HorizontalAlignment="Stretch" Background="Transparent" Cursor="SizeNorthSouth" />
                                 <Border Name="PART_ResizeBottom" Tag="South" Height="4" VerticalAlignment="Bottom"
+                                        IsVisible="{TemplateBinding CanResize}"
                                         HorizontalAlignment="Stretch" Background="Transparent" Cursor="SizeNorthSouth" />
                                 <Border Name="PART_ResizeLeft" Tag="West" Width="4" HorizontalAlignment="Left"
+                                        IsVisible="{TemplateBinding CanResize}"
                                         VerticalAlignment="Stretch" Background="Transparent" Cursor="SizeWestEast" />
                                 <Border Name="PART_ResizeRight" Tag="East" Width="4" HorizontalAlignment="Right"
+                                        IsVisible="{TemplateBinding CanResize}"
                                         VerticalAlignment="Stretch" Background="Transparent" Cursor="SizeWestEast" />
                                 <Border Name="PART_ResizeTopLeft" Tag="NorthWest" Width="8" Height="8"
+                                        IsVisible="{TemplateBinding CanResize}"
                                         HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" Cursor="TopLeftCorner" />
                                 <Border Name="PART_ResizeTopRight" Tag="NorthEast" Width="8" Height="8"
+                                        IsVisible="{TemplateBinding CanResize}"
                                         HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" Cursor="TopRightCorner" />
                                 <Border Name="PART_ResizeBottomLeft" Tag="SouthWest" Width="8" Height="8"
+                                        IsVisible="{TemplateBinding CanResize}"
                                         HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomLeftCorner" />
                                 <Border Name="PART_ResizeBottomRight" Tag="SouthEast" Width="8" Height="8"
+                                        IsVisible="{TemplateBinding CanResize}"
                                         HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomRightCorner" />
                             </Panel>
                         </Panel>
@@ -147,7 +163,8 @@
                                     <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
                                 </Panel>
                             </Border>
-                            <Grid Name="PART_ContentHost" Grid.Row="1" Margin="0,10,0,0">
+                            <!-- 内容区裁切：荡入 / 荡出的面板在"门框"里进出，不会探出卡片边缘 -->
+                            <Grid Name="PART_ContentHost" Grid.Row="1" Margin="0,10,0,0" ClipToBounds="True">
                                 <ContentPresenter Name="PART_SelectedContentPresenter"
                                                   HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
                                                   VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
@@ -281,6 +298,26 @@
     <Style Selector="Button.neko-close:pointerover">
         <Setter Property="Background" Value="{DynamicResource NekoDangerBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource NekoDangerOnBrush}" />
+    </Style>
+
+    <!-- 标题栏按钮：悬停 / 按下的换色带 110ms 过渡。
+         悬停底色可能落在 Button 自身，也可能被宿主样式改到模板的 ContentPresenter 上，两处都挂。 -->
+    <Style Selector="Button.neko-caption">
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.11" />
+                <BrushTransition Property="Foreground" Duration="0:0:0.11" />
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Button.neko-caption /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.11" />
+                <BrushTransition Property="BorderBrush" Duration="0:0:0.11" />
+                <BrushTransition Property="Foreground" Duration="0:0:0.11" />
+            </Transitions>
+        </Setter>
     </Style>
 
     <!-- neko-row：无边框菜单行（开始菜单 / 列表行一类）。
