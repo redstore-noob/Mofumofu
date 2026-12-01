@@ -34,10 +34,20 @@ jobs:
           go-version-file: Mofumofu.ServerAgent/go.mod
           cache-dependency-path: Mofumofu.ServerAgent/go.sum
 
+      # 格式检查与平台无关，只跑一次即可。放在 Linux 上是因为 Windows runner
+      # 的 checkout 会把行尾转成 CRLF，gofmt 会把整个仓库判成未格式化，
+      # 产生与代码质量无关的误报。
       - name: gofmt
+        if: runner.os == 'Linux'
         working-directory: Mofumofu.ServerAgent
         shell: bash
-        run: test -z "$(gofmt -l .)"
+        run: |
+          out=$(gofmt -l .)
+          if [ -n "$out" ]; then
+            echo "以下文件需要 gofmt："
+            echo "$out"
+            exit 1
+          fi
 
       - name: go vet
         working-directory: Mofumofu.ServerAgent
