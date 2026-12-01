@@ -55,7 +55,20 @@ jobs:
 
       - name: go test
         working-directory: Mofumofu.ServerAgent
-        run: go test ./...
+        shell: bash
+        run: |
+          set -o pipefail
+          go test ./... 2>&1 | tee gotest.log
+
+      # 失败时把包名和用例名写进 annotation，这样不用登录也能在
+      # check run 里看到是哪条挂了，而不是只有一句 exit code 1。
+      - name: Report test failures
+        if: failure()
+        working-directory: Mofumofu.ServerAgent
+        shell: bash
+        run: |
+          echo "::error title=go test 失败::$(grep -E '^(FAIL|--- FAIL)' gotest.log | head -8 | tr '\n' ' ')"
+          grep -E -A4 '^(--- FAIL|FAIL)' gotest.log | head -40
 
   go-race:
     name: Go race detector
