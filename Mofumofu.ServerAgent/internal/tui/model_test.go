@@ -86,8 +86,11 @@ func assertGolden(t *testing.T, name, actual string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if actual != strings.TrimSuffix(string(expected), "\n") {
-		t.Fatalf("golden mismatch for %s\nactual:\n%s\nexpected:\n%s", name, actual, expected)
+	// Windows 的 checkout 在 core.autocrlf=true 下会把 golden 转成 CRLF，
+	// 逐字节比对会把行尾差异误判成 TUI 输出变化。比对前统一行尾。
+	want := strings.TrimSuffix(strings.ReplaceAll(string(expected), "\r\n", "\n"), "\n")
+	if actual != want {
+		t.Fatalf("golden mismatch for %s\nactual:\n%s\nexpected:\n%s", name, actual, want)
 	}
 }
 
