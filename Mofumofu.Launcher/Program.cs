@@ -21,9 +21,6 @@ class Program
     public static void Main(string[] args)
     {
         LaunchArguments = args;
-
-        // 原生依赖必须在任何 Avalonia / Skia 调用之前注册好搜索路径，否则加载失败会直接崩在启动阶段。
-        RegisterNativeLibraryDirectory();
         EnableHighResolutionTimer();
         AppDomain.CurrentDomain.UnhandledException += (_, e) => LogCrash("AppDomain", e.ExceptionObject as Exception);
         System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, e) =>
@@ -92,35 +89,8 @@ class Program
         }
     }
 
-    /// <summary>
-    /// 原生依赖（av_libglesv2 / libSkiaSharp / libHarfBuzzSharp / WebView2Loader）随 exe 一起
-    /// 放在同目录的 Mofumofu 子目录下，不再依赖单文件自解压到 %TEMP%。
-    /// 临时目录可能被清理、被安全软件拦截或权限受限，症状是双击完全没反应且没有任何提示。
-    /// </summary>
-    private static void RegisterNativeLibraryDirectory()
+    private static void LogCrash(string source, Exception? exception)
     {
-        if (!OperatingSystem.IsWindows()) return;
-
-        try
-        {
-            string nativeDir = System.IO.Path.Combine(AppContext.BaseDirectory, "Mofumofu");
-            if (!System.IO.Directory.Exists(nativeDir)) return;
-
-            // 系统加载器解析 DllImport 时会按 PATH 顺序查找，把原生库目录插到最前面。
-            string path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-            string[] entries = path.Split(System.IO.Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
-            if (entries.Any(e => string.Equals(e.TrimEnd('\\'), nativeDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)))
-                return;
-
-            Environment.SetEnvironmentVariable("PATH", nativeDir + System.IO.Path.PathSeparator + path);
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"[native] register directory failed: {ex.Message}");
-        }
-    }
-
-    private static void LogCrash(string source, Exception? exception)    {
         try
         {
             var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mofu-crash.log");

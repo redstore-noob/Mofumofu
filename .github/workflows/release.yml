@@ -35,15 +35,12 @@ jobs:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       # 自包含单 exe：玩家机器免装运行时
-      # 原生库不内嵌（IncludeNativeLibrariesForSelfExtract=false）：内嵌会在启动时解压到
-      # %TEMP%\.net\...，临时目录被安全软件拦截/清理时表现为双击无反应，故改由下面的步骤
-      # 摆到 exe 同目录的 Mofumofu 子目录，程序启动时把它加入 DLL 搜索路径。
       - name: Publish win-x64 single-file (self-contained)
         run: >
           dotnet publish ${{ env.PROJECT }} -c Release -r win-x64
           -p:PublishSingleFile=true
           -p:SelfContained=true
-          -p:IncludeNativeLibrariesForSelfExtract=false
+          -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableCompressionInSingleFile=true
           -p:DebugType=embedded
           -p:PublishTrimmed=${{ env.TRIM_SAFE }}
@@ -55,28 +52,9 @@ jobs:
           dotnet publish ${{ env.PROJECT }} -c Release -r win-x64
           -p:PublishSingleFile=true
           -p:SelfContained=false
-          -p:IncludeNativeLibrariesForSelfExtract=false
+          -p:IncludeNativeLibrariesForSelfExtract=true
           -p:DebugType=embedded
           -o publish/win-x64-fdd
-
-      # 原生依赖集中到 <exe 同目录>\Mofumofu\，运行时不再往 %TEMP% 解压任何东西
-      - name: Stage native libraries into Mofumofu folder
-        shell: pwsh
-        run: |
-          $natives = @('av_libglesv2.dll', 'libSkiaSharp.dll', 'libHarfBuzzSharp.dll', 'WebView2Loader.dll')
-          foreach ($dir in @('publish/win-x64', 'publish/win-x64-fdd')) {
-            $target = Join-Path $dir 'Mofumofu'
-            New-Item -ItemType Directory -Force -Path $target | Out-Null
-            foreach ($name in $natives) {
-              $src = Join-Path $dir $name
-              if (Test-Path $src) { Move-Item $src -Destination (Join-Path $target $name) -Force }
-            }
-            if (Test-Path (Join-Path $dir 'runtimes')) {
-              Move-Item (Join-Path $dir 'runtimes') -Destination (Join-Path $target 'runtimes') -Force
-            }
-            Get-ChildItem -Path "$dir/*.pdb", "$dir/*.xml" -File -ErrorAction SilentlyContinue | Remove-Item -Force
-            Write-Host "$dir => $((Get-ChildItem $target -File | Measure-Object).Count) 个原生库"
-          }
 
       # NekoSolo 安装器：发布 NekoSolo 单 exe，把主启动器发布目录打成载荷 zip 追加到尾部
       # （exe = 安装器本体 + zip 载荷 + 32 字节 NKSOLO1 尾标，见 NekoSolo/FORMAT.md）
@@ -150,19 +128,20 @@ jobs:
       - name: Stage artifacts
         shell: pwsh
         run: |
-          # 原生库现在在 exe 同目录的 Mofumofu 子目录里，单独一个 exe 无法启动，
-          # 因此只发布「exe + Mofumofu 文件夹」的 zip（GitHubUpdater 优先挑含 win 的 zip）。
-          Compress-Archive -Path "publish/win-x64/*"     -DestinationPath dist/Mofumofu-win-x64.zip -Force
-          Compress-Archive -Path "publish/win-x64-fdd/*" -DestinationPath dist/Mofumofu-win-x64-fdd.zip -Force
-          Get-ChildItem dist | Select-Object Name,Length | Format-Table -AutoSize
+          # 单文件 Launcher 本体直接作为独立产物（自包含 = 免装运行时；fdd = 体积小）
+          Copy-Item publish/win-x64/Mofumofu.Launcher.exe dist/Mofumofu-win-x64.exe
+          Copy-Item publish/win-x64-fdd/Mofumofu.Launcher.exe dist/Mofumofu-win-x64-fdd.exe
+          # zip 里打包两份 exe（GitHubUpdater 优先挑含 win 的 zip），另附 NekoSolo 安装器
+          Compress-Archive -Path publish/win-x64/Mofumofu.Launcher.exe, publish/win-x64-fdd/Mofumofu.Launcher.exe -DestinationPath dist/Mofumofu-win-x64.zip -Force
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
           name: windows-artifacts
           path: |
+            dist/Mofumofu-win-x64.exe
+            dist/Mofumofu-win-x64-fdd.exe
             dist/Mofumofu-win-x64.zip
-            dist/Mofumofu-win-x64-fdd.zip
             dist/Mofumofu-Setup-win-x64.exe
             dist/NekoSolo-win-x64.exe
             dist/NekoSolo-win-x64.zip
