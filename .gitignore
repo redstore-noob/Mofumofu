@@ -4,9 +4,12 @@
 *.user
 *.suo
 
-# IDE
+# IDE / 编辑器本地状态
 .vs/
+.vscode/
 .idea/
+.fleet/
+.zed/
 .refs/
 .screenshots/
 .video_agent/
@@ -14,6 +17,45 @@
 .workbuddy/
 promo/
 *.log
+*.code-workspace
+*.sublime-workspace
+*.swp
+
+# AI 编码工具的项目本地目录（配置、缓存、会话历史），一律不入库。
+# 某个工具的规则文件想随仓库共享时，在下面用 ! 单独放行，例如：
+#   !.claude/agents/
+.codebuddy/
+.claude/
+.cursor/
+.continue/
+.windsurf/
+.codeium/
+.tabnine/
+.sourcegraph/
+.aider/
+.aider.chat.history.md
+.aider.tags.cache.v*/
+.roo/
+.kiro/
+.trae/
+.qodo/
+.sweep/
+.augment/
+.goose/
+.opencode/
+.crush/
+.amp/
+.gemini/
+.serena/
+
+# 本地密钥与覆盖配置：只放行模板文件
+.env
+.env.*
+!.env.example
+
+# 语言/工具的本地依赖与编译缓存（各子项目另有自己的 .gitignore）
+node_modules/
+target/
 
 # 本地游戏目录（录制 promo 时生成的演示实例、截图等，不入库）
 .minecraft/
@@ -34,6 +76,14 @@ publish/
 dist/
 payload.zip
 artifacts/
+
+# Tauri 安装器的零构建前端必须入库：tauri.conf.json 的 frontendDist 指向 Installer/dist，
+# 缺失会让 release.yml 的 Windows 安装器构建直接失败（上面的 dist/ 规则要在这里放行）
+!Installer/dist/
+# 游离的 cargo target（Installer/.gitignore 只忽略 src-tauri/target/）
+Installer/target/
+# 安装器界面的本地单文件预览页，不参与任何构建
+/installer-preview.html
 
 # 本地打包中间目录（与 .github/workflows/release.yml 的 stage 路径保持一致）
 pkgroot/
