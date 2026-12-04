@@ -16,6 +16,12 @@ from __future__ import annotations
 
 import json
 import pathlib
+import sys
+
+# Windows 控制台默认走 ANSI 代码页（cp1252/cp936 等），print 中文会抛
+# UnicodeEncodeError 直接把 CI 步骤打挂（GitHub windows runner 同样如此），
+# 所以统一把标准输出改成 UTF-8。
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 # scripts/ -> Installer/ -> 仓库根目录
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
