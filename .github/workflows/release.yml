@@ -1,7 +1,8 @@
 name: Release Build
 
 # 发布流水线：push v* 标签触发
-# Windows 单 exe（含 NekoSolo 载荷打包演示产物）+ macOS dmg + Linux deb/rpm/pkg.tar.zst
+# Windows 只出两个产物：Tauri 安装器（Installer/）打的 NSIS 安装包 + 单文件自包含便携版；
+# macOS dmg + Linux deb/rpm/pkg.tar.zst 保持不变
 on:
   push:
     tags:
@@ -21,10 +22,14 @@ env:
 
 jobs:
   # ------------------------------------------------------------------
-  # Windows：单文件 exe（框架依赖 + 自包含两份）
+  # Windows：只出两个产物
+  #   1. Mofumofu Setup win-x64.exe —— Installer/（Tauri）打的 NSIS 安装包，payload 为同一份单文件发布
+  #   2. Mofumofu-win-x64.exe      —— 单文件自包含便携版（免装运行时）
+  # 便携版保留插件系统；NativeAOT 因 WebView2(COM 互操作)、YamlDotNet 反射序列化、
+  # 反射式 XAML 绑定（100+ 处）不可行，已放弃。
   # ------------------------------------------------------------------
   windows:
-    name: Windows 单exe
+    name: Windows 安装器 + 便携版
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,7 +39,34 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      # 自包含单 exe：玩家机器免装运行时
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: Installer/package-lock.json
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      # lto + codegen-units=1 的 release 编译很慢，不缓存会逼近 job 超时
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Installer/src-tauri
+
+      # Installer/ 必须入库（含 dist/ 零构建前端），否则安装器无从构建
+      - name: Check installer sources
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "Installer/src-tauri/tauri.conf.json")) {
+            throw "Installer/src-tauri 未入库：需要把 Installer/ 提交到仓库，CI 才能构建安装器。"
+          }
+          if (-not (Test-Path "Installer/dist/index.html")) {
+            throw "Installer/dist 未入库：tauri.conf.json 的 frontendDist 指向 ../dist，缺失会导致构建失败。"
+          }
+
+      # 自包含单 exe：玩家机器免装运行时（便携版与安装器 payload 共用这一份）
       - name: Publish win-x64 single-file (self-contained)
         run: >
           dotnet publish ${{ env.PROJECT }} -c Release -r win-x64
@@ -46,93 +78,56 @@ jobs:
           -p:PublishTrimmed=${{ env.TRIM_SAFE }}
           -o publish/win-x64
 
-      # 框架依赖单 exe：体积小，适合已装 .NET 的用户
-      - name: Publish win-x64 single-file (framework-dependent)
-        run: >
-          dotnet publish ${{ env.PROJECT }} -c Release -r win-x64
-          -p:PublishSingleFile=true
-          -p:SelfContained=false
-          -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:DebugType=embedded
-          -o publish/win-x64-fdd
-
-      # NekoSolo 安装器：发布 NekoSolo 单 exe，把主启动器发布目录打成载荷 zip 追加到尾部
-      # （exe = 安装器本体 + zip 载荷 + 32 字节 NKSOLO1 尾标，见 NekoSolo/FORMAT.md）
-      - name: Publish NekoSolo installer
-        run: >
-          dotnet publish NekoSolo/NekoSolo.csproj -c Release -r win-x64
-          -p:PublishSingleFile=true
-          -p:SelfContained=true
-          -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true
-          -p:DebugType=embedded
-          -o publish/nekosolo
-
-      - name: Build NekoSolo payload package
+      # 安装器从 exe 同级 payload/ 读取载荷，并校验 Mofumofu.Launcher.exe 存在；
+      # src-tauri/payload 被 .gitignore 忽略，必须在 CI 里 stage
+      - name: Stage installer payload
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          New-Item -ItemType Directory -Force -Path Installer/src-tauri/payload | Out-Null
+          Copy-Item publish/win-x64/* Installer/src-tauri/payload -Recurse -Force
 
-          # 联网安装器（空壳 exe）：就是追加载荷之前的安装器本体。
-          # 打开后查询 GitHub Releases，下载 NekoSolo-win-x64.zip 再解压安装，
-          # 因此体积只有安装器本体大小，适合直接分发。
-          Copy-Item publish/nekosolo/NekoSolo.exe dist/Mofumofu-Setup-win-x64.exe
+      # 许可文本跟随根 LICENSE（Apache-2.0 第 4 条要求分发时随附全文）
+      - name: Sync installer license text
+        shell: pwsh
+        run: python Installer/scripts/sync_license.py
 
-          # 载荷 zip：主启动器整套发布产物（安装器会在玩家机器上解包它们）
-          $stage = "publish/nekosolo-payload"
-          New-Item -ItemType Directory -Force -Path "$stage/files" | Out-Null
-          Copy-Item publish/win-x64/* "$stage/files" -Recurse -Force
-          @{ format = 2; packId = 'mofumofu'; packName = 'Mofumofu'; packVersion = '${{ env.MOFU_BUILD_TAG }}'; author = 'Mofumofu' } |
-            ConvertTo-Json | Set-Content "$stage/manifest.json" -Encoding utf8NoBOM
-          Compress-Archive -Path "$stage/*" -DestinationPath payload.zip -Force
-          Copy-Item payload.zip dist/NekoSolo-win-x64.zip
+      - name: Install installer dependencies
+        working-directory: Installer
+        run: npm ci
 
-          $exe = "publish/nekosolo/NekoSolo.exe"
-          $bytes = [System.IO.File]::ReadAllBytes($exe)
-          $zip  = [System.IO.File]::ReadAllBytes("payload.zip")
+      # 版本号两处同步：tauri.conf.json 用 --config 覆盖（决定包名与 NSIS 版本），
+      # installer.rs 的 CONFIG.version 决定界面显示与注册表 DisplayVersion
+      - name: Build Tauri installer (NSIS)
+        working-directory: Installer
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $ver = ''
+          if ($tag -match '^v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.\-]+)?)$') { $ver = $Matches[1] }
 
-          # 尾标 32 字节：魔数 "NKSOLO1\x01" + offset(8) + length(8) + crc32(4) + 保留(4)
-          $magic = [System.Text.Encoding]::ASCII.GetBytes("NKSOLO1`u{0001}")
-          $offset = [int64]$bytes.Length
-          $length = [int64]$zip.Length
-
-          # PowerShell 算 CRC32：全程 long 无符号右移，避开 uint32 字面量/转换的有符号坑
-          $crcTable = New-Object 'long[]' 256
-          for ($i = 0; $i -lt 256; $i++) {
-            $c = [long]$i
-            for ($k = 0; $k -lt 8; $k++) {
-              if (($c -band 1L) -ne 0L) { $c = (0xEDB88320L) -bxor ($c -shr 1L) } else { $c = $c -shr 1L }
-            }
-            $crcTable[$i] = $c
+          if ($ver) {
+            $rs = "src-tauri/src/installer.rs"
+            $text = Get-Content -Raw -Encoding UTF8 $rs
+            $text = (New-Object System.Text.RegularExpressions.Regex 'version:\s*"[^"]*"').Replace($text, "version: `"$ver`"", 1)
+            [System.IO.File]::WriteAllText((Resolve-Path $rs), $text, (New-Object System.Text.UTF8Encoding $false))
+            npx tauri build --bundles nsis --ci --config "{`"version`":`"$ver`"}"
+          } else {
+            npx tauri build --bundles nsis --ci
           }
-          $crc32 = 0xFFFFFFFFL
-          foreach ($b in $zip) {
-            $crc32 = ($crc32 -shr 8L) -bxor $crcTable[[int](($crc32 -bxor [long]$b) -band 0xFFL)]
-          }
-          $crc32 = $crc32 -bxor 0xFFFFFFFFL
-          $crc32u = [uint32]($crc32 -band 0xFFFFFFFFL)
-
-          $trailer = New-Object byte[] 32
-          [Array]::Copy($magic, 0, $trailer, 0, 8)
-          [Array]::Copy([BitConverter]::GetBytes($offset), 0, $trailer, 8, 8)
-          [Array]::Copy([BitConverter]::GetBytes($length), 0, $trailer, 16, 8)
-          [Array]::Copy([BitConverter]::GetBytes($crc32u), 0, $trailer, 24, 4)
-
-          $out = New-Object byte[] ($bytes.Length + $zip.Length + 32)
-          [Array]::Copy($bytes, 0, $out, 0, $bytes.Length)
-          [Array]::Copy($zip, 0, $out, $bytes.Length, $zip.Length)
-          [Array]::Copy($trailer, 0, $out, $bytes.Length + $zip.Length, 32)
-          [System.IO.File]::WriteAllBytes("dist/NekoSolo-win-x64.exe", $out)
-          Write-Host "NekoSolo 打包完成：$($out.Length) 字节，载荷 $($length) 字节，CRC=0x$($crc32u.ToString('X8'))"
 
       - name: Stage artifacts
         shell: pwsh
         run: |
-          # 单文件 Launcher 本体直接作为独立产物（自包含 = 免装运行时；fdd = 体积小）
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+
+          # 便携版：单文件自包含 exe。GitHubUpdater 的资产名白名单只放行 [A-Za-z0-9._-]，
+          # 会挑中它做自动更新（非 zip 分支直接 copy 覆盖当前 exe）
           Copy-Item publish/win-x64/Mofumofu.Launcher.exe dist/Mofumofu-win-x64.exe
-          Copy-Item publish/win-x64-fdd/Mofumofu.Launcher.exe dist/Mofumofu-win-x64-fdd.exe
-          # zip 里打包两份 exe（GitHubUpdater 优先挑含 win 的 zip），另附 NekoSolo 安装器
-          Compress-Archive -Path publish/win-x64/Mofumofu.Launcher.exe, publish/win-x64-fdd/Mofumofu.Launcher.exe -DestinationPath dist/Mofumofu-win-x64.zip -Force
+
+          # 安装包：文件名故意带空格 —— 白名单会拒绝它，避免自动更新把安装器当启动器覆盖
+          $setup = Get-ChildItem "Installer/src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
+          if (-not $setup) { throw "未找到 NSIS 安装包" }
+          Copy-Item $setup.FullName "dist/Mofumofu Setup win-x64.exe"
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
@@ -140,11 +135,7 @@ jobs:
           name: windows-artifacts
           path: |
             dist/Mofumofu-win-x64.exe
-            dist/Mofumofu-win-x64-fdd.exe
-            dist/Mofumofu-win-x64.zip
-            dist/Mofumofu-Setup-win-x64.exe
-            dist/NekoSolo-win-x64.exe
-            dist/NekoSolo-win-x64.zip
+            dist/Mofumofu Setup win-x64.exe
 
   # ------------------------------------------------------------------
   # macOS：dmg

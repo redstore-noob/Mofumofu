@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mofumofu 安装器</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="aurora" aria-hidden="true">
+  <span class="blob blob-a"></span>
+  <span class="blob blob-b"></span>
+  <span class="blob blob-c"></span>
+  <span class="mesh"></span>
+</div>
+
+<div class="shell">
+
+  <header class="titlebar" data-tauri-drag-region>
+    <div class="titlebar-brand" data-tauri-drag-region>
+      <img class="brand-icon" src="assets/appicon.png" alt="">
+      <span class="brand-name" data-i18n="app.title">Mofumofu 安装器</span>
+    </div>
+    <div class="titlebar-tools">
+      <button class="button button--ghost button--sm" id="lang-toggle" type="button" data-i18n-title="cap.lang">
+        <span id="lang-toggle-label">EN</span>
+      </button>
+      <button class="button button--ghost button--icon" id="theme-toggle" type="button" data-i18n-title="cap.theme">
+        <svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.2"/>
+          <path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7"/>
+        </svg>
+        <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 14.2A8.2 8.2 0 0 1 9.8 4 8.2 8.2 0 1 0 20 14.2Z"/>
+        </svg>
+      </button>
+      <button class="button button--ghost button--icon" id="win-min" type="button" data-i18n-title="cap.minimize">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+      </button>
+      <button class="button button--ghost button--icon button--danger" id="win-close" type="button" data-i18n-title="cap.close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+
+    <!-- 全程只有这一块毛玻璃面板：切换步骤时它会变形（宽高过渡），内容交叉淡入淡出 -->
+    <section class="panel glass" id="panel">
+
+      <div class="view view-hero is-active" data-view="0">
+        <img class="hero-logo" src="assets/appicon.png" alt="">
+        <h1 class="hero-name">Mofumofu</h1>
+      </div>
+
+      <div class="view" data-view="1">
+        <div class="panel-head">
+          <h1 class="headline headline-sm" data-i18n="license.title">许可协议</h1>
+        </div>
+        <div class="doc glass-soft" id="license" tabindex="0"></div>
+        <div class="doc-foot">
+          <div class="check-row">
+            <input class="checkbox" type="checkbox" id="agree" disabled>
+            <label class="label" for="agree" data-i18n="license.agree">我已阅读并同意许可协议</label>
+          </div>
+          <span class="doc-foot-right">
+            <button class="button button--link" id="license-switch" type="button" hidden></button>
+            <span class="note" id="license-hint" data-i18n="license.hint.scroll">请滚动阅读至底部</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="view" data-view="2">
+        <div class="panel-head">
+          <h1 class="headline" data-i18n="path.title">选择安装位置</h1>
+          <p class="sub" data-i18n="path.lead">软件将安装到以下目录，你也可以点击浏览进行更改。</p>
+        </div>
+
+        <div class="field">
+          <label class="label" for="install-path" data-i18n="path.label">安装目录</label>
+          <div class="field-row">
+            <input class="input" id="install-path" type="text" spellcheck="false" autocomplete="off" aria-describedby="path-error">
+            <button class="button button--outline" id="browse" type="button" data-i18n="path.browse">浏览…</button>
+          </div>
+          <p class="field-error" id="path-error" hidden></p>
+        </div>
+
+        <div class="meter glass-soft">
+          <div class="meter-row">
+            <span data-i18n="path.need">所需空间</span>
+            <b id="need-space">—</b>
+          </div>
+          <div class="meter-row">
+            <span data-i18n="path.free">可用空间</span>
+            <b id="free-space">—</b>
+          </div>
+          <div class="progress" id="space-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-i18n-aria="path.spaceLabel">
+            <i id="space-fill"></i>
+          </div>
+        </div>
+      </div>
+
+      <div class="view view-center" data-view="3">
+        <div class="panel-head">
+          <h1 class="headline headline-sm" id="install-title">正在安装</h1>
+          <p class="sub" id="install-lead">请稍候，我们正在为你配置 Mofumofu…</p>
+        </div>
+
+        <div class="progress-box" id="progress-box">
+          <div class="progress" id="install-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-i18n-aria="install.progressLabel">
+            <i id="progress-fill"></i>
+          </div>
+          <div class="progress-meta">
+            <span id="status">正在准备…</span>
+            <span class="percent" id="percent">0%</span>
+          </div>
+        </div>
+
+        <div class="alert alert--destructive" id="install-error" role="alert" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 4 2.8 20h18.4L12 4z"/><path d="M12 10v4.6M12 17.4h.01"/>
+          </svg>
+          <div class="alert__desc" id="error-msg"></div>
+        </div>
+      </div>
+
+      <div class="view view-center" data-view="4">
+        <div class="panel-head">
+          <h1 class="headline" data-i18n="done.title">安装完成</h1>
+          <p class="sub" data-i18n="done.lead">Mofumofu 已经准备就绪，现在就可以开始使用了。</p>
+        </div>
+        <dl class="facts glass-soft">
+          <div class="fact">
+            <dt data-i18n="done.path">安装位置</dt>
+            <dd id="sum-path">—</dd>
+          </div>
+          <div class="fact">
+            <dt data-i18n="done.version">版本</dt>
+            <dd id="sum-version">2.4.0</dd>
+          </div>
+        </dl>
+        <div class="check-row check-row--center">
+          <input class="checkbox" type="checkbox" id="launch" checked>
+          <label class="label" for="launch" data-i18n="done.launch">安装完成后立即启动 Mofumofu</label>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <footer class="bar">
+    <button class="button button--outline" id="back" type="button" data-i18n="btn.back">上一步</button>
+    <button class="button button--default" id="next" type="button">下一步</button>
+  </footer>
+
+</div>
+
+<script src="license.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

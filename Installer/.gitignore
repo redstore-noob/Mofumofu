@@ -1,0 +1,11 @@
+node_modules/
+src-tauri/target/
+src-tauri/payload/
+*.lnk
+
+# tauri-build 每次构建都会按 capabilities/ 重新生成这些权限 schema，
+# 入库只会带来无意义的 diff
+src-tauri/gen/schemas/
+
+# CI 用 npm ci（package-lock.json）；保留两个 lock 容易走错包管理器
+pnpm-lock.yaml
