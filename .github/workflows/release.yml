@@ -105,15 +105,21 @@ jobs:
           $ver = ''
           if ($tag -match '^v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.\-]+)?)$') { $ver = $Matches[1] }
 
+          $tauriArgs = @('build', '--bundles', 'nsis', '--ci')
+
           if ($ver) {
             $rs = "src-tauri/src/installer.rs"
             $text = Get-Content -Raw -Encoding UTF8 $rs
             $text = (New-Object System.Text.RegularExpressions.Regex 'version:\s*"[^"]*"').Replace($text, "version: `"$ver`"", 1)
             [System.IO.File]::WriteAllText((Resolve-Path $rs), $text, (New-Object System.Text.UTF8Encoding $false))
-            npx tauri build --bundles nsis --ci --config "{`"version`":`"$ver`"}"
-          } else {
-            npx tauri build --bundles nsis --ci
+
+            # --config 直接给 JSON 字符串时，双引号会被 npx.cmd 吞掉，tauri 收到
+            # {version:x.y.z} 直接报 failed to parse config，所以写临时文件按路径传
+            [System.IO.File]::WriteAllText((Join-Path $PWD 'tauri.version.json'), "{`"version`":`"$ver`"}", (New-Object System.Text.UTF8Encoding $false))
+            $tauriArgs += @('--config', 'tauri.version.json')
           }
+
+          npx tauri @tauriArgs
 
       - name: Stage artifacts
         shell: pwsh
