@@ -1416,9 +1416,23 @@ public partial class MainWindow : NekoWindow
             _accountChoices,
             _selectedAccount,
             SelectAccount,
-            () => Shell.Go("account"));
+            () => Shell.Go("account"),
+            ShowAddAccountDialog);
 
         MofuPopover.Show(AccountChip, picker, true);
+    }
+
+    /// <summary>开始栏浮层里的「添加账号」：与账户页共用同一个三标签面板。</summary>
+    private void ShowAddAccountDialog()
+    {
+        var panel = new AddAccountPanel();
+        panel.AccountAdded += name =>
+        {
+            MofuDialog.Close(panel);
+            Shell.Toast(L.T("Account.Toast.Added", "已添加账号「{0}」", name));
+        };
+
+        Shell.Dialog(panel, L.T("Account.Add.Title", "添加账号"), AccountChip);
     }
 
     private void SelectAccount(AccountChoice choice)
@@ -1756,6 +1770,9 @@ public partial class MainWindow : NekoWindow
         ReloadStartBarChoices();
         SyncLaunchState();
     }
+
+    /// <summary>账号集合变了（任意入口新增 / 删除 / 改默认）：开始栏重读存储，列表不再停留在旧快照。</summary>
+    private void OnAccountsChanged() => ReloadStartBarChoices();
 
     private void SyncLaunchState()
     {

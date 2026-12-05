@@ -171,6 +171,7 @@ public partial class AccountView
         LocalSettings.Current.SelectedAccountName = row.Name;
         LocalSettings.Save();
         GameState.SetAccount(row.Name);
+        AccountsChanged.Notify();
         Shell.Toast(L.T("Account.Toast.SetDefault", "已把「{0}」设为默认账号", row.Name));
     }
 
@@ -260,6 +261,7 @@ public partial class AccountView
         }
 
         LocalSettings.Save();
+        AccountsChanged.Notify();
         if (deleteFailure is null)
         {
             Shell.Toast(L.T("Account.Toast.Deleted", "已删除账号「{0}」", row.Name));
@@ -271,69 +273,18 @@ public partial class AccountView
         }
     }
 
-    // ---------------- 添加账号（正版系统浏览器登录 / 离线账号） ----------------
+    // ---------------- 添加账号（三种类型共用同一个标签面板） ----------------
 
     private void ShowAddAccountDialog(Control? anchor)
     {
-        var nameBox = MofuDialog.Input(hint: L.T("Account.Add.NicknameHint", "例如：Mofu_Steve"));
-
-        // 按钮自己要参与关闭流程，先声明再赋值（局部变量不能在自己的初始化器里被闭包引用）
-        Button premiumButton = null!;
-        premiumButton = MofuDialog.Primary(L.T("Account.Add.PremiumLogin", "Microsoft 正版登录"), () =>
+        var panel = new AddAccountPanel();
+        panel.AccountAdded += name =>
         {
-            CloseActiveDialog(premiumButton);
-            StartPremiumLogin();
-        });
-        premiumButton.HorizontalAlignment = HorizontalAlignment.Stretch;
-
-        Button cancelButton = null!;
-        cancelButton = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => CloseActiveDialog(cancelButton));
-
-        var offlineButton = MofuDialog.Secondary(L.T("Account.Add.OfflineConfirm", "添加离线账号"), () => { });
-
-        var form = MofuDialog.Stack(width: 340);
-        form.Children.Add(MofuDialog.Message(L.T(
-            "Account.Add.Hint",
-            "正版登录会打开系统浏览器，登录完成后回到这里显示处理过程；离线账号直接输入名称即可。")));
-        form.Children.Add(premiumButton);
-        form.Children.Add(new Border { Height = 1, Background = ThemeTokens.Brush("NekoBorderBrush") });
-        form.Children.Add(MofuDialog.Field(L.T("Account.Add.OfflineSection", "或添加离线账号"), nameBox));
-        form.Children.Add(MofuDialog.Footer(cancelButton, offlineButton));
-
-        offlineButton.Click += (_, _) =>
-        {
-            var name = (nameBox.Text ?? string.Empty).Trim();
-
-            if (name.Length == 0)
-            {
-                Shell.Toast(L.T("Account.Add.EmptyName", "请输入账号名"));
-
-                return;
-            }
-
-            try
-            {
-                new MinecraftTokenHandle().SaveOfflineAccount(name);
-            }
-            catch (Exception error)
-            {
-                SkinLog("save offline account failed", error);
-                Shell.Toast(L.T("Account.Toast.AddOfflineFailed", "保存离线账号失败：{0}", error.Message));
-                return;
-            }
-
-            LocalSettings.Current.SelectedAccountName = name;
-            LocalSettings.Save();
-            GameState.SetAccount(name);
-
-            var row = new AccountRow(name, false, _accounts.Count == 0);
-            _accounts.Add(row);
-            Select(row);
-            Shell.Toast(L.T("Account.Toast.AddedOffline", "已添加离线账号「{0}」", name));
-            CloseActiveDialog(offlineButton);
+            CloseActiveDialog(panel);
+            Shell.Toast(L.T("Account.Toast.Added", "已添加账号「{0}」", name));
         };
 
-        Shell.Dialog(form, L.T("Account.Add.Title", "添加账号"), anchor);
+        Shell.Dialog(panel, L.T("Account.Add.Title", "添加账号"), anchor);
     }
 
     /// <summary>弹窗内容里的按钮：取它所在的 MofuDialogHost 关掉当前弹窗。</summary>

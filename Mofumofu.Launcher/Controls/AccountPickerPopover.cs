@@ -29,7 +29,8 @@ public sealed class AccountPickerPopover : Border
         IReadOnlyList<AccountChoice> accounts,
         AccountChoice? selected,
         Action<AccountChoice> onPick,
-        Action onManage)
+        Action onManage,
+        Action onAdd)
     {
         Width = 320;
         MaxHeight = 420;
@@ -60,8 +61,8 @@ public sealed class AccountPickerPopover : Border
             ClipToBounds = true,
             Padding = new Thickness(10),
             Child = accounts.Count == 0
-                ? BuildEmpty(onManage)
-                : BuildBody(accounts, selected, onPick, onManage),
+                ? BuildEmpty(onManage, onAdd)
+                : BuildBody(accounts, selected, onPick, onManage, onAdd),
         };
     }
 
@@ -79,7 +80,8 @@ public sealed class AccountPickerPopover : Border
         IReadOnlyList<AccountChoice> accounts,
         AccountChoice? selected,
         Action<AccountChoice> onPick,
-        Action onManage)
+        Action onManage,
+        Action onAdd)
     {
         var list = new StackPanel { Spacing = 2 };
         list.Children.Add(BuildGroupHeader(L.T("Shell.AccountPicker.Title", "账号"), accounts.Count));
@@ -103,7 +105,11 @@ public sealed class AccountPickerPopover : Border
             Padding = new Thickness(0, 8, 0, 0),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(0, 1, 0, 0),
-            Child = BuildManageButton(onManage),
+            Child = new StackPanel
+            {
+                Spacing = 6,
+                Children = { BuildAddButton(onAdd), BuildManageButton(onManage) },
+            },
         };
 
         var body = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
@@ -274,6 +280,47 @@ public sealed class AccountPickerPopover : Border
         };
     }
 
+    /// <summary>「添加账号」：关掉浮层后由宿主弹出三标签添加面板。</summary>
+    private Button BuildAddButton(Action onAdd)
+    {
+        var content = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 7,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        content.Children.Add(new IconParkIcon
+        {
+            Kind = "IconPlus",
+            Width = 13,
+            Height = 13,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = L.T("Account.Add.Title", "添加账号"),
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+
+        var button = new Button
+        {
+            Classes = { "primary", "dialog-action" },
+            Height = 34,
+            MinWidth = 0,
+            FontSize = 12,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            Content = content,
+        };
+        button.Click += (_, _) =>
+        {
+            MofuPopover.Close(button);
+            onAdd();
+        };
+        return button;
+    }
+
     private static Button BuildManageButton(Action onManage)
     {
         var content = new StackPanel
@@ -314,7 +361,7 @@ public sealed class AccountPickerPopover : Border
         return button;
     }
 
-    private Control BuildEmpty(Action onManage)
+    private Control BuildEmpty(Action onManage, Action onAdd)
     {
         var panel = new StackPanel
         {
@@ -357,15 +404,20 @@ public sealed class AccountPickerPopover : Border
             Foreground = ThemeTokens.Brush("NekoMutedBrush"),
         });
 
+        var add = BuildAddButton(onAdd);
+        add.HorizontalAlignment = HorizontalAlignment.Center;
+        add.Padding = new Thickness(16, 0);
+        add.Margin = new Thickness(0, 10, 0, 0);
+        panel.Children.Add(add);
+
         var go = new Button
         {
             Content = L.T("Shell.AccountPicker.GoManage", "前往账号页"),
-            Classes = { "primary", "dialog-action" },
+            Classes = { "dialog-action", "dialog-secondary" },
             Height = 34,
             MinWidth = 0,
             Padding = new Thickness(16, 0),
             HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 10, 0, 0),
         };
         go.Click += (_, _) =>
         {

@@ -25,8 +25,7 @@ namespace Mofumofu.Launcher.Views;
 /// <para>
 /// 本文件放共享状态、当前账号、生命周期、主题与公共小工具；其余职责按文件拆分：
 /// <list type="bullet">
-/// <item><c>AccountView.Accounts.cs</c>　账号列表的加载 / 增删 / 设默认</item>
-/// <item><c>AccountView.Login.cs</c>　Microsoft 正版登录流程</item>
+/// <item><c>AccountView.Accounts.cs</c>　账号列表的加载 / 增删 / 设默认 / 添加账号弹窗</item>
 /// <item><c>AccountView.Preview.cs</c>　皮肤解析、推送给 3D 查看器与换肤入口</item>
 /// <item><c>AccountView.Appearance.cs</c>　披风 / 模型 / 动画开关</item>
 /// <item><c>AccountView.SkinEditor.cs</c>　WebView 3D 皮肤编辑器</item>
@@ -46,17 +45,15 @@ public partial class AccountView : UserControl
     private AccountRow? _skinEditorRow;
     private int _skinEditorTicks;
     private bool _skinEditorClosing;
-    private LoginBrowserWindow? _loginWindow;
 
     private CancellationTokenSource? _skinCts;
-    private CancellationTokenSource? _loginCts;
-    private string? _loginBrowserError;
     private SkinTexture? _skinTexture;
     private bool? _modelChoice;
     private bool _ready;
     private bool _syncingModel;
     private bool _syncingCape;
     private bool _themeSubscribed;
+    private bool _accountsSubscribed;
     private string? _nativeSkinSource;
     private string? _nativeCapeSource;
 
@@ -172,7 +169,16 @@ public partial class AccountView : UserControl
             _themeSubscribed = true;
         }
 
+        if (!_accountsSubscribed)
+        {
+            AccountsChanged.Changed += OnAccountsChanged;
+            _accountsSubscribed = true;
+        }
+
         ApplyTheme();
+
+        // 页面缓存会保留控件：离开期间账号可能已被别处（开始栏浮层 / 向导）增删，回来先重读存储
+        if (_ready) LoadAccounts();
 
         // 页面缓存会保留控件；若离开期间取消了皮肤解析，回来后必须重新开始。
         if (_ready && _skinCts?.IsCancellationRequested == true)
@@ -187,8 +193,17 @@ public partial class AccountView : UserControl
             _themeSubscribed = false;
         }
 
+        if (_accountsSubscribed)
+        {
+            AccountsChanged.Changed -= OnAccountsChanged;
+            _accountsSubscribed = false;
+        }
+
         _skinCts?.Cancel();
     }
+
+    /// <summary>凭据存储变了（开始栏浮层 / 向导 / 本页动作）：重读存储，列表与预览跟着刷新。</summary>
+    private void OnAccountsChanged() => LoadAccounts();
 
     // ---------------- 主题 ----------------
 
