@@ -518,6 +518,47 @@ public sealed class ModrinthBundleMake
         }
     }
 
+    /// <summary>
+    /// 导出前预览：返回真正会写进包的索引结构（files 为空——Modrinth 直链要到导出时才解析）
+    /// 以及会落进 overrides 的文件清单。调用方拿它当预览展示，不再自己拼一份假索引。
+    /// </summary>
+    public static string BuildPreviewJson(ModpackExportOptions options, string contentDirectory)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        string packVersion = string.IsNullOrWhiteSpace(options.PackVersion) ? "1.0.0" : options.PackVersion;
+
+        HashSet<string> included = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string path in options.IncludedPaths) included.Add(path.Replace('\\', '/'));
+
+        List<string> overrides = [];
+        foreach (ModpackContentItem item in CollectContent(contentDirectory))
+        {
+            if (included.Count > 0 && !included.Contains(item.RelativePath)) continue;
+
+            if (!item.IsDirectory)
+            {
+                overrides.Add(OverridesRoot + "/" + item.RelativePath);
+                continue;
+            }
+
+            string source = Path.Combine(contentDirectory, item.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+            foreach (string file in EnumerateSafe(source))
+            {
+                overrides.Add(OverridesRoot + "/" + Path.GetRelativePath(contentDirectory, file).Replace('\\', '/'));
+            }
+        }
+
+        overrides.Sort(StringComparer.OrdinalIgnoreCase);
+        string index = BuildIndexJson(options, packVersion, new Dictionary<string, ModrinthIndexFile>(StringComparer.OrdinalIgnoreCase));
+
+        var preview = new
+        {
+            index = JsonSerializer.Deserialize<JsonElement>(index),
+            overrides,
+        };
+        return JsonSerializer.Serialize(preview, WriteOptions);
+    }
+
     private static string BuildIndexJson(ModpackExportOptions options, string packVersion, Dictionary<string, ModrinthIndexFile> declaredByPath)
     {
         ModrinthIndex index = new()
