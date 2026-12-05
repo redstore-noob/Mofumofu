@@ -266,19 +266,46 @@ internal static partial class WidgetCards
             {
                 if (detached) return;
 
-    public static Control Greeting()
-    {
-        var hour = DateTime.Now.Hour;
-        var (greeting, emoji) = hour switch
-        {
-            >= 5 and < 12 => (L.T("Home.Greeting.Morning", "早上好"), "🌅"),
-            >= 12 and < 18 => (L.T("Home.Greeting.Noon", "中午好"), "☀️"),
-            _ => (L.T("Home.Greeting.Evening", "晚上好"), "🌙"),
-        };
-        var quote = WidgetData.GreetingQuotes[hour % WidgetData.GreetingQuotes.Count];
-        var body = WidgetChrome.Text(quote, WidgetChrome.BodySize + 1, "NekoMutedBrush");
+                if (quote is not null)
+                {
+                    Apply(quote);
+                    return;
+                }
 
-        return WidgetChrome.Card($"{emoji} {greeting}", null, body);
+                // 接口不可用：保留已经显示的内容（如果有），只把失败提示亮出来。
+                offlineText.IsVisible = true;
+            });
+        }
+
+        var refresh = WidgetChrome.IconButton("IconFluentArrowClockwise", L.T("Home.Hitokoto.Another", "换一条"),
+            async button =>
+            {
+                button.IsEnabled = false;
+                await RefreshAsync();
+                if (!detached) button.IsEnabled = true;
+            });
+
+        var card = WidgetChrome.Card(L.T("Home.Hitokoto.Title", "一言"), refresh, body);
+
+        // 卡片真正上树后才发第一次请求；重新挂回树上（切页回来）不再重复请求。
+        WidgetChrome.OnBecameVisible(card, () =>
+        {
+            detached = false;
+            if (cts.IsCancellationRequested) cts = new CancellationTokenSource();
+
+            // 只在第一次上树时发请求；切页回来直接用已取到的一言，不重复请求。
+            if (started) return;
+            started = true;
+            _ = RefreshAsync();
+        });
+
+        WidgetChrome.OnDetach(card, () =>
+        {
+            detached = true;
+            cts.Cancel();
+        });
+
+        return card;
     }
 
     public static Control Countdown()

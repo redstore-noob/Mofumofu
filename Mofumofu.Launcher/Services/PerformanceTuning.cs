@@ -46,7 +46,11 @@ public static class PerformanceTuning
 
         Status = notes.Count == 0 ? "已申请高性能调度" : string.Join(" · ", notes);
         _applied = true;
-        LogWrite.Write("INFO", "性能模式已启用：" + Status);
+        // 每次启动都会走到这里，成功路径不写日志；只有申请失败才值得留痕
+        if (Status.Contains("应用失败", StringComparison.Ordinal))
+        {
+            LogWrite.Write("WARN", "性能模式申请失败：" + Status);
+        }
     }
 
     public static void Disable(bool force = true)
@@ -69,7 +73,6 @@ public static class PerformanceTuning
         }
 
         Status = "已关闭";
-        LogWrite.Write("INFO", "性能模式已关闭");
     }
 
     // ------------------------------------------------------------ Windows

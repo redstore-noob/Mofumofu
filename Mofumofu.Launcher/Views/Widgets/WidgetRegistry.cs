@@ -127,7 +127,6 @@ public static class WidgetRegistry
 
     public static IReadOnlyList<DefaultPlacement> DefaultLayout { get; } = new[]
     {
-        new DefaultPlacement("greeting", 0, 0, 5, 2),
         new DefaultPlacement("clock", 16, 0, 4, 2),
         new DefaultPlacement("calendar", 11, 0, 5, 4),
         new DefaultPlacement("countdown", 1, 4, 4, 3),
@@ -169,8 +168,6 @@ public static class WidgetRegistry
             "IconFluentGlobe", 4, 3, 3, 2, WidgetCards.Network),
         new("hitokoto", "一言", "Hitokoto 每日一言，可刷新换一条",
             "IconFluentChat", 5, 3, 3, 2, WidgetCards.Hitokoto),
-        new("greeting", "问候", "早上好/中午好/晚上好，配一句 MC 小句子",
-            "IconFluentSun", 5, 3, 3, 2, WidgetCards.Greeting),
         new("countdown", "假期倒计时", "距离周末还有几天，以及最近几个假期",
             "IconFluentCalendar", 4, 3, 3, 2, WidgetCards.Countdown),
         new("exams", "考试倒计时", "高考自动按 6 月 7 日倒数，中考起始日可自定义",

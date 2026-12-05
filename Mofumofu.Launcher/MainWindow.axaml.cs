@@ -409,7 +409,6 @@ public partial class MainWindow : NekoWindow
                 string? directory = Path.GetDirectoryName(fullPath);
                 if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
                 bitmap.Save(fullPath, PngBitmapEncoderOptions.Default);
-                LogWrite.Write("INFO", $"调试截图已保存：{fullPath} ({width}×{height})");
             }
             catch (Exception error)
             {
@@ -547,11 +546,11 @@ public partial class MainWindow : NekoWindow
             button.Classes.Set("active", id == pageId);
         }
 
-        // 切换页超过一帧就记一条，方便以后定位"哪个页面一进来就卡"。
+        // 正常切页不写日志：只有卡到明显能感知的程度（半秒以上）才留一条，便于定位是哪个页面。
         double elapsedMs = System.Diagnostics.Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
-        if (elapsedMs > 16)
+        if (elapsedMs > SeverePageSwitchMs)
         {
-            MofuCore.Log.LogWrite.Write("INFO",
+            MofuCore.Log.LogWrite.Write("WARN",
                 $"页面切换 {pageId} 同步耗时 {elapsedMs:F1} ms（新建页面={created}）");
         }
     }

@@ -34,9 +34,9 @@ internal static class LauncherAgentTasks
         int? expectedJava = ServerManage.RequiredJavaMajorVersion(instance.Version);
         string javaRequirement = profile?.RequiredJavaMajorVersion is int requiredJava ? requiredJava.ToString()
             : expectedJava is int estimate ? L.T("Agent.Task.Java.Estimated", "{0}（按游戏版本估算）", estimate) : "—";
-        string javaStatus = LaunchRequestResolver.ResolveJavaExecutable(global.JavaExecutable, instance.JavaPath).Length > 0
+        string javaStatus = LaunchRequestResolver.ResolveJavaExecutable(config.JavaExecutable, global.JavaExecutable).Length > 0
             ? L.T("Agent.Task.Java.Configured", "已找到候选 Java；未运行程序验证版本")
-            : string.IsNullOrWhiteSpace(global.JavaExecutable) && string.IsNullOrWhiteSpace(instance.JavaPath)
+            : string.IsNullOrWhiteSpace(global.JavaExecutable) && string.IsNullOrWhiteSpace(config.JavaExecutable)
                 ? L.T("Agent.Task.Java.Auto", "未找到指定的 Java，启动时自动选择")
                 : L.T("Agent.Task.Java.Missing", "配置的 Java 文件不可访问；启动时尝试自动选择");
         var lines = new[]

@@ -202,6 +202,8 @@
                                     <StackPanel Spacing="2" VerticalAlignment="Center">
                                         <TextBlock Text="面板毛玻璃" FontSize="12.5"
                                                    Foreground="{DynamicResource NekoTextBrush}" />
+                                        <TextBlock Text="对性能影响大" FontSize="11"
+                                                   Foreground="{DynamicResource NekoDangerBrush}" />
                                         <TextBlock x:Name="BlurHintText" Classes="debug-section-desc" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10"

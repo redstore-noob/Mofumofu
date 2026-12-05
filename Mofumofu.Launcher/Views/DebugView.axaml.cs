@@ -484,7 +484,6 @@ public partial class DebugView : UserControl
             string path = Path.Combine(Path.GetTempPath(),
                 $"mofu-debug-{DateTime.Now:yyyyMMdd-HHmmss}.png");
             bitmap.Save(path, PngBitmapEncoderOptions.Default);
-            LogWrite.Write("INFO", $"调试页截图已保存：{path}");
             Shell.Toast("截图已保存：" + path);
             OpenFolder(Path.GetDirectoryName(path) ?? Path.GetTempPath());
         }

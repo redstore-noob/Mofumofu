@@ -5,26 +5,6 @@ namespace Mofumofu.Launcher.Mock;
 
 public static class WidgetData
 {
-    public static readonly IReadOnlyList<(string Text, string From)> Hitokoto = new[]
-    {
-        ("把该挖的矿挖完，把该做的梦做完。", "Mofumofu"),
-        ("世界很大，先去把存档备份了。", "Mofumofu"),
-        ("慢慢来，比较快。", "Mofumofu"),
-        ("每一个方块，都从第一镐开始。", "Mofumofu"),
-    };
-
-    public static readonly IReadOnlyList<string> GreetingQuotes = new[]
-    {
-        "别害怕苦难，那是成为强者的阶梯喵",
-        "挖矿的时候不要往下挖呢，会掉到熔岩里的~",
-        "在黑暗的地下世界，也要闪闪发光喵",
-        "把该挖的矿挖完，把该做的梦做完喵",
-        "世界很大，先去把存档备份了",
-        "慢慢来，比较快喵",
-        "夜晚来临前，别忘记点上火把",
-        "漆黑的矿洞里，火把就是希望的光",
-    };
-
     public static readonly IReadOnlyList<string> GoodAt = new[]
     {
         "下矿挖钻石", "附魔装备", "精修农场", "与村民交易", "搭建铁路",
