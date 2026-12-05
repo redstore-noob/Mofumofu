@@ -1,4 +1,5 @@
 {
+  "Agent.Tool.Launch.Started": "Launching {0}. Progress is shown on the launch button in the start bar.",
   "Agent.Task.Instance.Action": "Launch check",
   "Agent.Task.Instance.Title": "Instance launch check · Read only",
   "Agent.Task.Instance.Prompt": "Check whether this Minecraft instance is ready to launch. Prioritize what I should check or adjust, and distinguish confirmed facts from things that still need verification.",
@@ -9,7 +10,6 @@
   "Agent.Task.Crash.Dependency": "- [{0}] Mod {1} → dependency {2} (required {3}, found {4})",
   "Agent.Task.Crash.Runtime": "Java {0} · Memory limit {1} MiB · Exit code {2}",
   "Agent.Task.Preview": "Preview local results / data to share",
-  "Agent.Task.Return.Launch": "Open launch console",
   "Agent.Task.Return.Instances": "Back to instances",
   "Agent.Task.Consent": "The local check is ready. Sending will share the data below with {0} ({1}).",
   "Agent.Task.LocalOnly": "The local check is ready. Set up a provider and model if you want AI analysis.",

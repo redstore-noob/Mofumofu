@@ -86,6 +86,9 @@
   "Settings.Appearance.AccentFollow.Title": "Accent follows wallpaper",
   "Settings.Appearance.Window.Title": "Window & panels",
   "Settings.Appearance.Window.Blur": "Panel blur",
+  "Settings.Appearance.Window.BlurHint": "Significant performance impact",
+  "Settings.Appearance.Window.Glow": "Control glow",
+  "Settings.Appearance.Window.GlowHint": "Accent controls glow on hover, selection and when switched on",
   "Settings.Appearance.Window.UiAnimations": "UI animations",
   "Settings.Appearance.Window.UiAnimationsHint": "Page, sidebar and tab transitions",
   "Settings.Appearance.Window.WindowAnimations": "Window animations",
@@ -136,6 +139,11 @@
   "Settings.About.AutoCheck": "Check for updates automatically",
   "Settings.About.AutoCheckHint": "Not available for self-compiled builds!",
   "Settings.About.AutoCheck.Found": "New version {0} available. Download it in Settings → About.",
+  "Settings.About.UpdateChannel": "Update channel",
+  "Settings.About.UpdateChannelHint": "Stable only receives stable releases; preview only receives preview builds.",
+  "Settings.About.UpdateChannel.Stable": "Stable",
+  "Settings.About.UpdateChannel.Preview": "Preview",
+  "Settings.About.UpdateChannelEmpty": "No releases available in this channel.",
   "Settings.About.Checking": "Checking for updates…",
   "Settings.About.UpdateFound": "New version {0} available",
   "Settings.About.Update.CurrentLine": "Current {0} → new {1}",
@@ -202,5 +210,7 @@
   "Settings.About.ResetHold": "Launch nuke",
   "Settings.About.ResetHoldHint": "Hold for 10s to reset · release to abort",
   "Settings.About.ResetHoldCountdown": "{0:0.0} s",
-  "Settings.About.ResetHoldDone": "Authorized · Resetting…"
+  "Settings.About.ResetHoldDone": "Authorized · Resetting…",
+  "Settings.About.NukeSuperTitle": "Thermonuclear War",
+  "Settings.About.NukeSuperContinue": "Goodbye"
 }

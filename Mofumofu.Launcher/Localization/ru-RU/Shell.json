@@ -32,7 +32,6 @@
   "Shell.Page.Plugins": "Плагины",
   "Shell.Page.Creator": "Инструменты",
   "Shell.Page.Settings": "Настройки",
-  "Shell.Page.LaunchConsole": "Консоль запуска",
   "Shell.Page.Debug": "Отладка",
   "Shell.StartBar.LogTip": "Журнал запуска",
   "Shell.StartBar.InstanceTip": "Сменить игровой экземпляр",

@@ -1,4 +1,8 @@
-﻿{
+{
+
+  "Loader.Notice.NeoForgeBlocked": "近期 NeoForge 被中国大陆防火墙禁用，可能安装不成功",
+  "Download.Log.Restored": "上次退出时未完成，点击「继续」从断点恢复",
+  "Download.Log.RestoredLine": "从上次中断处恢复",
   "Download.Action.Refresh": "刷新",
   "Download.Detail.Count": "共 {0} 个可用版本",
   "Download.Detail.GameVersion": "游戏版本",

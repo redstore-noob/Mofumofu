@@ -32,7 +32,6 @@
   "Shell.Page.Plugins": "プラグイン",
   "Shell.Page.Creator": "ツール",
   "Shell.Page.Settings": "設定",
-  "Shell.Page.LaunchConsole": "起動コンソール",
   "Shell.Page.Debug": "デバッグ",
   "Shell.StartBar.LogTip": "起動ログ",
   "Shell.StartBar.InstanceTip": "ゲームインスタンスを切り替え",

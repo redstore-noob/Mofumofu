@@ -1,4 +1,5 @@
 ﻿{
+  "Agent.Tool.Launch.Started": "{0} wird gestartet. Der Fortschritt wird an der Start-Schaltfläche in der Startleiste angezeigt.",
   "Agent.Settings.T01": "Back to MofuAgent",
   "Agent.Settings.L01": "MofuAgent settings",
   "Agent.Settings.L02": "Back to chat",

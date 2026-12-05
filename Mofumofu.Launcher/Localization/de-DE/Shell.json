@@ -32,7 +32,6 @@
   "Shell.Page.Plugins": "Plugins",
   "Shell.Page.Creator": "Werkzeuge",
   "Shell.Page.Settings": "Einstellungen",
-  "Shell.Page.LaunchConsole": "Startkonsole",
   "Shell.Page.Debug": "Debug",
   "Shell.StartBar.LogTip": "Startprotokoll",
   "Shell.StartBar.InstanceTip": "Spielinstanz wechseln",

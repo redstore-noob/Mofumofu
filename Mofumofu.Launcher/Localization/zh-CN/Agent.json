@@ -1,4 +1,5 @@
 {
+  "Agent.Tool.Launch.Started": "已开始启动 {0}，进度显示在开始栏的启动按钮上。",
   "Agent.Task.Instance.Action": "启动检查",
   "Agent.Task.Instance.Title": "实例启动检查 · 只读任务",
   "Agent.Task.Instance.Prompt": "检查这个 Minecraft 实例的启动准备情况。按优先级列出我该检查或调整的项目，区分已确认事实和待验证项。",
@@ -9,7 +10,6 @@
   "Agent.Task.Crash.Dependency": "- [{0}] 模组 {1} → 依赖 {2}（要求 {3}，实际 {4}）",
   "Agent.Task.Crash.Runtime": "Java {0} · 内存上限 {1} MiB · 退出码 {2}",
   "Agent.Task.Preview": "查看本地检查结果 / 待分享资料",
-  "Agent.Task.Return.Launch": "打开启动控制台",
   "Agent.Task.Return.Instances": "返回实例页",
   "Agent.Task.Consent": "本地检查已完成。点击发送会将下方资料分享给 {0}（{1}）。",
   "Agent.Task.LocalOnly": "本地检查已完成。若需 AI 解读，请先配置供应商和模型。",

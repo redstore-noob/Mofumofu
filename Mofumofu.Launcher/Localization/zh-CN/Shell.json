@@ -32,7 +32,6 @@
   "Shell.Page.Plugins": "插件",
   "Shell.Page.Creator": "工具",
   "Shell.Page.Settings": "设置",
-  "Shell.Page.LaunchConsole": "启动控制台",
   "Shell.Page.Debug": "调试",
   "Shell.StartBar.LogTip": "启动日志",
   "Shell.StartBar.InstanceTip": "切换游戏实例",

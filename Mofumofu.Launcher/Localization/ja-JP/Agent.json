@@ -1,4 +1,5 @@
 ﻿{
+  "Agent.Tool.Launch.Started": "{0} の起動を開始しました。進行状況はスタートバーの起動ボタンに表示されます。",
   "Agent.Settings.T01": "Back to MofuAgent",
   "Agent.Settings.L01": "MofuAgent settings",
   "Agent.Settings.L02": "Back to chat",

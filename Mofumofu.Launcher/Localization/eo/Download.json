@@ -1,4 +1,8 @@
-﻿{
+{
+
+  "Loader.Notice.NeoForgeBlocked": "近期 NeoForge 被中国大陆防火墙禁用，可能安装不成功",
+  "Download.Log.Restored": "Ne finita dum la lasta eliro. Klaku «Daŭrigi» por pluigi de la interrompo.",
+  "Download.Log.RestoredLine": "Restarigita de la lasta interrompo",
   "Download.Action.Refresh": "Ĝisdatigi",
   "Download.Detail.Count": "Entute {0} disponeblaj versioj",
   "Download.Detail.GameVersion": "Ludversio",

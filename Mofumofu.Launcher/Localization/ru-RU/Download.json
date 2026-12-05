@@ -1,4 +1,8 @@
-﻿{
+{
+
+  "Loader.Notice.NeoForgeBlocked": "近期 NeoForge 被中国大陆防火墙禁用，可能安装不成功",
+  "Download.Log.Restored": "Не завершено при прошлом выходе. Нажмите «Продолжить», чтобы возобновить с места остановки.",
+  "Download.Log.RestoredLine": "Восстановлено с места последнего прерывания",
   "Download.Action.Refresh": "Обновить",
   "Download.Detail.Count": "Доступно версий: {0}",
   "Download.Detail.GameVersion": "Версия игры",

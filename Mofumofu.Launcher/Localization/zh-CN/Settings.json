@@ -86,6 +86,9 @@
   "Settings.Appearance.AccentFollow.Title": "主题色跟随背景",
   "Settings.Appearance.Window.Title": "窗口与面板",
   "Settings.Appearance.Window.Blur": "面板毛玻璃",
+  "Settings.Appearance.Window.BlurHint": "对性能影响大",
+  "Settings.Appearance.Window.Glow": "控件辉光",
+  "Settings.Appearance.Window.GlowHint": "强调色控件在悬停、选中与开启时发光",
   "Settings.Appearance.Window.UiAnimations": "界面动画",
   "Settings.Appearance.Window.UiAnimationsHint": "页面、侧栏与标签页的过渡动画",
   "Settings.Appearance.Window.WindowAnimations": "窗口动画",
@@ -136,6 +139,11 @@
   "Settings.About.AutoCheck": "自动检查更新",
   "Settings.About.AutoCheckHint": "自编译版不适用喵！",
   "Settings.About.AutoCheck.Found": "发现新版本 {0}，可到「设置 → 关于」下载。",
+  "Settings.About.UpdateChannel": "更新通道",
+  "Settings.About.UpdateChannelHint": "正式版只接收正式版更新，预览版只接收带 preview 的测试版本。",
+  "Settings.About.UpdateChannel.Stable": "正式版",
+  "Settings.About.UpdateChannel.Preview": "预览版",
+  "Settings.About.UpdateChannelEmpty": "当前通道没有可用的版本。",
   "Settings.About.Checking": "正在检查更新…",
   "Settings.About.UpdateFound": "发现新版本 {0}",
   "Settings.About.Update.CurrentLine": "当前版本 {0} → 新版本 {1}",
@@ -202,5 +210,7 @@
   "Settings.About.ResetHold": "核弹发射",
   "Settings.About.ResetHoldHint": "按住 10 秒重置 · 松开即取消",
   "Settings.About.ResetHoldCountdown": "{0:0.0} 秒",
-  "Settings.About.ResetHoldDone": "已授权 · 正在重置…"
+  "Settings.About.ResetHoldDone": "已授权 · 正在重置…",
+  "Settings.About.NukeSuperTitle": "热核战争",
+  "Settings.About.NukeSuperContinue": "别了"
 }

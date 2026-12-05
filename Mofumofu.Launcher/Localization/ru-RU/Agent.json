@@ -1,4 +1,5 @@
 ﻿{
+  "Agent.Tool.Launch.Started": "Запуск {0} начат. Прогресс отображается на кнопке запуска на панели задач.",
   "Agent.Settings.T01": "Back to MofuAgent",
   "Agent.Settings.L01": "MofuAgent settings",
   "Agent.Settings.L02": "Back to chat",
