@@ -100,7 +100,7 @@ public sealed class LocalSettings
     /// <summary>关闭时组件必须摆进固定网格；开启后可以无限向下放置并滚动。</summary>
     public bool HomeFreeScroll { get; set; }
 
-    public string DownloadSource { get; set; } = "bmcl";
+    public string DownloadSource { get; set; } = "official";
     public string DownloadFallbackSource { get; set; } = "official";
     public string CustomDownloadSourceName { get; set; } = "自定义源";
     public string CustomDownloadSourceUrl { get; set; } = "";

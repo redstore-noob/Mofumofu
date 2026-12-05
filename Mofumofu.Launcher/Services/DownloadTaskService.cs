@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Threading;
+using MofuCore.Download;
 using MofuCore.Download.Minecraft;
 using L = Mofumofu.Launcher.Localization.Localization;
 
@@ -28,25 +29,33 @@ public sealed record DownloadTaskSnapshot(
     string SpeedText,
     string SizeText,
     DownloadTaskState State,
-    bool CanPause);
+    bool CanPause,
+    bool IsRestored);
+
+/// <summary>任务被中断后用于重新发起下载的描述：kind 决定用哪个处理者，payload 是它的 JSON 参数。</summary>
+public sealed record DownloadTaskResume(string Kind, string Payload);
 
 public sealed class DownloadTaskHandle
 {
-    private readonly DownloadTaskCore _owner;
-
-    internal DownloadTaskHandle(DownloadTaskCore owner, string id, int shortId, CancellationToken token)
+    internal DownloadTaskHandle(DownloadTaskCore owner, string id, int shortId, CancellationToken token, PauseGate gate)
     {
         _owner = owner;
         Id = id;
         ShortId = shortId;
         Token = token;
+        Gate = gate;
     }
+
+    private readonly DownloadTaskCore _owner;
 
     public string Id { get; }
 
     public int ShortId { get; }
 
     public CancellationToken Token { get; }
+
+    /// <summary>本任务自己的暂停闸门：暂停只停这个任务，不会连带停掉其它下载。</summary>
+    public PauseGate Gate { get; }
 
     public void Report(double percent, string? detail = null, string? speed = null, string? size = null)
         => _owner.Report(Id, percent, detail, speed, size);
@@ -65,16 +74,25 @@ public sealed class DownloadTaskHandle
 
 public static class DownloadTaskService
 {
+    private static readonly Dictionary<string, Func<string, Task>> ResumeHandlers =
+        new(StringComparer.OrdinalIgnoreCase);
+
     private static readonly DownloadTaskCore Core = new();
 
     public static Action<DownloadTaskSnapshot>? Added;
 
     public static Action<DownloadTaskSnapshot>? Changed;
 
+    /// <summary>任务卡片需要被摘掉（恢复出来的占位任务被接续时）。</summary>
+    public static Action<string>? Removed;
+
     public static Action? FinishedCleared;
 
     public static DownloadTaskHandle Start(string title, string detail, bool canPause = false)
-        => Core.Start(title, detail, canPause);
+        => Core.Start(title, detail, canPause, null);
+
+    public static DownloadTaskHandle Start(string title, string detail, bool canPause, DownloadTaskResume? resume)
+        => Core.Start(title, detail, canPause, resume);
 
     public static bool TryCancel(string id) => Core.TryCancel(id);
 
@@ -89,11 +107,35 @@ public static class DownloadTaskService
     public static IReadOnlyList<string> GetLog(string id) => Core.GetLog(id);
 
     public static IReadOnlyList<DownloadTaskSnapshot> Snapshots => Core.Snapshots();
+
+    /// <summary>注册「按 kind 重新发起下载」的处理者，用于意外退出后的断点续传。</summary>
+    public static void RegisterResumeHandler(string kind, Func<string, Task> handler)
+    {
+        if (string.IsNullOrWhiteSpace(kind) || handler is null) return;
+        lock (ResumeHandlers) ResumeHandlers[kind] = handler;
+    }
+
+    internal static bool HasResumeHandler(string kind)
+    {
+        lock (ResumeHandlers) return ResumeHandlers.ContainsKey(kind);
+    }
+
+    internal static Func<string, Task>? FindResumeHandler(string kind)
+    {
+        lock (ResumeHandlers) return ResumeHandlers.TryGetValue(kind, out Func<string, Task>? handler) ? handler : null;
+    }
+
+    /// <summary>把上次退出时没下完的任务恢复成「可继续」的卡片；只会执行一次。</summary>
+    public static int Restore() => Core.Restore();
+
+    /// <summary>立即把未完成任务落盘（退出前调用）。</summary>
+    public static void Flush() => Core.Persist();
 }
 
 internal sealed class DownloadTaskCore
 {
     private const int LogCapacity = 400;
+    private const long PersistIntervalMs = 2000;
 
     private sealed class Entry
     {
@@ -111,19 +153,25 @@ internal sealed class DownloadTaskCore
         public string LastDetail = string.Empty;
         public List<string> CleanupPaths = new();
         public bool CleanupStarted;
+        public PauseGate Gate = new();
+        public string ResumeKind = string.Empty;
+        public string ResumePayload = string.Empty;
+        public bool Restored;
 
         public string ShortIdText => ShortId.ToString("0000");
 
         public DownloadTaskSnapshot Snapshot() =>
-            new(Id, ShortIdText, Title, Detail, Percent, SpeedText, SizeText, State, CanPause);
+            new(Id, ShortIdText, Title, Detail, Percent, SpeedText, SizeText, State, CanPause, Restored);
     }
 
     private readonly object _sync = new();
     private readonly List<Entry> _tasks = [];
     private int _sequence;
     private int _nextShortId = 1;
+    private bool _restored;
+    private long _lastPersistTicks;
 
-    public DownloadTaskHandle Start(string title, string detail, bool canPause)
+    public DownloadTaskHandle Start(string title, string detail, bool canPause, DownloadTaskResume? resume)
     {
         Entry entry = new()
         {
@@ -133,6 +181,8 @@ internal sealed class DownloadTaskCore
             CanPause = canPause,
             Cancellation = new CancellationTokenSource(),
             LastDetail = detail,
+            ResumeKind = resume?.Kind ?? string.Empty,
+            ResumePayload = resume?.Payload ?? string.Empty,
         };
 
         DownloadTaskSnapshot addedSnapshot;
@@ -146,8 +196,8 @@ internal sealed class DownloadTaskCore
         }
 
         Post(() => DownloadTaskService.Added?.Invoke(addedSnapshot));
-        SyncPauseGate();
-        return new DownloadTaskHandle(this, entry.Id, entry.ShortId, entry.Cancellation?.Token ?? CancellationToken.None);
+        Persist();
+        return new DownloadTaskHandle(this, entry.Id, entry.ShortId, entry.Cancellation?.Token ?? CancellationToken.None, entry.Gate);
     }
 
     private int AllocateShortId()
@@ -189,6 +239,7 @@ internal sealed class DownloadTaskCore
         }
 
         Post(() => DownloadTaskService.Changed?.Invoke(snapshot));
+        MaybePersist();
     }
 
     public void Finish(string id, DownloadTaskState state, string? detail)
@@ -209,6 +260,7 @@ internal sealed class DownloadTaskCore
             if (detail is not null) entry.Detail = detail;
             entry.SpeedText = "—";
             entry.Cancellation = null;
+            entry.Gate.Resume();
 
             switch (state)
             {
@@ -229,7 +281,7 @@ internal sealed class DownloadTaskCore
         }
 
         if (state == DownloadTaskState.Cancelled) RunCleanup(entry);
-        SyncPauseGate();
+        Persist();
         Post(() => DownloadTaskService.Changed?.Invoke(snapshot));
     }
 
@@ -250,6 +302,7 @@ internal sealed class DownloadTaskCore
 
             entry.State = DownloadTaskState.Cancelled;
             entry.SpeedText = "—";
+            entry.Gate.Resume();
             cts = entry.Cancellation;
             entry.Cancellation = null;
             AddLine(entry, L.T("Download.Log.UserCancel", "用户取消了下载"));
@@ -267,40 +320,132 @@ internal sealed class DownloadTaskCore
             }
         }
 
-        RunCleanup(entry);
-        SyncPauseGate();
+        // 恢复出来的占位任务没有真实下载在跑，取消时不需要清理文件
+        if (!entry.Restored) RunCleanup(entry);
+        Persist();
         Post(() => DownloadTaskService.Changed?.Invoke(snapshot));
         return true;
     }
 
     public bool TrySetPaused(string id, bool paused)
     {
-        DownloadTaskSnapshot snapshot;
+        bool resumeRestored = false;
+        DownloadTaskSnapshot? snapshot = null;
         lock (_sync)
         {
             var entry = _tasks.FirstOrDefault(item => item.Id == id);
             if (entry is null || !entry.CanPause) return false;
+
             if (paused && entry.State == DownloadTaskState.Downloading)
             {
                 entry.State = DownloadTaskState.Paused;
+                entry.Gate.Pause();
                 AddLine(entry, L.T("Download.Log.Paused", "已暂停"));
             }
             else if (!paused && entry.State == DownloadTaskState.Paused)
             {
-                entry.State = DownloadTaskState.Downloading;
-                AddLine(entry, L.T("Download.Log.Resumed", "继续下载"));
+                if (entry.Restored)
+                {
+                    resumeRestored = true;
+                }
+                else
+                {
+                    entry.State = DownloadTaskState.Downloading;
+                    entry.Gate.Resume();
+                    AddLine(entry, L.T("Download.Log.Resumed", "继续下载"));
+                }
             }
             else
             {
                 return true;
             }
 
-            snapshot = entry.Snapshot();
+            if (!resumeRestored) snapshot = entry.Snapshot();
         }
 
-        SyncPauseGate();
-        Post(() => DownloadTaskService.Changed?.Invoke(snapshot));
+        if (resumeRestored) return TryResume(id);
+
+        Persist();
+        if (snapshot is not null) Post(() => DownloadTaskService.Changed?.Invoke(snapshot));
         return true;
+    }
+
+    /// <summary>接续一个「上次退出时没下完」的占位任务：摘掉占位卡片，交给处理者重新发起下载。</summary>
+    public bool TryResume(string id)
+    {
+        Entry? entry;
+        Func<string, Task>? handler;
+        lock (_sync)
+        {
+            entry = _tasks.FirstOrDefault(item => item.Id == id);
+            if (entry is null || !entry.Restored) return false;
+
+            handler = DownloadTaskService.FindResumeHandler(entry.ResumeKind);
+            if (handler is null) return false;
+
+            _tasks.Remove(entry);
+        }
+
+        Post(() => DownloadTaskService.Removed?.Invoke(id));
+        Persist();
+
+        string payload = entry.ResumePayload;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await handler(payload).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // 处理者自己负责把失败写回新任务；这里只兜底未观察异常
+            }
+        });
+
+        return true;
+    }
+
+    public int Restore()
+    {
+        if (_restored) return 0;
+        _restored = true;
+
+        IReadOnlyList<PersistedDownloadTask> persisted = DownloadTaskStore.Load();
+        if (persisted.Count == 0) return 0;
+
+        List<DownloadTaskSnapshot> added = [];
+        lock (_sync)
+        {
+            foreach (PersistedDownloadTask item in persisted)
+            {
+                if (item.ResumeKind.Length == 0 || !DownloadTaskService.HasResumeHandler(item.ResumeKind)) continue;
+
+                Entry entry = new()
+                {
+                    Id = "task-" + Interlocked.Increment(ref _sequence),
+                    Title = item.Title,
+                    Detail = L.T("Download.Log.Restored", "上次退出时未完成，点击「继续」从断点恢复"),
+                    Percent = item.Percent,
+                    SpeedText = "—",
+                    SizeText = item.SizeText,
+                    // 恢复出来的占位任务必须可点「继续」/「取消」，与原任务是否支持暂停无关
+                    CanPause = true,
+                    State = DownloadTaskState.Paused,
+                    ResumeKind = item.ResumeKind,
+                    ResumePayload = item.ResumePayload,
+                    Restored = true,
+                    LastDetail = item.Detail,
+                };
+                entry.ShortId = AllocateShortId();
+                entry.Gate.Pause();
+                _tasks.Add(entry);
+                AddLine(entry, L.T("Download.Log.RestoredLine", "从上次中断处恢复"));
+                added.Add(entry.Snapshot());
+            }
+        }
+
+        foreach (DownloadTaskSnapshot snapshot in added) Post(() => DownloadTaskService.Added?.Invoke(snapshot));
+        return added.Count;
     }
 
     public void RemoveFinished()
@@ -317,7 +462,7 @@ internal sealed class DownloadTaskCore
             }
         }
 
-        SyncPauseGate();
+        Persist();
     }
 
     public IReadOnlyList<string> GetLog(string id)
@@ -359,6 +504,34 @@ internal sealed class DownloadTaskCore
                 entry.CleanupPaths.Add(trimmed);
             }
         }
+    }
+
+    public void Persist()
+    {
+        List<PersistedDownloadTask> pending;
+        lock (_sync)
+        {
+            pending = _tasks
+                .Where(item => item.ResumeKind.Length > 0 &&
+                               item.State is DownloadTaskState.Downloading or DownloadTaskState.Paused)
+                .Select(item => new PersistedDownloadTask(
+                    item.Title, item.Detail, item.Percent, item.SpeedText, item.SizeText,
+                    item.CanPause, item.ResumeKind, item.ResumePayload))
+                .ToList();
+            _lastPersistTicks = Environment.TickCount64;
+        }
+
+        DownloadTaskStore.Save(pending);
+    }
+
+    private void MaybePersist()
+    {
+        long now = Environment.TickCount64;
+        long previous = Interlocked.Read(ref _lastPersistTicks);
+        if (now - previous < PersistIntervalMs) return;
+        if (Interlocked.CompareExchange(ref _lastPersistTicks, now, previous) != previous) return;
+
+        Persist();
     }
 
     private void RunCleanup(Entry entry)
@@ -413,18 +586,6 @@ internal sealed class DownloadTaskCore
                 AppendLog(entry.Id, L.T("Download.Log.CleanupFailed", "清理失败 {0}：{1}", "清理任务", ex.Message));
             }
         }).ContinueWith(static t => { _ = t.Exception; }, TaskScheduler.Default);
-    }
-
-    private void SyncPauseGate()
-    {
-        bool anyPaused;
-        lock (_sync)
-        {
-            anyPaused = _tasks.Any(item => item.CanPause && item.State == DownloadTaskState.Paused);
-        }
-
-        if (anyPaused) DownloadPauseGate.Pause();
-        else DownloadPauseGate.Resume();
     }
 
     private static void AddLine(Entry entry, string message)

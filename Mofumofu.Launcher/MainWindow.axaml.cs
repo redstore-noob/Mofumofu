@@ -369,6 +369,18 @@ public partial class MainWindow : NekoWindow
                 debugView.EnableFpsOverlay();
         }
 
+        // TEMP-VERIFY: 打开下载页的 Minecraft 安装面板并选中指定加载器
+        string? verifyLoader = DebugArgument("--verify-install-loader");
+        if (!string.IsNullOrWhiteSpace(verifyLoader))
+        {
+            Navigate("download");
+            DispatcherTimer.RunOnce(() =>
+            {
+                if (_pageCache.TryGetValue("download", out Control? page) && page is DownloadView download)
+                    download.DebugOpenInstallPanel(int.Parse(verifyLoader));
+            }, TimeSpan.FromMilliseconds(1500));
+        }
+
         string? screenshot = DebugArgument("--screenshot");
         if (string.IsNullOrWhiteSpace(screenshot)) return;
 

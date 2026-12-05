@@ -223,24 +223,20 @@
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         </Style>
-        <!-- 选中态由当前选项同步的 selected 类驱动，避免 ListBoxItem 取消选中后样式残留。 -->
+        <!-- 选中态直接走 :selected；内容呈现器要压成透明，否则 AppStyles 里那条遗留规则会叠一层方角色块。 -->
         <Style Selector="ListBox.install-list ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
         </Style>
-        <Style Selector="ListBox.install-list ListBoxItem:not(.selected) /template/ ripple|RippleEffect#PART_Ripple">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-        </Style>
         <Style Selector="ListBox.install-list ListBoxItem:pointerover /template/ ripple|RippleEffect#PART_Ripple">
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         </Style>
-        <Style Selector="ListBox.install-list ListBoxItem.selected /template/ ripple|RippleEffect#PART_Ripple">
+        <Style Selector="ListBox.install-list ListBoxItem:selected /template/ ripple|RippleEffect#PART_Ripple">
             <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
         </Style>
-        <Style Selector="ListBox.install-list ListBoxItem.selected:pointerover /template/ ripple|RippleEffect#PART_Ripple">
+        <Style Selector="ListBox.install-list ListBoxItem:selected:pointerover /template/ ripple|RippleEffect#PART_Ripple">
             <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
         </Style>
     </UserControl.Styles>
@@ -677,22 +673,49 @@
                                           VerticalAlignment="Stretch">
                                         <TextBlock Text="{DynamicResource L.Download.Minecraft.Loader}"
                                                    Classes="caption" />
-                                        <ListBox Grid.Row="1" x:Name="MinecraftLoaderCombo"
-                                                 Classes="install-list"
-                                                 VerticalAlignment="Stretch"
-                                                 SelectionMode="Single"
-                                                  ContainerPrepared="OnInstallListContainerPrepared"
-                                                  SelectionChanged="OnMinecraftLoaderChanged">
-                                            <ListBox.ItemTemplate>
-                                                <DataTemplate>
-                                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                                        <Image Width="21" Height="21" VerticalAlignment="Center"
-                                                               Source="{Binding Icon, Converter={StaticResource DownloadIcon}}" />
-                                                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                                                    </StackPanel>
-                                                </DataTemplate>
-                                            </ListBox.ItemTemplate>
-                                        </ListBox>
+                                        <neko:NekoImageSideView Grid.Row="1" x:Name="MinecraftLoaderSide"
+                                                                ShowContent="False"
+                                                                VerticalAlignment="Stretch"
+                                                                SelectedIndex="0"
+                                                                SelectionChanged="OnMinecraftLoaderChanged">
+                                            <neko:NekoImageSideViewItem Tag="Vanilla" IconSize="20"
+                                                                        Header="{DynamicResource L.Download.Minecraft.Vanilla}">
+                                                <neko:NekoImageSideViewItem.IconSource>
+                                                    <Binding Source="avares://Mofumofu.Launcher/Assets/instance-icons/vanilla.svg"
+                                                             Converter="{StaticResource DownloadIcon}" />
+                                                </neko:NekoImageSideViewItem.IconSource>
+                                            </neko:NekoImageSideViewItem>
+                                            <neko:NekoImageSideViewItem Tag="Fabric" IconSize="20" Header="Fabric">
+                                                <neko:NekoImageSideViewItem.IconSource>
+                                                    <Binding Source="avares://Mofumofu.Launcher/Assets/instance-icons/fabric.svg"
+                                                             Converter="{StaticResource DownloadIcon}" />
+                                                </neko:NekoImageSideViewItem.IconSource>
+                                            </neko:NekoImageSideViewItem>
+                                            <neko:NekoImageSideViewItem Tag="Quilt" IconSize="20" Header="Quilt">
+                                                <neko:NekoImageSideViewItem.IconSource>
+                                                    <Binding Source="avares://Mofumofu.Launcher/Assets/instance-icons/fabric.svg"
+                                                             Converter="{StaticResource DownloadIcon}" />
+                                                </neko:NekoImageSideViewItem.IconSource>
+                                            </neko:NekoImageSideViewItem>
+                                            <neko:NekoImageSideViewItem Tag="Forge" IconSize="20" Header="Forge">
+                                                <neko:NekoImageSideViewItem.IconSource>
+                                                    <Binding Source="avares://Mofumofu.Launcher/Assets/instance-icons/forge.svg"
+                                                             Converter="{StaticResource DownloadIcon}" />
+                                                </neko:NekoImageSideViewItem.IconSource>
+                                            </neko:NekoImageSideViewItem>
+                                            <neko:NekoImageSideViewItem Tag="NeoForge" IconSize="20" Header="NeoForge">
+                                                <neko:NekoImageSideViewItem.IconSource>
+                                                    <Binding Source="avares://Mofumofu.Launcher/Assets/instance-icons/neoforge.svg"
+                                                             Converter="{StaticResource DownloadIcon}" />
+                                                </neko:NekoImageSideViewItem.IconSource>
+                                            </neko:NekoImageSideViewItem>
+                                            <neko:NekoImageSideViewItem Tag="OptiFine" IconSize="20" Header="OptiFine">
+                                                <neko:NekoImageSideViewItem.IconSource>
+                                                    <Binding Source="avares://Mofumofu.Launcher/Assets/instance-icons/command_block.svg"
+                                                             Converter="{StaticResource DownloadIcon}" />
+                                                </neko:NekoImageSideViewItem.IconSource>
+                                            </neko:NekoImageSideViewItem>
+                                        </neko:NekoImageSideView>
                                     </Grid>
 
                                     <Grid x:Name="MinecraftLoaderVersionRow" Grid.Column="1"
@@ -705,7 +728,6 @@
                                                      Classes="install-list"
                                                      VerticalAlignment="Stretch"
                                                      SelectionMode="Single"
-                                                     ContainerPrepared="OnInstallListContainerPrepared"
                                                      SelectionChanged="OnMinecraftLoaderVersionChanged" />
                                             <TextBlock x:Name="MinecraftLoaderLoadingText"
                                                        IsVisible="False" Classes="caption"
@@ -737,8 +759,14 @@
                                     </Button>
                                 </Grid>
 
-                                <TextBlock Grid.Row="2" x:Name="MinecraftInstallStatus" Classes="caption"
-                                           TextWrapping="Wrap" />
+                                <StackPanel Grid.Row="2" Spacing="4">
+                                    <TextBlock x:Name="MinecraftNeoForgeNotice"
+                                               FontSize="12" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource NekoDangerBrush}"
+                                               IsVisible="False" />
+                                    <TextBlock x:Name="MinecraftInstallStatus" Classes="caption"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
                             </Grid>
                         </Border>
                     </Grid>

@@ -50,7 +50,7 @@ public static class DownloadSourceSettings
 
     public static void Apply(LocalSettings settings)
     {
-        DownloadSource active = Resolve(settings.DownloadSource, settings) ?? DownloadSources.Bmcl;
+        DownloadSource active = Resolve(settings.DownloadSource, settings) ?? DownloadSources.Official;
         DownloadSource? fallback = Resolve(settings.DownloadFallbackSource, settings);
 
         if (fallback is not null &&

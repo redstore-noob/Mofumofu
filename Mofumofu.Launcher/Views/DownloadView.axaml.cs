@@ -83,6 +83,22 @@ public partial class DownloadView : UserControl
         public SelectableTextBlock LogText { get; init; } = null!;
     }
 
+    /// <summary>意外退出后续传用的安装参数快照。</summary>
+    private sealed record MinecraftInstallResumePayload(
+        string Kind,
+        string VersionId,
+        string LoaderVersion,
+        string InstallSource,
+        string InstanceName);
+
+    private sealed record ModrinthResourceResumePayload(
+        string VersionId,
+        string Type,
+        string? GameVersion,
+        string? Loader,
+        string DisplayName,
+        string? TargetInstanceId);
+
     private const int VersionPageSize = 50;
 
     private static string StateLabel(DownloadTaskState state) => state switch
@@ -173,11 +189,16 @@ public partial class DownloadView : UserControl
 
         DownloadTaskService.Added += OnTaskAdded;
         DownloadTaskService.Changed += OnTaskChanged;
+        DownloadTaskService.Removed += OnTaskRemoved;
         DownloadTaskService.FinishedCleared += OnFinishedTasksCleared;
+        RegisterResumeHandlers();
         foreach (DownloadTaskSnapshot snapshot in DownloadTaskService.Snapshots)
         {
             CreateTaskCard(snapshot);
         }
+
+        // 上次退出时没下完的任务恢复成「可继续」的卡片
+        DownloadTaskService.Restore();
 
         ModList.ItemsSource = Array.Empty<ResourceItem>();
         ModpackList.ItemsSource = Array.Empty<ResourceItem>();
@@ -393,6 +414,41 @@ public partial class DownloadView : UserControl
         }
     }
 
+    private void OnTaskRemoved(string taskId)
+    {
+        if (!_taskCards.TryGetValue(taskId, out TaskCard? card)) return;
+
+        _taskCards.Remove(taskId);
+        DownloadTaskList.Children.Remove(card.Root);
+    }
+
+    /// <summary>注册「按 kind 重新发起下载」的处理者：意外退出后点「继续」时用它断点续传。</summary>
+    private void RegisterResumeHandlers()
+    {
+        DownloadTaskService.RegisterResumeHandler("minecraft-install", async payload =>
+        {
+            MinecraftInstallResumePayload? data = JsonSerializer.Deserialize<MinecraftInstallResumePayload>(payload);
+            if (data is null || !Enum.TryParse(data.Kind, ignoreCase: true, out ModLoaderKind kind)) return;
+
+            ModLoaderVersionInfo? loader = kind == ModLoaderKind.Vanilla
+                ? null
+                : new ModLoaderVersionInfo(kind, data.VersionId, data.LoaderVersion,
+                    ModLoaderInstaller.DisplayName(kind), true, data.InstallSource);
+
+            await InstallMinecraftAsync(kind, data.VersionId, loader, data.InstanceName);
+        });
+
+        DownloadTaskService.RegisterResumeHandler("modrinth-resource", async payload =>
+        {
+            ModrinthResourceResumePayload? data = JsonSerializer.Deserialize<ModrinthResourceResumePayload>(payload);
+            if (data is null || string.IsNullOrWhiteSpace(data.VersionId)) return;
+
+            ModrinthVersion version = await ModrinthResourceDownload.GetVersionAsync(data.VersionId);
+            await InstallResourceAsync(data.Type, version, data.GameVersion, data.Loader,
+                data.DisplayName, data.TargetInstanceId);
+        });
+    }
+
     private void OnTaskChanged(DownloadTaskSnapshot snapshot)
     {
         if (_taskCards.TryGetValue(snapshot.Id, out TaskCard? card))
@@ -475,7 +531,22 @@ public partial class DownloadView : UserControl
             Maximum = 100,
             Value = snapshot.Percent,
             Height = 6,
-            Margin = new Thickness(0, 10, 0, 8),
+            CornerRadius = new CornerRadius(3),
+            // Material 主题把轨道也刷成强调色，整条看起来像已经下满；轨道改成低调底色，只有填充段是强调色。
+            Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
+            Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Transitions = UiAnimations.Enabled
+                ? new Transitions
+                {
+                    new DoubleTransition
+                    {
+                        Property = RangeBase.ValueProperty,
+                        Duration = TimeSpan.FromMilliseconds(200),
+                        Easing = new CubicEaseOut(),
+                    },
+                }
+                : null,
         };
 
         var sizeText = new TextBlock
@@ -483,30 +554,43 @@ public partial class DownloadView : UserControl
             Text = snapshot.SizeText,
             FontSize = 11,
             Foreground = ThemeTokens.Brush("NekoMutedBrush"),
+            IsVisible = HasInfo(snapshot.SizeText),
         };
         var speedText = new TextBlock
         {
             Text = snapshot.SpeedText,
             FontSize = 11,
             Foreground = ThemeTokens.Brush("NekoMutedBrush"),
+            IsVisible = HasInfo(snapshot.SpeedText),
         };
         var percentText = new TextBlock
         {
             Text = $"{snapshot.Percent:0}%",
-            FontSize = 11,
+            FontSize = 13,
+            FontWeight = FontWeight.SemiBold,
             Foreground = ThemeTokens.Brush("NekoAccentBrush"),
-            HorizontalAlignment = HorizontalAlignment.Right,
+            MinWidth = 40,
+            TextAlignment = TextAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(10, 0, 0, 0),
         };
 
-        var infoRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        infoRow.Children.Add(new StackPanel
+        var progressRow = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            Margin = new Thickness(0, 10, 0, 8),
+        };
+        progressRow.Children.Add(bar);
+        Grid.SetColumn(percentText, 1);
+        progressRow.Children.Add(percentText);
+
+        var infoStack = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 10,
+            VerticalAlignment = VerticalAlignment.Center,
             Children = { sizeText, speedText },
-        });
-        Grid.SetColumn(percentText, 1);
-        infoRow.Children.Add(percentText);
+        };
 
         var toggle = new Button
         {
@@ -535,7 +619,7 @@ public partial class DownloadView : UserControl
         };
 
         var bottom = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        bottom.Children.Add(infoRow);
+        bottom.Children.Add(infoStack);
         Grid.SetColumn(actions, 1);
         bottom.Children.Add(actions);
 
@@ -572,7 +656,7 @@ public partial class DownloadView : UserControl
             Child = new StackPanel
             {
                 Spacing = 0,
-                Children = { header, bar, bottom, logPanel },
+                Children = { header, progressRow, bottom, logPanel },
             },
         };
 
@@ -643,7 +727,9 @@ public partial class DownloadView : UserControl
         card.PercentText.Text = $"{snapshot.Percent:0}%";
         card.DetailText.Text = snapshot.Detail;
         card.SizeText.Text = snapshot.SizeText;
+        card.SizeText.IsVisible = HasInfo(snapshot.SizeText);
         card.SpeedText.Text = snapshot.SpeedText;
+        card.SpeedText.IsVisible = HasInfo(snapshot.SpeedText);
         switch (snapshot.State)
         {
             case DownloadTaskState.Done:
@@ -665,6 +751,8 @@ public partial class DownloadView : UserControl
 
         ApplyTaskStatus(card);
     }
+
+    private static bool HasInfo(string? text) => !string.IsNullOrWhiteSpace(text) && text != "—";
 
     private void ApplyTaskStatus(TaskCard card)
     {
@@ -949,17 +1037,12 @@ public partial class DownloadView : UserControl
         }
     }
 
-    private sealed record LoaderChoice(ModLoaderKind Kind, string Label, string? Icon);
-
-    private static readonly ModLoaderKind[] LoaderChoices =
-    [
-        ModLoaderKind.Vanilla,
-        ModLoaderKind.Fabric,
-        ModLoaderKind.Quilt,
-        ModLoaderKind.Forge,
-        ModLoaderKind.NeoForge,
-        ModLoaderKind.OptiFine,
-    ];
+    // TEMP-VERIFY: 打开安装面板并选中指定加载器，验证列表高亮
+    internal void DebugOpenInstallPanel(int loaderIndex)
+    {
+        OpenMinecraftInstallPanel("1.21.4");
+        MinecraftLoaderSide.SelectedIndex = loaderIndex;
+    }
 
     private void OpenMinecraftInstallPanel(string versionId)
     {
@@ -967,13 +1050,7 @@ public partial class DownloadView : UserControl
         _minecraftInstallVersionId = versionId;
 
         _minecraftInstallReady = false;
-        MinecraftLoaderCombo.ItemsSource = LoaderChoices
-            .Select(kind => new LoaderChoice(kind,
-                kind == ModLoaderKind.Vanilla ? L.T("Download.Minecraft.Vanilla", "原版") : ModLoaderInstaller.DisplayName(kind),
-                LoaderIcon(kind.ToString())))
-            .ToList();
-        MinecraftLoaderCombo.SelectedIndex = 0;
-        SyncInstallListSelection(MinecraftLoaderCombo);
+        MinecraftLoaderSide.SelectedIndex = 0;
         MinecraftLoaderVersionCombo.ItemsSource = null;
         MinecraftLoaderVersionRow.IsVisible = false;
         MinecraftLoaderLoadingText.IsVisible = false;
@@ -997,31 +1074,20 @@ public partial class DownloadView : UserControl
         TabHost.IsVisible = true;
     }
 
-    private static void OnInstallListContainerPrepared(object? sender, ContainerPreparedEventArgs e)
-    {
-        if (sender is ListBox list && e.Container is ListBoxItem container)
-        {
-            container.Classes.Set("selected", ReferenceEquals(container.DataContext, list.SelectedItem));
-        }
-    }
-
-    private static void SyncInstallListSelection(ListBox list)
-    {
-        foreach (object? item in list.Items)
-        {
-            if (item is not null && list.ContainerFromItem(item) is ListBoxItem container)
-            {
-                container.Classes.Set("selected", ReferenceEquals(item, list.SelectedItem));
-            }
-        }
-    }
-
     private async void OnMinecraftLoaderChanged(object? sender, SelectionChangedEventArgs e)
     {
-        SyncInstallListSelection(MinecraftLoaderCombo);
-        if (!_minecraftInstallReady) return;
+        // TabControl 在 XAML 填充期间就会自动选中第一项，那时控件字段还没赋值。
+        if (MinecraftLoaderSide is null) return;
 
         ModLoaderKind kind = CurrentMinecraftLoaderKind();
+
+        // NeoForge 的下载源近期在大陆被拦截：选中它安装时给红字预警。
+        // 放在就绪判断之前，面板刚打开、还没开始拉版本时也要显示。
+        MinecraftNeoForgeNotice.Text = LoaderNotice.NeoForgeBlockedText;
+        MinecraftNeoForgeNotice.IsVisible = kind == ModLoaderKind.NeoForge;
+
+        if (!_minecraftInstallReady) return;
+
         CancelCts(ref _minecraftLoaderCts);
         _minecraftLoaderVersions = [];
         MinecraftLoaderVersionCombo.ItemsSource = null;
@@ -1047,7 +1113,6 @@ public partial class DownloadView : UserControl
 
     private void OnMinecraftLoaderVersionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        SyncInstallListSelection(MinecraftLoaderVersionCombo);
         if (!_minecraftInstallReady) return;
         ModLoaderKind kind = CurrentMinecraftLoaderKind();
         if (kind == ModLoaderKind.Vanilla) return;
@@ -1078,7 +1143,6 @@ public partial class DownloadView : UserControl
                         : version.DisplayName + " " + L.T("Download.Minecraft.Install.TestBuild", "（测试版）"))
                     .ToList();
                 MinecraftLoaderVersionCombo.SelectedIndex = versions.Count > 0 ? 0 : -1;
-                SyncInstallListSelection(MinecraftLoaderVersionCombo);
                 MinecraftInstallButton.IsEnabled = versions.Count > 0;
                 if (versions.Count == 0)
                 {
@@ -1115,7 +1179,10 @@ public partial class DownloadView : UserControl
     }
 
     private ModLoaderKind CurrentMinecraftLoaderKind() =>
-        (MinecraftLoaderCombo.SelectedItem as LoaderChoice)?.Kind ?? ModLoaderKind.Vanilla;
+        MinecraftLoaderSide.SelectedItem is NekoSideViewItem { Tag: string tag }
+        && Enum.TryParse(tag, out ModLoaderKind kind)
+            ? kind
+            : ModLoaderKind.Vanilla;
 
     private ModLoaderVersionInfo? CurrentMinecraftLoaderVersion()
     {
@@ -1183,12 +1250,27 @@ public partial class DownloadView : UserControl
         MinecraftInstallPanel.IsVisible = false;
         TabHost.IsVisible = true;
 
+        await InstallMinecraftAsync(kind, versionId, loader, instanceName);
+    }
+
+    private async Task InstallMinecraftAsync(
+        ModLoaderKind kind,
+        string versionId,
+        ModLoaderVersionInfo? loader,
+        string instanceName)
+    {
         string title = kind == ModLoaderKind.Vanilla
             ? $"Minecraft {versionId}"
             : $"Minecraft {versionId} · {ModLoaderInstaller.DisplayName(kind)} {loader!.LoaderVersion}";
 
+        var resume = new DownloadTaskResume(
+            "minecraft-install",
+            JsonSerializer.Serialize(new MinecraftInstallResumePayload(
+                kind.ToString(), versionId, loader?.LoaderVersion ?? string.Empty,
+                loader?.InstallSource ?? string.Empty, instanceName)));
+
         var task = DownloadTaskService.Start(title,
-            L.T("Download.Version.Preparing", "准备下载"), canPause: true);
+            L.T("Download.Version.Preparing", "准备下载"), canPause: true, resume);
 
         try
         {
@@ -1211,7 +1293,7 @@ public partial class DownloadView : UserControl
                 var download = new MinecraftDownload(gameDirectory);
                 if (_minecraftVersions.TryGetValue(versionId, out MinecraftVersion? version))
                 {
-                    await download.InstallAsync(version, progress, task.Token);
+                    await download.InstallAsync(version, progress, task.Token, task.Gate);
                 }
                 else
                 {
@@ -1223,7 +1305,7 @@ public partial class DownloadView : UserControl
                             "版本清单中没有找到该版本的元数据地址。"));
                     }
 
-                    await download.InstallAsync(versionId, metadataUrl, progress, task.Token);
+                    await download.InstallAsync(versionId, metadataUrl, progress, task.Token, task.Gate);
                 }
             }
             else
@@ -1572,7 +1654,6 @@ public partial class DownloadView : UserControl
     }
 
     private async Task InstallResourceAsync(
-        ModrinthProject project,
         string type,
         ModrinthVersion version,
         string? gameVersion,
@@ -1581,8 +1662,12 @@ public partial class DownloadView : UserControl
         string? targetInstanceId = null)
     {
         string gameDirectory = EnsureGameDirectory();
+        var resume = new DownloadTaskResume(
+            "modrinth-resource",
+            JsonSerializer.Serialize(new ModrinthResourceResumePayload(
+                version.Id, type, gameVersion, loader, displayName, targetInstanceId)));
         var task = DownloadTaskService.Start(displayName,
-            L.T("Download.Resource.InstallDetail", "正在准备安装…"));
+            L.T("Download.Resource.InstallDetail", "正在准备安装…"), canPause: false, resume);
 
         try
         {
@@ -2100,7 +2185,7 @@ public partial class DownloadView : UserControl
             ? _detailGameVersion
             : GameVersionOfInstance(targetId) ?? _detailGameVersion;
         string? loader = LoaderOfInstance(targetId);
-        _ = InstallResourceAsync(_detailProject, _detailType, _detailSelectedVersion, gameVersion, loader,
+        _ = InstallResourceAsync(_detailType, _detailSelectedVersion, gameVersion, loader,
             DetailTitleText.Text ?? ChineseResourceName.Display(_detailProject.Title, _detailProject.Slug),
             targetId);
     }

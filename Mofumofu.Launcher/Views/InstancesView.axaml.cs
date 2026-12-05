@@ -88,6 +88,9 @@ public partial class InstancesView : UserControl
     private const int MaxVisibleContentRows = 80;
     private const int MaxVersionCandidates = 200;
 
+    /// <summary>新建实例对话框里「加载器」下拉中 NeoForge 所在的下标。</summary>
+    private const int NeoForgeLoaderIndex = 4;
+
     private readonly List<Control> _tabPanels = new();
 
     private InstanceInfo? _current;
@@ -1278,6 +1281,15 @@ public partial class InstancesView : UserControl
                 Margin = new Thickness(0, 6, 0, 0),
             });
             panel.Children.Add(loaderCombo);
+
+            // 选中 NeoForge 时给红字预警：它的下载源近期在大陆被拦截
+            var neoForgeNotice = LoaderNotice.NeoForgeBlocked();
+            neoForgeNotice.IsVisible = loaderCombo.SelectedIndex == NeoForgeLoaderIndex;
+            neoForgeNotice.Margin = new Thickness(0, 2, 0, 0);
+            panel.Children.Add(neoForgeNotice);
+            loaderCombo.SelectionChanged += (_, _) =>
+                neoForgeNotice.IsVisible = loaderCombo.SelectedIndex == NeoForgeLoaderIndex;
+
             panel.Children.Add(new TextBlock
             {
                 Text = L.T("Instances.Create.Name", "实例名称"),
@@ -2356,6 +2368,11 @@ public partial class InstancesView : UserControl
                 "当前实例：{0} · Minecraft {1} · {2}", instance.Name, instance.Version, instance.Loader)));
             panel.Children.Add(timelineBlock);
             panel.Children.Add(loaderField);
+            if (loaderKind == ModLoaderKind.NeoForge)
+            {
+                panel.Children.Add(LoaderNotice.NeoForgeBlocked());
+            }
+
             panel.Children.Add(MofuDialog.Footer(closeButton, updateButton));
             panel.Children.Add(progressBar);
             panel.Children.Add(statusText);
