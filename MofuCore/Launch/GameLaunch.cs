@@ -96,6 +96,13 @@ public class GameLaunch
 
             await Task.Yield();
 
+            if (options.Account is null)
+            {
+                // 账号由调用方解析（正版 / 皮肤站 / 离线）；缺账号时给可读报错，
+                // 否则参数装配处会抛一个毫无指向性的 NullReferenceException
+                throw new MinecraftLaunchException("未选择账号：请先在启动器的「账户」页登录或添加账号。");
+            }
+
             if (options.Account is MicrosoftLaunchAccount microsoft && microsoft.IsExpired)
             {
                 throw new MinecraftLaunchException("正版账号的访问令牌已过期，请先通过认证器刷新或重新登录。");

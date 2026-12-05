@@ -89,6 +89,9 @@ public partial class MainWindow : NekoWindow
         Shell.ExitRequested += ExitApplication;
         PageComposer.Changed += OnPluginContentChanged;
         GameState.Changed += SyncLaunchState;
+        AccountsChanged.Changed += OnAccountsChanged;
+        LaunchController.Shared.StateChanged += OnLaunchStateChanged;
+        LaunchController.Shared.ProgressChanged += OnLaunchProgressChanged;
         LaunchBarRefresh.Requested += OnLaunchBarRefreshRequested;
 
         _mainInstance = this;
@@ -443,7 +446,6 @@ public partial class MainWindow : NekoWindow
         "mofuagent" => new MofuAgentView(),
         "mofuagent-settings" => new MofuAgentSettingsView(),
         "creator" => new CreatorView(),
-        "launchconsole" => new LaunchConsoleView(),
         "settings" => new SettingsView(),
         "debug" => new DebugView(),
         _ => PluginPages.TryGetValue(id, out var pluginPage)
@@ -1778,9 +1780,35 @@ public partial class MainWindow : NekoWindow
     {
         if (LaunchText is null) return;
 
-        LaunchText.Text = GameState.IsRunning ? L.T("Shell.StartBar.Stop", "停止游戏") : L.T("Shell.StartBar.Launch", "启动游戏");
-        LaunchIcon.Kind = GameState.IsRunning ? "IconStop" : "IconPlay";
+        LaunchUiState state = LaunchController.Shared.State;
+        bool launching = state == LaunchUiState.Launching;
+
+        LaunchIcon.Kind = state == LaunchUiState.Idle ? "IconPlay" : "IconStop";
+        LaunchIcon.IsVisible = !launching;
+        LaunchSpinner.IsVisible = launching;
+        LaunchProgressBar.IsVisible = launching;
+        LaunchCancelHint.IsVisible = launching;
+
+        LaunchText.Text = state switch
+        {
+            LaunchUiState.Launching => LaunchController.Shared.Activity,
+            LaunchUiState.Running => L.T("Shell.StartBar.Stop", "停止游戏"),
+            _ => L.T("Shell.StartBar.Launch", "启动游戏"),
+        };
+
+        if (launching) LaunchProgressBar.Value = LaunchController.Shared.OverallProgress;
+
         SyncStartBarSelection();
+    }
+
+    private void OnLaunchStateChanged(LaunchUiState state) => SyncLaunchState();
+
+    private void OnLaunchProgressChanged(double overall, string activity)
+    {
+        if (LaunchController.Shared.State != LaunchUiState.Launching) return;
+
+        LaunchProgressBar.Value = overall;
+        LaunchText.Text = activity;
     }
 
     private bool _startMenuClosing;
@@ -1838,26 +1866,13 @@ public partial class MainWindow : NekoWindow
 
     private void OnLaunchButtonClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (GameState.IsRunning)
-        {
-            GameState.Stop();
-            if (_pageCache.TryGetValue("launchconsole", out var runningPage)
-                && runningPage is LaunchConsoleView console)
-            {
-                console.Progress.Cancel();
-            }
-
-            return;
-        }
-
-        if (!GameState.HasSelectedVersion)
+        if (LaunchController.Shared.State == LaunchUiState.Idle && !GameState.HasSelectedVersion)
         {
             Shell.Toast(L.T("Shell.Toast.NoVersion", "请先在下载页下载或选择一个游戏版本"));
             return;
         }
 
-        GameState.Start();
-        Navigate("launchconsole");
+        LaunchController.Shared.Toggle();
     }
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
@@ -1881,6 +1896,10 @@ public partial class MainWindow : NekoWindow
         Shell.ExitRequested -= ExitApplication;
         PageComposer.Changed -= OnPluginContentChanged;
         GameState.Changed -= SyncLaunchState;
+        AccountsChanged.Changed -= OnAccountsChanged;
+        LaunchController.Shared.StateChanged -= OnLaunchStateChanged;
+        LaunchController.Shared.ProgressChanged -= OnLaunchProgressChanged;
+        DownloadTaskService.Flush();
         LaunchBarRefresh.Requested -= OnLaunchBarRefreshRequested;
         ThemeManager.ThemeChanged -= OnThemeChanged;
         L.LanguageChanged -= OnLanguageChanged;

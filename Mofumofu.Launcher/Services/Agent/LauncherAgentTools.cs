@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Avalonia.Threading;
 using MofuCore.Config;
 using MofuCore.Launch;
+using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Services.Agent;
 
@@ -78,11 +79,10 @@ internal static class LauncherAgentTools
                 throw new InvalidOperationException(reason);
             }
 
-            if (!LaunchProgress.Shared.StartReal(options, displayName, versionLabel))
+            if (!LaunchController.Shared.Start(options, displayName, versionLabel))
                 throw new InvalidOperationException("启动器正忙，请稍后再试。");
 
-            Shell.Go("launchconsole");
-            return $"已开始启动 {versionLabel}，启动过程在「启动控制台」页。";
+            return L.T("Agent.Tool.Launch.Started", "已开始启动 {0}，进度显示在开始栏的启动按钮上。", versionLabel);
         }).GetTask();
     }
 

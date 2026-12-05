@@ -34,12 +34,7 @@ internal static class WidgetQuickLaunch
                 return;
             }
 
-            foreach (var argument in extraGameArgs)
-            {
-                options.AdditionalGameArguments.Add(argument);
-            }
-
-            if (LaunchProgress.Shared.StartReal(options, displayName, versionLabel))
+            if (LaunchController.Shared.Start(options, displayName, versionLabel, extraGameArgs))
             {
                 Shell.Toast(successToast);
             }

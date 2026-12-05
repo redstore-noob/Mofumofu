@@ -163,9 +163,7 @@ public partial class MofuAgentView : UserControl
         TaskCardTitle.Text = isCrash
             ? L.T("Agent.Task.Crash.Title", "崩溃排查 · 只读任务")
             : L.T("Agent.Task.Instance.Title", "实例启动检查 · 只读任务");
-        TaskReturnButton.Content = isCrash
-            ? L.T("Agent.Task.Return.Launch", "打开启动控制台")
-            : L.T("Agent.Task.Return.Instances", "返回实例页");
+        TaskReturnButton.Content = L.T("Agent.Task.Return.Instances", "返回实例页");
         TaskPreviewText.Text = draft?.Context ?? attached?.Context;
         if (draft is not null)
         {
@@ -188,7 +186,7 @@ public partial class MofuAgentView : UserControl
     {
         _taskDrafts.TryGetValue(_session.Conversation.Id, out AgentTaskDraft? draft);
         var kind = draft?.Kind ?? _session.Conversation.Task?.Kind;
-        if (kind is not null) Shell.Go(kind == AgentTaskKind.CrashDiagnosis ? "launchconsole" : "instances");
+        if (kind is not null) Shell.Go("instances");
     }
 
     private void WireSessionEvents()

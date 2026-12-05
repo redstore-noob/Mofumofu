@@ -901,7 +901,7 @@ public partial class InstancesView : UserControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        GameState.Changed += SyncLaunchState;
+        LaunchController.Shared.StateChanged += OnLaunchStateChanged;
         DragImportService.Imported += OnDragImported;
         SyncLaunchState();
         _ = LoadJavaAsync();
@@ -909,7 +909,7 @@ public partial class InstancesView : UserControl
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        GameState.Changed -= SyncLaunchState;
+        LaunchController.Shared.StateChanged -= OnLaunchStateChanged;
         DragImportService.Imported -= OnDragImported;
         CancelCts(ref _javaCts);
         base.OnDetachedFromVisualTree(e);
@@ -933,11 +933,17 @@ public partial class InstancesView : UserControl
     {
         if (DetailLaunchText is null) return;
 
-        DetailLaunchText.Text = GameState.IsRunning
-            ? L.T("Instances.Detail.Stop", "停止游戏")
-            : L.T("Instances.Detail.Launch", "启动游戏");
-        DetailLaunchIcon.Kind = GameState.IsRunning ? "IconStop" : "IconPlay";
+        LaunchUiState state = LaunchController.Shared.State;
+        DetailLaunchText.Text = state switch
+        {
+            LaunchUiState.Launching => L.T("Launch.Button.Cancel", "取消启动"),
+            LaunchUiState.Running => L.T("Instances.Detail.Stop", "停止游戏"),
+            _ => L.T("Instances.Detail.Launch", "启动游戏"),
+        };
+        DetailLaunchIcon.Kind = state == LaunchUiState.Idle ? "IconPlay" : "IconStop";
     }
+
+    private void OnLaunchStateChanged(LaunchUiState state) => SyncLaunchState();
 
     private async void OnAgentInstanceCheck(object? sender, RoutedEventArgs e)
     {
@@ -960,21 +966,8 @@ public partial class InstancesView : UserControl
     private void OnLaunchClick(object? sender, RoutedEventArgs e)
     {
         if (BlockInstanceMutationWhileUpdating()) return;
-        if (GameState.IsRunning)
-        {
-            GameState.Stop();
-            LaunchProgress.Shared.Cancel();
-            return;
-        }
 
-        if (!GameState.HasSelectedVersion)
-        {
-            Shell.Toast(L.T("Shell.Toast.NoVersion", "请先在下载页下载或选择一个游戏版本"));
-            return;
-        }
-
-        GameState.Start();
-        Shell.Go("launchconsole");
+        LaunchController.Shared.Toggle();
     }
 
     private void OnInstanceSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -2259,7 +2252,7 @@ public partial class InstancesView : UserControl
         InstanceInfo instance = _current;
         string gameDirectory = _gameDirectory;
 
-        if (GameState.IsRunning || LaunchProgress.Shared.IsRunning || GameLaunch.Shared.IsGameRunning)
+        if (LaunchController.Shared.State != LaunchUiState.Idle)
         {
             Shell.Toast(L.T("Instances.Update.Running", "游戏正在运行或启动中，请先关闭游戏再更新实例"));
             return;
@@ -2552,7 +2545,7 @@ public partial class InstancesView : UserControl
             updateButton.Click += async (_, _) =>
             {
                 if (_updating || loadingLoader || selectedTarget is null) return;
-                if (GameState.IsRunning || LaunchProgress.Shared.IsRunning || GameLaunch.Shared.IsGameRunning)
+                if (LaunchController.Shared.State != LaunchUiState.Idle)
                 {
                     statusText.Text = L.T("Instances.Update.Running",
                         "游戏正在运行或启动中，请先关闭游戏再更新实例");

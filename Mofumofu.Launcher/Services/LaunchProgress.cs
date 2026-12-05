@@ -34,30 +34,6 @@ public enum LaunchLogLevel
     Success,
     Warning,
     Error,
-    Command,
-}
-
-public sealed record LaunchLogLine(DateTimeOffset Timestamp, LaunchLogLevel Level, string Text)
-{
-    public string TimeDisplay => Timestamp.ToLocalTime().ToString("HH:mm:ss");
-
-    public string LevelDisplay => Level switch
-    {
-        LaunchLogLevel.Success => " OK ",
-        LaunchLogLevel.Warning => "WARN",
-        LaunchLogLevel.Error => "FAIL",
-        LaunchLogLevel.Command => "CMD ",
-        _ => "INFO",
-    };
-
-    public string LevelToken => Level switch
-    {
-        LaunchLogLevel.Success => "NekoSuccessBrush",
-        LaunchLogLevel.Warning => "NekoWarningBrush",
-        LaunchLogLevel.Error => "NekoDangerBrush",
-        LaunchLogLevel.Command => "NekoAccentBrush",
-        _ => "NekoTerminalTextBrush",
-    };
 }
 
 public sealed class LaunchStage
@@ -112,7 +88,6 @@ public sealed class LaunchCompletedEventArgs : EventArgs
 public sealed class LaunchProgress
 {
     public static string DefaultInstanceName => L.T("Launch.DefaultInstance", "Minecraft 1.21.4 · Fabric");
-    private const int MaxHistoryLines = 600;
     private const int MaxLogTailChars = 16 * 1024;
 
     private static readonly (string Id, string Title, string Detail)[] StageDefinitions =
@@ -136,7 +111,6 @@ public sealed class LaunchProgress
 
     private readonly object _sync = new();
     private readonly List<LaunchStage> _stages = [];
-    private readonly List<LaunchLogLine> _history = [];
     private readonly StringBuilder _logTail = new();
     private readonly Stopwatch _stopwatch = new();
     private CancellationTokenSource? _cts;
@@ -144,7 +118,6 @@ public sealed class LaunchProgress
     private bool _running;
     private bool _windowReady;
     private TimeSpan _lastDuration;
-    private LaunchCompletedEventArgs? _lastResult;
     private DateTimeOffset _runStartedAtUtc;
     private string _rescueDirectory = string.Empty;
     private RewindSnapshot? _rescueSnapshot;
@@ -165,8 +138,6 @@ public sealed class LaunchProgress
 
     public IReadOnlyList<LaunchStage> Stages => _stages;
 
-    public string SourceDisplay => L.T("Launch.Source.Real", "真实启动");
-
     public string InstanceName { get; private set; } = DefaultInstanceName;
 
     public string VersionLabel { get; private set; } = string.Empty;
@@ -178,39 +149,21 @@ public sealed class LaunchProgress
         get { lock (_sync) return _running; }
     }
 
-    public TimeSpan Elapsed
-    {
-        get { lock (_sync) return _running ? _stopwatch.Elapsed : _lastDuration; }
-    }
-
     public CancellationToken CancellationToken
     {
         get { lock (_sync) return _cts?.Token ?? CancellationToken.None; }
-    }
-
-    public LaunchCompletedEventArgs? LastResult
-    {
-        get { lock (_sync) return _lastResult; }
-    }
-
-    public IReadOnlyList<LaunchLogLine> History
-    {
-        get { lock (_sync) return _history.ToArray(); }
     }
 
     public event EventHandler? Started;
 
     public event EventHandler<LaunchStageChangedEventArgs>? StageChanged;
 
-    public event EventHandler<LaunchLogLine>? LogAppended;
-
-    public event EventHandler? LogCleared;
-
     public event EventHandler<LaunchCompletedEventArgs>? Completed;
 
-    public event Action? CancelRequested;
-
     public event Action<int>? ProcessStarted;
+
+    /// <summary>游戏窗口已就绪（检测到渲染线程输出）。</summary>
+    public event Action? WindowReady;
 
     /// <summary>
     /// 自动启动：有可用的游戏目录 / 版本 / Java 时走真实 <c>GameLaunch</c>，
@@ -245,11 +198,11 @@ public sealed class LaunchProgress
         CancellationToken token;
         lock (_sync) token = _cts?.Token ?? CancellationToken.None;
 
-        options.LogCallback = message => AppendLog(LaunchLogLevel.Info, "[launch] " + message);
+        options.LogCallback = message => WriteLog(LaunchLogLevel.Info, "[launch] " + message);
         options.GameOutputCallback = HandleGameOutput;
 
-        AppendLog(LaunchLogLevel.Info, L.T("Launch.Log.Real.Start", "[launcher] 游戏目录：{0}", options.MinecraftDirectory));
-        AppendLog(LaunchLogLevel.Info, L.T("Launch.Log.Real.Version", "[launcher] 目标版本：{0} · Java：{1}", versionId, options.JavaExecutable));
+        WriteLog(LaunchLogLevel.Info, L.T("Launch.Log.Real.Start", "[launcher] 游戏目录：{0}", options.MinecraftDirectory));
+        WriteLog(LaunchLogLevel.Info, L.T("Launch.Log.Real.Version", "[launcher] 目标版本：{0} · Java：{1}", versionId, options.JavaExecutable));
         SetStage("verify", 0, LaunchStageState.Running,
             L.T("Launch.Detail.PreVerifying", "MofuCore：解析版本 / 继承链 / 依赖库 / natives / Java"));
 
@@ -270,7 +223,6 @@ public sealed class LaunchProgress
         }
 
         cts?.Cancel();
-        CancelRequested?.Invoke();
 
         MinecraftLaunchResult? launching;
         lock (_sync) launching = _launchResult;
@@ -321,108 +273,38 @@ public sealed class LaunchProgress
                 SetStage(pending.Id, 0, LaunchStageState.Skipped, L.T("Launch.Detail.Skipped", "跳过"));
             }
         }
-        AppendLog(LaunchLogLevel.Error, L.T("Launch.Log.Real.Failed", "[launcher] 启动失败：{0}", message));
+        WriteLog(LaunchLogLevel.Error, L.T("Launch.Log.Real.Failed", "[launcher] 启动失败：{0}", message));
         FinishRun(false, false, null, message, _stopwatch.Elapsed);
     }
 
-    public void ReportStage(string stageId, double progress, string? detail = null, LaunchStageState state = LaunchStageState.Running)
+    private void ReportStage(string stageId, double progress, string? detail = null, LaunchStageState state = LaunchStageState.Running)
         => SetStage(stageId, Math.Clamp(progress, 0, 1), state, detail);
 
     public void MarkStage(string stageId, string? detail = null)
         => SetStage(stageId, 1, LaunchStageState.Succeeded, detail);
 
-    public void SkipStage(string stageId, string? detail = null)
+    private void SkipStage(string stageId, string? detail = null)
         => SetStage(stageId, 0, LaunchStageState.Skipped, detail ?? L.T("Launch.Detail.Skipped", "跳过"));
 
-    public void AppendStdout(string line) => AppendLog(LaunchLogLevel.Info, line);
-
-    public void AppendStderr(string line) => AppendLog(LaunchLogLevel.Error, line);
-
-    public void AppendLog(LaunchLogLevel level, string text)
+    /// <summary>只写崩溃诊断用的日志尾部，不再对外暴露历史与事件。</summary>
+    private void WriteLog(LaunchLogLevel level, string text)
     {
-        LaunchLogLine line = new(DateTimeOffset.Now, level, text);
         lock (_sync)
         {
-            _history.Add(line);
-            if (_history.Count > MaxHistoryLines) _history.RemoveAt(0);
             AppendLogTail(text);
         }
-        LogAppended?.Invoke(this, line);
     }
-
-    public bool SubmitCommand(string? input)
-    {
-        string command = (input ?? string.Empty).Trim();
-        if (command.Length == 0) return false;
-
-        AppendLog(LaunchLogLevel.Command, "❯ " + command);
-        string[] parts = command.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        switch (parts[0].ToLowerInvariant())
-        {
-            case "help":
-                AppendLog(LaunchLogLevel.Info, L.T("Launch.Command.Help.Usage", "可用命令：help 帮助 · status 阶段状态 · stop 取消启动 · retry 重新启动 · clear 清屏"));
-                AppendLog(LaunchLogLevel.Info, L.T("Launch.Command.Help.Source",
-                    "当前来源：{0}；这里显示 MofuCore.GameLaunch 的 Java 进程输出。", SourceDisplay));
-                return true;
-
-            case "status":
-            {
-                foreach (LaunchStage stage in _stages)
-                {
-                    AppendLog(stage.State switch
-                    {
-                        LaunchStageState.Succeeded => LaunchLogLevel.Success,
-                        LaunchStageState.Failed => LaunchLogLevel.Error,
-                        _ => LaunchLogLevel.Info,
-                    }, L.T("Launch.Command.Status.Row", "[status] {0}/{1} {2} · {3} · {4}%",
-                        stage.Index + 1, _stages.Count, stage.Title, StateDisplay(stage.State), stage.Progress * 100));
-                }
-                AppendLog(LaunchLogLevel.Info, L.T("Launch.Command.Status.Source", "[status] 来源：{0} · 版本：{1}",
-                    SourceDisplay, VersionId.Length > 0 ? VersionId : "—"));
-                return true;
-            }
-
-            case "stop":
-            case "cancel":
-                if (!Cancel()) AppendLog(LaunchLogLevel.Warning, L.T("Launch.Command.NoActive", "[launcher] 当前没有正在进行的启动。"));
-                return true;
-
-            case "replay":
-            case "retry":
-                AppendLog(LaunchLogLevel.Info, L.T("Launch.Command.Retry", "[launcher] 重新启动…"));
-                StartAuto();
-                return true;
-
-            case "clear":
-            case "cls":
-                LogCleared?.Invoke(this, EventArgs.Empty);
-                return true;
-
-            default:
-                AppendLog(LaunchLogLevel.Warning, L.T("Launch.Command.Unknown", "未知命令：{0}（输入 help 查看可用命令）", parts[0]));
-                return false;
-        }
-    }
-
-    private static string StateDisplay(LaunchStageState state) => state switch
-    {
-        LaunchStageState.Running => L.T("Launch.Status.InProgress", "进行中"),
-        LaunchStageState.Succeeded => L.T("Launch.Status.Completed", "已完成"),
-        LaunchStageState.Failed => L.T("Launch.Status.Error", "失败"),
-        LaunchStageState.Skipped => L.T("Launch.Status.Skipped", "跳过"),
-        _ => L.T("Launch.Status.Pending", "等待中"),
-    };
 
     private async Task RunRealAsync(MinecraftLaunchOptions options, CancellationToken token)
     {
         try
         {
-            AppendLog(LaunchLogLevel.Info, L.T("Launch.Log.Real.CallingGameLaunch", "[launcher] 调用 MofuCore.GameLaunch 开始启动…"));
+            WriteLog(LaunchLogLevel.Info, L.T("Launch.Log.Real.CallingGameLaunch", "[launcher] 调用 MofuCore.GameLaunch 开始启动…"));
             (bool hooksProceed, string? hookReason) = await Services.Plugins.PluginManager
                 .RunLaunchHooks(options, VersionId).ConfigureAwait(false);
             if (!hooksProceed)
             {
-                AppendLog(LaunchLogLevel.Warning, L.T("Launch.Log.HookBlocked", "[launcher] 插件阻止了启动：{0}", hookReason));
+                WriteLog(LaunchLogLevel.Warning, L.T("Launch.Log.HookBlocked", "[launcher] 插件阻止了启动：{0}", hookReason));
                 FailStage("verify", L.T("Launch.Hook.Blocked", "插件阻止了启动：{0}", hookReason));
                 return;
             }
@@ -430,9 +312,23 @@ public sealed class LaunchProgress
             if (!string.IsNullOrWhiteSpace(options.GameDirectory))
             {
                 GameLaunch.SyncInstanceLanguage(options.GameDirectory,
-                    message => AppendLog(LaunchLogLevel.Info,
+                    message => WriteLog(LaunchLogLevel.Info,
                         L.T("Launch.Log.Language", "[launcher] {0}", message)));
             }
+
+            // 账号：按当前选中的账号名从凭据存储解析（正版会先刷新令牌，皮肤站会 validate / refresh）
+            (IMinecraftAccount? account, string accountReason) = await LaunchAccountResolver
+                .ResolveAsync(LocalSettings.Current.SelectedAccountName, token).ConfigureAwait(false);
+            if (account is null)
+            {
+                WriteLog(LaunchLogLevel.Error, L.T("Launch.Log.Account.Failed", "[launcher] 账号不可用：{0}", accountReason));
+                FailStage("verify", accountReason);
+                return;
+            }
+
+            options.Account = account;
+            WriteLog(LaunchLogLevel.Info, L.T("Launch.Log.Account.Ready",
+                "[launcher] 使用账号：{0}（{1}）", account.Username, account.Kind));
 
             // 救砖保障：启动前给实例目录打还原点快照，崩溃时可一键回档
             await PrepareRescueSnapshotAsync(options, token).ConfigureAwait(false);
@@ -449,7 +345,7 @@ public sealed class LaunchProgress
             MarkStage("arguments", L.T("Launch.Detail.Arguments", "启动参数已装配"));
             SetStage("process", 1, LaunchStageState.Running, pidText);
             SetStage("window", 0, LaunchStageState.Running, L.T("Launch.Detail.WindowWaiting", "等待游戏窗口输出（渲染线程）"));
-            AppendLog(LaunchLogLevel.Success, pidText);
+            WriteLog(LaunchLogLevel.Success, pidText);
 
             int exitCode = await result.WaitForExitAsync().ConfigureAwait(false);
             lock (_sync) _launchResult = null;
@@ -479,14 +375,14 @@ public sealed class LaunchProgress
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            AppendLog(LaunchLogLevel.Error, L.T("Launch.Log.Real.Failed", "[launcher] 启动失败：{0}", e.Message));
+            WriteLog(LaunchLogLevel.Error, L.T("Launch.Log.Real.Failed", "[launcher] 启动失败：{0}", e.Message));
             FailStage(ResolveFailingStage(), e.Message);
         }
     }
 
     private void HandleGameOutput(string line, bool isError)
     {
-        AppendLog(isError ? LaunchLogLevel.Error : LaunchLogLevel.Info, line);
+        WriteLog(isError ? LaunchLogLevel.Error : LaunchLogLevel.Info, line);
 
         bool justReady = false;
         lock (_sync)
@@ -508,7 +404,8 @@ public sealed class LaunchProgress
 
         MarkStage("process", L.T("Launch.Detail.ProcessStart", "Java 进程已启动"));
         MarkStage("window", L.T("Launch.Detail.WindowReady", "游戏窗口已就绪（检测到渲染线程输出）"));
-        AppendLog(LaunchLogLevel.Success, L.T("Launch.Log.Real.WindowReady", "[launcher] 检测到游戏渲染线程输出，窗口已就绪"));
+        WriteLog(LaunchLogLevel.Success, L.T("Launch.Log.Real.WindowReady", "[launcher] 检测到游戏渲染线程输出，窗口已就绪"));
+        WindowReady?.Invoke();
     }
 
     private async Task PrepareRescueSnapshotAsync(MinecraftLaunchOptions options, CancellationToken token)
@@ -530,7 +427,7 @@ public sealed class LaunchProgress
                 .CreateLaunchSnapshotAsync(gameDirectory, RewindKind.Instance, token).ConfigureAwait(false);
             if (snapshot is not null)
             {
-                AppendLog(LaunchLogLevel.Info, L.T("Launch.Log.Rescue.Created",
+                WriteLog(LaunchLogLevel.Info, L.T("Launch.Log.Rescue.Created",
                     "[launcher] 救砖保障：已创建启动前快照 {0}", snapshot.Id));
             }
             else
@@ -540,7 +437,7 @@ public sealed class LaunchProgress
                 snapshot = snapshots.Count > 0 ? snapshots[0] : null;
                 if (snapshot is not null)
                 {
-                    AppendLog(LaunchLogLevel.Info, L.T("Launch.Log.Rescue.Reuse",
+                    WriteLog(LaunchLogLevel.Info, L.T("Launch.Log.Rescue.Reuse",
                         "[launcher] 救砖保障：内容未变化，沿用最近快照 {0}", snapshot.Id));
                 }
             }
@@ -548,7 +445,7 @@ public sealed class LaunchProgress
             lock (_sync) _rescueSnapshot = snapshot;
             if (snapshot is null)
             {
-                AppendLog(LaunchLogLevel.Warning, L.T("Launch.Log.Rescue.None",
+                WriteLog(LaunchLogLevel.Warning, L.T("Launch.Log.Rescue.None",
                     "[launcher] 救砖保障：暂无可用快照，本次崩溃将无法一键回档"));
             }
         }
@@ -558,7 +455,7 @@ public sealed class LaunchProgress
         }
         catch (Exception e)
         {
-            AppendLog(LaunchLogLevel.Warning, L.T("Launch.Log.Rescue.Failed",
+            WriteLog(LaunchLogLevel.Warning, L.T("Launch.Log.Rescue.Failed",
                 "[launcher] 救砖保障：启动前快照创建失败：{0}", e.Message));
         }
     }
@@ -590,24 +487,24 @@ public sealed class LaunchProgress
                 GameStartedAt = startedAt,
             });
 
-            AppendLog(LaunchLogLevel.Warning, L.T("Launch.Log.Diagnosis.Summary", "[诊断] {0}", analysis.Summary));
+            WriteLog(LaunchLogLevel.Warning, L.T("Launch.Log.Diagnosis.Summary", "[诊断] {0}", analysis.Summary));
             foreach (LogAnalysisFinding finding in analysis.Findings)
             {
-                AppendLog(LaunchLogLevel.Warning, L.T("Launch.Log.Diagnosis.Reason", "[诊断] 可能原因：{0}", finding.Title));
+                WriteLog(LaunchLogLevel.Warning, L.T("Launch.Log.Diagnosis.Reason", "[诊断] 可能原因：{0}", finding.Title));
                 foreach (string decision in finding.Decisions)
                 {
-                    AppendLog(LaunchLogLevel.Warning, L.T("Launch.Log.Diagnosis.Suggestion", "[建议] {0}", decision));
+                    WriteLog(LaunchLogLevel.Warning, L.T("Launch.Log.Diagnosis.Suggestion", "[建议] {0}", decision));
                 }
 
                 foreach (string line in finding.Evidence)
                 {
-                    AppendLog(LaunchLogLevel.Warning, "  " + line);
+                    WriteLog(LaunchLogLevel.Warning, "  " + line);
                 }
             }
 
             foreach (ModDependencyIssue issue in analysis.ModIssues)
             {
-                AppendLog(LaunchLogLevel.Warning, L.T("Launch.Log.Diagnosis.ModIssue", "[诊断] 模组问题：{0}", issue.ToString()));
+                WriteLog(LaunchLogLevel.Warning, L.T("Launch.Log.Diagnosis.ModIssue", "[诊断] 模组问题：{0}", issue.ToString()));
             }
 
             if (!string.IsNullOrWhiteSpace(analysis.Summary)) message += "：" + analysis.Summary;
@@ -625,7 +522,7 @@ public sealed class LaunchProgress
         }
         catch (Exception e)
         {
-            AppendLog(LaunchLogLevel.Warning, L.T("Launch.Log.Diagnosis.Failed", "[诊断] 崩溃诊断失败：{0}", e.Message));
+            WriteLog(LaunchLogLevel.Warning, L.T("Launch.Log.Diagnosis.Failed", "[诊断] 崩溃诊断失败：{0}", e.Message));
         }
         return message;
     }
@@ -670,7 +567,9 @@ public sealed class LaunchProgress
             previous = _cts;
             _launchResult = null;
         }
+
         previous?.Cancel();
+        previous?.Dispose();
 
         CancellationTokenSource cts = new();
         lock (_sync)
@@ -681,9 +580,7 @@ public sealed class LaunchProgress
             _lastDuration = TimeSpan.Zero;
             _stopwatch.Restart();
             _runStartedAtUtc = DateTimeOffset.UtcNow;
-            _history.Clear();
             _logTail.Clear();
-            _lastResult = null;
             _rescueDirectory = string.Empty;
             _rescueSnapshot = null;
             InstanceName = string.IsNullOrWhiteSpace(instanceName) ? DefaultInstanceName : instanceName.Trim();
@@ -699,7 +596,7 @@ public sealed class LaunchProgress
         }
 
         Started?.Invoke(this, EventArgs.Empty);
-        AppendLog(LaunchLogLevel.Info, L.T("Launch.Log.Init", "[launcher] 初始化启动流程 · {0}", InstanceName));
+        WriteLog(LaunchLogLevel.Info, L.T("Launch.Log.Init", "[launcher] 初始化启动流程 · {0}", InstanceName));
     }
 
     private void SetStage(string stageId, double progress, LaunchStageState state, string? detail)
@@ -750,7 +647,7 @@ public sealed class LaunchProgress
             total = _lastDuration;
         }
 
-        AppendLog(cancelled ? LaunchLogLevel.Warning : success ? LaunchLogLevel.Success : LaunchLogLevel.Error,
+        WriteLog(cancelled ? LaunchLogLevel.Warning : success ? LaunchLogLevel.Success : LaunchLogLevel.Error,
             L.T("Launch.Log.Finish", "[launcher] {0}（用时 {1:0.0}s）", message, total.TotalSeconds));
 
         LaunchCompletedEventArgs completed = new()
@@ -761,7 +658,6 @@ public sealed class LaunchProgress
             Message = message,
             Duration = total,
         };
-        lock (_sync) _lastResult = completed;
         Completed?.Invoke(this, completed);
     }
 }
@@ -769,7 +665,7 @@ public sealed class LaunchProgress
 /// <summary>
 /// 从本地配置解析一次真实启动所需的 <see cref="MinecraftLaunchOptions"/>：
 /// 游戏目录（config.minecraftPath）→ 选中实例（versions/&lt;实例名&gt;）→ Java（全局/实例配置/JAVA_HOME）。
-/// 任一项缺失都返回 false 并给出可读原因，由调用方把失败原因展示在启动控制台。
+/// 任一项缺失都返回 false 并给出可读原因，由调用方把失败原因展示在启动失败弹窗。
 /// </summary>
 internal static class LaunchRequestResolver
 {
@@ -819,7 +715,11 @@ internal static class LaunchRequestResolver
         }
 
         GlobalLaunchSettings settings = YamlRead.LoadGlobalLaunchSettings();
-        string javaExecutable = ResolveJavaExecutable(settings.JavaExecutable, instance.JavaPath);
+        InstanceJavaConfig instanceConfig = YamlRead.LoadInstanceJavaConfig(
+            Path.Combine(minecraftDirectory, "versions", versionLabel));
+
+        // 实例自己的 java_config.yaml 比全局更具体，必须优先；之前只读全局，实例页设的 Java 完全不生效
+        string javaExecutable = ResolveJavaExecutable(instanceConfig.JavaExecutable, settings.JavaExecutable);
 
         string gameDirectory = minecraftDirectory;
         if (YamlRead.DefaultVersionIsolation)
@@ -840,8 +740,6 @@ internal static class LaunchRequestResolver
             }
         }
 
-        InstanceJavaConfig instanceConfig = YamlRead.LoadInstanceJavaConfig(
-            Path.Combine(minecraftDirectory, "versions", versionLabel));
         int modCount = instance.ModCount;
         try
         {
@@ -854,15 +752,14 @@ internal static class LaunchRequestResolver
         var memory = MofuCore.Launch.MemoryAllocation.Resolve(settings, instanceConfig, modCount,
             !string.Equals(instance.Loader, "Vanilla", StringComparison.OrdinalIgnoreCase));
 
-        string username = LocalSettings.Current.SelectedAccountName?.Trim() ?? string.Empty;
-        if (!GameLaunch.IsValidOfflineUsername(username)) username = "Mofumofu";
-
-        options = new MinecraftLaunchOptions
-        {
-            MinecraftDirectory = minecraftDirectory,
-            GameDirectory = gameDirectory,
-            VersionId = versionLabel,
-            Account = OfflineAccount.Create(username),
+            options = new MinecraftLaunchOptions
+            {
+                MinecraftDirectory = minecraftDirectory,
+                GameDirectory = gameDirectory,
+                VersionId = versionLabel,
+                // 账号在真正启动前由 LaunchAccountResolver 按凭据存储解析（正版 / 皮肤站 / 离线），
+                // 这里不能塞一个离线身份兜底，否则正版与皮肤站账号会被静默降级
+                Account = null,
             JavaExecutable = javaExecutable,
             JavaRuntimeDirectory = JavaDownload.GetRuntimeDirectory(minecraftDirectory),
             MinimumMemoryMb = memory.MinimumMb,

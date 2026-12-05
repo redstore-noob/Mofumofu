@@ -111,14 +111,34 @@
                                                            VerticalAlignment="Center" />
                                     </Grid>
                                 </Button>
-                                <Button x:Name="LaunchButton" Classes="primary" Height="38" Padding="18,0"
-                                        Click="OnLaunchButtonClick">
-                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <neko:IconParkIcon x:Name="LaunchIcon" Kind="IconPlay"
-                                                  Width="14" Height="14" />
-                                        <TextBlock x:Name="LaunchText" Text="{DynamicResource L.Shell.StartBar.Launch}" FontSize="13"
-                                                   FontWeight="SemiBold" />
-                                    </StackPanel>
+                                <Button x:Name="LaunchButton" Classes="primary" Height="38" MinWidth="168"
+                                        Padding="18,0" Click="OnLaunchButtonClick">
+                                    <Grid>
+                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <Panel Width="16" Height="16" VerticalAlignment="Center">
+                                                <neko:IconParkIcon x:Name="LaunchIcon" Kind="IconPlay"
+                                                                   Width="14" Height="14"
+                                                                   HorizontalAlignment="Center"
+                                                                   VerticalAlignment="Center" />
+                                                <controls:GradientSpinner x:Name="LaunchSpinner" Width="16" Height="16"
+                                                                          IsVisible="False"
+                                                                          HorizontalAlignment="Center"
+                                                                          VerticalAlignment="Center" />
+                                            </Panel>
+                                            <TextBlock x:Name="LaunchText"
+                                                       Text="{DynamicResource L.Shell.StartBar.Launch}" FontSize="13"
+                                                       FontWeight="SemiBold" MaxWidth="130"
+                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="LaunchCancelHint"
+                                                       Text="{DynamicResource L.Launch.Button.CancelHint}"
+                                                       FontSize="11" Opacity="0.75" IsVisible="False"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <ProgressBar x:Name="LaunchProgressBar" Height="3" Minimum="0" Maximum="100"
+                                                     Value="0" IsVisible="False" VerticalAlignment="Bottom"
+                                                     Margin="-18,0" Background="Transparent"
+                                                     Foreground="{DynamicResource NekoAccentOnBrush}" />
+                                    </Grid>
                                 </Button>
                             </StackPanel>
                         </Grid>

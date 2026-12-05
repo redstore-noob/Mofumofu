@@ -223,7 +223,7 @@ public static class CrashDialogContent
                 relaunch.Click += (_, _) =>
                 {
                     MofuDialog.Close(relaunch);
-                    LaunchProgress.Shared.StartAuto();
+                    LaunchController.Shared.StartInteractive();
                 };
                 card.Children.Add(relaunch);
             }

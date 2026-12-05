@@ -657,7 +657,7 @@ public sealed class PluginContextImpl : IPluginContext
                     throw new InvalidOperationException(reason);
                 }
 
-                if (LaunchProgress.Shared.StartReal(options, displayName, versionLabel) == false)
+                if (LaunchController.Shared.Start(options, displayName, versionLabel) == false)
                 {
                     throw new InvalidOperationException(Localization.Localization.T(
                         "Pages.Plugins.LaunchBusy", "启动器正忙，请稍后再试"));
