@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
 using System.Net.Http;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -16,7 +15,21 @@ public static class GitHubUpdater
     private const int StreamCopyBufferSize = 81920;
 
     public const string Repo = "redstore-noob/Mofumofu";
-    private const string ApiLatest = "https://api.github.com/repos/" + Repo + "/releases/latest";
+
+    /// <summary>
+    /// 用列表接口而不是 /releases/latest：latest 只返回最新的非预发布 release，
+    /// 预览版通道拿不到带 preview 后缀的版本。
+    /// </summary>
+    private const string ApiReleases = "https://api.github.com/repos/" + Repo + "/releases?per_page=30";
+
+    /// <summary>安装版更新用的单文件安装器资产名</summary>
+    private const string InstallerAssetName = "Mofumofu-Setup-win-x64.exe";
+
+    /// <summary>便携版更新用的单文件资产名</summary>
+    private const string PortableAssetName = "Mofumofu-win-x64.exe";
+
+    /// <summary>安装器装完会在安装目录写这个标记（见 Installer/src-tauri/src/installer.rs）</summary>
+    private const string InstallMarkerName = "mofumofu.install.json";
 
     private static readonly HttpClient ApiClient = CreateClient(TimeSpan.FromSeconds(30));
     private static readonly HttpClient DownloadClient = CreateClient(Timeout.InfiniteTimeSpan);
@@ -46,93 +59,104 @@ public static class GitHubUpdater
         long AssetSize)
     {
         public string? AssetDigest { get; init; }
+        public UpdateVersion Version { get; init; }
+        public string? HtmlUrl { get; init; }
     }
 
-    public static async Task<ReleaseInfo> GetLatestAsync(CancellationToken cancellationToken = default)
+    /// <summary>
+    /// 取指定通道里版本号最高的已发布 release；通道里一个都没有时返回 null。
+    /// 通道归属只看 tag 的版本号形态（纯数字=正式版，带 preview.x=预览版），不依赖 GitHub 的 prerelease 标记。
+    /// </summary>
+    public static async Task<ReleaseInfo?> GetLatestAsync(
+        UpdateChannel channel,
+        CancellationToken cancellationToken = default)
     {
-        using var response = await ApiClient.GetAsync(ApiLatest, cancellationToken).ConfigureAwait(false);
+        using var response = await ApiClient.GetAsync(ApiReleases, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-        var root = json.RootElement;
+
+        if (json.RootElement.ValueKind != JsonValueKind.Array) return null;
+
+        JsonElement? best = null;
+        UpdateVersion bestVersion = default;
+        foreach (var element in json.RootElement.EnumerateArray())
+        {
+            if (element.TryGetProperty("draft", out var draftEl) && draftEl.ValueKind == JsonValueKind.True) continue;
+
+            string candidateTag = element.TryGetProperty("tag_name", out var tagEl)
+                ? tagEl.GetString() ?? string.Empty
+                : string.Empty;
+            if (!UpdateVersion.TryParse(candidateTag, out UpdateVersion candidate)) continue;
+            if (!UpdateChannels.Matches(candidate, channel)) continue;
+            if (best is not null && candidate <= bestVersion) continue;
+
+            best = element;
+            bestVersion = candidate;
+        }
+
+        if (best is not { } root) return null;
 
         string tag = root.GetProperty("tag_name").GetString() ?? string.Empty;
         string name = root.TryGetProperty("name", out var nameEl) ? nameEl.GetString() ?? string.Empty : string.Empty;
         string notes = root.TryGetProperty("body", out var bodyEl) ? bodyEl.GetString() ?? string.Empty : string.Empty;
+        string? htmlUrl = root.TryGetProperty("html_url", out var htmlEl) ? htmlEl.GetString() : null;
 
-        (string? url, string? assetName, long size, string? digest) = PickWindowsAsset(root);
-        return new ReleaseInfo(tag, name, notes, url, assetName, size) { AssetDigest = digest };
+        (string? url, string? assetName, long size, string? digest) = PickWindowsAsset(root, IsInstalled());
+        return new ReleaseInfo(tag, name, notes, url, assetName, size)
+        {
+            AssetDigest = digest,
+            Version = bestVersion,
+            HtmlUrl = htmlUrl,
+        };
     }
 
-    public static bool IsNewer(string tag)
-    {
-        if (!TryParseVersion(tag, out var latest)) return false;
-        return latest > CurrentVersion();
-    }
+    /// <summary>
+    /// 是否由安装器装出来的：安装器会在安装目录写一个标记文件，
+    /// 便携版（单文件 exe 丢在任意目录）没有这个标记。
+    /// </summary>
+    public static bool IsInstalled() =>
+        File.Exists(Path.Combine(AppContext.BaseDirectory, InstallMarkerName));
 
-    public static Version CurrentVersion()
+    public static bool IsNewer(UpdateVersion candidate) => candidate > CurrentVersion();
+
+    public static UpdateVersion CurrentVersion()
     {
         var assembly = Assembly.GetExecutingAssembly();
         var informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        if (TryParseVersion(informational, out var version)) return version;
-        return assembly.GetName().Version ?? new Version(0, 0, 0);
+        if (UpdateVersion.TryParse(informational, out var version)) return version;
+
+        // 自编译快照版的 informational 版本不是版本号，退回程序集版本（本地构建为 0.0.0）。
+        Version? assemblyVersion = assembly.GetName().Version;
+        return assemblyVersion is null ? default : new UpdateVersion(assemblyVersion, null);
     }
 
-    private static bool TryParseVersion(string? text, out Version version)
-    {
-        version = new Version(0, 0, 0);
-        if (string.IsNullOrWhiteSpace(text)) return false;
-
-        // 兼容各种写法：v1.2.3 / 1.2.3 / "public beta 0.1.0" / 1.2.3-beta.1 —— 取第一段数字版本
-        var match = System.Text.RegularExpressions.Regex.Match(text, @"\d+(?:\.\d+)*");
-        if (match.Success == false) return false;
-        return Version.TryParse(match.Value, out version!);
-    }
-
-    private static (string? Url, string? Name, long Size, string? Digest) PickWindowsAsset(JsonElement root)
+    private static (string? Url, string? Name, long Size, string? Digest) PickWindowsAsset(JsonElement root, bool installed)
     {
         if (!root.TryGetProperty("assets", out var assets) || assets.GetArrayLength() == 0)
         {
             return (null, null, 0, null);
         }
 
-        (string? Url, string? Name, long Size, string? Digest) best = (null, null, 0, null);
+        // 按资产名精确匹配：安装版只认安装器、便携版只认便携包。
+        // 旧逻辑按「win + zip 优先」打分挑资产，两个 exe 同时存在时可能把安装器
+        // 当成启动器覆盖掉，所以不再打分。
+        string wanted = installed ? InstallerAssetName : PortableAssetName;
         foreach (var asset in assets.EnumerateArray())
         {
             string assetName = asset.GetProperty("name").GetString() ?? string.Empty;
+            if (!string.Equals(assetName, wanted, StringComparison.OrdinalIgnoreCase)) continue;
             // 远端资产名先过白名单：拒绝路径分隔符、.. 及 cmd 元字符，避免越界写文件与命令注入
             if (!IsSafeAssetName(assetName)) continue;
+
             string? url = asset.TryGetProperty("browser_download_url", out var urlEl) ? urlEl.GetString() : null;
+            if (string.IsNullOrEmpty(url)) continue;
             long size = asset.TryGetProperty("size", out var sizeEl) ? sizeEl.GetInt64() : 0;
             string? digest = asset.TryGetProperty("digest", out var digestEl) ? digestEl.GetString() : null;
-            if (string.IsNullOrEmpty(url)) continue;
-
-            bool isZip = assetName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
-            bool isExe = assetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
-            bool isWin = assetName.Contains("win", StringComparison.OrdinalIgnoreCase);
-            if (!isZip && !isExe) continue;
-
-            int score = (isWin, isZip) switch
-            {
-                (true, true) => 3,
-                (_, true) => 2,
-                (_, false) => 1,
-            };
-            if (best.Url is null || score > ScoreOf(best.Name))
-            {
-                best = (url, assetName, size, digest);
-            }
+            return (url, assetName, size, digest);
         }
 
-        return best;
-
-        static int ScoreOf(string? name) => (name?.Contains("win", StringComparison.OrdinalIgnoreCase) ?? false,
-                name?.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ?? false) switch
-        {
-            (true, true) => 3,
-            (_, true) => 2,
-            _ => 1,
-        };
+        return (null, null, 0, null);
     }
 
     private static bool IsSafeAssetName(string? name)
@@ -218,7 +242,7 @@ public static class GitHubUpdater
         }
 
         // fail-closed：GitHub Release API 的 assets 现已提供 digest。摘要缺失或格式非法一律中止，
-        // 绝不让未经 SHA256 校验的包进入后续 xcopy 覆盖程序目录的安装流程。
+        // 绝不让未经 SHA256 校验的包进入后续覆盖安装的流程。
         string? expectedDigest = NormalizeSha256(release.AssetDigest);
         if (expectedDigest is null)
         {
@@ -227,6 +251,19 @@ public static class GitHubUpdater
 
         string directory = UpdateDirectory();
         Directory.CreateDirectory(directory);
+        // 上一次更新留下的安装包/脚本已经没用了（安装器跑完就退出，删不掉自己），下载前清掉
+        foreach (string stale in Directory.GetFiles(directory))
+        {
+            try
+            {
+                File.Delete(stale);
+            }
+            catch
+            {
+                // 还被占用就跳过，不影响本次下载
+            }
+        }
+
         string targetPath = Path.Combine(directory, assetName);
 
         using var response = await DownloadClient.GetAsync(
@@ -288,10 +325,69 @@ public static class GitHubUpdater
         }
     }
 
+    /// <summary>
+    /// 应用更新：安装版交给下载好的单文件安装器静默升级，便携版沿用「覆盖自身 exe」。
+    /// </summary>
     public static void Apply(string downloadedPath)
     {
+        if (IsInstalled())
+        {
+            ApplyInstalled(downloadedPath);
+            return;
+        }
+
+        ApplyPortable(downloadedPath);
+    }
+
+    /// <summary>
+    /// 安装版更新：把下载好的单文件安装器跑起来，由它静默覆盖当前安装目录。
+    /// 安装器会先等本进程退出再写文件，装完按 --launch 重新拉起启动器；
+    /// 安装目录当前用户写不进去（例如装在 Program Files）时由安装器自己提权重跑。
+    /// </summary>
+    private static void ApplyInstalled(string installerPath)
+    {
+        if (!File.Exists(installerPath))
+        {
+            throw new InvalidOperationException("更新包不存在，已中止更新，当前版本保持不变。");
+        }
+
+        var startInfo = new ProcessStartInfo(installerPath)
+        {
+            UseShellExecute = false,
+        };
+        // 用 ArgumentList 而不是拼命令行字符串：安装目录可能带空格，交给运行时转义
+        startInfo.ArgumentList.Add("--silent");
+        startInfo.ArgumentList.Add("--dir");
+        startInfo.ArgumentList.Add(AppContext.BaseDirectory.TrimEnd(
+            Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        startInfo.ArgumentList.Add("--wait-pid");
+        startInfo.ArgumentList.Add(Environment.ProcessId.ToString());
+        startInfo.ArgumentList.Add("--launch");
+
+        Process? process;
+        try
+        {
+            process = Process.Start(startInfo);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException("无法启动安装器，已中止更新，当前版本保持不变。", ex);
+        }
+        if (process is null)
+        {
+            throw new InvalidOperationException("无法启动安装器，已中止更新，当前版本保持不变。");
+        }
+        process.Dispose(); // 安装器要等本进程退出后才覆盖文件，这里只校验启动成功并释放句柄
+
+        Environment.Exit(0);
+    }
+
+    /// <summary>
+    /// 便携版更新：写一个 cmd 脚本，等本进程退出后用下载好的 exe 覆盖自身，失败则回滚。
+    /// </summary>
+    private static void ApplyPortable(string downloadedPath)
+    {
         // 所有将进入 cmd 脚本的路径先过 fail-closed 白名单校验并规范化（含去掉尾反斜杠）
-        string appDir = ValidateCmdPath(AppContext.BaseDirectory, "安装目录");
         string? appExe = Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(appExe))
         {
@@ -300,74 +396,30 @@ public static class GitHubUpdater
         appExe = ValidateCmdPath(appExe, "启动器可执行文件");
 
         string updateDir = UpdateDirectory();
-        string staging = ValidateCmdPath(Path.Combine(updateDir, "staging"), "暂存目录");
+        Directory.CreateDirectory(updateDir);
         string script = ValidateCmdPath(Path.Combine(updateDir, "update.cmd"), "更新脚本");
         string backup = ValidateCmdPath(appExe + ".old", "备份文件");
         string safeDownloaded = ValidateCmdPath(downloadedPath, "更新包");
 
-        if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
-        Directory.CreateDirectory(staging);
-
-        bool isZip = safeDownloaded.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
-        string sourceDir;
-        if (isZip)
-        {
-            // 解压前校验 zip 条目，拒绝 .. 穿越与绝对路径（Zip Slip）
-            using (var archive = ZipFile.OpenRead(safeDownloaded))
-            {
-                foreach (var entry in archive.Entries)
-                {
-                    string name = entry.FullName.Replace('\\', '/');
-                    foreach (var segment in name.Split('/'))
-                    {
-                        if (segment == "..")
-                        {
-                            throw new InvalidOperationException("更新包包含非法路径条目，已中止安装。");
-                        }
-                    }
-                    if (name.StartsWith('/') || Path.IsPathRooted(entry.FullName))
-                    {
-                        throw new InvalidOperationException("更新包包含绝对路径条目，已中止安装。");
-                    }
-                }
-            }
-            ZipFile.ExtractToDirectory(safeDownloaded, staging, overwriteFiles: true);
-            var entries = Directory.GetFileSystemEntries(staging);
-            sourceDir = entries.Length == 1 && Directory.Exists(entries[0]) ? entries[0] : staging;
-        }
-        else
-        {
-            sourceDir = Path.GetDirectoryName(safeDownloaded)!;
-        }
-        sourceDir = ValidateCmdPath(sourceDir, "更新源目录");
-
         // 路径只出现在顶部的 set 行（值已校验），命令体一律用 %VAR% 引用，避免尾反斜杠转义引号
-        string overwrite = isZip
-            ? "xcopy /e /i /y \"%MFM_SOURCE%\\*\" \"%MFM_APPDIR%\" >nul"
-            : "copy /y \"%MFM_DOWNLOAD%\" \"%MFM_APP%\" >nul";
         string lines = string.Join(Environment.NewLine,
             "@echo off",
             "setlocal",
             "timeout /t 2 /nobreak >nul",
             $"set \"MFM_APP={appExe}\"",
             $"set \"MFM_BACKUP={backup}\"",
-            $"set \"MFM_SOURCE={sourceDir}\"",
-            $"set \"MFM_APPDIR={appDir}\"",
             $"set \"MFM_DOWNLOAD={safeDownloaded}\"",
-            $"set \"MFM_STAGING={staging}\"",
             "if not exist \"%MFM_APP%\" goto :fail",
             "copy /y \"%MFM_APP%\" \"%MFM_BACKUP%\" >nul",
             "if errorlevel 1 goto :fail",
-            overwrite,
+            "copy /y \"%MFM_DOWNLOAD%\" \"%MFM_APP%\" >nul",
             "if errorlevel 1 goto :rollback",
             "if not exist \"%MFM_APP%\" goto :rollback",
-            "if exist \"%MFM_STAGING%\" rmdir /s /q \"%MFM_STAGING%\"",
             "if exist \"%MFM_DOWNLOAD%\" del /f /q \"%MFM_DOWNLOAD%\"",
             "start \"\" \"%MFM_APP%\"",
             "del \"%~f0\" & exit /b 0",
             ":rollback",
             "copy /y \"%MFM_BACKUP%\" \"%MFM_APP%\" >nul",
-            "if exist \"%MFM_STAGING%\" rmdir /s /q \"%MFM_STAGING%\"",
             "start \"\" \"%MFM_APP%\"",
             "echo Mofumofu update failed; rolled back to the previous version.",
             "del \"%~f0\" & exit /b 1",

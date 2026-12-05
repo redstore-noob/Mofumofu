@@ -122,6 +122,9 @@ public sealed class LocalSettings
     public bool AutoCheckUpdates { get; set; } = false;
     public string? LastUpdateCheckAt { get; set; }
 
+    /// <summary>更新通道：stable（正式版）/ preview（预览版）。</summary>
+    public string UpdateChannel { get; set; } = "stable";
+
     public bool OobeCompleted { get; set; }
 
     public List<PluginStateEntry> PluginStates { get; set; } = new();
@@ -170,6 +173,7 @@ public sealed class LocalSettings
                     parsed.RecentAccentColors ??= new();
                     parsed.TaskbarPages ??= new() { "home", "download", "instances", "settings" };
                     parsed.IconPalette ??= "colorful";
+                    parsed.UpdateChannel ??= "stable";
                     parsed.DownloadFallbackSource ??= "official";
                     parsed.CustomDownloadSourceName ??= "自定义源";
                     parsed.CustomDownloadSourceUrl ??= "";

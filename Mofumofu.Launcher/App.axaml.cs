@@ -113,10 +113,12 @@ public partial class App : Application
 
         try
         {
-            var release = await GitHubUpdater.GetLatestAsync().ConfigureAwait(true);
+            var release = await GitHubUpdater
+                .GetLatestAsync(UpdateChannels.Parse(settings.UpdateChannel))
+                .ConfigureAwait(true);
             settings.LastUpdateCheckAt = DateTimeOffset.UtcNow.ToString("O");
             LocalSettings.Save();
-            if (GitHubUpdater.IsNewer(release.Tag))
+            if (release is not null && GitHubUpdater.IsNewer(release.Version))
             {
                 Shell.Toast(Mofumofu.Launcher.Localization.Localization.T(
                     "Settings.About.AutoCheck.Found",

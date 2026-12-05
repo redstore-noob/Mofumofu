@@ -1552,6 +1552,8 @@ public partial class SettingsView : UserControl
         AutoCheckUpdateToggle.IsChecked = LocalSettings.Current.AutoCheckUpdates;
         // 自编译版没有 CI 注入的发布 tag，自动更新不适用
         AutoCheckUpdateToggle.IsEnabled = !isSnapshot;
+        UpdateChannelCombo.SelectedIndex =
+            UpdateChannels.Parse(LocalSettings.Current.UpdateChannel) == UpdateChannel.Preview ? 1 : 0;
         _loading = false;
     }
 
@@ -1559,6 +1561,16 @@ public partial class SettingsView : UserControl
     {
         if (_loading) return;
         LocalSettings.Current.AutoCheckUpdates = AutoCheckUpdateToggle.IsChecked == true;
+    }
+
+    private void OnUpdateChannelChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+
+        LocalSettings.Current.UpdateChannel = UpdateChannels.ToStorage(
+            UpdateChannelCombo.SelectedIndex == 1 ? UpdateChannel.Preview : UpdateChannel.Stable);
+        LocalSettings.Save();
+        ResetAboutUpdateHint();
     }
 
     private void OnAboutVersionPressed(object? sender, PointerPressedEventArgs e)
@@ -1626,8 +1638,18 @@ public partial class SettingsView : UserControl
         AboutUpdateHint.Text = L.T("Settings.About.Checking", "正在检查更新…");
         try
         {
-            GitHubUpdater.ReleaseInfo release = await GitHubUpdater.GetLatestAsync().ConfigureAwait(true);
-            if (!GitHubUpdater.IsNewer(release.Tag))
+            GitHubUpdater.ReleaseInfo? release = await GitHubUpdater
+                .GetLatestAsync(UpdateChannels.Parse(LocalSettings.Current.UpdateChannel))
+                .ConfigureAwait(true);
+            if (release is null)
+            {
+                string empty = L.T("Settings.About.UpdateChannelEmpty", "当前通道没有可用的版本。");
+                AboutUpdateHint.Text = empty;
+                Shell.Toast(empty);
+                return;
+            }
+
+            if (!GitHubUpdater.IsNewer(release.Version))
             {
                 string current = LauncherVersion();
                 AboutUpdateHint.Text = L.T("Settings.About.UpdateLatest", "当前已是最新版本 {0}", current);
@@ -1690,8 +1712,10 @@ public partial class SettingsView : UserControl
                 MofuDialog.Close(content);
                 if (release.AssetUrl is null)
                 {
-                    if (!OpenLinkBrowser.TryOpen(
-                            $"https://github.com/{GitHubUpdater.Repo}/releases/latest", out string error))
+                    string page = string.IsNullOrWhiteSpace(release.HtmlUrl)
+                        ? $"https://github.com/{GitHubUpdater.Repo}/releases"
+                        : release.HtmlUrl;
+                    if (!OpenLinkBrowser.TryOpen(page, out string error))
                     {
                         Shell.Toast(L.T("Settings.About.HomeOpenFailed", "打开项目主页失败：{0}", error));
                     }
