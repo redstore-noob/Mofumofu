@@ -71,6 +71,12 @@ public sealed class LocalSettings
     /// <summary>使用 NekoUI 自绘标题栏；关闭后使用系统原生窗口栏。</summary>
     public bool CustomWindowChrome { get; set; } = true;
 
+    /// <summary>主窗口上次记住的宽度（与 Avalonia 的 Width 同为设备无关像素）；0 表示还没有记忆值，启动时按最小尺寸。</summary>
+    public double WindowWidth { get; set; }
+
+    /// <summary>主窗口上次记住的高度（与 Avalonia 的 Height 同为设备无关像素）；0 表示还没有记忆值，启动时按最小尺寸。</summary>
+    public double WindowHeight { get; set; }
+
     /// <summary>关于页 5 连点版本号后解锁。CI 构建默认不显示调试入口。</summary>
     public bool DebugModeEnabled { get; set; }
 

@@ -9,7 +9,6 @@
                   x:Class="Mofumofu.Launcher.MainWindow"
                   Title="Mofumofu Launcher"
                   TitleIcon="avares://Mofumofu.Launcher/Assets/favicon.ico"
-                  Width="1280" Height="820"
                   MinWidth="980" MinHeight="640"
                   WindowStartupLocation="CenterScreen">
 

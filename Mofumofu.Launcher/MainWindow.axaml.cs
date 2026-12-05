@@ -81,6 +81,10 @@ public partial class MainWindow : NekoWindow
 
         InitializeComponent();
 
+        // 窗口尺寸：先套用上次记住的大小（没有记忆值就按最小尺寸），再开始跟踪后续变化。
+        ApplyRememberedWindowSize();
+        SizeChanged += OnWindowSizeChanged;
+
         DialogHost.Manager.OnDialogShown += (_, _) => WebRegionHost.SuspendAll();
         DialogHost.Manager.OnDialogDismissed += (_, _) => WebRegionHost.ResumeAll();
 
@@ -1685,8 +1689,86 @@ public partial class MainWindow : NekoWindow
         Close();
     }
 
+    /// <summary>上一次处于普通状态时的窗口尺寸；最大化 / 最小化期间不更新，避免把满屏尺寸记成下次启动大小。</summary>
+    private double _normalWidth;
+    private double _normalHeight;
+
+    /// <summary>
+    /// 启动时套用上次记住的窗口尺寸；没有记忆值（或值非法）就按 XAML 里的最小尺寸启动。
+    /// 记忆值可能来自更大的屏幕，所以再夹到当前屏幕工作区，避免窗口比屏幕还大。
+    /// </summary>
+    private void ApplyRememberedWindowSize()
+    {
+        var settings = LocalSettings.Current;
+        double width = settings.WindowWidth;
+        double height = settings.WindowHeight;
+
+        if (!IsUsableSize(width, height))
+        {
+            width = MinWidth;
+            height = MinHeight;
+        }
+
+        if (TryGetWorkAreaInDips(out double maxWidth, out double maxHeight))
+        {
+            width = Math.Min(width, maxWidth);
+            height = Math.Min(height, maxHeight);
+        }
+
+        // MinWidth / MinHeight 由 XAML 兜底：屏幕比最小尺寸还小时宁可溢出也不违反最小尺寸。
+        Width = Math.Max(width, MinWidth);
+        Height = Math.Max(height, MinHeight);
+        _normalWidth = Width;
+        _normalHeight = Height;
+    }
+
+    private void OnWindowSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        // 只记普通状态下的尺寸：最大化 / 最小化以及开窗动画的中间帧都不该成为下次启动大小。
+        if (WindowState != WindowState.Normal) return;
+        if (!IsUsableSize(e.NewSize.Width, e.NewSize.Height)) return;
+        if (e.NewSize.Width < MinWidth || e.NewSize.Height < MinHeight) return;
+
+        _normalWidth = e.NewSize.Width;
+        _normalHeight = e.NewSize.Height;
+    }
+
+    /// <summary>关闭 / 收进托盘前把普通状态下的尺寸写回设置，随后由 OnWindowClosing 里的 Save 落盘。</summary>
+    private void RememberWindowSize()
+    {
+        if (!IsUsableSize(_normalWidth, _normalHeight)) return;
+
+        LocalSettings.Current.WindowWidth = _normalWidth;
+        LocalSettings.Current.WindowHeight = _normalHeight;
+    }
+
+    private static bool IsUsableSize(double width, double height) =>
+        double.IsFinite(width) && double.IsFinite(height) && width > 0 && height > 0;
+
+    /// <summary>当前主屏幕工作区（换算成设备无关像素），拿不到时返回 false 交给 MinWidth / MinHeight 兜底。</summary>
+    private bool TryGetWorkAreaInDips(out double width, out double height)
+    {
+        width = 0;
+        height = 0;
+        try
+        {
+            Screen? screen = Screens.Primary ?? Screens.All.FirstOrDefault();
+            if (screen is null) return false;
+
+            double scaling = screen.Scaling > 0 ? screen.Scaling : 1;
+            width = screen.WorkingArea.Width / scaling;
+            height = screen.WorkingArea.Height / scaling;
+            return IsUsableSize(width, height);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
+        RememberWindowSize();
         LocalSettings.Save();
 
         if (_forceClose) return;

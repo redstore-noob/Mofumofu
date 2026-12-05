@@ -20,7 +20,20 @@ public static class GitHubUpdater
     /// 用列表接口而不是 /releases/latest：latest 只返回最新的非预发布 release，
     /// 预览版通道拿不到带 preview 后缀的版本。
     /// </summary>
-    private const string ApiReleases = "https://api.github.com/repos/" + Repo + "/releases?per_page=30";
+    private const string ApiReleases = "https://api.github.com/repos/" + Repo + "/releases";
+
+    /// <summary>每页拉多少条 release（GitHub 上限 100）。</summary>
+    private const int ReleasesPerPage = 100;
+
+    /// <summary>
+    /// 最多翻几页。release 按创建时间倒序返回，而我们要按 tag 版本号挑最高的，
+    /// 两者顺序无关，所以必须翻完才敢说「已是最新」；页数封顶是为了不让一次检查
+    /// 把未登录 API 的 60 次/小时配额吃光（3 页 = 300 条，每天一个 nightly 也够一年）。
+    /// </summary>
+    private const int MaxReleasePages = 3;
+
+    private static string ReleasesPageUrl(int page) =>
+        $"{ApiReleases}?per_page={ReleasesPerPage}&page={page}";
 
     /// <summary>安装版更新用的单文件安装器资产名</summary>
     private const string InstallerAssetName = "Mofumofu-Setup-win-x64.exe";
@@ -66,47 +79,61 @@ public static class GitHubUpdater
     /// <summary>
     /// 取指定通道里版本号最高的已发布 release；通道里一个都没有时返回 null。
     /// 通道归属只看 tag 的版本号形态（纯数字=正式版，带 preview.x=预览版），不依赖 GitHub 的 prerelease 标记。
+    /// 列表会翻页拉取（最多 MaxReleasePages 页），因为接口按创建时间排序、与 tag 版本号顺序无关，
+    /// 只看第一页可能把目标通道的新版本漏在后面几页里。
     /// </summary>
     public static async Task<ReleaseInfo?> GetLatestAsync(
         UpdateChannel channel,
         CancellationToken cancellationToken = default)
     {
-        using var response = await ApiClient.GetAsync(ApiReleases, cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+        bool installed = IsInstalled();
+        ReleaseInfo? best = null;
 
-        if (json.RootElement.ValueKind != JsonValueKind.Array) return null;
-
-        JsonElement? best = null;
-        UpdateVersion bestVersion = default;
-        foreach (var element in json.RootElement.EnumerateArray())
+        for (int page = 1; page <= MaxReleasePages; page++)
         {
-            if (element.TryGetProperty("draft", out var draftEl) && draftEl.ValueKind == JsonValueKind.True) continue;
+            using var response = await ApiClient.GetAsync(ReleasesPageUrl(page), cancellationToken).ConfigureAwait(false);
+            // 任何一页失败都直接抛出：宁可让「检查更新」报错，也不能只看前几页就告诉用户「已是最新」。
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
 
-            string candidateTag = element.TryGetProperty("tag_name", out var tagEl)
-                ? tagEl.GetString() ?? string.Empty
-                : string.Empty;
-            if (!UpdateVersion.TryParse(candidateTag, out UpdateVersion candidate)) continue;
-            if (!UpdateChannels.Matches(candidate, channel)) continue;
-            if (best is not null && candidate <= bestVersion) continue;
+            if (json.RootElement.ValueKind != JsonValueKind.Array) break;
 
-            best = element;
-            bestVersion = candidate;
+            int count = 0;
+            foreach (var element in json.RootElement.EnumerateArray())
+            {
+                count++;
+                if (element.TryGetProperty("draft", out var draftEl) && draftEl.ValueKind == JsonValueKind.True) continue;
+
+                string candidateTag = element.TryGetProperty("tag_name", out var tagEl)
+                    ? tagEl.GetString() ?? string.Empty
+                    : string.Empty;
+                if (!UpdateVersion.TryParse(candidateTag, out UpdateVersion candidate)) continue;
+                if (!UpdateChannels.Matches(candidate, channel)) continue;
+                if (best is not null && candidate <= best.Version) continue;
+
+                best = ToReleaseInfo(element, candidate, installed);
+            }
+
+            // 不满一页说明已经是最后一页，再翻只会拿到空数组。
+            if (count < ReleasesPerPage) break;
         }
 
-        if (best is not { } root) return null;
+        return best;
+    }
 
+    private static ReleaseInfo ToReleaseInfo(JsonElement root, UpdateVersion version, bool installed)
+    {
         string tag = root.GetProperty("tag_name").GetString() ?? string.Empty;
         string name = root.TryGetProperty("name", out var nameEl) ? nameEl.GetString() ?? string.Empty : string.Empty;
         string notes = root.TryGetProperty("body", out var bodyEl) ? bodyEl.GetString() ?? string.Empty : string.Empty;
         string? htmlUrl = root.TryGetProperty("html_url", out var htmlEl) ? htmlEl.GetString() : null;
 
-        (string? url, string? assetName, long size, string? digest) = PickWindowsAsset(root, IsInstalled());
+        (string? url, string? assetName, long size, string? digest) = PickWindowsAsset(root, installed);
         return new ReleaseInfo(tag, name, notes, url, assetName, size)
         {
             AssetDigest = digest,
-            Version = bestVersion,
+            Version = version,
             HtmlUrl = htmlUrl,
         };
     }
