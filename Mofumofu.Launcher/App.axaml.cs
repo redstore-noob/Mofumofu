@@ -3,6 +3,7 @@ using System;
 using System.Reflection;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Threading;
 using Mofumofu.Launcher.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -69,6 +70,21 @@ public partial class App : Application
                 oobe.Show();
             }
         }
+
+        // 单实例开启时监听唤醒管道：第二实例启动后由第一实例自己把窗口拉回前台。
+        Program.StartActivationServer(() => Dispatcher.UIThread.Post(() =>
+        {
+            if (MainWindow.TryActivateFromSecondInstance()) return;
+
+            // 主窗口还没建出来（首次向导）时退而求其次：直接激活当前窗口。
+            if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime &&
+                lifetime.MainWindow is { } window)
+            {
+                window.Show();
+                if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+                window.Activate();
+            }
+        }));
 
         base.OnFrameworkInitializationCompleted();
     }

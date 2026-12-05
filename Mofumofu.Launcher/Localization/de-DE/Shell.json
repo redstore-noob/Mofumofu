@@ -7,6 +7,8 @@
   "Shell.StartBar.Start": "Start",
   "Shell.Tray.Show": "Hauptfenster zeigen",
   "Shell.Tray.Exit": "Launcher beenden",
+  "Shell.Tray.Launch": "Starten - {0}",
+  "Shell.Tray.LaunchNone": "Starten (keine Instanz ausgewählt)",
   "Shell.Close.Title": "Launcher schließen",
   "Shell.Close.Prompt": "Beenden oder in den Tray minimieren?",
   "Shell.Close.Minimize": "In Tray minimieren",

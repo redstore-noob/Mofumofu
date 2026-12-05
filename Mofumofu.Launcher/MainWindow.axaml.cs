@@ -598,6 +598,8 @@ public partial class MainWindow : NekoWindow
 
     private void OnLanguageChanged()
     {
+        RefreshTrayMenu();
+
         // 过渡遮罩负责合并连续触发（Play 内部去重），并在罩住后启动分段异步重建，
         // 重建段间让出 UI 线程，遮罩动画才能持续画帧、不被同步卡死。
         LanguageTransition.Play(() => _ = ReloadForLanguageAsync());
@@ -1347,6 +1349,7 @@ public partial class MainWindow : NekoWindow
         }
 
         UpdateAccountChip(_selectedAccount);
+        RefreshTrayMenu();
     }
 
     private InstanceSnapshot? FindSelectedInstance()
@@ -1416,6 +1419,7 @@ public partial class MainWindow : NekoWindow
         LocalSettings.Save();
         UpdateInstanceChip(_instanceSnapshots.FirstOrDefault(item =>
             string.Equals(item.Id, id, StringComparison.OrdinalIgnoreCase)));
+        RefreshTrayMenu();
     }
 
     private void OnAccountChipClick(object? sender, RoutedEventArgs e)
@@ -1545,6 +1549,20 @@ public partial class MainWindow : NekoWindow
     private TrayIcon? _trayIcon;
     private bool _forceClose;
     private bool _closePromptOpen;
+
+    /// <summary>托盘菜单固定项；插件项插在 <see cref="_trayPluginAnchor"/> 之前、退出项之上。</summary>
+    private NativeMenuItem? _trayShowItem;
+    private NativeMenuItem? _trayLaunchItem;
+    private NativeMenuItemBase? _trayPluginAnchor;
+    private NativeMenuItem? _trayExitItem;
+    private readonly Dictionary<string, NativeMenuItem> _pluginTrayItems = new();
+
+    /// <summary>托盘提示默认文案；插件通知临时占用后要还原。</summary>
+    private const string DefaultTrayToolTip = "Mofumofu Launcher";
+
+    /// <summary>收进托盘前的窗口状态：还原时最大化窗口不该被打回普通大小。</summary>
+    private WindowState _stateBeforeTrayHide = WindowState.Normal;
+
     public void ApplyAppearanceSettings()
     {
         UiAnimations.Enabled = LocalSettings.Current.UiAnimations;
@@ -1562,37 +1580,96 @@ public partial class MainWindow : NekoWindow
             using var stream = AssetLoader.Open(new Uri("avares://Mofumofu.Launcher/Assets/appicon.png"));
             var icon = new WindowIcon(stream);
 
-            var show = new NativeMenuItem { Header = L.T("Shell.Tray.Show", "显示主窗口") };
-            show.Click += (_, _) => RestoreFromTray();
+            _trayShowItem = new NativeMenuItem { Header = L.T("Shell.Tray.Show", "显示主窗口") };
+            _trayShowItem.Click += (_, _) => RestoreFromTray();
 
-            var exit = new NativeMenuItem { Header = L.T("Shell.Tray.Exit", "退出启动器") };
-            exit.Click += (_, _) => ExitApplication();
-            _trayExitItem = exit;
+            _trayLaunchItem = new NativeMenuItem { Header = L.T("Shell.Tray.LaunchNone", "启动（未选择实例）") };
+            _trayLaunchItem.Click += (_, _) => LaunchFromTray();
+
+            _trayPluginAnchor = new NativeMenuItemSeparator();
+
+            _trayExitItem = new NativeMenuItem { Header = L.T("Shell.Tray.Exit", "退出启动器") };
+            _trayExitItem.Click += (_, _) => ExitApplication();
 
             _trayIcon = new TrayIcon
             {
                 Icon = icon,
-                ToolTipText = "Mofumofu Launcher",
+                ToolTipText = DefaultTrayToolTip,
                 IsVisible = true,
-                Menu = new NativeMenu { Items = { show, exit } },
+                Menu = new NativeMenu
+                {
+                    Items =
+                    {
+                        _trayShowItem,
+                        new NativeMenuItemSeparator(),
+                        _trayLaunchItem,
+                        _trayPluginAnchor,
+                        _trayExitItem,
+                    },
+                },
             };
 
             // TrayIcon 必须挂在 Application.TrayIcons 上才会真正显示到系统托盘区，
             // 独立 new 出来的实例不会出现（表现为最小化到托盘后程序“消失”）。
             TrayIcon.SetIcons(Application.Current!, new TrayIcons { _trayIcon });
 
+            // 左键点击只负责把窗口拉回来；按约定只有「关闭」才会收进托盘。
             _trayIcon.Clicked += (_, _) => RestoreFromTray();
+
+            RefreshTrayMenu();
         }
-        catch
+        catch (Exception error)
         {
+            // 托盘建不起来不再静默：写日志，关闭按钮会退化成最小化到任务栏。
             _trayIcon = null;
+            _trayShowItem = null;
+            _trayLaunchItem = null;
+            _trayPluginAnchor = null;
+            _trayExitItem = null;
+            LogWrite.Write("WARN", "托盘图标初始化失败，「最小化到托盘」将退化为最小化到任务栏：" + error.Message);
         }
     }
 
     private bool HasTray => _trayIcon is not null;
 
-    private NativeMenuItem? _trayExitItem;
-    private readonly Dictionary<string, NativeMenuItem> _pluginTrayItems = new();
+    /// <summary>刷新托盘菜单文案与可用状态：语言、当前实例、启动状态任一变化都要重算。</summary>
+    private void RefreshTrayMenu()
+    {
+        if (_trayIcon is null) return;
+        if (Dispatcher.UIThread.CheckAccess() == false)
+        {
+            Dispatcher.UIThread.Post(RefreshTrayMenu);
+            return;
+        }
+
+        if (_trayShowItem is not null) _trayShowItem.Header = L.T("Shell.Tray.Show", "显示主窗口");
+        if (_trayExitItem is not null) _trayExitItem.Header = L.T("Shell.Tray.Exit", "退出启动器");
+        if (_trayLaunchItem is null) return;
+
+        var instance = FindSelectedInstance();
+        _trayLaunchItem.Header = instance is null
+            ? L.T("Shell.Tray.LaunchNone", "启动（未选择实例）")
+            : L.T("Shell.Tray.Launch", "启动 - {0}", instance.Name);
+        // 只在空闲时可用：游戏运行中点它会变成「停止游戏」，与菜单文案不符。
+        _trayLaunchItem.IsEnabled = instance is not null
+                                     && LaunchController.Shared.State == LaunchUiState.Idle
+                                     && !GameState.IsRunning;
+    }
+
+    private void LaunchFromTray()
+    {
+        if (LaunchController.Shared.State != LaunchUiState.Idle || GameState.IsRunning) return;
+
+        if (!GameState.HasSelectedVersion)
+        {
+            // 提示要在窗口里才看得见，先把窗口拉回来。
+            RestoreFromTray();
+            Shell.Toast(L.T("Shell.Toast.NoVersion", "请先在下载页下载或选择一个游戏版本"));
+            return;
+        }
+
+        LaunchController.Shared.Toggle();
+    }
 
     public static IDisposable AppendPluginTrayMenuItem(string id, string label, Action click)
     {
@@ -1604,8 +1681,12 @@ public partial class MainWindow : NekoWindow
     {
         if (_mainInstance?._trayIcon is { } tray)
         {
-            // Avalonia 12 的 TrayIcon 没有统一气泡 API，用托盘提示承载标题 + Toast 承载正文
+            // Avalonia 12 的 TrayIcon 没有统一气泡 API：用托盘提示临时承载标题，5 秒后还原默认提示。
             tray.ToolTipText = title;
+            DispatcherTimer.RunOnce(() =>
+            {
+                if (_mainInstance?._trayIcon is { } current) current.ToolTipText = DefaultTrayToolTip;
+            }, TimeSpan.FromSeconds(5));
         }
         Shell.Toast($"[{title}] {message}");
     }
@@ -1640,7 +1721,10 @@ public partial class MainWindow : NekoWindow
         };
         _pluginTrayItems[id] = item;
 
-        int insertAt = _trayExitItem is { } exitItem ? menu.Items.IndexOf(exitItem) : menu.Items.Count;
+        // 插件项插在「启动」之后、退出之上的分隔线之前。
+        int insertAt = _trayPluginAnchor is { } anchor && menu.Items.Contains(anchor)
+            ? menu.Items.IndexOf(anchor)
+            : (_trayExitItem is { } exitItem ? menu.Items.IndexOf(exitItem) : menu.Items.Count);
         if (insertAt < 0) insertAt = menu.Items.Count;
         menu.Items.Insert(insertAt, item);
     }
@@ -1667,14 +1751,35 @@ public partial class MainWindow : NekoWindow
             return;
         }
 
+        // 记住隐藏前的状态：还原时最大化窗口不该被打回普通大小。
+        if (WindowState != WindowState.Minimized) _stateBeforeTrayHide = WindowState;
         Hide();
     }
 
-    private void RestoreFromTray()
+    public void RestoreFromTray()
     {
-        Show();
-        WindowState = WindowState.Normal;
+        if (!IsVisible) Show();
+
+        WindowState = _stateBeforeTrayHide == WindowState.Maximized
+            ? WindowState.Maximized
+            : WindowState.Normal;
         Activate();
+    }
+
+    /// <summary>第二实例通过命名管道唤醒本实例时调用：把窗口（可能收在托盘里）拉回前台。</summary>
+    public static bool TryActivateFromSecondInstance()
+    {
+        var window = _mainInstance;
+        if (window is null) return false;
+
+        if (Dispatcher.UIThread.CheckAccess() == false)
+        {
+            Dispatcher.UIThread.Post(() => window.RestoreFromTray());
+            return true;
+        }
+
+        window.RestoreFromTray();
+        return true;
     }
 
     private void ExitApplication()
@@ -1790,15 +1895,20 @@ public partial class MainWindow : NekoWindow
 
     private void ShowClosePrompt()
     {
-        if (_closePromptOpen || DialogHost.Manager is null)
+        // 弹窗已经开着时再点关闭：什么都不做（原来会静默收进托盘）。
+        if (_closePromptOpen) return;
+
+        if (DialogHost.Manager is null)
         {
+            // 没有对话框宿主就问不了：有托盘收托盘，没有才退出。
             if (HasTray) HideToTray();
             else ExitApplication();
             return;
         }
 
         _closePromptOpen = true;
-        DispatcherTimer.RunOnce(() => _closePromptOpen = false, TimeSpan.FromSeconds(30));
+        // 状态由弹窗关闭事件复位（点背景关掉也算），不再用 30 秒计时器兜底。
+        DialogHost.Manager.OnDialogDismissed += OnClosePromptDismissed;
 
         try
         {
@@ -1820,7 +1930,6 @@ public partial class MainWindow : NekoWindow
             minimize.Classes.Add("ghost");
             minimize.Click += (_, _) =>
             {
-                _closePromptOpen = false;
                 DialogHost.Manager?.DismissDialog();
                 HideToTray();
             };
@@ -1829,7 +1938,6 @@ public partial class MainWindow : NekoWindow
             exit.Classes.Add("primary");
             exit.Click += (_, _) =>
             {
-                _closePromptOpen = false;
                 DialogHost.Manager?.DismissDialog();
                 ExitApplication();
             };
@@ -1845,10 +1953,21 @@ public partial class MainWindow : NekoWindow
                 .ByClickingBackground()
                 .TryShow();
         }
-        catch
+        catch (Exception error)
         {
-            _closePromptOpen = false;
+            ResetClosePrompt();
+            LogWrite.Write("WARN", "关闭确认弹窗创建失败：" + error.Message);
         }
+    }
+
+    private void OnClosePromptDismissed(object? sender, EventArgs e) => ResetClosePrompt();
+
+    private void ResetClosePrompt()
+    {
+        if (!_closePromptOpen) return;
+
+        _closePromptOpen = false;
+        if (DialogHost.Manager is { } manager) manager.OnDialogDismissed -= OnClosePromptDismissed;
     }
 
     private void OnLaunchBarRefreshRequested()
@@ -1883,6 +2002,7 @@ public partial class MainWindow : NekoWindow
         if (launching) LaunchProgressBar.Value = LaunchController.Shared.OverallProgress;
 
         SyncStartBarSelection();
+        RefreshTrayMenu();
     }
 
     private void OnLaunchStateChanged(LaunchUiState state) => SyncLaunchState();
@@ -2001,6 +2121,7 @@ public partial class MainWindow : NekoWindow
         Shell.DialogRequested -= ShowDialog;
         Shell.ToolRequested -= OpenCreatorTool;
         Shell.ExitRequested -= ExitApplication;
+        ResetClosePrompt();
         PageComposer.Changed -= OnPluginContentChanged;
         GameState.Changed -= SyncLaunchState;
         AccountsChanged.Changed -= OnAccountsChanged;

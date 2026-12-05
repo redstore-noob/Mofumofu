@@ -7,6 +7,8 @@
   "Shell.StartBar.Start": "Start",
   "Shell.Tray.Show": "Show window",
   "Shell.Tray.Exit": "Exit launcher",
+  "Shell.Tray.Launch": "Launch - {0}",
+  "Shell.Tray.LaunchNone": "Launch (no instance selected)",
   "Shell.Close.Title": "Close launcher",
   "Shell.Close.Prompt": "Exit the launcher or minimize to the system tray?",
   "Shell.Close.Minimize": "Minimize to tray",

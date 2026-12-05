@@ -7,6 +7,8 @@
   "Shell.StartBar.Start": "開始",
   "Shell.Tray.Show": "メインウィンドウを表示",
   "Shell.Tray.Exit": "ランチャーを終了",
+  "Shell.Tray.Launch": "起動 - {0}",
+  "Shell.Tray.LaunchNone": "起動（インスタンス未選択）",
   "Shell.Close.Title": "ランチャーを閉じる",
   "Shell.Close.Prompt": "終了しますか、トレイに最小化しますか？",
   "Shell.Close.Minimize": "トレイに最小化",

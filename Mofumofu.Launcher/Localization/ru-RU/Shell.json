@@ -7,6 +7,8 @@
   "Shell.StartBar.Start": "Старт",
   "Shell.Tray.Show": "Показать главное окно",
   "Shell.Tray.Exit": "Выйти из лаунчера",
+  "Shell.Tray.Launch": "Запустить - {0}",
+  "Shell.Tray.LaunchNone": "Запустить (экземпляр не выбран)",
   "Shell.Close.Title": "Закрыть лаунчер",
   "Shell.Close.Prompt": "Выйти или свернуть в трей?",
   "Shell.Close.Minimize": "Свернуть в трей",

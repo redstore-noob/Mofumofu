@@ -1,16 +1,23 @@
 using Avalonia;
 using MofuCore.Log;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO.Pipes;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Mofumofu.Launcher;
 
 class Program
 {
     private const string SingleInstanceMutexName = "Mofumofu.Launcher.SingleInstance";
+
+    /// <summary>第二实例唤醒第一实例用的命名管道名；单实例关闭时为 null。</summary>
+    private static string? _activationPipeName;
 
     public static string[] LaunchArguments { get; private set; } = [];
 
@@ -66,6 +73,9 @@ class Program
                 mutex?.Dispose();
                 return;
             }
+
+            // 走到这里说明本进程是唯一实例：起唤醒管道，让后续的第二实例能把自己叫回前台。
+            _activationPipeName = mutexName + ".activate";
         }
 
         try
@@ -125,17 +135,17 @@ class Program
     {
         if (!OperatingSystem.IsWindows()) return;
 
+        // 首选：走命名管道让第一实例自己把窗口拉回前台——收在托盘里也能正确还原。
+        if (TrySignalRunningInstance()) return;
+
+        // 兜底：管道还没起来或连不上时按进程找窗口，不再依赖本地化后的窗口标题。
         try
         {
-            var handle = FindWindow(null, "Mofumofu.Launcher");
-            if (handle == nint.Zero)
-            {
-                handle = FindWindow(null, "Mofumofu Launcher");
-            }
-            if (handle == nint.Zero) return;
+            nint target = FindLauncherWindow();
+            if (target == nint.Zero) return;
 
-            ShowWindow(handle, SwRestore);
-            SetForegroundWindow(handle);
+            ShowWindow(target, SwRestore);
+            SetForegroundWindow(target);
         }
         catch (Exception ex)
         {
@@ -143,7 +153,101 @@ class Program
         }
     }
 
+    private static bool TrySignalRunningInstance()
+    {
+        if (_activationPipeName is not { Length: > 0 } pipeName) return false;
+
+        // 第一实例可能还在启动：管道没起来时重试几次再放弃。
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out);
+                client.Connect(300);
+                byte[] payload = Encoding.UTF8.GetBytes("activate\n");
+                client.Write(payload, 0, payload.Length);
+                client.Flush();
+                return true;
+            }
+            catch (TimeoutException)
+            {
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[single-instance] pipe signal failed: {ex.Message}");
+                return false;
+            }
+
+            Thread.Sleep(150);
+        }
+
+        return false;
+    }
+
+    private static nint FindLauncherWindow()
+    {
+        int self = Environment.ProcessId;
+        nint found = nint.Zero;
+
+        EnumWindows((hwnd, _) =>
+        {
+            if (hwnd == nint.Zero) return true;
+            if (found != nint.Zero) return false;
+            if (GetWindowThreadProcessId(hwnd, out uint pid) == 0) return true;
+            if (pid == (uint)self || !IsLauncherProcess(pid)) return true;
+            // 只要顶层窗口；隐藏到托盘的窗口也要能找出来，所以不检查 IsWindowVisible。
+            if (GetWindow(hwnd, GwOwner) != nint.Zero) return true;
+
+            found = hwnd;
+            return false;
+        }, nint.Zero);
+
+        return found;
+    }
+
+    private static bool IsLauncherProcess(uint pid)
+    {
+        try
+        {
+            using var process = Process.GetProcessById((int)pid);
+            return process.ProcessName.StartsWith("Mofumofu", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>第一实例监听唤醒管道：收到信号就在 UI 线程把窗口拉回前台。</summary>
+    public static void StartActivationServer(Action onActivate)
+    {
+        if (_activationPipeName is not { Length: > 0 } pipeName) return;
+
+        _ = Task.Run(async () =>
+        {
+            while (true)
+            {
+                try
+                {
+                    using var server = new NamedPipeServerStream(
+                        pipeName, PipeDirection.In, 4, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                    await server.WaitForConnectionAsync().ConfigureAwait(false);
+
+                    byte[] buffer = new byte[64];
+                    await server.ReadAsync(buffer).ConfigureAwait(false);
+                    onActivate();
+                }
+                catch (Exception ex)
+                {
+                    LogWrite.Write("WARN", "[single-instance] 唤醒管道监听异常：" + ex.Message);
+                    await Task.Delay(500).ConfigureAwait(false);
+                }
+            }
+        });
+    }
+
     private const int SwRestore = 9;
+    private const uint GwOwner = 4;
 
     /// <summary>
     /// Windows 默认定时器精度约 15.6ms：按 16ms 走的动画定时器（DispatcherTimer / 渲染时钟）
@@ -170,8 +274,16 @@ class Program
     [DllImport("winmm.dll")]
     private static extern uint timeEndPeriod(uint milliseconds);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern nint FindWindow(string? className, string? windowName);
+    private delegate bool EnumWindowsProc(nint hWnd, nint lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, nint lParam);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint hWnd, out uint lpdwProcessId);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetWindow(nint hWnd, uint uCmd);
 
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(nint hWnd, int cmdShow);

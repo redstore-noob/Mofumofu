@@ -7,6 +7,8 @@
   "Shell.StartBar.Start": "Starti",
   "Shell.Tray.Show": "Montri la ĉeffenestron",
   "Shell.Tray.Exit": "Eliri el la lanĉilo",
+  "Shell.Tray.Launch": "Lanĉi - {0}",
+  "Shell.Tray.LaunchNone": "Lanĉi (neniu instanco elektita)",
   "Shell.Close.Title": "Fermi la lanĉilon",
   "Shell.Close.Prompt": "Eliri aŭ minimumigi al la pleto?",
   "Shell.Close.Minimize": "Minimumigi al la pleto",

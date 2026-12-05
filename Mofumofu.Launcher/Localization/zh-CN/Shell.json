@@ -7,6 +7,8 @@
   "Shell.StartBar.Start": "开始",
   "Shell.Tray.Show": "显示主窗口",
   "Shell.Tray.Exit": "退出启动器",
+  "Shell.Tray.Launch": "启动 - {0}",
+  "Shell.Tray.LaunchNone": "启动（未选择实例）",
   "Shell.Close.Title": "关闭启动器",
   "Shell.Close.Prompt": "要退出启动器，还是最小化到系统托盘？",
   "Shell.Close.Minimize": "最小化到托盘",
