@@ -1,7 +1,7 @@
 name: Release Build
 
 # 发布流水线：push v* 标签触发
-# Windows 只出两个产物：Tauri 安装器（Installer/）打的 NSIS 安装包 + 单文件自包含便携版；
+# Windows 只出两个产物：Tauri 安装器（Installer/）本体追加 payload 后的单文件安装器 + 单文件自包含便携版；
 # macOS dmg + Linux deb/rpm/pkg.tar.zst 保持不变
 on:
   push:
@@ -23,7 +23,8 @@ env:
 jobs:
   # ------------------------------------------------------------------
   # Windows：只出两个产物
-  #   1. Mofumofu Setup win-x64.exe —— Installer/（Tauri）打的 NSIS 安装包，payload 为同一份单文件发布
+  #   1. Mofumofu-Setup-win-x64.exe —— Installer/（Tauri）本体 + 追加在尾部的 payload，
+  #                                    双击即装，不再套 NSIS（不装「安装器」这个程序）
   #   2. Mofumofu-win-x64.exe      —— 单文件自包含便携版（免装运行时）
   # 便携版保留插件系统；NativeAOT 因 WebView2(COM 互操作)、YamlDotNet 反射序列化、
   # 反射式 XAML 绑定（100+ 处）不可行，已放弃。
@@ -78,14 +79,6 @@ jobs:
           -p:PublishTrimmed=${{ env.TRIM_SAFE }}
           -o publish/win-x64
 
-      # 安装器从 exe 同级 payload/ 读取载荷，并校验 Mofumofu.Launcher.exe 存在；
-      # src-tauri/payload 被 .gitignore 忽略，必须在 CI 里 stage
-      - name: Stage installer payload
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path Installer/src-tauri/payload | Out-Null
-          Copy-Item publish/win-x64/* Installer/src-tauri/payload -Recurse -Force
-
       # 许可文本跟随根 LICENSE（Apache-2.0 第 4 条要求分发时随附全文）
       - name: Sync installer license text
         shell: pwsh
@@ -95,17 +88,24 @@ jobs:
         working-directory: Installer
         run: npm ci
 
-      # 版本号两处同步：tauri.conf.json 用 --config 覆盖（决定包名与 NSIS 版本），
-      # installer.rs 的 CONFIG.version 决定界面显示与注册表 DisplayVersion
-      - name: Build Tauri installer (NSIS)
+      # 智能识别 tag 形态：纯数字=正式版，带 preview.N=预览版（1.2.3-preview.1 与 1.2.3preview.1 都认）；
+      # 未识别时 semver 为空，下面的构建沿用仓库内默认版本。
+      - name: Resolve version from tag
+        id: version
+        shell: pwsh
+        run: python .github/scripts/parse_version.py --github-output $env:GITHUB_OUTPUT
+
+      # 版本号两处同步：tauri.conf.json 用 --config 覆盖，
+      # installer.rs 的 CONFIG.version 决定界面显示与注册表 DisplayVersion。
+      # Tauri 只接受合法 semver，所以预览版统一归一化成 1.2.3-preview.N。
+      # --no-bundle：只要 Tauri 本体，payload 由下一步追加到 exe 尾部，不出 NSIS 包。
+      - name: Build Tauri installer
         working-directory: Installer
         shell: pwsh
         run: |
-          $tag = "${{ github.ref_name }}"
-          $ver = ''
-          if ($tag -match '^v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.\-]+)?)$') { $ver = $Matches[1] }
+          $ver = '${{ steps.version.outputs.semver }}'
 
-          $tauriArgs = @('build', '--bundles', 'nsis', '--ci')
+          $tauriArgs = @('build', '--no-bundle', '--ci')
 
           if ($ver) {
             $rs = "src-tauri/src/installer.rs"
@@ -126,14 +126,15 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
 
-          # 便携版：单文件自包含 exe。GitHubUpdater 的资产名白名单只放行 [A-Za-z0-9._-]，
-          # 会挑中它做自动更新（非 zip 分支直接 copy 覆盖当前 exe）
+          # 便携版：单文件自包含 exe，GitHubUpdater 按资产名精确匹配它做自动更新
           Copy-Item publish/win-x64/Mofumofu.Launcher.exe dist/Mofumofu-win-x64.exe
 
-          # 安装包：文件名故意带空格 —— 白名单会拒绝它，避免自动更新把安装器当启动器覆盖
-          $setup = Get-ChildItem "Installer/src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
-          if (-not $setup) { throw "未找到 NSIS 安装包" }
-          Copy-Item $setup.FullName "dist/Mofumofu Setup win-x64.exe"
+          # 单文件安装器：把同一份发布追加到安装器 exe 尾部，双击即装，
+          # 不再需要「先装一个安装器」；安装版启动器更新时下载的就是它
+          python Installer/scripts/pack_payload.py `
+            --exe Installer/src-tauri/target/release/mofumofu-installer.exe `
+            --payload publish/win-x64 `
+            --out dist/Mofumofu-Setup-win-x64.exe
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
@@ -141,7 +142,7 @@ jobs:
           name: windows-artifacts
           path: |
             dist/Mofumofu-win-x64.exe
-            dist/Mofumofu Setup win-x64.exe
+            dist/Mofumofu-Setup-win-x64.exe
 
   # ------------------------------------------------------------------
   # macOS：dmg
@@ -174,11 +175,14 @@ jobs:
       # 无签名通用地 dmg：手工组装最小 .app bundle（dotnet publish 不产 .app），
       # hdiutil 创建 UDZO 压缩镜像，/Applications 快捷方式 symlink。
       # Info.plist 用 printf 拼，避免 YAML 内 heredoc 缩进坑。
+      - name: Resolve version from tag
+        id: version
+        run: python3 .github/scripts/parse_version.py --github-output "$GITHUB_OUTPUT"
+
+      # CFBundleVersion 只接受数字版本，预览版与正式版共用同一段数字
       - name: Build dmg (osx-x64)
         run: |
-          VERSION="${MOFU_BUILD_TAG#v}"
-          VERSION="${VERSION%%[-+]*}"
-          VERSION="${VERSION:-0.0.0}"
+          VERSION="${{ steps.version.outputs.number }}"
           APP="dmgroot/Mofumofu.Launcher.app"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" dist
           cp -R publish/osx-x64/. "$APP/Contents/MacOS/"
@@ -203,9 +207,7 @@ jobs:
 
       - name: Build dmg (osx-arm64)
         run: |
-          VERSION="${MOFU_BUILD_TAG#v}"
-          VERSION="${VERSION%%[-+]*}"
-          VERSION="${VERSION:-0.0.0}"
+          VERSION="${{ steps.version.outputs.number }}"
           APP="dmgroot-arm/Mofumofu.Launcher.app"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" dist
           cp -R publish/osx-arm64/. "$APP/Contents/MacOS/"
@@ -253,6 +255,10 @@ jobs:
           -p:DebugType=embedded
           -o publish/linux-x64
 
+      - name: Resolve version from tag
+        id: version
+        run: python3 .github/scripts/parse_version.py --github-output "$GITHUB_OUTPUT"
+
       - name: Stage install tree
         run: |
           mkdir -p pkgroot/usr/bin pkgroot/usr/lib/mofumofu
@@ -287,8 +293,8 @@ jobs:
       - name: Build deb
         run: |
           mkdir -p deb/DEBIAN dist
-          VERSION="${MOFU_BUILD_TAG#v}"
-          VERSION="${VERSION:-0.0.0}"
+          # dpkg 里 ~ 排在空之前，预览版（1.2.3~preview.N）才不会盖过同数字的正式版
+          VERSION="${{ steps.version.outputs.deb }}"
           {
             printf 'Package: mofumofu\n'
             printf 'Version: %s\n' "$VERSION"
@@ -308,8 +314,9 @@ jobs:
       - name: Build rpm
         run: |
           sudo apt-get update && sudo apt-get install -y rpm
-          VERSION="${MOFU_BUILD_TAG#v}"
-          VERSION="${VERSION:-0.0.0}"
+          # rpm 的 Version 不允许带 -，预览版用更小的 Release（0.preview.N < 1）表达先后
+          VERSION="${{ steps.version.outputs.number }}"
+          RPM_RELEASE="${{ steps.version.outputs.rpm_release }}"
           mkdir -p rpm/SPECS rpm/BUILD rpm/RPMS rpm/SOURCES dist
           # 把安装树按 rpm 期望的布局放好
           mkdir -p rpm/pkgroot
@@ -317,7 +324,7 @@ jobs:
           {
             printf 'Name: mofumofu\n'
             printf 'Version: %s\n' "$VERSION"
-            printf 'Release: 1%%{?dist}\n'
+            printf 'Release: %s%%{?dist}\n' "$RPM_RELEASE"
             printf 'Summary: Mofumofu Launcher - Minecraft launcher\n'
             printf 'License: Apache-2.0\n'
             printf 'BuildArch: x86_64\n'
@@ -341,8 +348,8 @@ jobs:
       - name: Build pkg.tar.zst
         run: |
           sudo apt-get install -y zstd || (sudo apt-get update && sudo apt-get install -y zstd)
-          VERSION="${MOFU_BUILD_TAG#v}"
-          VERSION="${VERSION:-0.0.0}"
+          # pkgver 不允许 - 与 ~，预览版写成 1.2.3preview.N
+          VERSION="${{ steps.version.outputs.pacman }}"
           mkdir -p arch/mofumofu dist
           cp -R pkgroot/* arch/mofumofu/
           # .PKGINFO 是 pacman 需要的最小元数据（无 .MTREE 时 pacman -U 仅警告）
@@ -424,10 +431,14 @@ jobs:
           chmod +x gradlew
           ./gradlew clean build --no-daemon
 
+      - name: Resolve version from tag
+        id: version
+        run: python3 .github/scripts/parse_version.py --github-output "$GITHUB_OUTPUT"
+
       - name: Build Agent linux-amd64
         working-directory: Mofumofu.ServerAgent
         run: |
-          VERSION="${MOFU_BUILD_TAG#v}"
+          VERSION="${{ steps.version.outputs.display }}"
           VERSION="${VERSION:-dev}"
           mkdir -p ../publish/agent-go-amd64
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
@@ -437,7 +448,7 @@ jobs:
       - name: Build Agent linux-arm64
         working-directory: Mofumofu.ServerAgent
         run: |
-          VERSION="${MOFU_BUILD_TAG#v}"
+          VERSION="${{ steps.version.outputs.display }}"
           VERSION="${VERSION:-dev}"
           mkdir -p ../publish/agent-go-arm64
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
@@ -485,10 +496,17 @@ jobs:
         with:
           path: artifacts
 
+      # 通道归属只看 tag 形态：带 preview.N 的 tag 发成 GitHub 预发布，
+      # 启动器仍按版本号形态识别通道（列表接口会返回预发布），两者不冲突。
+      - name: Resolve version from tag
+        id: version
+        run: python3 .github/scripts/parse_version.py --github-output "$GITHUB_OUTPUT"
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
+          prerelease: ${{ steps.version.outputs.prerelease == 'true' }}
           files: |
             artifacts/windows-artifacts/*
             artifacts/macos-artifacts/*

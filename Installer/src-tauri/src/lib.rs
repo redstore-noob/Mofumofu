@@ -11,6 +11,93 @@ mod installer;
 
 use crate::installer::{InstallReport, ProgressPayload};
 
+/// 静默模式命令行（启动器自动更新时用）
+#[derive(Debug, Default)]
+pub struct CliOptions {
+    /// 不开窗口，直接安装
+    pub silent: bool,
+    /// 安装目录，缺省用默认安装目录
+    pub dir: Option<String>,
+    /// 安装前先等这个进程退出（启动器自己）
+    pub wait_pid: Option<u32>,
+    /// 安装完成后启动主程序
+    pub launch: bool,
+}
+
+/// 解析命令行，支持 `--key value` 与 `--key=value` 两种写法
+pub fn parse_cli<I: IntoIterator<Item = String>>(args: I) -> CliOptions {
+    let mut options = CliOptions::default();
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        let (key, inline) = match arg.split_once('=') {
+            Some((key, value)) => (key.to_string(), Some(value.to_string())),
+            None => (arg, None),
+        };
+        match key.as_str() {
+            "--silent" | "/S" => options.silent = true,
+            "--launch" => options.launch = true,
+            "--dir" => options.dir = inline.or_else(|| args.next()),
+            "--wait-pid" => {
+                options.wait_pid = inline.or_else(|| args.next()).and_then(|v| v.parse().ok());
+            }
+            _ => {}
+        }
+    }
+    options
+}
+
+/// 静默模式：不创建窗口，直接安装并返回退出码；非静默时返回 None，交给 Tauri 界面。
+pub fn run_headless(options: &CliOptions) -> Option<i32> {
+    if !options.silent {
+        return None;
+    }
+
+    // 启动器要先退出，否则覆盖正在运行的 exe 会失败
+    if let Some(pid) = options.wait_pid {
+        installer::wait_for_process(pid);
+    }
+
+    let dir = options
+        .dir
+        .clone()
+        .unwrap_or_else(installer::default_install_path);
+    // 空目录会被当成相对路径，装到当前工作目录去，必须挡住
+    if dir.trim().is_empty() {
+        eprintln!("[installer] 安装目录不能为空");
+        return Some(1);
+    }
+    let root = PathBuf::from(&dir);
+
+    // 装进 Program Files 这类目录需要管理员权限，静默升级没法弹失败框，直接提权重跑。
+    // 提权后不再传 --launch：不能让启动器以管理员身份跑起来（它写 %AppData% 会留下权限问题）。
+    if installer::needs_elevation(&root) {
+        let mut arguments = format!("--silent --dir \"{}\"", dir);
+        if let Some(pid) = options.wait_pid {
+            arguments.push_str(&format!(" --wait-pid {}", pid));
+        }
+        return match installer::relaunch_elevated(&arguments) {
+            Ok(()) => Some(0),
+            Err(e) => {
+                eprintln!("[installer] {}", e);
+                Some(1)
+            }
+        };
+    }
+
+    let report = installer::install(&dir, &mut |_| {});
+    if !report.success {
+        eprintln!("[installer] {}", report.message);
+        return Some(1);
+    }
+
+    if options.launch {
+        if let Err(e) = installer::launch_app(&root) {
+            eprintln!("[installer] {}", e);
+        }
+    }
+    Some(0)
+}
+
 /// 是否有安装任务正在执行（防止重复启动 / 安装中途被关闭）
 static INSTALLING: AtomicBool = AtomicBool::new(false);
 
