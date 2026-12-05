@@ -104,7 +104,25 @@
                                     BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1" Padding="10">
                                 <Grid RowDefinitions="*,Auto">
                                     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                                        <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                                        <!-- 选中指示条和导航项放在同一个格子里：指示条跟着滚动内容一起走，
+                                             位置由 NekoSideView 按选中项的实时位置驱动（带过渡），不再靠 :selected 瞬切背景 -->
+                                        <Grid Name="PART_NavHost">
+                                            <!-- 选中边框圈：和选中项同大的一圈描边（不填色），切换时跟着滑动 -->
+                                            <Border Name="PART_SelectionRing" CornerRadius="10" Opacity="0"
+                                                    Background="Transparent"
+                                                    BorderBrush="{DynamicResource NekoAccentLineBrush}" BorderThickness="1"
+                                                    HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                    neko:NekoGlow.IsEnabled="True" neko:NekoGlow.Radius="12"
+                                                    IsHitTestVisible="False" />
+                                            <!-- 细指示条：贴在选中项左缘并垂直居中，切换时沿导航上下滑动 -->
+                                            <Border Name="PART_SelectionIndicator" CornerRadius="999" Opacity="0"
+                                                    Width="4" Height="18"
+                                                    Background="{DynamicResource NekoAccentBrush}"
+                                                    HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                    neko:NekoGlow.IsEnabled="True" neko:NekoGlow.Radius="10"
+                                                    IsHitTestVisible="False" />
+                                            <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                                        </Grid>
                                     </ScrollViewer>
                                     <ContentPresenter Name="PART_Footer" Grid.Row="1" Content="{TemplateBinding Footer}" />
                                 </Grid>
@@ -121,13 +139,45 @@
             <ControlTheme x:Key="{x:Type neko:NekoSideViewItem}" TargetType="neko:NekoSideViewItem">
                 <Setter Property="Foreground" Value="{DynamicResource NekoNavIdleBrush}" />
                 <Setter Property="FontSize" Value="13" />
+                <!-- 前景色跟着选中状态平滑过渡，不再瞬切 -->
+                <Setter Property="Transitions">
+                    <Transitions>
+                        <BrushTransition Property="Foreground" Duration="0:0:0.2" />
+                    </Transitions>
+                </Setter>
                 <Setter Property="Template">
                     <ControlTemplate>
                         <Border Name="PART_Root" CornerRadius="10" Padding="10,9"
-                                Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+                                Background="Transparent" BorderThickness="1" BorderBrush="Transparent"
+                                RenderTransformOrigin="0.5,0.5" RenderTransform="scale(1)">
+                            <Border.Transitions>
+                                <Transitions>
+                                    <!-- 按压回弹：NekoSideViewItem 在指针按下 / 松开时改写 RenderTransform -->
+                                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18">
+                                        <TransformOperationsTransition.Easing>
+                                            <CubicEaseOut />
+                                        </TransformOperationsTransition.Easing>
+                                    </TransformOperationsTransition>
+                                </Transitions>
+                            </Border.Transitions>
                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                <neko:IconParkIcon Kind="{TemplateBinding IconKind}" Width="16" Height="16"
-                                                   VerticalAlignment="Center" />
+                                <!-- 图标宿主：固定 16x16，NekoSideViewItem 会按文字基线给它一个竖直偏移，
+                                     让图标中心落在文字的光学中线上（不参与布局，不会撑高导航项） -->
+                                <Grid Name="PART_IconHost" Width="16" Height="16" VerticalAlignment="Center">
+                                <neko:IconParkIcon Name="PART_Icon" Kind="{TemplateBinding IconKind}" Width="16" Height="16"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   RenderTransformOrigin="0.5,0.5" RenderTransform="scale(1)">
+                                    <neko:IconParkIcon.Transitions>
+                                        <Transitions>
+                                            <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.24">
+                                                <TransformOperationsTransition.Easing>
+                                                    <CubicEaseOut />
+                                                </TransformOperationsTransition.Easing>
+                                            </TransformOperationsTransition>
+                                        </Transitions>
+                                    </neko:IconParkIcon.Transitions>
+                                </neko:IconParkIcon>
+                                </Grid>
                                 <ContentPresenter Content="{TemplateBinding Header}"
                                                   ContentTemplate="{TemplateBinding HeaderTemplate}"
                                                   VerticalAlignment="Center" />
@@ -138,13 +188,68 @@
                 <Style Selector="^:pointerover /template/ Border#PART_Root">
                     <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
                 </Style>
+                <!-- 选中背景由滑动的 PART_SelectionIndicator 承担，这里保持透明避免两层叠色 -->
                 <Style Selector="^:selected /template/ Border#PART_Root">
-                    <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="BorderBrush" Value="Transparent" />
+                </Style>
+                <Style Selector="^:selected /template/ neko|IconParkIcon#PART_Icon">
+                    <Setter Property="RenderTransform" Value="scale(1.18)" />
                 </Style>
                 <Style Selector="^:selected">
                     <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
                     <Setter Property="FontWeight" Value="SemiBold" />
+                </Style>
+            </ControlTheme>
+
+            <!-- 图片图标版：除图标元素外与上面的 NekoSideView / NekoSideViewItem 完全一致 -->
+            <ControlTheme x:Key="{x:Type neko:NekoImageSideView}" TargetType="neko:NekoImageSideView"
+                          BasedOn="{StaticResource {x:Type neko:NekoSideView}}" />
+
+            <ControlTheme x:Key="{x:Type neko:NekoImageSideViewItem}" TargetType="neko:NekoImageSideViewItem"
+                          BasedOn="{StaticResource {x:Type neko:NekoSideViewItem}}">
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Border Name="PART_Root" CornerRadius="10" Padding="10,9"
+                                Background="Transparent" BorderThickness="1" BorderBrush="Transparent"
+                                RenderTransformOrigin="0.5,0.5" RenderTransform="scale(1)">
+                            <Border.Transitions>
+                                <Transitions>
+                                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18">
+                                        <TransformOperationsTransition.Easing>
+                                            <CubicEaseOut />
+                                        </TransformOperationsTransition.Easing>
+                                    </TransformOperationsTransition>
+                                </Transitions>
+                            </Border.Transitions>
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Grid Name="PART_IconHost" Width="{TemplateBinding IconSize}" Height="{TemplateBinding IconSize}"
+                                      VerticalAlignment="Center">
+                                    <Image Name="PART_Icon" Source="{TemplateBinding IconSource}"
+                                           Width="{TemplateBinding IconSize}" Height="{TemplateBinding IconSize}"
+                                           Stretch="Uniform"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           RenderTransformOrigin="0.5,0.5" RenderTransform="scale(1)">
+                                        <Image.Transitions>
+                                            <Transitions>
+                                                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.24">
+                                                    <TransformOperationsTransition.Easing>
+                                                        <CubicEaseOut />
+                                                    </TransformOperationsTransition.Easing>
+                                                </TransformOperationsTransition>
+                                            </Transitions>
+                                        </Image.Transitions>
+                                    </Image>
+                                </Grid>
+                                <ContentPresenter Content="{TemplateBinding Header}"
+                                                  ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                                  VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                    </ControlTemplate>
+                </Setter>
+                <Style Selector="^:selected /template/ Image#PART_Icon">
+                    <Setter Property="RenderTransform" Value="scale(1.18)" />
                 </Style>
             </ControlTheme>
 
@@ -159,6 +264,7 @@
                                 <Panel Name="PART_StripPanel">
                                     <Border Name="PART_Indicator" CornerRadius="999" Width="0"
                                             Background="{DynamicResource NekoAccentSoftBrush}"
+                                            neko:NekoGlow.IsEnabled="True" neko:NekoGlow.Radius="12"
                                             HorizontalAlignment="Left" VerticalAlignment="Stretch" />
                                     <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
                                 </Panel>
@@ -270,15 +376,19 @@
         </ResourceDictionary>
     </Styles.Resources>
 
-    <Style Selector="Window">
+    <!-- 必须用 :is(Window)：主窗口是 NekoWindow（Window 子类），类型选择器只匹配精确类型，
+         不加 :is 的话继承下来的文字色会退回 Avalonia 默认黑色（深色模式下黑字看不清）。 -->
+    <Style Selector=":is(Window)">
         <Setter Property="FontFamily" Value="{DynamicResource NekoFontFamily}" />
         <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
     </Style>
     <Style Selector="PopupRoot">
         <Setter Property="FontFamily" Value="{DynamicResource NekoFontFamily}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
     </Style>
     <Style Selector="OverlayPopupHost">
         <Setter Property="FontFamily" Value="{DynamicResource NekoFontFamily}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
     </Style>
 
     <Style Selector="Button.icon">
@@ -470,5 +580,33 @@
     </Style>
     <Style Selector="neko|NekoSideViewItem.dim">
         <Setter Property="Opacity" Value="0.45" />
+    </Style>
+
+    <!-- 辉光：强调色部件在开启 / 选中 / 悬停时点亮主题色辉光。
+         全局开关在设置里（宿主写 NekoGlow.Enabled），关掉后这些 setter 不再产生任何效果。
+         强调色按钮的类名由宿主定义，辉光也由宿主样式自己接。 -->
+    <Style Selector="ToggleSwitch:checked /template/ Border#Thumb">
+        <Setter Property="neko:NekoGlow.IsEnabled" Value="True" />
+        <Setter Property="neko:NekoGlow.Radius" Value="10" />
+    </Style>
+    <Style Selector="CheckBox:checked /template/ Path#Graphic">
+        <Setter Property="neko:NekoGlow.IsEnabled" Value="True" />
+        <Setter Property="neko:NekoGlow.Radius" Value="10" />
+    </Style>
+    <Style Selector="RadioButton:checked /template/ Path#Graphic">
+        <Setter Property="neko:NekoGlow.IsEnabled" Value="True" />
+        <Setter Property="neko:NekoGlow.Radius" Value="10" />
+    </Style>
+    <Style Selector="Slider:pointerover /template/ Thumb#PART_SliderThumb">
+        <Setter Property="neko:NekoGlow.IsEnabled" Value="True" />
+        <Setter Property="neko:NekoGlow.Radius" Value="12" />
+    </Style>
+    <Style Selector="Slider:pointerover /template/ ProgressBar#PART_ProgressLayer">
+        <Setter Property="neko:NekoGlow.IsEnabled" Value="True" />
+        <Setter Property="neko:NekoGlow.Radius" Value="8" />
+    </Style>
+    <Style Selector="ProgressBar:pointerover /template/ Border#PART_Indicator">
+        <Setter Property="neko:NekoGlow.IsEnabled" Value="True" />
+        <Setter Property="neko:NekoGlow.Radius" Value="8" />
     </Style>
 </Styles>

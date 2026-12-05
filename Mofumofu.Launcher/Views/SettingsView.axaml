@@ -780,6 +780,17 @@
                                                       IsCheckedChanged="OnPanelBlurChanged" />
                                     </Grid>
                                 </Border>
+                                <Border Classes="setting-row" Tag="控件辉光 glow 发光 强调色 accent">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.Glow}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.GlowHint}"
+                                                       Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="GlowToggle" IsChecked="True"
+                                                      IsCheckedChanged="OnGlowChanged" />
+                                    </Grid>
+                                </Border>
                                 <Border Classes="setting-row" Tag="UI 动画 animation 过渡 transition 页面 page 侧栏 sidebar 标签 tab">
                                     <Grid ColumnDefinitions="*,Auto">
                                         <StackPanel Spacing="2" Margin="0,0,16,0">

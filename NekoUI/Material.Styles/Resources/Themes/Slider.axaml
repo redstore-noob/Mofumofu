@@ -156,7 +156,9 @@
     </Style>
 
     <Style Selector="^ /template/ Border#PART_ContentContainer">
-      <Setter Property="Background" Value="{DynamicResource MaterialToolTipBackgroundBrush}" />
+      <!-- Neko mod：数值气泡底色 / 字色走 Neko 画刷（Material 深色下是浅灰底） -->
+      <Setter Property="Background" Value="{DynamicResource NekoCardSolidBrush}" />
+      <Setter Property="TextBlock.Foreground" Value="{DynamicResource NekoTextBrush}" />
       <Setter Property="CornerRadius" Value="2" />
       <Setter Property="Padding" Value="4, 8" />
     </Style>

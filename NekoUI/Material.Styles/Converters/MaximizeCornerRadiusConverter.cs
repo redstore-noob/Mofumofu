@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Globalization;
 using Avalonia;
+using Avalonia.Data;
 using Avalonia.Data.Converters;
 
 namespace Material.Styles.Converters
@@ -22,7 +23,20 @@ namespace Material.Styles.Converters
 
         public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
-            throw new NotImplementedException();
+            if (value is not CornerRadius cornerRadius)
+                return BindingOperations.DoNothing;
+
+            // Convert 的 fallback 返回 CornerRadius(double.MaxValue)，乘 2 会溢出，不可逆。
+            if (!double.IsFinite(cornerRadius.TopLeft) || !double.IsFinite(cornerRadius.TopRight) ||
+                !double.IsFinite(cornerRadius.BottomRight) || !double.IsFinite(cornerRadius.BottomLeft))
+                return BindingOperations.DoNothing;
+
+            // 严格镜像 Convert 的映射：TopLeft=Left/2、TopRight=Top/2、BottomRight=Right/2、BottomLeft=Bottom/2。
+            return new Rect(
+                cornerRadius.TopLeft * 2,
+                cornerRadius.TopRight * 2,
+                (cornerRadius.BottomRight - cornerRadius.TopLeft) * 2,
+                (cornerRadius.BottomLeft - cornerRadius.TopRight) * 2);
         }
     }
 }

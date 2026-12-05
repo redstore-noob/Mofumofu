@@ -1,8 +1,10 @@
 ﻿<ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <ControlTheme x:Key="MaterialToolTip" TargetType="ToolTip">
-    <Setter Property="Foreground" Value="{DynamicResource MaterialPaperBrush}" />
-    <Setter Property="Background" Value="{DynamicResource MaterialToolTipBackgroundBrush}" />
+    <!-- Neko mod：Material 深色主题的气泡是浅灰底 + 深灰字（#eeeeee / #303030），
+         和 Neko 深色板完全不搭，改走 Neko 画刷 -->
+    <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    <Setter Property="Background" Value="{DynamicResource NekoCardSolidBrush}" />
     <Setter Property="Margin" Value="0,8" />
     <Setter Property="Padding" Value="8" />
     <Setter Property="HorizontalAlignment" Value="Center" />

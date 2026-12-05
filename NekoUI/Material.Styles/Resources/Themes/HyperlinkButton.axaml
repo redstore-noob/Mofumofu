@@ -52,7 +52,8 @@
     </Style>
     
     <Style Selector="^:disabled /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Foreground" Value="{DynamicResource MaterialCheckBoxDisabledColor}"/>
+      <!-- Neko mod：原来引的是 Color 而不是 IBrush，Foreground 取不到值 -->
+      <Setter Property="Foreground" Value="{DynamicResource NekoDimBrush}"/>
     </Style>
   </ControlTheme>
   

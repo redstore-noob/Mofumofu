@@ -9,9 +9,14 @@ namespace NekoUI.Controls;
 public static class NekoGlass
 {
     /// <summary>
-    /// 设计规范：毛玻璃默认强度 50，与 <see cref="NekoCard.BlurRadius"/> 默认值一致。
+    /// 设计规范：毛玻璃默认强度 24，与 <see cref="NekoCard.BlurRadius"/> 默认值一致。
     /// </summary>
-    public const double DefaultBlurRadius = 50;
+    /// <remarks>
+    /// 原来是 50（sigma ≈ 14.9），改成 24（sigma ≈ 7.4）。原生 backdrop 是每个面板各自截一张
+    /// 全分辨率快照再各自模糊，高斯模糊开销大致随 sigma 线性增长，这一条直接砍掉近一半；
+    /// 玻璃感弱一点，但配合 72% 的 NekoGlassBrush / 95% 的 NekoCardBrush 基本看不出差别。
+    /// </remarks>
+    public const double DefaultBlurRadius = 24;
 
     public static bool Enabled { get; set; } = true;
 

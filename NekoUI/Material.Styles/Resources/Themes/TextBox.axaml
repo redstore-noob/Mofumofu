@@ -155,6 +155,10 @@
     <Setter Property="Cursor" Value="IBeam" />
     <Setter Property="FocusAdorner" Value="{x:Null}"></Setter>
     <Setter Property="Background" Value="Transparent" />
+    <!-- Neko mod：输入文字显式用 Neko 文本色。原来不设 Foreground，全靠继承，
+         继承链上 Window 的 NekoTextBrush 和 Material 的 MaterialBodyBrush 会互相盖，
+         深色模式下容易出现黑字压深色底。 -->
+    <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
     <Setter Property="SelectionBrush" Value="{DynamicResource MaterialPrimaryMidBrush}" />
     <Setter Property="SelectionForegroundBrush" Value="{DynamicResource MaterialPrimaryMidForegroundBrush}" />
     <Setter Property="ContextFlyout" Value="{OnFormFactor Desktop={StaticResource DefaultTextBoxMenuFlyout}, Mobile={StaticResource HorizontalTextBoxMenuFlyout}}" />
@@ -314,6 +318,8 @@
     <Style Selector="^ /template/ TextBlock#PART_PlaceholderText">
       <Setter Property="IsVisible" Value="False" />
       <Setter Property="Opacity" Value="0.5" />
+      <!-- Neko mod：占位文字走 Neko 次要文本色 -->
+      <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
     </Style>
 
     <!-- TODO: Make placeholder text is visible when is not empty and floating label is enabled -->

@@ -63,7 +63,7 @@
                       CornerRadius="{TemplateBinding CornerRadius}"
                       IsHitTestVisible="False">
                 <Border.BackdropEffect>
-                  <BlurEffect Radius="50" />
+                  <BlurEffect Radius="24" />
                 </Border.BackdropEffect>
               </Border>
               <Grid ColumnDefinitions="*, Auto">
@@ -129,7 +129,7 @@
                             BorderBrush="{DynamicResource NekoBorderBrush}"
                             BorderThickness="1">
                       <Border.BackdropEffect>
-                        <BlurEffect Radius="50" />
+                        <BlurEffect Radius="24" />
                       </Border.BackdropEffect>
                     </Border>
                     <controls:Card Name="PART_Card"

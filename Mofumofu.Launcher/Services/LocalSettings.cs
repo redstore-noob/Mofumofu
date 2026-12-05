@@ -57,6 +57,9 @@ public sealed class LocalSettings
     public string StartBarPlacement { get; set; } = "bottom";
     public bool StartBarAutoHide { get; set; }
     public bool PanelBlur { get; set; } = true;
+
+    /// <summary>强调色控件在悬停 / 选中 / 开启时的辉光。</summary>
+    public bool ControlGlow { get; set; } = true;
     public int PanelOpacity { get; set; } = 100;
 
     /// <summary>页面 / 侧栏 / 标签切换等 UI 过渡动画。</summary>

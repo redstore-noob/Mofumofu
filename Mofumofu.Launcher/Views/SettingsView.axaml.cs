@@ -131,6 +131,7 @@ public partial class SettingsView : UserControl
             _ => 1,
         };
         PanelBlurToggle.IsChecked = settings.PanelBlur;
+        GlowToggle.IsChecked = settings.ControlGlow;
         UiAnimationsToggle.IsChecked = settings.UiAnimations;
         WindowAnimationsToggle.IsChecked = settings.WindowAnimations;
         CustomChromeToggle.IsChecked = settings.CustomWindowChrome;
@@ -1229,6 +1230,15 @@ public partial class SettingsView : UserControl
         LocalSettings.Current.PanelBlur = PanelBlurToggle.IsChecked == true;
         GlassEffects.SetEnabled(LocalSettings.Current.PanelBlur);
         RequestAppearanceApply();
+    }
+
+    private void OnGlowChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+
+        LocalSettings.Current.ControlGlow = GlowToggle.IsChecked == true;
+        NekoGlow.SetEnabled(LocalSettings.Current.ControlGlow);
+        LocalSettings.Save();
     }
 
     private void OnUiAnimationsChanged(object? sender, RoutedEventArgs e)

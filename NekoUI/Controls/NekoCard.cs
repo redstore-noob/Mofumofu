@@ -10,7 +10,7 @@ namespace NekoUI.Controls;
 public class NekoCard : ContentControl
 {
     public static readonly StyledProperty<double> BlurRadiusProperty =
-        AvaloniaProperty.Register<NekoCard, double>(nameof(BlurRadius), 50);
+        AvaloniaProperty.Register<NekoCard, double>(nameof(BlurRadius), NekoGlass.DefaultBlurRadius);
 
     public double BlurRadius
     {
@@ -35,7 +35,7 @@ public class NekoCard : ContentControl
     {
         BorderThickness = new Thickness(1);
         CornerRadius = new CornerRadius(12);
-        // 设计规范：卡片默认使用原生 backdrop blur，强度 50，保证文字可读性。
+        // 设计规范：卡片默认使用原生 backdrop blur，保证文字可读性。
         // 若宿主已关闭全局毛玻璃，新建卡片不能再偷偷带上模糊。
         SetCurrentValue(BackgroundEffectProperty, NekoGlass.CreateEffect(BlurRadius));
 
@@ -54,8 +54,9 @@ public class NekoCard : ContentControl
             {
                 Name = "PART_BorderCard",
                 Child = presenter,
-                // 圆角卡片要把内容一起裁掉，避免图片/渐变在四角露出直角。
-                ClipToBounds = true,
+                // 这里不再设 ClipToBounds：UpdateCornerClip 已经给整张卡挂了同半径的
+                // Visual.Clip 几何裁剪，内容和 BackdropEffect 都被它裁掉，再叠一层矩形裁剪
+                // 只是多一个 pass。
             };
             border.Bind(Border.BackgroundProperty, card.GetObservable(BackgroundProperty));
             border.Bind(Border.BorderBrushProperty, card.GetObservable(BorderBrushProperty));
@@ -95,8 +96,8 @@ public class NekoCard : ContentControl
             return;
         }
 
-        // 背景 Border 自身会按圆角裁剪 BackdropEffect；
-        // 这里再给整张卡加同半径几何裁剪，确保内容也不会在四角露出直角。
+        // 模板里的背景 Border 绑定了同一份 Visual.Clip，BackdropEffect 和内容都跟着这个
+        // 同半径几何裁剪，四角不会露出直角。
         double radius = Math.Clamp(CornerRadius.TopLeft, 0,
             Math.Min(Bounds.Width, Bounds.Height) / 2);
         SetCurrentValue(Visual.ClipProperty,

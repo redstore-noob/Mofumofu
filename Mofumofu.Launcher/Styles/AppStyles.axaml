@@ -592,6 +592,13 @@
     <Style Selector="Button.primary:pressed /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource NekoAccentPressedBrush}" />
     </Style>
+    <!-- 强调色按钮：悬停 / 按下时点亮主题色辉光（设置里可全局关闭） -->
+    <Style Selector="Button.primary:pointerover /template/ Border#PART_RootBorder">
+        <Setter Property="neko:NekoGlow.IsEnabled" Value="True" />
+    </Style>
+    <Style Selector="Button.primary:pressed /template/ Border#PART_RootBorder">
+        <Setter Property="neko:NekoGlow.IsEnabled" Value="True" />
+    </Style>
     <Style Selector="Button.ghost:pressed /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource NekoPressBrush}" />
     </Style>

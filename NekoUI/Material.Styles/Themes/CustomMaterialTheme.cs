@@ -160,7 +160,10 @@ public class CustomMaterialTheme : MaterialThemeBase, IDisposable {
 
     private void SetupActualTheme() {
         var materialBaseThemeModeFromVariant = BaseTheme switch {
-            BaseThemeMode.Inherit => GetMaterialBaseThemeModeFromVariant(_lastThemeVariantHost?.ActualThemeVariant) ?? BaseThemeMode.Light,
+            // 宿主变体拿不到时原来直接回落 Light，深色模式下整套 Material 前景会变成黑字；
+            // 这里先退到应用层请求的变体，再退回 Light。
+            BaseThemeMode.Inherit => GetMaterialBaseThemeModeFromVariant(
+                _lastThemeVariantHost?.ActualThemeVariant ?? Application.Current?.RequestedThemeVariant) ?? BaseThemeMode.Light,
             BaseThemeMode.Light => BaseThemeMode.Light,
             BaseThemeMode.Dark => BaseThemeMode.Dark,
             _ => throw new ArgumentOutOfRangeException(nameof(BaseTheme), BaseTheme, null)

@@ -23,7 +23,14 @@ namespace Material.Ripple {
         }
 
         public RippleEffect() {
-            AffectsRender<RippleEffect>(BackgroundOpacityProperty);
+            // Render 自己画底色和边框，这些属性变化时必须让控件重绘；
+            // 漏注册的话样式改完画面还停在旧值（典型表现：取消选中后底色残留）。
+            AffectsRender<RippleEffect>(
+                BackgroundProperty,
+                BackgroundOpacityProperty,
+                BorderBrushProperty,
+                BorderThicknessProperty,
+                CornerRadiusProperty);
             AddHandler(LostFocusEvent, LostFocusHandler);
             AddHandler(PointerReleasedEvent, PointerReleasedHandler);
             AddHandler(PointerPressedEvent, PointerPressedHandler);

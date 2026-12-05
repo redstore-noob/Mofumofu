@@ -123,6 +123,7 @@ public partial class MainWindow : NekoWindow
         L.LanguageChanged += OnLanguageChanged;
         Title = L.T("Shell.AppTitle", "Mofumofu Launcher");
         GlassEffects.SetEnabled(LocalSettings.Current.PanelBlur);
+        NekoGlow.SetEnabled(LocalSettings.Current.ControlGlow);
         WallpaperService.Instance.Changed += OnWallpaperChanged;
         ApplyWallpaperBackdrop();
 
