@@ -2350,7 +2350,7 @@ public partial class InstancesView : UserControl
             };
 
             var panel = MofuDialog.Stack(width: 460, spacing: 12);
-            var closeButton = MofuDialog.Secondary(
+            var closeButton = MofuDialog.Cancel(
                 L.T("Common.Cancel", "取消"), () => MofuDialog.Close(panel));
             panel.Children.Add(MofuDialog.Message(L.T("Instances.Update.Current",
                 "当前实例：{0} · Minecraft {1} · {2}", instance.Name, instance.Version, instance.Loader)));
@@ -2674,7 +2674,7 @@ public partial class InstancesView : UserControl
         panel.Children.Add(MofuDialog.Field(L.T("Instances.Manage.NewName", "新的实例名称"), nameBox));
         panel.Children.Add(statusText);
 
-        var cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(panel));
+        var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(panel));
         var confirm = MofuDialog.Primary(L.T("Instances.Manage.Rename", "重命名实例"), () =>
         {
             if (_current is null) return;
@@ -2730,7 +2730,7 @@ public partial class InstancesView : UserControl
         panel.Children.Add(MofuDialog.Field(L.T("Instances.Manage.NewName", "新的实例名称"), nameBox));
         panel.Children.Add(statusText);
 
-        var cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(panel));
+        var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(panel));
         var confirm = MofuDialog.Primary(L.T("Instances.Manage.Duplicate", "复制实例"), () =>
         {
             if (_current is null) return;
@@ -2789,7 +2789,7 @@ public partial class InstancesView : UserControl
             "删除实例会移除 mods、config 与存档目录，此操作不可撤销。")));
         panel.Children.Add(statusText);
 
-        var cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(panel));
+        var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(panel));
         var confirm = MofuDialog.Danger(L.T("Instances.Manage.Delete", "删除实例"), () =>
         {
             try

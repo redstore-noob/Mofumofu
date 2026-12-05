@@ -610,7 +610,7 @@ public partial class MusicView : UserControl
         logoutButton.IsVisible = _client.IsLoggedIn;
 
         Button cancelButton = null!;
-        cancelButton = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => CloseActiveDialog(cancelButton));
+        cancelButton = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => CloseActiveDialog(cancelButton));
 
         var content = MofuDialog.Stack(width: 340, spacing: 10);
         content.Children.Add(MofuDialog.Message(L.T("Pages.Music.LoginHint",

@@ -328,9 +328,9 @@ public static class DragImportService
                 "NekoAccent"));
         }
 
-        var cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"),
+        var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"),
             () => MofuDialog.Close(panel));
-        var confirm = MofuDialog.Primary(L.T("Drop.Confirm", "导入"), () =>
+        var confirm = MofuDialog.Confirm(L.T("Drop.Confirm", "导入"), () =>
         {
             MofuDialog.Close(panel);
 

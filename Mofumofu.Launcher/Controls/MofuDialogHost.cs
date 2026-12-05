@@ -8,13 +8,12 @@ using Avalonia.Media;
 using Avalonia.Media.Transformation;
 using Avalonia.Threading;
 using Mofumofu.Launcher.Services;
+using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Controls;
 
 public class MofuDialogHost : Panel
 {
-    private static readonly IBrush ScrimBrush = new SolidColorBrush(Color.FromArgb(0x66, 0x00, 0x00, 0x00));
-
     private static readonly IBrush PopoverScrimBrush = new SolidColorBrush(Color.FromArgb(0x40, 0x00, 0x00, 0x00));
 
     private Control? _card;
@@ -44,7 +43,8 @@ public class MofuDialogHost : Panel
         _card = card;
         _popover = false;
 
-        var scrim = CreateScrim(ScrimBrush, blur: true);
+        // 居中弹窗的遮罩走 NekoOverlayBrush 令牌：深色下仍是 40% 压暗，浅色下减到 20%，不会把整个窗口压成一片黑。
+        var scrim = CreateScrim(Res("NekoOverlayBrush", Color.FromArgb(0x66, 0x00, 0x00, 0x00)), blur: true);
 
         card.HorizontalAlignment = HorizontalAlignment.Center;
         card.VerticalAlignment = VerticalAlignment.Center;
@@ -188,6 +188,9 @@ public class MofuDialogHost : Panel
     /// 之前整层 Opacity 动画会让整屏 backdrop 模糊逐帧重算，弹窗一开就掉帧；
     /// 拆开之后弹窗卡片动画期间模糊层不再变化，合成器可以复用已有结果。
     /// </summary>
+    /// <remarks>
+    /// 显式指定 Retained 缓存：默认由合成器挑，落到 Volatile 时脏区一命中就整块 AABB 失效。
+    /// </remarks>
     private Control CreateScrim(IBrush brush, bool blur)
     {
         var scrim = new Panel { Background = Brushes.Transparent };
@@ -196,7 +199,9 @@ public class MofuDialogHost : Panel
         {
             scrim.Children.Add(new Border
             {
+                IsHitTestVisible = false,
                 BackdropEffect = new BlurEffect { Radius = GlassEffects.BlurRadius },
+                BackdropEffectCache = BackdropEffectCache.Parse("Retained"),
             });
         }
 
@@ -377,13 +382,7 @@ public class DialogBuilder
 
             if (_showCloseButton)
             {
-                var close = new Button
-                {
-                    Content = "\u2715",
-                    Classes = { "dialog-close" },
-                    VerticalAlignment = VerticalAlignment.Center,
-                };
-                close.Click += (_, _) => _host.Dismiss();
+                var close = MofuDialog.Cancel(L.T("Common.Close", "关闭"), () => _host.Dismiss());
                 Grid.SetColumn(close, 1);
                 header.Children.Add(close);
             }

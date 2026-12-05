@@ -75,15 +75,9 @@ internal static partial class WidgetCards
                 MaxHeight = 220,
             };
 
-            var cancel = new Button
-            {
-                Content = L.T("Common.Cancel", "取消"),
-                Classes = { "ghost" },
-                Height = 30,
-                Padding = new Thickness(14, 0),
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Margin = new Thickness(0, 8, 0, 0),
-            };
+            var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => { });
+            cancel.HorizontalAlignment = HorizontalAlignment.Left;
+            cancel.Margin = new Thickness(0, 8, 0, 0);
 
             var body = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto") };
             body.Children.Add(title);
@@ -225,7 +219,7 @@ internal static partial class WidgetCards
             MofuDialog.Close(form);
         }
 
-        var cancelButton = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(form));
+        var cancelButton = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(form));
         var addButton = MofuDialog.Primary(L.T("Common.Add", "添加"), Submit);
 
         form.Children.Add(MofuDialog.Field(L.T("Home.Servers.NameLabel", "显示名字"), nameBox));

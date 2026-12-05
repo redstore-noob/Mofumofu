@@ -654,8 +654,8 @@ public partial class HomeView : UserControl
         content.Children.Add(MofuDialog.Message(
             L.T("Home.Page.DeleteConfirm", "确定删除「{0}」吗？页面里的组件摆放会被移除。", index + 1)));
 
-        var cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
-        var confirm = MofuDialog.Primary(L.T("Common.Ok", "确定"), () =>
+        var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
+        var confirm = MofuDialog.Confirm(L.T("Common.Ok", "确定"), () =>
         {
             MofuDialog.Close(content);
             DeleteWidgetPage(index);

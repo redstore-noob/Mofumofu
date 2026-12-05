@@ -988,11 +988,7 @@ public partial class SettingsView : UserControl
             Content = L.T("Common.Apply", "应用"),
             Classes = { "primary", "dialog-action" },
         };
-        var cancel = new Button
-        {
-            Content = L.T("Common.Cancel", "取消"),
-            Classes = { "dialog-secondary", "dialog-action" },
-        };
+        var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => { });
 
         var content = new StackPanel
         {
@@ -1679,7 +1675,7 @@ public partial class SettingsView : UserControl
             Content = new TextBlock { Text = notes, FontSize = 12.5, TextWrapping = TextWrapping.Wrap },
         });
 
-        var cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () =>
+        var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () =>
         {
             // 取消后不能让更新行一直停在「正在检查更新…」
             ResetAboutUpdateHint();
@@ -1739,7 +1735,7 @@ public partial class SettingsView : UserControl
             L.T("Settings.About.Update.InstallConfirm",
                 "更新包下载完成。重启启动器并安装？安装会自动重启应用。")));
 
-        var cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
+        var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
         var restart = MofuDialog.Primary(L.T("Settings.About.Update.InstallNow", "重启并安装"), () =>
         {
             MofuDialog.Close(content);
@@ -1763,7 +1759,7 @@ public partial class SettingsView : UserControl
         content.Children.Add(MofuDialog.Message(L.T("Settings.About.ClearLogsConfirmBody",
             "将删除日志目录中的全部 .txt / .log 文件。当前日志会在下次写入时重新创建；此操作不可恢复。")));
 
-        var cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
+        var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
         var clear = MofuDialog.Danger(L.T("Settings.About.ClearLogsConfirmAction", "清除全部日志"), async () =>
         {
             MofuDialog.Close(content);

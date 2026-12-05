@@ -1580,7 +1580,7 @@ public partial class ServersView : UserControl
         content.Children.Add(MofuDialog.Message(
             L.T("Servers.Files.UnsavedMessage", "「{0}」还有未保存的更改，关闭后会丢失。", name)));
 
-        var cancel = MofuDialog.Secondary(
+        var cancel = MofuDialog.Cancel(
             L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
         var discard = MofuDialog.Secondary(
             L.T("Servers.Files.Discard", "不保存"), () =>
@@ -1904,8 +1904,8 @@ public partial class ServersView : UserControl
         var content = MofuDialog.Stack(width: 380);
         content.Children.Add(MofuDialog.Field(label, input));
 
-        var cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
-        var confirm = MofuDialog.Primary(L.T("Common.Ok", "确定"), async () =>
+        var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
+        var confirm = MofuDialog.Confirm(L.T("Common.Ok", "确定"), async () =>
         {
             string value = input.Text?.Trim() ?? string.Empty;
             if (value.Length == 0) return;
@@ -1930,8 +1930,8 @@ public partial class ServersView : UserControl
         var content = MofuDialog.Stack(width: 400);
         content.Children.Add(MofuDialog.Message(message));
 
-        var cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
-        var confirm = MofuDialog.Primary(L.T("Common.Ok", "确定"), () =>
+        var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
+        var confirm = MofuDialog.Confirm(L.T("Common.Ok", "确定"), () =>
         {
             MofuDialog.Close(content);
             try
@@ -2377,7 +2377,7 @@ public partial class ServersView : UserControl
             L.T("Servers.Remote.UnpairConfirm",
                 "确定要解除与「{0}」的配对吗？只会删除本机保存的令牌，服务器端不受影响。", row.Name)));
 
-        var cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
+        var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
         var confirm = MofuDialog.Danger(L.T("Servers.Remote.Unpair", "解除配对"), async () =>
         {
             MofuDialog.Close(content);
@@ -2420,7 +2420,7 @@ public partial class ServersView : UserControl
         content.Children.Add(MofuDialog.Message(
             L.T("Servers.Delete.Confirm", "确定要删除服务器「{0}」吗？目录、存档与备份都会被删除，无法恢复。", name)));
 
-        var cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
+        var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
         var confirm = MofuDialog.Danger(L.T("Servers.Delete.Action", "删除"), async () =>
         {
             MofuDialog.Close(content);

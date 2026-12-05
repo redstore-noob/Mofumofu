@@ -172,7 +172,7 @@ internal static partial class WidgetCards
             Shell.Toast(L.T("Home.Exams.Saved", "中考起始日已设为 {0:yyyy-MM-dd}", date.Value));
         }
 
-        var cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(form));
+        var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(form));
         var save = MofuDialog.Primary(L.T("Common.Save", "保存"), Submit);
 
         form.Children.Add(MofuDialog.Message(L.T("Home.Exams.DialogHint",

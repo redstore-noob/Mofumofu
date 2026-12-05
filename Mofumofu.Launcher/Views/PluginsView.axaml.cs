@@ -475,12 +475,12 @@ public partial class PluginsView : UserControl
             TextWrapping = TextWrapping.Wrap,
         });
 
-        var decline = MofuDialog.Secondary(L.T("Pages.Plugins.Consent.Decline", "拒绝"), () =>
+        var decline = MofuDialog.Cancel(L.T("Pages.Plugins.Consent.Decline", "拒绝"), () =>
         {
             MofuDialog.Close(content);
             Shell.Toast(L.T("Pages.Plugins.Consent.Declined", "已拒绝授权，{0} 不会被加载", manifest.Name));
         });
-        var agree = MofuDialog.Primary(L.T("Pages.Plugins.Consent.Agree", "同意并启用"), () =>
+        var agree = MofuDialog.Confirm(L.T("Pages.Plugins.Consent.Agree", "同意并启用"), () =>
         {
             MofuDialog.Close(content);
             PluginConsent.Grant(manifest, dllHash);
@@ -597,7 +597,7 @@ public partial class PluginsView : UserControl
         content.Children.Add(MofuDialog.Message(
             L.T("Pages.Plugins.Uninstall.Confirm", "确定卸载「{0}」吗？插件文件会从磁盘上删除。", runtime.Manifest.Name)));
 
-        var cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
+        var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
         var confirm = MofuDialog.Danger(L.T("Common.Ok", "确定"), () =>
         {
             MofuDialog.Close(content);
