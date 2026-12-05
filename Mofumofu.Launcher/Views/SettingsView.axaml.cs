@@ -190,10 +190,10 @@ public partial class SettingsView : UserControl
         RefreshAboutVersions();
     }
 
-    private static string AccentKey(string key) =>
+    internal static string AccentKey(string key) =>
         "Settings.Appearance.Accent." + (key.Length == 0 ? key : char.ToUpperInvariant(key[0]) + key[1..]);
 
-    private static string AccentLabel(string key)
+    internal static string AccentLabel(string key)
     {
         if (ThemeManager.IsCustomAccent(key))
         {
@@ -1089,7 +1089,7 @@ public partial class SettingsView : UserControl
         }
     }
 
-    private static void RememberRecentColor(string hex)
+    internal static void RememberRecentColor(string hex)
     {
         var recent = LocalSettings.Current.RecentAccentColors;
         recent.RemoveAll(item => string.Equals(item, hex, StringComparison.OrdinalIgnoreCase));

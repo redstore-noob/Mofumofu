@@ -1,342 +1,672 @@
 <neko:NekoWindow xmlns="https://github.com/avaloniaui"
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:controls="clr-namespace:Mofumofu.Launcher.Controls"
-        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
+                 xmlns:views="clr-namespace:Mofumofu.Launcher.Views"
+                 xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
                  x:Class="Mofumofu.Launcher.Views.OobeWindow"
                  Title="Mofumofu Launcher"
-                 TitleIcon="avares://Mofumofu.Launcher/Assets/favicon.ico"
-                 Width="980" Height="680"
-                 MinWidth="900" MinHeight="600"
-                 CanResize="False"
-                 CanMaximize="False"
+                 Width="1280" Height="800"
+                 CanResize="False" CanMaximize="False"
+                 CustomChrome="False"
+                 WindowState="FullScreen"
                  Background="{DynamicResource NekoSurfaceBrush}"
                  WindowStartupLocation="CenterScreen">
     <Window.Styles>
-        <Style Selector="Border.oobe-step">
+        <Style Selector="TextBlock.oobe-eyebrow">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
+        </Style>
+        <Style Selector="TextBlock.oobe-title">
+            <Setter Property="FontSize" Value="28" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.oobe-body">
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.oobe-section">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoDimBrush}" />
+            <Setter Property="Margin" Value="0,20,0,2" />
+        </Style>
+        <Style Selector="TextBlock.oobe-label">
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.oobe-hint">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoDimBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.oobe-value">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Width" Value="46" />
+            <Setter Property="TextAlignment" Value="Right" />
+        </Style>
+        <Style Selector="Border.oobe-row">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="CornerRadius" Value="12" />
-            <Setter Property="Padding" Value="10,11" />
+            <Setter Property="Padding" Value="0,11" />
+            <Setter Property="MinHeight" Value="46" />
         </Style>
-        <Style Selector="Border.oobe-step.active">
-            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+        <Style Selector="Border.oobe-sep">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Background" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="Opacity" Value="0.6" />
         </Style>
-        <Style Selector="Border.oobe-step-badge">
-            <Setter Property="Background" Value="{DynamicResource NekoFieldBrush}" />
+
+        <!-- 左栏进度点（压在渐变上，用白色） -->
+        <Style Selector="Border.oobe-dot">
+            <Setter Property="Width" Value="8" />
+            <Setter Property="Height" Value="8" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Background" Value="#59FFFFFF" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Width" Duration="0:0:0.22" Easing="CubicEaseOut" />
+                    <BrushTransition Property="Background" Duration="0:0:0.22" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Border.oobe-dot:pointerover">
+            <Setter Property="Background" Value="#A6FFFFFF" />
+        </Style>
+        <Style Selector="Border.oobe-dot.done">
+            <Setter Property="Background" Value="#B3FFFFFF" />
+        </Style>
+        <Style Selector="Border.oobe-dot.active">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Background" Value="#FFFFFFFF" />
+        </Style>
+
+        <Style Selector="ComboBox">
+            <Setter Property="MinWidth" Value="160" />
+            <Setter Property="Width" Value="220" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="ToggleSwitch">
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Slider.ctl">
+            <Setter Property="Width" Value="210" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- 分段选择 -->
+        <Style Selector="Button.oobe-chip">
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>
-        <Style Selector="Border.oobe-step-badge TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
-        </Style>
-        <Style Selector="Border.oobe-step-badge.active">
-            <Setter Property="Background" Value="{DynamicResource NekoAccentBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
-        </Style>
-        <Style Selector="Border.oobe-step-badge.active TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource NekoAccentOnBrush}" />
-        </Style>
-        <Style Selector="Border.oobe-step-badge.complete">
-            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
-        </Style>
-        <Style Selector="Border.oobe-step-badge.complete TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
-        </Style>
-        <Style Selector="Border.oobe-step.active TextBlock.oobe-step-label">
-            <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
-        </Style>
-        <Style Selector="Button.language-card.oobe-language">
-            <Setter Property="MinWidth" Value="136" />
-            <Setter Property="Height" Value="40" />
-            <Setter Property="Padding" Value="10,6" />
+        <Style Selector="Button.oobe-chip /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
             <Setter Property="CornerRadius" Value="10" />
         </Style>
-        <Style Selector="Border.oobe-summary">
-            <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
+        <Style Selector="Button.oobe-chip:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+        </Style>
+        <Style Selector="Button.oobe-chip.selected">
+            <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.oobe-chip.selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+        </Style>
+
+        <!-- 主题色色板 -->
+        <Style Selector="Border.accent-swatch">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
             <Setter Property="CornerRadius" Value="14" />
-            <Setter Property="Padding" Value="16,14" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.accent-swatch:pointerover">
+            <Setter Property="Opacity" Value="0.82" />
+        </Style>
+        <Style Selector="Border.accent-swatch.selected">
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoTextBrush}" />
+        </Style>
+        <Style Selector="Button.accent-custom">
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="11,0" />
+            <Setter Property="CornerRadius" Value="15" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.accent-custom:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        </Style>
+        <Style Selector="Button.accent-custom.selected">
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
         </Style>
     </Window.Styles>
 
-    <Grid ColumnDefinitions="282,*">
-        <Border Grid.Column="0" Padding="26,28,22,24"
-                Background="{DynamicResource NekoCardBrush}"
-                BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="0,0,1,0">
-            <Grid RowDefinitions="Auto,*,Auto">
-                <Grid Grid.Row="0" ColumnDefinitions="Auto,*">
-                    <Image Width="50" Height="50" VerticalAlignment="Center"
-                           Source="avares://Mofumofu.Launcher/Assets/mascot-neko.png" />
-                    <StackPanel Grid.Column="1" Margin="13,0,0,0" Spacing="3" VerticalAlignment="Center">
-                        <TextBlock Text="{DynamicResource L.Oobe.Title}" FontSize="18" FontWeight="Bold"
-                                   TextWrapping="Wrap" />
+    <Panel x:Name="RootPanel" Background="{DynamicResource NekoSurfaceBrush}" ClipToBounds="True">
+        <views:InAppWallpaperSurface x:Name="OobeWallpaper" IsVisible="False" />
+
+        <Border x:Name="BackdropLayer" Background="{StaticResource NekoBackgroundBrush}" IsHitTestVisible="False" />
+        <Ellipse x:Name="GlowA" Width="700" Height="700" HorizontalAlignment="Left" VerticalAlignment="Top"
+                 Margin="-260,-300,0,0" IsHitTestVisible="False" />
+        <Ellipse x:Name="GlowB" Width="620" Height="620" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                 Margin="0,0,-240,-260" IsHitTestVisible="False" />
+        <Border x:Name="WallpaperDimLayer" Background="{DynamicResource NekoBackdropDimBrush}"
+                IsHitTestVisible="False" IsVisible="False" />
+
+        <Grid ColumnDefinitions="0.38*,0.62*">
+            <!-- 左栏：主题色渐变 + 看板娘（壁纸会从渐变后面透出来） -->
+            <Border x:Name="HeroPanel">
+                <Grid RowDefinitions="Auto,*,Auto" Margin="60,52,48,48">
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <Image Width="40" Height="40" Source="avares://Mofumofu.Launcher/Assets/mascot-neko.png" />
+                        <TextBlock Text="{DynamicResource L.Oobe.Title}" FontSize="15" FontWeight="SemiBold"
+                                   Foreground="#FFFFFFFF" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="20">
+                        <Border Width="190" Height="190" CornerRadius="56" ClipToBounds="True"
+                                HorizontalAlignment="Left" Background="#26FFFFFF">
+                            <Image Source="avares://Mofumofu.Launcher/Assets/mascot-neko.png"
+                                   Stretch="UniformToFill" />
+                        </Border>
+                        <TextBlock Text="{DynamicResource L.Oobe.WelcomeTitle}" FontSize="32" FontWeight="Bold"
+                                   Foreground="#FFFFFFFF" TextWrapping="Wrap" MaxWidth="440"
+                                   HorizontalAlignment="Left" />
+                        <TextBlock Text="{DynamicResource L.Oobe.WelcomeBody}" FontSize="14"
+                                   Foreground="#D9FFFFFF" TextWrapping="Wrap" MaxWidth="420"
+                                   HorizontalAlignment="Left" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="2" Spacing="12">
+                        <TextBlock x:Name="StepText" FontSize="12" Foreground="#C4FFFFFF" />
+                        <StackPanel x:Name="DotsHost" Orientation="Horizontal" Spacing="8" />
                     </StackPanel>
                 </Grid>
+            </Border>
 
-                <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="5" Margin="0,24">
-                    <Border x:Name="StepNav0" Classes="oobe-step">
-                        <Grid ColumnDefinitions="Auto,*">
-                            <Border x:Name="StepBadge0" Classes="oobe-step-badge" Width="32" Height="32" CornerRadius="16">
-                                <TextBlock Text="01" FontSize="11" FontWeight="SemiBold"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <TextBlock Grid.Column="1" x:Name="StepLabel0" Classes="oobe-step-label"
-                                       Margin="12,0,0,0" VerticalAlignment="Center"
-                                       FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        </Grid>
-                    </Border>
-                    <Border x:Name="StepNav1" Classes="oobe-step">
-                        <Grid ColumnDefinitions="Auto,*">
-                            <Border x:Name="StepBadge1" Classes="oobe-step-badge" Width="32" Height="32" CornerRadius="16">
-                                <TextBlock Text="02" FontSize="11" FontWeight="SemiBold"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <TextBlock Grid.Column="1" Text="{DynamicResource L.Oobe.DirectoryTitle}" Classes="oobe-step-label"
-                                       Margin="12,0,0,0" VerticalAlignment="Center"
-                                       FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        </Grid>
-                    </Border>
-                    <Border x:Name="StepNav2" Classes="oobe-step">
-                        <Grid ColumnDefinitions="Auto,*">
-                            <Border x:Name="StepBadge2" Classes="oobe-step-badge" Width="32" Height="32" CornerRadius="16">
-                                <TextBlock Text="03" FontSize="11" FontWeight="SemiBold"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <TextBlock Grid.Column="1" Text="{DynamicResource L.Oobe.JavaTitle}" Classes="oobe-step-label"
-                                       Margin="12,0,0,0" VerticalAlignment="Center"
-                                       FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        </Grid>
-                    </Border>
-                    <Border x:Name="StepNav3" Classes="oobe-step">
-                        <Grid ColumnDefinitions="Auto,*">
-                            <Border x:Name="StepBadge3" Classes="oobe-step-badge" Width="32" Height="32" CornerRadius="16">
-                                <TextBlock Text="04" FontSize="11" FontWeight="SemiBold"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <TextBlock Grid.Column="1" Text="{DynamicResource L.Oobe.AccountTitle}" Classes="oobe-step-label"
-                                       Margin="12,0,0,0" VerticalAlignment="Center"
-                                       FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        </Grid>
-                    </Border>
-                    <Border x:Name="StepNav4" Classes="oobe-step">
-                        <Grid ColumnDefinitions="Auto,*">
-                            <Border x:Name="StepBadge4" Classes="oobe-step-badge" Width="32" Height="32" CornerRadius="16">
-                                <TextBlock Text="05" FontSize="11" FontWeight="SemiBold"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <TextBlock Grid.Column="1" Text="{DynamicResource L.Oobe.FinishTitle}" Classes="oobe-step-label"
-                                       Margin="12,0,0,0" VerticalAlignment="Center"
-                                       FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        </Grid>
-                    </Border>
-                </StackPanel>
+            <!-- 右栏：玻璃面板 + 右下角大按钮 -->
+            <Border Grid.Column="1" Classes="neko-glass-surface"
+                    Background="{DynamicResource NekoGlassBrush}">
+                <Grid RowDefinitions="*,Auto">
+                    <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="64,52,64,20" MaxWidth="660" HorizontalAlignment="Left">
+                            <TextBlock x:Name="StepEyebrow" Classes="oobe-eyebrow" />
+                            <TextBlock x:Name="StepTitle" Classes="oobe-title" Margin="0,8,0,0" />
+                            <TextBlock x:Name="StepBody" Classes="oobe-body" Margin="0,10,0,0" />
 
-                <StackPanel Grid.Row="2" Spacing="12">
-                    <StackPanel Spacing="7">
-                        <TextBlock x:Name="StepText" Classes="caption" FontSize="11" />
-                        <ProgressBar x:Name="StepProgress" Minimum="0" Maximum="100" Height="4" />
-                    </StackPanel>
-                    <Button Classes="ghost" Height="32" Padding="12,0" HorizontalAlignment="Left"
-                            Content="{DynamicResource L.Oobe.Skip}" Click="OnSkipClick" />
-                </StackPanel>
-            </Grid>
-        </Border>
+                            <Grid Margin="0,26,0,0">
+                                <!-- 0 语言 -->
+                                <StackPanel x:Name="WelcomePanel" Spacing="14" IsVisible="False">
+                                    <TextBlock Text="{DynamicResource L.Oobe.Language}" Classes="oobe-label" />
+                                    <controls:LanguageGlobe x:Name="LanguageGlobeControl"
+                                                            HorizontalAlignment="Left" />
+                                    <TextBlock Text="{DynamicResource L.Settings.General.Language.GlobeHint}"
+                                               Classes="oobe-hint" />
+                                </StackPanel>
 
-        <Grid Grid.Column="1" RowDefinitions="*,Auto">
-            <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Disabled"
-                          VerticalScrollBarVisibility="Auto">
-                <Grid Margin="34,30,34,22">
-                    <StackPanel x:Name="WelcomePanel" MaxWidth="680" HorizontalAlignment="Center" Spacing="18">
-                        <StackPanel Spacing="7">
-                            <TextBlock Text="{DynamicResource L.Oobe.WelcomeTitle}" FontSize="25" FontWeight="Bold"
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
-
-                        <Border Classes="card-soft" Padding="20,18">
-                            <StackPanel Spacing="18">
-                                <StackPanel Spacing="11">
-                                    <Grid ColumnDefinitions="Auto,*">
-                                        <Border Width="30" Height="30" CornerRadius="9"
-                                                Background="{DynamicResource NekoAccentSoftBrush}">
-                                            <neko:IconParkIcon Kind="IconFluentGlobe" Width="15" Height="15"
-                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                        <TextBlock Grid.Column="1" Text="{DynamicResource L.Oobe.Language}"
-                                                   Margin="10,0,0,0" FontSize="14" FontWeight="SemiBold"
-                                                   VerticalAlignment="Center" />
+                                <!-- 1 外观 -->
+                                <StackPanel x:Name="AppearancePanel" Spacing="0" IsVisible="False">
+                                    <TextBlock Text="{DynamicResource L.Settings.Appearance.Theme.Title}"
+                                               Classes="oobe-section" Margin="0,0,0,8" />
+                                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                                        <Button x:Name="ThemeDarkButton" Classes="oobe-chip" Tag="dark"
+                                                Content="{DynamicResource L.Oobe.Theme.Dark}"
+                                                Click="OnThemeChoiceClick" />
+                                        <Button Grid.Column="1" x:Name="ThemeLightButton" Classes="oobe-chip"
+                                                Tag="light" Content="{DynamicResource L.Oobe.Theme.Light}"
+                                                Click="OnThemeChoiceClick" />
+                                        <Button Grid.Column="2" x:Name="ThemeSystemButton" Classes="oobe-chip"
+                                                Tag="system" Content="{DynamicResource L.Oobe.Theme.System}"
+                                                Click="OnThemeChoiceClick" />
                                     </Grid>
-                                    <StackPanel Spacing="6" HorizontalAlignment="Center">
-                                        <controls:LanguageGlobe x:Name="LanguageGlobeControl"
-                                                                HorizontalAlignment="Center" />
-                                        <TextBlock Text="{DynamicResource L.Settings.General.Language.GlobeHint}"
-                                                   Classes="caption" FontSize="11" Opacity="0.6"
-                                                   HorizontalAlignment="Center" />
+
+                                    <TextBlock Text="{DynamicResource L.Settings.Appearance.Accent.Title}"
+                                               Classes="oobe-section" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+                                        <StackPanel x:Name="AccentSwatchHost" Orientation="Horizontal" Spacing="8"
+                                                    VerticalAlignment="Center" />
+                                        <Button x:Name="CustomAccentButton" Classes="accent-custom"
+                                                Click="OnCustomAccentClick">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Border x:Name="CustomAccentDot" Width="14" Height="14"
+                                                        CornerRadius="7"
+                                                        Background="{DynamicResource NekoFieldHoverBrush}"
+                                                        VerticalAlignment="Center" />
+                                                <TextBlock Text="{DynamicResource L.Settings.Appearance.Accent.Custom}"
+                                                           FontSize="12" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
                                     </StackPanel>
+
+                                    <Border x:Name="CustomAccentPanel" IsVisible="False" Margin="0,12,0,0">
+                                        <StackPanel Spacing="12">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Accent.PickerHint}"
+                                                       Classes="oobe-hint" />
+                                            <Border Background="{DynamicResource NekoCardSoftBrush}"
+                                                    BorderBrush="{DynamicResource NekoBorderBrush}"
+                                                    BorderThickness="1" CornerRadius="16" Padding="14"
+                                                    HorizontalAlignment="Left">
+                                                <neko:NekoColorPicker x:Name="AccentPicker" />
+                                            </Border>
+                                            <StackPanel Orientation="Horizontal" Spacing="8"
+                                                        HorizontalAlignment="Left">
+                                                <Button Classes="ghost small" Padding="14,0"
+                                                        Content="{DynamicResource Common.Cancel}"
+                                                        Click="OnCustomAccentCancelClick" />
+                                                <Button Classes="primary small" Padding="16,0"
+                                                        Content="{DynamicResource Common.Apply}"
+                                                        Click="OnCustomAccentApplyClick" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.AccentFollow.Title}"
+                                                       Classes="oobe-label" />
+                                            <ToggleSwitch Grid.Column="1" x:Name="AccentFollowToggle"
+                                                          IsCheckedChanged="OnAccentFollowChanged" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="oobe-sep" />
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.IconPalette}"
+                                                       Classes="oobe-label" />
+                                            <ComboBox Grid.Column="1" x:Name="IconPaletteCombo"
+                                                      SelectionChanged="OnIconPaletteChanged">
+                                                <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.IconPalette.Theme}" />
+                                                <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.IconPalette.Colorful}" />
+                                                <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.IconPalette.Mono}" />
+                                            </ComboBox>
+                                        </Grid>
+                                    </Border>
+
+                                    <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.Title}"
+                                               Classes="oobe-section" />
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.Blur}"
+                                                           Classes="oobe-label" />
+                                                <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.BlurHint}"
+                                                           Classes="oobe-hint"
+                                                           Foreground="{DynamicResource NekoDangerBrush}" />
+                                            </StackPanel>
+                                            <ToggleSwitch Grid.Column="1" x:Name="PanelBlurToggle"
+                                                          IsCheckedChanged="OnPanelBlurChanged" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.PanelOpacity}"
+                                                       Classes="oobe-label" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                                <TextBlock x:Name="PanelOpacityValue" Text="100%"
+                                                           Classes="oobe-value" />
+                                                <Slider x:Name="PanelOpacitySlider" Classes="ctl"
+                                                        Minimum="0" Maximum="100" Value="100"
+                                                        TickFrequency="5" IsSnapToTickEnabled="True"
+                                                        ValueChanged="OnPanelOpacityChanged" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.BackgroundOpacity}"
+                                                       Classes="oobe-label" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                                <TextBlock x:Name="BackgroundOpacityValue" Text="80%"
+                                                           Classes="oobe-value" />
+                                                <Slider x:Name="BackgroundOpacitySlider" Classes="ctl"
+                                                        Minimum="0" Maximum="100" Value="80"
+                                                        TickFrequency="5" IsSnapToTickEnabled="True"
+                                                        ValueChanged="OnBackgroundOpacityChanged" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                    <!-- 动画开关与自绘窗口栏属于进阶选项，仅保留在设置页，不进向导。 -->
+
+                                    <!-- 壁纸 -->
+                                    <TextBlock Text="{DynamicResource L.Wallpaper.Title}" Classes="oobe-section" />
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock x:Name="WpStatusText" Classes="oobe-label" />
+                                            <ToggleSwitch Grid.Column="1" x:Name="WpEnabledToggle"
+                                                          IsCheckedChanged="OnWpEnabledChanged" />
+                                        </Grid>
+                                    </Border>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <ComboBox x:Name="WpModeCombo" HorizontalAlignment="Stretch"
+                                                  SelectionChanged="OnWpModeChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Wallpaper.Mode.Image}" Tag="image" />
+                                            <ComboBoxItem Content="{DynamicResource L.Wallpaper.Mode.Slideshow}" Tag="slideshow" />
+                                            <ComboBoxItem Content="{DynamicResource L.Wallpaper.Mode.None}" Tag="none" />
+                                        </ComboBox>
+                                        <Button Grid.Column="1" x:Name="WpPickButton" Classes="ghost"
+                                                Content="{DynamicResource L.Wallpaper.PickImage}"
+                                                Click="OnWpPickClick" />
+                                    </Grid>
+                                    <Border Height="150" CornerRadius="14" ClipToBounds="True" Margin="0,12,0,0"
+                                            Background="{DynamicResource NekoFieldSoftBrush}">
+                                        <Panel>
+                                            <Image x:Name="WpPreviewImage" Stretch="UniformToFill" />
+                                            <TextBlock x:Name="WpEmptyText" Classes="oobe-hint"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       Text="{DynamicResource L.Wallpaper.ImageEmpty}" />
+                                        </Panel>
+                                    </Border>
+                                    <ItemsControl x:Name="WpThumbList" Margin="0,8,0,0">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Width="104" Height="66" Margin="0,0,8,8" CornerRadius="10"
+                                                        ClipToBounds="True"
+                                                        Background="{DynamicResource NekoFieldSoftBrush}">
+                                                    <Panel>
+                                                        <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                                                        <Button Classes="icon" Width="22" Height="22"
+                                                                HorizontalAlignment="Right"
+                                                                VerticalAlignment="Top" Margin="3" Content="×"
+                                                                FontSize="13" Tag="{Binding Path}"
+                                                                Click="OnWpRemoveClick" />
+                                                    </Panel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{DynamicResource L.Wallpaper.Blur}" Classes="oobe-label" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                                <TextBlock x:Name="WpBlurValue" Classes="oobe-value" />
+                                                <Slider x:Name="WpBlurSlider" Classes="ctl" Minimum="0" Maximum="100"
+                                                        TickFrequency="5" IsSnapToTickEnabled="True"
+                                                        ValueChanged="OnWpBlurChanged" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{DynamicResource L.Wallpaper.Dim}" Classes="oobe-label" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                                <TextBlock x:Name="WpDimValue" Classes="oobe-value" />
+                                                <Slider x:Name="WpDimSlider" Classes="ctl" Minimum="0" Maximum="100"
+                                                        TickFrequency="5" IsSnapToTickEnabled="True"
+                                                        ValueChanged="OnWpDimChanged" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
                                 </StackPanel>
 
-                                <Border Height="1" Background="{DynamicResource NekoBorderBrush}" />
+                                <!-- 2 偏好 -->
+                                <StackPanel x:Name="PreferencesPanel" Spacing="0" IsVisible="False">
+                                    <TextBlock Text="{DynamicResource L.Settings.Network.Download.Title}"
+                                               Classes="oobe-section" Margin="0,0,0,2" />
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{DynamicResource L.Settings.Network.Download.Source}"
+                                                       Classes="oobe-label" />
+                                            <ComboBox Grid.Column="1" x:Name="DownloadSourceCombo"
+                                                      SelectionChanged="OnDownloadSourceChanged">
+                                                <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceMirror}" />
+                                                <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceOfficial}" />
+                                            </ComboBox>
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{DynamicResource L.Settings.Network.Download.Parallel}"
+                                                       Classes="oobe-label" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                                <TextBlock x:Name="ParallelValue" Classes="oobe-value" Width="64" />
+                                                <Slider x:Name="ParallelSlider" Classes="ctl"
+                                                        Minimum="1" Maximum="128" Value="32"
+                                                        TickFrequency="1" IsSnapToTickEnabled="True"
+                                                        ValueChanged="OnParallelChanged" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{DynamicResource L.Settings.Network.Content.AutoDeps}"
+                                                       Classes="oobe-label" />
+                                            <ToggleSwitch Grid.Column="1" x:Name="AutoDependenciesToggle"
+                                                          IsCheckedChanged="OnAutoDependenciesChanged" />
+                                        </Grid>
+                                    </Border>
 
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="18">
-                                    <TextBlock Text="{DynamicResource L.Oobe.Theme}" VerticalAlignment="Center"
-                                               FontSize="13" FontWeight="SemiBold" />
-                                    <ComboBox Grid.Column="1" x:Name="ThemeCombo" Height="36"
-                                              HorizontalAlignment="Stretch" SelectionChanged="OnThemeChanged">
-                                        <ComboBoxItem Content="{DynamicResource L.Oobe.Theme.System}" Tag="system" />
-                                        <ComboBoxItem Content="{DynamicResource L.Oobe.Theme.Dark}" Tag="dark" />
-                                        <ComboBoxItem Content="{DynamicResource L.Oobe.Theme.Light}" Tag="light" />
-                                    </ComboBox>
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
+                                    <TextBlock Text="{DynamicResource L.Settings.General.Window.Title}"
+                                               Classes="oobe-section" />
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{DynamicResource L.Settings.General.Window.CloseAction}"
+                                                       Classes="oobe-label" />
+                                            <ComboBox Grid.Column="1" x:Name="CloseActionCombo"
+                                                      SelectionChanged="OnCloseActionChanged">
+                                                <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.CloseActionMinimize}" />
+                                                <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.CloseActionExit}" />
+                                                <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.CloseActionAsk}" />
+                                            </ComboBox>
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Spacing="2" Margin="0,0,16,0">
+                                                <TextBlock Text="{DynamicResource L.Settings.General.Window.PerformanceMode}"
+                                                           Classes="oobe-label" />
+                                                <TextBlock Text="{DynamicResource L.Settings.General.Window.PerformanceModeHint}"
+                                                           Classes="oobe-hint" />
+                                            </StackPanel>
+                                            <ToggleSwitch Grid.Column="1" x:Name="PerformanceModeToggle"
+                                                          IsCheckedChanged="OnPerformanceModeChanged" />
+                                        </Grid>
+                                    </Border>
 
-                    <StackPanel x:Name="DirectoryPanel" MaxWidth="680" HorizontalAlignment="Center"
-                                Spacing="18" IsVisible="False">
-                        <StackPanel Spacing="7">
-                            <TextBlock Text="{DynamicResource L.Oobe.DirectoryTitle}" FontSize="25" FontWeight="Bold" />
-                            <TextBlock Text="{DynamicResource L.Oobe.DirectoryBody}" Classes="caption"
-                                       FontSize="13" TextWrapping="Wrap" />
+                                    <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.Title}"
+                                               Classes="oobe-section" />
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.Placement}"
+                                                       Classes="oobe-label" />
+                                            <ComboBox Grid.Column="1" x:Name="StartBarPlacementCombo"
+                                                      SelectionChanged="OnStartBarPlacementChanged">
+                                                <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.StartBar.Bottom}" />
+                                                <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.StartBar.Left}" />
+                                                <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.StartBar.Right}" />
+                                                <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.StartBar.Top}" />
+                                            </ComboBox>
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.AutoHide}"
+                                                       Classes="oobe-label" />
+                                            <ToggleSwitch Grid.Column="1" x:Name="StartBarAutoHideToggle"
+                                                          IsCheckedChanged="OnStartBarAutoHideChanged" />
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- 3 游戏目录 -->
+                                <StackPanel x:Name="DirectoryPanel" Spacing="10" IsVisible="False">
+                                    <TextBlock Text="{DynamicResource L.Oobe.DirectoryLabel}" Classes="oobe-label" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBox x:Name="GameDirectoryBox" Height="42"
+                                                 VerticalContentAlignment="Center" />
+                                        <Button Grid.Column="1" Classes="ghost" Height="42" Padding="18,0"
+                                                Content="{DynamicResource L.Oobe.Browse}"
+                                                Click="OnBrowseDirectoryClick" />
+                                    </Grid>
+                                </StackPanel>
+
+                                <!-- 4 Java -->
+                                <StackPanel x:Name="JavaPanel" Spacing="12" IsVisible="False">
+                                    <TextBlock Text="{DynamicResource L.Oobe.JavaLabel}" Classes="oobe-label" />
+                                    <ComboBox x:Name="JavaCombo" Height="42" HorizontalAlignment="Stretch" />
+                                    <TextBlock x:Name="JavaStatusText" Classes="oobe-hint" />
+                                    <Button Classes="ghost" HorizontalAlignment="Left"
+                                            Content="{DynamicResource L.Oobe.JavaDetect}"
+                                            Click="OnDetectJavaClick" />
+                                    <Border Classes="oobe-sep" />
+                                    <TextBlock Text="{DynamicResource L.Oobe.JavaLater}" Classes="oobe-hint" />
+                                </StackPanel>
+
+                                <!-- 5 账号：与账户页 / 开始栏共用同一个三标签添加面板 -->
+                                <StackPanel x:Name="AccountPanel" Spacing="0" IsVisible="False">
+                                    <TextBlock Text="{DynamicResource L.Oobe.AccountType}" Classes="oobe-section"
+                                               Margin="0,0,0,10" />
+                                    <ContentControl x:Name="AddAccountHost" HorizontalAlignment="Left" />
+                                    <TextBlock x:Name="AccountAddedText" Classes="oobe-hint" Margin="0,14,0,0" />
+                                    <TextBlock Text="{DynamicResource L.Oobe.Account.Later}" Classes="oobe-hint"
+                                               Margin="0,22,0,0" />
+                                </StackPanel>
+
+                                <!-- 6 完成 -->
+                                <StackPanel x:Name="FinishPanel" Spacing="0" IsVisible="False">
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                            <neko:IconParkIcon Kind="IconFluentGlobe" Width="16" Height="16"
+                                                               VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{DynamicResource L.Oobe.SummaryLanguage}"
+                                                       Classes="oobe-label" />
+                                            <TextBlock Grid.Column="2" x:Name="SummaryLanguage"
+                                                       Classes="oobe-value" Width="280" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="oobe-sep" />
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                            <neko:IconParkIcon Kind="IconFluentPaint" Width="16" Height="16"
+                                                               VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{DynamicResource L.Oobe.SummaryTheme}"
+                                                       Classes="oobe-label" />
+                                            <TextBlock Grid.Column="2" x:Name="SummaryTheme" Classes="oobe-value"
+                                                       Width="280" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="oobe-sep" />
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                            <neko:IconParkIcon Kind="IconFluentSparkle" Width="16" Height="16"
+                                                               VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{DynamicResource L.Oobe.SummaryAccent}"
+                                                       Classes="oobe-label" />
+                                            <TextBlock Grid.Column="2" x:Name="SummaryAccent" Classes="oobe-value"
+                                                       Width="280" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="oobe-sep" />
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                            <neko:IconParkIcon Kind="IconFluentImage" Width="16" Height="16"
+                                                               VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{DynamicResource L.Oobe.SummaryWallpaper}"
+                                                       Classes="oobe-label" />
+                                            <TextBlock Grid.Column="2" x:Name="SummaryWallpaper"
+                                                       Classes="oobe-value" Width="280" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="oobe-sep" />
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                            <neko:IconParkIcon Kind="IconFluentFolder" Width="16" Height="16"
+                                                               VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{DynamicResource L.Oobe.SummaryDirectory}"
+                                                       Classes="oobe-label" />
+                                            <TextBlock Grid.Column="2" x:Name="SummaryDirectory"
+                                                       Classes="oobe-value" Width="280"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="oobe-sep" />
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                            <neko:IconParkIcon Kind="IconFluentCoffee" Width="16" Height="16"
+                                                               VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{DynamicResource L.Oobe.SummaryJava}"
+                                                       Classes="oobe-label" />
+                                            <TextBlock Grid.Column="2" x:Name="SummaryJava" Classes="oobe-value"
+                                                       Width="280" TextTrimming="CharacterEllipsis" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="oobe-sep" />
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                            <neko:IconParkIcon Kind="IconFluentPerson" Width="16" Height="16"
+                                                               VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{DynamicResource L.Oobe.SummaryAccount}"
+                                                       Classes="oobe-label" />
+                                            <TextBlock Grid.Column="2" x:Name="SummaryAccount"
+                                                       Classes="oobe-value" Width="280" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="oobe-sep" />
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                            <neko:IconParkIcon Kind="IconFluentDownload" Width="16" Height="16"
+                                                               VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{DynamicResource L.Oobe.SummarySource}"
+                                                       Classes="oobe-label" />
+                                            <TextBlock Grid.Column="2" x:Name="SummarySource" Classes="oobe-value"
+                                                       Width="280" />
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
                         </StackPanel>
-                        <Border Classes="card-soft" Padding="20,18">
-                            <StackPanel Spacing="10">
-                                <TextBlock Text="{DynamicResource L.Oobe.DirectoryLabel}" FontSize="13" FontWeight="SemiBold" />
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                    <TextBox x:Name="GameDirectoryBox" Height="38" VerticalContentAlignment="Center" />
-                                    <Button Grid.Column="1" Classes="ghost" Height="38" Padding="14,0"
-                                            Content="{DynamicResource L.Oobe.Browse}" Click="OnBrowseDirectoryClick" />
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
+                    </ScrollViewer>
 
-                    <StackPanel x:Name="JavaPanel" MaxWidth="680" HorizontalAlignment="Center"
-                                Spacing="18" IsVisible="False">
-                        <StackPanel Spacing="7">
-                            <TextBlock Text="{DynamicResource L.Oobe.JavaTitle}" FontSize="25" FontWeight="Bold" />
-                            <TextBlock Text="{DynamicResource L.Oobe.JavaBody}" Classes="caption"
-                                       FontSize="13" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <Border Classes="card-soft" Padding="20,18">
-                            <StackPanel Spacing="13">
-                                <StackPanel Spacing="8">
-                                    <TextBlock Text="{DynamicResource L.Oobe.JavaLabel}" FontSize="13" FontWeight="SemiBold" />
-                                    <ComboBox x:Name="JavaCombo" Height="38" HorizontalAlignment="Stretch" />
-                                </StackPanel>
-                                <Button Classes="ghost" Height="34" Padding="12,0" HorizontalAlignment="Left"
-                                        Content="{DynamicResource L.Oobe.JavaDetect}" Click="OnDetectJavaClick" />
-                                <TextBlock x:Name="JavaStatusText" Classes="caption" TextWrapping="Wrap" />
-                                <Border Height="1" Background="{DynamicResource NekoBorderBrush}" />
-                                <TextBlock Text="{DynamicResource L.Oobe.JavaLater}" Classes="caption"
-                                           TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-
-                    <StackPanel x:Name="AccountPanel" MaxWidth="680" HorizontalAlignment="Center"
-                                Spacing="18" IsVisible="False">
-                        <StackPanel Spacing="7">
-                            <TextBlock Text="{DynamicResource L.Oobe.AccountTitle}" FontSize="25" FontWeight="Bold" />
-                            <TextBlock Text="{DynamicResource L.Oobe.AccountBody}" Classes="caption"
-                                       FontSize="13" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <Border Classes="card-soft" Padding="20,18">
-                            <StackPanel Spacing="14">
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="18">
-                                    <TextBlock Text="{DynamicResource L.Oobe.AccountType}" VerticalAlignment="Center"
-                                               FontSize="13" FontWeight="SemiBold" />
-                                    <ComboBox Grid.Column="1" x:Name="AccountTypeCombo" Height="36"
-                                              HorizontalAlignment="Stretch" SelectedIndex="0"
-                                              SelectionChanged="OnAccountTypeChanged">
-                                        <ComboBoxItem Content="{DynamicResource L.Oobe.Account.Type.Offline}" Tag="offline" />
-                                        <ComboBoxItem Content="{DynamicResource L.Oobe.Account.Type.Microsoft}" Tag="microsoft" />
-                                        <ComboBoxItem Content="{DynamicResource L.Oobe.Account.Type.Authlib}" Tag="authlib" />
-                                    </ComboBox>
-                                </Grid>
-
-                                <StackPanel x:Name="OfflineAccountPanel" Spacing="8">
-                                    <TextBlock Text="{DynamicResource L.Oobe.AccountLabel}" Classes="caption" />
-                                    <TextBox x:Name="OfflineNameBox" Height="38" MaxLength="16"
-                                             PlaceholderText="{DynamicResource L.Oobe.AccountPlaceholder}" />
-                                    <TextBlock Text="{DynamicResource L.Oobe.AccountHint}" Classes="caption"
-                                               TextWrapping="Wrap" />
-                                </StackPanel>
-
-                                <StackPanel x:Name="MicrosoftAccountPanel" Spacing="10" IsVisible="False">
-                                    <TextBlock Text="{DynamicResource L.Oobe.Account.MicrosoftHint}" Classes="caption"
-                                               TextWrapping="Wrap" />
-                                    <Button x:Name="MicrosoftLoginButton" Classes="primary" Height="36" Padding="14,0"
-                                            HorizontalAlignment="Left"
-                                            Content="{DynamicResource L.Oobe.Account.MicrosoftLogin}"
-                                            Click="OnMicrosoftLoginClick" />
-                                    <TextBlock x:Name="MicrosoftStatusText" Classes="caption" TextWrapping="Wrap" />
-                                </StackPanel>
-
-                                <StackPanel x:Name="AuthlibAccountPanel" Spacing="9" IsVisible="False">
-                                    <TextBlock Text="{DynamicResource L.Oobe.Account.AuthlibHint}" Classes="caption"
-                                               TextWrapping="Wrap" />
-                                    <TextBox x:Name="AuthlibServerBox" Height="36"
-                                             PlaceholderText="{DynamicResource L.Oobe.Account.AuthlibServer}" />
-                                    <TextBox x:Name="AuthlibUsernameBox" Height="36"
-                                             PlaceholderText="{DynamicResource L.Oobe.Account.AuthlibUsername}" />
-                                    <TextBox x:Name="AuthlibPasswordBox" Height="36" PasswordChar="●"
-                                             PlaceholderText="{DynamicResource L.Oobe.Account.AuthlibPassword}" />
-                                    <Button x:Name="AuthlibLoginButton" Classes="primary" Height="36" Padding="14,0"
-                                            HorizontalAlignment="Left"
-                                            Content="{DynamicResource L.Oobe.Account.AuthlibLogin}"
-                                            Click="OnAuthlibLoginClick" />
-                                    <TextBlock x:Name="AuthlibStatusText" Classes="caption" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-
-                    <StackPanel x:Name="FinishPanel" MaxWidth="680" HorizontalAlignment="Center"
-                                Spacing="18" IsVisible="False">
-                        <StackPanel Spacing="7">
-                            <TextBlock Text="{DynamicResource L.Oobe.FinishTitle}" FontSize="25" FontWeight="Bold" />
-                        </StackPanel>
-                        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="10">
-                            <Border Classes="oobe-summary">
-                                <StackPanel Spacing="6">
-                                    <TextBlock Text="{DynamicResource L.Oobe.SummaryLanguage}" Classes="caption" FontSize="11" />
-                                    <TextBlock x:Name="SummaryLanguage" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Border>
-                            <Border Grid.Column="1" Classes="oobe-summary">
-                                <StackPanel Spacing="6">
-                                    <TextBlock Text="{DynamicResource L.Oobe.SummaryDirectory}" Classes="caption" FontSize="11" />
-                                    <TextBlock x:Name="SummaryDirectory" FontWeight="SemiBold"
-                                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                            </Border>
-                            <Border Grid.Row="1" Classes="oobe-summary">
-                                <StackPanel Spacing="6">
-                                    <TextBlock Text="{DynamicResource L.Oobe.SummaryJava}" Classes="caption" FontSize="11" />
-                                    <TextBlock x:Name="SummaryJava" FontWeight="SemiBold"
-                                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                            </Border>
-                            <Border Grid.Row="1" Grid.Column="1" Classes="oobe-summary">
-                                <StackPanel Spacing="6">
-                                    <TextBlock Text="{DynamicResource L.Oobe.SummaryAccount}" Classes="caption" FontSize="11" />
-                                    <TextBlock x:Name="SummaryAccount" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Border>
+                    <Border Grid.Row="1" Padding="64,18,64,26" BorderThickness="0,1,0,0"
+                            BorderBrush="{DynamicResource NekoBorderBrush}">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
+                            <Button Classes="ghost" Height="44" Padding="18,0"
+                                    Content="{DynamicResource L.Oobe.Skip}" Click="OnSkipClick" />
+                            <Button Grid.Column="2" x:Name="BackButton" Classes="ghost" Height="44" Padding="20,0"
+                                    Content="{DynamicResource L.Oobe.Back}" Click="OnBackClick"
+                                    IsVisible="False" />
+                            <Button Grid.Column="3" x:Name="NextButton" Classes="primary" Height="44"
+                                    MinWidth="136" Padding="24,0" FontSize="15" CornerRadius="6"
+                                    Click="OnNextClick" />
                         </Grid>
-                    </StackPanel>
-                </Grid>
-            </ScrollViewer>
-
-            <Border Grid.Row="1" Padding="30,16,32,22"
-                    BorderThickness="0,1,0,0" BorderBrush="{DynamicResource NekoBorderBrush}">
-                <Grid ColumnDefinitions="Auto,*,Auto">
-                    <Button x:Name="BackButton" Classes="ghost" Height="38" Padding="18,0"
-                            Content="{DynamicResource L.Oobe.Back}" Click="OnBackClick" IsVisible="False" />
-                    <Button x:Name="NextButton" Grid.Column="2" Classes="primary" Height="38" Padding="22,0"
-                            MinWidth="104" Content="{DynamicResource L.Oobe.Next}" Click="OnNextClick" />
+                    </Border>
                 </Grid>
             </Border>
         </Grid>
-        </Grid>
+    </Panel>
 </neko:NekoWindow>
