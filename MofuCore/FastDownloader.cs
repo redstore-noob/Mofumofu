@@ -10,6 +10,8 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using MofuCore.Config;
+using MofuCore.Download.Minecraft;
+
 namespace MofuCore.Download;
 
 public sealed record FastDownloadItem(
@@ -30,6 +32,7 @@ public static class FastDownloader
     private const int BufferSize = 128 * 1024;
     private const long MinSegmentedSize = SizeLimits.SegmentedDownloadMinimumBytes;
     private const int DefaultAttempts = 3;
+    private const int MaxSegments = 8;
 
     private static readonly HttpClient Http = CreateHttpClient();
 
@@ -54,7 +57,8 @@ public static class FastDownloader
         int fileParallelism = 32,
         int segments = 4,
         IProgress<FastDownloadProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        PauseGate? pauseGate = null)
     {
         List<FastDownloadItem> list = items
             .Where(item => item is not null && !string.IsNullOrWhiteSpace(item.Url))
@@ -84,7 +88,7 @@ public static class FastDownloader
                 {
                     Interlocked.Add(ref receivedBytes, delta);
                     Report();
-                }, cancellationToken).ConfigureAwait(false);
+                }, cancellationToken, pauseGate).ConfigureAwait(false);
 
                 Interlocked.Increment(ref completedFiles);
                 Report();
@@ -102,7 +106,8 @@ public static class FastDownloader
         FastDownloadItem item,
         int segments,
         Action<long>? onBytes,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        PauseGate? pauseGate = null)
     {
         string? directory = Path.GetDirectoryName(item.TargetPath);
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
@@ -122,12 +127,19 @@ public static class FastDownloader
 
         Exception? lastError = null;
 
-        foreach (string url in urls)
+        for (var urlIndex = 0; urlIndex < urls.Count; urlIndex++)
         {
+            string url = urls[urlIndex];
+            if (urlIndex > 0)
+            {
+                // 换源后旧镜像留下的半成品不再可信，整份清掉重来。
+                DeleteFile(item.TargetPath);
+                DeleteParts(item.TargetPath);
+            }
+
             for (var attempt = 1; attempt <= DefaultAttempts; attempt++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                DeleteFile(item.TargetPath);
 
                 // 每次尝试单独兜底超时，避免只依赖外部 CancellationToken 时连接永久挂起
                 using CancellationTokenSource attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -148,14 +160,14 @@ public static class FastDownloader
                     var segmented = item.Size >= MinSegmentedSize &&
                                     segments > 1 &&
                                     await TryDownloadSegmentedAsync(
-                                        url, item.TargetPath, item.Size, segments, countedOnBytes, attemptCts.Token)
+                                        url, item.TargetPath, item.Size, segments, countedOnBytes, attemptCts.Token, pauseGate)
                                         .ConfigureAwait(false);
 
                     if (!segmented)
                     {
                         // 分段不可用回退单连接：先扣回分段阶段已计入的字节，避免重复累计
                         RollbackAttemptProgress(onBytes, ref attemptBytes);
-                        await DownloadSingleAsync(url, item.TargetPath, countedOnBytes, attemptCts.Token)
+                        await DownloadSingleAsync(url, item.TargetPath, countedOnBytes, attemptCts.Token, pauseGate)
                             .ConfigureAwait(false);
                     }
 
@@ -164,7 +176,7 @@ public static class FastDownloader
                         long actual = new FileInfo(item.TargetPath).Length;
                         if (actual != item.Size)
                         {
-                            throw new InvalidOperationException(
+                            throw new DownloadValidationException(
                                 $"下载文件大小不匹配：{item.TargetPath}（{actual} != {item.Size}）");
                         }
                     }
@@ -172,22 +184,29 @@ public static class FastDownloader
                     if (!string.IsNullOrWhiteSpace(item.Sha1) &&
                         !await MatchesSha1Async(item.TargetPath, item.Sha1!, attemptCts.Token).ConfigureAwait(false))
                     {
-                        throw new InvalidOperationException($"下载文件校验失败：{item.TargetPath}");
+                        throw new DownloadValidationException($"下载文件校验失败：{item.TargetPath}");
                     }
 
                     return;
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
+                    // 取消 / 暂停中断：保留分片与半成品，下次从断点续传
                     RollbackAttemptProgress(onBytes, ref attemptBytes);
-                    DeleteFile(item.TargetPath);
                     throw;
                 }
                 catch (Exception error)
                 {
                     lastError = error;
-                    DeleteFile(item.TargetPath);
                     RollbackAttemptProgress(onBytes, ref attemptBytes);
+
+                    // 只有校验失败才丢弃半成品；网络类错误保留，重试时从断点继续。
+                    if (error is DownloadValidationException)
+                    {
+                        DeleteFile(item.TargetPath);
+                        DeleteParts(item.TargetPath);
+                    }
+
                     try
                     {
                         await Task.Delay(TimeSpan.FromMilliseconds(250 * attempt), cancellationToken)
@@ -208,25 +227,45 @@ public static class FastDownloader
         string url,
         string targetPath,
         Action<long>? onBytes,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        PauseGate? pauseGate)
     {
+        long existing = File.Exists(targetPath) ? new FileInfo(targetPath).Length : 0;
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        if (existing > 0) request.Headers.Range = new RangeHeaderValue(existing, null);
+
         using HttpResponseMessage response = await Http
-            .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
 
+        if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+        {
+            DeleteFile(targetPath);
+            throw new DownloadValidationException($"断点与远端文件不一致，已重置下载：{targetPath}");
+        }
+
         response.EnsureSuccessStatusCode();
+
+        // 服务器忽略 Range 直接回整包时不能追加，否则会拼出坏文件。
+        bool append = existing > 0 && response.StatusCode == HttpStatusCode.PartialContent;
 
         await using Stream source = await response.Content
             .ReadAsStreamAsync(cancellationToken)
             .ConfigureAwait(false);
 
         await using FileStream destination = new(
-            targetPath, FileMode.Create, FileAccess.Write, FileShare.Read,
+            targetPath, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read,
             BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
+
+        // 续传的字节也要计入进度，否则整体进度会一直偏低
+        if (append) onBytes?.Invoke(existing);
 
         byte[] buffer = new byte[BufferSize];
         while (true)
         {
+            await WaitIfPausedAsync(pauseGate, cancellationToken).ConfigureAwait(false);
+
             int read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
             if (read <= 0) break;
 
@@ -243,11 +282,12 @@ public static class FastDownloader
         long size,
         int segments,
         Action<long>? onBytes,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        PauseGate? pauseGate)
     {
         if (size <= 0) return false;
 
-        segments = Math.Clamp(segments, 2, 8);
+        segments = Math.Clamp(segments, 2, MaxSegments);
         long segmentSize = Math.Max(1, size / segments);
         int actualSegments = (int)Math.Min(segments, (size + segmentSize - 1) / segmentSize);
 
@@ -264,20 +304,16 @@ public static class FastDownloader
                 partPaths[i] = partPath;
 
                 int index = i;
-                tasks[i] = DownloadRangeAsync(url, partPath, start, end, onBytes, cancellationToken);
+                tasks[i] = DownloadRangeAsync(url, partPath, start, end, onBytes, cancellationToken, pauseGate);
             }
 
             await Task.WhenAll(tasks).ConfigureAwait(false);
         }
         catch (RangeNotSupportedException)
         {
+            // 服务器不支持 Range：分片没有意义，整份丢掉改走单连接
             foreach (string path in partPaths) DeleteFile(path);
             return false;
-        }
-        catch
-        {
-            foreach (string path in partPaths) DeleteFile(path);
-            throw;
         }
 
         try
@@ -301,11 +337,14 @@ public static class FastDownloader
                 }
             }
 
+            foreach (string path in partPaths) DeleteFile(path);
             return true;
         }
-        finally
+        catch
         {
-            foreach (string path in partPaths) DeleteFile(path);
+            // 合并失败：分片保留，下次可以直接重新合并
+            DeleteFile(targetPath);
+            throw;
         }
     }
 
@@ -315,10 +354,28 @@ public static class FastDownloader
         long start,
         long end,
         Action<long>? onBytes,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        PauseGate? pauseGate)
     {
+        long expected = end - start + 1;
+        long existing = File.Exists(partPath) ? new FileInfo(partPath).Length : 0;
+        if (existing > expected)
+        {
+            // 分片比请求范围还大：不可信，整片重下
+            DeleteFile(partPath);
+            existing = 0;
+        }
+
+        if (existing == expected)
+        {
+            // 该分片上次已经下完，直接计入进度
+            onBytes?.Invoke(existing);
+            return;
+        }
+
+        long from = start + existing;
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.Range = new RangeHeaderValue(start, end);
+        request.Headers.Range = new RangeHeaderValue(from, end);
 
         using HttpResponseMessage response = await Http
             .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
@@ -331,10 +388,9 @@ public static class FastDownloader
 
         // 只判断 206 不够：服务器可能忽略 Range 返回整包或错位分片。
         // 核对 Content-Range 起止与请求一致，并在读取后核对实际分片长度。
-        long expected = end - start + 1;
         ContentRangeHeaderValue? contentRange = response.Content.Headers.ContentRange;
         if (contentRange is null || !contentRange.HasRange ||
-            contentRange.From != start || contentRange.To != end)
+            contentRange.From != from || contentRange.To != end)
         {
             throw new RangeNotSupportedException();
         }
@@ -343,30 +399,37 @@ public static class FastDownloader
             .ReadAsStreamAsync(cancellationToken)
             .ConfigureAwait(false);
 
+        bool append = existing > 0;
         await using FileStream destination = new(
-            partPath, FileMode.Create, FileAccess.Write, FileShare.Read,
+            partPath, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read,
             BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
 
+        if (append) onBytes?.Invoke(existing);
+
         byte[] buffer = new byte[BufferSize];
-        long written = 0;
+        long written = existing;
         while (true)
         {
+            await WaitIfPausedAsync(pauseGate, cancellationToken).ConfigureAwait(false);
+
             int read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
             if (read <= 0) break;
 
             written += read;
             if (written > expected)
             {
-                throw new InvalidOperationException($"分片 {start}-{end} 返回内容超过请求范围。");
+                throw new DownloadValidationException($"分片 {start}-{end} 返回内容超过请求范围。");
             }
 
             await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
             onBytes?.Invoke(read);
         }
 
+        await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
+
         if (written != expected)
         {
-            throw new InvalidOperationException(
+            throw new DownloadValidationException(
                 $"分片 {start}-{end} 实际长度与 Content-Range 不符（{written} != {expected}）。");
         }
     }
@@ -396,11 +459,19 @@ public static class FastDownloader
         }
     }
 
+    private static Task WaitIfPausedAsync(PauseGate? pauseGate, CancellationToken cancellationToken)
+        => (pauseGate ?? DownloadPauseGate.Shared).WaitAsync(cancellationToken);
+
     /// <summary>把本次尝试已计入的进度按同一数值扣回，避免重试 / 回退后进度超过 100%。</summary>
     private static void RollbackAttemptProgress(Action<long>? onBytes, ref long attemptBytes)
     {
         long accrued = Interlocked.Exchange(ref attemptBytes, 0);
         if (accrued > 0) onBytes?.Invoke(-accrued);
+    }
+
+    private static void DeleteParts(string targetPath)
+    {
+        for (var i = 0; i < MaxSegments; i++) DeleteFile(targetPath + $".part{i}");
     }
 
     private static void DeleteFile(string path)
@@ -415,4 +486,12 @@ public static class FastDownloader
     }
 
     private sealed class RangeNotSupportedException : Exception { }
+
+    /// <summary>内容与预期不符（大小 / 校验 / 分片长度）：半成品不可信，必须整份重下。</summary>
+    private sealed class DownloadValidationException : Exception
+    {
+        public DownloadValidationException(string message) : base(message)
+        {
+        }
+    }
 }

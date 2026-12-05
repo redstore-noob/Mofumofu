@@ -64,10 +64,10 @@ public static class DownloadSourceProvider
 {
     private static readonly object Gate = new();
     private static readonly HttpClient Client = CreateClient();
-    private static DownloadSource _active = DownloadSources.Bmcl;
-    private static DownloadSource? _fallback = DownloadSources.Bmcl;
+    private static DownloadSource _active = DownloadSources.Official;
+    private static DownloadSource? _fallback = DownloadSources.Official;
     // 允许主机集合随主源 / 回退源切换重建，供文件下载前做主机白名单校验
-    private static volatile HashSet<string> _allowedHosts = BuildAllowedHosts(DownloadSources.Bmcl, DownloadSources.Bmcl);
+    private static volatile HashSet<string> _allowedHosts = BuildAllowedHosts(DownloadSources.Official, DownloadSources.Official);
 
     private static HttpClient CreateClient()
     {
@@ -375,44 +375,25 @@ public sealed record SourceLatency(string Name, int LatencyMs)
 
 public static class DownloadPauseGate
 {
-    private static readonly object Gate = new();
-    private static TaskCompletionSource _resume = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private static volatile bool _paused;
+    private static readonly PauseGate SharedGate = new();
 
-    public static event Action? StateChanged;
+    /// <summary>全局默认闸门：没显式传任务闸门的调用方仍然走它。</summary>
+    internal static PauseGate Shared => SharedGate;
 
-    public static bool IsPaused => _paused;
-
-    public static void Pause()
+    public static event Action? StateChanged
     {
-        if (_paused) return;
-        _paused = true;
-        StateChanged?.Invoke();
+        add => SharedGate.StateChanged += value;
+        remove => SharedGate.StateChanged -= value;
     }
 
-    public static void Resume()
-    {
-        if (!_paused) return;
-        _paused = false;
-        TaskCompletionSource resumed;
-        lock (Gate)
-        {
-            resumed = _resume;
-            _resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        }
-        resumed.TrySetResult();
-        StateChanged?.Invoke();
-    }
+    public static bool IsPaused => SharedGate.IsPaused;
 
-    public static async Task WaitAsync(CancellationToken cancellationToken = default)
-    {
-        while (_paused)
-        {
-            Task signal;
-            lock (Gate) signal = _resume.Task;
-            await signal.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-    }
+    public static void Pause() => SharedGate.Pause();
+
+    public static void Resume() => SharedGate.Resume();
+
+    public static Task WaitAsync(CancellationToken cancellationToken = default)
+        => SharedGate.WaitAsync(cancellationToken);
 }
 
 public static class DownloadSpeedLimiter
@@ -843,13 +824,13 @@ public sealed class MinecraftDownload
         return null;
     }
 
-    public Task InstallAsync(MinecraftVersion version, IProgress<MinecraftInstallProgress>? progress = null, CancellationToken cancellationToken = default)
+    public Task InstallAsync(MinecraftVersion version, IProgress<MinecraftInstallProgress>? progress = null, CancellationToken cancellationToken = default, PauseGate? pauseGate = null)
     {
         ArgumentNullException.ThrowIfNull(version);
-        return InstallAsync(version.Id, version.Url, progress, cancellationToken);
+        return InstallAsync(version.Id, version.Url, progress, cancellationToken, pauseGate);
     }
 
-    public async Task InstallAsync(string versionId, string metadataUrl, IProgress<MinecraftInstallProgress>? progress = null, CancellationToken cancellationToken = default)
+    public async Task InstallAsync(string versionId, string metadataUrl, IProgress<MinecraftInstallProgress>? progress = null, CancellationToken cancellationToken = default, PauseGate? pauseGate = null)
     {
         ValidateVersionId(versionId);
         if (string.IsNullOrWhiteSpace(metadataUrl)) throw new InvalidOperationException("metadataUrl 不能为空。");
@@ -860,10 +841,10 @@ public sealed class MinecraftDownload
 
         Report(progress, 1, StageNames[0], $"正在读取 Minecraft {versionId} 的版本描述", 0, 0, 0, 0, 0);
         byte[] metadataBytes = await DownloadSourceProvider.GetBytesAsync(metadataUrl, null, cancellationToken).ConfigureAwait(false);
-        await InstallFromMetadataBytesAsync(versionId, metadataBytes, progress, cancellationToken).ConfigureAwait(false);
+        await InstallFromMetadataBytesAsync(versionId, metadataBytes, progress, cancellationToken, pauseGate).ConfigureAwait(false);
     }
 
-    public async Task InstallFromMetadataBytesAsync(string versionId, byte[] metadataBytes, IProgress<MinecraftInstallProgress>? progress = null, CancellationToken cancellationToken = default)
+    public async Task InstallFromMetadataBytesAsync(string versionId, byte[] metadataBytes, IProgress<MinecraftInstallProgress>? progress = null, CancellationToken cancellationToken = default, PauseGate? pauseGate = null)
     {
         ValidateVersionId(versionId);
         Directory.CreateDirectory(Path.Combine(MinecraftDirectory, "versions"));
@@ -906,16 +887,16 @@ public sealed class MinecraftDownload
             counters.AddTotalFiles(1);
         }
 
-        await DownloadStageAsync(3, StageNames[2], clientFiles, progress, counters, started, cancellationToken).ConfigureAwait(false);
-        await DownloadStageAsync(4, StageNames[3], libraryFiles, progress, counters, started, cancellationToken).ConfigureAwait(false);
+        await DownloadStageAsync(3, StageNames[2], clientFiles, progress, counters, started, cancellationToken, pauseGate).ConfigureAwait(false);
+        await DownloadStageAsync(4, StageNames[3], libraryFiles, progress, counters, started, cancellationToken, pauseGate).ConfigureAwait(false);
 
         if (assetIndexFile is not null)
         {
-            await DownloadStageAsync(5, StageNames[4], [assetIndexFile], progress, counters, started, cancellationToken).ConfigureAwait(false);
+            await DownloadStageAsync(5, StageNames[4], [assetIndexFile], progress, counters, started, cancellationToken, pauseGate).ConfigureAwait(false);
         }
         if (loggingFile is not null)
         {
-            await DownloadStageAsync(5, "下载日志配置", [loggingFile], progress, counters, started, cancellationToken).ConfigureAwait(false);
+            await DownloadStageAsync(5, "下载日志配置", [loggingFile], progress, counters, started, cancellationToken, pauseGate).ConfigureAwait(false);
         }
 
         List<MinecraftDownloadFile> assetFiles = assetIndexFile is null
@@ -923,7 +904,7 @@ public sealed class MinecraftDownload
             : await CreateAssetPlanAsync(assetIndexFile.TargetPath, cancellationToken).ConfigureAwait(false);
         foreach (MinecraftDownloadFile file in assetFiles) counters.AddTotalBytes(Math.Max(0, file.Size));
         counters.AddTotalFiles(assetFiles.Count);
-        await DownloadStageAsync(6, StageNames[5], assetFiles, progress, counters, started, cancellationToken).ConfigureAwait(false);
+        await DownloadStageAsync(6, StageNames[5], assetFiles, progress, counters, started, cancellationToken, pauseGate).ConfigureAwait(false);
 
         int extracted = await ExtractNativesAsync(versionId, metadata, cancellationToken).ConfigureAwait(false);
 
@@ -996,7 +977,8 @@ public sealed class MinecraftDownload
         string? expectedSha1 = null,
         long expectedSize = 0,
         IProgress<long>? bytesProgress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        PauseGate? pauseGate = null)
     {
         if (string.IsNullOrWhiteSpace(url)) throw new InvalidOperationException("下载地址不能为空。");
         if (string.IsNullOrWhiteSpace(targetPath)) throw new InvalidOperationException("下载目标路径不能为空。");
@@ -1014,14 +996,15 @@ public sealed class MinecraftDownload
         {
             long current = Interlocked.Add(ref downloaded, bytes);
             bytesProgress?.Report(current);
-        }, null, cancellationToken).ConfigureAwait(false);
+        }, null, cancellationToken, pauseGate).ConfigureAwait(false);
     }
 
     public static async Task<Exception?[]> DownloadSmallFilesAsync(
         IReadOnlyList<MinecraftSmallFileJob> jobs,
         int workers = 0,
         Action<int, long, long>? onFileProgress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        PauseGate? pauseGate = null)
     {
         Exception?[] errors = new Exception?[jobs.Count];
         if (jobs.Count == 0) return errors;
@@ -1058,7 +1041,7 @@ public sealed class MinecraftDownload
                         Sha1 = job.ExpectedSha1,
                         DisplayName = job.Name,
                     };
-                    await DownloadOneFileAsync(file, _ => { }, null, cancellationToken).ConfigureAwait(false);
+                    await DownloadOneFileAsync(file, _ => { }, null, cancellationToken, pauseGate).ConfigureAwait(false);
                     if (!string.IsNullOrWhiteSpace(job.ExpectedSha512) &&
                         !await MinecraftFileHash.MatchesSha512Async(file.TargetPath, job.ExpectedSha512, cancellationToken).ConfigureAwait(false))
                     {
@@ -1211,7 +1194,8 @@ public sealed class MinecraftDownload
         IProgress<MinecraftInstallProgress>? progress,
         InstallCounters counters,
         long started,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        PauseGate? pauseGate)
     {
         if (files.Count == 0)
         {
@@ -1239,7 +1223,7 @@ public sealed class MinecraftDownload
                     long reused = await DownloadOneFileAsync(captured, counters.AddProgressBytes, () =>
                     {
                         ReportThrottled(progress, stageIndex, stageName, captured, active, counters, started);
-                    }, cancellationToken).ConfigureAwait(false);
+                    }, cancellationToken, pauseGate).ConfigureAwait(false);
                     if (reused > 0) counters.AddCompleted(reused);
                     counters.IncrementCompletedFiles();
                 }
@@ -1299,7 +1283,8 @@ public sealed class MinecraftDownload
         MinecraftDownloadFile file,
         Action<long> addProgressBytes,
         Action? reportProgress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        PauseGate? pauseGate)
     {
         if (await IsExistingFileValidAsync(file, cancellationToken).ConfigureAwait(false))
         {
@@ -1321,8 +1306,16 @@ public sealed class MinecraftDownload
         }
 
         Exception? lastError = null;
-        foreach (string url in urls)
+        for (var urlIndex = 0; urlIndex < urls.Count; urlIndex++)
         {
+            string url = urls[urlIndex];
+            if (urlIndex > 0)
+            {
+                // 换源后旧镜像留下的半成品不再可信，整份清掉重来
+                DeleteIfExists(temporaryPath);
+                DeleteSegmentParts(temporaryPath);
+            }
+
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 long attemptBytes = 0;
@@ -1332,7 +1325,7 @@ public sealed class MinecraftDownload
                 {
                     stalled = true;
                     attemptCts.Cancel();
-                }, StallTimeout);
+                }, StallTimeout, () => (pauseGate ?? DownloadPauseGate.Shared).IsPaused);
 
                 try
                 {
@@ -1342,7 +1335,7 @@ public sealed class MinecraftDownload
                     {
                         Interlocked.Add(ref attemptBytes, bytes);
                         addProgressBytes(bytes);
-                    }, reportProgress, watchdog, attemptCts.Token).ConfigureAwait(false);
+                    }, reportProgress, watchdog, attemptCts.Token, pauseGate).ConfigureAwait(false);
                     watchdog.Touch();
                     await ValidateTemporaryFileAsync(file, temporaryPath, cancellationToken).ConfigureAwait(false);
                     File.Move(temporaryPath, file.TargetPath, true);
@@ -1350,16 +1343,27 @@ public sealed class MinecraftDownload
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
+                    // 用户主动取消：半成品不再需要，清掉。
+                    // 暂停不会取消令牌、意外退出不会走到这里，这两种情况临时文件会保留以便断点续传。
                     DeleteIfExists(temporaryPath);
+                    DeleteSegmentParts(temporaryPath);
                     throw;
                 }
                 catch (Exception e)
                 {
                     if (Interlocked.Read(ref attemptBytes) > 0) addProgressBytes(-Interlocked.Read(ref attemptBytes));
-                    DeleteIfExists(temporaryPath);
                     lastError = stalled
                         ? new InvalidOperationException($"下载连接停滞（{StallTimeout.TotalSeconds:0} 秒无进度）：{file.DisplayName}", e)
                         : e;
+
+                    // 校验失败 / 断点与远端不一致：半成品不可信，清掉重下；
+                    // 网络类错误保留半成品，下一次尝试直接从断点继续。
+                    if (e is RangeMismatchException or TemporaryFileInvalidException)
+                    {
+                        DeleteIfExists(temporaryPath);
+                        DeleteSegmentParts(temporaryPath);
+                    }
+
                     if (e is RangeMismatchException) continue;
                 }
             }
@@ -1375,22 +1379,30 @@ public sealed class MinecraftDownload
         Action<long> addProgressBytes,
         Action? reportProgress,
         StallWatchdog watchdog,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        PauseGate? pauseGate)
     {
         // 版本 JSON 里的地址先做主机白名单校验，防止被篡改成任意 https 主机；
         // 镜像源替换后的主机已在允许列表内，官方 / BMCLAPI / 自定义镜像回退均保持可用。
         DownloadSourceProvider.EnsureAllowedUrl(url);
 
-        // 大文件（jar / 大 library）走多连接分段下载；未设置限速且没有断点临时文件时启用
+        PauseGate gate = pauseGate ?? DownloadPauseGate.Shared;
+        bool hasParts = HasSegmentParts(temporaryPath);
+        bool hasTemporary = File.Exists(temporaryPath) && new FileInfo(temporaryPath).Length > 0;
+
+        // 大文件（jar / 大 library）走多连接分段下载；已有分片时继续分段续传，
+        // 只有存在「单连接半成品」时才改走单连接断点续传。
         bool canSegment = expectedSize >= SizeLimits.SegmentedDownloadMinimumBytes
                           && DownloadSpeedLimiter.Kbps <= 0
-                          && (!File.Exists(temporaryPath) || new FileInfo(temporaryPath).Length == 0);
+                          && (!hasTemporary || hasParts);
         if (canSegment)
         {
-            await DownloadPauseGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            // 特别大的文件多开几路连接；普通大文件 4 路就够，避免把服务器打满
+            int segments = expectedSize >= 64L * 1024 * 1024 ? 8 : 4;
             await FastDownloader.DownloadFileAsync(
                 new FastDownloadItem(url, temporaryPath, expectedSize),
-                segments: 4,
+                segments: segments,
                 onBytes: bytes =>
                 {
                     watchdog.Touch();
@@ -1398,7 +1410,8 @@ public sealed class MinecraftDownload
                     addProgressBytes(bytes);
                     reportProgress?.Invoke();
                 },
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                pauseGate).ConfigureAwait(false);
             return;
         }
 
@@ -1423,7 +1436,7 @@ public sealed class MinecraftDownload
         byte[] buffer = new byte[DownloadBufferSize];
         while (true)
         {
-            await DownloadPauseGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             int chunkSize = DownloadSpeedLimiter.PermitReadSize(buffer.Length);
             await DownloadSpeedLimiter.AcquireAsync(chunkSize, cancellationToken).ConfigureAwait(false);
 
@@ -1439,6 +1452,21 @@ public sealed class MinecraftDownload
         await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    private static bool HasSegmentParts(string temporaryPath)
+    {
+        for (var i = 0; i < 8; i++)
+        {
+            if (File.Exists(temporaryPath + $".part{i}")) return true;
+        }
+
+        return false;
+    }
+
+    private static void DeleteSegmentParts(string temporaryPath)
+    {
+        for (var i = 0; i < 8; i++) DeleteIfExists(temporaryPath + $".part{i}");
+    }
+
     private static async Task<bool> IsExistingFileValidAsync(MinecraftDownloadFile file, CancellationToken cancellationToken)
     {
         FileInfo info = new(file.TargetPath);
@@ -1452,16 +1480,16 @@ public sealed class MinecraftDownload
     {
         if (!await MinecraftFileHash.MatchesSha1Async(temporaryPath, file.Sha1, cancellationToken).ConfigureAwait(false))
         {
-            throw new InvalidOperationException($"下载文件校验失败：{file.DisplayName}");
+            throw new TemporaryFileInvalidException($"下载文件校验失败：{file.DisplayName}");
         }
         FileInfo info = new(temporaryPath);
         if (file.Size > 0 && info.Length != file.Size)
         {
-            throw new InvalidOperationException($"下载文件大小不匹配：{file.DisplayName}");
+            throw new TemporaryFileInvalidException($"下载文件大小不匹配：{file.DisplayName}");
         }
         if (string.IsNullOrWhiteSpace(file.Sha1) && file.Size == 0 && info.Length == 0)
         {
-            throw new InvalidOperationException($"下载文件为空：{file.DisplayName}");
+            throw new TemporaryFileInvalidException($"下载文件为空：{file.DisplayName}");
         }
     }
 
@@ -1844,16 +1872,18 @@ internal sealed class StallWatchdog : IDisposable
 
     private readonly Action _onStall;
     private readonly TimeSpan _timeout;
+    private readonly Func<bool> _isPaused;
     private readonly Timer _timer;
     private long _lastActivityTicks;
     private long _windowBytes;
     private long _windowStartTicks;
     private int _disposed;
 
-    public StallWatchdog(Action onStall, TimeSpan timeout)
+    public StallWatchdog(Action onStall, TimeSpan timeout, Func<bool>? isPaused = null)
     {
         _onStall = onStall;
         _timeout = timeout;
+        _isPaused = isPaused ?? (() => DownloadPauseGate.IsPaused);
         _lastActivityTicks = Environment.TickCount64;
         _windowStartTicks = _lastActivityTicks;
         _timer = new Timer(_ => CheckStall(), null, 15_000, 15_000);
@@ -1865,7 +1895,7 @@ internal sealed class StallWatchdog : IDisposable
 
     private void CheckStall()
     {
-        if (Volatile.Read(ref _disposed) != 0 || DownloadPauseGate.IsPaused)
+        if (Volatile.Read(ref _disposed) != 0 || _isPaused())
         {
             // 暂停期间没有字节是正常的：把停滞与涓流的计时基准顺延到恢复之后，避免恢复即误判
             long pausedAt = Environment.TickCount64;
@@ -1906,6 +1936,14 @@ internal sealed class StallWatchdog : IDisposable
 internal sealed class RangeMismatchException : Exception
 {
     public RangeMismatchException() : base("断点信息与远端文件不一致，已重置下载。")
+    {
+    }
+}
+
+/// <summary>临时文件与预期不符（校验 / 大小 / 空文件）：半成品不可信，必须整份重下。</summary>
+internal sealed class TemporaryFileInvalidException : Exception
+{
+    public TemporaryFileInvalidException(string message) : base(message)
     {
     }
 }
