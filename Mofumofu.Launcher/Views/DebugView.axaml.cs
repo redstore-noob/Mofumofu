@@ -20,6 +20,7 @@ using Avalonia.Rendering;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MofuCore.Log;
+using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
 using NekoUI.Controls;
 using L = Mofumofu.Launcher.Localization.Localization;
@@ -69,6 +70,7 @@ public partial class DebugView : UserControl
 
         BuildRuntimeInfo();
         BuildIconGallery();
+        BuildNukeDemo();
 
         DebugColorPicker.ColorChanged += color => DebugColorWheel.Color = color;
         DebugColorWheel.ColorChanged += color => DebugColorPicker.Color = color;
@@ -431,6 +433,41 @@ public partial class DebugView : UserControl
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
             Content = panel,
         };
+    }
+
+    // ---------------------------------------------------------------- nuke demo
+
+    /// <summary>内嵌一颗演示用核弹按钮：发射后只播放动画，再换一颗新的方便反复试。</summary>
+    private void BuildNukeDemo() => NukeDemoHost.Content = CreateDemoNukeButton();
+
+    private Control CreateDemoNukeButton()
+    {
+        var button = new NukeHoldButton();
+        button.Launched += () =>
+        {
+            Shell.Toast("演示结束：未执行重置");
+            if (NukeDemoHost.Content == button) NukeDemoHost.Content = CreateDemoNukeButton();
+        };
+        return button;
+    }
+
+    private void OnOpenResetDemoClick(object? sender, RoutedEventArgs e)
+    {
+        var content = MofuDialog.Stack(width: 420);
+        content.Children.Add(MofuDialog.Message(L.T("Settings.About.ResetConfirmBody",
+            "将恢复主题、语言、窗口、下载参数、插件开关、收藏服务器和主页布局等默认设置。当前账号与实例选择会保留，首次设置向导会在下次启动时重新弹出。")));
+        content.Children.Add(MofuDialog.Notice("演示模式：发射后只播放爆炸与「热核战争」超事件，不会真的重置设置。",
+            "NekoWarning"));
+
+        var button = new NukeHoldButton();
+        button.Launched += () =>
+        {
+            MofuDialog.Close(content);
+            Shell.Toast("演示结束：未执行重置");
+        };
+        content.Children.Add(button);
+
+        Shell.Dialog(content, "重置演示（不会真的重置）", sender as Control);
     }
 
     private async void OnSaveScreenshotClick(object? sender, RoutedEventArgs e)

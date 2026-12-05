@@ -539,6 +539,47 @@
                             </StackPanel>
                         </neko:NekoCard>
 
+                        <!-- 核弹按钮与重置演示 -->
+                        <neko:NekoCard CornerRadius="16" Padding="18,16">
+                            <StackPanel Spacing="14">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Border Classes="debug-icon-tile">
+                                        <neko:IconParkIcon Kind="IconWarning" Width="15" Height="15"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center" Spacing="1">
+                                        <TextBlock Text="核弹按钮与重置演示 · NukeHoldButton / 热核战争超事件" Classes="debug-section-title" />
+                                        <TextBlock Text="演示不会真的重置设置：按住发射后只播放爆炸和超事件动画" Classes="debug-section-desc" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                                    <Border Classes="debug-preview">
+                                        <StackPanel Spacing="10">
+                                            <TextBlock Text="核弹按钮演示（内嵌）" Classes="debug-label" />
+                                            <ContentControl x:Name="NukeDemoHost" />
+                                            <TextBlock Text="按住 10 秒发射；发射后自动换一颗新的，可以反复试。"
+                                                       Classes="debug-section-desc" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Grid.Column="1" Classes="debug-preview">
+                                        <StackPanel Spacing="10">
+                                            <TextBlock Text="重置演示（确认弹窗）" Classes="debug-label" />
+                                            <TextBlock Text="打开和关于页一样的确认弹窗，流程走完只提示、不落盘。"
+                                                       Classes="debug-section-desc" />
+                                            <Button Classes="ghost" HorizontalAlignment="Left" Height="32"
+                                                    Padding="12,0" Click="OnOpenResetDemoClick">
+                                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                                    <neko:IconParkIcon Kind="IconWarning" Width="13" Height="13" />
+                                                    <TextBlock Text="打开重置演示" FontSize="12" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
+                        </neko:NekoCard>
+
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
