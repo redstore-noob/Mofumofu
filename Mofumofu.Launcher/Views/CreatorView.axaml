@@ -30,233 +30,32 @@
             </controls:PageHeader.Actions>
         </controls:PageHeader>
 
-        <Grid Grid.Row="1" ColumnDefinitions="236,*" Margin="0,2,0,0">
-            <neko:NekoCard Grid.Column="0" CornerRadius="12" Padding="12,14"
-                            Margin="0,0,16,0" VerticalAlignment="Stretch">
-                <StackPanel x:Name="ToolNavPanel" Spacing="4" />
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="0,2,0,0">
+            <!-- 工具导航：宽度随内容收敛，不再固定 236 抢内容区空间 -->
+            <neko:NekoCard Grid.Column="0" CornerRadius="12" Padding="8,10"
+                            Margin="0,0,16,0" VerticalAlignment="Top">
+                <StackPanel x:Name="ToolNavPanel" Spacing="4" MinWidth="188" />
             </neko:NekoCard>
 
-            <Grid Grid.Column="1">
-                    <ContentControl x:Name="ToolBody" />
-
-                    <Grid x:Name="CubeTextPanel" IsVisible="False"
-                          ColumnDefinitions="330,*">
-                        <ScrollViewer Grid.Column="0"
-                                      HorizontalScrollBarVisibility="Disabled"
-                                      VerticalScrollBarVisibility="Auto"
-                                      Padding="0,0,10,0">
-                            <StackPanel Margin="0,0,0,14">
-
-                                <Border Classes="setting-group">
-                                    <StackPanel>
-                                        <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
-                                            <Border Width="30" Height="30" CornerRadius="9"
-                                                    Background="{DynamicResource NekoAccentSoftBrush}">
-                                                <neko:IconParkIcon Kind="IconFluentFont" Width="15" Height="15"
-                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Border>
-                                            <TextBlock Grid.Column="1" Margin="10,0,0,0"
-                                                       Text="{DynamicResource L.Creator.Cube.Group.Text}" Classes="group-title"
-                                                       VerticalAlignment="Center" />
-                                        </Grid>
-                                        <StackPanel Spacing="5" Margin="0,4,0,6">
-                                            <TextBlock Text="{DynamicResource L.Creator.Cube.Text}" Classes="row-label" />
-                                            <TextBox x:Name="CubeTextInput" Text="Mofumofu" Height="84"
-                                                     AcceptsReturn="True" TextWrapping="Wrap"
-                                                     VerticalContentAlignment="Top" FontSize="13" />
-                                        </StackPanel>
-                                        <Border Classes="setting-row">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Text="{DynamicResource L.Creator.Cube.Font}" Classes="row-label" />
-                                                <ComboBox x:Name="CubeFontCombo" Grid.Column="1" Width="170" />
-                                            </Grid>
-                                        </Border>
-                                        <Border Classes="setting-row">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Text="{DynamicResource L.Creator.Cube.Bold}" Classes="row-label" />
-                                                <ToggleSwitch x:Name="CubeBoldCheck" Grid.Column="1" IsChecked="True" />
-                                            </Grid>
-                                        </Border>
-                                    </StackPanel>
-                                </Border>
-
-                                <Border Classes="setting-group">
-                                    <StackPanel>
-                                        <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
-                                            <Border Width="30" Height="30" CornerRadius="9"
-                                                    Background="{DynamicResource NekoAccentSoftBrush}">
-                                                <neko:IconParkIcon Kind="IconFluentCube" Width="15" Height="15"
-                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Border>
-                                            <TextBlock Grid.Column="1" Margin="10,0,0,0"
-                                                       Text="{DynamicResource L.Creator.Cube.Group.Geometry}" Classes="group-title"
-                                                       VerticalAlignment="Center" />
-                                        </Grid>
-                                        <Border Classes="setting-row">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Text="{DynamicResource L.Creator.Cube.FontSize}" Classes="row-label" />
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                                                    <TextBlock x:Name="CubeFontSizeValue" Classes="value-text" Text="128" />
-                                                    <Slider x:Name="CubeFontSizeSlider" Width="120" Minimum="48" Maximum="256"
-                                                            TickFrequency="8" IsSnapToTickEnabled="True" Value="128" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                        <Border Classes="setting-row">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Text="{DynamicResource L.Creator.Cube.Resolution}" Classes="row-label" />
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                                                    <TextBlock x:Name="CubeResolutionValue" Classes="value-text" Text="5" />
-                                                    <Slider x:Name="CubeResolutionSlider" Width="120" Minimum="2" Maximum="10"
-                                                            TickFrequency="1" IsSnapToTickEnabled="True" Value="5" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                        <Border Classes="setting-row">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Text="{DynamicResource L.Creator.Cube.Depth}" Classes="row-label" />
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                                                    <TextBlock x:Name="CubeDepthValue" Classes="value-text" Text="1.0" />
-                                                    <Slider x:Name="CubeDepthSlider" Width="120" Minimum="0.2" Maximum="3"
-                                                            TickFrequency="0.1" IsSnapToTickEnabled="True" Value="1" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                        <Border Classes="setting-row">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Text="{DynamicResource L.Creator.Cube.Spacing}" Classes="row-label" />
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                                                    <TextBlock x:Name="CubeSpacingValue" Classes="value-text" Text="0.06" />
-                                                    <Slider x:Name="CubeSpacingSlider" Width="120" Minimum="0" Maximum="0.4"
-                                                            TickFrequency="0.02" IsSnapToTickEnabled="True" Value="0.06" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                    </StackPanel>
-                                </Border>
-
-                                <Border Classes="setting-group">
-                                    <StackPanel>
-                                        <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
-                                            <Border Width="30" Height="30" CornerRadius="9"
-                                                    Background="{DynamicResource NekoAccentSoftBrush}">
-                                                <neko:IconParkIcon Kind="IconFluentPaint" Width="15" Height="15"
-                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Border>
-                                            <TextBlock Grid.Column="1" Margin="10,0,0,0"
-                                                       Text="{DynamicResource L.Creator.Cube.Group.Color}" Classes="group-title"
-                                                       VerticalAlignment="Center" />
-                                        </Grid>
-                                        <Border Classes="setting-row">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Text="{DynamicResource L.Creator.Cube.ColorMode}" Classes="row-label" />
-                                                <ComboBox x:Name="CubeColorModeCombo" Grid.Column="1" Width="150" />
-                                            </Grid>
-                                        </Border>
-                                        <Border Classes="setting-row">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Text="{DynamicResource L.Creator.Cube.ColorA}" Classes="row-label" />
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                                                    <TextBox x:Name="CubeColorAText" Text="#38BDF8" Width="100"
-                                                             FontSize="12" Height="30" />
-                                                    <Border x:Name="CubeColorASwatch" Width="26" Height="26"
-                                                            CornerRadius="7" BorderThickness="1"
-                                                            BorderBrush="{DynamicResource NekoBorderBrush}" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                        <Border Classes="setting-row">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Text="{DynamicResource L.Creator.Cube.ColorB}" Classes="row-label" />
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                                                    <TextBox x:Name="CubeColorBText" Text="#A855F7" Width="100"
-                                                             FontSize="12" Height="30" />
-                                                    <Border x:Name="CubeColorBSwatch" Width="26" Height="26"
-                                                            CornerRadius="7" BorderThickness="1"
-                                                            BorderBrush="{DynamicResource NekoBorderBrush}" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                        <Border Classes="setting-row">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Text="{DynamicResource L.Creator.Cube.Texture}" Classes="row-label" />
-                                                <ComboBox x:Name="CubeTextureCombo" Grid.Column="1" Width="150" />
-                                            </Grid>
-                                        </Border>
-                                        <Border Classes="setting-row">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Text="{DynamicResource L.Creator.Cube.Outline}" Classes="row-label" />
-                                                <ToggleSwitch x:Name="CubeOutlineCheck" Grid.Column="1" IsChecked="True" />
-                                            </Grid>
-                                        </Border>
-                                        <Border Classes="setting-row">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Text="{DynamicResource L.Creator.Cube.OutlineColor}" Classes="row-label" />
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                                                    <TextBox x:Name="CubeOutlineColorText" Text="#0F172A" Width="100"
-                                                             FontSize="12" Height="30" />
-                                                    <Border x:Name="CubeOutlineSwatch" Width="26" Height="26"
-                                                            CornerRadius="7" BorderThickness="1"
-                                                            BorderBrush="{DynamicResource NekoBorderBrush}" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                    </StackPanel>
-                                </Border>
-
-                                <Border Classes="setting-group">
-                                    <StackPanel>
-                                        <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
-                                            <Border Width="30" Height="30" CornerRadius="9"
-                                                    Background="{DynamicResource NekoAccentSoftBrush}">
-                                                <neko:IconParkIcon Kind="IconFluentDesktop" Width="15" Height="15"
-                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Border>
-                                            <TextBlock Grid.Column="1" Margin="10,0,0,0"
-                                                       Text="{DynamicResource L.Creator.Cube.Group.Preview}" Classes="group-title"
-                                                       VerticalAlignment="Center" />
-                                        </Grid>
-                                        <Border Classes="setting-row">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Text="{DynamicResource L.Creator.Cube.AutoRotate}" Classes="row-label" />
-                                                <ToggleSwitch x:Name="CubeAutoRotateCheck" Grid.Column="1" />
-                                            </Grid>
-                                        </Border>
-                                        <Border Classes="setting-row">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Text="{DynamicResource L.Creator.Cube.Transparent}" Classes="row-label" />
-                                                <ToggleSwitch x:Name="CubeTransparentCheck" Grid.Column="1" />
-                                            </Grid>
-                                        </Border>
-                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="0,8,0,0">
-                                            <Button Classes="ghost" Height="32" Content="{DynamicResource L.Creator.Cube.ResetCamera}"
-                                                    Click="OnCubeResetClick" HorizontalAlignment="Stretch"
-                                                    HorizontalContentAlignment="Center" />
-                                            <Button Grid.Column="1" Classes="primary" Height="32" Content="{DynamicResource L.Creator.Cube.ExportPng}"
-                                                    Click="OnCubeExportClick" HorizontalAlignment="Stretch"
-                                                    HorizontalContentAlignment="Center" />
-                                        </Grid>
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
-                        </ScrollViewer>
-
-<!-- WebView2 锚点：必须放在 ScrollViewer 之外，滚动时才能正确裁剪 -->
-                        <Border x:Name="CubeTextHost" Grid.Column="1" Margin="12,0,0,0"
-                                CornerRadius="12"
-                                BorderThickness="1"
-                                BorderBrush="{DynamicResource NekoBorderBrush}"
-                                Background="{DynamicResource NekoFieldSoftBrush}"
-                                ClipToBounds="True">
-                            <Grid>
-                                <TextBlock Text="{DynamicResource L.Creator.Cube.PreviewPlaceholder}"
-                                           Classes="caption"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center" />
-                            </Grid>
+            <Grid Grid.Column="1" RowDefinitions="Auto,*">
+                <!-- 当前工具的标题条：图标 + 名称 + 一句话说明 -->
+                <Border x:Name="ToolHeader" Grid.Row="0" Classes="setting-group"
+                        Padding="16,12" Margin="0,0,10,12">
+                    <Grid ColumnDefinitions="Auto,*">
+                        <Border x:Name="ToolHeaderIconBox" Width="34" Height="34" CornerRadius="10"
+                                Background="{DynamicResource NekoAccentSoftBrush}" VerticalAlignment="Center">
+                            <neko:IconParkIcon x:Name="ToolHeaderIcon" Kind="IconFluentPuzzle" Width="17" Height="17"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
+                        <StackPanel Grid.Column="1" Margin="12,0,0,0" Spacing="2" VerticalAlignment="Center">
+                            <TextBlock x:Name="ToolHeaderTitle" Classes="group-title" />
+                            <TextBlock x:Name="ToolHeaderDesc" Classes="row-hint" />
+                        </StackPanel>
                     </Grid>
-                </Grid>
+                </Border>
+
+                <ContentControl x:Name="ToolBody" Grid.Row="1" />
             </Grid>
         </Grid>
+    </Grid>
 </UserControl>

@@ -23,6 +23,9 @@ public interface IPluginContext
 
     IPageRegister PageRegister { get; }
 
+    /// <summary>往创作中心工具侧栏注册工具页面；需要 Widget 权限。</summary>
+    ICreatorToolRegister CreatorTools { get; }
+
     IWidgetAdd Widget { get; }
 
     IWallpaperEdit Wallpaper { get; }

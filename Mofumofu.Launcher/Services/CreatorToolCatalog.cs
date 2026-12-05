@@ -1,19 +1,98 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
+using Avalonia.Controls;
 using Mofumofu.Launcher.Models;
 
 namespace Mofumofu.Launcher.Services;
 
+/// <summary>
+/// 创作中心工具注册表：内置工具与插件注册的工具都走这里。
+/// 内置工具只登记元数据，页面由 <c>CreatorView</c> 自己按 id 构建；
+/// 插件工具自带页面工厂，CreatorView 直接用它建页——插件因此能把自建页面挂进工具侧栏。
+/// </summary>
 public static class CreatorToolCatalog
 {
-    public static readonly IReadOnlyList<CreatorTool> Tools = new[]
+    private sealed class Entry
     {
-        new CreatorTool("resourcepack", "资源包编辑器", "新建/编辑资源包，管理贴图与 pack.mcmeta。", "IconFluentImage", "#3FC6C1"),
-        new CreatorTool("command", "命令生成器", "17 种常用命令实时生成：give / summon / effect… 支持选择器、物品组件与 NBT。", "IconFluentCode", "#8B7CF6"),
-        new CreatorTool("gradient", "渐变文字", "生成 Minecraft 渐变文字与彩色文本。", "IconFluentFont", "#F2AE49"),
-        new CreatorTool("cube3d", "立方体文字 3D", "把文字体素化成立方体预览。", "IconFluentCube", "#4CC38A"),
-        new CreatorTool("skin", "皮肤编辑器", "离线皮肤绘制、导入与 3D 预览。", "IconFluentPerson", "#E5698F"),
-        new CreatorTool("modpack", "整合包导出", "把当前实例导出为 Modrinth 整合包。", "IconFluentBox", "#5A9CF8"),
-        new CreatorTool("solo", "NekoSolo 制作", "打包单文件整合包，分发即开即玩。", "IconFluentDocument", "#3FC6C1"),
-        new CreatorTool("plugin", "插件清单生成", "生成 plugin.yaml 清单与权限声明。", "IconFluentPuzzle", "#A855F7"),
-    };
+        public required CreatorTool Tool { get; init; }
+
+        /// <summary>插件工具的页面工厂；内置工具为 null。</summary>
+        public Func<Control>? Factory { get; init; }
+    }
+
+    private static readonly object Sync = new();
+    private static readonly List<Entry> Entries = [];
+
+    /// <summary>工具集合变化（插件注册 / 撤销）时触发，CreatorView 据此重建侧栏。</summary>
+    public static event Action? Changed;
+
+    public static IReadOnlyList<CreatorTool> Tools
+    {
+        get
+        {
+            lock (Sync) return Entries.Select(entry => entry.Tool).ToList();
+        }
+    }
+
+    /// <summary>注册内置工具（页面由 CreatorView 按 id 构建）。</summary>
+    public static IDisposable Register(CreatorTool tool) => RegisterCore(new Entry { Tool = tool });
+
+    /// <summary>注册自带页面工厂的工具（插件入口）。</summary>
+    public static IDisposable Register(CreatorTool tool, Func<Control> factory)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        return RegisterCore(new Entry { Tool = tool, Factory = factory });
+    }
+
+    private static IDisposable RegisterCore(Entry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry.Tool);
+        lock (Sync) Entries.Add(entry);
+        Changed?.Invoke();
+        return new Registration(entry);
+    }
+
+    public static CreatorTool? Find(string toolId)
+    {
+        lock (Sync)
+        {
+            return Entries.FirstOrDefault(entry =>
+                string.Equals(entry.Tool.Id, toolId, StringComparison.Ordinal))?.Tool;
+        }
+    }
+
+    /// <summary>按 id 取插件工具的页面工厂；内置工具或未注册返回 null。</summary>
+    public static Func<Control>? FindFactory(string toolId)
+    {
+        lock (Sync)
+        {
+            return Entries.FirstOrDefault(entry =>
+                string.Equals(entry.Tool.Id, toolId, StringComparison.Ordinal))?.Factory;
+        }
+    }
+
+    private sealed class Registration(Entry entry) : IDisposable
+    {
+        private Entry? _entry = entry;
+
+        public void Dispose()
+        {
+            if (_entry is null) return;
+
+            lock (Sync) Entries.Remove(_entry);
+            _entry = null;
+            Changed?.Invoke();
+        }
+    }
+
+    static CreatorToolCatalog()
+    {
+        Register(new CreatorTool("resourcepack", "资源包编辑器", "新建/编辑资源包，管理贴图与 pack.mcmeta。", "IconFluentImage", "#3FC6C1"));
+        Register(new CreatorTool("command", "命令生成器", "17 种常用命令实时生成：give / summon / effect… 支持选择器、物品组件与 NBT。", "IconFluentCode", "#8B7CF6"));
+        Register(new CreatorTool("gradient", "渐变文字", "生成 Minecraft 渐变文字与彩色文本。", "IconFluentFont", "#F2AE49"));
+        Register(new CreatorTool("modpack", "整合包导出", "把当前实例导出为 Modrinth 整合包。", "IconFluentBox", "#5A9CF8"));
+        Register(new CreatorTool("solo", "NekoSolo 制作", "打包单文件整合包，分发即开即玩。", "IconFluentDocument", "#3FC6C1"));
+        Register(new CreatorTool("plugin", "插件清单生成", "生成 plugin.yaml 清单与权限声明。", "IconFluentPuzzle", "#A855F7"));
+    }
 }

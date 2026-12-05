@@ -20,6 +20,7 @@ using Mofumofu.ExtensionAPI.Tools;
 using Mofumofu.ExtensionAPI.UI;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Views.Widgets;
+using CreatorToolModel = Mofumofu.Launcher.Models.CreatorTool;
 using MofuCore.Download.CurseForge;
 using MofuCore.Download.Minecraft;
 using MofuCore.Download.Modrinth;
@@ -38,6 +39,7 @@ public sealed class PluginContextImpl : IPluginContext
         Popup = new PopupImpl(this);
         Pages = new PagesImpl(this);
         PageRegister = new PageRegisterImpl(this);
+        CreatorTools = new CreatorToolRegisterImpl(this);
         Widget = new WidgetImpl(this);
         Wallpaper = new WallpaperImpl(this);
         Style = new StyleImpl(this);
@@ -69,6 +71,7 @@ public sealed class PluginContextImpl : IPluginContext
     public IPopup Popup { get; }
     public IPageContentHost Pages { get; }
     public IPageRegister PageRegister { get; }
+    public ICreatorToolRegister CreatorTools { get; }
     public IWidgetAdd Widget { get; }
     public IWallpaperEdit Wallpaper { get; }
     public IStyleLoad Style { get; }
@@ -294,6 +297,28 @@ public sealed class PluginContextImpl : IPluginContext
             string pageId = $"ext:{owner.Runtime.Manifest.Id}:{Guid.NewGuid():N}";
             IDisposable registration = MainWindow.RegisterPluginPage(
                 pageId, pageName, icon, WrapFactory(owner, createPage), isTool);
+            return owner.Track(registration);
+        }
+    }
+
+    private sealed class CreatorToolRegisterImpl(PluginContextImpl owner) : ICreatorToolRegister
+    {
+        public IDisposable RegisterTool(
+            string id, string title, string description, string iconKind, Func<Control> createPage)
+        {
+            owner.Demand(PluginPermissions.Widget);
+            if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("工具 id 不能为空。", nameof(id));
+            ArgumentNullException.ThrowIfNull(createPage);
+
+            // 统一加插件前缀：不同插件撞 id 会互相顶掉侧栏条目
+            string toolId = $"{owner.Runtime.Manifest.Id}.{id}";
+            var tool = new CreatorToolModel(
+                toolId,
+                string.IsNullOrWhiteSpace(title) ? toolId : title,
+                description ?? string.Empty,
+                string.IsNullOrWhiteSpace(iconKind) ? "IconFluentPuzzle" : iconKind,
+                "#3FC6C1");
+            IDisposable registration = CreatorToolCatalog.Register(tool, createPage);
             return owner.Track(registration);
         }
     }
