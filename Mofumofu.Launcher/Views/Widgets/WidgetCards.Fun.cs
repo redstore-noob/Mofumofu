@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -214,24 +216,55 @@ internal static partial class WidgetCards
         }
     }
 
-    private static int _hitokotoIndex;
+    /// <summary>出处行：「—— 作者《作品》」，缺作者或作品时退化成只有其中一段。</summary>
+    private static string HitokotoSource(HitokotoQuote quote)
+    {
+        string from = quote.From ?? string.Empty;
+        string who = quote.FromWho ?? string.Empty;
+
+        if (who.Length > 0 && from.Length > 0) return $"—— {who}《{from}》";
+        if (from.Length > 0) return $"—— 《{from}》";
+        if (who.Length > 0) return $"—— {who}";
+        return string.Empty;
+    }
 
     public static Control Hitokoto()
     {
-        var quote = WidgetData.Hitokoto[_hitokotoIndex % WidgetData.Hitokoto.Count];
-        var quoteText = WidgetChrome.Text(L.T("Home.Hitokoto.Quote", "「{0}」", quote.Text), WidgetChrome.BodySize + 1, "NekoTextBrush");
+        var quoteText = WidgetChrome.Text(string.Empty, WidgetChrome.BodySize + 1, "NekoTextBrush");
         quoteText.TextWrapping = TextWrapping.Wrap;
 
-        var body = new StackPanel { Spacing = 6, Children = { quoteText } };
+        var sourceText = WidgetChrome.Caption(string.Empty);
+        sourceText.TextTrimming = TextTrimming.CharacterEllipsis;
+        sourceText.MaxLines = 1;
 
-        return WidgetChrome.Card(L.T("Home.Hitokoto.Title", "一言"),
-            WidgetChrome.IconButton("IconFluentArrowClockwise", L.T("Home.Hitokoto.Another", "换一条"), () =>
+        // 拉取失败时才出现：内容只来自接口，失败就直说，不拿内置句子顶。
+        var offlineText = WidgetChrome.Caption(L.T("Home.Hitokoto.Offline", "一言接口连不上，点右上角重试"));
+        offlineText.IsVisible = false;
+
+        var body = new StackPanel { Spacing = 6, Children = { quoteText, sourceText, offlineText } };
+
+        void Apply(HitokotoQuote quote)
+        {
+            quoteText.Text = L.T("Home.Hitokoto.Quote", "「{0}」", quote.Text);
+            sourceText.Text = HitokotoSource(quote);
+            sourceText.IsVisible = sourceText.Text.Length > 0;
+            offlineText.IsVisible = false;
+        }
+
+        // 上次取到的一言（如果有）先垫底，卡片不会空白着等网络；没有内置兜底，取不到就是空的。
+        if (HitokotoService.Last is { } cached) Apply(cached);
+
+        // 切页会把卡片摘下再挂回：摘下时取消在途请求，挂回时换一个新的令牌并恢复响应。
+        CancellationTokenSource cts = new();
+        var detached = false;
+        var started = false;
+
+        async Task RefreshAsync()
+        {
+            HitokotoQuote? quote = await HitokotoService.FetchAsync(cts.Token).ConfigureAwait(false);
+            Dispatcher.UIThread.Post(() =>
             {
-                _hitokotoIndex = (_hitokotoIndex + 1) % WidgetData.Hitokoto.Count;
-                quoteText.Text = L.T("Home.Hitokoto.Quote", "「{0}」", WidgetData.Hitokoto[_hitokotoIndex].Text);
-            }),
-            body);
-    }
+                if (detached) return;
 
     public static Control Greeting()
     {
