@@ -35,7 +35,10 @@ namespace Mofumofu.Launcher;
 public partial class MainWindow : NekoWindow
 {
     private const int ToastExitAnimationMs = 260;
-    private const int StartMenuAnimationMs = 160;
+
+    /// <summary>页面切换同步耗时超过这个值才写日志：正常切页不该占日志，只有明显卡顿才留痕。</summary>
+    private const double SeverePageSwitchMs = 500;
+    private const int StartMenuAnimationMs = 180;
 
     private static readonly (string Id, string Label, string IconKey, string Hint)[] PageRegistry =
     {
@@ -1829,17 +1832,30 @@ public partial class MainWindow : NekoWindow
     private void OpenStartMenu()
     {
         UiAnimations.Reset(StartMenuCard);
+        UiAnimations.Reset(StartMenuScrim);
+        UiAnimations.Reset(StartMenuAura);
         StartMenuOverlay.IsVisible = true;
         // 开始菜单是动态显隐的浮层，显示时补一次 NekoUI 毛玻璃。
         GlassEffects.ApplyToGlassSurface(StartMenuCard);
+        ApplyStartMenuAura();
         StartButton.Classes.Set("active", true);
 
-        UiAnimations.PopIn(StartMenuCard, 0.86, 18, 220);
-        Dispatcher.UIThread.Post(() =>
-        {
-            StartMenuCard.Opacity = 1;
-            StartMenuCard.RenderTransform = TransformOperations.Parse("translateY(0px) scale(1)");
-        }, DispatcherPriority.Render);
+        // 卡片：弹簧过冲从左下角弹起；遮罩同步淡入；辉光先亮后落；
+        // 菜单项从左往右错峰滑入，整体像"展开"而不是"出现"。
+        UiAnimations.PopInSpring(StartMenuCard, 0.78, 30, 460);
+        UiAnimations.FadeIn(StartMenuScrim, 220);
+        UiAnimations.GlowIn(StartMenuAura, 0.42, 640);
+        UiAnimations.StaggerFromLeft(StartMenuPanel.Children, 28, 320, -26);
+    }
+
+    /// <summary>辉光层的阴影取当前强调色，主题切换后重新打开菜单即可跟随。</summary>
+    private void ApplyStartMenuAura()
+    {
+        Color accent = ThemeTokens.Color("NekoAccentBrush");
+        if (accent.A == 0) return;
+
+        StartMenuAura.BoxShadow = BoxShadows.Parse(
+            $"0 0 46 2 #{(byte)0x7A:X2}{accent.R:X2}{accent.G:X2}{accent.B:X2}");
     }
 
     private async System.Threading.Tasks.Task CloseStartMenuAsync()
@@ -1847,12 +1863,22 @@ public partial class MainWindow : NekoWindow
         if (!StartMenuOverlay.IsVisible || _startMenuClosing) return;
 
         _startMenuClosing = true;
-        UiAnimations.PopOut(StartMenuCard, 0.9, 14, 150);
-        await System.Threading.Tasks.Task.Delay(StartMenuAnimationMs);
+        UiAnimations.PopOut(StartMenuCard, 0.9, 18, StartMenuAnimationMs);
+        UiAnimations.FadeOut(StartMenuScrim, StartMenuAnimationMs);
+        UiAnimations.FadeOut(StartMenuAura, StartMenuAnimationMs);
+        await System.Threading.Tasks.Task.Delay(StartMenuAnimationMs + 20);
 
         StartMenuOverlay.IsVisible = false;
         StartButton.Classes.Set("active", false);
         UiAnimations.Reset(StartMenuCard);
+        UiAnimations.Reset(StartMenuScrim);
+        UiAnimations.Reset(StartMenuAura);
+        // 行内可能还有没跑完的错峰入场，一并作废，避免下次打开时残留半透明。
+        foreach (var child in StartMenuPanel.Children)
+        {
+            UiAnimations.Reset(child);
+        }
+
         _startMenuClosing = false;
     }
 

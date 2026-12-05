@@ -60,6 +60,33 @@ public static class UiAnimations
         public override double Ease(double progress) => Math.Min(1d, inner.Ease(progress) / 0.45d);
     }
 
+    /// <summary>
+    /// 欠阻尼弹簧：先冲过目标再回落，用于开始菜单这类"弹出来"的浮层。
+    /// 阻尼 0.52 / 角频率 13 时过冲约 15%，progress 归一时强制回到 1，保证终值干净。
+    /// </summary>
+    private sealed class SpringEasing(double damping = 0.52d, double frequency = 13d) : Easing
+    {
+        public override double Ease(double progress)
+        {
+            if (progress <= 0d) return 0d;
+            if (progress >= 1d) return 1d;
+
+            double omegaD = frequency * Math.Sqrt(1d - damping * damping);
+            double decay = Math.Exp(-damping * frequency * progress);
+            double value = 1d - decay * (Math.Cos(omegaD * progress)
+                                          + (damping * frequency / omegaD) * Math.Sin(omegaD * progress));
+            return Math.Clamp(value, 0d, 1.2d);
+        }
+    }
+
+    private static readonly Easing Spring = new SpringEasing();
+
+    /// <summary>
+    /// 收敛更快的弹簧，给大位移用：过冲约 4%（阻尼 0.72 / 角频率 12）。
+    /// 抽屉要滑 380px，用 <see cref="Spring"/> 的 15% 过冲会冲出去 57px，这里只留一点余韵。
+    /// </summary>
+    private static readonly Easing SoftSpring = new SpringEasing(0.72d, 12d);
+
     public static void FadeSlideIn(Control? target, double fromScale = 0.985, double offsetY = 8, int milliseconds = 190)
     {
         PlayIn(target, 0, offsetY, fromScale, milliseconds, new CubicEaseOut());
@@ -269,6 +296,378 @@ public static class UiAnimations
     public static void PopIn(Control? target, double fromScale = 0.86, double offsetY = 18, int milliseconds = 220)
     {
         PlayIn(target, 0, offsetY, fromScale, milliseconds, new CubicEaseOut());
+    }
+
+    /// <summary>
+    /// 弹簧入场：整体从 <paramref name="fromScale"/> 带着 <paramref name="offsetY"/> 的位移弹到原位，
+    /// 位移 / 缩放走满全程并带过冲回弹，透明度只用前 40% 的时间淡入（弹的过程始终看得见）。
+    /// </summary>
+    public static void PopInSpring(Control? target, double fromScale = 0.78, double offsetY = 30, int milliseconds = 460)
+    {
+        if (target is null) return;
+
+        int duration = Math.Max(160, milliseconds);
+        target.Transitions = null;
+
+        if (!Enabled)
+        {
+            CancelPending(target);
+            target.Opacity = 1;
+            target.RenderTransform = ParseOrIdentity("none");
+            return;
+        }
+
+        AnimationState state = BeginAnimation(target);
+        int generation = state.Generation;
+
+        target.Opacity = 0;
+        target.RenderTransform = MakeTransform(0, offsetY, fromScale);
+
+        target.Transitions = new Transitions
+        {
+            new DoubleTransition
+            {
+                Property = Visual.OpacityProperty,
+                Duration = TimeSpan.FromMilliseconds(Math.Max(60, (int)(duration * 0.4))),
+                Easing = new CubicEaseOut(),
+            },
+            new TransformOperationsTransition
+            {
+                Property = Visual.RenderTransformProperty,
+                Duration = TimeSpan.FromMilliseconds(duration),
+                Easing = Spring,
+            },
+        };
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!IsCurrent(target, generation)) return;
+            target.Opacity = 1;
+            target.RenderTransform = MakeTransform(0, 0, 1);
+        }, DispatcherPriority.Render);
+
+        ScheduleCleanup(target, generation, duration + TransitionPaddingMs, () =>
+        {
+            target.Transitions = null;
+            target.Opacity = 1;
+            target.RenderTransform = ParseOrIdentity("none");
+        });
+    }
+
+    /// <summary>只淡入透明度（遮罩 / 辉光层用），结束后停在完全不透明。</summary>
+    public static void FadeIn(Control? target, int milliseconds = 180)
+    {
+        if (target is null) return;
+
+        int duration = Math.Max(60, milliseconds);
+        target.Transitions = null;
+
+        if (!Enabled)
+        {
+            CancelPending(target);
+            target.Opacity = 1;
+            return;
+        }
+
+        AnimationState state = BeginAnimation(target);
+        int generation = state.Generation;
+
+        target.Opacity = 0;
+        target.Transitions = new Transitions
+        {
+            new DoubleTransition
+            {
+                Property = Visual.OpacityProperty,
+                Duration = TimeSpan.FromMilliseconds(duration),
+                Easing = new CubicEaseOut(),
+            },
+        };
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!IsCurrent(target, generation)) return;
+            target.Opacity = 1;
+        }, DispatcherPriority.Render);
+
+        ScheduleCleanup(target, generation, duration + TransitionPaddingMs, () =>
+        {
+            target.Transitions = null;
+            target.Opacity = 1;
+        });
+    }
+
+    /// <summary>只淡出透明度，结束后保持 0（控件真正隐藏由调用方负责）。</summary>
+    public static void FadeOut(Control? target, int milliseconds = 140)
+    {
+        if (target is null) return;
+
+        int duration = Math.Max(60, milliseconds);
+        target.Transitions = null;
+
+        if (!Enabled)
+        {
+            CancelPending(target);
+            target.Opacity = 0;
+            return;
+        }
+
+        AnimationState state = BeginAnimation(target);
+        int generation = state.Generation;
+
+        target.Transitions = new Transitions
+        {
+            new DoubleTransition
+            {
+                Property = Visual.OpacityProperty,
+                Duration = TimeSpan.FromMilliseconds(duration),
+                Easing = new CubicEaseIn(),
+            },
+        };
+        target.Opacity = 0;
+
+        ScheduleCleanup(target, generation, duration + TransitionPaddingMs, () =>
+        {
+            target.Transitions = null;
+            target.Opacity = 0;
+        });
+    }
+
+    /// <summary>
+    /// 辉光层：先冲到全亮再慢慢落到 <paramref name="settle"/>，开场有一圈会呼吸的光。
+    /// </summary>
+    public static void GlowIn(Control? target, double settle = 0.5, int milliseconds = 520)
+    {
+        if (target is null) return;
+
+        double rest = Math.Clamp(settle, 0d, 1d);
+        target.Transitions = null;
+
+        if (!Enabled)
+        {
+            CancelPending(target);
+            target.Opacity = rest;
+            return;
+        }
+
+        int total = Math.Max(180, milliseconds);
+        int rise = Math.Max(60, total / 3);
+        int fall = total - rise;
+
+        AnimationState state = BeginAnimation(target);
+        int generation = state.Generation;
+
+        target.Opacity = 0;
+        target.Transitions = new Transitions
+        {
+            new DoubleTransition
+            {
+                Property = Visual.OpacityProperty,
+                Duration = TimeSpan.FromMilliseconds(rise),
+                Easing = new CubicEaseOut(),
+            },
+        };
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!IsCurrent(target, generation)) return;
+            target.Opacity = 1;
+        }, DispatcherPriority.Render);
+
+        DispatcherTimer.RunOnce(() =>
+        {
+            if (!IsCurrent(target, generation)) return;
+
+            target.Transitions = new Transitions
+            {
+                new DoubleTransition
+                {
+                    Property = Visual.OpacityProperty,
+                    Duration = TimeSpan.FromMilliseconds(fall),
+                    Easing = new CubicEaseInOut(),
+                },
+            };
+            target.Opacity = rest;
+
+            ScheduleCleanup(target, generation, fall + TransitionPaddingMs, () =>
+            {
+                target.Transitions = null;
+                target.Opacity = rest;
+            });
+        }, TimeSpan.FromMilliseconds(rise));
+    }
+
+    /// <summary>
+    /// 从左往右错峰滑入：每一项先停在左侧 <paramref name="offsetX"/> 处并透明，
+    /// 到自己的拍点再带弹簧位移滑回原位。全部走 DispatcherTimer / 渲染优先级，不离开 UI 线程。
+    /// <paramref name="initialDelay"/> 用来让内容等外层面板先到位。
+    /// </summary>
+    public static void StaggerFromLeft(IEnumerable<Control?> targets, int step = 28, int milliseconds = 320,
+        double offsetX = -26, int initialDelay = 0)
+    {
+        var items = new List<Control>();
+        foreach (var target in targets)
+        {
+            if (target is not null) items.Add(target);
+        }
+
+        if (items.Count > 1) step = Math.Min(step, Math.Max(6, 420 / (items.Count - 1)));
+
+        var delay = Math.Max(0, initialDelay);
+        foreach (var target in items)
+        {
+            if (!Enabled)
+            {
+                CancelPending(target);
+                target.Transitions = null;
+                target.Opacity = 1;
+                target.RenderTransform = ParseOrIdentity("none");
+                continue;
+            }
+
+            AnimationState state = BeginAnimation(target);
+            int generation = state.Generation;
+            int startDelay = delay;
+
+            target.Transitions = null;
+            target.Opacity = 0;
+            target.RenderTransform = ParseOrIdentity($"translate({Number(offsetX)}px, 0px) scale(0.96)");
+
+            if (startDelay <= 0)
+            {
+                RevealRow(target, generation, milliseconds);
+            }
+            else
+            {
+                DispatcherTimer.RunOnce(() => RevealRow(target, generation, milliseconds),
+                    TimeSpan.FromMilliseconds(startDelay));
+            }
+
+            delay += step;
+        }
+    }
+
+    private static void RevealRow(Control target, int generation, int milliseconds)
+    {
+        if (!IsCurrent(target, generation)) return;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!IsCurrent(target, generation)) return;
+
+            target.Transitions = new Transitions
+            {
+                new DoubleTransition
+                {
+                    Property = Visual.OpacityProperty,
+                    Duration = TimeSpan.FromMilliseconds(milliseconds),
+                    Easing = new CubicEaseOut(),
+                },
+                new TransformOperationsTransition
+                {
+                    Property = Visual.RenderTransformProperty,
+                    Duration = TimeSpan.FromMilliseconds(milliseconds),
+                    Easing = Spring,
+                },
+            };
+            target.Opacity = 1;
+            target.RenderTransform = ParseOrIdentity("translate(0px, 0px) scale(1)");
+
+            ScheduleCleanup(target, generation, milliseconds + TransitionPaddingMs, () =>
+            {
+                target.Transitions = null;
+                target.Opacity = 1;
+                target.RenderTransform = ParseOrIdentity("none");
+            });
+        }, DispatcherPriority.Render);
+    }
+
+    /// <summary>
+    /// 抽屉弹入：从右侧 <paramref name="offsetX"/> 处带着轻微缩小弹到原位，
+    /// 位移 / 缩放走弹簧缓动（过冲后回落），透明度在前 40% 淡入。
+    /// </summary>
+    public static void DrawerPopIn(Control? target, double offsetX = 380, int milliseconds = 460)
+    {
+        if (target is null) return;
+
+        int duration = Math.Max(160, milliseconds);
+        target.Transitions = null;
+
+        if (!Enabled)
+        {
+            CancelPending(target);
+            target.Opacity = 1;
+            target.RenderTransform = ParseOrIdentity("none");
+            return;
+        }
+
+        AnimationState state = BeginAnimation(target);
+        int generation = state.Generation;
+
+        target.Opacity = 0;
+        target.RenderTransform = ParseOrIdentity(
+            $"translate({Number(offsetX)}px, 0px) scale(0.97)");
+
+        target.Transitions = new Transitions
+        {
+            new DoubleTransition
+            {
+                Property = Visual.OpacityProperty,
+                Duration = TimeSpan.FromMilliseconds(Math.Max(60, (int)(duration * 0.4))),
+                Easing = new CubicEaseOut(),
+            },
+            new TransformOperationsTransition
+            {
+                Property = Visual.RenderTransformProperty,
+                Duration = TimeSpan.FromMilliseconds(duration),
+                Easing = SoftSpring,
+            },
+        };
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!IsCurrent(target, generation)) return;
+            target.Opacity = 1;
+            target.RenderTransform = ParseOrIdentity("translate(0px, 0px) scale(1)");
+        }, DispatcherPriority.Render);
+
+        ScheduleCleanup(target, generation, duration + TransitionPaddingMs, () =>
+        {
+            target.Transitions = null;
+            target.Opacity = 1;
+            target.RenderTransform = ParseOrIdentity("none");
+        });
+    }
+
+    /// <summary>抽屉缩回：往右退出并略微缩小、淡出。</summary>
+    public static void DrawerPopOut(Control? target, double offsetX = 380, int milliseconds = 240)
+    {
+        if (!Enabled || target is null) return;
+
+        int duration = Math.Max(60, milliseconds);
+        AnimationState state = BeginAnimation(target);
+        int generation = state.Generation;
+
+        target.Transitions = new Transitions
+        {
+            new DoubleTransition
+            {
+                Property = Visual.OpacityProperty,
+                Duration = TimeSpan.FromMilliseconds(duration),
+                Easing = new CubicEaseIn(),
+            },
+            new TransformOperationsTransition
+            {
+                Property = Visual.RenderTransformProperty,
+                Duration = TimeSpan.FromMilliseconds(duration),
+                Easing = new CubicEaseIn(),
+            },
+        };
+
+        target.Opacity = 0;
+        target.RenderTransform = ParseOrIdentity(
+            $"translate({Number(offsetX)}px, 0px) scale(0.97)");
+
+        ScheduleTransitionCleanup(target, generation, duration);
     }
 
     public static void PopOut(Control? target, double toScale = 0.9, double offsetY = 14, int milliseconds = 150)

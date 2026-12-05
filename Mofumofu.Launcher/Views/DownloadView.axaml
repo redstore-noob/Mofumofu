@@ -24,7 +24,8 @@
                     <StackPanel Grid.Column="1" Margin="12,0,10,0" Spacing="2"
                                 VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Text="{Binding Id}" FontSize="14" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Id}" FontSize="14" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource NekoTextBrush}" />
                             <Border CornerRadius="6" Padding="6,1"
                                     Background="{Binding TypeKey, Converter={StaticResource VersionBadge}, ConverterParameter=bg}"
                                     VerticalAlignment="Center">
@@ -39,7 +40,8 @@
                                            Foreground="{DynamicResource NekoSuccessBrush}" />
                             </Border>
                         </StackPanel>
-                        <TextBlock Text="{Binding ReleaseDate}" Classes="caption" />
+                        <TextBlock Text="{Binding ReleaseDate}" Classes="caption"
+                                   Foreground="{DynamicResource NekoDimBrush}" />
                     </StackPanel>
                     <Button Grid.Column="2" Classes="ghost" Height="32" Padding="12,0"
                             VerticalAlignment="Center" Content="{DynamicResource L.Download.Version.Download}"
@@ -124,7 +126,8 @@
                     <StackPanel Grid.Column="1" Margin="12,0,10,0" Spacing="2"
                                 VerticalAlignment="Center">
                         <TextBlock Text="{Binding DisplayName}" FontSize="13"
-                                   FontWeight="SemiBold" />
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource NekoTextBrush}" />
                         <TextBlock Text="{Binding DetailText}" Classes="caption"
                                    TextTrimming="CharacterEllipsis" />
                     </StackPanel>

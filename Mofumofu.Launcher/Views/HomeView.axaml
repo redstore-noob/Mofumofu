@@ -137,21 +137,25 @@
                 BorderThickness="1"
                 CornerRadius="12"
                 Padding="14"
+                Opacity="0"
                 RenderTransformOrigin="1,0.5">
             <Border.RenderTransform>
-                <TransformOperations>translateX(380px)</TransformOperations>
+                <TransformOperations>translateX(380px) scale(0.97)</TransformOperations>
             </Border.RenderTransform>
-            <Border.Transitions>
-                <Transitions>
-                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.24"
-                                                   Easing="CubicEaseOut" />
-                </Transitions>
-            </Border.Transitions>
             <Grid RowDefinitions="Auto,Auto,Auto,*">
                 <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="2">
-                        <TextBlock Text="{DynamicResource L.Home.Library.Title}" Classes="section-title" />
-                        <TextBlock x:Name="WidgetDrawerHint" Classes="caption" />
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <TextBlock Text="{DynamicResource L.Home.Library.Title}" Classes="section-title" />
+                            <Border x:Name="WidgetDrawerCount" VerticalAlignment="Center"
+                                    Background="{DynamicResource NekoFieldSoftBrush}"
+                                    CornerRadius="6" Padding="6,1,6,1">
+                                <TextBlock x:Name="WidgetDrawerCountText" FontSize="10.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource NekoMutedBrush}"
+                                           VerticalAlignment="Center" />
+                            </Border>
+                        </StackPanel>
                     </StackPanel>
                     <Button Grid.Column="1" Classes="icon" Click="OnCloseWidgetDrawerClick">
                         <neko:IconParkIcon Kind="IconClose" Width="14" Height="14" />
@@ -171,7 +175,7 @@
                         Background="{DynamicResource NekoBorderBrush}" />
 
                 <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel x:Name="WidgetDrawerList" Spacing="5" />
+                    <StackPanel x:Name="WidgetDrawerList" Spacing="6" />
                 </ScrollViewer>
             </Grid>
         </Border>

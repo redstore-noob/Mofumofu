@@ -21,15 +21,20 @@
                 <StackPanel Grid.Column="1" Margin="10,0,6,0" Spacing="1"
                             VerticalAlignment="Center">
                     <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"
+                               Foreground="{DynamicResource NekoTextBrush}"
                                TextTrimming="CharacterEllipsis" />
                     <StackPanel Orientation="Horizontal" Spacing="4">
-                        <TextBlock Text="{Binding Version}" Classes="caption" />
-                        <TextBlock Text="·" Classes="caption" />
+                        <TextBlock Text="{Binding Version}" Classes="caption"
+                                   Foreground="{DynamicResource NekoDimBrush}" />
+                        <TextBlock Text="·" Classes="caption"
+                                   Foreground="{DynamicResource NekoDimBrush}" />
                         <TextBlock Text="{Binding Loader}" Classes="caption"
+                                   Foreground="{DynamicResource NekoDimBrush}"
                                    TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </StackPanel>
                 <TextBlock Grid.Column="2" Text="{Binding LastPlayed}" Classes="caption"
+                           Foreground="{DynamicResource NekoDimBrush}"
                            VerticalAlignment="Center" />
             </Grid>
         </DataTemplate>
@@ -114,7 +119,8 @@
                                 VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <TextBlock Text="{Binding DisplayName}" FontSize="12.5"
-                                       FontWeight="SemiBold" />
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource NekoTextBrush}" />
                             <Border CornerRadius="6" Padding="6,1"
                                     Background="{DynamicResource NekoAccentSoftBrush}"
                                     IsVisible="{Binding IsDefault}">
@@ -325,18 +331,21 @@
                                 <StackPanel Spacing="1">
                                     <TextBlock Text="{DynamicResource L.Instances.Detail.Memory}" Classes="caption" />
                                     <TextBlock x:Name="DetailMemoryValue" Text="—"
-                                               FontSize="12.5" FontWeight="SemiBold" />
+                                               FontSize="12.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource NekoTextBrush}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Spacing="1">
                                     <TextBlock Text="{DynamicResource L.Instances.Detail.Java}" Classes="caption" />
                                     <TextBlock x:Name="DetailJavaValue" Text="—"
                                                FontSize="12.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource NekoTextBrush}"
                                                TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Spacing="1">
                                     <TextBlock Text="{DynamicResource L.Instances.Detail.LastPlayed}" Classes="caption" />
                                     <TextBlock x:Name="DetailLastPlayedValue" Text="—"
-                                               FontSize="12.5" FontWeight="SemiBold" />
+                                               FontSize="12.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource NekoTextBrush}" />
                                 </StackPanel>
                             </Grid>
                         </Grid>
@@ -363,21 +372,24 @@
                                         <StackPanel Spacing="3">
                                             <TextBlock Text="{DynamicResource L.Instances.Stat.Playtime}" Classes="caption" />
                                             <TextBlock x:Name="StatPlaytime" Text="—"
-                                                       FontSize="20" FontWeight="Bold" />
+                                                       FontSize="20" FontWeight="Bold"
+                                                       Foreground="{DynamicResource NekoTextBrush}" />
                                         </StackPanel>
                                     </Border>
                                     <Border Grid.Column="1" Classes="stat-card" Margin="0,0,8,0">
                                         <StackPanel Spacing="3">
                                             <TextBlock Text="{DynamicResource L.Instances.Stat.Mods}" Classes="caption" />
                                             <TextBlock x:Name="StatMods" Text="—"
-                                                       FontSize="20" FontWeight="Bold" />
+                                                       FontSize="20" FontWeight="Bold"
+                                                       Foreground="{DynamicResource NekoTextBrush}" />
                                         </StackPanel>
                                     </Border>
                                     <Border Grid.Column="2" Classes="stat-card" Margin="0,0,8,0">
                                         <StackPanel Spacing="3">
                                             <TextBlock Text="{DynamicResource L.Instances.Stat.Worlds}" Classes="caption" />
                                             <TextBlock x:Name="StatWorlds" Text="—"
-                                                       FontSize="20" FontWeight="Bold" />
+                                                       FontSize="20" FontWeight="Bold"
+                                                       Foreground="{DynamicResource NekoTextBrush}" />
                                         </StackPanel>
                                     </Border>
                                     <Border Grid.Column="3" Classes="stat-card">
@@ -385,6 +397,7 @@
                                             <TextBlock Text="{DynamicResource L.Instances.Stat.LastLaunch}" Classes="caption" />
                                             <TextBlock x:Name="StatLastPlayed" Text="—"
                                                        FontSize="20" FontWeight="Bold"
+                                                       Foreground="{DynamicResource NekoTextBrush}"
                                                        TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </Border>

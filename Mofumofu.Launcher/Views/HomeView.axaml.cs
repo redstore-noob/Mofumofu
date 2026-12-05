@@ -1549,15 +1549,166 @@ public partial class HomeView : UserControl
         RefreshDrawer();
     }
 
+    /// <summary>刷新抽屉头部的计数徽标：已放 / 总数。</summary>
     private void UpdateDrawerHint()
     {
         var total = _widgets.Count;
         var placed = _placements.Count;
-        WidgetDrawerHint.Text = L.T("Home.Library.PlacedHint", "已放 {0} / {1} 个组件 · 拖到桌面放置，或点击添加", placed, total);
+        WidgetDrawerCountText.Text = $"{placed} / {total.ToString(CultureInfo.InvariantCulture)}";
+    }
+
+    /// <summary>组件库的分组小标题。</summary>
+    private static TextBlock LibrarySectionCaption(string text)
+    {
+        var caption = new TextBlock
+        {
+            Text = text,
+            FontSize = WidgetChrome.CaptionSize,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ThemeTokens.Brush("NekoDimBrush"),
+            Margin = new Thickness(4, 6, 0, 2),
+        };
+
+        return caption;
+    }
+
+    /// <summary>
+    /// 组件库里的单行：图标底托 + 标题 + 描述 + 尺寸徽标 + 右侧操作按钮。
+    /// 描述行是关键：注册表里每个组件都写了说明，之前一行只显示名字，看不出组件做什么。
+    /// </summary>
+    private Control BuildLibraryRow(WidgetHost widget, bool placed)
+    {
+        var definition = widget.Definition;
+
+        var glyph = new Border
+        {
+            Width = 32,
+            Height = 32,
+            CornerRadius = new CornerRadius(9),
+            Background = ThemeTokens.Brush(placed ? "NekoFieldBrush" : "NekoAccentSoftBrush"),
+            Child = new IconParkIcon
+            {
+                Kind = definition.IconKey,
+                Width = 16,
+                Height = 16,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+
+        var title = new TextBlock
+        {
+            Text = definition.Title,
+            FontSize = 12.5,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ThemeTokens.Brush("NekoTextBrush"),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
+        };
+
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { title } };
+        if (placed)
+        {
+            titleRow.Children.Add(WidgetChrome.Pill(
+                L.T("Home.Library.OnDesktop", "已在桌面"), "NekoMutedBrush", "NekoFieldBrush"));
+        }
+
+        var text = new StackPanel
+        {
+            Spacing = 2,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { titleRow },
+        };
+
+        // 尺寸徽标：默认占几格几行，让用户拖之前就知道大概多大。
+        var sizeBadge = new Border
+        {
+            Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(5, 1, 5, 1),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = $"{definition.DefaultW}×{definition.DefaultH}",
+                FontSize = WidgetChrome.CaptionSize - 0.5,
+                Foreground = ThemeTokens.Brush("NekoMutedBrush"),
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+
+        var action = new Button
+        {
+            Classes = { "icon" },
+            Width = 28,
+            Height = 28,
+            Content = new IconParkIcon
+            {
+                Kind = placed ? "IconCheck" : "IconPlus",
+                Width = 12,
+                Height = 12,
+            },
+        };
+        ToolTip.SetTip(action, placed
+            ? L.T("Home.Library.RemoveTip", "从桌面移除")
+            : L.T("Home.Library.AddTip", "添加到桌面"));
+        action.Click += (_, _) =>
+        {
+            if (placed) RemoveWidget(widget);
+            else AddWidget(widget);
+        };
+
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto") };
+        row.Children.Add(glyph);
+        Grid.SetColumn(text, 1);
+        text.Margin = new Thickness(9, 0, 8, 0);
+        row.Children.Add(text);
+        Grid.SetColumn(sizeBadge, 2);
+        sizeBadge.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(sizeBadge);
+        Grid.SetColumn(action, 3);
+        row.Children.Add(action);
+
+        var rowBorder = new Border
+        {
+            Background = ThemeTokens.Brush(placed ? "NekoFieldSoftBrush" : "NekoCardSoftBrush"),
+            BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(10, 8),
+            Child = row,
+        };
+
+        // 悬停：抬一点底色 + 轻微上浮，和桌面上的组件卡片一个手感。
+        // 这里不能挂本地 Transitions：错峰入场会整体接管并清空行的 Transitions，
+        // 挂上去的悬停过渡会被抹掉，底色变成硬切。
+        if (!placed)
+        {
+            rowBorder.Cursor = new Cursor(StandardCursorType.Hand);
+            rowBorder.PointerPressed += (_, e) => OnLibraryRowPressed(widget, rowBorder, e);
+            rowBorder.PointerEntered += (_, _) =>
+            {
+                rowBorder.Background = ThemeTokens.Brush("NekoCardHoverBrush");
+                rowBorder.RenderTransform = TransformOperations.Parse("translateY(-1px)");
+            };
+            rowBorder.PointerExited += (_, _) =>
+            {
+                rowBorder.Background = ThemeTokens.Brush("NekoCardSoftBrush");
+                rowBorder.RenderTransform = TransformOperations.Parse("none");
+            };
+        }
+
+        return rowBorder;
     }
 
     private void RefreshDrawer()
     {
+        // 列表会被整体重建：先把旧行的入场计时器作废，
+        // 否则它们会继续往已经脱离视觉树的旧控件上写姿态。
+        foreach (var child in WidgetDrawerList.Children)
+        {
+            UiAnimations.Reset(child);
+        }
+
         WidgetDrawerList.Children.Clear();
 
         var query = _drawerQuery.Trim();
@@ -1565,8 +1716,7 @@ public partial class HomeView : UserControl
             .Where(widget => query.Length == 0
                              || widget.Definition.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
                              || widget.Definition.Description.Contains(query, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(widget => _placements.ContainsKey(widget.Definition.Id) ? 1 : 0)
-            .ThenBy(widget => WidgetRegistry.All.ToList().FindIndex(item => item.Id == widget.Definition.Id))
+            .OrderBy(widget => WidgetRegistry.All.ToList().FindIndex(item => item.Id == widget.Definition.Id))
             .ToList();
 
         if (matches.Count == 0)
@@ -1578,89 +1728,32 @@ public partial class HomeView : UserControl
             return;
         }
 
-        foreach (var widget in matches)
+        // 已在桌面的排前面（用户多半在管已放的东西），其余按注册顺序。
+        var placedWidgets = matches
+            .Where(widget => _placements.ContainsKey(widget.Definition.Id))
+            .ToList();
+        var restWidgets = matches
+            .Where(widget => !_placements.ContainsKey(widget.Definition.Id))
+            .ToList();
+
+        if (placedWidgets.Count > 0)
         {
-            var placed = _placements.ContainsKey(widget.Definition.Id);
-
-            var glyph = new Border
+            WidgetDrawerList.Children.Add(LibrarySectionCaption(
+                L.T("Home.Library.Section.Placed", "已放置")));
+            foreach (var widget in placedWidgets)
             {
-                Width = 30,
-                Height = 30,
-                CornerRadius = new CornerRadius(8),
-                Background = ThemeTokens.Brush(placed ? "NekoFieldBrush" : "NekoAccentSoftBrush"),
-                Child = new IconParkIcon
-                {
-                    Kind = widget.Definition.IconKey,
-                    Width = 15,
-                    Height = 15,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                },
-            };
-
-            var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            titleRow.Children.Add(new TextBlock
-            {
-                Text = widget.Definition.Title,
-                FontSize = 12.5,
-                FontWeight = FontWeight.SemiBold,
-                Foreground = ThemeTokens.Brush("NekoTextBrush"),
-            });
-            if (placed) titleRow.Children.Add(WidgetChrome.Pill(L.T("Home.Library.OnDesktop", "已在桌面"), "NekoMutedBrush", "NekoFieldBrush"));
-
-            var text = new StackPanel
-            {
-                VerticalAlignment = VerticalAlignment.Center,
-                Children = { titleRow },
-            };
-
-            var action = new Button
-            {
-                Classes = { "icon" },
-                Width = 28,
-                Height = 28,
-                Content = new IconParkIcon
-                {
-                    Kind = placed ? "IconCheck" : "IconPlus",
-                    Width = 12,
-                    Height = 12,
-                },
-            };
-            ToolTip.SetTip(action, placed
-                ? L.T("Home.Library.RemoveTip", "从桌面移除")
-                : L.T("Home.Library.AddTip", "添加到桌面"));
-            action.Click += (_, _) =>
-            {
-                if (placed) RemoveWidget(widget);
-                else AddWidget(widget);
-            };
-
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
-            row.Children.Add(glyph);
-            Grid.SetColumn(text, 1);
-            text.Margin = new Thickness(8, 0, 6, 0);
-            row.Children.Add(text);
-            Grid.SetColumn(action, 2);
-            row.Children.Add(action);
-
-            var rowBorder = new Border
-            {
-                Background = ThemeTokens.Brush(placed ? "NekoFieldSoftBrush" : "NekoCardSoftBrush"),
-                BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(9, 7),
-                Child = row,
-                Opacity = placed ? 0.78 : 1,
-            };
-
-            if (!placed)
-            {
-                rowBorder.Cursor = new Cursor(StandardCursorType.Hand);
-                rowBorder.PointerPressed += (_, e) => OnLibraryRowPressed(widget, rowBorder, e);
+                WidgetDrawerList.Children.Add(BuildLibraryRow(widget, placed: true));
             }
+        }
 
-            WidgetDrawerList.Children.Add(rowBorder);
+        if (restWidgets.Count > 0)
+        {
+            WidgetDrawerList.Children.Add(LibrarySectionCaption(
+                L.T("Home.Library.Section.Available", "可添加")));
+            foreach (var widget in restWidgets)
+            {
+                WidgetDrawerList.Children.Add(BuildLibraryRow(widget, placed: false));
+            }
         }
 
         UpdateDrawerHint();
@@ -1704,12 +1797,15 @@ public partial class HomeView : UserControl
     private void OpenWidgetDrawer()
     {
         RefreshDrawer();
-        WidgetDrawer.RenderTransform = TransformOperations.Parse("translateX(380px)");
         WidgetDrawer.IsVisible = true;
         GlassEffects.ApplyToCardSurface(WidgetDrawer);
-        Dispatcher.UIThread.Post(() =>
-            WidgetDrawer.RenderTransform = TransformOperations.Parse("translateX(0px)"),
-            DispatcherPriority.Render);
+
+        // 抽屉从右侧带一点缩放弹进来：位移 + 缩放走弹簧缓动（冲过目标再回落），
+        // 透明度在前 40% 淡入，所以能看清"弹"的过程。
+        UiAnimations.DrawerPopIn(WidgetDrawer, 380);
+
+        // 列表逐行错峰浮现：等面板基本到位（150ms）再开始，行像卡片一样一张张落下。
+        UiAnimations.StaggerFromLeft(WidgetDrawerList.Children, 22, 260, -18, initialDelay: 150);
     }
 
     private async void OnCloseWidgetDrawerClick(object? sender, RoutedEventArgs e) =>
@@ -1719,9 +1815,16 @@ public partial class HomeView : UserControl
     {
         if (!WidgetDrawer.IsVisible) return;
 
-        WidgetDrawer.RenderTransform = TransformOperations.Parse("translateX(380px)");
+        // 缩回：往右退的同时略微缩小、淡出，比直接滑走更有收束感。
+        // 行随面板一起淡出，不单独复位——复位会让入场到一半的行瞬间跳到全不透明。
+        // 下次打开时 RefreshDrawer 会在重建前统一作废旧行。
+        UiAnimations.DrawerPopOut(WidgetDrawer, 380);
+
         await System.Threading.Tasks.Task.Delay(WidgetDrawerCloseDelayMs);
         WidgetDrawer.IsVisible = false;
+
+        // 收尾：把姿态和透明度归位，下次打开从干净状态起手。
+        UiAnimations.Reset(WidgetDrawer);
     }
 
 }

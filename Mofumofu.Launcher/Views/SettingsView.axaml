@@ -775,6 +775,9 @@
                                     <Grid ColumnDefinitions="*,Auto">
                                         <StackPanel Spacing="2" Margin="0,0,16,0">
                                             <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.Blur}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.BlurHint}"
+                                                       Classes="row-hint"
+                                                       Foreground="{DynamicResource NekoDangerBrush}" />
                                         </StackPanel>
                                         <ToggleSwitch Grid.Column="1" x:Name="PanelBlurToggle" IsChecked="True"
                                                       IsCheckedChanged="OnPanelBlurChanged" />

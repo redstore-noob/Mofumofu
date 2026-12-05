@@ -283,6 +283,9 @@ public static class ThemeManager
         palette["NekoDangerBrush"] = [light ? "#C93B41" : "#E5484D"];
         palette["NekoDangerOnBrush"] = ["#FFFFFF"];
         palette["NekoSuccessBrush"] = [light ? "#1F9D63" : "#4CC38A"];
+        palette["NekoSuccessHoverBrush"] = [light ? "#24B26F" : "#5FD49C"];
+        palette["NekoSuccessPressedBrush"] = [light ? "#1A8755" : "#3FAE7A"];
+        palette["NekoSuccessOnBrush"] = ["#FFFFFF"];
         palette["NekoWarningBrush"] = [light ? "#B9791A" : "#F2AE49"];
         palette["NekoInfoBrush"] = [light ? "#2C7FC0" : "#5AA9E6"];
 
@@ -313,24 +316,71 @@ public static class ThemeManager
 
         foreach (var (key, colors) in palette)
         {
-            if (!Application.Current.TryFindResource(key, out var resource)) continue;
-
-            switch (resource)
+            foreach (var resource in FindResources(key))
             {
-                case SolidColorBrush brush when colors.Length > 0:
-                    brush.Color = Color.Parse(colors[0]);
-                    BaseBrushColors[key] = brush.Color;
-                    break;
-                case LinearGradientBrush gradient:
-                    for (var i = 0; i < gradient.GradientStops.Count && i < colors.Length; i++)
-                    {
-                        gradient.GradientStops[i].Color = Color.Parse(colors[i]);
-                    }
-                    break;
+                switch (resource)
+                {
+                    case SolidColorBrush brush when colors.Length > 0:
+                        brush.Color = Color.Parse(colors[0]);
+                        BaseBrushColors[key] = brush.Color;
+                        break;
+                    case LinearGradientBrush gradient:
+                        for (var i = 0; i < gradient.GradientStops.Count && i < colors.Length; i++)
+                        {
+                            gradient.GradientStops[i].Color = Color.Parse(colors[i]);
+                        }
+                        break;
+                }
             }
         }
 
         ApplyPanelOpacity();
+    }
+
+    /// <summary>
+    /// 同一个资源键在整个应用里可能有好几份画刷实例：AppStyles 一份、NekoUI 的 NekoTokens 一份，
+    /// 主题字典里还可能再有。原先只改 <c>TryFindResource</c> 返回的那一份，另一份会永远停在旧颜色上，
+    /// 表现为"切过主题之后有些地方的字色不跟着变"。这里把所有实例都找出来一起改。
+    /// </summary>
+    private static IEnumerable<object> FindResources(string key)
+    {
+        if (Application.Current is not { } app) yield break;
+
+        var visited = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<object>();
+        pending.Push(app.Resources);
+        pending.Push(app.Styles);
+
+        while (pending.Count > 0)
+        {
+            object node = pending.Pop();
+            if (!visited.Add(node)) continue;
+
+            if (node is IResourceProvider provider &&
+                provider.TryGetResource(key, null, out var value) &&
+                value is not null)
+            {
+                yield return value;
+            }
+
+            switch (node)
+            {
+                case Styles styles:
+                    pending.Push(styles.Resources);
+                    foreach (var child in styles) pending.Push(child);
+                    break;
+                case Style style:
+                    pending.Push(style.Resources);
+                    break;
+                case IResourceDictionary dictionary:
+                    foreach (var merged in dictionary.MergedDictionaries) pending.Push(merged);
+                    foreach (var pair in dictionary)
+                    {
+                        if (pair.Value is IResourceProvider or IStyle) pending.Push(pair.Value);
+                    }
+                    break;
+            }
+        }
     }
 
     /// <summary>
@@ -345,10 +395,13 @@ public static class ThemeManager
         foreach (var key in PanelOpacityBrushKeys)
         {
             if (!BaseBrushColors.TryGetValue(key, out var baseColor)) continue;
-            if (!Application.Current.TryFindResource(key, out var resource) || resource is not SolidColorBrush brush) continue;
 
             var alpha = (byte)Math.Round(baseColor.A * factor);
-            brush.Color = Color.FromArgb(alpha, baseColor.R, baseColor.G, baseColor.B);
+            foreach (var resource in FindResources(key))
+            {
+                if (resource is not SolidColorBrush brush) continue;
+                brush.Color = Color.FromArgb(alpha, baseColor.R, baseColor.G, baseColor.B);
+            }
         }
     }
 }

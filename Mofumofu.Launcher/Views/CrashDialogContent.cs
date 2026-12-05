@@ -323,13 +323,25 @@ public static class CrashDialogContent
                 Text = text,
                 FontSize = 11,
                 FontWeight = FontWeight.Bold,
-                Foreground = Brushes.White,
+                Foreground = OnColor(brush),
             },
             Background = brush,
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(8, 2, 8, 3),
             VerticalAlignment = VerticalAlignment.Top,
         };
+    }
+
+    /// <summary>
+    /// 语义色徽标上的字色：按底色亮度选深/白。深色主题下 NekoWarningBrush / NekoInfoBrush 本身很亮，
+    /// 再压白字会看不清；判定规则与 ThemeManager 的 onAccent 一致。
+    /// </summary>
+    private static IBrush OnColor(IBrush background)
+    {
+        if (background is not ISolidColorBrush { Color: var c }) return Brushes.White;
+        return new SolidColorBrush(c.R * 0.299 + c.G * 0.587 + c.B * 0.114 > 140
+            ? Color.Parse("#06121A")
+            : Colors.White);
     }
 
     private static Control BuildModIssuesCard(LogAnalysisResult result)

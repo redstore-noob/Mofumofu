@@ -25,6 +25,35 @@
         <Style Selector="Grid#StartMenuOverlay TextBlock">
             <Setter Property="IsHitTestVisible" Value="False" />
         </Style>
+
+        <!-- 开始菜单行：只保留悬停底色，不要左侧指示条、不要任何描边 -->
+        <Style Selector="Grid#StartMenuOverlay Button.neko-row">
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FocusAdorner" Value="{x:Null}" />
+        </Style>
+        <Style Selector="Grid#StartMenuOverlay Button.neko-row /template/ Border#PART_HoverBar">
+            <Setter Property="Opacity" Value="0" />
+        </Style>
+        <Style Selector="Grid#StartMenuOverlay Button.neko-row:pointerover /template/ Border#PART_HoverBar">
+            <Setter Property="Opacity" Value="0" />
+        </Style>
+        <Style Selector="Grid#StartMenuOverlay Button.neko-row /template/ Border#PART_RootBorder">
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Grid#StartMenuOverlay Button.neko-row:pointerover /template/ Border#PART_RootBorder">
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Grid#StartMenuOverlay Button.neko-row /template/ ContentPresenter">
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Grid#StartMenuOverlay Button.neko-row:pointerover /template/ ContentPresenter">
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
     </Window.Styles>
 
     <Panel x:Name="RootPanel" Background="{DynamicResource NekoSurfaceBrush}" ClipToBounds="True">
@@ -147,6 +176,18 @@
 
                 <Grid x:Name="StartMenuOverlay" IsVisible="False" Background="Transparent"
                       PointerPressed="OnStartMenuOverlayPointerPressed">
+                    <!-- 开场遮罩：压暗背景，让菜单从桌面上"浮"起来 -->
+                    <Border x:Name="StartMenuScrim" IsHitTestVisible="False" Opacity="0"
+                            Background="#46000000" />
+                    <!-- 强调色辉光：弹出时先亮一下再回落，尺寸跟随菜单卡片 -->
+                    <Border x:Name="StartMenuAura" IsHitTestVisible="False" Opacity="0"
+                            Width="380"
+                            Height="{Binding #StartMenuCard.Bounds.Height}"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Bottom"
+                            Margin="16,0,0,70"
+                            CornerRadius="16"
+                            Background="Transparent" />
                     <Border x:Name="StartMenuCard"
                             Width="380"
                             MaxHeight="680"
