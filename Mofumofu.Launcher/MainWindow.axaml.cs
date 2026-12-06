@@ -449,8 +449,8 @@ public partial class MainWindow : NekoWindow
         "online" => new OnlineView(),
         "servers" => new ServersView(),
         "plugins" => new PluginsView(),
-        "mofuagent" => new MofuAgentView(),
-        "mofuagent-settings" => new MofuAgentSettingsView(),
+        "mofuagent" => new AgentChatPage(),
+        "mofuagent-settings" => new AgentOptionsPage(),
         "creator" => new CreatorView(),
         "settings" => new SettingsView(),
         "debug" => new DebugView(),
@@ -471,7 +471,7 @@ public partial class MainWindow : NekoWindow
             page = CreatePage(pageId);
             _pageCache[pageId] = page;
         }
-        if (page is not MofuAgentView agent || !agent.TryPrepareTask(task)) return false;
+        if (page is not AgentChatPage agent || !agent.TryPrepareTask(task)) return false;
         Navigate(pageId);
         return true;
     }

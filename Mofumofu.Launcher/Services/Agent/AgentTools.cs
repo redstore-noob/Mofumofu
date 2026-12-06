@@ -361,6 +361,25 @@ public static class AgentMemory
         }
     }
 
+    public static void Remove(string note)
+    {
+        if (string.IsNullOrWhiteSpace(note)) return;
+
+        lock (Gate)
+        {
+            try
+            {
+                List<string> notes = All().ToList();
+                int removed = notes.RemoveAll(item => string.Equals(item, note, StringComparison.OrdinalIgnoreCase));
+                if (removed > 0)
+                    AgentSettingsStore.AtomicWrite(PathFile, JsonSerializer.Serialize(notes));
+            }
+            catch
+            {
+            }
+        }
+    }
+
     public static IReadOnlyList<string> Search(string? keyword, int limit)
     {
         IReadOnlyList<string> notes = All();

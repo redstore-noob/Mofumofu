@@ -13,5 +13,6 @@
         <StyleInclude Source="avares://NekoUI/Themes/NekoTheme.axaml" />
         <StyleInclude Source="avares://AvaloniaEdit/Themes/Simple/AvaloniaEdit.xaml" />
         <StyleInclude Source="avares://Mofumofu.Launcher/Styles/AppStyles.axaml" />
+        <StyleInclude Source="avares://Mofumofu.Launcher/Styles/AgentChatStyles.axaml" />
     </Application.Styles>
 </Application>
