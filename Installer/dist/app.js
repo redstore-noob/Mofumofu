@@ -49,6 +49,9 @@ const dict = {
     "status.preparing": "正在准备…",
     "status.checkDir": "检查安装目录…",
     "status.copy": "复制程序文件…",
+    "status.uninstaller": "写入卸载程序…",
+    "status.elevated": "等待管理员授权…",
+    "status.cleanup": "清理旧版本文件…",
     "status.register": "注册卸载信息…",
     "status.shortcut": "创建快捷方式…",
     "status.done": "安装完成",
@@ -106,6 +109,9 @@ const dict = {
     "status.preparing": "Preparing…",
     "status.checkDir": "Checking install folder…",
     "status.copy": "Copying files…",
+    "status.uninstaller": "Writing uninstaller…",
+    "status.elevated": "Waiting for administrator approval…",
+    "status.cleanup": "Removing old files…",
     "status.register": "Registering uninstall entry…",
     "status.shortcut": "Creating shortcuts…",
     "status.done": "Installation complete",
@@ -133,6 +139,9 @@ const BACKEND_STATUS = {
   "正在准备…": "status.preparing",
   "检查安装目录…": "status.checkDir",
   "复制程序文件…": "status.copy",
+  "写入卸载程序…": "status.uninstaller",
+  "等待管理员授权…": "status.elevated",
+  "清理旧版本文件…": "status.cleanup",
   "注册卸载信息…": "status.register",
   "创建快捷方式…": "status.shortcut",
   "安装完成": "status.done",
@@ -193,6 +202,7 @@ function collectElements() {
     installError: byId("install-error"),
     errorMsg: byId("error-msg"),
     sumPath: byId("sum-path"),
+    doneWarning: byId("done-warning"),
     sumVersion: byId("sum-version"),
     launch: byId("launch"),
   };
@@ -273,7 +283,12 @@ function listen(event, handler) {
 function mock(command, args) {
   switch (command) {
     case "app_info":
-      return { name: "Mofumofu", version: "2.4.0", publisher: "Mofumofu Project" };
+      return {
+        name: "Mofumofu",
+        version: "2.4.0",
+        publisher: "Mofumofu Project",
+        install_dir: null,
+      };
     case "default_install_path":
       return "C:\\Program Files\\Mofumofu";
     case "disk_info":
@@ -587,6 +602,9 @@ function handleFinished(report) {
   app.busy = false;
   setProgress(100, "status.done");
   el.sumPath.textContent = app.path;
+  // 安装成功但有非致命问题（卸载注册项被拦、快捷方式建不出来）时必须让用户看见
+  el.doneWarning.textContent = (report && report.warning) || "";
+  el.doneWarning.hidden = !(report && report.warning);
   setTimeout(() => showStep(4), 260);
 }
 
@@ -726,6 +744,12 @@ async function boot() {
       app.version = info.version;
       renderVersion();
       syncBar();
+    }
+    // 命令行给了 --dir 就用它预填安装目录
+    if (info && info.install_dir) {
+      app.path = info.install_dir;
+      el.pathInput.value = info.install_dir;
+      renderPathError();
     }
   } catch (error) {
     /* 忽略，沿用默认版本号 */
