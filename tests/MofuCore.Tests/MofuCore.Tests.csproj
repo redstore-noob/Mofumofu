@@ -21,7 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\Mofumofu.RemoteProtocol\Mofumofu.RemoteProtocol.csproj" />
+    <ProjectReference Include="..\..\MofuCore\MofuCore.csproj" />
   </ItemGroup>
 
 </Project>

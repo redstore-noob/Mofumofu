@@ -1,0 +1,170 @@
+using System;
+using System.IO;
+using System.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using MofuCore.Config;
+using Mofumofu.Launcher.Controls;
+using Mofumofu.Launcher.Views;
+using NekoUI.Controls;
+using Xunit;
+
+namespace Mofumofu.Launcher.Tests;
+
+/// <summary>
+/// 界面冒烟：重写后的 MofuAgent 聊天页 / 设置页是纯代码搭建，编译通过不代表运行不炸，
+/// 这里在无头平台上真正构造、挂到窗口并跑一遍布局与样式解析。
+/// </summary>
+public class AgentViewSmokeTests
+{
+    private static void IsolateDataRoot()
+    {
+        string root = Path.Combine(AppContext.BaseDirectory, "test-data", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        YamlRead.DataRoot = root;
+    }
+
+    private static Window Host(Control content)
+    {
+        var window = new Window { Width = 1400, Height = 900, Content = content };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        window.Measure(new Size(1400, 900));
+        window.Arrange(new Rect(0, 0, 1400, 900));
+        Dispatcher.UIThread.RunJobs();
+        return window;
+    }
+
+    [Fact]
+    public void AgentChatViewBuildsAndLaysOut()
+    {
+        HeadlessUi.Run(() =>
+        {
+            IsolateDataRoot();
+
+            var view = new AgentChatPage();
+            Window window = Host(view);
+
+            Assert.True(view.GetVisualDescendants().OfType<TextBox>().Count() >= 2, "聊天页应包含搜索框与输入框");
+            Assert.True(view.GetVisualDescendants().OfType<Button>().Any(), "聊天页应包含按钮");
+
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public void AgentSettingsViewBuildsAndLaysOut()
+    {
+        HeadlessUi.Run(() =>
+        {
+            IsolateDataRoot();
+
+            var view = new AgentOptionsPage();
+            Window window = Host(view);
+
+            Assert.True(view.GetVisualDescendants().OfType<Button>().Any(), "设置页应包含标签导航按钮");
+
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public void MarkdownRendererHandlesCommonSyntax()
+    {
+        HeadlessUi.Run(() =>
+        {
+            string fence = new string(Convert.ToChar(96), 3);
+            string markdown = string.Join("\n", new[]
+            {
+                "# 标题",
+                "",
+                "普通段落，带 " + fence + "inline" + fence + " 代码与 **粗体**。",
+                "",
+                fence + "csharp",
+                "var x = 1;",
+                fence,
+                "",
+                "- 列表项一",
+                "- 列表项二",
+                "",
+                "> 引用块",
+                "",
+                "| 列 A | 列 B |",
+                "| --- | --- |",
+                "| 1 | 2 |",
+            });
+
+            Control rendered = MofuMarkdown.Render(markdown);
+            Window window = Host(rendered);
+
+            string text = UiText.Of(rendered);
+            Assert.Contains("标题", text);
+            Assert.Contains("列表项一", text);
+            Assert.Contains("引用块", text);
+            Assert.Contains("var x = 1;", text);
+            Assert.Contains("列 A", text);
+
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public void NekoSideViewSwitchesContentWithoutThrowing()
+    {
+        HeadlessUi.Run(() =>
+        {
+            var side = new NekoSideView { ShowContent = true };
+            side.Items.Add(new NekoSideViewItem { Header = "一", IconKind = "Home", Content = new TextBlock { Text = "第一页" } });
+            side.Items.Add(new NekoSideViewItem { Header = "二", IconKind = "Setting", Content = new TextBlock { Text = "第二页" } });
+
+            Window window = Host(side);
+
+            side.SelectedIndex = 1;
+            Dispatcher.UIThread.RunJobs();
+            side.SelectedIndex = 0;
+            Dispatcher.UIThread.RunJobs();
+
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public void MarkdownRendererSurvivesMalformedInputAndCoversInlineSyntax()
+    {
+        HeadlessUi.Run(() =>
+        {
+            string fence = new string(Convert.ToChar(96), 3);
+            string[] samples =
+            {
+                "",
+                "   ",
+                "未闭合的围栏 " + fence + "csharp\nvar x = 1;",
+                "**未闭合的粗体 *斜体 " + fence + "未闭合代码",
+                "[标签](http://example.com) 与 ~~删除线~~",
+                "1. 第一项\n2. 第二项",
+                "| 只有表头 |\n| --- |",
+                "***",
+                "> 引用\n> 续行",
+            };
+
+            foreach (string sample in samples)
+            {
+                Window window = Host(MofuMarkdown.Render(sample));
+                window.Close();
+            }
+
+            Window nullWindow = Host(MofuMarkdown.Render(null));
+            nullWindow.Close();
+
+            Window ordered = Host(MofuMarkdown.Render("1. 第一项\n2. 第二项\n\n~~删除~~ [标签](http://example.com)"));
+            string text = UiText.Of(ordered);
+            Assert.Contains("第一项", text);
+            Assert.Contains("第二项", text);
+            Assert.Contains("删除", text);
+            Assert.Contains("标签", text);
+            ordered.Close();
+        });
+    }
+}

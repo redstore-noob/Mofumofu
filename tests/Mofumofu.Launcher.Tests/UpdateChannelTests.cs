@@ -4,10 +4,10 @@ using Xunit;
 namespace Mofumofu.Launcher.Tests;
 
 /// <summary>
-/// CI tag 的通道识别规则：纯数字版本号=正式版，带 preview.N 后缀=预览版。
-/// 这里的判定必须与 .github/scripts/parse_version.py 保持一致。
+/// 更新标签解析与通道判定。这里的规则必须和 .github/scripts/parse_version.py 保持一致：
+/// 纯数字标签是正式版，带 preview.N 才是预览版。
 /// </summary>
-public sealed class UpdateVersionTests
+public sealed class UpdateChannelTests
 {
     [Theory]
     [InlineData("1.2.3")]
@@ -15,9 +15,10 @@ public sealed class UpdateVersionTests
     [InlineData("V1.2.3")]
     [InlineData("1.2")]
     [InlineData("1.2.3.4")]
-    public void TryParse_PureNumericTag_IsStable(string tag)
+    public void Numeric_tags_are_stable(string tag)
     {
-        Assert.True(UpdateVersion.TryParse(tag, out UpdateVersion version));
+        UpdateVersion version = Parse(tag);
+
         Assert.False(version.IsPreview);
         Assert.Equal(UpdateChannel.Stable, version.Channel);
         Assert.Null(version.Preview);
@@ -29,12 +30,13 @@ public sealed class UpdateVersionTests
     [InlineData("1.2.3preview.1", 1)]
     [InlineData("1.2.3+preview.3", 3)]
     [InlineData("v1.2.3-PREVIEW.2", 2)]
-    public void TryParse_PreviewTag_IsPreview(string tag, int expectedPreview)
+    public void Preview_tags_carry_their_sequence_number(string tag, int expected)
     {
-        Assert.True(UpdateVersion.TryParse(tag, out UpdateVersion version));
+        UpdateVersion version = Parse(tag);
+
         Assert.True(version.IsPreview);
         Assert.Equal(UpdateChannel.Preview, version.Channel);
-        Assert.Equal(expectedPreview, version.Preview);
+        Assert.Equal(expected, version.Preview);
     }
 
     [Theory]
@@ -42,40 +44,40 @@ public sealed class UpdateVersionTests
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("Mofu_Snapshot")]
-    [InlineData("1.2.3-beta.1")]      // 只有 preview.N 算预览版
-    [InlineData("1.2.3-preview")]     // 缺序号
-    [InlineData("1.2.3-preview.x")]   // 序号不是数字
+    [InlineData("1.2.3-beta.1")]
+    [InlineData("1.2.3-preview")]
+    [InlineData("1.2.3-preview.x")]
     [InlineData("1.2.3-preview.1.2")]
-    [InlineData("1.2.3.4.5")]         // 数字段超过 4 段
+    [InlineData("1.2.3.4.5")]
     [InlineData("release-1.2.3")]
-    public void TryParse_UnrecognizedTag_Fails(string? tag)
+    public void Unrecognized_tags_are_rejected(string? tag)
     {
         Assert.False(UpdateVersion.TryParse(tag, out _));
     }
 
     [Fact]
-    public void TryParse_TrimsSurroundingWhitespace()
+    public void Surrounding_whitespace_is_trimmed()
     {
         Assert.True(UpdateVersion.TryParse("  v1.2.3-preview.1  ", out UpdateVersion version));
         Assert.Equal(1, version.Preview);
     }
 
     [Fact]
-    public void CompareTo_HigherNumberWinsRegardlessOfChannel()
+    public void Numbers_win_over_channel()
     {
         Assert.True(Parse("1.3.0-preview.1") > Parse("1.2.9"));
         Assert.True(Parse("1.2.9") > Parse("1.2.3-preview.9"));
     }
 
     [Fact]
-    public void CompareTo_SameNumber_StableBeatsPreview()
+    public void Stable_beats_preview_with_the_same_numbers()
     {
         Assert.True(Parse("1.2.3") > Parse("1.2.3-preview.9"));
         Assert.True(Parse("1.2.3-preview.9") < Parse("1.2.3"));
     }
 
     [Fact]
-    public void CompareTo_PreviewNumbersAreOrdered()
+    public void Preview_sequence_is_numeric_not_lexicographic()
     {
         Assert.True(Parse("1.2.3-preview.2") > Parse("1.2.3-preview.1"));
         Assert.True(Parse("1.2.3-preview.10") > Parse("1.2.3-preview.9"));
@@ -83,14 +85,14 @@ public sealed class UpdateVersionTests
     }
 
     [Fact]
-    public void CompareTo_MissingSegmentsAreTreatedAsZero()
+    public void Missing_segments_count_as_zero()
     {
         Assert.Equal(0, Parse("1.2").CompareTo(Parse("1.2.0")));
         Assert.Equal(0, Parse("1.2").CompareTo(Parse("1.2.0.0")));
     }
 
     [Fact]
-    public void ToString_NormalizesTagForms()
+    public void ToString_normalizes_the_tag_forms()
     {
         Assert.Equal("1.2.3", Parse("v1.2.3").ToString());
         Assert.Equal("1.2.0", Parse("1.2").ToString());
@@ -105,13 +107,13 @@ public sealed class UpdateVersionTests
     [InlineData(" preview ", UpdateChannel.Preview)]
     [InlineData("unknown", UpdateChannel.Stable)]
     [InlineData(null, UpdateChannel.Stable)]
-    public void UpdateChannels_Parse_DefaultsToStable(string? stored, UpdateChannel expected)
+    public void Stored_channel_defaults_to_stable(string? stored, UpdateChannel expected)
     {
         Assert.Equal(expected, UpdateChannels.Parse(stored));
     }
 
     [Fact]
-    public void UpdateChannels_StorageRoundTrips()
+    public void Channel_storage_round_trips()
     {
         Assert.Equal("stable", UpdateChannels.ToStorage(UpdateChannel.Stable));
         Assert.Equal("preview", UpdateChannels.ToStorage(UpdateChannel.Preview));
@@ -120,7 +122,7 @@ public sealed class UpdateVersionTests
     }
 
     [Fact]
-    public void UpdateChannels_Matches_SeparatesChannelsByTagShape()
+    public void Channels_match_by_tag_shape()
     {
         UpdateVersion stable = Parse("1.2.3");
         UpdateVersion preview = Parse("1.2.3-preview.1");
@@ -129,13 +131,6 @@ public sealed class UpdateVersionTests
         Assert.False(UpdateChannels.Matches(stable, UpdateChannel.Preview));
         Assert.True(UpdateChannels.Matches(preview, UpdateChannel.Preview));
         Assert.False(UpdateChannels.Matches(preview, UpdateChannel.Stable));
-    }
-
-    /// <summary>预览通道的用户切回正式通道时，同数字的正式版要算「更新」。</summary>
-    [Fact]
-    public void IsNewerLogic_PreviewUserSeesSameNumberStableAsNewer()
-    {
-        Assert.True(Parse("1.2.3") > Parse("1.2.3-preview.5"));
     }
 
     private static UpdateVersion Parse(string tag)

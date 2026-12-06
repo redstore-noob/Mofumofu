@@ -419,8 +419,8 @@ jobs:
           go vet ./...
           go test ./...
 
-      - name: Test remote protocol
-        run: dotnet test tests/Mofumofu.RemoteProtocol.Tests/Mofumofu.RemoteProtocol.Tests.csproj -c Release
+      - name: Test core
+        run: dotnet test tests/MofuCore.Tests/MofuCore.Tests.csproj -c Release
 
       - name: Test launcher backends
         run: dotnet test tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj -c Release

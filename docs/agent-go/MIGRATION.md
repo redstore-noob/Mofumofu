@@ -417,7 +417,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
 .NET 回归：
 
 ```bash
-dotnet test tests/Mofumofu.RemoteProtocol.Tests/Mofumofu.RemoteProtocol.Tests.csproj -c Release
+dotnet test tests/MofuCore.Tests/MofuCore.Tests.csproj -c Release
 dotnet test tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj -c Release
 ```
 
