@@ -200,5 +200,10 @@
   "Instances.Content.UpdateAllPartial": "{0} updated, {1} failed (old files backed up)",
   "Instances.Content.CheckUpdatesFailed": "Update check failed: {0}",
   "Instances.Content.NoMods": "This instance has no mods yet",
-  "Instances.Content.NoModsReadable": "Could not read the mod files — check permissions"
+  "Instances.Content.NoModsReadable": "Could not read the mod files — check permissions",
+  "Instances.Detail.Worlds": "Worlds",
+  "Instances.Detail.Playtime": "Playtime",
+  "Instances.Playtime.LessThanMinute": "Under 1 minute",
+  "Instances.Playtime.Minutes": "{0} min",
+  "Instances.Playtime.HoursMinutes": "{0} h {1} min"
 }

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 
 namespace Mofumofu.Launcher.Services;
@@ -9,7 +10,7 @@ public sealed class VersionChoice
 
     public string DisplayName { get; init; } = string.Empty;
 
-    public Bitmap? Icon { get; init; }
+    public IImage? Icon { get; init; }
 }
 
 public sealed class AccountChoice : INotifyPropertyChanged

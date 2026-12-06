@@ -195,5 +195,10 @@
   "Instances.Worlds.Import.Failed": "ワールドの読み込みに失敗：{0}",
   "Instances.Worlds.Import.NoLevel": "ZIP 内に level.dat が見つかりません（アーカイブ直下か唯一のサブフォルダに置く必要があります）",
   "Instances.Worlds.Import.Title": "読み込むワールド ZIP を選択",
-  "Instances.Worlds.Rewind": "Rewind タイムライン"
+  "Instances.Worlds.Rewind": "Rewind タイムライン",
+  "Instances.Detail.Worlds": "セーブ数",
+  "Instances.Detail.Playtime": "プレイ時間",
+  "Instances.Playtime.LessThanMinute": "1 分未満",
+  "Instances.Playtime.Minutes": "{0} 分",
+  "Instances.Playtime.HoursMinutes": "{0} 時間 {1} 分"
 }

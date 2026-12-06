@@ -813,7 +813,7 @@ public partial class CreatorView
                         }
                         string version = (string.IsNullOrWhiteSpace(launchProfile.InheritsFrom) ? fileName : launchProfile.InheritsFrom);
                         int count = realModNames(text2).Count;
-                        list.Add(new InstanceInfo(fileName, fileName, version, loader, "avares://Mofumofu.Launcher/Assets/instance-icons/vanilla.png", File.GetLastWriteTime(path2).ToString("yyyy-MM-dd HH:mm"), string.Empty, YamlRead.JavaExecutable, maximumMemoryMb, count, 0));
+                        list.Add(new InstanceInfo(fileName, fileName, version, loader, InstanceIcons.AssetPath("vanilla"), File.GetLastWriteTime(path2).ToString("yyyy-MM-dd HH:mm"), string.Empty, YamlRead.JavaExecutable, maximumMemoryMb, count, 0));
                     }
                     catch (Exception)
                     {

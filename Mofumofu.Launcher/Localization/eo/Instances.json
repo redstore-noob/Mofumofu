@@ -195,5 +195,10 @@
   "Instances.Worlds.Import.Failed": "Importo malsukcesis: {0}",
   "Instances.Worlds.Import.NoLevel": "level.dat ne trovitas en la ZIP (devas esti en la radiko aŭ en la sola subdosierujo)",
   "Instances.Worlds.Import.Title": "Elekti la importotan mondan ZIP",
-  "Instances.Worlds.Rewind": "Rewind-tempolinio"
+  "Instances.Worlds.Rewind": "Rewind-tempolinio",
+  "Instances.Detail.Worlds": "Konservitaĵoj",
+  "Instances.Detail.Playtime": "Ludtempo",
+  "Instances.Playtime.LessThanMinute": "Malpli ol 1 minuto",
+  "Instances.Playtime.Minutes": "{0} min",
+  "Instances.Playtime.HoursMinutes": "{0} h {1} min"
 }

@@ -15,6 +15,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Data.Converters;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Media.Transformation;
 using Avalonia.Platform;
@@ -26,6 +27,7 @@ using MofuCore.Download.Minecraft;
 using MofuCore.Download.Modrinth;
 using MofuCore.Java;
 using MofuCore.Launch;
+using MofuCore.Tools;
 using Mofumofu.Launcher.Mock;
 using Mofumofu.Launcher.Models;
 using Mofumofu.Launcher.Services;
@@ -38,19 +40,8 @@ public sealed class InstanceIconConverter : IValueConverter
 {
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        if (value is not string path || string.IsNullOrWhiteSpace(path))
-        {
-            return null;
-        }
-
-        try
-        {
-            return new Bitmap(AssetLoader.Open(new Uri(path)));
-        }
-        catch
-        {
-            return null;
-        }
+        // 示例图标全是 SVG：统一走 InstanceIcons，解析成矢量 Drawing，列表里不落位图
+        return value is string path ? InstanceIcons.Load(path) : null;
     }
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
@@ -305,22 +296,8 @@ public partial class InstancesView : UserControl
         return "Vanilla";
     }
 
-    private static string InstanceIconFor(string loader, string version, string type)
-    {
-        string file = loader switch
-        {
-            "Fabric" => "fabric.png",
-            "Quilt" => "fabric.png",
-            "Forge" => "forge.png",
-            "NeoForge" => "neoforge.png",
-            "OptiFine" => "command_block.png",
-            "LiteLoader" => "liteloader.png",
-            _ => type == "snapshot" ? "snapshot_version.png"
-                : version.StartsWith("1.7", StringComparison.Ordinal) ? "old_version.png"
-                : "vanilla.png",
-        };
-        return "avares://Mofumofu.Launcher/Assets/instance-icons/" + file;
-    }
+    private static string InstanceIconFor(string loader, string version, string type) =>
+        InstanceIcons.ForLoader(loader, version, type);
 
     private static int CountFiles(string directory)
     {
@@ -725,14 +702,20 @@ public partial class InstancesView : UserControl
         DetailIcon.Source = LoadBitmap(info.Icon);
         DetailName.Text = info.Name;
         DetailSub.Text = $"{info.Version} · {info.Loader}";
-        DetailMemoryValue.Text = L.T("Instances.Detail.MemoryValue", "{0} MB", info.MemoryMb);
-        DetailJavaValue.Text = JavaLabel(info.JavaPath);
-        DetailLastPlayedValue.Text = info.LastPlayed;
+        // 关键信息三件套：存档数量 / 上次游玩 / 游玩时间，都从实例的 saves 目录现读
+        InstanceActivityInfo activity = ReadActivity(info);
+        string playtime = FormatPlaytime(activity.Playtime);
+        string lastPlayed = activity.LastPlayed?.ToString("yyyy-MM-dd HH:mm")
+                            ?? L.T("Instances.Detail.Unknown", "未记录");
 
-        StatPlaytime.Text = info.Playtime;
+        DetailWorldCountValue.Text = L.T("Instances.Count.Units", "{0} 个", activity.WorldCount);
+        DetailLastPlayedValue.Text = lastPlayed;
+        DetailPlaytimeValue.Text = playtime;
+
+        StatPlaytime.Text = playtime;
         StatMods.Text = L.T("Instances.Count.Units", "{0} 个", info.ModCount);
-        StatWorlds.Text = L.T("Instances.Count.Units", "{0} 个", info.WorldCount);
-        StatLastPlayed.Text = info.LastPlayed;
+        StatWorlds.Text = L.T("Instances.Count.Units", "{0} 个", activity.WorldCount);
+        StatLastPlayed.Text = lastPlayed;
 
         var requiredJava = MofuCore.Server.ServerManage.RequiredJavaMajorVersion(info.Version);
         JavaRequirementText.Text = L.T("Instances.Java.RequirementCurrent",
@@ -756,6 +739,26 @@ public partial class InstancesView : UserControl
 
         LoadContentLists(info);
         LoadOptions(info);
+    }
+
+    /// <summary>读实例的存档数量 / 上次游玩 / 游玩时间：隔离目录优先，非隔离时与游戏根目录去重。</summary>
+    private InstanceActivityInfo ReadActivity(InstanceInfo info)
+    {
+        string isolated = Path.Combine(InstanceRoot(info.Id), "saves");
+        string shared = Path.Combine(_gameDirectory, "saves");
+        return InstanceActivity.Read(isolated, shared);
+    }
+
+    /// <summary>游玩时长文案：读不到统计文件时显示「未记录」，不猜。</summary>
+    private static string FormatPlaytime(TimeSpan span)
+    {
+        if (span <= TimeSpan.Zero) return L.T("Instances.Detail.Unknown", "未记录");
+
+        int hours = (int)span.TotalHours;
+        int minutes = span.Minutes;
+        if (hours <= 0 && minutes <= 0) return L.T("Instances.Playtime.LessThanMinute", "不足 1 分钟");
+        if (hours <= 0) return L.T("Instances.Playtime.Minutes", "{0} 分钟", minutes);
+        return L.T("Instances.Playtime.HoursMinutes", "{0} 小时 {1} 分", hours, minutes);
     }
 
     private string? OptionsPath(InstanceInfo info)
@@ -874,17 +877,7 @@ public partial class InstancesView : UserControl
         File.WriteAllText(path, string.Join(Environment.NewLine, output) + Environment.NewLine);
     }
 
-    private static Bitmap? LoadBitmap(string uri)
-    {
-        try
-        {
-            return new Bitmap(AssetLoader.Open(new Uri(uri)));
-        }
-        catch
-        {
-            return null;
-        }
-    }
+    private static IImage? LoadBitmap(string uri) => InstanceIcons.Load(uri);
 
     private static string JavaLabel(string path)
     {
@@ -1498,7 +1491,7 @@ public partial class InstancesView : UserControl
             MemorySlider.Value = manual;
             InstanceMemoryMode.SelectedIndex = config.AutomaticMemory == true ? 1
                 : config.AutomaticMemory == false || config.MaxMemoryMB > 0 ? 2 : 0;
-            DetailMemoryValue.Text = $"{memory.MaximumMb} MiB";
+
         }
         finally { _loadingMemory = false; }
         UpdateInstanceMemoryPreview();
@@ -1612,8 +1605,7 @@ public partial class InstancesView : UserControl
                     MemoryMb = mb,
                     JavaPath = settings.JavaExecutable,
                 };
-                DetailMemoryValue.Text = L.T("Instances.Detail.MemoryValue", "{0} MB", mb);
-                DetailJavaValue.Text = JavaLabel(settings.JavaExecutable);
+
             }
 
             Shell.Toast(L.T("Instances.Toast.LaunchSaved", "已保存 {0} 的启动设置 · 内存 {1} MB",
@@ -1816,10 +1808,6 @@ public partial class InstancesView : UserControl
                 return;
             }
 
-            if (DetailJavaValue is not null)
-            {
-                DetailJavaValue.Text = entry?.DisplayName ?? L.T("Instances.Detail.JavaCustom", "自定义 Java");
-            }
             if (JavaPathBox is not null) JavaPathBox.Text = javaPath;
             _ = LoadJavaAsync();
             Shell.Toast(L.T("Instances.Toast.SetDefaultJava", "已将 {0} 设为默认 Java",

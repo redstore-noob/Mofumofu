@@ -326,24 +326,25 @@
                                 </Button>
                             </StackPanel>
 
+                            <!-- 关键信息：存档数量 / 上次游玩 / 游玩时间（内存与 Java 在各自的标签页里） -->
                             <Grid Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3"
                                   ColumnDefinitions="*,*,*" Margin="0,14,0,0">
                                 <StackPanel Spacing="1">
-                                    <TextBlock Text="{DynamicResource L.Instances.Detail.Memory}" Classes="caption" />
-                                    <TextBlock x:Name="DetailMemoryValue" Text="—"
+                                    <TextBlock Text="{DynamicResource L.Instances.Detail.Worlds}" Classes="caption" />
+                                    <TextBlock x:Name="DetailWorldCountValue" Text="—"
                                                FontSize="12.5" FontWeight="SemiBold"
                                                Foreground="{DynamicResource NekoTextBrush}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Spacing="1">
-                                    <TextBlock Text="{DynamicResource L.Instances.Detail.Java}" Classes="caption" />
-                                    <TextBlock x:Name="DetailJavaValue" Text="—"
+                                    <TextBlock Text="{DynamicResource L.Instances.Detail.LastPlayed}" Classes="caption" />
+                                    <TextBlock x:Name="DetailLastPlayedValue" Text="—"
                                                FontSize="12.5" FontWeight="SemiBold"
                                                Foreground="{DynamicResource NekoTextBrush}"
                                                TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Spacing="1">
-                                    <TextBlock Text="{DynamicResource L.Instances.Detail.LastPlayed}" Classes="caption" />
-                                    <TextBlock x:Name="DetailLastPlayedValue" Text="—"
+                                    <TextBlock Text="{DynamicResource L.Instances.Detail.Playtime}" Classes="caption" />
+                                    <TextBlock x:Name="DetailPlaytimeValue" Text="—"
                                                FontSize="12.5" FontWeight="SemiBold"
                                                Foreground="{DynamicResource NekoTextBrush}" />
                                 </StackPanel>

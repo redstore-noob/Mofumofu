@@ -195,5 +195,10 @@
   "Instances.Worlds.Import.Failed": "匯入存檔失敗：{0}",
   "Instances.Worlds.Import.NoLevel": "ZIP 裡沒有找到 level.dat（需要放在壓縮包根目錄或唯一子資料夾內）",
   "Instances.Worlds.Import.Title": "選擇要匯入的存檔 ZIP",
-  "Instances.Worlds.Rewind": "Rewind 時間軸"
+  "Instances.Worlds.Rewind": "Rewind 時間軸",
+  "Instances.Detail.Worlds": "存檔數量",
+  "Instances.Detail.Playtime": "遊玩時間",
+  "Instances.Playtime.LessThanMinute": "不足 1 分鐘",
+  "Instances.Playtime.Minutes": "{0} 分鐘",
+  "Instances.Playtime.HoursMinutes": "{0} 小時 {1} 分"
 }

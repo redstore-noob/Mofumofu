@@ -200,5 +200,10 @@
   "Instances.Content.UpdateAllPartial": "更新完成 {0} 个，失败 {1} 个（旧文件已备份）",
   "Instances.Content.CheckUpdatesFailed": "检查更新失败：{0}",
   "Instances.Content.NoMods": "这个实例还没有安装模组",
-  "Instances.Content.NoModsReadable": "模组文件读不出来，检查一下文件权限"
+  "Instances.Content.NoModsReadable": "模组文件读不出来，检查一下文件权限",
+  "Instances.Detail.Worlds": "存档数量",
+  "Instances.Detail.Playtime": "游玩时间",
+  "Instances.Playtime.LessThanMinute": "不足 1 分钟",
+  "Instances.Playtime.Minutes": "{0} 分钟",
+  "Instances.Playtime.HoursMinutes": "{0} 小时 {1} 分"
 }

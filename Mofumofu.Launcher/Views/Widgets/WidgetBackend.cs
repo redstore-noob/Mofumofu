@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using MofuCore.Config;
+using Mofumofu.Launcher.Services;
 
 namespace Mofumofu.Launcher.Views.Widgets;
 
@@ -436,22 +437,8 @@ internal static class WidgetBackend
         return "Vanilla";
     }
 
-    private static string InstanceIconFor(string loader, string version, string type)
-    {
-        var file = loader switch
-        {
-            "Fabric" => "fabric.png",
-            "Quilt" => "fabric.png",
-            "Forge" => "forge.png",
-            "NeoForge" => "neoforge.png",
-            "LiteLoader" => "liteloader.png",
-            _ => type == "snapshot" ? "snapshot_version.png"
-                : version.StartsWith("1.7", StringComparison.Ordinal) ? "old_version.png"
-                : "vanilla.png",
-        };
-
-        return "avares://Mofumofu.Launcher/Assets/instance-icons/" + file;
-    }
+    private static string InstanceIconFor(string loader, string version, string type) =>
+        InstanceIcons.ForLoader(loader, version, type);
 
     private static void Log(string message)
     {

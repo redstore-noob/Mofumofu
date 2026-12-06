@@ -2,8 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
+using Avalonia.Media;
 using MofuCore.Launch;
 
 namespace Mofumofu.Launcher.Services;
@@ -16,12 +15,12 @@ public sealed record InstanceSnapshot(
     string Loader,
     DateTime LastPlayed,
     int ModCount,
-    Bitmap? Icon);
+    IImage? Icon);
 
 /// <summary>扫描游戏目录下的实例，供底栏芯片和弹出面板共用。</summary>
 public static class InstanceCatalog
 {
-    private static readonly Dictionary<string, Bitmap?> IconCache = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, IImage?> IconCache = new(StringComparer.Ordinal);
 
     public static IReadOnlyList<InstanceSnapshot> Scan()
     {
@@ -150,39 +149,6 @@ public static class InstanceCatalog
         return "Vanilla";
     }
 
-    private static Bitmap? LoadIcon(string loader)
-    {
-        var file = loader switch
-        {
-            "Fabric" or "Quilt" => "fabric.png",
-            "Forge" => "forge.png",
-            "NeoForge" => "neoforge.png",
-            "OptiFine" => "command_block.png",
-            "LiteLoader" => "liteloader.png",
-            _ => "vanilla.png",
-        };
-
-        lock (IconCache)
-        {
-            if (IconCache.TryGetValue(file, out var cached)) return cached;
-        }
-
-        Bitmap? bitmap = null;
-        try
-        {
-            using var stream = AssetLoader.Open(new Uri(
-                $"avares://Mofumofu.Launcher/Assets/instance-icons/{file}"));
-            bitmap = new Bitmap(stream);
-        }
-        catch (Exception)
-        {
-        }
-
-        lock (IconCache)
-        {
-            IconCache[file] = bitmap;
-        }
-
-        return bitmap;
-    }
+    /// <summary>示例图标统一走 <see cref="InstanceIcons"/>：全部是 SVG，按矢量绘制并缓存。</summary>
+    private static IImage? LoadIcon(string loader) => InstanceIcons.Load(InstanceIcons.ForLoader(loader, string.Empty, "release"));
 }

@@ -130,20 +130,16 @@ internal static class WidgetChrome
 
     public static Control AssetImage(string assetUri, double size, string fallbackIcon = "IconFluentCube")
     {
-        try
+        IImage? image = InstanceIcons.Load(assetUri);
+        if (image is null) return IconTile(fallbackIcon, size);
+
+        return new Image
         {
-            return new Image
-            {
-                Source = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri(assetUri))),
-                Width = size,
-                Height = size,
-                Stretch = Stretch.Uniform,
-            };
-        }
-        catch
-        {
-            return IconTile(fallbackIcon, size);
-        }
+            Source = image,
+            Width = size,
+            Height = size,
+            Stretch = Stretch.Uniform,
+        };
     }
 
     public static Button IconButton(string iconKey, string tip, Action onClick, double size = 26)

@@ -835,7 +835,7 @@ internal static class LaunchRequestResolver
                 id,
                 version,
                 loader,
-                "avares://Mofumofu.Launcher/Assets/instance-icons/vanilla.png",
+                InstanceIcons.AssetPath("vanilla"),
                 string.Empty,
                 string.Empty,
                 YamlRead.JavaExecutable,
