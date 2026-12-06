@@ -56,6 +56,15 @@ public sealed class LocalSettings
     public string SelectedAccountName { get; set; } = string.Empty;
     public string StartBarPlacement { get; set; } = "bottom";
     public bool StartBarAutoHide { get; set; }
+
+    /// <summary>二合一模式：开始栏并入自绘标题栏，位置与自动隐藏不生效（关闭自绘标题栏时退回顶部独立栏）。</summary>
+    public bool StartBarMerged { get; set; }
+
+    /// <summary>开始栏样式：land（陆式，整条贴边）/ island（岛式，贴边悬浮的独立面板，长度随内容）。二合一下固定为陆式。</summary>
+    public string StartBarStyle { get; set; } = "land";
+
+    /// <summary>岛式铺满：开启后面板沿所在边铺满（保留间距与圆角）；关闭则长度随内容。</summary>
+    public bool StartBarIslandFill { get; set; }
     public bool PanelBlur { get; set; } = true;
 
     /// <summary>强调色控件在悬停 / 选中 / 开启时的辉光。</summary>

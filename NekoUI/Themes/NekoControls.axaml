@@ -25,19 +25,25 @@
                                  TopLevel.OnApplyTemplate 才找得到；Window.OnApplyTemplate 会自动启用各层。 -->
                             <VisualLayerManager Name="PART_VisualLayerManager">
                             <Grid RowDefinitions="Auto,*">
-                                <Border Name="PART_TitleBar" Grid.Row="0" Height="40"
+                                <Border Name="PART_TitleBar" Grid.Row="0" Height="{TemplateBinding TitleBarHeight}"
                                         IsVisible="{TemplateBinding CustomChrome}"
                                         Background="{DynamicResource NekoTitleBarBrush}"
                                         BorderBrush="{DynamicResource NekoBorderBrush}"
                                         BorderThickness="0,0,0,1">
                                     <Grid ColumnDefinitions="Auto,*,Auto" Margin="14,0,8,0">
-                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
+                                                    MaxWidth="{TemplateBinding TitleBarLeadMaxWidth}">
                                             <Image Source="{TemplateBinding TitleIcon}" Width="18" Height="18"
                                                    IsVisible="{Binding TitleIcon, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
                                             <TextBlock Text="{TemplateBinding Title}" FontSize="13.5" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis"
                                                        VerticalAlignment="Center" Foreground="{DynamicResource NekoTextBrush}" />
                                             <ContentControl Content="{TemplateBinding TitleBarExtra}" VerticalAlignment="Center" />
                                         </StackPanel>
+                                        <!-- Neko mod: 二合一槽位。宿主把工具栏并进标题栏时占满中段；为空时这一格什么都不占。 -->
+                                        <ContentControl Grid.Column="1" Content="{TemplateBinding TitleBarContent}"
+                                                        Margin="12,0,10,0"
+                                                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
                                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                                             <Button Name="PART_MinimizeButton" Classes="icon neko-caption" Width="34" Height="30">
                                                 <neko:CaptionIcon Kind="Minimize" Width="10" Height="10" />

@@ -160,6 +160,10 @@ public partial class SettingsView : UserControl
         };
 
         StartBarAutoHideToggle.IsChecked = settings.StartBarAutoHide;
+        StartBarMergedToggle.IsChecked = settings.StartBarMerged;
+        StartBarStyleCombo.SelectedIndex = settings.StartBarStyle?.Trim().ToLowerInvariant() == "island" ? 1 : 0;
+        StartBarIslandFillToggle.IsChecked = settings.StartBarIslandFill;
+        UpdateStartBarControlsEnabled();
 
         var memorySettings = YamlRead.LoadGlobalLaunchSettings();
         var memory = MemoryAllocation.Resolve(memorySettings);
@@ -1319,6 +1323,9 @@ public partial class SettingsView : UserControl
             3 => "top",
             _ => "bottom",
         };
+        LocalSettings.Save();
+        // 位置立即生效：主窗口重排外壳网格，开始菜单与提示条跟着换边。
+        RequestAppearanceApply();
     }
 
     private void OnStartBarAutoHideChanged(object? sender, RoutedEventArgs e)
@@ -1326,6 +1333,53 @@ public partial class SettingsView : UserControl
         if (_loading) return;
 
         LocalSettings.Current.StartBarAutoHide = StartBarAutoHideToggle.IsChecked == true;
+        LocalSettings.Save();
+        RequestAppearanceApply();
+    }
+
+    private void OnStartBarMergedChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+
+        LocalSettings.Current.StartBarMerged = StartBarMergedToggle.IsChecked == true;
+        LocalSettings.Save();
+        UpdateStartBarControlsEnabled();
+        // 主窗口会把开始栏搬进标题栏（或搬回外壳网格），并按新布局重排页面与开始菜单。
+        RequestAppearanceApply();
+    }
+
+    private void OnStartBarStyleChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+
+        LocalSettings.Current.StartBarStyle = StartBarStyleCombo.SelectedIndex == 1 ? "island" : "land";
+        LocalSettings.Save();
+        UpdateStartBarControlsEnabled();
+        // 陆式 / 岛式切换会改栏的外形与占位，主窗口立即重排。
+        RequestAppearanceApply();
+    }
+
+    private void OnStartBarIslandFillChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+
+        LocalSettings.Current.StartBarIslandFill = StartBarIslandFillToggle.IsChecked == true;
+        LocalSettings.Save();
+        RequestAppearanceApply();
+    }
+
+    /// <summary>二合一开启时位置、自动隐藏与样式都不生效：把这几行置灰，免得以为改了没反应。</summary>
+    private void UpdateStartBarControlsEnabled()
+    {
+        bool merged = StartBarMergedToggle?.IsChecked == true;
+        if (StartBarPlacementCombo is not null) StartBarPlacementCombo.IsEnabled = !merged;
+        if (StartBarAutoHideToggle is not null) StartBarAutoHideToggle.IsEnabled = !merged;
+        if (StartBarStyleCombo is not null) StartBarStyleCombo.IsEnabled = !merged;
+
+        // 「铺满边缘」只在岛式下有意义：陆式本来就整条贴边，二合一只有标题栏那一行。
+        bool island = StartBarStyleCombo?.SelectedIndex == 1;
+        if (StartBarIslandFillRow is not null) StartBarIslandFillRow.IsVisible = island && !merged;
+        if (StartBarIslandFillToggle is not null) StartBarIslandFillToggle.IsEnabled = !merged;
     }
 
     private static int SourceIndex(string? key) => key?.Trim().ToLowerInvariant() switch

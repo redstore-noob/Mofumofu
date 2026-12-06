@@ -64,7 +64,7 @@ public static class UiAnimations
     /// 欠阻尼弹簧：先冲过目标再回落，用于开始菜单这类"弹出来"的浮层。
     /// 阻尼 0.52 / 角频率 13 时过冲约 15%，progress 归一时强制回到 1，保证终值干净。
     /// </summary>
-    private sealed class SpringEasing(double damping = 0.52d, double frequency = 13d) : Easing
+    private sealed class SpringCurve(double damping = 0.52d, double frequency = 13d) : Easing
     {
         public override double Ease(double progress)
         {
@@ -79,13 +79,19 @@ public static class UiAnimations
         }
     }
 
-    private static readonly Easing Spring = new SpringEasing();
+    private static readonly Easing Spring = new SpringCurve();
+
+    /// <summary>
+    /// 给外部复用的弹簧缓动：过冲约 8% 后回落（阻尼 0.62 / 角频率 13）。
+    /// 开始栏自动隐藏这类「弹出来」的位移用它，比 BackEaseOut 更有余韵。
+    /// </summary>
+    public static Easing SpringEasing { get; } = new SpringCurve(0.62d, 13d);
 
     /// <summary>
     /// 收敛更快的弹簧，给大位移用：过冲约 4%（阻尼 0.72 / 角频率 12）。
     /// 抽屉要滑 380px，用 <see cref="Spring"/> 的 15% 过冲会冲出去 57px，这里只留一点余韵。
     /// </summary>
-    private static readonly Easing SoftSpring = new SpringEasing(0.72d, 12d);
+    private static readonly Easing SoftSpring = new SpringCurve(0.72d, 12d);
 
     public static void FadeSlideIn(Control? target, double fromScale = 0.985, double offsetY = 8, int milliseconds = 190)
     {
@@ -502,7 +508,7 @@ public static class UiAnimations
     /// <paramref name="initialDelay"/> 用来让内容等外层面板先到位。
     /// </summary>
     public static void StaggerFromLeft(IEnumerable<Control?> targets, int step = 28, int milliseconds = 320,
-        double offsetX = -26, int initialDelay = 0)
+        double offsetX = -26, int initialDelay = 0, double offsetY = 0)
     {
         var items = new List<Control>();
         foreach (var target in targets)
@@ -530,7 +536,7 @@ public static class UiAnimations
 
             target.Transitions = null;
             target.Opacity = 0;
-            target.RenderTransform = ParseOrIdentity($"translate({Number(offsetX)}px, 0px) scale(0.96)");
+            target.RenderTransform = ParseOrIdentity($"translate({Number(offsetX)}px, {Number(offsetY)}px) scale(0.96)");
 
             if (startDelay <= 0)
             {

@@ -44,6 +44,42 @@ public class NekoWindow : Window
         set => SetValue(TitleBarExtraProperty, value);
     }
 
+    public static readonly StyledProperty<object?> TitleBarContentProperty =
+        AvaloniaProperty.Register<NekoWindow, object?>(nameof(TitleBarContent));
+
+    /// <summary>
+    /// 标题栏中段的整行内容：宿主把自己的工具栏并进标题栏（二合一）时用。
+    /// 为空时标题栏保持原样；内容里空白处仍可拖拽窗口，按钮照常响应。
+    /// </summary>
+    public object? TitleBarContent
+    {
+        get => GetValue(TitleBarContentProperty);
+        set => SetValue(TitleBarContentProperty, value);
+    }
+
+    public static readonly StyledProperty<double> TitleBarLeadMaxWidthProperty =
+        AvaloniaProperty.Register<NekoWindow, double>(nameof(TitleBarLeadMaxWidth), double.PositiveInfinity);
+
+    /// <summary>
+    /// 标题栏左侧（图标 + 标题 + TitleBarExtra）的最大宽度。并入整行内容时用它给标题封顶，
+    /// 否则长标题会把中段内容整个挤没；超出部分以省略号收尾。
+    /// </summary>
+    public double TitleBarLeadMaxWidth
+    {
+        get => GetValue(TitleBarLeadMaxWidthProperty);
+        set => SetValue(TitleBarLeadMaxWidthProperty, value);
+    }
+
+    public static readonly StyledProperty<double> TitleBarHeightProperty =
+        AvaloniaProperty.Register<NekoWindow, double>(nameof(TitleBarHeight), 40);
+
+    /// <summary>自绘标题栏高度；并入内容后宿主可以调高这一行。</summary>
+    public double TitleBarHeight
+    {
+        get => GetValue(TitleBarHeightProperty);
+        set => SetValue(TitleBarHeightProperty, value);
+    }
+
     public static readonly StyledProperty<bool> AnimationsEnabledProperty =
         AvaloniaProperty.Register<NekoWindow, bool>(nameof(AnimationsEnabled), true);
 

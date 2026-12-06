@@ -869,6 +869,39 @@
                                                Text="{DynamicResource L.Settings.Appearance.StartBar.Title}" Classes="group-title"
                                                VerticalAlignment="Center" />
                                 </Grid>
+                                <Border Classes="setting-row" Tag="二合一 合并 标题栏 merged merge title bar two in one 2-in-1">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.Merged}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.MergedHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="StartBarMergedToggle"
+                                                      IsCheckedChanged="OnStartBarMergedChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row" Tag="开始栏样式 陆式 岛式 style land island 悬浮 面板 panel">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.Style}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.StyleHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" x:Name="StartBarStyleCombo" SelectedIndex="0"
+                                                  SelectionChanged="OnStartBarStyleChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.StartBar.StyleLand}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.StartBar.StyleIsland}" />
+                                        </ComboBox>
+                                    </Grid>
+                                </Border>
+                                <Border x:Name="StartBarIslandFillRow" Classes="setting-row" Tag="岛式 铺满 边缘 island fill stretch 面板">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.IslandFill}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.IslandFillHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="StartBarIslandFillToggle"
+                                                      IsCheckedChanged="OnStartBarIslandFillChanged" />
+                                    </Grid>
+                                </Border>
                                 <Border Classes="setting-row" Tag="开始栏位置 start bar position 底部 bottom 左侧 left 右侧 right 顶部 top 任务栏 taskbar">
                                     <Grid ColumnDefinitions="*,Auto">
                                         <StackPanel Spacing="2" Margin="0,0,16,0">

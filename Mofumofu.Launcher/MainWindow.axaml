@@ -53,6 +53,15 @@
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
         </Style>
+
+        <!-- 开始栏底色走样式而不是 XAML 属性：二合一会把栏搬进标题栏，重新挂进视觉树时
+             DynamicResource 绑定会重新求值并盖掉代码里赋的值，用样式类切换才稳。 -->
+        <Style Selector="Border#StartBar">
+            <Setter Property="Background" Value="{DynamicResource NekoStartBarBrush}" />
+        </Style>
+        <Style Selector="Border#StartBar.merged">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
     </Window.Styles>
 
     <Panel x:Name="RootPanel" Background="{DynamicResource NekoSurfaceBrush}" ClipToBounds="True">
@@ -63,30 +72,38 @@
         <Border x:Name="WallpaperDimLayer" Background="{DynamicResource NekoBackdropDimBrush}" IsHitTestVisible="False" IsVisible="False" />
 
         <Grid>
-                <Grid RowDefinitions="*,Auto">
-                    <Panel x:Name="PageHost" Grid.Row="0" Margin="20,16,20,12" />
+                <!-- 外壳网格：行 / 列都留 Auto,*,Auto，开始栏停哪条边由 ApplyStartBarPlacement() 重排 -->
+                <Grid x:Name="ShellGrid" RowDefinitions="Auto,*,Auto" ColumnDefinitions="Auto,*,Auto">
+                    <Panel x:Name="PageHost" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Margin="20,16,20,12" />
 
                     <Border x:Name="StartBar"
-                            Grid.Row="1"
+                            Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3"
                             Height="58"
-                            Background="{DynamicResource NekoStartBarBrush}"
                             BorderBrush="{DynamicResource NekoBorderBrush}"
                             BorderThickness="0,1,0,0"
                             Padding="12,0">
-                        <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                        <!-- 竖排时内容可能超出窗口高度，交给 ScrollViewer；横排时两个滚动条都关掉 -->
+                        <ScrollViewer x:Name="StartBarScroll"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      VerticalScrollBarVisibility="Disabled">
+                        <Grid x:Name="StartBarLayout" RowDefinitions="Auto,*,Auto" ColumnDefinitions="Auto,*,Auto"
+                              VerticalAlignment="Center">
+                            <StackPanel x:Name="StartBarPrimary" Grid.Row="1" Grid.Column="0"
+                                        Orientation="Horizontal" Spacing="3"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center">
                                 <Button x:Name="StartButton" Classes="nav" ToolTip.Tip="{DynamicResource L.Shell.StartBar.Start}"
                                         Click="OnStartButtonClick">
                                     <neko:IconParkIcon Kind="IconGrid" Width="18" Height="18" />
                                 </Button>
-                                <Border Width="1" Height="24" Margin="8,0"
+                                <Border x:Name="StartBarSeparator" Width="1" Height="24" Margin="8,0"
                                         Background="{StaticResource NekoBorderBrush}" />
                                 <StackPanel x:Name="TaskbarNavPanel" Orientation="Horizontal"
                                             Spacing="3" VerticalAlignment="Center" />
                             </StackPanel>
 
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"
-                                        VerticalAlignment="Center">
+                            <StackPanel x:Name="StartBarSecondary" Grid.Row="1" Grid.Column="2"
+                                        Orientation="Horizontal" Spacing="8"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center">
                                 <StackPanel x:Name="PluginTrayPanel" Orientation="Horizontal"
                                             Spacing="3" VerticalAlignment="Center" />
                                 <Button x:Name="InstanceChip" Classes="instance-chip" Height="36"
@@ -109,7 +126,7 @@
                                         <TextBlock x:Name="InstanceChipName" Grid.Column="1" Margin="7,0,0,0"
                                                    FontSize="12" VerticalAlignment="Center"
                                                    TextTrimming="CharacterEllipsis" MaxLines="1" />
-                                        <neko:IconParkIcon Grid.Column="2" Margin="6,0,0,0"
+                                        <neko:IconParkIcon x:Name="InstanceChipChevron" Grid.Column="2" Margin="6,0,0,0"
                                                            Kind="IconChevronDown" Width="12" Height="12"
                                                            VerticalAlignment="Center" />
                                     </Grid>
@@ -134,7 +151,7 @@
                                         <TextBlock x:Name="AccountChipName" Grid.Column="1" Margin="7,0,0,0"
                                                    FontSize="12" VerticalAlignment="Center"
                                                    TextTrimming="CharacterEllipsis" MaxLines="1" />
-                                        <neko:IconParkIcon Grid.Column="2" Margin="6,0,0,0"
+                                        <neko:IconParkIcon x:Name="AccountChipChevron" Grid.Column="2" Margin="6,0,0,0"
                                                            Kind="IconChevronDown" Width="12" Height="12"
                                                            VerticalAlignment="Center" />
                                     </Grid>
@@ -170,6 +187,7 @@
                                 </Button>
                             </StackPanel>
                         </Grid>
+                        </ScrollViewer>
                     </Border>
                 </Grid>
 

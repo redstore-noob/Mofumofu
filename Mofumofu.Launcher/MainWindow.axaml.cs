@@ -11,6 +11,7 @@ using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Controls.Notifications;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Interactivity;
@@ -85,8 +86,17 @@ public partial class MainWindow : NekoWindow
         ApplyRememberedWindowSize();
         SizeChanged += OnWindowSizeChanged;
 
-        DialogHost.Manager.OnDialogShown += (_, _) => WebRegionHost.SuspendAll();
-        DialogHost.Manager.OnDialogDismissed += (_, _) => WebRegionHost.ResumeAll();
+        DialogHost.Manager.OnDialogShown += (_, _) =>
+        {
+            WebRegionHost.SuspendAll();
+            // 浮层锚在开始栏上：开着的时候不能让栏滑走。
+            UpdateStartBarVisibility();
+        };
+        DialogHost.Manager.OnDialogDismissed += (_, _) =>
+        {
+            WebRegionHost.ResumeAll();
+            UpdateStartBarVisibility();
+        };
 
         Shell.PageRequested += Navigate;
         Shell.AgentTaskRequested += OpenAgentTask;
@@ -138,6 +148,25 @@ public partial class MainWindow : NekoWindow
         ApplyWallpaperBackdrop();
 
         KeyDown += OnWindowKeyDown;
+
+        // 自动隐藏：指针靠近栏所在那条边就唤出，离开就收起。
+        // 「指针是否在栏上」按几何位置实时算（见 OnShellPointerMoved），不订阅栏的 PointerEntered / Exited：
+        // 栏滑入 / 滑出时事件顺序不可靠，会出现「刚唤出、鼠标一放上去又缩回去」。
+        PointerMoved += OnShellPointerMoved;
+        PointerExited += (_, _) =>
+        {
+            if (!_pointerInRevealZone && !_startBarPointerOver) return;
+            _pointerInRevealZone = false;
+            _startBarPointerOver = false;
+            UpdateStartBarVisibility();
+        };
+        StartBarScroll.SizeChanged += (_, _) => SyncStartBarViewportHeight();
+        // 窗口尺寸变化会挪动标题栏里的开始按钮：菜单开着时也要跟着走。
+        StartMenuOverlay.SizeChanged += (_, _) =>
+        {
+            if (!_startBarMerged && !_startBarIsland) return;
+            Dispatcher.UIThread.Post(ReanchorStartMenu, DispatcherPriority.Loaded);
+        };
 
         AddHandler(DragDrop.DragOverEvent, OnFileDragOver, RoutingStrategies.Bubble, true);
         AddHandler(DragDrop.DropEvent, OnFileDrop, RoutingStrategies.Bubble, true);
@@ -1571,6 +1600,721 @@ public partial class MainWindow : NekoWindow
         CustomChrome = LocalSettings.Current.CustomWindowChrome;
         // 背景不透明度统一在 ApplyWallpaperBackdrop 里套（连带窗口透明切换）
         ApplyWallpaperBackdrop();
+        ApplyStartBarPlacement();
+    }
+
+    // ---------- 开始栏：位置与自动隐藏 ----------
+
+    /// <summary>横排（底部 / 顶部）时开始栏的厚度。</summary>
+    private const double StartBarHorizontalSize = 58;
+
+    /// <summary>竖排（左侧 / 右侧）时开始栏的厚度。</summary>
+    private const double StartBarVerticalSize = 68;
+
+    /// <summary>自动隐藏时，指针离开始栏所在那条边多近才把栏唤出来（像素）。</summary>
+    private const double StartBarRevealZone = 6;
+
+    /// <summary>自动隐藏：收起是加速滑出 + 淡出 + 略缩；唤出是弹簧滑入 + 弹出缩放 + 快速淡入。</summary>
+    private const int StartBarHideMs = 190;
+    private const int StartBarRevealMs = 340;
+    private const int StartBarRevealFadeMs = 120;
+
+    /// <summary>自动隐藏收起时开始栏略微缩小：像是被推回屏幕边缘，而不是单纯滑走。</summary>
+    private const double StartBarHiddenScale = 0.94;
+
+    /// <summary>岛式：面板与窗口边缘的间距。</summary>
+    private const double StartBarIslandInset = 10;
+
+    /// <summary>岛式：面板圆角。</summary>
+    private const double StartBarIslandRadius = 18;
+
+    /// <summary>判定「指针在栏上」时给栏外扩的容差：贴边滑入时不必精确压到像素。</summary>
+    private const double StartBarHoverSlop = 8;
+
+    // 四组过渡各缓存一份：收起全部走加速，唤出的位移 / 缩放走弹簧（过冲后回落），淡入单独更快。
+    private static readonly Transitions StartBarHideTranslateTransitions = new()
+    {
+        new DoubleTransition
+        {
+            Property = TranslateTransform.XProperty,
+            Duration = TimeSpan.FromMilliseconds(StartBarHideMs),
+            Easing = new CubicEaseIn(),
+        },
+        new DoubleTransition
+        {
+            Property = TranslateTransform.YProperty,
+            Duration = TimeSpan.FromMilliseconds(StartBarHideMs),
+            Easing = new CubicEaseIn(),
+        },
+    };
+
+    private static readonly Transitions StartBarRevealTranslateTransitions = new()
+    {
+        new DoubleTransition
+        {
+            Property = TranslateTransform.XProperty,
+            Duration = TimeSpan.FromMilliseconds(StartBarRevealMs),
+            Easing = UiAnimations.SpringEasing,
+        },
+        new DoubleTransition
+        {
+            Property = TranslateTransform.YProperty,
+            Duration = TimeSpan.FromMilliseconds(StartBarRevealMs),
+            Easing = UiAnimations.SpringEasing,
+        },
+    };
+
+    private static readonly Transitions StartBarHideScaleTransitions = new()
+    {
+        new DoubleTransition
+        {
+            Property = ScaleTransform.ScaleXProperty,
+            Duration = TimeSpan.FromMilliseconds(StartBarHideMs),
+            Easing = new CubicEaseIn(),
+        },
+        new DoubleTransition
+        {
+            Property = ScaleTransform.ScaleYProperty,
+            Duration = TimeSpan.FromMilliseconds(StartBarHideMs),
+            Easing = new CubicEaseIn(),
+        },
+    };
+
+    private static readonly Transitions StartBarRevealScaleTransitions = new()
+    {
+        new DoubleTransition
+        {
+            Property = ScaleTransform.ScaleXProperty,
+            Duration = TimeSpan.FromMilliseconds(StartBarRevealMs),
+            Easing = UiAnimations.SpringEasing,
+        },
+        new DoubleTransition
+        {
+            Property = ScaleTransform.ScaleYProperty,
+            Duration = TimeSpan.FromMilliseconds(StartBarRevealMs),
+            Easing = UiAnimations.SpringEasing,
+        },
+    };
+
+    private static readonly Transitions StartBarHideVisualTransitions = new()
+    {
+        new DoubleTransition
+        {
+            Property = Visual.OpacityProperty,
+            Duration = TimeSpan.FromMilliseconds(StartBarHideMs),
+            Easing = new CubicEaseIn(),
+        },
+    };
+
+    private static readonly Transitions StartBarRevealVisualTransitions = new()
+    {
+        new DoubleTransition
+        {
+            Property = Visual.OpacityProperty,
+            Duration = TimeSpan.FromMilliseconds(StartBarRevealFadeMs),
+            Easing = new CubicEaseOut(),
+        },
+    };
+
+    private string _startBarPlacement = "bottom";
+    private bool _startBarAutoHide;
+    private bool _startBarCompact;
+    private bool _startBarHidden;
+    private bool _startBarPointerOver;
+    private bool _pointerInRevealZone;
+    private bool _startBarMerged;
+    private bool _startBarIsland;
+    private bool _startBarIconsOnly;
+    private TranslateTransform? _startBarTransform;
+    private ScaleTransform? _startBarScale;
+
+    /// <summary>带名字时实例 / 账号芯片的最小宽度。</summary>
+    private const double ChipWideWidth = 152;
+
+    /// <summary>带名字时启动按钮的最小宽度。</summary>
+    private const double LaunchWideWidth = 168;
+
+    /// <summary>
+    /// 按当前设置重排开始栏：二合一（并入标题栏）、位置（底部 / 左侧 / 右侧 / 顶部）与自动隐藏。
+    /// 启动时经 <see cref="ApplyAppearanceSettings"/> 调一次；设置页改完选项后再调一次，立即生效。
+    /// </summary>
+    public void ApplyStartBarPlacement()
+    {
+        if (StartBar is null || PageHost is null || StartBarPrimary is null || StartBarSecondary is null) return;
+
+        // 二合一只在自绘标题栏下成立；关掉自绘标题栏时退回顶部独立栏。
+        bool wantMerged = LocalSettings.Current.StartBarMerged;
+        bool merged = wantMerged && CustomChrome;
+        _startBarMerged = merged;
+        AttachStartBar(merged);
+        StartBar.Classes.Set("merged", merged);
+
+        string placement = merged || wantMerged
+            ? "top"
+            : (LocalSettings.Current.StartBarPlacement ?? "bottom").Trim().ToLowerInvariant();
+        if (placement is not ("bottom" or "top" or "left" or "right")) placement = "bottom";
+
+        bool vertical = !merged && (placement is "left" or "right");
+        _startBarPlacement = placement;
+        // 缩放要朝贴着的那条边收：收起时像被推回屏幕边缘，而不是整体往中间缩。
+        StartBar.RenderTransformOrigin = placement switch
+        {
+            "top" => new RelativePoint(0.5, 0, RelativeUnit.Relative),
+            "left" => new RelativePoint(0, 0.5, RelativeUnit.Relative),
+            "right" => new RelativePoint(1, 0.5, RelativeUnit.Relative),
+            _ => new RelativePoint(0.5, 1, RelativeUnit.Relative),
+        };
+        // 合并进标题栏后这一行必须留着拖窗口，自动隐藏不生效。
+        _startBarAutoHide = !merged && LocalSettings.Current.StartBarAutoHide;
+        _startBarCompact = vertical;
+        _startBarIconsOnly = vertical;
+        // 样式：陆式整条贴边；岛式是贴边悬浮的独立面板。二合一并入标题栏后只能是陆式。
+        bool island = !merged && string.Equals(
+            LocalSettings.Current.StartBarStyle, "island", StringComparison.OrdinalIgnoreCase);
+        _startBarIsland = island;
+
+        if (merged)
+        {
+            // 栏已经搬进标题栏：外壳网格里只剩页面；栏铺满标题栏中段并让出底色与边框。
+            PlaceInShell(PageHost, 0, 0, 3, 3);
+            PageHost.Margin = new Thickness(20, 16, 20, 12);
+            StartBar.Width = double.NaN;
+            StartBar.Height = double.NaN;
+            StartBar.BorderThickness = new Thickness(0);
+            StartBar.Padding = new Thickness(0);
+        }
+
+        if (!merged) switch (placement)
+        {
+            case "top":
+                PlaceInShell(StartBar, 0, 0, 1, 3);
+                PlaceInShell(PageHost, 1, 0, 1, 3);
+                PageHost.Margin = new Thickness(20, 12, 20, 16);
+                StartBar.Width = double.NaN;
+                StartBar.Height = StartBarHorizontalSize;
+                StartBar.BorderThickness = new Thickness(0, 0, 0, 1);
+                StartBar.Padding = new Thickness(12, 0);
+                break;
+            case "left":
+                PlaceInShell(StartBar, 0, 0, 3, 1);
+                PlaceInShell(PageHost, 0, 1, 3, 1);
+                PageHost.Margin = new Thickness(16, 20, 12, 20);
+                StartBar.Width = StartBarVerticalSize;
+                StartBar.Height = double.NaN;
+                StartBar.BorderThickness = new Thickness(0, 0, 1, 0);
+                StartBar.Padding = new Thickness(0, 12);
+                break;
+            case "right":
+                PlaceInShell(StartBar, 0, 2, 3, 1);
+                PlaceInShell(PageHost, 0, 1, 3, 1);
+                PageHost.Margin = new Thickness(12, 20, 20, 20);
+                StartBar.Width = StartBarVerticalSize;
+                StartBar.Height = double.NaN;
+                StartBar.BorderThickness = new Thickness(1, 0, 0, 0);
+                StartBar.Padding = new Thickness(0, 12);
+                break;
+            default:
+                PlaceInShell(StartBar, 2, 0, 1, 3);
+                PlaceInShell(PageHost, 1, 0, 1, 3);
+                PageHost.Margin = new Thickness(20, 16, 20, 12);
+                StartBar.Width = double.NaN;
+                StartBar.Height = StartBarHorizontalSize;
+                StartBar.BorderThickness = new Thickness(0, 1, 0, 0);
+                StartBar.Padding = new Thickness(12, 0);
+                break;
+        }
+
+        if (island) ApplyIslandChrome(placement);
+        else ResetIslandChrome();
+
+        // 竖排：主区（开始按钮 + 导航）贴顶、次区（托盘 / 芯片 / 启动）贴底；横排：主区靠左、次区靠右。
+        StartBarPrimary.Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
+        StartBarSecondary.Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
+        TaskbarNavPanel.Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
+        StartBarSeparator.Width = vertical ? 24 : 1;
+        StartBarSeparator.Height = vertical ? 1 : 24;
+        StartBarSeparator.Margin = vertical ? new Thickness(0, 8) : new Thickness(8, 0);
+
+        if (vertical)
+        {
+            Grid.SetRow(StartBarPrimary, 0);
+            Grid.SetColumn(StartBarPrimary, 1);
+            StartBarPrimary.HorizontalAlignment = HorizontalAlignment.Center;
+            StartBarPrimary.VerticalAlignment = VerticalAlignment.Top;
+
+            Grid.SetRow(StartBarSecondary, 2);
+            Grid.SetColumn(StartBarSecondary, 1);
+            StartBarSecondary.HorizontalAlignment = HorizontalAlignment.Center;
+            StartBarSecondary.VerticalAlignment = VerticalAlignment.Bottom;
+
+            // 内容不足一屏时次区仍贴底：给布局一个不小于可视高度的最小值，超出则滚动。
+            StartBarLayout.VerticalAlignment = VerticalAlignment.Stretch;
+            StartBarScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            // ScrollViewer 允许无限高，Stretch 撑不满：布局完成后再把可视高度补成最小高度。
+            Dispatcher.UIThread.Post(SyncStartBarViewportHeight, DispatcherPriority.Loaded);
+        }
+        else
+        {
+            Grid.SetRow(StartBarPrimary, 1);
+            Grid.SetColumn(StartBarPrimary, 0);
+            StartBarPrimary.HorizontalAlignment = HorizontalAlignment.Left;
+            StartBarPrimary.VerticalAlignment = VerticalAlignment.Center;
+
+            Grid.SetRow(StartBarSecondary, 1);
+            Grid.SetColumn(StartBarSecondary, 2);
+            StartBarSecondary.HorizontalAlignment = HorizontalAlignment.Right;
+            StartBarSecondary.VerticalAlignment = VerticalAlignment.Center;
+
+            StartBarLayout.VerticalAlignment = VerticalAlignment.Center;
+            StartBarLayout.MinHeight = 0;
+            StartBarScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+        }
+
+        ApplyStartBarContentDensity();
+
+        ApplyStartMenuAnchor(placement, vertical);
+        // 布局完成后按实际可视区再校正一次：竖排撑满高度，二合一按宽度决定密度。
+        Dispatcher.UIThread.Post(SyncStartBarViewportHeight, DispatcherPriority.Loaded);
+
+        // 位置换了以后旧的收起状态作废：先贴回原位，再按自动隐藏决定要不要收。
+        _pointerInRevealZone = false;
+        _startBarPointerOver = false;
+        UpdateStartBarVisibility(animate: false);
+    }
+
+    /// <summary>二合一：把开始栏搬进标题栏中段；否则放回外壳网格。</summary>
+    private void AttachStartBar(bool merged)
+    {
+        if (merged)
+        {
+            if (StartBar.Parent is Panel host) host.Children.Remove(StartBar);
+            TitleBarContent = StartBar;
+            TitleBarHeight = StartBarHorizontalSize;
+            // 给标题封顶：超长标题省略号收尾，不许把开始栏挤没。
+            TitleBarLeadMaxWidth = 260;
+            return;
+        }
+
+        if (ReferenceEquals(TitleBarContent, StartBar)) TitleBarContent = null;
+        TitleBarHeight = 40;
+        TitleBarLeadMaxWidth = double.PositiveInfinity;
+        if (StartBar.Parent is null && !ShellGrid.Children.Contains(StartBar))
+            ShellGrid.Children.Add(StartBar);
+    }
+
+    /// <summary>竖排时让布局至少占满可视高度（次区贴底）；二合一时按中段宽度决定要不要收成纯图标。</summary>
+    private void SyncStartBarViewportHeight()
+    {
+        if (StartBarLayout is null || StartBarScroll is null) return;
+        // 岛式的面板高度随内容，不撑满槽位。
+        StartBarLayout.MinHeight = _startBarCompact && !_startBarIsland
+            ? Math.Max(0, StartBarScroll.Viewport.Height)
+            : 0;
+
+        if (_startBarIsland && StartBarScroll.IsArrangeValid)
+            Dispatcher.UIThread.Post(ReanchorStartMenu, DispatcherPriority.Loaded);
+
+        if (!_startBarMerged || !StartBarScroll.IsArrangeValid) return;
+
+        // 中段尺寸变了（窗口缩放 / 标题长度变化）按钮就可能挪位：菜单锚点跟着重算。
+        // SizeChanged 发生在本轮布局中间，按钮位置要到本轮结束才定，所以推后到布局完成后再算。
+        Dispatcher.UIThread.Post(ApplyMergedStartMenuAnchor, DispatcherPriority.Loaded);
+
+        // 按实际所需宽度判断，而不是拍一个阈值：主区（开始按钮 + 导航）与托盘取实测宽度，
+        // 芯片 / 启动按钮按带名字时的最小宽度算，放不下就整行收成纯图标（名字走悬停提示）。
+        double available = StartBarScroll.Bounds.Width;
+        double need = StartBarPrimary.DesiredSize.Width
+                      + PluginTrayPanel.DesiredSize.Width
+                      + ChipWideWidth * 2
+                      + LaunchWideWidth
+                      + 24;
+        bool icons = available < need;
+        if (icons == _startBarIconsOnly) return;
+        _startBarIconsOnly = icons;
+        ApplyStartBarContentDensity();
+    }
+
+    /// <summary>芯片与启动按钮的密度：纯图标（竖排 / 二合一窄宽）或带名字。</summary>
+    private void ApplyStartBarContentDensity()
+    {
+        bool icons = _startBarIconsOnly;
+        SetChipCompact(InstanceChip, InstanceChipName, InstanceChipChevron, icons);
+        SetChipCompact(AccountChip, AccountChipName, AccountChipChevron, icons);
+        LaunchButton.MinWidth = icons ? 42 : LaunchWideWidth;
+        LaunchButton.Width = icons ? 42 : double.NaN;
+        LaunchButton.Padding = icons ? new Thickness(0) : new Thickness(18, 0);
+        LaunchProgressBar.Margin = icons ? new Thickness(0) : new Thickness(-18, 0);
+        LaunchText.IsVisible = !icons;
+        LaunchCancelHint.IsVisible = !icons && LaunchController.Shared.State == LaunchUiState.Launching;
+        ToolTip.SetTip(LaunchButton, icons ? LaunchText.Text : null);
+    }
+
+    /// <summary>
+    /// 岛式：面板脱离窗口边缘、圆角 + 阴影；四个位置都支持。
+    /// 默认长度随内容（沿边居中）；「铺满边缘」打开后沿所在那条边拉满，间距与圆角保留。
+    /// </summary>
+    private void ApplyIslandChrome(string placement)
+    {
+        bool fill = LocalSettings.Current.StartBarIslandFill;
+
+        StartBar.CornerRadius = new CornerRadius(StartBarIslandRadius);
+        StartBar.BoxShadow = BoxShadows.Parse("0 10 28 0 #59000000");
+        StartBar.BorderThickness = new Thickness(0);
+
+        switch (placement)
+        {
+            case "top":
+                StartBar.HorizontalAlignment = fill ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+                StartBar.VerticalAlignment = VerticalAlignment.Top;
+                StartBar.Margin = new Thickness(12, StartBarIslandInset, 12, 0);
+                break;
+            case "left":
+                StartBar.HorizontalAlignment = HorizontalAlignment.Left;
+                StartBar.VerticalAlignment = fill ? VerticalAlignment.Stretch : VerticalAlignment.Center;
+                StartBar.Margin = new Thickness(0, 12, StartBarIslandInset, 12);
+                break;
+            case "right":
+                StartBar.HorizontalAlignment = HorizontalAlignment.Right;
+                StartBar.VerticalAlignment = fill ? VerticalAlignment.Stretch : VerticalAlignment.Center;
+                StartBar.Margin = new Thickness(StartBarIslandInset, 12, 0, 12);
+                break;
+            default:
+                StartBar.HorizontalAlignment = fill ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+                StartBar.VerticalAlignment = VerticalAlignment.Bottom;
+                StartBar.Margin = new Thickness(12, 0, 12, StartBarIslandInset);
+                break;
+        }
+    }
+
+    /// <summary>陆式：整条贴边，没有圆角、阴影与外边距。</summary>
+    private void ResetIslandChrome()
+    {
+        StartBar.CornerRadius = new CornerRadius(0);
+        StartBar.BoxShadow = default;
+        StartBar.Margin = new Thickness(0);
+        StartBar.HorizontalAlignment = HorizontalAlignment.Stretch;
+        StartBar.VerticalAlignment = VerticalAlignment.Stretch;
+    }
+
+    private static void PlaceInShell(Control control, int row, int column, int rowSpan, int columnSpan)
+    {
+        Grid.SetRow(control, row);
+        Grid.SetColumn(control, column);
+        Grid.SetRowSpan(control, rowSpan);
+        Grid.SetColumnSpan(control, columnSpan);
+    }
+
+    private static void SetChipCompact(Button chip, TextBlock name, Control chevron, bool compact)
+    {
+        chip.MinWidth = compact ? 42 : ChipWideWidth;
+        chip.MaxWidth = compact ? 42 : 220;
+        chip.Width = compact ? 42 : double.NaN;
+        chip.Padding = compact ? new Thickness(0) : new Thickness(8, 0);
+        chip.HorizontalContentAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        name.IsVisible = !compact;
+        chevron.IsVisible = !compact;
+    }
+
+    /// <summary>开始菜单卡片跟着开始栏走：菜单始终贴着栏所在的那条边展开。</summary>
+    private void ApplyStartMenuAnchor(string placement, bool vertical)
+    {
+        if (_startBarMerged)
+        {
+            ApplyMergedStartMenuAnchor();
+            return;
+        }
+
+        if (_startBarIsland)
+        {
+            ApplyIslandStartMenuAnchor(placement);
+            return;
+        }
+
+        ApplyEdgeStartMenuAnchor(placement, vertical);
+    }
+
+    /// <summary>陆式：菜单贴着开始栏所在那条边展开。</summary>
+    private void ApplyEdgeStartMenuAnchor(string placement, bool vertical)
+    {
+        double gap = (vertical ? StartBarVerticalSize : StartBarHorizontalSize) + 12;
+
+        (HorizontalAlignment horizontal, VerticalAlignment verticalAlignment, Thickness margin, RelativePoint origin) =
+            placement switch
+            {
+                "top" => (HorizontalAlignment.Left, VerticalAlignment.Top,
+                    new Thickness(16, gap, 0, 0), new RelativePoint(0, 0, RelativeUnit.Relative)),
+                "left" => (HorizontalAlignment.Left, VerticalAlignment.Bottom,
+                    new Thickness(gap, 0, 0, 16), new RelativePoint(0, 1, RelativeUnit.Relative)),
+                "right" => (HorizontalAlignment.Right, VerticalAlignment.Bottom,
+                    new Thickness(0, 0, gap, 16), new RelativePoint(1, 1, RelativeUnit.Relative)),
+                _ => (HorizontalAlignment.Left, VerticalAlignment.Bottom,
+                    new Thickness(16, 0, 0, gap), new RelativePoint(0, 1, RelativeUnit.Relative)),
+            };
+
+        foreach (Control layer in new Control[] { StartMenuCard, StartMenuAura })
+        {
+            layer.HorizontalAlignment = horizontal;
+            layer.VerticalAlignment = verticalAlignment;
+            layer.Margin = margin;
+        }
+
+        StartMenuCard.RenderTransformOrigin = origin;
+
+        // 提示条也别被开始栏盖住。
+        ToastStack.VerticalAlignment = placement == "top" ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        ToastStack.Margin = placement switch
+        {
+            "top" => new Thickness(24, gap + 14, 0, 0),
+            "left" => new Thickness(gap, 0, 0, 24),
+            "right" => new Thickness(24, 0, 0, 24),
+            _ => new Thickness(24, 0, 0, gap + 14),
+        };
+    }
+
+    /// <summary>
+    /// 二合一：菜单从开始按钮正下方展开。按钮在标题栏中段，横向位置会随标题长度、密度切换、
+    /// 窗口宽度变化，所以每次布局变化和每次打开菜单都按按钮当前位置重算，并夹在窗口内。
+    /// </summary>
+    private void ApplyMergedStartMenuAnchor()
+    {
+        if (StartMenuCard is null || RootPanel is null || StartButton is null) return;
+
+        const double edge = 8;
+        const double topGap = 10;
+
+        double cardWidth = StartMenuCard.Width > 0 ? StartMenuCard.Width : 380;
+        // 浮层平时是隐藏的、没有布局尺寸：用内容根 RootPanel 量，它和浮层同一坐标系且始终已布局。
+        double availableWidth = RootPanel.Bounds.Width;
+        double left = StartButton.TranslatePoint(new Point(0, 0), RootPanel)?.X ?? edge;
+
+        if (availableWidth > 0)
+            left = Math.Clamp(left, edge, Math.Max(edge, availableWidth - cardWidth - edge));
+
+        // 标题栏在内容区之外：浮层顶边已经是标题栏底边，留一条小缝即可。
+        Thickness margin = new(left, topGap, 0, 0);
+        foreach (Control layer in new Control[] { StartMenuCard, StartMenuAura })
+        {
+            layer.HorizontalAlignment = HorizontalAlignment.Left;
+            layer.VerticalAlignment = VerticalAlignment.Top;
+            layer.Margin = margin;
+        }
+
+        StartMenuCard.RenderTransformOrigin = new RelativePoint(0, 0, RelativeUnit.Relative);
+
+        ToastStack.VerticalAlignment = VerticalAlignment.Top;
+        ToastStack.Margin = new Thickness(24, 16, 0, 0);
+    }
+
+    private void ReanchorStartMenu() => ApplyStartMenuAnchor(_startBarPlacement, _startBarCompact);
+
+    private static double Clamp(double value, double min, double max) =>
+        Math.Clamp(value, min, Math.Max(min, max));
+
+    /// <summary>
+    /// 岛式：菜单贴着悬浮面板展开。面板长度随内容、位置随窗口变化，所以横向（竖排时纵向）
+    /// 对齐开始按钮并夹在窗口内，纵向贴面板外侧留一条缝。
+    /// </summary>
+    private void ApplyIslandStartMenuAnchor(string placement)
+    {
+        if (StartMenuCard is null || RootPanel is null || StartBar is null || StartButton is null) return;
+
+        const double edge = 8;
+        const double gap = 10;
+
+        double cardWidth = StartMenuCard.Width > 0 ? StartMenuCard.Width : 380;
+        double rootWidth = RootPanel.Bounds.Width;
+        double rootHeight = RootPanel.Bounds.Height;
+
+        if (StartBar.TranslatePoint(new Point(0, 0), RootPanel) is not { } bar ||
+            StartButton.TranslatePoint(new Point(0, 0), RootPanel) is not { } button ||
+            rootWidth <= 0 || rootHeight <= 0)
+        {
+            // 还没布局好：先退回贴边锚点，布局变化后再重算。
+            ApplyEdgeStartMenuAnchor(placement, placement is "left" or "right");
+            return;
+        }
+
+        double barWidth = StartBar.Bounds.Width;
+        double barHeight = StartBar.Bounds.Height;
+
+        (HorizontalAlignment horizontal, VerticalAlignment verticalAlignment, Thickness margin, RelativePoint origin) =
+            placement switch
+            {
+                "top" => (HorizontalAlignment.Left, VerticalAlignment.Top,
+                    new Thickness(Clamp(button.X, edge, rootWidth - cardWidth - edge), bar.Y + barHeight + gap, 0, 0),
+                    new RelativePoint(0, 0, RelativeUnit.Relative)),
+                "left" => (HorizontalAlignment.Left, VerticalAlignment.Top,
+                    new Thickness(bar.X + barWidth + gap, Clamp(button.Y, edge, rootHeight - 260), 0, 0),
+                    new RelativePoint(0, 0, RelativeUnit.Relative)),
+                "right" => (HorizontalAlignment.Right, VerticalAlignment.Top,
+                    new Thickness(0, Clamp(button.Y, edge, rootHeight - 260), rootWidth - bar.X + gap, 0),
+                    new RelativePoint(1, 0, RelativeUnit.Relative)),
+                _ => (HorizontalAlignment.Left, VerticalAlignment.Bottom,
+                    new Thickness(Clamp(button.X, edge, rootWidth - cardWidth - edge), 0, 0, rootHeight - bar.Y + gap),
+                    new RelativePoint(0, 1, RelativeUnit.Relative)),
+            };
+
+        foreach (Control layer in new Control[] { StartMenuCard, StartMenuAura })
+        {
+            layer.HorizontalAlignment = horizontal;
+            layer.VerticalAlignment = verticalAlignment;
+            layer.Margin = margin;
+        }
+
+        StartMenuCard.RenderTransformOrigin = origin;
+
+        // 提示条让开悬浮面板。
+        ToastStack.VerticalAlignment = placement == "top" ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        ToastStack.Margin = placement switch
+        {
+            "top" => new Thickness(24, bar.Y + barHeight + gap + 14, 0, 0),
+            "left" => new Thickness(bar.X + barWidth + gap, 0, 0, 24),
+            "right" => new Thickness(24, 0, 0, 24),
+            _ => new Thickness(24, 0, 0, rootHeight - bar.Y + gap + 14),
+        };
+    }
+
+    private void OnShellPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (!_startBarAutoHide) return;
+
+        Point position = e.GetPosition(this);
+        bool near = _startBarPlacement switch
+        {
+            "top" => position.Y <= StartBarRevealZone,
+            "left" => position.X <= StartBarRevealZone,
+            "right" => position.X >= Bounds.Width - StartBarRevealZone,
+            _ => position.Y >= Bounds.Height - StartBarRevealZone,
+        };
+        bool over = IsPointerOverStartBar(position);
+
+        if (near == _pointerInRevealZone && over == _startBarPointerOver) return;
+        _pointerInRevealZone = near;
+        _startBarPointerOver = over;
+        UpdateStartBarVisibility();
+    }
+
+    /// <summary>
+    /// 指针是否落在开始栏上（外扩一点容差）。按栏「最终位置」判断而不是当前位移后的位置：
+    /// 栏正在滑入时指针可能已经停在它该在的地方，不能因此判成离开而把栏收回去。
+    /// </summary>
+    private bool IsPointerOverStartBar(Point position)
+    {
+        if (StartBar is null) return false;
+        // 用父级坐标系里的位置判断：栏自己的 RenderTransform（位移 + 缩放）不该影响命中区域，
+        // 栏正在滑入 / 回弹时指针可能已经停在它该在的地方，不能因此判成离开而把栏收回去。
+        if (StartBar.Parent is not Visual parent) return false;
+        if (parent.TranslatePoint(StartBar.Bounds.Position, this) is not { } origin) return false;
+
+        Rect target = new(origin, StartBar.Bounds.Size);
+        return target.Inflate(StartBarHoverSlop).Contains(position);
+    }
+
+    /// <summary>自动隐藏打开，且指针不在唤出区 / 栏上、也没有浮层开着时才收起。</summary>
+    private bool ShouldHideStartBar() =>
+        _startBarAutoHide
+        && !_startBarMerged
+        && !_pointerInRevealZone
+        && !_startBarPointerOver
+        && !StartMenuOverlay.IsVisible
+        && DialogHost is not { IsOpen: true };
+
+    /// <summary>开始栏里参与错峰滑入的控件，按视觉顺序（开始按钮 → 导航 → 托盘 → 芯片 → 启动）。</summary>
+    private IEnumerable<Control?> StartBarContentItems()
+    {
+        yield return StartButton;
+        if (TaskbarNavPanel is not null)
+        {
+            foreach (var child in TaskbarNavPanel.Children) yield return child as Control;
+        }
+        if (PluginTrayPanel is not null)
+        {
+            foreach (var child in PluginTrayPanel.Children) yield return child as Control;
+        }
+        yield return InstanceChip;
+        yield return AccountChip;
+        yield return LaunchButton;
+    }
+
+    /// <summary>唤出时让栏内按钮错峰滑入：面板先弹到位，按钮再从它贴着的那条边依次跟上。</summary>
+    private void PlayStartBarContentStagger()
+    {
+        (double offsetX, double offsetY) = _startBarPlacement switch
+        {
+            "top" => (0d, -18d),
+            "left" => (-18d, 0d),
+            "right" => (18d, 0d),
+            _ => (0d, 18d),
+        };
+
+        UiAnimations.StaggerFromLeft(StartBarContentItems(), step: 22, milliseconds: 300,
+            offsetX: offsetX, initialDelay: 70, offsetY: offsetY);
+    }
+
+    /// <summary>收起时把栏内控件姿态归位：否则下次唤出时它们会停在上一轮的错峰起始态。</summary>
+    private void ResetStartBarContent()
+    {
+        foreach (var item in StartBarContentItems()) UiAnimations.Reset(item);
+    }
+
+    /// <summary>
+    /// 按自动隐藏状态收起 / 唤出开始栏。收起：加速滑出 + 淡出 + 朝贴边一侧略缩；
+    /// 唤出：弹簧滑入 + 弹出缩放 + 快速淡入，栏内按钮再错峰跟上。
+    /// 栏占位始终不变，页面不会跟着抖；收起后不再响应点击。
+    /// </summary>
+    private void UpdateStartBarVisibility(bool animate = true)
+    {
+        if (StartBar is null) return;
+
+        if (_startBarTransform is null || _startBarScale is null)
+        {
+            _startBarTransform = new TranslateTransform();
+            _startBarScale = new ScaleTransform(1, 1);
+            StartBar.RenderTransform = new TransformGroup
+            {
+                Children = { _startBarTransform, _startBarScale },
+            };
+        }
+
+        bool hide = ShouldHideStartBar();
+        double size = (_startBarCompact ? StartBarVerticalSize : StartBarHorizontalSize)
+                      + (_startBarIsland ? StartBarIslandInset : 0)
+                      + 2;
+        double x = hide ? _startBarPlacement switch { "left" => -size, "right" => size, _ => 0 } : 0;
+        double y = hide ? _startBarPlacement switch { "top" => -size, "bottom" => size, _ => 0 } : 0;
+        double opacity = hide ? 0 : 1;
+        double scale = hide ? StartBarHiddenScale : 1;
+
+        bool wasHidden = _startBarHidden;
+        _startBarHidden = hide;
+        // 收起时无论值有没有变都要把栏内控件归位：上一轮没跑完的错峰不能继续往已经隐藏的栏上写姿态。
+        if (hide) ResetStartBarContent();
+        if (Math.Abs(_startBarTransform.X - x) < 0.5
+            && Math.Abs(_startBarTransform.Y - y) < 0.5
+            && Math.Abs(StartBar.Opacity - opacity) < 0.01
+            && Math.Abs(_startBarScale.ScaleX - scale) < 0.005)
+            return;
+
+        bool run = animate && UiAnimations.Enabled;
+        _startBarTransform.Transitions = run
+            ? (hide ? StartBarHideTranslateTransitions : StartBarRevealTranslateTransitions)
+            : null;
+        _startBarScale.Transitions = run
+            ? (hide ? StartBarHideScaleTransitions : StartBarRevealScaleTransitions)
+            : null;
+        StartBar.Transitions = run
+            ? (hide ? StartBarHideVisualTransitions : StartBarRevealVisualTransitions)
+            : null;
+
+        _startBarTransform.X = x;
+        _startBarTransform.Y = y;
+        _startBarScale.ScaleX = scale;
+        _startBarScale.ScaleY = scale;
+        StartBar.Opacity = opacity;
+        StartBar.IsHitTestVisible = !hide;
+
+        // 唤出时才放一轮错峰：面板先弹到位，按钮再依次跟上。
+        if (!hide && run && wasHidden) PlayStartBarContentStagger();
     }
 
     private void InitializeTrayIcon()
@@ -1990,7 +2734,8 @@ public partial class MainWindow : NekoWindow
         LaunchIcon.IsVisible = !launching;
         LaunchSpinner.IsVisible = launching;
         LaunchProgressBar.IsVisible = launching;
-        LaunchCancelHint.IsVisible = launching;
+        // 纯图标密度下取消提示没有位置放，改由悬停提示承担。
+        LaunchCancelHint.IsVisible = launching && !_startBarIconsOnly;
 
         LaunchText.Text = state switch
         {
@@ -2000,6 +2745,7 @@ public partial class MainWindow : NekoWindow
         };
 
         if (launching) LaunchProgressBar.Value = LaunchController.Shared.OverallProgress;
+        if (_startBarIconsOnly) ToolTip.SetTip(LaunchButton, LaunchText.Text);
 
         SyncStartBarSelection();
         RefreshTrayMenu();
@@ -2036,6 +2782,8 @@ public partial class MainWindow : NekoWindow
         UiAnimations.Reset(StartMenuScrim);
         UiAnimations.Reset(StartMenuAura);
         StartMenuOverlay.IsVisible = true;
+        // 展开前按当前布局再算一次锚点：二合一与岛式的菜单都跟着按钮走。
+        ReanchorStartMenu();
         // 开始菜单是动态显隐的浮层，显示时补一次 NekoUI 毛玻璃。
         GlassEffects.ApplyToGlassSurface(StartMenuCard);
         ApplyStartMenuAura();
@@ -2047,6 +2795,7 @@ public partial class MainWindow : NekoWindow
         UiAnimations.FadeIn(StartMenuScrim, 220);
         UiAnimations.GlowIn(StartMenuAura, 0.42, 640);
         UiAnimations.StaggerFromLeft(StartMenuPanel.Children, 28, 320, -26);
+        UpdateStartBarVisibility();
     }
 
     /// <summary>辉光层的阴影取当前强调色，主题切换后重新打开菜单即可跟随。</summary>
@@ -2081,6 +2830,7 @@ public partial class MainWindow : NekoWindow
         }
 
         _startMenuClosing = false;
+        UpdateStartBarVisibility();
     }
 
     private async void OnStartMenuOverlayPointerPressed(object? sender, PointerPressedEventArgs e)
