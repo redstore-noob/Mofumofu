@@ -22,6 +22,8 @@ public sealed class LanguageGlobe : Control
     private const double OrbitTilt = 9;
     private const double FlagWidth = 36;
     private const double FlagHeight = 24;
+    private const double CheckSize = 10;
+    private const double NameGap = 6;
 
     private static readonly Dictionary<string, Bitmap> FlagCache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -41,7 +43,10 @@ public sealed class LanguageGlobe : Control
     private int _pressedFlag = -1;
     private DateTime _lastMoveTime;
 
+    private string? _appliedCode;
+
     private IBrush _textBrush = Brushes.White;
+    private IBrush _mutedBrush = Brushes.Gray;
     private IBrush _wireBrush = Brushes.White;
     private IBrush _borderBrush = Brushes.White;
     private IBrush _sphereBrush = Brushes.Transparent;
@@ -59,7 +64,18 @@ public sealed class LanguageGlobe : Control
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
         _timer.Tick += (_, _) => Tick();
-        DetachedFromVisualTree += (_, _) => _timer.Stop();
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _timer.Stop();
+            L.LanguageChanged -= OnLanguageChanged;
+        };
+        AttachedToVisualTree += (_, _) =>
+        {
+            L.LanguageChanged -= OnLanguageChanged;
+            L.LanguageChanged += OnLanguageChanged;
+            _appliedCode = LocalSettings.Current.Language;
+            InvalidateVisual();
+        };
         ActualThemeVariantChanged += (_, _) => InvalidateVisual();
     }
 
@@ -76,6 +92,8 @@ public sealed class LanguageGlobe : Control
 
     public void SetLanguage(string? code)
     {
+        _appliedCode = code;
+
         var index = 0;
         for (var i = 0; i < _options.Count; i++)
         {
@@ -97,6 +115,7 @@ public sealed class LanguageGlobe : Control
         var dark = ActualThemeVariant == ThemeVariant.Dark;
         var accent = ThemeTokens.Color("NekoAccentBrush");
         _textBrush = ThemeTokens.Brush("NekoTextBrush");
+        _mutedBrush = ThemeTokens.Brush("NekoMutedBrush");
         _borderBrush = ThemeTokens.Brush("NekoBorderBrush");
         _accentBrush = new SolidColorBrush(accent);
         _wireBrush = new SolidColorBrush(dark ? Color.FromArgb(72, 255, 255, 255) : Color.FromArgb(52, 0, 0, 0));
@@ -191,22 +210,76 @@ public sealed class LanguageGlobe : Control
             context.DrawRectangle(shadow, null, dest.Translate(new Vector(0, 1.5)).Inflate(1), 3, 3);
             context.DrawImage(bitmap, dest);
 
-            if (depth > 0.92)
+            if (IsApplied(_options[index].Code))
             {
-                context.DrawRectangle(null, new Pen(_accentBrush, 1.6), dest.Inflate(2.5), 4, 4);
+                // 当前语言：不管转到哪一面都带强调色描边，拨动时也认得出"哪个是已经生效的"。
+                context.DrawRectangle(null, new Pen(_accentBrush, 2), dest.Inflate(3), 4, 4);
+            }
+            else if (depth > 0.92)
+            {
+                // 只是转到了正面、还没生效：用中性描边表示"点它才会切换"。
+                context.DrawRectangle(null, new Pen(_borderBrush, 1.4), dest.Inflate(2.5), 4, 4);
             }
         }
     }
 
+    /// <summary>
+    /// 地球下方的名字：正面就是当前语言时带对勾；只是路过、还没生效时用弱化色。
+    /// 「跟随系统」额外带上解析出来的实际语言，省得选了不知道会变成什么。
+    /// </summary>
     private void DrawFrontName(DrawingContext context, Point center)
     {
         var option = _options[FrontIndex];
-        var name = option.Code == L.SystemLanguage
-            ? L.T("Settings.General.Language.System", option.Name)
+        bool applied = IsApplied(option.Code);
+        string name = option.Code == L.SystemLanguage
+            ? $"{L.T("Settings.General.Language.System", option.Name)} · {ResolvedName()}"
             : option.Name;
+
         var text = new FormattedText(name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold), 13, _textBrush);
-        context.DrawText(text, new Point(center.X - text.Width / 2, center.Y + GlobeRadius + 14));
+            new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold), 13,
+            applied ? _textBrush : _mutedBrush);
+
+        double y = center.Y + GlobeRadius + 14;
+        double total = text.Width + (applied ? CheckSize + NameGap : 0);
+        double x = center.X - total / 2;
+
+        if (applied)
+        {
+            DrawCheck(context, new Point(x + CheckSize / 2, y + text.Height / 2));
+            x += CheckSize + NameGap;
+        }
+
+        context.DrawText(text, new Point(x, y));
+    }
+
+    private void DrawCheck(DrawingContext context, Point center)
+    {
+        var pen = new Pen(_accentBrush, 1.8, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        var left = new Point(center.X - CheckSize / 2, center.Y + 0.5);
+        var bottom = new Point(center.X - CheckSize / 6, center.Y + CheckSize / 3);
+        var right = new Point(center.X + CheckSize / 2, center.Y - CheckSize / 3);
+
+        context.DrawLine(pen, left, bottom);
+        context.DrawLine(pen, bottom, right);
+    }
+
+    private bool IsApplied(string code) =>
+        string.Equals(code, _appliedCode, StringComparison.OrdinalIgnoreCase);
+
+    private static string ResolvedName() =>
+        L.Languages.FirstOrDefault(option =>
+            string.Equals(option.Code, L.CurrentLanguage, StringComparison.OrdinalIgnoreCase))?.Name
+        ?? L.CurrentLanguage;
+
+    /// <summary>别处切了语言：只更新"当前语言"标记，不打断正在拨的转动。</summary>
+    private void OnLanguageChanged()
+    {
+        // 事件触发时设置可能还没写回（SetLanguage 是先广播再落盘），推到下一轮再读。
+        Dispatcher.UIThread.Post(() =>
+        {
+            _appliedCode = LocalSettings.Current.Language;
+            InvalidateVisual();
+        });
     }
 
     private static Bitmap? TryGetFlag(string uri)
