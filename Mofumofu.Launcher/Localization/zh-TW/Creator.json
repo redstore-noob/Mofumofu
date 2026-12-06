@@ -1,4 +1,4 @@
-{
+﻿{
   "Creator.Command.Advanced": "高級",
   "Creator.Command.Cat.All": "全部",
   "Creator.Command.Cat.Block": "方塊",
@@ -313,5 +313,7 @@
   "Creator.Tool.resourcepack.Desc": "新建/編辑资源包，管理贴圖與 pack.mcmeta。",
   "Creator.Tool.resourcepack.Title": "资源包編辑器",
   "Creator.Tool.solo.Desc": "打包單檔案整合包，分發即開即玩。",
-  "Creator.Tool.solo.Title": "NekoSolo 制作"
+  "Creator.Tool.solo.Title": "NekoSolo 制作",
+  "Creator.Tool.modversion.Title": "模組版本修改",
+  "Creator.Tool.modversion.Desc": "改寫模組 jar 裡宣告的 Minecraft 版本範圍，僅作字串修改。"
 }

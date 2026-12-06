@@ -1,4 +1,4 @@
-{
+﻿{
   "Creator.Command.Advanced": "詳細",
   "Creator.Command.Cat.All": "すべて",
   "Creator.Command.Cat.Block": "ブロック",
@@ -313,5 +313,7 @@
   "Creator.Tool.resourcepack.Desc": "リソースパックの新規作成 / 編集、テクスチャと pack.mcmeta の管理。",
   "Creator.Tool.resourcepack.Title": "リソースパックエディター",
   "Creator.Tool.solo.Desc": "単一ファイルの Modpack にパッケージし、配布してすぐ遊べるようにします。",
-  "Creator.Tool.solo.Title": "NekoSolo 作成"
+  "Creator.Tool.solo.Title": "NekoSolo 作成",
+  "Creator.Tool.modversion.Title": "Mod バージョン書き換え",
+  "Creator.Tool.modversion.Desc": "Mod jar が宣言している Minecraft のバージョン範囲を書き換えます（文字列の編集のみ）。"
 }

@@ -91,6 +91,7 @@ public static class CreatorToolCatalog
         Register(new CreatorTool("resourcepack", "资源包编辑器", "新建/编辑资源包，管理贴图与 pack.mcmeta。", "IconFluentImage", "#3FC6C1"));
         Register(new CreatorTool("command", "命令生成器", "17 种常用命令实时生成：give / summon / effect… 支持选择器、物品组件与 NBT。", "IconFluentCode", "#8B7CF6"));
         Register(new CreatorTool("gradient", "渐变文字", "生成 Minecraft 渐变文字与彩色文本。", "IconFluentFont", "#F2AE49"));
+        Register(new CreatorTool("modversion", "模组版本修改", "改写模组 jar 里声明的 Minecraft 版本范围，仅作字符串修改。", "IconFluentBox", "#F2994A"));
         Register(new CreatorTool("modpack", "整合包导出", "把当前实例导出为 Modrinth 整合包。", "IconFluentBox", "#5A9CF8"));
         Register(new CreatorTool("solo", "NekoSolo 制作", "打包单文件整合包，分发即开即玩。", "IconFluentDocument", "#3FC6C1"));
         Register(new CreatorTool("plugin", "插件清单生成", "生成 plugin.yaml 清单与权限声明。", "IconFluentPuzzle", "#A855F7"));

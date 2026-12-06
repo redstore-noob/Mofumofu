@@ -3,7 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:controls="clr-namespace:Mofumofu.Launcher.Controls"
-        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
+             xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
              mc:Ignorable="d" d:DesignWidth="1240" d:DesignHeight="720"
              x:Class="Mofumofu.Launcher.Views.CreatorView">
     <Grid RowDefinitions="Auto,*">
@@ -30,32 +30,9 @@
             </controls:PageHeader.Actions>
         </controls:PageHeader>
 
-        <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="0,2,0,0">
-            <!-- 工具导航：宽度随内容收敛，不再固定 236 抢内容区空间 -->
-            <neko:NekoCard Grid.Column="0" CornerRadius="12" Padding="8,10"
-                            Margin="0,0,16,0" VerticalAlignment="Top">
-                <StackPanel x:Name="ToolNavPanel" Spacing="4" MinWidth="188" />
-            </neko:NekoCard>
-
-            <Grid Grid.Column="1" RowDefinitions="Auto,*">
-                <!-- 当前工具的标题条：图标 + 名称 + 一句话说明 -->
-                <Border x:Name="ToolHeader" Grid.Row="0" Classes="setting-group"
-                        Padding="16,12" Margin="0,0,10,12">
-                    <Grid ColumnDefinitions="Auto,*">
-                        <Border x:Name="ToolHeaderIconBox" Width="34" Height="34" CornerRadius="10"
-                                Background="{DynamicResource NekoAccentSoftBrush}" VerticalAlignment="Center">
-                            <neko:IconParkIcon x:Name="ToolHeaderIcon" Kind="IconFluentPuzzle" Width="17" Height="17"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <StackPanel Grid.Column="1" Margin="12,0,0,0" Spacing="2" VerticalAlignment="Center">
-                            <TextBlock x:Name="ToolHeaderTitle" Classes="group-title" />
-                            <TextBlock x:Name="ToolHeaderDesc" Classes="row-hint" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
-
-                <ContentControl x:Name="ToolBody" Grid.Row="1" />
-            </Grid>
-        </Grid>
+        <!-- 工具导航 + 工具页：标准 NekoSideView，导航项由 CreatorToolCatalog 动态生成，
+             内容区切换走 NekoSideView 自带的竖向漂移动画 -->
+        <neko:NekoSideView x:Name="ToolSide" Grid.Row="1" Margin="0,2,0,0"
+                           SelectionChanged="OnToolSelectionChanged" />
     </Grid>
 </UserControl>

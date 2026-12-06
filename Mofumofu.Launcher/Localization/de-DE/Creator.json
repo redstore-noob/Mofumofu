@@ -1,4 +1,4 @@
-{
+﻿{
   "Creator.Command.Advanced": "Erweitert",
   "Creator.Command.Cat.All": "Alle",
   "Creator.Command.Cat.Block": "Blöcke",
@@ -313,5 +313,7 @@
   "Creator.Tool.resourcepack.Desc": "Ressourcenpakete anlegen/bearbeiten, Texturen und pack.mcmeta verwalten.",
   "Creator.Tool.resourcepack.Title": "Ressourcenpaket-Editor",
   "Creator.Tool.solo.Desc": "Ein-Datei-Modpack packen – verteilen und sofort losspielen.",
-  "Creator.Tool.solo.Title": "NekoSolo-Erstellung"
+  "Creator.Tool.solo.Title": "NekoSolo-Erstellung",
+  "Creator.Tool.modversion.Title": "Mod-Version bearbeiten",
+  "Creator.Tool.modversion.Desc": "Schreibt den im Mod-jar deklarierten Minecraft-Versionsbereich um. Reine Zeichenkettenänderung."
 }

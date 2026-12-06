@@ -36,23 +36,27 @@ using Mofumofu.Launcher.Web;
 namespace Mofumofu.Launcher.Views;
 
 /// <summary>
-/// 创作中心外壳：工具侧栏 + 工具页宿主。工具元数据来自 <see cref="CreatorToolCatalog"/>，
-/// 各工具页面在 CreatorView.*.cs 里按 id 构建；插件注册的工具自带页面工厂。
+/// 创作中心外壳：标准 <see cref="NekoSideView"/>（工具侧栏 + 工具页宿主）。
+/// 工具元数据来自 <see cref="CreatorToolCatalog"/>，各工具页面在 CreatorView.*.cs 里按 id 构建；
+/// 插件注册的工具自带页面工厂。页面在首次选中时才构建并缓存。
 /// </summary>
 public partial class CreatorView : UserControl
 {
     private const int MaxErrorMessages = 3;
 
     private readonly Dictionary<string, Control> _toolPages = new();
-    private readonly Dictionary<string, Button> _toolNavButtons = new();
+    private readonly Dictionary<string, NekoSideViewItem> _toolNavItems = new();
     private string? _currentToolId;
+
+    /// <summary>侧栏正在重建：期间的 SelectionChanged 是清空 / 重填引起的，不算用户切换。</summary>
+    private bool _rebuilding;
 
     public CreatorView()
     {
         InitializeComponent();
 
         BuildToolNav();
-        SelectTool(CreatorToolCatalog.Tools[0], animate: false);
+        SelectTool(CreatorToolCatalog.Tools[0]);
 
         // 插件运行期注册 / 撤销工具：侧栏跟着重建（页面由启动器缓存，订阅跟随控件生命周期）
         CreatorToolCatalog.Changed += OnToolCatalogChanged;
@@ -63,97 +67,134 @@ public partial class CreatorView : UserControl
         Dispatcher.UIThread.Post(() =>
         {
             BuildToolNav();
-            if (_currentToolId is not null && CreatorToolCatalog.Find(_currentToolId) is null)
+            if (_currentToolId is null || CreatorToolCatalog.Find(_currentToolId) is null)
             {
-                SelectTool(CreatorToolCatalog.Tools[0], animate: false);
+                SelectTool(CreatorToolCatalog.Tools[0]);
+            }
+            else
+            {
+                // 当前工具还在：把选中项接回去，页面沿用缓存
+                SelectTool(CreatorToolCatalog.Find(_currentToolId)!);
             }
         });
     }
 
     private void BuildToolNav()
     {
-        ToolNavPanel.Children.Clear();
-        _toolNavButtons.Clear();
-
-        foreach (var tool in CreatorToolCatalog.Tools)
+        _rebuilding = true;
+        try
         {
-            var label = new TextBlock
-            {
-                Text = L.T($"Creator.Tool.{tool.Id}.Title", tool.Title),
-                VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-            };
-            Grid.SetColumn(label, 1);
+            ToolSide.Items.Clear();
+            _toolNavItems.Clear();
 
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
-            row.Children.Add(new Border
+            foreach (var tool in CreatorToolCatalog.Tools)
             {
-                Classes = { "side-nav-icon" },
-                Child = new IconParkIcon
+                var item = new NekoSideViewItem
                 {
-                    Kind = tool.IconKey,
-                    Width = 15,
-                    Height = 15,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                },
-            });
-            row.Children.Add(label);
+                    Header = L.T($"Creator.Tool.{tool.Id}.Title", tool.Title),
+                    IconKind = tool.IconKey,
+                    Tag = tool.Id,
+                };
+                ToolTip.SetTip(item, L.T($"Creator.Tool.{tool.Id}.Desc", tool.Description));
 
-            var button = new Button
-            {
-                Classes = { "side-nav" },
-                Content = row,
-                Tag = tool.Id,
-            };
-            ToolTip.SetTip(button, L.T($"Creator.Tool.{tool.Id}.Desc", tool.Description));
-            button.Click += (_, _) => SelectTool(tool);
-
-            _toolNavButtons[tool.Id] = button;
-            ToolNavPanel.Children.Add(button);
+                _toolNavItems[tool.Id] = item;
+                ToolSide.Items.Add(item);
+            }
+        }
+        finally
+        {
+            _rebuilding = false;
         }
     }
 
     public void OpenToolById(string toolId)
     {
         var tool = CreatorToolCatalog.Find(toolId) ?? CreatorToolCatalog.Tools[0];
-        SelectTool(tool, animate: false);
+        SelectTool(tool);
     }
 
-    private void SelectTool(CreatorTool tool, bool animate = true)
+    private void OnToolSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        var changed = !string.Equals(_currentToolId, tool.Id, StringComparison.Ordinal);
+        if (_rebuilding) return;
+        if (ToolSide.SelectedItem is not NekoSideViewItem { Tag: string id }) return;
+        if (CreatorToolCatalog.Find(id) is not { } tool) return;
+        SelectTool(tool);
+    }
+
+    /// <summary>
+    /// 选中工具：页面首次选中时才构建并缓存，之后直接复用。
+    /// 页面挂到导航项的 Content 上，NekoSideView 负责把内容漂移进来。
+    /// </summary>
+    private void SelectTool(CreatorTool tool)
+    {
         _currentToolId = tool.Id;
 
-        foreach (var pair in _toolNavButtons)
-        {
-            pair.Value.Classes.Set("active", string.Equals(pair.Key, tool.Id, StringComparison.Ordinal));
-        }
-
-        UpdateToolHeader(tool);
+        if (!_toolNavItems.TryGetValue(tool.Id, out var item)) return;
 
         if (!_toolPages.TryGetValue(tool.Id, out var page))
         {
             page = BuildToolPage(tool);
             _toolPages[tool.Id] = page;
+            item.Content = BuildToolShell(tool, page);
         }
 
-        ToolBody.Content = page;
-        UiAnimations.Reset(ToolBody);
-
-        if (animate && changed)
+        if (!ReferenceEquals(ToolSide.SelectedItem, item))
         {
-            UiAnimations.FadeSlideIn(ToolBody);
+            ToolSide.SelectedItem = item;
         }
     }
 
-    /// <summary>标题条跟着当前工具走：图标、名称与一句话说明。</summary>
-    private void UpdateToolHeader(CreatorTool tool)
+    /// <summary>工具页外壳：标题条（图标 + 名称 + 一句话说明）+ 工具页本体。</summary>
+    private static Control BuildToolShell(CreatorTool tool, Control page)
     {
-        ToolHeaderIcon.Kind = tool.IconKey;
-        ToolHeaderTitle.Text = L.T($"Creator.Tool.{tool.Id}.Title", tool.Title);
-        ToolHeaderDesc.Text = L.T($"Creator.Tool.{tool.Id}.Desc", tool.Description);
-        ToolHeaderDesc.IsVisible = !string.IsNullOrWhiteSpace(ToolHeaderDesc.Text);
+        string title = L.T($"Creator.Tool.{tool.Id}.Title", tool.Title);
+        string desc = L.T($"Creator.Tool.{tool.Id}.Desc", tool.Description);
+
+        var headerText = new StackPanel
+        {
+            Spacing = 2,
+            Margin = new Thickness(12, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        headerText.Children.Add(new TextBlock { Text = title, Classes = { "group-title" } });
+        if (!string.IsNullOrWhiteSpace(desc))
+        {
+            headerText.Children.Add(new TextBlock { Text = desc, Classes = { "row-hint" } });
+        }
+
+        var headerGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        headerGrid.Children.Add(new Border
+        {
+            Width = 34,
+            Height = 34,
+            CornerRadius = new CornerRadius(10),
+            Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new IconParkIcon
+            {
+                Kind = tool.IconKey,
+                Width = 17,
+                Height = 17,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        });
+        Grid.SetColumn(headerText, 1);
+        headerGrid.Children.Add(headerText);
+
+        var header = new Border
+        {
+            Classes = { "setting-group" },
+            Padding = new Thickness(16, 12),
+            Margin = new Thickness(0, 0, 10, 12),
+            Child = headerGrid,
+        };
+
+        var root = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+        root.Children.Add(header);
+        Grid.SetRow(page, 1);
+        root.Children.Add(page);
+        return root;
     }
 
     private Control BuildToolPage(CreatorTool tool)
@@ -178,6 +219,9 @@ public partial class CreatorView : UserControl
                 break;
             case "gradient":
                 BuildGradientPage(content);
+                break;
+            case "modversion":
+                BuildModVersionPage(content);
                 break;
             case "modpack":
                 return BuildModpackPage(solo: false);

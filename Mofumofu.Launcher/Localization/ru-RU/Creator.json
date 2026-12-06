@@ -1,4 +1,4 @@
-{
+﻿{
   "Creator.Command.Advanced": "Расширенные",
   "Creator.Command.Cat.All": "Все",
   "Creator.Command.Cat.Block": "Блоки",
@@ -313,5 +313,7 @@
   "Creator.Tool.resourcepack.Desc": "Создание и правка ресурспаков, управление текстурами и pack.mcmeta.",
   "Creator.Tool.resourcepack.Title": "Редактор ресурспаков",
   "Creator.Tool.solo.Desc": "Упаковка сборки в один файл — раздаёшь, и сразу играбельно.",
-  "Creator.Tool.solo.Title": "Сборка NekoSolo"
+  "Creator.Tool.solo.Title": "Сборка NekoSolo",
+  "Creator.Tool.modversion.Title": "Правка версии мода",
+  "Creator.Tool.modversion.Desc": "Переписывает диапазон версий Minecraft, заявленный в jar мода. Только правка строки."
 }

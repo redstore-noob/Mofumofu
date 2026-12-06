@@ -1,4 +1,4 @@
-{
+﻿{
   "Creator.Command.Advanced": "Altnivele",
   "Creator.Command.Cat.All": "Ĉiuj",
   "Creator.Command.Cat.Block": "Blokoj",
@@ -313,5 +313,7 @@
   "Creator.Tool.resourcepack.Desc": "Kreas / redaktas risurcpakojn, administras teksturojn kaj pack.mcmeta.",
   "Creator.Tool.resourcepack.Title": "Risurcpaka redaktilo",
   "Creator.Tool.solo.Desc": "Pakas unudosieran modpaketon por disdono, kiu tuj ludeblas.",
-  "Creator.Tool.solo.Title": "NekoSolo-kreado"
+  "Creator.Tool.solo.Title": "NekoSolo-kreado",
+  "Creator.Tool.modversion.Title": "Mod-versia redakto",
+  "Creator.Tool.modversion.Desc": "Reskribas la Minecraft-versionan gamon deklaritan en mod-jar. Nur teksta ŝanĝo."
 }
