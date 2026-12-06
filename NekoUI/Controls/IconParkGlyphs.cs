@@ -299,6 +299,31 @@ public static class IconParkGlyphs
             new IconParkShape(Geometry.Parse("M43.7765 21C43.9237 21.9786 44 22.9804 44 24C44 30.9821 40.4222 37.1285 35 40.706"), IconParkPaint.None, true, IconParkPaint.Accent),
             new IconParkShape(Geometry.Parse("M21 4.2235C21.9786 4.0763 22.9804 4 24 4C30.9821 4 37.1285 7.57778 40.706 13"), IconParkPaint.None, true, IconParkPaint.Accent),
             ],
+            ["IconFluentRepeatOne"] =
+            [
+            new IconParkShape(Geometry.Parse("M13 35H7V41"), IconParkPaint.None, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M41 41H35V35"), IconParkPaint.None, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M35 13H41V7"), IconParkPaint.None, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M7 7H13V13"), IconParkPaint.None, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M13 7.29395C7.57778 10.8714 4 17.0178 4 23.9999C4 25.0195 4.0763 26.0213 4.2235 26.9999"), IconParkPaint.None, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M26.9999 43.7765C26.0213 43.9237 25.0195 44 23.9999 44C17.0178 44 10.8714 40.4222 7.29395 35"), IconParkPaint.None, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M43.7765 21C43.9237 21.9786 44 22.9804 44 24C44 30.9821 40.4222 37.1285 35 40.706"), IconParkPaint.None, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M21 4.2235C21.9786 4.0763 22.9804 4 24 4C30.9821 4 37.1285 7.57778 40.706 13"), IconParkPaint.None, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M22 21L25.5 18.5V30"), IconParkPaint.None, true, IconParkPaint.Text),
+            ],
+            ["IconFluentShuffle"] =
+            [
+            new IconParkShape(Geometry.Parse("M4 14H12L36 34H44"), IconParkPaint.None, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M4 34H12L36 14H44"), IconParkPaint.None, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M39 8L44 14L39 20"), IconParkPaint.None, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M39 28L44 34L39 40"), IconParkPaint.None, true, IconParkPaint.Accent),
+            ],
+            ["IconFluentSpeakerMuted"] =
+            [
+            new IconParkShape(Geometry.Parse("M24 6V42C17 42 11.7985 32.8391 11.7985 32.8391H6C4.89543 32.8391 4 31.9437 4 30.8391V17.0108C4 15.9062 4.89543 15.0108 6 15.0108H11.7985C11.7985 15.0108 17 6 24 6Z"), IconParkPaint.AccentSoft, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M32 18L42 28"), IconParkPaint.None, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M42 18L32 28"), IconParkPaint.None, true, IconParkPaint.Accent),
+            ],
             ["IconFluentRss"] =
             [
             new IconParkShape(Geometry.Parse("M8 44L8 6C8 4.89543 8.89543 4 10 4H38C39.1046 4 40 4.89543 40 6V44L24 35.7273L8 44Z"), IconParkPaint.AccentSoft, true, IconParkPaint.Accent),

@@ -49,6 +49,62 @@
                            Margin="10,0,10,0" />
             </Grid>
         </DataTemplate>
+        <!-- 播放队列行：比普通列表多「下一首播放」和「移出队列」 -->
+        <DataTemplate x:Key="QueueTrackTemplate">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" Height="56">
+                <Border Width="40" Height="40" CornerRadius="10"
+                        Background="{DynamicResource NekoAccentSoftBrush}"
+                        ClipToBounds="True"
+                        VerticalAlignment="Center">
+                    <Panel>
+                        <neko:IconParkIcon Kind="IconFluentMusic"
+                                  Width="16" Height="16"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center" />
+                        <Image Source="{Binding CoverImage}" Stretch="UniformToFill" />
+                    </Panel>
+                </Border>
+                <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="1"
+                            VerticalAlignment="Center">
+                    <TextBlock Text="{Binding DisplayTitle}" FontSize="12.5"
+                               FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis" MaxLines="1" />
+                    <TextBlock Text="{Binding FileInfo}" Classes="caption"
+                               TextTrimming="CharacterEllipsis" MaxLines="1" />
+                </StackPanel>
+                <ToggleButton Grid.Column="2" Classes="fav"
+                              IsChecked="{Binding IsFavorite, Mode=TwoWay}"
+                              Click="OnItemFavoriteClick"
+                              ToolTip.Tip="{DynamicResource L.Pages.Music.Favorite}"
+                              VerticalAlignment="Center">
+                    <Panel>
+                        <neko:IconParkIcon Classes="heart-off" Kind="IconFluentHeart" Width="15" Height="15" />
+                        <neko:IconParkIcon Classes="heart-on" Kind="IconFluentHeartFilled" Width="15" Height="15" />
+                    </Panel>
+                </ToggleButton>
+                <Button Grid.Column="3" Classes="icon-soft" Width="28" Height="28" Margin="2,0,0,0"
+                        Click="OnItemPlayNextClick"
+                        ToolTip.Tip="{DynamicResource L.Pages.Music.PlayNext}"
+                        VerticalAlignment="Center">
+                    <neko:IconParkIcon Kind="IconMediaNext" Width="13" Height="13" />
+                </Button>
+                <Button Grid.Column="4" Classes="icon-soft" Width="28" Height="28" Margin="2,0,0,0"
+                        Click="OnItemRemoveFromQueueClick"
+                        ToolTip.Tip="{DynamicResource L.Pages.Music.RemoveFromQueue}"
+                        VerticalAlignment="Center">
+                    <neko:IconParkIcon Kind="IconClose" Width="13" Height="13" />
+                </Button>
+                <Button Grid.Column="5" Classes="player" Width="30" Height="30" Margin="4,0,0,0"
+                        Click="OnItemAddToPlaylistClick"
+                        ToolTip.Tip="{DynamicResource L.Pages.Music.Playlists.Add}"
+                        VerticalAlignment="Center">
+                    <neko:IconParkIcon Kind="IconFluentMusic" Width="14" Height="14" />
+                </Button>
+                <TextBlock Grid.Column="6" Text="{Binding DurationDisplay}"
+                           Classes="caption" VerticalAlignment="Center"
+                           Margin="10,0,10,0" />
+            </Grid>
+        </DataTemplate>
     </UserControl.Resources>
     <UserControl.Styles>
         <Style Selector="Button.player">
@@ -180,9 +236,12 @@
                                     Click="OnFavoriteClick">
                                 <neko:IconParkIcon x:Name="FavHeartIcon" Kind="IconFluentHeart" Width="17" Height="17" />
                             </Button>
-                            <Button x:Name="LoopButton" Classes="player"
-                                    ToolTip.Tip="{DynamicResource L.Pages.Music.Loop}" Click="OnLoopClick">
-                                <neko:IconParkIcon Kind="IconFluentRepeat" Width="17" Height="17" />
+                            <Button x:Name="ModeButton" Classes="player" Click="OnModeClick">
+                                <neko:IconParkIcon x:Name="ModeIcon" Kind="IconFluentRepeat" Width="17" Height="17" />
+                            </Button>
+                            <Button x:Name="LyricsButton" Classes="player"
+                                    ToolTip.Tip="{DynamicResource L.Pages.Music.Lyrics}" Click="OnLyricsToggleClick">
+                                <neko:IconParkIcon Kind="IconFluentDocument" Width="16" Height="16" />
                             </Button>
                             <Button Classes="player" ToolTip.Tip="{DynamicResource L.Pages.Music.Stop}"
                                     Click="OnStopClick">
@@ -206,6 +265,23 @@
                             </Grid>
                             <Image Source="{Binding CoverImage}" Stretch="UniformToFill" />
                         </Panel>
+                    </Border>
+
+                    <!-- 歌词面板：和封面占同一格，点「歌词」按钮切换；行由代码构建并高亮当前句 -->
+                    <Border x:Name="LyricsHost" Grid.Row="1" Width="300" Height="300" CornerRadius="24"
+                            Margin="0,10,0,18" HorizontalAlignment="Center" IsVisible="False"
+                            BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1"
+                            Background="{DynamicResource NekoFieldSoftBrush}" Padding="14">
+                        <Grid RowDefinitions="*,Auto">
+                            <ScrollViewer x:Name="LyricsScroll"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="LyricsPanel" Spacing="2" />
+                            </ScrollViewer>
+                            <TextBlock x:Name="LyricsEmpty" Grid.Row="1" Classes="caption"
+                                       HorizontalAlignment="Center" TextWrapping="Wrap"
+                                       TextAlignment="Center" IsVisible="False" />
+                        </Grid>
                     </Border>
 
                     <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
@@ -271,7 +347,12 @@
 
                     <Grid Grid.Row="5" ColumnDefinitions="Auto,*,Auto" Margin="0,16,0,0"
                           VerticalAlignment="Bottom">
-                        <neko:IconParkIcon Kind="IconFluentSpeaker" Width="16" Height="16" VerticalAlignment="Center" />
+                        <Button x:Name="MuteButton" Classes="player" Width="32" Height="32"
+                                Click="OnMuteClick"
+                                ToolTip.Tip="{DynamicResource L.Pages.Music.Mute}"
+                                VerticalAlignment="Center">
+                            <neko:IconParkIcon x:Name="MuteIcon" Kind="IconFluentSpeaker" Width="16" Height="16" />
+                        </Button>
                         <Slider x:Name="VolumeSlider" Grid.Column="1" Margin="12,0" Minimum="0" Maximum="100"
                                 Value="72" ValueChanged="OnVolumeChanged" />
                         <TextBlock x:Name="VolumeText" Grid.Column="2" Text="72%" Classes="caption"
@@ -290,6 +371,10 @@
                         <TabItem Header="{DynamicResource L.Pages.Music.Tab.Playlist}" />
                     </neko:NekoTabControl>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                        <Button Classes="icon-soft" Width="30" Height="30"
+                                ToolTip.Tip="{DynamicResource L.Pages.Music.ClearQueue}" Click="OnClearQueueClick">
+                            <neko:IconParkIcon Kind="IconClose" Width="14" Height="14" />
+                        </Button>
                         <Button Classes="icon-soft" Width="30" Height="30"
                                 ToolTip.Tip="{DynamicResource L.Pages.Music.Rescan}" Click="OnRescanClick">
                             <neko:IconParkIcon Kind="IconRefresh" Width="14" Height="14" />
@@ -321,7 +406,7 @@
                     <Border x:Name="TrackListCard" CornerRadius="14" Padding="2">
                         <Grid>
                             <ListBox x:Name="TrackList" Background="Transparent"
-                                     ItemTemplate="{StaticResource TrackTemplate}"
+                                     ItemTemplate="{StaticResource QueueTrackTemplate}"
                                      SelectionChanged="OnTrackSelected" />
                             <TextBlock x:Name="EmptyHint" IsVisible="False" Classes="muted"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"

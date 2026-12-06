@@ -71,7 +71,14 @@ public partial class MusicView : UserControl
 
         VolumeSlider.Value = _settings.Volume;
         VolumeText.Text = _settings.Volume + "%";
-        LoopButton.Classes.Set("active", _settings.Loop);
+        UpdateModeUi();
+        UpdateMuteUi();
+
+        // 队列增删 / 整表替换：列表跟着服务走
+        _service.QueueChanged += OnServiceQueueChanged;
+
+        // 已保存的网易云 Cookie 先验一次有效性，失效就直接回退到未登录态并提示重新登录
+        _ = ValidateStoredSessionAsync();
 
         _cloudDebounce.Tick += async (_, _) =>
         {
@@ -93,6 +100,7 @@ public partial class MusicView : UserControl
         {
             _service.Status -= OnServiceStatus;
             _service.StateChanged -= OnServiceStateChanged;
+            _service.QueueChanged -= OnServiceQueueChanged;
             CancelCloud();
             _cloudDebounce.Stop();
             FlushSettings();
@@ -677,65 +685,84 @@ public partial class MusicView : UserControl
         Shell.Dialog(content, L.T("Pages.Music.Login", "登录网易云"), sender as Control);
     }
 
+    /// <summary>
+    /// 扫码登录：二维码过期（code 800）时自动换一张新的再试一次，不用用户手动重来；
+    /// 整个流程有总超时，超时后提示重试而不是静默卡住。
+    /// </summary>
     private async Task LoginWithQrCodeAsync()
     {
+        const int maxAttempts = 2;
+
         try
         {
             var probe = new NetEaseMusicClient();
-            string? key = await probe.CreateQrLoginKeyAsync();
-            if (string.IsNullOrWhiteSpace(key))
+
+            for (int attempt = 1; attempt <= maxAttempts; attempt++)
             {
-                Shell.Toast(L.T("Pages.Music.QrKeyFailed", "获取网易云二维码失败，请重试"));
-                return;
-            }
-
-            string pageUrl = "https://music.163.com/login?codekey=" + Uri.EscapeDataString(key);
-            var loginWindow = LoginBrowserWindow.Show(pageUrl, null,
-                () => OpenLinkBrowser.TryOpen(pageUrl, out _));
-            if (loginWindow is null && !OpenLinkBrowser.TryOpen(pageUrl, out string error))
-            {
-                Shell.Toast(L.T("Pages.Music.QrOpenFailed", "无法打开系统浏览器：{0}", error));
-                return;
-            }
-
-            Shell.Toast(L.T("Pages.Music.LoginBrowserReady", "请用网易云 App 扫描浏览器中的二维码"));
-
-            bool scanned = false;
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-            while (true)
-            {
-                await Task.Delay(2000, timeout.Token);
-                (int code, string cookie) = await probe.CheckQrLoginAsync(key, timeout.Token);
-
-                switch (code)
+                string? key = await probe.CreateQrLoginKeyAsync();
+                if (string.IsNullOrWhiteSpace(key))
                 {
-                    case 800:
-                        Shell.Toast(L.T("Pages.Music.QrExpired", "二维码已过期，请重新登录"));
-                        return;
+                    Shell.Toast(L.T("Pages.Music.QrKeyFailed", "获取网易云二维码失败，请重试"));
+                    return;
+                }
 
-                    case 802 when !scanned:
-                        scanned = true;
-                        Shell.Toast(L.T("Pages.Music.QrScanned", "已扫码，请在手机上确认登录"));
-                        break;
+                string pageUrl = "https://music.163.com/login?codekey=" + Uri.EscapeDataString(key);
+                var loginWindow = LoginBrowserWindow.Show(pageUrl, null,
+                    () => OpenLinkBrowser.TryOpen(pageUrl, out _));
+                if (loginWindow is null && !OpenLinkBrowser.TryOpen(pageUrl, out string error))
+                {
+                    Shell.Toast(L.T("Pages.Music.QrOpenFailed", "无法打开系统浏览器：{0}", error));
+                    return;
+                }
 
-                    case 803:
-                        if (string.IsNullOrWhiteSpace(cookie))
-                        {
-                            Shell.Toast(L.T("Pages.Music.QrNoCookie", "登录成功但未获取到 Cookie，请改用 Cookie 登录"));
+                Shell.Toast(L.T("Pages.Music.LoginBrowserReady", "请用网易云 App 扫描浏览器中的二维码"));
+
+                bool scanned = false;
+                using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+                while (true)
+                {
+                    await Task.Delay(2000, timeout.Token);
+                    (int code, string cookie) = await probe.CheckQrLoginAsync(key, timeout.Token);
+
+                    switch (code)
+                    {
+                        case 800:
+                            if (attempt < maxAttempts)
+                            {
+                                Shell.Toast(L.T("Pages.Music.QrRefreshed", "二维码已过期，已自动换一张新的"));
+                                break;
+                            }
+
+                            Shell.Toast(L.T("Pages.Music.QrExpired", "二维码已过期，请重新登录"));
                             return;
-                        }
 
-                        var client = new NetEaseMusicClient(cookie);
-                        if (await client.LoginWithCookieAsync(cookie))
-                        {
-                            await FinishCloudLoginAsync(client);
-                        }
-                        else
-                        {
-                            Shell.Toast(L.T("Pages.Music.CookieInvalid", "Cookie 无效或已过期"));
-                        }
+                        case 802 when !scanned:
+                            scanned = true;
+                            Shell.Toast(L.T("Pages.Music.QrScanned", "已扫码，请在手机上确认登录"));
+                            break;
 
-                        return;
+                        case 803:
+                            if (string.IsNullOrWhiteSpace(cookie))
+                            {
+                                Shell.Toast(L.T("Pages.Music.QrNoCookie", "登录成功但未获取到 Cookie，请改用 Cookie 登录"));
+                                return;
+                            }
+
+                            var client = new NetEaseMusicClient(cookie);
+                            if (await client.LoginWithCookieAsync(cookie))
+                            {
+                                await FinishCloudLoginAsync(client);
+                            }
+                            else
+                            {
+                                Shell.Toast(L.T("Pages.Music.CookieInvalid", "Cookie 无效或已过期"));
+                            }
+
+                            return;
+                    }
+
+                    // 800 且还有重试次数：跳出内层循环，换一张二维码重新开始
+                    if (code == 800 && attempt < maxAttempts) break;
                 }
             }
         }
@@ -787,6 +814,7 @@ public partial class MusicView : UserControl
 
         _current = item;
         UpdateNowPlayingUi();
+        _ = LoadLyricsAsync(item);
 
         if (item.Duration <= TimeSpan.Zero && Player.Duration > TimeSpan.Zero)
         {
@@ -883,6 +911,7 @@ public partial class MusicView : UserControl
 
         ElapsedText.Text = FormatTime(position);
         SetPlayingIcon(Player.IsPlaying);
+        UpdateLyricsPosition(position);
     }
 
     private void OnProgressChanged(object? sender, RangeBaseValueChangedEventArgs e)
@@ -903,20 +932,15 @@ public partial class MusicView : UserControl
     {
         if (VolumeText is null) return;
         VolumeText.Text = $"{(int)e.NewValue}%";
-        Player.Volume = (int)e.NewValue;
         _settings.Volume = (int)e.NewValue;
+        // 拖动音量即取消静音，符合常见播放器的手感
+        if (_settings.Muted && (int)e.NewValue > 0) _settings.Muted = false;
+        _service.ApplyVolume();
+        UpdateMuteUi();
         QueueSave();
     }
 
-    private void OnLoopClick(object? sender, RoutedEventArgs e)
-    {
-        _settings.Loop = !_settings.Loop;
-        LoopButton.Classes.Set("active", _settings.Loop);
-        QueueSave();
-        Shell.Toast(_settings.Loop
-            ? L.T("Pages.Music.LoopOnToast", "已开启单曲循环")
-            : L.T("Pages.Music.LoopOffToast", "已关闭单曲循环"));
-    }
+
 
     private void OnFavoriteClick(object? sender, RoutedEventArgs e)
     {

@@ -18,6 +18,16 @@ public sealed class MusicSettings
 
     public int Volume { get; set; } = 72;
 
+    /// <summary>静音开关；静音时音量滑块保留原值，取消静音后恢复。</summary>
+    public bool Muted { get; set; }
+
+    /// <summary>
+    /// 播放模式：sequential（顺序播完即止）/ loopall（列表循环）/ loopone（单曲循环）/ shuffle（随机）。
+    /// 旧版本只有一个 <c>Loop</c> 布尔，开着就是单曲循环，读取时据此迁移。
+    /// </summary>
+    public string PlayMode { get; set; } = MusicPlayMode.Sequential;
+
+    /// <summary>旧配置里的单曲循环开关，只在迁移时读一次。</summary>
     public bool Loop { get; set; }
 
     [YamlIgnore]
@@ -138,6 +148,17 @@ public static class MusicStore
                         playlist.Tracks ??= new();
                     }
                     if (parsed.Volume <= 0) parsed.Volume = 72;
+
+                    // 旧配置迁移：Loop=true 等价于单曲循环
+                    if (string.IsNullOrWhiteSpace(parsed.PlayMode))
+                    {
+                        parsed.PlayMode = parsed.Loop ? MusicPlayMode.LoopOne : MusicPlayMode.Sequential;
+                    }
+
+                    if (!MusicPlayMode.IsValid(parsed.PlayMode))
+                    {
+                        parsed.PlayMode = MusicPlayMode.Sequential;
+                    }
 
                     // Unprotect 解密失败时会原样返回密文，绝不能把它当作 Cookie 使用或回写。
                     // 检查全局标志后回退到未登录态，并记录失败原因（finally 里会清标志，必须先读）。

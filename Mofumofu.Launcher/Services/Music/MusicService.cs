@@ -7,6 +7,26 @@ using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Services.Music;
 
+/// <summary>播放模式的取值与轮换顺序。</summary>
+public static class MusicPlayMode
+{
+    public const string Sequential = "sequential";
+    public const string LoopAll = "loopall";
+    public const string LoopOne = "loopone";
+    public const string Shuffle = "shuffle";
+
+    private static readonly string[] Order = [Sequential, LoopAll, LoopOne, Shuffle];
+
+    public static bool IsValid(string? mode) => mode is not null && Order.Contains(mode);
+
+    /// <summary>点一下按钮时轮换到下一种模式。</summary>
+    public static string Next(string? mode)
+    {
+        int index = mode is null ? -1 : Array.IndexOf(Order, mode);
+        return Order[(index + 1) % Order.Length];
+    }
+}
+
 public sealed class MusicService
 {
     public static MusicService Instance { get; } = new();
@@ -14,9 +34,13 @@ public sealed class MusicService
     // 所有播放请求（连点 / 自动连播 / 页面点播）串行执行，避免并发覆盖播放器输出。
     private readonly SemaphoreSlim _playGate = new(1, 1);
 
+    private readonly Random _random = new();
+
+    private List<MusicItem> _queue = [];
+
     private MusicService()
     {
-        Player = new MusicPlayer { Volume = Settings.Volume };
+        Player = new MusicPlayer { Volume = Settings.Muted ? 0 : Settings.Volume };
         Player.Failed += message => Status?.Invoke(L.T("Pages.Music.PlayFailed", "播放失败：{0}", message));
         Player.PlaybackEnded += OnPlaybackEnded;
 
@@ -32,13 +56,45 @@ public sealed class MusicService
 
     public MusicItem? Current { get; private set; }
 
-    public IReadOnlyList<MusicItem> Queue { get; set; } = [];
+    /// <summary>当前播放队列（可读视图）。增删走 <see cref="PlayNext"/> / <see cref="RemoveFromQueue"/> / <see cref="ClearQueue"/>。</summary>
+    public IReadOnlyList<MusicItem> Queue => _queue;
 
     public bool IsPlaying => Player.IsPlaying;
 
     public bool HasTrack => Player.HasTrack;
 
+    /// <summary>播放模式：顺序 / 列表循环 / 单曲循环 / 随机。</summary>
+    public string PlayMode
+    {
+        get => Settings.PlayMode;
+        set
+        {
+            string mode = MusicPlayMode.IsValid(value) ? value : MusicPlayMode.Sequential;
+            if (Settings.PlayMode == mode) return;
+            Settings.PlayMode = mode;
+            Save();
+            StateChanged?.Invoke();
+        }
+    }
+
+    /// <summary>静音开关。静音时音量数值保留，取消静音后恢复。</summary>
+    public bool Muted
+    {
+        get => Settings.Muted;
+        set
+        {
+            if (Settings.Muted == value) return;
+            Settings.Muted = value;
+            ApplyVolume();
+            Save();
+            StateChanged?.Invoke();
+        }
+    }
+
     public event Action? StateChanged;
+
+    /// <summary>队列内容变化（增删 / 清空 / 整表替换）。</summary>
+    public event Action? QueueChanged;
 
     public event Action<string>? Status;
 
@@ -54,9 +110,40 @@ public sealed class MusicService
         StateChanged?.Invoke();
     }
 
-    public void SetQueue(IReadOnlyList<MusicItem> queue) => Queue = queue;
+    public void SetQueue(IEnumerable<MusicItem> queue)
+    {
+        _queue = queue.ToList();
+        QueueChanged?.Invoke();
+    }
+
+    /// <summary>把歌曲插到当前播放的下一首；队列里已有的同名歌曲先移走。</summary>
+    public void PlayNext(MusicItem item)
+    {
+        _queue.RemoveAll(entry => entry.Id == item.Id);
+
+        int index = Current is null ? -1 : _queue.FindIndex(entry => entry.Id == Current.Id);
+        if (index < 0) _queue.Add(item);
+        else _queue.Insert(index + 1, item);
+
+        QueueChanged?.Invoke();
+    }
+
+    public void RemoveFromQueue(MusicItem item)
+    {
+        if (_queue.RemoveAll(entry => entry.Id == item.Id) > 0) QueueChanged?.Invoke();
+    }
+
+    public void ClearQueue()
+    {
+        if (_queue.Count == 0) return;
+        _queue = [];
+        QueueChanged?.Invoke();
+    }
 
     public void Save() => MusicStore.Save(Settings);
+
+    /// <summary>把设置里的音量 / 静音状态落到播放器上。</summary>
+    public void ApplyVolume() => Player.Volume = Settings.Muted ? 0 : Settings.Volume;
 
     public async Task<bool> PlayAsync(MusicItem item)
     {
@@ -134,21 +221,55 @@ public sealed class MusicService
 
     public void Previous() => Skip(-1);
 
+    /// <summary>按播放模式挑下一首：随机模式随机挑一首（不重复当前），顺序模式播到头就停。</summary>
     private void Skip(int delta)
     {
-        if (Queue.Count == 0) return;
+        if (_queue.Count == 0) return;
 
-        int index = Current is null ? -1 : Queue.ToList().FindIndex(item => item.Id == Current.Id);
-        index = index < 0 ? 0 : (index + delta + Queue.Count) % Queue.Count;
+        if (Settings.PlayMode == MusicPlayMode.Shuffle && _queue.Count > 1)
+        {
+            int pick = _random.Next(_queue.Count - 1);
+            int currentIndex = Current is null ? -1 : _queue.FindIndex(entry => entry.Id == Current.Id);
+            if (currentIndex >= 0 && pick >= currentIndex) pick++;
+            Start(_queue[pick]);
+            return;
+        }
+
+        int index = Current is null ? -1 : _queue.FindIndex(entry => entry.Id == Current.Id);
+        int next = index < 0 ? 0 : index + delta;
+
+        if (next < 0)
+        {
+            // 顺序模式不回头；循环模式绕到队尾
+            if (Settings.PlayMode == MusicPlayMode.Sequential) return;
+            next = _queue.Count - 1;
+        }
+        else if (next >= _queue.Count)
+        {
+            if (Settings.PlayMode == MusicPlayMode.Sequential)
+            {
+                Status?.Invoke(L.T("Pages.Music.QueueFinished", "队列已播完"));
+                StateChanged?.Invoke();
+                return;
+            }
+
+            next = 0;
+        }
+
+        Start(_queue[next]);
+    }
+
+    private void Start(MusicItem item)
+    {
         // 即发即忘但观察异常：PlayAsync 内部已兜底，这里再挂一个 continuation 读取 Exception，
         // 避免任何漏出的异常变成未观察异常。
-        _ = PlayAsync(Queue[index]).ContinueWith(
+        _ = PlayAsync(item).ContinueWith(
             static t => { _ = t.Exception; }, TaskScheduler.Default);
     }
 
     private void OnPlaybackEnded()
     {
-        if (Settings.Loop && Current is not null)
+        if (Settings.PlayMode == MusicPlayMode.LoopOne && Current is not null)
         {
             Player.Seek(TimeSpan.Zero);
             Player.Resume();

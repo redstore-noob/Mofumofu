@@ -9,6 +9,19 @@ using System.Threading.Tasks;
 
 namespace Mofumofu.Launcher.Services.Music;
 
+/// <summary>网易云会话校验结果。</summary>
+public enum NetEaseSessionState
+{
+    /// <summary>Cookie 仍然有效。</summary>
+    Valid,
+
+    /// <summary>Cookie 已失效或被服务端拒绝。</summary>
+    Invalid,
+
+    /// <summary>网络不通 / 接口异常，不能据此判断登录状态。</summary>
+    Unreachable
+}
+
 public sealed class NetEaseMusicClient
 {
     private const string BaseUrl = "https://music.163.com";
@@ -391,6 +404,41 @@ public sealed class NetEaseMusicClient
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// 校验当前 Cookie 还能不能用，并把昵称 / 用户 id 刷新到 <see cref="Nickname"/> / <see cref="UserId"/>。
+    /// 区分「登录失效」和「网络不通」：后者不能当成掉线，否则一次网络抖动就把用户踢下线。
+    /// </summary>
+    public async Task<NetEaseSessionState> CheckSessionAsync(CancellationToken cancellationToken = default)
+    {
+        if (!IsLoggedIn) return NetEaseSessionState.Invalid;
+
+        try
+        {
+            using JsonDocument document = await SendAsync(HttpMethod.Get, "/api/nuser/account/get",
+                null, null, cancellationToken).ConfigureAwait(false);
+
+            if (GetInt(document.RootElement, "code") == 200 &&
+                document.RootElement.TryGetProperty("profile", out JsonElement profile) &&
+                profile.ValueKind == JsonValueKind.Object)
+            {
+                Nickname = ReadObjectName(document.RootElement, "profile");
+                UserId = GetLong(profile, "userId");
+                _likedPlaylistId = null;
+                return NetEaseSessionState.Valid;
+            }
+
+            return NetEaseSessionState.Invalid;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return NetEaseSessionState.Unreachable;
+        }
     }
 
     public async Task<bool> LoginWithCookieAsync(string cookie, CancellationToken cancellationToken = default)
