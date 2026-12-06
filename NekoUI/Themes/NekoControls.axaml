@@ -133,10 +133,12 @@
                                     <ContentPresenter Name="PART_Footer" Grid.Row="1" Content="{TemplateBinding Footer}" />
                                 </Grid>
                             </Border>
-                            <ContentPresenter Name="PART_SelectedContentPresenter" Grid.Column="1"
-                                              Content="{TemplateBinding SelectedContent}"
-                                              ContentTemplate="{TemplateBinding SelectedContentTemplate}"
-                                              Margin="16,0,0,0" />
+                            <!-- 内容区：两层 ContentPresenter 交叉漂移（旧页漂出垫底、新页漂入在上），
+                                 由 NekoSideView 按选中项顺序驱动 NekoDrift，与 NekoTabControl 的透视荡入区分开 -->
+                            <Grid Name="PART_ContentHost" Grid.Column="1" Margin="16,0,0,0">
+                                <ContentPresenter Name="PART_SelectedContentPresenter" />
+                                <ContentPresenter Name="PART_OldContentPresenter" IsVisible="False" />
+                            </Grid>
                         </Grid>
                     </ControlTemplate>
                 </Setter>

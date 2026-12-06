@@ -9,6 +9,7 @@ using Avalonia.Input;
 using Avalonia.Media.Transformation;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using NekoUI.Services;
 
 namespace NekoUI.Controls;
 
@@ -33,8 +34,18 @@ public class NekoSideView : TabControl
     }
 
     private Grid? _rootGrid;
-    private ContentPresenter? _contentPresenter;
+    private Grid? _contentHost;
+    private ContentPresenter? _contentA;
+    private ContentPresenter? _contentB;
+    private ContentPresenter? _activePresenter;
+    private ContentPresenter? _inactivePresenter;
     private Control? _navHost;
+
+    /// <summary>切页动画的代次：模板重建或新一次切页都会让它前进，旧回调据此作废。</summary>
+    private int _contentGeneration;
+
+    private bool _contentReady;
+    private int _previousIndex = -1;
 
     /// <summary>左缘的细指示条。</summary>
     private Border? _selectionIndicator;
@@ -55,7 +66,9 @@ public class NekoSideView : TabControl
     {
         base.OnApplyTemplate(e);
         _rootGrid = e.NameScope.Find<Grid>("PART_RootGrid");
-        _contentPresenter = e.NameScope.Find<ContentPresenter>("PART_SelectedContentPresenter");
+        _contentHost = e.NameScope.Find<Grid>("PART_ContentHost");
+        _contentA = e.NameScope.Find<ContentPresenter>("PART_SelectedContentPresenter");
+        _contentB = e.NameScope.Find<ContentPresenter>("PART_OldContentPresenter");
         _navHost = e.NameScope.Find<Control>("PART_NavHost");
         _selectionIndicator = e.NameScope.Find<Border>("PART_SelectionIndicator");
         _selectionRing = e.NameScope.Find<Border>("PART_SelectionRing");
@@ -111,21 +124,183 @@ public class NekoSideView : TabControl
         };
 
         UpdateSelectionIndicator();
+
+        // 模板重建时作废还没执行的切页动画，并重新铺设初始内容（不带动画）。
+        int generation = ++_contentGeneration;
+        _contentReady = false;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (generation != _contentGeneration) return;
+            InitializeContent();
+        }, DispatcherPriority.Loaded);
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
         if (change.Property == ShowContentProperty) ApplyLayout();
-        if (change.Property == SelectedIndexProperty) UpdateSelectionIndicator();
+        if (change.Property == SelectedIndexProperty)
+        {
+            UpdateSelectionIndicator();
+            if (_contentReady)
+            {
+                int generation = ++_contentGeneration;
+                int direction = SelectedIndex >= _previousIndex ? 1 : -1;
+                _previousIndex = SelectedIndex;
+                // 等 SelectedContent / ContentTemplate 更新完再取新内容，避免读到上一项。
+                Dispatcher.UIThread.Post(() => BeginContentTransition(generation, direction),
+                    DispatcherPriority.Loaded);
+            }
+            else
+            {
+                _previousIndex = SelectedIndex;
+            }
+        }
+        else if (change.Property == SelectedContentProperty && _contentReady)
+        {
+            // 选中项没变但内容被外部换掉了（比如页面是选中之后才懒构建的）：
+            // 同样走一次交叉漂移，内容没变时 BeginContentTransition 自己会短路。
+            int generation = ++_contentGeneration;
+            Dispatcher.UIThread.Post(() => BeginContentTransition(generation, 1), DispatcherPriority.Loaded);
+        }
+        else if (change.Property == SelectedContentTemplateProperty && _contentReady && _activePresenter is not null)
+        {
+            _activePresenter.ContentTemplate = SelectedContentTemplate;
+        }
     }
 
     private void ApplyLayout()
     {
-        if (_rootGrid is null || _contentPresenter is null) return;
+        if (_rootGrid is null || _contentHost is null) return;
         // 导航模式列宽跟随宿主插槽（固定 236 会在宿主留 margin 时溢出被裁）
         _rootGrid.ColumnDefinitions = new ColumnDefinitions(ShowContent ? "236,*" : "*");
-        _contentPresenter.IsVisible = ShowContent;
+        _contentHost.IsVisible = ShowContent;
+    }
+
+    private void InitializeContent()
+    {
+        if (_contentA is null || _contentB is null) return;
+
+        NekoDrift.Reset(_contentA);
+        NekoDrift.Reset(_contentB);
+        _contentA.Transitions = null;
+        _contentA.ContentTemplate = SelectedContentTemplate;
+        _contentA.Content = SelectedContent;
+        _contentA.IsVisible = SelectedContent is not null;
+
+        _contentB.Transitions = null;
+        _contentB.Content = null;
+        _contentB.IsVisible = false;
+
+        _activePresenter = _contentA;
+        _inactivePresenter = _contentB;
+        _previousIndex = SelectedIndex;
+        _contentReady = true;
+    }
+
+    /// <summary>
+    /// 侧栏切页：新内容顺着导航方向竖直漂入、旧内容反向漂出，两层叠在一起交叉过渡，不露空白帧。
+    /// 用两个始终存在的 ContentPresenter 交替承载新旧内容，避免重新挂载控件；
+    /// 来回快速切换时如果目标内容还在另一层里（漂出还没完），直接复用那一层从当前姿态接力漂回来。
+    /// </summary>
+    private void BeginContentTransition(int generation, int direction)
+    {
+        if (generation != _contentGeneration) return;
+        if (_contentA is null || _contentB is null) return;
+
+        object? newContent = SelectedContent;
+        if (newContent is null)
+        {
+            HideAllContent();
+            return;
+        }
+
+        ContentPresenter? holder = FindPresenter(newContent);
+        ContentPresenter incoming;
+        ContentPresenter outgoing;
+
+        if (holder is not null)
+        {
+            if (ReferenceEquals(holder, _activePresenter))
+            {
+                // 内容没变（或程序重设了同一项），不播放动画。
+                holder.ContentTemplate = SelectedContentTemplate;
+                return;
+            }
+
+            // 目标内容还停留在旧层里：交换两层角色，它从当前姿态接力漂回来。
+            incoming = holder;
+            outgoing = _activePresenter ?? Other(incoming);
+        }
+        else
+        {
+            outgoing = _activePresenter ?? _contentA;
+            incoming = ReferenceEquals(outgoing, _contentA) ? _contentB : _contentA;
+            // 这一层可能还在漂上一轮的出，先作废并把姿态归位，再换上新内容。
+            NekoDrift.Reset(incoming);
+            incoming.IsHitTestVisible = true;
+            incoming.Content = null;
+        }
+
+        if (ReferenceEquals(incoming, outgoing))
+        {
+            outgoing = Other(incoming);
+        }
+
+        incoming.ContentTemplate = SelectedContentTemplate;
+        incoming.Content = newContent;
+        incoming.IsVisible = true;
+
+        bool hasOutgoing = outgoing.Content is not null;
+        outgoing.IsVisible = hasOutgoing;
+
+        _activePresenter = incoming;
+        _inactivePresenter = outgoing;
+
+        if (hasOutgoing)
+        {
+            // 漂出结束后才清掉旧内容。新一次切页总会同时动到两层，这轮回调若被打断就不会触发，
+            // 所以不会把已经被重新启用的那一层藏起来。
+            NekoDrift.Swap(outgoing, incoming, direction, outgoingHidden: () =>
+            {
+                if (generation != _contentGeneration) return;
+                outgoing.IsVisible = false;
+                outgoing.Content = null;
+            });
+        }
+        else
+        {
+            incoming.ZIndex = 0;
+            NekoDrift.In(incoming, direction);
+        }
+    }
+
+    private ContentPresenter? FindPresenter(object content)
+    {
+        if (_contentA is not null && SameContent(_contentA.Content, content)) return _contentA;
+        if (_contentB is not null && SameContent(_contentB.Content, content)) return _contentB;
+        return null;
+    }
+
+    private ContentPresenter Other(ContentPresenter presenter) =>
+        ReferenceEquals(presenter, _contentA) ? _contentB! : _contentA!;
+
+    private static bool SameContent(object? left, object? right) =>
+        ReferenceEquals(left, right) || (left is not null && left.Equals(right));
+
+    private void HideAllContent()
+    {
+        foreach (ContentPresenter? presenter in new[] { _contentA, _contentB })
+        {
+            if (presenter is null) continue;
+            NekoDrift.Reset(presenter);
+            presenter.Transitions = null;
+            presenter.Content = null;
+            presenter.IsVisible = false;
+        }
+
+        _activePresenter = null;
+        _inactivePresenter = null;
     }
 
     private void OnLayoutUpdated(object? sender, EventArgs e) => UpdateSelectionIndicator();
