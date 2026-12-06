@@ -26,6 +26,10 @@ public partial class OnlineView : UserControl
     public OnlineView()
     {
         InitializeComponent();
+        HostTab.Header = L.T("Pages.Online.Tab.Host", "开房");
+        JoinTab.Header = L.T("Pages.Online.Tab.Join", "进房");
+        JoinFormatHint.Text = L.T("Pages.Online.Join.FormatHint",
+            "房间码由房主提供，以 U/ 开头，例如 U/7F2A-9C31-D40E。");
         LoadProviderData();
         NicknameBox.Text = LocalSettings.Current.SelectedAccountName ?? string.Empty;
         OnlinePlayersText.Text = L.T("Pages.Online.PlayersOnline", "在线玩家 {0}", 0);
@@ -133,6 +137,16 @@ public partial class OnlineView : UserControl
 
         TerracottaIdle.IsVisible = !ready;
         TerracottaReady.IsVisible = ready;
+        CreateRoomButton.IsEnabled = !ready;
+
+        // 房间状态卡片两个标签共用：进房成功就切到「进房」，开房成功留在「开房」
+        RoomTitle.Text = joined
+            ? L.T("Pages.Online.Room.Theirs", "已加入的房间")
+            : L.T("Pages.Online.Room.Mine", "我的房间");
+        if (ready)
+        {
+            ModeTabs.SelectedIndex = joined ? 1 : 0;
+        }
 
         if (ready)
         {
@@ -246,8 +260,8 @@ public partial class OnlineView : UserControl
         }
     }
 
-    private void OnJoinFromCardClick(object? sender, RoutedEventArgs e) =>
-        OnJoinRoomClick(sender, e);
+    /// <summary>开房页上的「进房」入口：只是切到进房标签，不直接加入。</summary>
+    private void OnGoJoinClick(object? sender, RoutedEventArgs e) => ModeTabs.SelectedIndex = 1;
 
     private async void OnExitRoomClick(object? sender, RoutedEventArgs e)
     {

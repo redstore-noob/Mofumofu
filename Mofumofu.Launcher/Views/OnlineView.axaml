@@ -3,7 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:controls="clr-namespace:Mofumofu.Launcher.Controls"
-        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
+             xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
              mc:Ignorable="d" d:DesignWidth="1240" d:DesignHeight="720"
              x:Class="Mofumofu.Launcher.Views.OnlineView">
     <UserControl.Styles>
@@ -116,131 +116,141 @@
                           Margin="0,0,12,0">
                 <StackPanel Spacing="12">
 
-                    <neko:NekoCard CornerRadius="12" Padding="20">
-                        <StackPanel Spacing="12">
-                            <Grid ColumnDefinitions="Auto,*,Auto">
-                                <Border Classes="provider-icon">
-                                    <neko:IconParkIcon Kind="IconGlobe" Width="20" Height="20" />
-                                </Border>
-                                <StackPanel Grid.Column="1" Margin="12,0,12,0" Spacing="2"
-                                            VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <TextBlock x:Name="TerracottaName"
-                                                   Text="{DynamicResource L.Pages.Online.Provider.Terracotta.Name}"
-                                                   FontSize="15" FontWeight="SemiBold"
-                                                   VerticalAlignment="Center" />
-                                        <Border x:Name="TerracottaReadyBadge" Classes="chip" Padding="8,2"
-                                                VerticalAlignment="Center">
-                                            <TextBlock x:Name="TerracottaReadyBadgeText"
-                                                       Classes="badge-text"
-                                                       Foreground="{DynamicResource NekoSuccessBrush}" />
-                                        </Border>
-                                        <Border x:Name="TerracottaModBadge" Classes="chip" Padding="8,2"
-                                                VerticalAlignment="Center">
-                                            <TextBlock Text="{DynamicResource L.Pages.Online.Badge.HostNeedsMod}"
-                                                       Classes="badge-text"
-                                                       Foreground="{DynamicResource NekoWarningBrush}" />
-                                        </Border>
-                                    </StackPanel>
-                                    <TextBlock x:Name="TerracottaSummary"
-                                               Text="{DynamicResource L.Pages.Online.Provider.Terracotta.Summary}"
-                                               Classes="caption" TextWrapping="Wrap" />
-                                </StackPanel>
-                                <Button Grid.Column="2" Classes="ghost" Height="30" Padding="10,0"
-                                        VerticalAlignment="Center"
-                                        Tag="https://github.com/burningtnt/Terracotta"
-                                        Click="OnProviderHomepageClick">
-                                    <StackPanel Orientation="Horizontal" Spacing="5"
-                                                VerticalAlignment="Center">
-                                        <neko:IconParkIcon Kind="IconGlobe" Width="12" Height="12" />
-                                        <TextBlock Text="{DynamicResource L.Pages.Online.Homepage}" FontSize="11.5" />
-                                    </StackPanel>
-                                </Button>
-                            </Grid>
-
-                            <Border Classes="divider" />
-
-                            <TextBlock x:Name="TerracottaNote"
-                                       Text="{DynamicResource L.Pages.Online.Provider.Terracotta.HostNote}"
-                                       Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
-
-                            <StackPanel x:Name="TerracottaIdle" Orientation="Horizontal" Spacing="8">
-                                <Button Classes="primary" Height="36" Padding="16,0"
-                                        Click="OnCreateTerracottaClick">
-                                    <StackPanel Orientation="Horizontal" Spacing="6"
-                                                VerticalAlignment="Center">
-                                        <neko:IconParkIcon Kind="IconPlus" Width="13" Height="13" />
-                                        <TextBlock Text="{DynamicResource L.Pages.Online.CreateRoom}" FontSize="12.5" FontWeight="SemiBold" />
-                                    </StackPanel>
-                                </Button>
-                                <Button Classes="ghost" Height="36" Padding="14,0" Click="OnJoinFromCardClick">
-                                    <StackPanel Orientation="Horizontal" Spacing="6"
-                                                VerticalAlignment="Center">
-                                        <neko:IconParkIcon Kind="IconArrowRight" Width="13"
-                                                  Height="13" />
-                                        <TextBlock Text="{DynamicResource L.Pages.Online.JoinRoom}" FontSize="12.5" />
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
-
-                            <StackPanel x:Name="TerracottaReady" IsVisible="False" Spacing="10">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <StackPanel Spacing="2">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <TextBlock Text="{DynamicResource L.Pages.Online.Room.Mine}" FontSize="13.5" FontWeight="SemiBold"
-                                                       VerticalAlignment="Center" />
-                                            <Border Classes="chip accent" Padding="8,2"
-                                                    VerticalAlignment="Center">
-                                                <TextBlock Text="{DynamicResource L.Pages.Online.Room.Ready}" Classes="badge-text"
-                                                           Foreground="{DynamicResource NekoAccentBrush}" />
-                                            </Border>
-                                        </StackPanel>
-                                        <TextBlock x:Name="TerracottaDetail" Classes="caption" />
-                                    </StackPanel>
-                                    <Button Grid.Column="1" Classes="danger" Height="32" Padding="12,0"
-                                            VerticalAlignment="Center" Click="OnExitRoomClick">
-                                        <StackPanel Orientation="Horizontal" Spacing="6"
-                                                    VerticalAlignment="Center">
-                                            <neko:IconParkIcon Kind="IconClose" Width="12"
-                                                      Height="12" />
-                                            <TextBlock Text="{DynamicResource L.Pages.Online.Room.Exit}" FontSize="11.5" />
-                                        </StackPanel>
-                                    </Button>
-                                </Grid>
-                                <Border Classes="room-box">
-                                    <StackPanel Spacing="3">
-                                        <TextBlock Text="{DynamicResource L.Pages.Online.Room.Code}" Classes="caption"
-                                                   HorizontalAlignment="Center" />
-                                        <TextBlock x:Name="TerracottaCode" Text="—" Classes="room-code"
-                                                   HorizontalAlignment="Center" />
-                                        <TextBlock x:Name="TerracottaAddress" Text="—"
-                                                   Classes="caption" HorizontalAlignment="Center" />
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
-                        </StackPanel>
-                    </neko:NekoCard>
-
-                    <neko:NekoCard CornerRadius="12" Padding="20">
+                    <!-- 当前房间：开房 / 进房共用，只有真的在房间里才显示 -->
+                    <neko:NekoCard x:Name="TerracottaReady" IsVisible="False" CornerRadius="12" Padding="20">
                         <StackPanel Spacing="10">
                             <Grid ColumnDefinitions="*,Auto">
                                 <StackPanel Spacing="2">
-                                    <TextBlock Text="{DynamicResource L.Pages.Online.Join.SectionTitle}" Classes="section-title" />
-                                    <TextBlock Text="{DynamicResource L.Pages.Online.Join.Hint}"
-                                               Classes="caption" TextWrapping="Wrap" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock x:Name="RoomTitle" Text="{DynamicResource L.Pages.Online.Room.Mine}"
+                                                   FontSize="13.5" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" />
+                                        <Border Classes="chip accent" Padding="8,2"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Text="{DynamicResource L.Pages.Online.Room.Ready}" Classes="badge-text"
+                                                       Foreground="{DynamicResource NekoAccentBrush}" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock x:Name="TerracottaDetail" Classes="caption" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="1" Text="{DynamicResource L.Pages.Online.Join.Guest}" Classes="caption"
-                                           VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Classes="danger" Height="32" Padding="12,0"
+                                        VerticalAlignment="Center" Click="OnExitRoomClick">
+                                    <StackPanel Orientation="Horizontal" Spacing="6"
+                                                VerticalAlignment="Center">
+                                        <neko:IconParkIcon Kind="IconClose" Width="12" Height="12" />
+                                        <TextBlock Text="{DynamicResource L.Pages.Online.Room.Exit}" FontSize="11.5" />
+                                    </StackPanel>
+                                </Button>
                             </Grid>
-                            <Grid ColumnDefinitions="*,Auto">
-                                <TextBox x:Name="JoinCodeBox" Height="36"
-                                         PlaceholderText="{DynamicResource L.Pages.Online.Join.Placeholder}" />
-                                <Button Grid.Column="1" Margin="8,0,0,0" Classes="primary" Height="36"
-                                        Padding="20,0" Content="{DynamicResource L.Pages.Online.Join.Button}"
-                                        Click="OnJoinRoomClick" />
-                            </Grid>
+                            <Border Classes="room-box">
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="{DynamicResource L.Pages.Online.Room.Code}" Classes="caption"
+                                               HorizontalAlignment="Center" />
+                                    <TextBlock x:Name="TerracottaCode" Text="—" Classes="room-code"
+                                               HorizontalAlignment="Center" />
+                                    <TextBlock x:Name="TerracottaAddress" Text="—"
+                                               Classes="caption" HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </neko:NekoCard>
+
+                    <!-- 开房 / 进房：两个标签页，切换走 NekoTabControl 的透视荡入 -->
+                    <neko:NekoTabControl x:Name="ModeTabs" SelectedIndex="0">
+                        <TabItem x:Name="HostTab">
+                            <neko:NekoCard CornerRadius="12" Padding="20">
+                                <StackPanel Spacing="12">
+                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                        <Border Classes="provider-icon">
+                                            <neko:IconParkIcon Kind="IconGlobe" Width="20" Height="20" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="12,0,12,0" Spacing="2"
+                                                    VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBlock x:Name="TerracottaName"
+                                                           Text="{DynamicResource L.Pages.Online.Provider.Terracotta.Name}"
+                                                           FontSize="15" FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" />
+                                                <Border x:Name="TerracottaReadyBadge" Classes="chip" Padding="8,2"
+                                                        VerticalAlignment="Center">
+                                                    <TextBlock x:Name="TerracottaReadyBadgeText"
+                                                               Classes="badge-text"
+                                                               Foreground="{DynamicResource NekoSuccessBrush}" />
+                                                </Border>
+                                                <Border x:Name="TerracottaModBadge" Classes="chip" Padding="8,2"
+                                                        VerticalAlignment="Center">
+                                                    <TextBlock Text="{DynamicResource L.Pages.Online.Badge.HostNeedsMod}"
+                                                               Classes="badge-text"
+                                                               Foreground="{DynamicResource NekoWarningBrush}" />
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock x:Name="TerracottaSummary"
+                                                       Text="{DynamicResource L.Pages.Online.Provider.Terracotta.Summary}"
+                                                       Classes="caption" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <Button Grid.Column="2" Classes="ghost" Height="30" Padding="10,0"
+                                                VerticalAlignment="Center"
+                                                Tag="https://github.com/burningtnt/Terracotta"
+                                                Click="OnProviderHomepageClick">
+                                            <StackPanel Orientation="Horizontal" Spacing="5"
+                                                        VerticalAlignment="Center">
+                                                <neko:IconParkIcon Kind="IconGlobe" Width="12" Height="12" />
+                                                <TextBlock Text="{DynamicResource L.Pages.Online.Homepage}" FontSize="11.5" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+
+                                    <Border Classes="divider" />
+
+                                    <TextBlock x:Name="TerracottaNote"
+                                               Text="{DynamicResource L.Pages.Online.Provider.Terracotta.HostNote}"
+                                               Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+
+                                    <StackPanel x:Name="TerracottaIdle" Orientation="Horizontal" Spacing="8">
+                                        <Button x:Name="CreateRoomButton" Classes="primary" Height="36" Padding="16,0"
+                                                Click="OnCreateTerracottaClick">
+                                            <StackPanel Orientation="Horizontal" Spacing="6"
+                                                        VerticalAlignment="Center">
+                                                <neko:IconParkIcon Kind="IconPlus" Width="13" Height="13" />
+                                                <TextBlock Text="{DynamicResource L.Pages.Online.CreateRoom}" FontSize="12.5" FontWeight="SemiBold" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Classes="ghost" Height="36" Padding="14,0" Click="OnGoJoinClick">
+                                            <StackPanel Orientation="Horizontal" Spacing="6"
+                                                        VerticalAlignment="Center">
+                                                <neko:IconParkIcon Kind="IconArrowRight" Width="13" Height="13" />
+                                                <TextBlock Text="{DynamicResource L.Pages.Online.JoinRoom}" FontSize="12.5" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </StackPanel>
+                            </neko:NekoCard>
+                        </TabItem>
+
+                        <TabItem x:Name="JoinTab">
+                            <neko:NekoCard CornerRadius="12" Padding="20">
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{DynamicResource L.Pages.Online.Join.SectionTitle}" Classes="section-title" />
+                                            <TextBlock Text="{DynamicResource L.Pages.Online.Join.Hint}"
+                                                       Classes="caption" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource L.Pages.Online.Join.Guest}" Classes="caption"
+                                                   VerticalAlignment="Center" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBox x:Name="JoinCodeBox" Height="36"
+                                                 PlaceholderText="{DynamicResource L.Pages.Online.Join.Placeholder}" />
+                                        <Button Grid.Column="1" Margin="8,0,0,0" Classes="primary" Height="36"
+                                                Padding="20,0" Content="{DynamicResource L.Pages.Online.Join.Button}"
+                                                Click="OnJoinRoomClick" />
+                                    </Grid>
+                                    <TextBlock x:Name="JoinFormatHint" Classes="caption" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </neko:NekoCard>
+                        </TabItem>
+                    </neko:NekoTabControl>
                 </StackPanel>
             </ScrollViewer>
 
@@ -292,8 +302,7 @@
                                         Click="OnAutoInstallClick">
                                     <StackPanel Orientation="Horizontal" Spacing="6"
                                                 VerticalAlignment="Center">
-                                        <neko:IconParkIcon Kind="IconDownload" Width="13"
-                                                  Height="13" />
+                                        <neko:IconParkIcon Kind="IconDownload" Width="13" Height="13" />
                                         <TextBlock Text="{DynamicResource L.Pages.Online.Service.AutoInstall}" FontSize="12" />
                                     </StackPanel>
                                 </Button>
