@@ -10,11 +10,8 @@ fn main() {
         options.uninstall = true;
     }
 
-    // 写 HKLM 卸载项 / 公共快捷方式 / Program Files 都要管理员权限：
-    // 启动就申请，别等被拦了再补（那样用户双击时根本看不到 UAC）。
-    if let Some(code) = mofumofu_installer_lib::elevate_at_startup(&options) {
-        std::process::exit(code);
-    }
+    // 不在启动时申请管理员权限：默认按用户安装，全程不需要 UAC。
+    // 只有用户自己选了 Program Files 这类写不进去的目录，才在真正动手时提权一次。
 
     // 卸载 / 静默安装（启动器自动更新）不开窗口，直接干完就退出
     if let Some(code) = mofumofu_installer_lib::run_headless(&options) {

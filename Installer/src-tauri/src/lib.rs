@@ -8,8 +8,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter, Manager, Window};
 
 mod installer;
+mod solo;
 
 use crate::installer::{InstallOptions, InstallReport, ProgressPayload};
+use crate::solo::{
+    SoloDownloadProgress, SoloDownloadReport, SoloInstallOptions, SoloInstallReport, SoloProgress,
+    SoloStatus,
+};
 
 /// 命令行选项
 #[derive(Debug, Default, Clone)]
@@ -30,6 +35,12 @@ pub struct CliOptions {
     pub register_only: bool,
     /// 本进程是提权重开的子进程：不能再申请一次，否则提权失败会无限套娃
     pub elevated: bool,
+    /// 提权子进程只复制程序文件，不做系统集成（注册项 / 快捷方式留给发起安装的用户进程）
+    pub files_only: bool,
+    /// 发起安装的用户账户（提权后可能是另一个管理员账户），用来把文件权限还给他
+    pub owner: Option<String>,
+    /// 外部整合包 ZIP 路径：不给就用安装器自身尾部的内嵌载荷
+    pub solo_package: Option<String>,
 }
 
 /// 解析命令行，支持 `--key value` 与 `--key=value` 两种写法
@@ -48,6 +59,9 @@ pub fn parse_cli<I: IntoIterator<Item = String>>(args: I) -> CliOptions {
             "--uninstall" | "/U" => options.uninstall = true,
             "--register-only" => options.register_only = true,
             "--elevated" => options.elevated = true,
+            "--files-only" => options.files_only = true,
+            "--owner" => options.owner = inline.or_else(|| args.next()),
+            "--solo-package" => options.solo_package = inline.or_else(|| args.next()),
             "--dir" => options.dir = inline.or_else(|| args.next()),
             "--wait-pid" => {
                 options.wait_pid = inline.or_else(|| args.next()).and_then(|v| v.parse().ok());
@@ -61,57 +75,6 @@ pub fn parse_cli<I: IntoIterator<Item = String>>(args: I) -> CliOptions {
 /// 当前进程是不是安装目录里的卸载程序（uninstall.exe）
 pub fn is_uninstaller_exe() -> bool {
     installer::is_uninstaller_exe()
-}
-
-/// 启动即申请管理员权限。
-///
-/// 安装器要写 HKLM 卸载项、公共桌面 / 开始菜单快捷方式、Program Files，
-/// 这些位置普通用户令牌要么写不进去、要么被安全软件按进程拦截。
-/// 以前是「被拦了再补一次提权」，结果用户双击安装器时根本看不到 UAC；
-/// 现在在跑任何逻辑之前就用 `runas` 把自己重开一遍，弹窗由系统出。
-///
-/// 返回 `Some(退出码)`：活已经交给提权进程，本进程立刻退出。
-/// 返回 `None`：继续以普通权限往下跑（已提权、用户在 UAC 上点了「否」、或自动化环境主动跳过）。
-pub fn elevate_at_startup(options: &CliOptions) -> Option<i32> {
-    if options.elevated || installer::is_elevated() || installer::skip_elevation() {
-        return None;
-    }
-
-    let arguments = installer::self_arguments_elevated();
-
-    // 卸载器要删掉自己：让提权进程等本进程退出，本进程立刻退出。
-    // 交互式卸载的确认框由提权进程弹，所以要显示窗口。
-    if options.uninstall {
-        let arguments = format!("{} --wait-pid {}", arguments, std::process::id());
-        return match installer::relaunch_elevated(&arguments, !options.silent) {
-            Ok(()) => Some(0),
-            Err(e) => {
-                eprintln!("[installer] {}", e);
-                None
-            }
-        };
-    }
-
-    // 无界面模式（静默安装 / 补写注册项）：等提权进程跑完，退出码原样传出去
-    if options.silent || options.register_only {
-        return match installer::relaunch_elevated_wait(&arguments) {
-            Ok(code) => Some(code),
-            Err(e) => {
-                eprintln!("[installer] {}", e);
-                None
-            }
-        };
-    }
-
-    // 界面模式：窗口交给提权进程，本进程立刻退出。
-    // 本进程不初始化 WebView2，所以不会和提权进程抢同一个用户数据目录。
-    match installer::relaunch_elevated(&arguments, true) {
-        Ok(()) => Some(0),
-        Err(e) => {
-            eprintln!("[installer] {}", e);
-            None
-        }
-    }
 }
 
 /// 无窗口模式：卸载，或静默安装。返回退出码；都不需要时返回 None，交给 Tauri 界面。
@@ -142,40 +105,76 @@ pub fn run_headless(options: &CliOptions) -> Option<i32> {
     }
     let root = PathBuf::from(&dir);
 
-    // 装进 Program Files 这类目录需要管理员权限，静默升级没法弹失败框，直接提权重跑。
+    let owner = options.owner.clone().or_else(installer::current_user_account);
+    let install_options = InstallOptions {
+        shortcuts: !options.no_shortcuts,
+        files_only: options.files_only,
+        owner: owner.clone(),
+    };
+
+    // 目标目录当前用户写不进去（典型是 Program Files）：提权后只复制文件。
+    // 用户级集成回到本进程用普通令牌写；机器级集成（HKLM + 公共快捷方式）由提权子进程写。
     // --launch 照传：launch_app 会用 explorer.exe 以普通用户令牌拉起启动器，不会让它变成管理员进程。
     if installer::needs_elevation(&root)
         && !installer::is_elevated()
         && !installer::skip_elevation()
+        && !options.files_only
     {
-        let mut arguments = format!("--silent --dir \"{}\"", dir);
+        let mut arguments = format!(
+            "--silent --files-only --dir {}",
+            installer::quote_arg(&dir)
+        );
+        if let Some(owner) = &owner {
+            arguments.push_str(&format!(" --owner {}", installer::quote_arg(owner)));
+        }
         if let Some(pid) = options.wait_pid {
             arguments.push_str(&format!(" --wait-pid {}", pid));
         }
-        if options.launch {
-            arguments.push_str(" --launch");
-        }
-        return match installer::relaunch_elevated(&arguments, false) {
-            Ok(()) => Some(0),
+        let code = match installer::relaunch_elevated_wait(&arguments) {
+            Ok(code) => code,
             Err(e) => {
                 eprintln!("[installer] {}", e);
-                Some(1)
+                return Some(1);
             }
         };
+        if code != 0 {
+            eprintln!("[installer] 提权安装失败（退出码 {}）", code);
+            return Some(code);
+        }
+
+        let scope = installer::scope_for(&root);
+        if scope == installer::IntegrationScope::User {
+            let report = installer::integrate(&root, scope, !options.no_shortcuts, &mut |_| {});
+            if !report.success {
+                eprintln!("[installer] {}", report.message);
+                return Some(1);
+            }
+        }
+
+        if options.launch {
+            if let Err(e) = installer::launch_app(&root) {
+                eprintln!("[installer] {}", e);
+            }
+        }
+        return Some(0);
     }
 
-    let install_options = InstallOptions {
-        shortcuts: !options.no_shortcuts,
-    };
     let mut report = installer::install(&dir, install_options, &mut |_| {});
     if !report.success {
         eprintln!("[installer] {}", report.message);
         return Some(1);
     }
 
-    // 注册项 / 快捷方式被拦下时申请管理员权限补写（写 HKLM 与公共位置）
-    if report.warning.is_some() && !installer::is_elevated() {
-        let arguments = format!("--silent --register-only --dir \"{}\"", dir);
+    // 机器级安装的注册项 / 快捷方式被拦下时申请管理员权限补写（写 HKLM 与公共位置）。
+    // 用户级安装不补：提权进程写的是管理员自己的 HKCU 与桌面，补了反而让用户删不掉。
+    if report.warning.is_some()
+        && !installer::is_elevated()
+        && installer::scope_for(&root) == installer::IntegrationScope::Machine
+    {
+        let arguments = format!(
+            "--silent --register-only --dir {}",
+            installer::quote_arg(&dir)
+        );
         if let Ok(0) = installer::relaunch_elevated_wait(&arguments) {
             report.warning = None;
         }
@@ -189,16 +188,20 @@ pub fn run_headless(options: &CliOptions) -> Option<i32> {
     Some(0)
 }
 
-/// 只补写卸载注册项与快捷方式：必须提权（写 HKLM 与公共快捷方式）
+/// 只补写卸载注册项与快捷方式。机器级（HKLM + 公共快捷方式）必须提权，用户级直接写。
 fn run_register_only(options: &CliOptions) -> i32 {
     let Some(dir) = options.dir.clone().filter(|d| !d.trim().is_empty()) else {
         eprintln!("[installer] --register-only 需要同时给 --dir");
         return 1;
     };
     let root = PathBuf::from(&dir);
+    let scope = installer::scope_for(&root);
 
-    if !installer::is_elevated() {
-        let arguments = format!("--silent --register-only --dir \"{}\"", dir);
+    if scope == installer::IntegrationScope::Machine && !installer::is_elevated() {
+        let arguments = format!(
+            "--silent --register-only --dir {}",
+            installer::quote_arg(&dir)
+        );
         return match installer::relaunch_elevated_wait(&arguments) {
             Ok(0) => 0,
             Ok(code) => {
@@ -212,7 +215,7 @@ fn run_register_only(options: &CliOptions) -> i32 {
         };
     }
 
-    let report = installer::integrate(&root, &mut |_| {});
+    let report = installer::integrate(&root, scope, !options.no_shortcuts, &mut |_| {});
     if !report.success {
         eprintln!("[installer] {}", report.message);
         return 1;
@@ -344,50 +347,76 @@ fn start_install(app: AppHandle, path: String) -> Result<(), String> {
         return Err("安装已在进行中".into());
     }
 
-    // 目标目录当前用户写不进去（例如 Program Files）：提权后静默安装，这个窗口等它跑完。
+    // 目标目录当前用户写不进去（例如 Program Files）：提权后只复制文件，这个窗口等它跑完。
     // 不提权开第二个窗口：两个实例会抢同一个 WebView2 用户数据目录，第二个会以 0x800700AA 启动失败。
     let root = PathBuf::from(&path);
-    if installer::needs_elevation(&root)
+    let needs_admin = installer::needs_elevation(&root)
         && !installer::is_elevated()
-        && !installer::skip_elevation()
-    {
-        let arguments = format!("--silent --dir \"{}\"", path);
-        std::thread::spawn(move || {
-            let _guard = InstallingGuard;
-            let _ = app.emit(
-                "install://progress",
-                ProgressPayload {
-                    percent: 5,
-                    message: "等待管理员授权…".into(),
-                },
-            );
-            let report = match installer::relaunch_elevated_wait(&arguments) {
-                Ok(0) => InstallReport {
-                    success: true,
-                    message: format!("已安装到 {}", path),
-                    warning: None,
-                },
-                Ok(code) => InstallReport {
-                    success: false,
-                    message: format!("提权安装失败（退出码 {}）", code),
-                    warning: None,
-                },
-                Err(e) => InstallReport {
-                    success: false,
-                    message: e,
-                    warning: None,
-                },
-            };
-            let _ = app.emit("install://finished", report);
-        });
-        return Ok(());
-    }
+        && !installer::skip_elevation();
 
     std::thread::spawn(move || {
         let _guard = InstallingGuard;
         let mut emit = |payload: ProgressPayload| {
             let _ = app.emit("install://progress", payload);
         };
+
+        if needs_admin {
+            emit(ProgressPayload {
+                percent: 5,
+                message: "等待管理员授权…".into(),
+            });
+            let mut arguments = format!(
+                "--silent --files-only --dir {}",
+                installer::quote_arg(&path)
+            );
+            if let Some(owner) = installer::current_user_account() {
+                arguments.push_str(&format!(" --owner {}", installer::quote_arg(&owner)));
+            }
+            let code = match installer::relaunch_elevated_wait(&arguments) {
+                Ok(code) => code,
+                Err(e) => {
+                    let _ = app.emit(
+                        "install://finished",
+                        InstallReport {
+                            success: false,
+                            message: e,
+                            warning: None,
+                        },
+                    );
+                    return;
+                }
+            };
+            if code != 0 {
+                let _ = app.emit(
+                    "install://finished",
+                    InstallReport {
+                        success: false,
+                        message: format!("提权安装失败（退出码 {}）", code),
+                        warning: None,
+                    },
+                );
+                return;
+            }
+
+            // 用户级集成由本进程写：提权进程可能是另一个管理员账户，
+            // 它写的 HKCU 和桌面都属于管理员，用户自己反而看不到、也删不掉。
+            let scope = installer::scope_for(&root);
+            let report = if scope == installer::IntegrationScope::User {
+                emit(ProgressPayload {
+                    percent: 92,
+                    message: "注册卸载信息…".into(),
+                });
+                installer::integrate(&root, scope, true, &mut emit)
+            } else {
+                InstallReport {
+                    success: true,
+                    message: format!("已安装到 {}", path),
+                    warning: None,
+                }
+            };
+            let _ = app.emit("install://finished", report);
+            return;
+        }
 
         // 安装线程 panic 时也要给前端一个失败结果，否则界面永远停在「安装中」
         let mut report = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -399,17 +428,20 @@ fn start_install(app: AppHandle, path: String) -> Result<(), String> {
             warning: None,
         });
 
-        // 注册项 / 快捷方式被拦下时申请管理员权限补写（写 HKLM 与公共位置），
-        // 成功就把告警清掉，用户在完成页看不到「没写上卸载项」这类提示。
-        if report.success && report.warning.is_some() && !installer::is_elevated() {
-            let _ = app.emit(
-                "install://progress",
-                ProgressPayload {
-                    percent: 95,
-                    message: "等待管理员授权…".into(),
-                },
+        // 机器级安装的注册项 / 快捷方式被拦下时申请管理员权限补写（写 HKLM 与公共位置）
+        if report.success
+            && report.warning.is_some()
+            && installer::scope_for(&root) == installer::IntegrationScope::Machine
+            && !installer::is_elevated()
+        {
+            emit(ProgressPayload {
+                percent: 95,
+                message: "等待管理员授权…".into(),
+            });
+            let arguments = format!(
+                "--silent --register-only --dir {}",
+                installer::quote_arg(&path)
             );
-            let arguments = format!("--silent --register-only --dir \"{}\"", path);
             if let Ok(0) = installer::relaunch_elevated_wait(&arguments) {
                 report.warning = None;
             }
@@ -432,6 +464,145 @@ fn finish_install(app: AppHandle, path: Option<String>, launch: bool) -> Result<
         }
     }
     app.exit(0);
+    Ok(())
+}
+
+/// 打开文件选择对话框（挑外部整合包 ZIP）
+#[tauri::command]
+async fn browse_file() -> Option<String> {
+    let picked = rfd::AsyncFileDialog::new()
+        .set_title("选择整合包文件")
+        .add_filter("整合包", &["zip"])
+        .pick_file()
+        .await?;
+    Some(picked.path().to_string_lossy().to_string())
+}
+
+/// 查询整合包状态：有没有载荷、清单摘要、默认目录，以及本机是否已安装 Mofumofu
+#[tauri::command]
+fn solo_status(
+    options: tauri::State<'_, CliOptions>,
+    package_path: Option<String>,
+) -> SoloStatus {
+    // 界面指定的外部包优先，其次用命令行给的 --solo-package
+    let explicit = package_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            options
+                .solo_package
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(PathBuf::from)
+        });
+
+    let mut status = solo::status(explicit.as_deref());
+    // 已安装检测：注册表卸载项优先，默认路径下的安装标记兜底
+    if let Some(installed) = installer::detect_installed_mofumofu() {
+        status.software_installed = true;
+        status.software_path = Some(installed.install_location);
+    }
+    status
+}
+
+/// 从 GitHub Releases 下载整合包（后台线程执行，进度走事件）
+#[tauri::command]
+async fn solo_download_release(
+    app: AppHandle,
+    repo: Option<String>,
+) -> Result<SoloDownloadReport, String> {
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut emit = |progress: SoloDownloadProgress| {
+            let _ = handle.emit("solo://download-progress", progress);
+        };
+        solo::download_release_pack(repo.as_deref(), &mut emit)
+    })
+    .await
+    .map_err(|e| format!("下载任务异常：{e}"))?
+}
+
+/// 整合包安装是否在进行中
+static SOLO_INSTALLING: AtomicBool = AtomicBool::new(false);
+
+/// 线程结束（含 panic 展开）时复位 SOLO_INSTALLING
+struct SoloInstallingGuard;
+
+impl Drop for SoloInstallingGuard {
+    fn drop(&mut self) {
+        SOLO_INSTALLING.store(false, Ordering::SeqCst);
+    }
+}
+
+/// 开始整合包安装：后台线程执行，通过 solo://progress / solo://finished 回传
+#[tauri::command]
+fn solo_start_install(
+    app: AppHandle,
+    pack_dir: String,
+    package_path: Option<String>,
+    create_shortcut: bool,
+    launch: bool,
+    portable: bool,
+) -> Result<(), String> {
+    let pack_dir = pack_dir.trim().to_string();
+    if pack_dir.is_empty() {
+        return Err("整合包安装目录不能为空".into());
+    }
+    // 连点「开始安装」会开出多个安装线程同时写同一目录，必须挡住
+    if SOLO_INSTALLING.swap(true, Ordering::SeqCst) {
+        return Err("整合包安装已在进行中".into());
+    }
+
+    let package = package_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from);
+
+    std::thread::spawn(move || {
+        let _guard = SoloInstallingGuard;
+        let mut emit = |payload: SoloProgress| {
+            let _ = app.emit("solo://progress", payload);
+        };
+        let options = SoloInstallOptions {
+            target_dir: PathBuf::from(pack_dir),
+            package_path: package,
+            create_shortcut,
+            launch_after: launch,
+            portable,
+        };
+        let install_dir = options.target_dir.to_string_lossy().to_string();
+
+        // 安装线程 panic 时也要给前端一个失败结果，否则界面永远停在「安装中」
+        let outcome =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| solo::install(&options, &mut emit)));
+        let report = match outcome {
+            Ok(report) => report,
+            Err(_) => SoloInstallReport {
+                success: false,
+                cancelled: false,
+                message: "整合包安装过程发生内部错误".into(),
+                warning: None,
+                pack_id: String::new(),
+                pack_name: String::new(),
+                install_dir,
+                file_count: 0,
+                written_bytes: 0,
+                elapsed_ms: 0,
+            },
+        };
+        let _ = app.emit("solo://finished", report);
+    });
+    Ok(())
+}
+
+/// 取消整合包安装：正在释放的文件会按阶段清单回滚
+#[tauri::command]
+fn solo_cancel() -> Result<(), String> {
+    solo::request_cancel();
     Ok(())
 }
 
@@ -461,6 +632,7 @@ pub fn run(options: CliOptions) {
     // 抢不到用户数据目录的那个会以 0x800700AA 直接 panic。
     // 等对方退出后重试，总有一个实例能把窗口建起来。
     const ATTEMPTS: u32 = 3;
+    let mut last_error = String::new();
     for attempt in 1..=ATTEMPTS {
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             tauri::Builder::default()
@@ -470,8 +642,13 @@ pub fn run(options: CliOptions) {
                     default_install_path,
                     disk_info,
                     browse_folder,
+                    browse_file,
                     start_install,
                     finish_install,
+                    solo_status,
+                    solo_download_release,
+                    solo_start_install,
+                    solo_cancel,
                     window_minimize,
                     window_close
                 ])
@@ -497,8 +674,22 @@ pub fn run(options: CliOptions) {
 
         match outcome {
             Ok(Ok(())) => return,
-            Ok(Err(e)) => eprintln!("[installer] 界面启动失败（第 {} 次）：{}", attempt, e),
-            Err(_) => eprintln!("[installer] 界面启动失败（第 {} 次）：WebView2 初始化异常", attempt),
+            Ok(Err(e)) => {
+                eprintln!("[installer] 界面启动失败（第 {} 次）：{}", attempt, e);
+                last_error = e.to_string();
+            }
+            Err(payload) => {
+                // panic 负载里带着 Tauri / WebView2 的真实原因，别一律吞成一句话
+                let detail = if let Some(text) = payload.downcast_ref::<&str>() {
+                    (*text).to_string()
+                } else if let Some(text) = payload.downcast_ref::<String>() {
+                    text.clone()
+                } else {
+                    "WebView2 初始化异常".to_string()
+                };
+                eprintln!("[installer] 界面启动失败（第 {} 次）：{}", attempt, detail);
+                last_error = detail;
+            }
         }
 
         if attempt < ATTEMPTS {
@@ -506,5 +697,12 @@ pub fn run(options: CliOptions) {
         }
     }
 
-    eprintln!("[installer] 界面多次启动失败，请关闭其他 Mofumofu 安装器窗口后重试");
+    // 失败原因不一定是"另一个实例占着用户数据目录"：WebView2 没装、配置目录写不进去也会走到这里，
+    // 所以把最后一次的真实错误带上，别让用户去关一个并不存在的窗口。
+    eprintln!(
+        "[installer] 界面连续 {} 次启动失败：{}。若同时开着其他 Mofumofu 安装器窗口请先关闭；\
+         仍然失败时请确认已安装 WebView2 运行时，且当前账户能写入 WebView2 的用户数据目录。",
+        ATTEMPTS,
+        if last_error.is_empty() { "未知错误".to_string() } else { last_error }
+    );
 }

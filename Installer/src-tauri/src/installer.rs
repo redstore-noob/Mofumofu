@@ -28,15 +28,95 @@ pub const INSTALL_MARKER: &str = "mofumofu.install.json";
 pub const UNINSTALLER_NAME: &str = "uninstall.exe";
 
 /// 安装选项
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct InstallOptions {
     /// 是否创建桌面 / 开始菜单快捷方式
     pub shortcuts: bool,
+    /// 只复制程序文件，不做系统集成。
+    /// 提权子进程用它：HKCU 与用户桌面属于发起安装的账户，提权进程去写会写到管理员那边。
+    pub files_only: bool,
+    /// 发起安装的用户账户（提权后可能变成另一个管理员账户），用来把文件权限还给他
+    pub owner: Option<String>,
 }
 
 impl Default for InstallOptions {
     fn default() -> Self {
-        Self { shortcuts: true }
+        Self {
+            shortcuts: true,
+            files_only: false,
+            owner: None,
+        }
+    }
+}
+
+/// 系统集成范围：机器级写 HKLM 与公共快捷方式，用户级写 HKCU 与个人快捷方式
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IntegrationScope {
+    User,
+    Machine,
+}
+
+/// 按安装目录判断集成范围：只有装进 Program Files 才是机器级安装
+pub fn scope_for(root: &Path) -> IntegrationScope {
+    if is_under_program_files(root) {
+        IntegrationScope::Machine
+    } else {
+        IntegrationScope::User
+    }
+}
+
+/// 当前登录用户的账户名（DOMAIN\\user），提权前记下来传给提权子进程
+pub fn current_user_account() -> Option<String> {
+    let name = std::env::var("USERNAME").ok()?;
+    let name = name.trim();
+    if name.is_empty() {
+        return None;
+    }
+    match std::env::var("USERDOMAIN") {
+        Ok(domain) if !domain.trim().is_empty() => Some(format!("{}\\{}", domain.trim(), name)),
+        _ => Some(name.to_string()),
+    }
+}
+
+/// 把安装目录（含子项）的完全控制权授予指定账户。
+///
+/// 提权安装可能用的是另一个管理员账户：文件属主变成管理员后，
+/// 真正的用户既没法自更新也删不掉。用 icacls 递归授权（(OI)(CI)F = 对象与容器继承、完全控制）。
+fn grant_owner_access(root: &Path, owner: &str) -> Result<(), String> {
+    if owner.trim().is_empty() {
+        return Ok(());
+    }
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+        let output = std::process::Command::new("icacls")
+            .arg(root)
+            .arg("/grant")
+            .arg(format!("{}:(OI)(CI)F", owner))
+            .arg("/T")
+            .arg("/C")
+            .arg("/Q")
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map_err(|e| format!("无法运行 icacls：{e}"))?;
+
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(format!(
+                "icacls 退出码 {}：{}",
+                output.status.code().unwrap_or(-1),
+                String::from_utf8_lossy(&output.stdout).trim()
+            ))
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (root, owner);
+        Ok(())
     }
 }
 
@@ -47,6 +127,9 @@ pub struct InstallManifest {
     /// 已安装文件的相对路径（`/` 分隔）
     #[serde(default)]
     pub files: Vec<String>,
+    /// 发起安装的用户账户：卸载时用来把注册项与快捷方式清干净
+    #[serde(default)]
+    pub owner: Option<String>,
 }
 
 /// 安装结果
@@ -74,12 +157,8 @@ const COPY_PERCENT_END: u8 = 60;
 
 /// 默认安装目录：优先使用 Program Files，权限不足时退回用户目录
 pub fn default_install_path() -> String {
-    if let Some(dir) = program_files_dir() {
-        // 只有真的写得进去才用 Program Files，否则非管理员用户会在「创建安装目录」这一步直接失败
-        if is_writable_dir(&dir) {
-            return dir.join(CONFIG.name).to_string_lossy().to_string();
-        }
-    }
+    // 默认按用户安装：%LOCALAPPDATA%\Programs 不需要管理员权限，也就不会弹 UAC。
+    // 想给所有用户装，用户自己在界面里把路径改成 Program Files，安装器到那时才申请提权。
     if let Some(home) = std::env::var_os("LOCALAPPDATA") {
         return PathBuf::from(home)
             .join("Programs")
@@ -201,14 +280,40 @@ pub fn install(
     }
 
     // 标记写在安装目录里，启动器据此判断自己该走「下载安装器静默升级」而不是「覆盖自身 exe」
-    if let Err(e) = write_manifest(&root, &files) {
+    if let Err(e) = write_manifest(&root, &files, options.owner.as_deref()) {
         return fail(format!("写入安装标记失败：{}", e));
     }
 
     let mut warnings: Vec<String> = Vec::new();
+    let scope = scope_for(&root);
+
+    // 提权子进程装的是用户自己的目录：HKCU 与用户桌面属于发起安装的那个账户，
+    // 提权进程（可能是另一个管理员账户）去写会落到管理员的注册表和桌面里，
+    // 用户自己反而看不到、也删不掉。所以这里只把文件权限还回去，集成留给发起安装的进程。
+    if options.files_only && scope == IntegrationScope::User {
+        if let Some(owner) = options.owner.as_deref() {
+            on_progress(ProgressPayload { percent: 70, message: "归还文件权限…".into() });
+            if let Err(e) = grant_owner_access(&root, owner) {
+                let text = format!("未能把安装目录的权限授予 {owner}（{e}）");
+                eprintln!("[installer] {text}");
+                warnings.push(text);
+            }
+        }
+
+        on_progress(ProgressPayload { percent: 100, message: "安装完成".into() });
+        return InstallReport {
+            success: true,
+            message: format!("已安装到 {}", root.display()),
+            warning: if warnings.is_empty() {
+                None
+            } else {
+                Some(warnings.join("；"))
+            },
+        };
+    }
 
     on_progress(ProgressPayload { percent: 70, message: "注册卸载信息…".into() });
-    if let Err(e) = register_uninstall_entry(&root, is_elevated()) {
+    if let Err(e) = register_uninstall_entry(&root, scope) {
         // 写卸载注册项失败（安全软件拦截、注册表被锁）不能让整个安装失败：
         // 程序文件已经装好，用户仍可以从安装目录里的 uninstall.exe 卸载。
         let text = format!(
@@ -221,7 +326,7 @@ pub fn install(
 
     if options.shortcuts {
         on_progress(ProgressPayload { percent: 85, message: "创建快捷方式…".into() });
-        if let Err(e) = create_shortcuts(&root, is_elevated()) {
+        if let Err(e) = create_shortcuts(&root, scope) {
             let text = format!("未能创建快捷方式（{}）", e);
             eprintln!("[installer] {}", text);
             warnings.push(text);
@@ -483,10 +588,11 @@ fn read_manifest(root: &Path) -> Option<InstallManifest> {
 }
 
 /// 写入安装清单：版本号给启动器看，文件列表给卸载器看
-fn write_manifest(root: &Path, files: &[String]) -> std::io::Result<()> {
+fn write_manifest(root: &Path, files: &[String], owner: Option<&str>) -> std::io::Result<()> {
     let manifest = InstallManifest {
         version: CONFIG.version.to_string(),
         files: files.to_vec(),
+        owner: owner.map(str::to_string),
     };
     let mut text = serde_json::to_string_pretty(&manifest).map_err(std::io::Error::other)?;
     text.push('\n');
@@ -1129,7 +1235,7 @@ pub fn self_arguments_elevated() -> String {
 }
 
 /// 按 MSVC 命令行解析规则给单个参数加引号
-fn quote_arg(arg: &str) -> String {
+pub fn quote_arg(arg: &str) -> String {
     if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
         return arg.to_string();
     }
@@ -1222,7 +1328,7 @@ pub fn relaunch_elevated_wait(arguments: &str) -> Result<i32, String> {
 }
 
 #[cfg(windows)]
-fn register_uninstall_entry(root: &Path, machine: bool) -> Result<(), Box<dyn std::error::Error>> {
+fn register_uninstall_entry(root: &Path, scope: IntegrationScope) -> Result<(), Box<dyn std::error::Error>> {
     use windows::Win32::System::Registry::{
         RegCloseKey, RegCreateKeyExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
         KEY_QUERY_VALUE, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE,
@@ -1230,12 +1336,11 @@ fn register_uninstall_entry(root: &Path, machine: bool) -> Result<(), Box<dyn st
 
     let wide = to_wide(&uninstall_subkey());
     let mut hkey = HKEY::default();
-    // machine=true（进程已提权）时写 HKLM：当前用户的 HKCU 可能被安全软件按进程拦截，
-    // 而「应用和功能」同样会列出 HKLM 的条目；装进 Program Files 本来也必须写 HKLM。
-    let hive = if machine || is_under_program_files(root) {
-        HKEY_LOCAL_MACHINE
-    } else {
-        HKEY_CURRENT_USER
+    // 装进 Program Files 才是机器级安装：写 HKLM，「应用和功能」照样能列出来。
+    // 其余情况一律写 HKCU——普通用户自己就能删，卸载时不用再弹 UAC。
+    let hive = match scope {
+        IntegrationScope::Machine => HKEY_LOCAL_MACHINE,
+        IntegrationScope::User => HKEY_CURRENT_USER,
     };
 
     unsafe {
@@ -1298,10 +1403,21 @@ fn register_uninstall_entry(root: &Path, machine: bool) -> Result<(), Box<dyn st
 
 #[cfg(windows)]
 fn is_under_program_files(path: &Path) -> bool {
-    match program_files_dir() {
-        Some(pf) => path.starts_with(&pf),
-        None => false,
-    }
+    let Some(pf) = program_files_dir() else {
+        return false;
+    };
+
+    // Windows 路径不区分大小写：用户手输 c:\program files\Mofumofu 也必须算机器级安装，
+    // 否则会写进 HKCU 与个人桌面，装出来的并不是机器级。
+    // 先统一成小写再按路径分量比较，避免 "Program FilesX" 被误判成在 Program Files 下。
+    let pf_lower = PathBuf::from(pf.to_string_lossy().to_lowercase());
+    let path_lower = PathBuf::from(path.to_string_lossy().to_lowercase());
+    path_lower.starts_with(&pf_lower)
+}
+
+#[cfg(not(windows))]
+fn is_under_program_files(_path: &Path) -> bool {
+    false
 }
 
 #[cfg(windows)]
@@ -1414,12 +1530,15 @@ fn remove_shortcuts() {
 fn remove_shortcuts() {}
 
 #[cfg(not(windows))]
-fn register_uninstall_entry(_root: &Path, _machine: bool) -> Result<(), Box<dyn std::error::Error>> {
+fn register_uninstall_entry(
+    _root: &Path,
+    _scope: IntegrationScope,
+) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
 #[cfg(windows)]
-fn create_shortcuts(root: &Path, machine: bool) -> Result<(), Box<dyn std::error::Error>> {
+fn create_shortcuts(root: &Path, scope: IntegrationScope) -> Result<(), Box<dyn std::error::Error>> {
     use windows::core::Interface;
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED,
@@ -1435,12 +1554,11 @@ fn create_shortcuts(root: &Path, machine: bool) -> Result<(), Box<dyn std::error
         return Ok(());
     }
 
-    // machine=true（进程已提权）时写公共桌面 / 公共开始菜单：
-    // 当前用户的位置可能被安全软件按进程拦截，公共位置需要管理员权限，正好由提权进程写。
-    let folders: [&windows::core::GUID; 2] = if machine {
-        [&FOLDERID_PublicDesktop, &FOLDERID_CommonStartMenu]
-    } else {
-        [&FOLDERID_Desktop, &FOLDERID_StartMenu]
+    // 机器级安装写公共桌面 / 公共开始菜单（需要管理员权限）；
+    // 用户级安装写自己的桌面 / 开始菜单，用户随时能删。
+    let folders: [&windows::core::GUID; 2] = match scope {
+        IntegrationScope::Machine => [&FOLDERID_PublicDesktop, &FOLDERID_CommonStartMenu],
+        IntegrationScope::User => [&FOLDERID_Desktop, &FOLDERID_StartMenu],
     };
     let mut targets = Vec::with_capacity(folders.len());
     for folder in folders {
@@ -1479,7 +1597,12 @@ fn create_shortcuts(root: &Path, machine: bool) -> Result<(), Box<dyn std::error
 ///
 /// 安装时注册项 / 快捷方式被安全软件拦下后，由提权进程跑这一段：
 /// 写 HKLM 与公共快捷方式，绕开「按进程镜像拦截当前用户位置」的限制。
-pub fn integrate(root: &Path, on_progress: &mut dyn FnMut(ProgressPayload)) -> InstallReport {
+pub fn integrate(
+    root: &Path,
+    scope: IntegrationScope,
+    shortcuts: bool,
+    on_progress: &mut dyn FnMut(ProgressPayload),
+) -> InstallReport {
     if !root.join(CONFIG.exe_name).is_file() {
         return fail(format!(
             "{} 里没有 {}，无法补写卸载信息",
@@ -1491,13 +1614,15 @@ pub fn integrate(root: &Path, on_progress: &mut dyn FnMut(ProgressPayload)) -> I
     let mut warnings: Vec<String> = Vec::new();
 
     on_progress(ProgressPayload { percent: 20, message: "注册卸载信息…".into() });
-    if let Err(e) = register_uninstall_entry(root, true) {
+    if let Err(e) = register_uninstall_entry(root, scope) {
         warnings.push(format!("未能写入卸载注册项（{}）", e));
     }
 
-    on_progress(ProgressPayload { percent: 60, message: "创建快捷方式…".into() });
-    if let Err(e) = create_shortcuts(root, true) {
-        warnings.push(format!("未能创建快捷方式（{}）", e));
+    if shortcuts {
+        on_progress(ProgressPayload { percent: 60, message: "创建快捷方式…".into() });
+        if let Err(e) = create_shortcuts(root, scope) {
+            warnings.push(format!("未能创建快捷方式（{}）", e));
+        }
     }
 
     on_progress(ProgressPayload { percent: 100, message: "安装完成".into() });
@@ -1557,10 +1682,310 @@ fn known_folder_path(folder_id: &windows::core::GUID) -> Result<PathBuf, Box<dyn
 }
 
 #[cfg(not(windows))]
-fn create_shortcuts(_root: &Path, _machine: bool) -> Result<(), Box<dyn std::error::Error>> {
+fn create_shortcuts(_root: &Path, _scope: IntegrationScope) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
 fn to_wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
+
+// =====================================================================
+// 整合包支持（供 solo.rs 调用）
+// =====================================================================
+
+/// 已安装的 Mofumofu 信息
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct InstalledMofumofu {
+    /// 安装目录
+    pub install_location: String,
+    /// 发现方式：registry-hkcu / registry-hklm / marker
+    pub source: String,
+}
+
+/// 读取卸载注册项里的 InstallLocation
+#[cfg(windows)]
+fn read_install_location(hive: windows::Win32::System::Registry::HKEY) -> Option<String> {
+    use windows::Win32::System::Registry::{
+        RegCloseKey, RegOpenKeyExW, RegQueryValueExW, KEY_QUERY_VALUE,
+    };
+
+    let wide = to_wide(&uninstall_subkey());
+    unsafe {
+        let mut key = windows::Win32::System::Registry::HKEY::default();
+        let code = RegOpenKeyExW(
+            hive,
+            windows::core::PCWSTR(wide.as_ptr()),
+            None,
+            KEY_QUERY_VALUE,
+            &mut key,
+        );
+        if code.0 != 0 {
+            return None;
+        }
+
+        let name = to_wide("InstallLocation");
+        // REG_SZ 数据是 UTF-16 字节序列，size 返回的是字节数（含结尾 NUL）
+        let mut buffer = vec![0u16; 2048];
+        let mut size = (buffer.len() * 2) as u32;
+        let status = RegQueryValueExW(
+            key,
+            windows::core::PCWSTR(name.as_ptr()),
+            None,
+            None,
+            Some(buffer.as_mut_ptr() as *mut u8),
+            Some(&mut size),
+        );
+        let _ = RegCloseKey(key);
+        if status.0 != 0 {
+            return None;
+        }
+
+        let length = (size as usize / 2).saturating_sub(1);
+        let text = String::from_utf16_lossy(&buffer[..length]).trim().to_string();
+        if text.is_empty() {
+            None
+        } else {
+            Some(text)
+        }
+    }
+}
+
+/// 默认安装目录候选：%LOCALAPPDATA%\Programs\Mofumofu 与 %ProgramFiles%\Mofumofu
+fn default_install_candidates() -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        candidates.push(PathBuf::from(local).join("Programs").join(CONFIG.name));
+    }
+    if let Some(pf) = program_files_dir() {
+        candidates.push(pf.join(CONFIG.name));
+    }
+    candidates
+}
+
+/// 检测本机是否已安装 Mofumofu。
+///
+/// 先读卸载注册项（HKCU 与 HKLM 都查）的 InstallLocation；
+/// 注册项被安全软件清理掉时，兜底检查默认路径下的安装标记文件。
+pub fn detect_installed_mofumofu() -> Option<InstalledMofumofu> {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+
+        if let Some(location) = read_install_location(HKEY_CURRENT_USER) {
+            return Some(InstalledMofumofu {
+                install_location: location,
+                source: "registry-hkcu".into(),
+            });
+        }
+        if let Some(location) = read_install_location(HKEY_LOCAL_MACHINE) {
+            return Some(InstalledMofumofu {
+                install_location: location,
+                source: "registry-hklm".into(),
+            });
+        }
+    }
+
+    for dir in default_install_candidates() {
+        if dir.join(INSTALL_MARKER).is_file() {
+            return Some(InstalledMofumofu {
+                install_location: dir.to_string_lossy().to_string(),
+                source: "marker".into(),
+            });
+        }
+    }
+    None
+}
+
+/// 按当前用户账户在桌面上建一个快捷方式（整合包安装用，名字由调用方给）。
+///
+/// 与 create_shortcuts 的区别：只写当前用户的桌面，不碰公共桌面与开始菜单，
+/// 也不写卸载注册项——整合包不是一次软件安装。
+#[cfg(windows)]
+pub fn create_user_desktop_shortcut(
+    name: &str,
+    target_exe: &Path,
+    working_dir: &Path,
+) -> Result<(), String> {
+    use windows::core::Interface;
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED,
+        IPersistFile,
+    };
+    use windows::Win32::UI::Shell::{FOLDERID_Desktop, IShellLinkW, ShellLink};
+
+    if !target_exe.is_file() {
+        return Err(format!("找不到 {}", target_exe.display()));
+    }
+
+    let desktop = known_folder_path(&FOLDERID_Desktop)
+        .map_err(|e| format!("无法定位桌面目录：{e}"))?;
+    let link_path = desktop.join(format!("{}.lnk", sanitize_file_name(name)));
+
+    unsafe {
+        // CoInitializeEx 成功才配对 CoUninitialize；失败时不能调，否则会破坏线程已有的 COM 状态
+        let initialized = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        let result = (|| -> windows::core::Result<()> {
+            let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_ALL)?;
+            let exe_w = to_wide(&target_exe.to_string_lossy());
+            link.SetPath(windows::core::PCWSTR(exe_w.as_ptr()))?;
+            // 工作目录指向整合包目录，启动器按 CWD 找资源时才不会落到桌面
+            let dir_w = to_wide(&working_dir.to_string_lossy());
+            link.SetWorkingDirectory(windows::core::PCWSTR(dir_w.as_ptr()))?;
+            let desc_w = to_wide(name);
+            link.SetDescription(windows::core::PCWSTR(desc_w.as_ptr()))?;
+            let persist: IPersistFile = link.cast()?;
+            let path_w = to_wide(&link_path.to_string_lossy());
+            persist.Save(windows::core::PCWSTR(path_w.as_ptr()), true)?;
+            Ok(())
+        })();
+        if initialized {
+            CoUninitialize();
+        }
+        result.map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(not(windows))]
+pub fn create_user_desktop_shortcut(
+    _name: &str,
+    _target_exe: &Path,
+    _working_dir: &Path,
+) -> Result<(), String> {
+    Ok(())
+}
+
+/// 快捷方式文件名：非法文件名字符替换为 _
+fn sanitize_file_name(name: &str) -> String {
+    let mut result = String::with_capacity(name.len());
+    for ch in name.chars() {
+        if matches!(ch, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+            result.push('_');
+        } else {
+            result.push(ch);
+        }
+    }
+    let trimmed = result.trim().to_string();
+    if trimmed.is_empty() {
+        CONFIG.name.to_string()
+    } else {
+        trimmed
+    }
+}
+
+/// 权限模型的回归测试：默认用户级安装不弹 UAC，只有 Program Files 才提权。
+#[cfg(test)]
+mod permission_tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+
+    /// 测试只能在仓库里写：target 目录已被 git 忽略。
+    fn workspace_temp(name: &str) -> PathBuf {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("permission-tests")
+            .join(name);
+        std::fs::create_dir_all(&dir).expect("创建测试目录");
+        dir
+    }
+
+    #[test]
+    fn default_install_path_is_user_scope() {
+        let path = default_install_path();
+        assert!(
+            path.to_lowercase().ends_with(&format!("programs\\{}", CONFIG.name.to_lowercase())),
+            "默认路径应落在 %LOCALAPPDATA%\\Programs 下：{path}"
+        );
+        assert_eq!(scope_for(Path::new(&path)), IntegrationScope::User);
+
+        // needs_elevation 必须与"最近的已存在父目录能不能写"一致。
+        // 受限沙箱里仓库外的目录可能写不进去，那种情况下两者都应为 true；
+        // 正常机器上默认目录可写，两者都应为 false（也就是全程不弹 UAC）。
+        let mut nearest = PathBuf::from(&path);
+        while !nearest.is_dir() {
+            if !nearest.pop() {
+                break;
+            }
+        }
+
+        assert_eq!(
+            needs_elevation(Path::new(&path)),
+            !is_writable_dir(&nearest),
+            "提权判定与实际可写性不一致：{}",
+            nearest.display()
+        );
+    }
+
+    #[test]
+    fn workspace_directory_is_user_scope_and_writable() {
+        let dir = workspace_temp("user-scope");
+        assert_eq!(scope_for(&dir), IntegrationScope::User);
+        assert!(!needs_elevation(&dir));
+
+        // 目录还不存在时，应往上找到已存在的可写父目录
+        let deep = dir.join("a").join("b").join("c");
+        assert!(!needs_elevation(&deep));
+    }
+
+    #[test]
+    fn program_files_is_machine_scope() {
+        let Some(pf) = program_files_dir() else {
+            return;
+        };
+
+        let target = pf.join(CONFIG.name);
+        assert_eq!(scope_for(&target), IntegrationScope::Machine);
+
+        // 用户手输的路径大小写可能不同：c:\program files\... 也必须算机器级，
+        // 否则会写进 HKCU 与个人桌面，装出来的并不是机器级安装。
+        let shouted = PathBuf::from(pf.to_string_lossy().to_uppercase()).join(CONFIG.name);
+        assert_eq!(
+            scope_for(&shouted),
+            IntegrationScope::Machine,
+            "Program Files 判定必须忽略大小写：{}",
+            shouted.display()
+        );
+    }
+
+    #[test]
+    fn program_files_needs_elevation_for_normal_user() {
+        let Some(pf) = program_files_dir() else {
+            return;
+        };
+        if is_elevated() {
+            // 管理员进程本来就能写 Program Files
+            return;
+        }
+
+        assert!(
+            needs_elevation(&pf.join(CONFIG.name)),
+            "非管理员装进 Program Files 必须提权"
+        );
+    }
+
+    #[test]
+    fn quote_arg_follows_msvc_rules() {
+        assert_eq!(quote_arg("simple"), "simple");
+        assert_eq!(quote_arg(""), "\"\"");
+        assert_eq!(
+            quote_arg("C:\\Program Files\\Mofumofu"),
+            "\"C:\\Program Files\\Mofumofu\""
+        );
+        assert_eq!(quote_arg("a\"b"), "\"a\\\"b\"");
+        // 结尾反斜杠在引号前要翻倍，否则会转义掉收尾引号
+        assert_eq!(quote_arg("C:\\my dir\\"), "\"C:\\my dir\\\\\"");
+    }
+
+    #[test]
+    fn current_user_account_is_domain_qualified() {
+        let Some(account) = current_user_account() else {
+            return;
+        };
+
+        assert!(!account.trim().is_empty());
+        if std::env::var("USERDOMAIN").map(|d| !d.trim().is_empty()).unwrap_or(false) {
+            assert!(account.contains('\\'), "有域信息时应返回 DOMAIN\\user：{account}");
+        }
+    }
+}
+

@@ -62,6 +62,36 @@ const dict = {
     "done.path": "安装位置",
     "done.version": "版本",
     "done.launch": "安装完成后立即启动 Mofumofu",
+    "done.pack": "整合包",
+
+    "mode.pack": "安装整合包",
+    "mode.launcher": "仅安装启动器",
+
+    "pack.pathLabel": "整合包安装位置",
+    "pack.packageLabel": "整合包文件",
+    "pack.browsePackage": "选择…",
+    "pack.download": "从 GitHub 下载",
+    "pack.shortcut": "创建桌面快捷方式",
+    "pack.portable": "便携模式",
+    "pack.launch": "安装完成后启动启动器",
+    "pack.embedded": "使用安装器内嵌的整合包",
+    "pack.external": "未找到内嵌整合包，请选择一个 .zip 整合包或从 GitHub 下载",
+    "pack.downloading": "正在从 GitHub 下载整合包…",
+    "pack.downloadOk": "整合包已下载",
+    "pack.downloadFail": "整合包下载失败",
+    "pack.softwareLabel": "软件安装位置",
+    "pack.installed": "已检测到本机已安装 Mofumofu，本次只安装整合包。",
+    "pack.notInstalled": "本机尚未安装 Mofumofu，将先安装启动器，再安装整合包。",
+    "pack.needPackage": "请先选择整合包文件",
+
+    "step.check": "检查安装包",
+    "step.verify": "校验安装包",
+    "step.extract": "释放启动器",
+    "step.config": "写入配置",
+    "step.minecraft": "释放游戏文件",
+    "step.finish": "完成",
+
+    "btn.cancel": "取消",
 
     "btn.back": "上一步",
     "btn.next": "下一步",
@@ -122,6 +152,36 @@ const dict = {
     "done.path": "Install location",
     "done.version": "Version",
     "done.launch": "Launch Mofumofu right after installation",
+    "done.pack": "Modpack",
+
+    "mode.pack": "Install modpack",
+    "mode.launcher": "Launcher only",
+
+    "pack.pathLabel": "Modpack location",
+    "pack.packageLabel": "Modpack file",
+    "pack.browsePackage": "Choose…",
+    "pack.download": "Download from GitHub",
+    "pack.shortcut": "Create a desktop shortcut",
+    "pack.portable": "Portable mode",
+    "pack.launch": "Launch the launcher after installation",
+    "pack.embedded": "Using the modpack embedded in the installer",
+    "pack.external": "No embedded modpack found. Choose a .zip modpack or download it from GitHub.",
+    "pack.downloading": "Downloading the modpack from GitHub…",
+    "pack.downloadOk": "Modpack downloaded",
+    "pack.downloadFail": "Failed to download the modpack",
+    "pack.softwareLabel": "Software location",
+    "pack.installed": "Mofumofu is already installed. Only the modpack will be installed.",
+    "pack.notInstalled": "Mofumofu is not installed yet. The launcher is installed first, then the modpack.",
+    "pack.needPackage": "Choose a modpack file first",
+
+    "step.check": "Checking package",
+    "step.verify": "Verifying package",
+    "step.extract": "Extracting launcher",
+    "step.config": "Writing config",
+    "step.minecraft": "Extracting game files",
+    "step.finish": "Finishing",
+
+    "btn.cancel": "Cancel",
 
     "btn.back": "Back",
     "btn.next": "Next",
@@ -160,7 +220,20 @@ const app = {
   lang: FALLBACK_LANG,
   theme: "dark",
   status: { key: null, raw: "" },
+  /* 整合包相关状态 */
+  mode: "launcher",
+  pack: null,
+  packagePath: "",
+  packPath: "",
+  softwareInstalled: false,
+  soloProgress: null,
 };
+
+/* 整合包安装的 6 个阶段（顺序与后端 SoloStep 一致） */
+const SOLO_STEPS = ["step.check", "step.verify", "step.extract", "step.config", "step.minecraft", "step.finish"];
+
+/* 上一次「安装启动器」是整合包流程的前置步骤：它成功后接着装整合包 */
+let pendingSolo = false;
 
 let el = null;
 let diskTimer = 0;
@@ -205,6 +278,32 @@ function collectElements() {
     doneWarning: byId("done-warning"),
     sumVersion: byId("sum-version"),
     launch: byId("launch"),
+    launchRow: byId("launch-row"),
+    modeSwitch: byId("mode-switch"),
+    modePack: byId("mode-pack"),
+    modeLauncher: byId("mode-launcher"),
+    packField: byId("pack-field"),
+    packPath: byId("pack-path"),
+    packError: byId("pack-error"),
+    browsePack: byId("browse-pack"),
+    packageField: byId("package-field"),
+    packagePath: byId("package-path"),
+    browsePackage: byId("browse-package"),
+    downloadPackage: byId("download-package"),
+    packageHint: byId("package-hint"),
+    packOptions: byId("pack-options"),
+    packShortcut: byId("pack-shortcut"),
+    packPortable: byId("pack-portable"),
+    packLaunch: byId("pack-launch"),
+    softwareField: byId("software-field"),
+    softwareLabel: byId("software-label"),
+    pathLead: byId("path-lead"),
+    soloBox: byId("solo-box"),
+    soloSteps: byId("solo-steps"),
+    soloLog: byId("solo-log"),
+    cancelSolo: byId("cancel-solo"),
+    sumPack: byId("sum-pack"),
+    sumPackFact: byId("sum-pack-fact"),
   };
 }
 
@@ -295,6 +394,78 @@ function mock(command, args) {
       return { free_bytes: 92800000000, total_bytes: 512000000000, required_bytes: 260046848 };
     case "browse_folder":
       return null;
+    case "browse_file":
+      return null;
+    case "solo_status":
+      return {
+        has_payload: true,
+        payload_kind: "embedded",
+        payload_source: "installer.exe",
+        manifest: {
+          pack_id: "demo",
+          pack_name: "示例整合包",
+          pack_version: "1.0.0",
+          mc_version: "1.21.1",
+          loader_name: "Fabric",
+          loader_version: "0.16.9",
+          version_id: "demo-1.21.1",
+          author: "demo",
+          has_java: true,
+          simple_mode: false,
+          display_name: "示例整合包",
+        },
+        default_pack_dir: "C:\\Users\\demo\\NekoSolo\\示例整合包",
+        package_path: null,
+        software_installed: false,
+        software_path: null,
+      };
+    case "solo_download_release":
+      return {
+        success: true,
+        message: "ok",
+        path: "C:\\Temp\\nekosolo-demo.zip",
+        asset_name: "nekosolo-demo.zip",
+        size: 1048576,
+      };
+    case "solo_cancel":
+      return null;
+    case "solo_start_install": {
+      let step = 0;
+      const timer = setInterval(() => {
+        step = Math.min(5, step + 1);
+        const ratio = step >= 5 ? 1 : 0.4;
+        handleSoloProgress({
+          step,
+          step_name: "mock",
+          step_ratio: ratio,
+          percent: Math.round(((step + ratio) / 6) * 100),
+          detail: "",
+          log: "mock log",
+          file_count: 10,
+          written_bytes: 1024,
+        });
+        if (step >= 5) {
+          clearInterval(timer);
+          setTimeout(
+            () =>
+              handleSoloFinished({
+                success: true,
+                cancelled: false,
+                message: "",
+                warning: null,
+                pack_id: "demo",
+                pack_name: "示例整合包",
+                install_dir: "C:\\Temp\\pack",
+                file_count: 10,
+                written_bytes: 1024,
+                elapsed_ms: 1234,
+              }),
+            260
+          );
+        }
+      }, 180);
+      return null;
+    }
     case "start_install": {
       let value = 0;
       const timer = setInterval(() => {
@@ -355,6 +526,7 @@ function applyLang() {
   renderInstallHead();
   renderPathError();
   renderVersion();
+  renderSoloSteps();
   layoutPanel(app.step);
   syncBar();
   if (app.step === 1) scheduleLicenseGate();
@@ -434,7 +606,7 @@ function syncBar() {
 
   el.next.disabled =
     (step === 1 && !app.agreed) ||
-    (step === 2 && validatePath(app.path) !== "") ||
+    (step === 2 && currentPathError() !== "") ||
     (step === 3 && !app.failed);
 }
 
@@ -505,6 +677,35 @@ function renderPathError() {
   el.pathInput.setAttribute("aria-invalid", visible ? "true" : "false");
   el.pathError.hidden = !visible;
   el.pathError.textContent = error ? tr(error) : "";
+
+  const packRaw = el.packPath.value;
+  const packError = validatePath(packRaw);
+  const packVisible = packError !== "" && packRaw.trim() !== "" && app.mode === "pack";
+  el.packPath.setAttribute("aria-invalid", packVisible ? "true" : "false");
+  el.packError.hidden = !packVisible;
+  el.packError.textContent = packError ? tr(packError) : "";
+}
+
+/** 当前步骤里的路径是否合法：整合包模式下要同时看整合包位置与（必要时）软件位置 */
+function currentPathError() {
+  if (app.mode !== "pack") {
+    return validatePath(app.path);
+  }
+
+  const embedded = app.pack && app.pack.payload_kind === "embedded";
+  if (!embedded && !app.packagePath.trim()) {
+    return "pack.needPackage";
+  }
+
+  const packError = validatePath(app.packPath);
+  if (packError) return packError;
+
+  // 本机已经装过 Mofumofu 时不再询问软件安装位置
+  if (!app.softwareInstalled) {
+    const softwareError = validatePath(app.path);
+    if (softwareError) return softwareError;
+  }
+  return "";
 }
 
 function setPath(value) {
@@ -525,7 +726,7 @@ function driveProgress(root, indicator, value) {
 }
 
 async function refreshDisk() {
-  const target = app.path.trim();
+  const target = app.mode === "pack" ? app.packPath.trim() : app.path.trim();
   if (validatePath(target) !== "") {
     el.needSpace.textContent = "—";
     el.freeSpace.textContent = "—";
@@ -544,6 +745,160 @@ async function refreshDisk() {
     el.spaceProgress.classList.toggle("progress--destructive", need > free);
   } catch (error) {
     /* 拿不到磁盘信息时不阻塞流程 */
+  }
+}
+
+/* ---------- 整合包模式 ---------- */
+
+/** 切换安装模式：整合包 / 只装启动器 */
+function applyMode() {
+  const isPack = app.mode === "pack";
+
+  el.modeSwitch.hidden = false;
+  el.packField.hidden = !isPack;
+  el.packageField.hidden = !isPack;
+  el.packOptions.hidden = !isPack;
+
+  // 已安装 Mofumofu 时只询问整合包位置，不再询问软件安装位置
+  el.softwareField.hidden = isPack && app.softwareInstalled;
+
+  el.modePack.classList.toggle("button--default", isPack);
+  el.modePack.classList.toggle("button--outline", !isPack);
+  el.modeLauncher.classList.toggle("button--default", !isPack);
+  el.modeLauncher.classList.toggle("button--outline", isPack);
+
+  el.softwareLabel.textContent = isPack ? tr("pack.softwareLabel") : tr("path.label");
+  el.pathLead.textContent = isPack
+    ? app.softwareInstalled
+      ? tr("pack.installed")
+      : tr("pack.notInstalled")
+    : tr("path.lead");
+
+  // 完成页的「立即启动」由整合包选项里的勾选决定，避免启动两次
+  el.launchRow.hidden = isPack;
+
+  renderPackageHint();
+  renderPathError();
+  syncBar();
+  layoutPanel(app.step);
+}
+
+/** 整合包文件来源：内嵌载荷、外部 ZIP 或（还没选）提示用户 */
+function renderPackageHint() {
+  const pack = app.pack || {};
+  const external = app.packagePath.trim();
+  if (external) {
+    el.packagePath.value = external;
+    el.packageHint.textContent = external;
+  } else if (pack.payload_kind === "embedded") {
+    el.packagePath.value = pack.payload_source || "";
+    el.packageHint.textContent = tr("pack.embedded");
+  } else {
+    el.packagePath.value = "";
+    el.packageHint.textContent = tr("pack.external");
+  }
+}
+
+/** 渲染 6 个安装阶段 */
+function renderSoloSteps() {
+  el.soloSteps.innerHTML = SOLO_STEPS.map(
+    (key, index) =>
+      `<li class="step" data-step="${index}">
+        <span class="step__marker"></span>
+        <span class="step__title">${escapeHtml(tr(key))}</span>
+        <span class="step__detail"></span>
+      </li>`
+  ).join("");
+  // 切换语言后重绘时把上一次的进度状态补回去
+  if (app.soloProgress) handleSoloProgress(app.soloProgress);
+}
+
+/** 整合包安装进度 */
+function handleSoloProgress(payload) {
+  app.soloProgress = payload;
+  const step = Math.max(0, Math.min(SOLO_STEPS.length - 1, Number(payload.step || 0)));
+  const nodes = el.soloSteps.querySelectorAll(".step");
+  nodes.forEach((node, index) => {
+    node.classList.toggle("is-done", index < step);
+    node.classList.toggle("is-active", index === step);
+    const detail = node.querySelector(".step__detail");
+    if (detail) detail.textContent = index === step ? payload.detail || "" : "";
+  });
+
+  if (payload.log) appendSoloLog(payload.log);
+  setProgressText(payload.percent || 0, tr(SOLO_STEPS[step]));
+}
+
+/** 追加一行安装日志（只保留最近 200 行） */
+function appendSoloLog(line) {
+  const text = String(line).trim();
+  if (!text) return;
+  const lines = `${el.soloLog.textContent}${text}\n`.split("\n");
+  el.soloLog.textContent = lines.slice(-200).join("\n");
+  el.soloLog.scrollTop = el.soloLog.scrollHeight;
+}
+
+/** 只显示文字的进度更新（阶段名不走字典映射） */
+function setProgressText(percent, text) {
+  const value = Math.max(0, Math.min(100, Math.round(percent)));
+  el.percent.textContent = `${value}%`;
+  driveProgress(el.installProgress, el.progressFill, value);
+  el.status.textContent = text || "";
+}
+
+/** 整合包装完了 */
+function handleSoloFinished(report) {
+  if (!report || !report.success) {
+    failInstall(report && report.message);
+    return;
+  }
+  app.busy = false;
+  setProgressText(100, tr("status.done"));
+  el.sumPath.textContent = report.install_dir || app.packPath;
+  el.sumPack.textContent = report.pack_name || "";
+  el.sumPackFact.hidden = false;
+  el.doneWarning.textContent = (report && report.warning) || "";
+  el.doneWarning.hidden = !(report && report.warning);
+  setTimeout(() => showStep(4), 260);
+}
+
+/** 开始整合包安装：没装过 Mofumofu 时先装启动器 */
+async function startPackInstall() {
+  if (app.busy) return;
+  app.busy = true;
+  showStep(3);
+  resetInstallView();
+  renderSoloSteps();
+  setProgress(0, "status.preparing");
+
+  if (!app.softwareInstalled) {
+    // 未安装 Mofumofu：先按现有流程把启动器装到软件安装位置
+    pendingSolo = true;
+    try {
+      await invoke("start_install", { path: app.path.trim() });
+    } catch (error) {
+      pendingSolo = false;
+      failInstall(String(error));
+    }
+    return;
+  }
+
+  await startSoloInstall();
+}
+
+/** 真正开始落地整合包 */
+async function startSoloInstall() {
+  el.soloBox.hidden = false;
+  try {
+    await invoke("solo_start_install", {
+      packDir: app.packPath.trim(),
+      packagePath: app.packagePath.trim() || null,
+      createShortcut: el.packShortcut.checked,
+      launch: el.packLaunch.checked,
+      portable: el.packPortable.checked,
+    });
+  } catch (error) {
+    failInstall(String(error));
   }
 }
 
@@ -579,6 +934,8 @@ function resetInstallView() {
   app.failed = false;
   el.progressBox.hidden = false;
   el.installError.hidden = true;
+  el.soloBox.hidden = true;
+  el.soloLog.textContent = "";
   renderInstallHead();
   layoutPanel(app.step);
 }
@@ -595,6 +952,17 @@ function failInstall(message) {
 }
 
 function handleFinished(report) {
+  // 整合包流程的前置步骤（安装启动器）刚跑完：接着装整合包
+  if (pendingSolo) {
+    pendingSolo = false;
+    if (!report || !report.success) {
+      failInstall(report && report.message);
+      return;
+    }
+    startSoloInstall();
+    return;
+  }
+
   if (!report || !report.success) {
     failInstall(report && report.message);
     return;
@@ -666,7 +1034,9 @@ function wire() {
     if (el.next.disabled || app.busy) return;
 
     if (app.step === 4) {
-      await invoke("finish_install", { path: app.path.trim(), launch: el.launch.checked });
+      // 整合包模式下的启动由整合包选项决定，这里不再重复启动软件
+      const launch = app.mode === "pack" ? false : el.launch.checked;
+      await invoke("finish_install", { path: app.path.trim(), launch });
       return;
     }
 
@@ -676,6 +1046,10 @@ function wire() {
     }
 
     if (app.step === 2) {
+      if (app.mode === "pack") {
+        await startPackInstall();
+        return;
+      }
       await startInstall();
       return;
     }
@@ -689,6 +1063,72 @@ function wire() {
   });
 
   el.pathInput.addEventListener("input", (event) => setPath(event.target.value));
+
+  // ---- 整合包相关 ----
+  el.modePack.addEventListener("click", () => {
+    app.mode = "pack";
+    applyMode();
+    refreshDisk();
+  });
+
+  el.modeLauncher.addEventListener("click", () => {
+    app.mode = "launcher";
+    applyMode();
+    refreshDisk();
+  });
+
+  el.browsePack.addEventListener("click", async () => {
+    const picked = await invoke("browse_folder");
+    if (!picked) return;
+    app.packPath = picked;
+    el.packPath.value = picked;
+    renderPathError();
+    syncBar();
+    refreshDisk();
+  });
+
+  el.packPath.addEventListener("input", (event) => {
+    app.packPath = event.target.value;
+    renderPathError();
+    syncBar();
+  });
+
+  el.browsePackage.addEventListener("click", async () => {
+    const picked = await invoke("browse_file");
+    if (!picked) return;
+    app.packagePath = picked;
+    renderPackageHint();
+    syncBar();
+  });
+
+  el.downloadPackage.addEventListener("click", async () => {
+    el.downloadPackage.disabled = true;
+    el.packageHint.textContent = tr("pack.downloading");
+    try {
+      const report = await invoke("solo_download_release", { repo: null });
+      if (report && report.success && report.path) {
+        app.packagePath = report.path;
+        renderPackageHint();
+        el.packageHint.textContent = `${tr("pack.downloadOk")}：${report.path}`;
+      } else {
+        el.packageHint.textContent = `${tr("pack.downloadFail")}：${(report && report.message) || ""}`;
+      }
+    } catch (error) {
+      el.packageHint.textContent = `${tr("pack.downloadFail")}：${String(error)}`;
+    } finally {
+      el.downloadPackage.disabled = false;
+      syncBar();
+    }
+  });
+
+  el.cancelSolo.addEventListener("click", async () => {
+    el.cancelSolo.disabled = true;
+    try {
+      await invoke("solo_cancel");
+    } finally {
+      el.cancelSolo.disabled = false;
+    }
+  });
 
   // 舞台尺寸变化时重新量一次面板。用 ResizeObserver 而不是 window resize：
   // 前者拿到的是稳定后的真实尺寸，窗口初始化阶段的瞬时值不会把面板算歪
@@ -738,6 +1178,14 @@ async function boot() {
 
   await listen("install://finished", (event) => handleFinished(event.payload || {}));
 
+  // 整合包安装：阶段进度与结果
+  await listen("solo://progress", (event) => handleSoloProgress(event.payload || {}));
+  await listen("solo://finished", (event) => handleSoloFinished(event.payload || {}));
+  await listen("solo://download-progress", (event) => {
+    const payload = event.payload || {};
+    if (payload.detail) el.packageHint.textContent = payload.detail;
+  });
+
   try {
     const info = await invoke("app_info");
     if (info && info.version) {
@@ -765,6 +1213,23 @@ async function boot() {
   } catch (error) {
     /* 忽略，沿用默认路径 */
   }
+
+  // 整合包状态：有没有载荷、清单摘要、默认目录，以及本机是否已安装 Mofumofu
+  try {
+    const status = await invoke("solo_status", { packagePath: null });
+    if (status) {
+      app.pack = status;
+      app.softwareInstalled = !!status.software_installed;
+      if (status.package_path) app.packagePath = status.package_path;
+      app.packPath = status.default_pack_dir || "";
+      el.packPath.value = app.packPath;
+      // 找得到整合包载荷时默认走「安装整合包」，用户可以切回只装启动器
+      if (status.has_payload) app.mode = "pack";
+    }
+  } catch (error) {
+    /* 忽略：没有整合包时保持「只安装启动器」 */
+  }
+  applyMode();
 
   checkLicenseGate();
   syncBar();

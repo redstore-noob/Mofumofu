@@ -760,6 +760,98 @@ html[data-theme="light"] .note.is-ok { color: hsl(152 70% 36%); }
 
 .check-row--center { justify-content: center; }
 
+/* ---- 安装模式切换 ---- */
+.mode-switch {
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* ---- 整合包选项 ---- */
+.check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* ---- 整合包安装进度 ---- */
+.solo-box {
+  width: 100%;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  text-align: left;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 0.625rem 1fr auto;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.step__marker {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: hsl(var(--muted-foreground) / .35);
+  transform: translateY(-1px);
+}
+
+.step__title { min-width: 0; }
+
+.step__detail {
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+  text-align: right;
+  word-break: break-all;
+}
+
+.step.is-done { color: hsl(var(--foreground)); }
+.step.is-done .step__marker { background: hsl(152 60% 50%); }
+
+.step.is-active {
+  color: hsl(var(--foreground));
+  font-weight: 600;
+}
+
+.step.is-active .step__marker {
+  background: hsl(var(--primary));
+  box-shadow: 0 0 0 3px hsl(var(--primary) / .25);
+}
+
+html[data-theme="light"] .step.is-done .step__marker { background: hsl(152 70% 40%); }
+
+.solo-log {
+  margin: 0;
+  max-height: 9rem;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--glass-line);
+  border-radius: 12px;
+  background: var(--glass);
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  line-height: 1.6;
+  color: hsl(var(--muted-foreground));
+  white-space: pre-wrap;
+  word-break: break-all;
+  text-align: left;
+}
+
+.solo-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
 /* ---- 底部操作栏 ---- */
 .bar {
   display: flex;

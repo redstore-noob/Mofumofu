@@ -74,16 +74,55 @@
       <div class="view" data-view="2">
         <div class="panel-head">
           <h1 class="headline" data-i18n="path.title">选择安装位置</h1>
-          <p class="sub" data-i18n="path.lead">软件将安装到以下目录，你也可以点击浏览进行更改。</p>
+          <p class="sub" id="path-lead">软件将安装到以下目录，你也可以点击浏览进行更改。</p>
         </div>
 
-        <div class="field">
-          <label class="label" for="install-path" data-i18n="path.label">安装目录</label>
+        <div class="mode-switch" id="mode-switch" hidden>
+          <button class="button button--default button--sm" id="mode-pack" type="button" data-i18n="mode.pack">安装整合包</button>
+          <button class="button button--outline button--sm" id="mode-launcher" type="button" data-i18n="mode.launcher">仅安装启动器</button>
+        </div>
+
+        <div class="field" id="pack-field" hidden>
+          <label class="label" for="pack-path" data-i18n="pack.pathLabel">整合包安装位置</label>
+          <div class="field-row">
+            <input class="input" id="pack-path" type="text" spellcheck="false" autocomplete="off" aria-describedby="pack-error">
+            <button class="button button--outline" id="browse-pack" type="button" data-i18n="path.browse">浏览…</button>
+          </div>
+          <p class="field-error" id="pack-error" hidden></p>
+        </div>
+
+        <div class="field" id="package-field" hidden>
+          <label class="label" for="package-path" data-i18n="pack.packageLabel">整合包文件</label>
+          <div class="field-row">
+            <input class="input" id="package-path" type="text" spellcheck="false" autocomplete="off" readonly>
+            <button class="button button--outline" id="browse-package" type="button" data-i18n="pack.browsePackage">选择…</button>
+            <button class="button button--outline" id="download-package" type="button" data-i18n="pack.download">从 GitHub 下载</button>
+          </div>
+          <p class="note" id="package-hint"></p>
+        </div>
+
+        <div class="field" id="software-field">
+          <label class="label" for="install-path" id="software-label">安装目录</label>
           <div class="field-row">
             <input class="input" id="install-path" type="text" spellcheck="false" autocomplete="off" aria-describedby="path-error">
             <button class="button button--outline" id="browse" type="button" data-i18n="path.browse">浏览…</button>
           </div>
           <p class="field-error" id="path-error" hidden></p>
+        </div>
+
+        <div class="check-list" id="pack-options" hidden>
+          <div class="check-row">
+            <input class="checkbox" type="checkbox" id="pack-shortcut" checked>
+            <label class="label" for="pack-shortcut" data-i18n="pack.shortcut">创建桌面快捷方式</label>
+          </div>
+          <div class="check-row">
+            <input class="checkbox" type="checkbox" id="pack-portable">
+            <label class="label" for="pack-portable" data-i18n="pack.portable">便携模式</label>
+          </div>
+          <div class="check-row">
+            <input class="checkbox" type="checkbox" id="pack-launch">
+            <label class="label" for="pack-launch" data-i18n="pack.launch">安装完成后启动启动器</label>
+          </div>
         </div>
 
         <div class="meter glass-soft">
@@ -117,6 +156,14 @@
           </div>
         </div>
 
+        <div class="solo-box" id="solo-box" hidden>
+          <ol class="steps" id="solo-steps"></ol>
+          <pre class="solo-log" id="solo-log"></pre>
+          <div class="solo-foot">
+            <button class="button button--outline button--sm" id="cancel-solo" type="button" data-i18n="btn.cancel">取消</button>
+          </div>
+        </div>
+
         <div class="alert alert--destructive" id="install-error" role="alert" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 4 2.8 20h18.4L12 4z"/><path d="M12 10v4.6M12 17.4h.01"/>
@@ -139,9 +186,13 @@
             <dt data-i18n="done.version">版本</dt>
             <dd id="sum-version">2.4.0</dd>
           </div>
+          <div class="fact" id="sum-pack-fact" hidden>
+            <dt data-i18n="done.pack">整合包</dt>
+            <dd id="sum-pack">—</dd>
+          </div>
         </dl>
         <p class="note" id="done-warning" hidden></p>
-        <div class="check-row check-row--center">
+        <div class="check-row check-row--center" id="launch-row">
           <input class="checkbox" type="checkbox" id="launch" checked>
           <label class="label" for="launch" data-i18n="done.launch">安装完成后立即启动 Mofumofu</label>
         </div>
