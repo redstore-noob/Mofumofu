@@ -88,13 +88,13 @@
         <Setter Property="Background" Value="{StaticResource NekoCardBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource NekoBorderSoftBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
         <Setter Property="Padding" Value="18" />
     </Style>
 
     <Style x:Key="NekoChip" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource NekoAccentSoftBrush}" />
-        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="CornerRadius" Value="{StaticResource ShapeChip}" />
         <Setter Property="Padding" Value="8,3" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
@@ -110,7 +110,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="9"
+                    <Border x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="{StaticResource ShapeButton}"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
@@ -140,7 +140,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="9"
+                    <Border x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="{StaticResource ShapeButton}"
                             BorderBrush="{StaticResource NekoBorderBrush}" BorderThickness="1"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -174,7 +174,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="6">
+                    <Border x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="{StaticResource ShapeIconButton}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -202,7 +202,7 @@
                 <ControlTemplate TargetType="TextBox">
                     <Border x:Name="Root" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource ShapeTextField}">
                         <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
                                       VerticalAlignment="Center" />
                     </Border>
@@ -225,8 +225,8 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ProgressBar">
                     <Grid>
-                        <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="4" />
-                        <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="4"
+                        <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="{StaticResource ShapeProgress}" />
+                        <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="{StaticResource ShapeProgress}"
                                 HorizontalAlignment="Left" />
                     </Grid>
                 </ControlTemplate>
@@ -243,7 +243,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
                     <StackPanel Orientation="Horizontal" Background="Transparent">
-                        <Border x:Name="Box" Width="16" Height="16" CornerRadius="4"
+                        <Border x:Name="Box" Width="16" Height="16" CornerRadius="{StaticResource ShapeCornerExtraSmall}"
                                 BorderBrush="{StaticResource NekoBorderBrush}" BorderThickness="1.4"
                                 Background="{StaticResource NekoFieldBrush}" VerticalAlignment="Center">
                             <Path x:Name="Check" Data="M1,4.6 L4.4,8 L10,1.6" Stroke="{StaticResource NekoAccentOnBrush}"

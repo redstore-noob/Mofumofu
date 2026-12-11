@@ -111,7 +111,7 @@ public partial class MainWindow : Window
             {
                 Width = 9,
                 Height = 9,
-                CornerRadius = new CornerRadius(5),
+                CornerRadius = NekoShape.Full,
                 Background = (Brush)FindResource("NekoBorderBrush"),
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 10, 0),
@@ -132,7 +132,7 @@ public partial class MainWindow : Window
             {
                 Width = 16,
                 Height = 16,
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = NekoShape.ExtraSmall,
                 BorderThickness = new Thickness(1.4),
                 BorderBrush = (Brush)FindResource("NekoBorderBrush"),
                 VerticalAlignment = VerticalAlignment.Center,
