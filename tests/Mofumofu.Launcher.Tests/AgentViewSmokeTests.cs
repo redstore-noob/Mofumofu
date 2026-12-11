@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MofuCore.Config;
 using Mofumofu.Launcher.Controls;
+using Mofumofu.Launcher.Services.Agent;
 using Mofumofu.Launcher.Views;
 using NekoUI.Controls;
 using Xunit;
@@ -55,19 +56,41 @@ public class AgentViewSmokeTests
     }
 
     [Fact]
-    public void AgentSettingsViewBuildsAndLaysOut()
+    public void AgentSettingsPanelBuildsAndLaysOut()
     {
         HeadlessUi.Run(() =>
         {
             IsolateDataRoot();
 
-            var view = new AgentOptionsPage();
+            var view = new AgentSettingsPanel();
             Window window = Host(view);
 
-            Assert.True(view.GetVisualDescendants().OfType<Button>().Any(), "设置页应包含标签导航按钮");
+            Assert.True(view.GetVisualDescendants().OfType<Button>().Any(), "设置面板应包含按钮");
+            Assert.True(view.GetVisualDescendants().OfType<ComboBox>().Any(), "设置面板应包含供应商选择");
+            Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(),
+                block => block.Text == "MCP 服务器");
 
             window.Close();
         });
+    }
+
+    [Fact]
+    public void ProviderPresetsCarryCurrentModels()
+    {
+        // 预设自带的推荐模型要跟各家当前在售型号对得上：官方预设带模型，且不再出现已下线的旧名。
+        string[] retired = { "gpt-4o", "deepseek-chat", "deepseek-reasoner", "moonshot-v1", "kimi-k2.5", "claude-3-5-sonnet" };
+
+        foreach (AgentProviderPreset preset in AgentProviderPresets.All)
+        foreach (string model in preset.Models)
+            Assert.DoesNotContain(retired, old => model.Contains(old, StringComparison.OrdinalIgnoreCase));
+
+        Assert.Contains(AgentProviderPresets.All, preset => preset.Id == "openai" && preset.Models.Contains("gpt-6.2-astra"));
+        Assert.Contains(AgentProviderPresets.All, preset => preset.Id == "anthropic" && preset.Models.Contains("claude-opus-5-5"));
+        Assert.Empty(AgentProviderPresets.All.Single(preset => preset.Id == "ollama").Models);
+
+        // 中转站必须能被当作可带凭据的端点，否则 API Key 根本发不出去。
+        Assert.Contains(AgentProviderPresets.All, preset => preset.Id == "codeflow" && preset.Models.Contains("claude-opus-5-5"));
+        Assert.True(AgentProviderPresets.IsOfficialEndpoint("https://codeflow.sh"));
     }
 
     [Fact]
