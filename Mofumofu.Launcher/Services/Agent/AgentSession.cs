@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Mofumofu.Launcher.Services.Agent.Mcp;
 
 namespace Mofumofu.Launcher.Services.Agent;
 
@@ -41,6 +42,8 @@ public sealed class AgentSession
         _complete = complete ?? AgentClient.CompleteAsync;
         _save = save ?? AgentStore.Save;
         _tools = tools ?? AgentToolRegistry.CreateDefault();
+        // MCP 服务器提供的工具按当前连接状态动态并入，和内置工具走同一套开关与确认逻辑。
+        _tools.AddProvider(() => AgentMcp.Tools);
         TokenEstimator.Recalculate(Conversation.Messages);
         RecalculateContext();
     }

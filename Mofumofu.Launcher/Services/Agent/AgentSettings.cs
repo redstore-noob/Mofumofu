@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MofuCore.Config;
+using Mofumofu.Launcher.Services.Agent.Mcp;
 
 namespace Mofumofu.Launcher.Services.Agent;
 
@@ -47,9 +48,18 @@ public sealed class AgentSettings
 
     public AgentToolSettings Tools { get; set; } = new();
 
+    /// <summary>MCP 服务器：外部工具来源，工具会并入内置工具注册表一起暴露给模型。</summary>
+    public AgentMcpSettings Mcp { get; set; } = new();
+
+    /// <summary>MCP 服务端：把启动器自己的工具开放给外部工具连接。</summary>
+    public AgentMcpServerSettings McpServer { get; set; } = new();
+
     public string LastConversationId { get; set; } = string.Empty;
 
     public bool ShowInspector { get; set; } = true;
+
+    /// <summary>聊天页左侧会话栏是否折叠成窄条。</summary>
+    public bool SessionsCollapsed { get; set; }
 
     public const string DefaultSystemPrompt =
         "你是 Mofumofu 启动器内置的智能体，名字叫 MofuAgent。\n" +
@@ -81,9 +91,10 @@ public sealed class AgentSettings
         }
 
         AgentProviderConfig provider = Providers.First(p => p.Id == ActiveProviderId);
-        if (string.IsNullOrWhiteSpace(ActiveModel) || !provider.Models.Contains(ActiveModel))
+        List<string> enabled = provider.EnabledModels;
+        if (string.IsNullOrWhiteSpace(ActiveModel) || !enabled.Contains(ActiveModel, StringComparer.Ordinal))
         {
-            ActiveModel = provider.Models.FirstOrDefault() ?? string.Empty;
+            ActiveModel = enabled.FirstOrDefault() ?? string.Empty;
         }
 
         return provider;
@@ -104,7 +115,10 @@ public sealed class AgentSettings
         SystemPrompt = source.SystemPrompt;
         MaxToolRounds = source.MaxToolRounds;
         Tools = source.Tools;
+        Mcp = source.Mcp;
+        McpServer = source.McpServer;
         ShowInspector = source.ShowInspector;
+        SessionsCollapsed = source.SessionsCollapsed;
     }
 
     /// <summary>当前模型生效的上下文窗口：供应商覆盖值优先，否则用全局值。</summary>
@@ -134,6 +148,9 @@ public static class AgentSettingsStore
     public static string SessionsDirectory => Path.Combine(RootDirectory, "sessions");
 
     public static string? LastError { get; private set; }
+
+    /// <summary>设置成功落盘后触发：聊天页据此重载供应商、模型与 MCP 连接。</summary>
+    public static event Action? SettingsSaved;
 
     public static string BackupPath => SettingsPath + ".bak";
 
@@ -176,6 +193,9 @@ public static class AgentSettingsStore
 
             loaded.Providers ??= new List<AgentProviderConfig>();
             loaded.Tools ??= new AgentToolSettings();
+            loaded.Mcp ??= new AgentMcpSettings();
+            loaded.Mcp.Servers ??= new List<McpServerConfig>();
+            loaded.McpServer ??= new AgentMcpServerSettings();
 
             if (AgentSecretProtector.DecryptFailed)
             {
@@ -197,10 +217,13 @@ public static class AgentSettingsStore
     {
         try
         {
+            bool secretsDropped;
             lock (WriteGate)
             {
                 Directory.CreateDirectory(RootDirectory);
+                AgentSecretProtector.ResetFlags();
                 string json = JsonSerializer.Serialize(settings, Options);
+                secretsDropped = AgentSecretProtector.SecretDropped;
 
                 if (File.Exists(SettingsPath))
                 {
@@ -212,6 +235,13 @@ public static class AgentSettingsStore
             }
 
             LastError = null;
+            SettingsSaved?.Invoke();
+
+            // 事件处理器会重新 Load() 并清掉 LastError，所以这条提示必须在事件之后再写回，
+            // 否则用户永远看不到「凭据没存上、其余设置已保存」。
+            if (secretsDropped)
+                LastError = "API Key / 额外请求头 / MCP 凭据未能保存：主密钥不可用。其余设置已保存，请重新填写密钥。";
+
             return true;
         }
         catch (Exception error)

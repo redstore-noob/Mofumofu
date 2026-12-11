@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using MofuCore.Config;
 
 namespace Mofumofu.Launcher.Services.Agent;
 
@@ -17,6 +20,9 @@ public static class AgentSecretProtector
     private const int TagSize = 16;
     private const int KeySize = 32;
 
+    private const string KeyFileName = "secret.key";
+    private const string OverrideVariable = "MOFU_AGENT_KEY_DIR";
+
     private static readonly byte[] Entropy =
         Encoding.UTF8.GetBytes("Mofumofu.Launcher/MofuAgent/Secret/v1");
 
@@ -26,63 +32,119 @@ public static class AgentSecretProtector
     private static readonly object KeyLock = new();
     private static byte[]? _key;
     private static string? _keyError;
+    private static string? _resolvedDirectory;
+    private static IReadOnlyList<string>? _overriddenDirectories;
 
     /// <summary>密文解不开（换账户 / 换机器 / 主密钥丢失 / 配置损坏），不要覆盖原值。</summary>
     public static bool DecryptFailed { get; private set; }
 
-    public static string KeyPath => Path.Combine(KeyDirectory, "secret.key");
+    /// <summary>最近一次序列化里有明文凭据因为主密钥不可用而没能加密（落盘成空串，绝不写明文）。</summary>
+    public static bool SecretDropped { get; private set; }
 
-    public static string KeyDirectory
+    /// <summary>主密钥实际所在目录；还没解析出来时是首选候选目录。</summary>
+    public static string KeyDirectory => _resolvedDirectory ?? PreferredDirectory;
+
+    public static string KeyPath =>
+        string.IsNullOrEmpty(KeyDirectory) ? string.Empty : Path.Combine(KeyDirectory, KeyFileName);
+
+    private static string PreferredDirectory
     {
         get
         {
-            // 测试与便携部署可以覆盖密钥目录，避免测试轮换密钥时碰到真实用户的 Key。
-            string? overrideDirectory = Environment.GetEnvironmentVariable("MOFU_AGENT_KEY_DIR");
-            if (!string.IsNullOrWhiteSpace(overrideDirectory)) return overrideDirectory;
-
-            if (OperatingSystem.IsWindows())
-            {
-                return Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "Mofumofu", "MofuAgent");
-            }
-
-            if (OperatingSystem.IsMacOS())
-            {
-                string home = ResolveHome();
-                return Path.Combine(home, "Library", "Application Support", "Mofumofu", "MofuAgent");
-            }
-
-            string? xdg = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
-            string root = string.IsNullOrWhiteSpace(xdg)
-                ? Path.Combine(ResolveHome(), ".local", "share")
-                : xdg;
-            return Path.Combine(root, "Mofumofu", "MofuAgent");
+            foreach (string directory in CandidateDirectories()) return directory;
+            return string.Empty;
         }
     }
 
     public static void ResetFlags()
     {
         DecryptFailed = false;
+        SecretDropped = false;
     }
 
-    public static void ResetKey()
+    internal static void MarkSecretDropped() => SecretDropped = true;
+
+    /// <summary>
+    /// 测试与便携部署用：整体替换候选目录列表（传 null 恢复默认链）。
+    /// 覆盖期间不会碰默认目录，避免测试轮换密钥时动到真实用户的主密钥。
+    /// </summary>
+    public static void OverrideKeyDirectories(IEnumerable<string>? directories)
     {
         lock (KeyLock)
         {
+            _overriddenDirectories = directories is null
+                ? null
+                : directories.Where(directory => !string.IsNullOrWhiteSpace(directory))
+                    .Select(directory => directory.Trim())
+                    .ToList();
+
             _key = null;
             _keyError = null;
+            _resolvedDirectory = null;
+        }
+    }
 
-            try
+    /// <summary>候选目录按顺序尝试：环境变量 / 覆盖列表优先且独占，否则走系统目录链。</summary>
+    private static IEnumerable<string> CandidateDirectories()
+    {
+        List<string> raw = new();
+
+        if (_overriddenDirectories is not null)
+        {
+            raw.AddRange(_overriddenDirectories);
+        }
+        else
+        {
+            string? overrideValue = Environment.GetEnvironmentVariable(OverrideVariable);
+            if (!string.IsNullOrWhiteSpace(overrideValue))
             {
-                if (File.Exists(KeyPath)) File.Delete(KeyPath);
-                string temp = KeyPath + ".tmp";
-                if (File.Exists(temp)) File.Delete(temp);
+                foreach (string part in overrideValue.Split(';'))
+                {
+                    string trimmed = part.Trim();
+                    if (trimmed.Length > 0) raw.Add(trimmed);
+                }
             }
-            catch
+            else
             {
+                raw.AddRange(DefaultDirectories());
             }
         }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string directory in raw)
+        {
+            if (seen.Add(directory)) yield return directory;
+        }
+    }
+
+    private static IEnumerable<string> DefaultDirectories()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            yield return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Mofumofu", "MofuAgent");
+
+            string roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            if (!string.IsNullOrWhiteSpace(roaming))
+                yield return Path.Combine(roaming, "Mofumofu", "MofuAgent");
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            yield return Path.Combine(ResolveHome(), "Library", "Application Support", "Mofumofu", "MofuAgent");
+        }
+        else
+        {
+            string? xdg = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+            string root = string.IsNullOrWhiteSpace(xdg)
+                ? Path.Combine(ResolveHome(), ".local", "share")
+                : xdg;
+            yield return Path.Combine(root, "Mofumofu", "MofuAgent");
+        }
+
+        // 兜底：启动器自己的配置根目录。便携部署或受限环境（低完整性进程 / 只读 AppData）下
+        // 这是唯一保证可写的位置；Windows 上主密钥仍由 DPAPI(CurrentUser) 保护，安全性不变。
+        yield return Path.Combine(YamlRead.ConfigDirectory, "mofuagent");
     }
 
     public static string Protect(string? plaintext)
@@ -162,39 +224,86 @@ public static class AgentSecretProtector
             if (_key is not null) return _key;
             if (_keyError is not null) throw new CryptographicException(_keyError);
 
-            try
-            {
-                Directory.CreateDirectory(KeyDirectory);
-                EnsureDirectoryPermissions();
+            List<string> candidates = CandidateDirectories().ToList();
+            List<string> failures = new();
 
-                if (File.Exists(KeyPath))
+            // 第一遍：只找已经存在的主密钥。绝不因为顺序靠前的目录可写就在别处另起新密钥，
+            // 那会把已落盘的凭据变成永远解不开的死数据。
+            foreach (string directory in candidates)
+            {
+                string path = Path.Combine(directory, KeyFileName);
+                if (!File.Exists(path)) continue;
+
+                try
                 {
-                    string text = File.ReadAllText(KeyPath).Trim();
-                    if (!TryDecodeKey(text, out byte[] existing, out string error))
+                    string text = File.ReadAllText(path).Trim();
+                    if (!TryDecodeKey(text, out byte[] existing, out string decodeError))
                     {
-                        _keyError = error;
-                        throw new CryptographicException(error);
+                        // 有主密钥但解不开：fail-closed，不新建、不覆盖。
+                        _keyError = decodeError;
+                        throw new CryptographicException(decodeError);
                     }
 
+                    _resolvedDirectory = directory;
                     _key = existing;
-                    EnsureKeyPermissions();
+                    EnsureKeyPermissions(path);
                     return existing;
                 }
+                catch (CryptographicException)
+                {
+                    throw;
+                }
+                catch (Exception error)
+                {
+                    failures.Add(directory + "：" + error.Message);
+                }
+            }
 
-                byte[] created = RandomNumberGenerator.GetBytes(KeySize);
-                WriteKey(created);
-                _key = created;
-                return created;
-            }
-            catch (CryptographicException)
+            // 第二遍：挑第一个真正可写的目录新建主密钥。
+            foreach (string directory in candidates)
             {
-                throw;
+                try
+                {
+                    Directory.CreateDirectory(directory);
+                    EnsureDirectoryPermissions(directory);
+
+                    if (!CanWrite(directory))
+                    {
+                        failures.Add(directory + "：没有写入权限");
+                        continue;
+                    }
+
+                    byte[] created = RandomNumberGenerator.GetBytes(KeySize);
+                    WriteKey(created, directory);
+                    _resolvedDirectory = directory;
+                    _key = created;
+                    return created;
+                }
+                catch (Exception error)
+                {
+                    failures.Add(directory + "：" + error.Message);
+                }
             }
-            catch (Exception error)
-            {
-                _keyError = "创建/读取主密钥失败：" + error.Message;
-                throw new CryptographicException(_keyError, error);
-            }
+
+            _keyError = "创建/读取主密钥失败：" +
+                        (failures.Count > 0 ? string.Join("；", failures) : "没有可用的密钥目录");
+            throw new CryptographicException(_keyError);
+        }
+    }
+
+    private static bool CanWrite(string directory)
+    {
+        string probe = Path.Combine(directory, ".mofu-key-probe-" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            File.WriteAllText(probe, "1");
+            File.Delete(probe);
+            return true;
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -256,7 +365,7 @@ public static class AgentSecretProtector
         }
     }
 
-    private static void WriteKey(byte[] key)
+    private static void WriteKey(byte[] key, string directory)
     {
         string content;
         if (OperatingSystem.IsWindows())
@@ -270,22 +379,45 @@ public static class AgentSecretProtector
         }
 
         // 先写临时文件再替换，避免磁盘满/中断把主密钥写成半截。
-        string temp = KeyPath + ".tmp";
+        string keyPath = Path.Combine(directory, KeyFileName);
+        string temp = keyPath + ".tmp";
         File.WriteAllText(temp, content);
         if (!OperatingSystem.IsWindows())
             File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
 
-        File.Move(temp, KeyPath, true);
-        EnsureKeyPermissions();
+        File.Move(temp, keyPath, true);
+        EnsureKeyPermissions(keyPath);
     }
 
-    private static void EnsureDirectoryPermissions()
+    public static void ResetKey()
+    {
+        lock (KeyLock)
+        {
+            string keyPath = KeyPath;
+
+            try
+            {
+                if (!string.IsNullOrEmpty(keyPath) && File.Exists(keyPath)) File.Delete(keyPath);
+                string temp = keyPath + ".tmp";
+                if (!string.IsNullOrEmpty(keyPath) && File.Exists(temp)) File.Delete(temp);
+            }
+            catch
+            {
+            }
+
+            _key = null;
+            _keyError = null;
+            _resolvedDirectory = null;
+        }
+    }
+
+    private static void EnsureDirectoryPermissions(string directory)
     {
         if (OperatingSystem.IsWindows()) return;
 
         try
         {
-            File.SetUnixFileMode(KeyDirectory,
+            File.SetUnixFileMode(directory,
                 UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
         catch
@@ -293,13 +425,13 @@ public static class AgentSecretProtector
         }
     }
 
-    private static void EnsureKeyPermissions()
+    private static void EnsureKeyPermissions(string keyPath)
     {
         if (OperatingSystem.IsWindows()) return;
 
         try
         {
-            File.SetUnixFileMode(KeyPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            File.SetUnixFileMode(keyPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
         catch
         {
@@ -317,7 +449,7 @@ public static class AgentSecretProtector
 
 /// <summary>
 /// 把字符串字段在序列化时加密、反序列化时解密。
-/// 只挂在真正需要保护的小字段上（ApiKey / ExtraHeaders），不影响其它设置的可读性。
+/// 只挂在真正需要保护的小字段上（ApiKey / ExtraHeaders / MCP 环境变量与请求头），不影响其它设置的可读性。
 /// </summary>
 public sealed class AgentSecretJsonConverter : JsonConverter<string>
 {
@@ -332,6 +464,23 @@ public sealed class AgentSecretJsonConverter : JsonConverter<string>
     public override void Write(
         Utf8JsonWriter writer, string value, JsonSerializerOptions options)
     {
-        writer.WriteStringValue(AgentSecretProtector.Protect(value));
+        if (string.IsNullOrEmpty(value))
+        {
+            writer.WriteStringValue(string.Empty);
+            return;
+        }
+
+        try
+        {
+            // 已经是密文的值原样写回（Protect 内部短路），主密钥不可用时也不会丢。
+            writer.WriteStringValue(AgentSecretProtector.Protect(value));
+        }
+        catch (CryptographicException)
+        {
+            // 主密钥不可用：宁可把这个字段写空并让上层提示，也绝不落明文、
+            // 更不能因此让整份设置存不下来。
+            AgentSecretProtector.MarkSecretDropped();
+            writer.WriteStringValue(string.Empty);
+        }
     }
 }

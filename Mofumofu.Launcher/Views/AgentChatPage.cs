@@ -15,14 +15,21 @@ using Avalonia.VisualTree;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Agent;
+using Mofumofu.Launcher.Services.Agent.Mcp;
 using NekoUI.Controls;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
 
 /// <summary>
-/// MofuAgent 聊天页：左侧会话列表、中间消息流、右侧检查器。
+/// MofuAgent 聊天页。布局：
+/// 顶栏（标题 / 状态 / 供应商与模型 / 新对话 / 检查器开关 / 设置）
+/// + 三栏主体：可折叠会话栏、居中消息流 + 悬浮输入卡、右侧检查器。
+///
 /// 界面全部在代码里搭建，样式走 Styles/AgentChatStyles.axaml 的 ag-* 与 md-* 类。
+/// 设置已经并入启动器「设置」页的 MofuAgent 分栏，这里只订阅
+/// <see cref="AgentSettingsStore.SettingsSaved"/> 与 <see cref="AgentMcp.Changed"/> 刷新。
 /// </summary>
 public partial class AgentChatPage : UserControl
 {
@@ -47,6 +54,9 @@ public partial class AgentChatPage : UserControl
     private bool _suppressProviderEvents;
 
     private Grid _body = null!;
+    private Control _sidebar = null!;
+    private Control _sidebarExpanded = null!;
+    private Control _sidebarRail = null!;
     private ComboBox _providerBox = null!;
     private ComboBox _modelBox = null!;
     private TextBox _searchBox = null!;
@@ -67,6 +77,7 @@ public partial class AgentChatPage : UserControl
     private TextBlock _usageText = null!;
     private TextBlock _providerText = null!;
     private StackPanel _toolList = null!;
+    private StackPanel _mcpList = null!;
     private TextBlock _memoryText = null!;
 
     public AgentChatPage()
@@ -83,15 +94,24 @@ public partial class AgentChatPage : UserControl
 
         BuildUi();
         HookSession();
-        AgentOptionsPage.SettingsChanged += OnSettingsChanged;
-        DetachedFromVisualTree += (_, _) => AgentOptionsPage.SettingsChanged -= OnSettingsChanged;
+
+        AgentSettingsStore.SettingsSaved += OnSettingsSaved;
+        AgentMcp.Changed += OnMcpChanged;
+        DetachedFromVisualTree += (_, _) =>
+        {
+            AgentSettingsStore.SettingsSaved -= OnSettingsSaved;
+            AgentMcp.Changed -= OnMcpChanged;
+        };
 
         RestoreConversation();
         RefreshSessions();
         RefreshProviderBoxes();
-        SyncInspectorPane();
+        SyncLayout();
         SyncInspector();
         UpdateBusy();
+
+        // MCP 服务器在后台连：连上以后 AgentMcp.Changed 会把工具与状态刷进检查器。
+        _ = AgentMcp.RefreshAsync(_settings);
     }
 
     /// <summary>由启动器其它页面投递一个只读诊断任务；成功载入并开跑时返回 true。</summary>
@@ -115,29 +135,29 @@ public partial class AgentChatPage : UserControl
     {
         Background = Brushes.Transparent;
         var root = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
-        root.Children.Add(BuildHeader());
+        root.Children.Add(BuildTopBar());
 
-        _body = new Grid { ColumnDefinitions = new ColumnDefinitions("250,*,300"), ColumnSpacing = 12 };
-        Control sessions = BuildSessions();
+        _body = new Grid { ColumnDefinitions = new ColumnDefinitions("264,*,Auto"), ColumnSpacing = 12 };
+        _sidebar = BuildSidebar();
         Control chat = BuildChat();
-        Control inspector = BuildInspector();
+        _inspector = BuildInspector();
         Grid.SetColumn(chat, 1);
-        Grid.SetColumn(inspector, 2);
-        _body.Children.Add(sessions);
+        Grid.SetColumn(_inspector, 2);
+        _body.Children.Add(_sidebar);
         _body.Children.Add(chat);
-        _body.Children.Add(inspector);
+        _body.Children.Add(_inspector);
         Grid.SetRow(_body, 1);
         root.Children.Add(_body);
 
         Content = root;
     }
 
-    private Control BuildHeader()
+    private Control BuildTopBar()
     {
         var grid = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
-            Height = 52,
+            Height = 48,
             Margin = new Thickness(0, 0, 0, 10),
         };
         grid.Children.Add(IconButton("IconArrowLeft", L.T("Agent.Chat.Back", "返回桌面"), () => Shell.BackToDesktop()));
@@ -152,7 +172,7 @@ public partial class AgentChatPage : UserControl
         line.Children.Add(new TextBlock { Text = "MofuAgent", FontSize = 20, FontWeight = FontWeight.Bold });
         line.Children.Add(new Border
         {
-            CornerRadius = new CornerRadius(4),
+            CornerRadius = NekoShape.Chip,
             Padding = new Thickness(5, 1),
             VerticalAlignment = VerticalAlignment.Center,
             Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
@@ -196,17 +216,22 @@ public partial class AgentChatPage : UserControl
         return grid;
     }
 
-    private Control BuildSessions()
+    private Control BuildSidebar()
     {
-        var panel = Card(9);
-        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*"), RowSpacing = 7 };
+        var card = Card(10);
+        var host = new Grid();
 
-        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var expanded = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*"), RowSpacing = 8 };
+
+        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
         head.Children.Add(Label(L.T("Agent.Chat.Sessions", "会话")));
         var add = IconButton("IconPlus", L.T("Agent.Chat.New", "新对话"), BeginConversation);
         Grid.SetColumn(add, 1);
         head.Children.Add(add);
-        grid.Children.Add(head);
+        var collapse = IconButton("IconFluentList", L.T("Agent.Chat.Collapse", "收起会话栏"), ToggleSidebar);
+        Grid.SetColumn(collapse, 2);
+        head.Children.Add(collapse);
+        expanded.Children.Add(head);
 
         _searchBox = new TextBox
         {
@@ -215,7 +240,7 @@ public partial class AgentChatPage : UserControl
         };
         _searchBox.TextChanged += (_, _) => RefreshSessions();
         Grid.SetRow(_searchBox, 1);
-        grid.Children.Add(_searchBox);
+        expanded.Children.Add(_searchBox);
 
         _sessionList = new StackPanel { Spacing = 3 };
         var scroll = new ScrollViewer
@@ -225,10 +250,24 @@ public partial class AgentChatPage : UserControl
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
         Grid.SetRow(scroll, 2);
-        grid.Children.Add(scroll);
+        expanded.Children.Add(scroll);
 
-        panel.Content = grid;
-        return panel;
+        var rail = new StackPanel
+        {
+            Spacing = 6,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        rail.Children.Add(IconButton("IconPlus", L.T("Agent.Chat.New", "新对话"), BeginConversation));
+        rail.Children.Add(IconButton("IconFluentList", L.T("Agent.Chat.Expand", "展开会话栏"), ToggleSidebar));
+
+        _sidebarExpanded = expanded;
+        _sidebarRail = rail;
+        host.Children.Add(expanded);
+        host.Children.Add(rail);
+
+        card.Content = host;
+        return card;
     }
 
     private Control BuildChat()
@@ -236,12 +275,23 @@ public partial class AgentChatPage : UserControl
         var panel = Card(0);
         var grid = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
 
-        _messageHost = new StackPanel { Spacing = 10, Margin = new Thickness(16, 14, 16, 14) };
+        _messageHost = new StackPanel { Spacing = 12 };
+        var centered = new Border
+        {
+            MaxWidth = 880,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Padding = new Thickness(18, 16),
+            Child = _messageHost,
+        };
         _scroller = new ScrollViewer
         {
-            Content = _messageHost,
+            Content = centered,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        };
+        _scroller.PropertyChanged += (_, args) =>
+        {
+            if (args.Property.Name == nameof(ScrollViewer.Viewport)) UpdateEmptyStateHeight();
         };
         grid.Children.Add(_scroller);
 
@@ -281,18 +331,20 @@ public partial class AgentChatPage : UserControl
         };
         stack.Children.Add(_taskCard);
 
+        var inputHost = new Border { Classes = { "ag-composer" } };
         _input = new TextBox
         {
-            Classes = { "ag-field" },
+            Classes = { "ag-field", "ag-composer-input" },
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
-            MinHeight = 44,
+            MinHeight = 46,
             MaxHeight = 170,
             PlaceholderText = L.T("Agent.Chat.Placeholder", "输入消息；Enter 发送，Shift+Enter 换行"),
         };
         _input.KeyDown += OnInputKeyDown;
         _input.TextChanged += (_, _) => UpdateEstimate();
-        stack.Children.Add(_input);
+        inputHost.Child = _input;
+        stack.Children.Add(inputHost);
 
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
@@ -334,9 +386,10 @@ public partial class AgentChatPage : UserControl
         return border;
     }
 
-    private Control BuildInspector()
+    private NekoCard BuildInspector()
     {
         _inspector = Card(12);
+        _inspector.Width = 300;
         var stack = new StackPanel { Spacing = 12 };
 
         stack.Children.Add(Label(L.T("Agent.Chat.Inspector.Context", "上下文占用")));
@@ -344,7 +397,15 @@ public partial class AgentChatPage : UserControl
         var meterStack = new StackPanel { Spacing = 6 };
         _contextText = new TextBlock { Classes = { "ag-metric" }, Text = "-" };
         meterStack.Children.Add(_contextText);
-        _contextBar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 6, Value = 0 };
+        // 主题用 Background 画轨道、Foreground 画填充；轨道必须压成中性色，否则和填充糊成一条。
+        _contextBar = new ProgressBar
+        {
+            Minimum = 0,
+            Maximum = 100,
+            Height = 6,
+            Value = 0,
+            Background = ThemeTokens.Brush("NekoBorderBrush"),
+        };
         meterStack.Children.Add(_contextBar);
         _contextDetail = new TextBlock { Classes = { "ag-mono" }, TextWrapping = TextWrapping.Wrap };
         meterStack.Children.Add(_contextDetail);
@@ -363,6 +424,10 @@ public partial class AgentChatPage : UserControl
         _toolList = new StackPanel { Spacing = 4 };
         stack.Children.Add(_toolList);
 
+        stack.Children.Add(Label(L.T("Agent.Chat.Inspector.Mcp", "MCP 服务器")));
+        _mcpList = new StackPanel { Spacing = 4 };
+        stack.Children.Add(_mcpList);
+
         stack.Children.Add(Label(L.T("Agent.Chat.Inspector.Memory", "本地记忆")));
         var memoryRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         _memoryText = new TextBlock { Classes = { "ag-mono" }, VerticalAlignment = VerticalAlignment.Center };
@@ -374,7 +439,7 @@ public partial class AgentChatPage : UserControl
             Height = 26,
             Padding = new Thickness(10, 0),
         };
-        manage.Click += (_, _) => Shell.Go("mofuagent-settings");
+        manage.Click += (_, _) => OpenSettings();
         Grid.SetColumn(manage, 1);
         memoryRow.Children.Add(manage);
         stack.Children.Add(memoryRow);
@@ -393,8 +458,8 @@ public partial class AgentChatPage : UserControl
         var panel = new StackPanel
         {
             Spacing = 10,
-            Margin = new Thickness(0, 36, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
             MaxWidth = 520,
         };
         panel.Children.Add(new TextBlock
@@ -407,6 +472,12 @@ public partial class AgentChatPage : UserControl
         });
         panel.Children.Add(Muted(L.T("Agent.Chat.HelloHint", "我可以查看实例、启动游戏、跳转页面，也可以直接聊 Minecraft。"), 12));
 
+        var chips = new WrapPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            MaxWidth = 520,
+        };
         foreach (string suggestion in Suggestions())
         {
             string text = suggestion;
@@ -414,17 +485,26 @@ public partial class AgentChatPage : UserControl
             {
                 Classes = { "ag-chip" },
                 Content = text,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Margin = new Thickness(0, 0, 8, 8),
             };
             chip.Click += (_, _) =>
             {
                 _input.Text = text;
                 Send();
             };
-            panel.Children.Add(chip);
+            chips.Children.Add(chip);
         }
+        panel.Children.Add(chips);
 
-        return panel;
+        // 空态吃满消息区视口高度，内容自己在中间，而不是贴着顶部。
+        return new Border { Child = panel };
+    }
+
+    /// <summary>空态容器跟随消息区视口高度，保持垂直居中。</summary>
+    private void UpdateEmptyStateHeight()
+    {
+        if (_emptyState is not Border host) return;
+        host.MinHeight = Math.Max(0, _scroller.Viewport.Height - 32);
     }
 
     private static IReadOnlyList<string> Suggestions() => new[]
@@ -587,6 +667,7 @@ public partial class AgentChatPage : UserControl
         {
             _emptyState = BuildEmptyState();
             _messageHost.Children.Add(_emptyState);
+            UpdateEmptyStateHeight();
         }
 
         ScrollToEnd();
@@ -1100,21 +1181,33 @@ public partial class AgentChatPage : UserControl
     {
         _settings.ShowInspector = !_settings.ShowInspector;
         AgentSettingsStore.Save(_settings);
-        SyncInspectorPane();
+        SyncLayout();
     }
 
-    private void SyncInspectorPane()
+    private void ToggleSidebar()
     {
-        bool show = _settings.ShowInspector;
-        _inspector.IsVisible = show;
-        _body.ColumnDefinitions = new ColumnDefinitions(show ? "250,*,300" : "250,*");
-        if (show) SyncInspector();
+        _settings.SessionsCollapsed = !_settings.SessionsCollapsed;
+        AgentSettingsStore.Save(_settings);
+        SyncLayout();
+    }
+
+    /// <summary>三栏状态统一落点：会话栏折叠 / 展开、检查器显隐。</summary>
+    private void SyncLayout()
+    {
+        bool collapsed = _settings.SessionsCollapsed;
+        bool inspector = _settings.ShowInspector;
+
+        _sidebarExpanded.IsVisible = !collapsed;
+        _sidebarRail.IsVisible = collapsed;
+        _inspector.IsVisible = inspector;
+        _body.ColumnDefinitions = new ColumnDefinitions((collapsed ? "56" : "264") + ",*,Auto");
+        if (inspector) SyncInspector();
     }
 
     private void OpenSettings()
     {
-        AgentOptionsPage.RequestProviderFocus();
-        Shell.Go("mofuagent-settings");
+        SettingsView.RequestAgentTab();
+        Shell.Go("settings");
     }
 
     private void UpdateBusy()
@@ -1150,8 +1243,9 @@ public partial class AgentChatPage : UserControl
             _providerBox.SelectedIndex = _settings.Providers.FindIndex(provider => provider.Id == _settings.ActiveProviderId);
 
             AgentProviderConfig? provider = _settings.ActiveProvider;
-            _modelBox.ItemsSource = provider?.Models;
-            _modelBox.SelectedIndex = provider is null ? -1 : provider.Models.IndexOf(_settings.ActiveModel);
+            List<string> models = provider?.EnabledModels ?? new List<string>();
+            _modelBox.ItemsSource = models;
+            _modelBox.SelectedIndex = models.IndexOf(_settings.ActiveModel);
         }
         finally
         {
@@ -1183,15 +1277,24 @@ public partial class AgentChatPage : UserControl
         SyncInspector();
     }
 
-    private void OnSettingsChanged()
+    private void OnSettingsSaved()
     {
+        // 设置页保存会触发；当前会话 id 属于聊天页自己的状态，不跟着覆盖。
+        string conversation = _settings.LastConversationId;
         _settings.CopyFrom(AgentSettingsStore.Load());
+        _settings.LastConversationId = conversation;
         _settings.EnsureProvider();
         RefreshProviderBoxes();
         _session.RecalculateContext();
-        SyncInspectorPane();
+        SyncLayout();
         SyncInspector();
     }
+
+    private void OnMcpChanged() => Post(() =>
+    {
+        _session.RecalculateContext();
+        SyncInspector();
+    });
 
     // ---------- 检查器 ----------
 
@@ -1243,6 +1346,40 @@ public partial class AgentChatPage : UserControl
                 });
                 row.Children.Add(Capsule(RiskText(tool.Risk), RiskIcon(tool.Risk)));
                 _toolList.Children.Add(row);
+            }
+        }
+
+        _mcpList.Children.Clear();
+        if (!_settings.Mcp.Enabled)
+        {
+            _mcpList.Children.Add(Muted(L.T("Agent.Chat.Inspector.McpOff", "MCP 已在设置里关闭。"), 11.5));
+        }
+        else if (AgentMcp.Status.Count == 0)
+        {
+            _mcpList.Children.Add(Muted(L.T("Agent.Chat.Inspector.McpNone", "还没有配置 MCP 服务器。"), 11.5));
+        }
+        else
+        {
+            foreach (McpServerStatus status in AgentMcp.Status)
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+                row.Children.Add(new TextBlock
+                {
+                    Classes = { "ag-mono" },
+                    Text = status.Name,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                row.Children.Add(Capsule(
+                    !status.Enabled
+                        ? L.T("Agent.Chat.Inspector.McpDisabled", "停用")
+                        : status.Connected
+                            ? L.T("Agent.Chat.Inspector.McpTools", "{0} 个工具", status.ToolCount)
+                            : L.T("Agent.Chat.Inspector.McpFailed", "连接失败"),
+                    status.Connected ? "IconFluentServer" : "IconFluentPlug"));
+                _mcpList.Children.Add(row);
+
+                if (status is { Connected: false, Error: { Length: > 0 } error })
+                    _mcpList.Children.Add(Muted(error, 10.5));
             }
         }
 

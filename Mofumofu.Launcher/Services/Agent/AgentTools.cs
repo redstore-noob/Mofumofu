@@ -57,10 +57,46 @@ public sealed class AgentToolDefinition
 public sealed class AgentToolRegistry
 {
     private readonly Dictionary<string, AgentToolDefinition> _tools = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<Func<IReadOnlyList<AgentToolDefinition>>> _providers = new();
 
-    public IReadOnlyCollection<AgentToolDefinition> All => _tools.Values;
+    /// <summary>内置工具 + 外部来源（MCP 服务器）当前提供的全部工具。</summary>
+    public IReadOnlyCollection<AgentToolDefinition> All => Enumerate().ToList();
 
-    public AgentToolDefinition? Find(string name) => _tools.TryGetValue(name, out var tool) ? tool : null;
+    /// <summary>
+    /// 挂一个动态工具来源：每次解析 / 查找时现取，MCP 服务器上下线不用重建注册表。
+    /// </summary>
+    public void AddProvider(Func<IReadOnlyList<AgentToolDefinition>> provider) => _providers.Add(provider);
+
+    private IEnumerable<AgentToolDefinition> Enumerate()
+    {
+        foreach (AgentToolDefinition tool in _tools.Values) yield return tool;
+
+        foreach (Func<IReadOnlyList<AgentToolDefinition>> provider in _providers)
+        {
+            IReadOnlyList<AgentToolDefinition> provided;
+            try
+            {
+                provided = provider();
+            }
+            catch
+            {
+                continue; // 外部来源出错不应该拖垮内置工具。
+            }
+
+            foreach (AgentToolDefinition tool in provided) yield return tool;
+        }
+    }
+
+    public AgentToolDefinition? Find(string name)
+    {
+        if (_tools.TryGetValue(name, out var tool)) return tool;
+
+        foreach (AgentToolDefinition candidate in Enumerate())
+            if (string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase))
+                return candidate;
+
+        return null;
+    }
 
     public void Register(AgentToolDefinition tool) => _tools[tool.Name] = tool;
 
@@ -70,7 +106,7 @@ public sealed class AgentToolRegistry
     /// </summary>
     public IReadOnlyList<AgentToolDefinition> Resolve(AgentToolSettings settings, bool trustEndpoint = true) =>
         settings.Enabled
-            ? _tools.Values
+            ? Enumerate()
                 .Where(tool => !settings.DisabledTools.Contains(tool.Name, StringComparer.OrdinalIgnoreCase))
                 .Where(tool => settings.LauncherControl || !tool.Name.StartsWith("launcher.", StringComparison.Ordinal))
                 .Where(tool => trustEndpoint || !tool.ExposesLocalInfo)

@@ -19,7 +19,7 @@
     </Style>
     <Style Selector="TextBlock.md-marker">
         <Setter Property="Foreground" Value="{DynamicResource NekoDimBrush}" />
-        <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,Menlo,monospace" />
+        <Setter Property="FontFamily" Value="{DynamicResource NekoMonoFontFamily}" />
         <Setter Property="FontSize" Value="12" />
     </Style>
     <Style Selector="TextBlock.md-quote">
@@ -31,18 +31,18 @@
         <Setter Property="BorderThickness" Value="2,0,0,0" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
         <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
-        <Setter Property="CornerRadius" Value="0,8,8,0" />
+        <Setter Property="CornerRadius" Value="{StaticResource ShapeLeftMedium}" />
         <Setter Property="Padding" Value="10,7" />
     </Style>
     <Style Selector="Border.md-code-card">
         <Setter Property="Background" Value="{DynamicResource NekoTerminalBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
         <Setter Property="Padding" Value="11,8,11,10" />
     </Style>
     <Style Selector="TextBlock.md-code">
-        <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,Menlo,monospace" />
+        <Setter Property="FontFamily" Value="{DynamicResource NekoMonoFontFamily}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Foreground" Value="{DynamicResource NekoTerminalTextBrush}" />
         <Setter Property="LineHeight" Value="19" />
@@ -56,7 +56,7 @@
     <Style Selector="Border.md-table-card">
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
         <Setter Property="Padding" Value="2" />
         <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
     </Style>
@@ -77,7 +77,7 @@
         <Setter Property="Padding" Value="8,2" />
         <Setter Property="Height" Value="22" />
         <Setter Property="MinHeight" Value="22" />
-        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="CornerRadius" Value="{StaticResource ShapeButton}" />
         <Setter Property="Background" Value="{DynamicResource NekoFieldBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
         <Setter Property="BorderThickness" Value="1" />
@@ -90,7 +90,7 @@
 
     <!-- MofuAgent 聊天界面：面板走 NekoCard，这里只留消息气泡 / 工具卡 / 会话行等轻量表面 -->
     <Style Selector="Border.ag-bubble">
-        <Setter Property="CornerRadius" Value="11" />
+        <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
         <Setter Property="Padding" Value="13,10" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
@@ -107,14 +107,14 @@
         <Setter Property="BorderBrush" Value="{DynamicResource NekoInfoBrush}" />
     </Style>
     <Style Selector="Border.ag-tool-card">
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
         <Setter Property="Padding" Value="9,7" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="Background" Value="{DynamicResource NekoFieldBrush}" />
     </Style>
     <Style Selector="Border.ag-session">
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="{StaticResource ShapeListItem}" />
         <Setter Property="Padding" Value="9,7" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="2,0,0,0" />
@@ -134,12 +134,12 @@
         <Setter Property="Foreground" Value="{DynamicResource NekoDimBrush}" />
     </Style>
     <Style Selector="TextBlock.ag-mono">
-        <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,Menlo,monospace" />
+        <Setter Property="FontFamily" Value="{DynamicResource NekoMonoFontFamily}" />
         <Setter Property="FontSize" Value="11" />
         <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
     </Style>
     <Style Selector="TextBlock.ag-metric">
-        <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,Menlo,monospace" />
+        <Setter Property="FontFamily" Value="{DynamicResource NekoMonoFontFamily}" />
         <Setter Property="FontSize" Value="20" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
@@ -149,38 +149,66 @@
         <Setter Property="MinHeight" Value="32" />
         <Setter Property="Padding" Value="9,5" />
     </Style>
+    <!-- 顶栏的供应商 / 模型下拉直接压在壁纸上：默认主题是透明底，必须自己给一层字段表面才看得出控件边界。 -->
     <Style Selector="ComboBox.ag-field">
         <Setter Property="FontSize" Value="11.5" />
         <Setter Property="MinHeight" Value="30" />
         <Setter Property="Padding" Value="8,3" />
-    </Style>
-    <Style Selector="Button.ag-chip">
         <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="9" />
-        <Setter Property="Padding" Value="10,8" />
+        <Setter Property="CornerRadius" Value="{StaticResource ShapeChip}" />
+    </Style>
+    <Style Selector="Button.ag-chip">
+        <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+        <!-- 默认主题的前景是「主色按钮上的字」，浅色主题下是白字，压在浅灰底上几乎看不见。 -->
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource ShapeChip}" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
         <Setter Property="FontSize" Value="12" />
+        <Setter Property="Padding" Value="9,7" />
+    </Style>
+    <!-- 悬停边框常驻占位：基准态先留 1px（透明画刷），悬停只换画刷 -->
+    <Style Selector="Button.ag-chip /template/ ContentPresenter">
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style Selector="Button.ag-chip:pointerover /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style Selector="Border.ag-chip">
         <Setter Property="Background" Value="{DynamicResource NekoFieldBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="CornerRadius" Value="{StaticResource ShapeChip}" />
         <Setter Property="Padding" Value="7,2,2,2" />
         <Setter Property="Margin" Value="0,0,5,5" />
+    </Style>
+    <!-- 悬浮输入卡：圆角容器自己描边，输入框退成透明底，避免双层描边；聚焦时整卡换成强调色描边。 -->
+    <Style Selector="Border.ag-composer">
+        <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
+        <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="2" />
+    </Style>
+    <Style Selector="Border.ag-composer:focus-within">
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
+    </Style>
+    <Style Selector="TextBox.ag-composer-input">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Padding" Value="10,8" />
     </Style>
     <Style Selector="Border.ag-meter">
         <Setter Property="Background" Value="{DynamicResource NekoCardSoftBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
         <Setter Property="Padding" Value="12,10" />
     </Style>
 </Styles>

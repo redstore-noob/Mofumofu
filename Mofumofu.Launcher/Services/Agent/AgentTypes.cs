@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Text.Json.Serialization;
 
@@ -94,6 +95,14 @@ public sealed class AgentProviderConfig
 
     public List<string> Models { get; set; } = new();
 
+    /// <summary>被关掉的模型：不出现在聊天页的模型下拉里。</summary>
+    public List<string> DisabledModels { get; set; } = new();
+
+    /// <summary>当前启用的模型。</summary>
+    [JsonIgnore]
+    public List<string> EnabledModels =>
+        Models.Where(model => !DisabledModels.Contains(model, StringComparer.OrdinalIgnoreCase)).ToList();
+
     public bool SupportsTools { get; set; } = true;
 
     [JsonConverter(typeof(AgentSecretJsonConverter))]
@@ -109,6 +118,7 @@ public sealed class AgentProviderConfig
         BaseUrl = BaseUrl,
         ApiKey = ApiKey,
         Models = new List<string>(Models),
+        DisabledModels = new List<string>(DisabledModels),
         SupportsTools = SupportsTools,
         ExtraHeaders = ExtraHeaders,
         ContextWindow = ContextWindow,
