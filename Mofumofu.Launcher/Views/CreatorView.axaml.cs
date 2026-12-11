@@ -32,6 +32,7 @@ using L = Mofumofu.Launcher.Localization.Localization;
 using Mofumofu.Launcher.Models;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Web;
+using NekoUI.Services;
 
 namespace Mofumofu.Launcher.Views;
 
@@ -167,7 +168,7 @@ public partial class CreatorView : UserControl
         {
             Width = 34,
             Height = 34,
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = NekoShape.IconContainer,
             Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new IconParkIcon

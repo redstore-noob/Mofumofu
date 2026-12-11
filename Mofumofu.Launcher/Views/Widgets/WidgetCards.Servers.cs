@@ -17,6 +17,7 @@ using MofuCore.OnlineGame;
 using Mofumofu.Launcher.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 using Mofumofu.Launcher.Controls;
+using NekoUI.Services;
 
 namespace Mofumofu.Launcher.Views.Widgets;
 
@@ -131,7 +132,7 @@ internal static partial class WidgetCards
                         HorizontalContentAlignment = HorizontalAlignment.Stretch,
                         Padding = new Thickness(8, 5),
                         Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
-                        CornerRadius = new CornerRadius(7),
+                        CornerRadius = NekoShape.Button,
                         BorderThickness = new Thickness(0),
                     };
                     choose.Click += (_, _) =>
@@ -327,7 +328,7 @@ internal static partial class WidgetCards
             {
                 Width = 34,
                 Height = 34,
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = NekoShape.IconContainer,
                 Background = ThemeTokens.Brush("NekoFieldBrush"),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = WidgetChrome.Icon("IconFluentServer", 18, "NekoAccentBrush"),
@@ -375,7 +376,7 @@ internal static partial class WidgetCards
             row.Children.Add(trailing);
 
             Background = ThemeTokens.Brush("NekoFieldSoftBrush");
-            CornerRadius = new CornerRadius(8);
+            CornerRadius = NekoShape.Chip;
             Padding = new Thickness(8, 6);
             Child = row;
         }
@@ -444,7 +445,7 @@ internal static partial class WidgetCards
             var host = new Border
             {
                 Background = ThemeTokens.Brush("NekoFieldBrush"),
-                CornerRadius = new CornerRadius(5),
+                CornerRadius = NekoShape.Chip,
                 Padding = new Thickness(5, 1, 5, 1),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = text,

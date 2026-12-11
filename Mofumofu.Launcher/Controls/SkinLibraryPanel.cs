@@ -9,6 +9,7 @@ using Avalonia.Media.Imaging;
 using Mofumofu.Launcher.Models;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Views;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Controls;
@@ -88,7 +89,7 @@ internal sealed class SkinLibraryPanel : UserControl
                         {
                             Width = 48,
                             Height = 48,
-                            CornerRadius = new CornerRadius(8),
+                            CornerRadius = NekoShape.IconContainer,
                             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
                             ClipToBounds = true,
                             Child = new Panel { Children = { fallback, image } },

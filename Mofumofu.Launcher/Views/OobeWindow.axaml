@@ -68,7 +68,7 @@
         <Style Selector="Border.oobe-dot">
             <Setter Property="Width" Value="8" />
             <Setter Property="Height" Value="8" />
-            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeCornerFull}" />
             <Setter Property="Background" Value="#59FFFFFF" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -107,7 +107,7 @@
         <Style Selector="Button.oobe-chip">
             <Setter Property="Height" Value="40" />
             <Setter Property="Padding" Value="10,0" />
-            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeChip}" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -117,7 +117,7 @@
         </Style>
         <Style Selector="Button.oobe-chip /template/ ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
-            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeChip}" />
         </Style>
         <Style Selector="Button.oobe-chip:pointerover /template/ ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
@@ -135,7 +135,7 @@
         <Style Selector="Border.accent-swatch">
             <Setter Property="Width" Value="28" />
             <Setter Property="Height" Value="28" />
-            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeCornerFull}" />
             <Setter Property="BorderThickness" Value="2" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="Cursor" Value="Hand" />
@@ -150,7 +150,7 @@
         <Style Selector="Button.accent-custom">
             <Setter Property="Height" Value="30" />
             <Setter Property="Padding" Value="11,0" />
-            <Setter Property="CornerRadius" Value="15" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeButton}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
@@ -190,7 +190,7 @@
                     </StackPanel>
 
                     <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="20">
-                        <Border Width="190" Height="190" CornerRadius="56" ClipToBounds="True"
+                        <Border Width="190" Height="190" CornerRadius="{StaticResource ShapeCornerExtraLarge}" ClipToBounds="True"
                                 HorizontalAlignment="Left" Background="#26FFFFFF">
                             <Image Source="avares://Mofumofu.Launcher/Assets/mascot-neko.png"
                                    Stretch="UniformToFill" />
@@ -233,6 +233,24 @@
 
                                 <!-- 1 外观 -->
                                 <StackPanel x:Name="AppearancePanel" Spacing="0" IsVisible="False">
+                                    <!-- 首次运行按硬件配置预设毛玻璃 / 辉光，这里说明依据 -->
+                                    <Border x:Name="HardwareCard" Margin="0,0,0,4" Padding="16,14"
+                                            Background="{DynamicResource NekoCardSoftBrush}"
+                                            BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1"
+                                            CornerRadius="{StaticResource ShapeCard}">
+                                        <StackPanel Spacing="8">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <neko:IconParkIcon Kind="IconFluentSparkle" Width="16" Height="16"
+                                                                   VerticalAlignment="Center" />
+                                                <TextBlock x:Name="HardwareTitle" Classes="oobe-label"
+                                                           FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <TextBlock x:Name="HardwareDetail" Classes="oobe-hint" />
+                                            <TextBlock x:Name="HardwareResult" Classes="oobe-hint" />
+                                            <TextBlock x:Name="HardwareNote" Classes="oobe-hint" />
+                                        </StackPanel>
+                                    </Border>
+
                                     <TextBlock Text="{DynamicResource L.Settings.Appearance.Theme.Title}"
                                                Classes="oobe-section" Margin="0,0,0,8" />
                                     <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
@@ -256,7 +274,7 @@
                                                 Click="OnCustomAccentClick">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <Border x:Name="CustomAccentDot" Width="14" Height="14"
-                                                        CornerRadius="7"
+                                                        CornerRadius="{StaticResource ShapeCornerFull}"
                                                         Background="{DynamicResource NekoFieldHoverBrush}"
                                                         VerticalAlignment="Center" />
                                                 <TextBlock Text="{DynamicResource L.Settings.Appearance.Accent.Custom}"
@@ -271,7 +289,7 @@
                                                        Classes="oobe-hint" />
                                             <Border Background="{DynamicResource NekoCardSoftBrush}"
                                                     BorderBrush="{DynamicResource NekoBorderBrush}"
-                                                    BorderThickness="1" CornerRadius="16" Padding="14"
+                                                    BorderThickness="1" CornerRadius="{StaticResource ShapeCard}" Padding="14"
                                                     HorizontalAlignment="Left">
                                                 <neko:NekoColorPicker x:Name="AccentPicker" />
                                             </Border>
@@ -326,6 +344,18 @@
                                     </Border>
                                     <Border Classes="oobe-row">
                                         <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.Glow}"
+                                                           Classes="oobe-label" />
+                                                <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.GlowHint}"
+                                                           Classes="oobe-hint" />
+                                            </StackPanel>
+                                            <ToggleSwitch Grid.Column="1" x:Name="ControlGlowToggle"
+                                                          IsCheckedChanged="OnControlGlowChanged" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="oobe-row">
+                                        <Grid ColumnDefinitions="*,Auto">
                                             <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.PanelOpacity}"
                                                        Classes="oobe-label" />
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
@@ -367,6 +397,7 @@
                                         <ComboBox x:Name="WpModeCombo" HorizontalAlignment="Stretch"
                                                   SelectionChanged="OnWpModeChanged">
                                             <ComboBoxItem Content="{DynamicResource L.Wallpaper.Mode.Image}" Tag="image" />
+                                            <ComboBoxItem Content="{DynamicResource L.Wallpaper.Mode.Rotate}" Tag="rotate" />
                                             <ComboBoxItem Content="{DynamicResource L.Wallpaper.Mode.Slideshow}" Tag="slideshow" />
                                             <ComboBoxItem Content="{DynamicResource L.Wallpaper.Mode.None}" Tag="none" />
                                         </ComboBox>
@@ -374,7 +405,7 @@
                                                 Content="{DynamicResource L.Wallpaper.PickImage}"
                                                 Click="OnWpPickClick" />
                                     </Grid>
-                                    <Border Height="150" CornerRadius="14" ClipToBounds="True" Margin="0,12,0,0"
+                                    <Border Height="150" CornerRadius="{StaticResource ShapeThumbnail}" ClipToBounds="True" Margin="0,12,0,0"
                                             Background="{DynamicResource NekoFieldSoftBrush}">
                                         <Panel>
                                             <Image x:Name="WpPreviewImage" Stretch="UniformToFill" />
@@ -391,7 +422,7 @@
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Border Width="104" Height="66" Margin="0,0,8,8" CornerRadius="10"
+                                                <Border Width="104" Height="66" Margin="0,0,8,8" CornerRadius="{StaticResource ShapeThumbnail}"
                                                         ClipToBounds="True"
                                                         Background="{DynamicResource NekoFieldSoftBrush}">
                                                     <Panel>
@@ -661,7 +692,7 @@
                                     Content="{DynamicResource L.Oobe.Back}" Click="OnBackClick"
                                     IsVisible="False" />
                             <Button Grid.Column="3" x:Name="NextButton" Classes="primary" Height="44"
-                                    MinWidth="136" Padding="24,0" FontSize="15" CornerRadius="6"
+                                    MinWidth="136" Padding="24,0" FontSize="15" CornerRadius="{StaticResource ShapeButton}"
                                     Click="OnNextClick" />
                         </Grid>
                     </Border>

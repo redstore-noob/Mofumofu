@@ -170,7 +170,7 @@ internal static class MarkdownComposer
                 case MdMono mono:
                     inlines.Add(new Run(mono.Text)
                     {
-                        FontFamily = new FontFamily("Cascadia Mono,Consolas,Menlo,monospace"),
+                        FontFamily = ThemeTokens.MonoFont,
                         Foreground = ThemeTokens.Brush("NekoAccentBrush"),
                     });
                     break;

@@ -21,13 +21,13 @@ using Avalonia.VisualTree;
 using MofuCore.Config;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
 
 public sealed class CommandGeneratorPage : UserControl
 {
-    private const string MonoFont = "Consolas, Cascadia Mono, Microsoft YaHei";
     private const string LineBreak = "\n";
     private const int ChatLimit = 256;
     private const int HistoryLimit = 50;
@@ -150,7 +150,7 @@ public sealed class CommandGeneratorPage : UserControl
 
     private Border BuildOutputCard()
     {
-        _specHead.FontFamily = new FontFamily(MonoFont);
+        _specHead.FontFamily = ThemeTokens.MonoFont;
         _specHead.FontSize = 20;
         _specHead.FontWeight = FontWeight.Bold;
         _specHead.Foreground = ThemeTokens.Brush("NekoAccentBrush");
@@ -158,11 +158,11 @@ public sealed class CommandGeneratorPage : UserControl
         _specSubtitle.Classes.Add("caption");
 
         _usageText.Classes.Add("caption");
-        _usageText.FontFamily = new FontFamily(MonoFont);
+        _usageText.FontFamily = ThemeTokens.MonoFont;
         _usageText.Margin = new Thickness(0, 1, 0, 0);
 
         _outputBlock.TextWrapping = TextWrapping.Wrap;
-        _outputBlock.FontFamily = new FontFamily(MonoFont);
+        _outputBlock.FontFamily = ThemeTokens.MonoFont;
         _outputBlock.FontSize = 13;
 
         _lengthChip.Classes.Add("caption");
@@ -263,7 +263,7 @@ public sealed class CommandGeneratorPage : UserControl
 
             var pill = new Border
             {
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = NekoShape.Chip,
                 Padding = new Thickness(10, 4),
                 Margin = new Thickness(0, 0, 5, 0),
                 Background = selected
@@ -349,7 +349,7 @@ public sealed class CommandGeneratorPage : UserControl
 
         var row = new Border
         {
-            CornerRadius = new CornerRadius(9),
+            CornerRadius = NekoShape.ListItem,
             Padding = new Thickness(10, 6),
             Margin = new Thickness(0, 0, 0, 3),
             Background = selected
@@ -368,7 +368,7 @@ public sealed class CommandGeneratorPage : UserControl
                     new TextBlock
                     {
                         Text = "/" + spec.Command,
-                        FontFamily = new FontFamily(MonoFont),
+                        FontFamily = ThemeTokens.MonoFont,
                         FontSize = 12.5,
                         FontWeight = FontWeight.SemiBold,
                         Foreground = selected
@@ -472,7 +472,7 @@ public sealed class CommandGeneratorPage : UserControl
     {
         var preview = new TextBlock
         {
-            FontFamily = new FontFamily(MonoFont),
+            FontFamily = ThemeTokens.MonoFont,
             FontSize = 12.5,
             Foreground = ThemeTokens.Brush("NekoWarningBrush"),
             TextWrapping = TextWrapping.Wrap,
@@ -496,7 +496,7 @@ public sealed class CommandGeneratorPage : UserControl
                 var active = name.Length == 0 && _selectorBase == mode;
                 var chip = new Border
                 {
-                    CornerRadius = new CornerRadius(8),
+                    CornerRadius = NekoShape.Chip,
                     Padding = new Thickness(11, 5),
                     Margin = new Thickness(0, 0, 6, 6),
                     Background = active
@@ -510,7 +510,7 @@ public sealed class CommandGeneratorPage : UserControl
                     Child = new TextBlock
                     {
                         Text = mode,
-                        FontFamily = new FontFamily(MonoFont),
+                        FontFamily = ThemeTokens.MonoFont,
                         FontSize = 12.5,
                         FontWeight = active ? FontWeight.SemiBold : FontWeight.Normal,
                         Foreground = active
@@ -1317,7 +1317,7 @@ public sealed class CommandGeneratorPage : UserControl
             var active = _historyTabFavorites == favorites;
             var pill = new Border
             {
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = NekoShape.Chip,
                 Padding = new Thickness(10, 4),
                 Background = active
                     ? ThemeTokens.Brush("NekoAccentSoftBrush")
@@ -1379,7 +1379,7 @@ public sealed class CommandGeneratorPage : UserControl
             var text = new TextBlock
             {
                 Text = entry.Command,
-                FontFamily = new FontFamily(MonoFont),
+                FontFamily = ThemeTokens.MonoFont,
                 FontSize = 11.5,
                 Foreground = ThemeTokens.Brush("NekoTextBrush"),
                 TextTrimming = TextTrimming.CharacterEllipsis,
@@ -1437,7 +1437,7 @@ public sealed class CommandGeneratorPage : UserControl
             {
                 left.Children.Add(new Border
                 {
-                    CornerRadius = new CornerRadius(6),
+                    CornerRadius = NekoShape.Chip,
                     Padding = new Thickness(6, 1),
                     Background = ThemeTokens.Brush("NekoFieldBrush"),
                     VerticalAlignment = VerticalAlignment.Center,
@@ -1577,7 +1577,7 @@ public sealed class CommandGeneratorPage : UserControl
         row.Children.Add(new TextBlock
         {
             Text = option.Id,
-            FontFamily = new FontFamily(MonoFont),
+            FontFamily = ThemeTokens.MonoFont,
             FontSize = option.Zh.Length > 0 ? 11 : 12.5,
             Foreground = ThemeTokens.Brush(option.Zh.Length > 0 ? "NekoMutedBrush" : "NekoTextBrush"),
             VerticalAlignment = VerticalAlignment.Center,

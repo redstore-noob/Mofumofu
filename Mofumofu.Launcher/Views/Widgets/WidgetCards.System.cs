@@ -17,6 +17,7 @@ using MofuCore.Java;
 using MofuCore.Tools;
 using Mofumofu.Launcher.Mock;
 using Mofumofu.Launcher.Services;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views.Widgets;
@@ -198,7 +199,7 @@ internal static partial class WidgetCards
         {
             Width = 6,
             Height = 6,
-            CornerRadius = new CornerRadius(3),
+            CornerRadius = NekoShape.Full,
             Background = ThemeTokens.Brush(brushKey),
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -351,7 +352,7 @@ internal static partial class WidgetCards
         var notice = new Border
         {
             IsVisible = false,
-            CornerRadius = new CornerRadius(7),
+            CornerRadius = NekoShape.Card,
             Padding = new Thickness(9, 6),
             Child = noticeText,
         };
@@ -459,7 +460,7 @@ internal static partial class WidgetCards
         {
             Width = 96,
             Height = 96,
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = NekoShape.IconContainer,
             Background = ThemeTokens.Brush("NekoFieldBrush"),
             HorizontalAlignment = HorizontalAlignment.Center,
             Child = WidgetChrome.IconTile("IconFluentPerson", 40, "NekoDimBrush"),

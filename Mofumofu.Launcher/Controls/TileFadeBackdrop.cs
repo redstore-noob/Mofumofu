@@ -2,6 +2,7 @@ using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using NekoUI.Services;
 
 namespace Mofumofu.Launcher.Controls;
 
@@ -17,7 +18,7 @@ public sealed class TileFadeBackdrop : Control
         AvaloniaProperty.Register<TileFadeBackdrop, Color>(nameof(TileColor), Color.Parse("#002FA7"));
 
     public static readonly StyledProperty<double> CornerRadiusProperty =
-        AvaloniaProperty.Register<TileFadeBackdrop, double>(nameof(CornerRadius), 8);
+        AvaloniaProperty.Register<TileFadeBackdrop, double>(nameof(CornerRadius), NekoShape.Small.TopLeft);
 
     static TileFadeBackdrop()
     {

@@ -27,6 +27,13 @@ class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // 外部工具把启动器当 MCP 服务器拉起来：不起界面、不抢单实例锁，只做 stdio 转发。
+        if (args.Any(a => string.Equals(a, "--mcp", StringComparison.OrdinalIgnoreCase)))
+        {
+            Environment.ExitCode = Services.Agent.Mcp.McpBridge.Run();
+            return;
+        }
+
         LaunchArguments = args;
         EnableHighResolutionTimer();
         AppDomain.CurrentDomain.UnhandledException += (_, e) => LogCrash("AppDomain", e.ExceptionObject as Exception);

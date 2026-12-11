@@ -15,6 +15,7 @@ using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Mock;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Music;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views.Widgets;
@@ -56,7 +57,7 @@ internal static partial class WidgetCards
             Padding = new Thickness(0),
             Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
             BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(15),
+            CornerRadius = NekoShape.IconButton,
             Content = playIcon,
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
@@ -146,7 +147,7 @@ internal static partial class WidgetCards
         {
             Width = 10,
             Height = 10,
-            CornerRadius = new CornerRadius(5),
+            CornerRadius = NekoShape.Full,
             Background = ThemeTokens.FromHex(luck.ColorHex),
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -457,7 +458,7 @@ internal static partial class WidgetCards
                 {
                     Width = 22,
                     Height = 20,
-                    CornerRadius = new CornerRadius(11),
+                    CornerRadius = NekoShape.IconContainer,
                     Background = isToday ? ThemeTokens.Brush("NekoAccentBrush") : Brushes.Transparent,
                     Child = new TextBlock
                     {
@@ -639,7 +640,7 @@ internal static partial class WidgetCards
             Padding = new Thickness(0),
             Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
             BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(16),
+            CornerRadius = NekoShape.IconButton,
             Content = toggleIcon,
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
@@ -655,7 +656,7 @@ internal static partial class WidgetCards
             WidgetChrome.Caption(L.T("Home.Pomodoro.DurationHint", "25 分钟专注 · 5 分钟休息")));
 
         var (card, valueText) = WidgetChrome.CardWithValue("25:00", null, body, true);
-        valueText.FontFamily = new FontFamily("Consolas, Microsoft YaHei");
+        valueText.FontFamily = ThemeTokens.MonoFont;
         valueText.FontSize = 26;
 
         void Render()
@@ -801,7 +802,7 @@ internal static partial class WidgetCards
             WidgetChrome.LinkButton(L.T("Home.DailySeed.Copy", "复制种子"), CopySeed, "IconFluentDocument"));
 
         (card, valueText) = WidgetChrome.CardWithValue(string.Empty, copyAction, body);
-        valueText.FontFamily = new FontFamily("Consolas, Microsoft YaHei");
+        valueText.FontFamily = ThemeTokens.MonoFont;
         valueText.FontSize = 18;
 
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };

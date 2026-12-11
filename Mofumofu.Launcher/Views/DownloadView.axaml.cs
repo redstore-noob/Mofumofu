@@ -34,6 +34,7 @@ using Mofumofu.Launcher.Mock;
 using Mofumofu.Launcher.Models;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Plugins;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
@@ -489,7 +490,7 @@ public partial class DownloadView : UserControl
         var statusText = new TextBlock { Text = StateLabel(snapshot.State), FontSize = 10 };
         var badge = new Border
         {
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = NekoShape.Chip,
             Padding = new Thickness(7, 2, 7, 2),
             VerticalAlignment = VerticalAlignment.Center,
             Child = statusText,
@@ -531,8 +532,8 @@ public partial class DownloadView : UserControl
             Maximum = 100,
             Value = snapshot.Percent,
             Height = 6,
-            CornerRadius = new CornerRadius(3),
-            // Material 主题把轨道也刷成强调色，整条看起来像已经下满；轨道改成低调底色，只有填充段是强调色。
+            CornerRadius = NekoShape.Progress,
+            // 主题把轨道也刷成强调色，整条看起来像已经下满；轨道改成低调底色，只有填充段是强调色。
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             Foreground = ThemeTokens.Brush("NekoAccentBrush"),
             VerticalAlignment = VerticalAlignment.Center,
@@ -625,7 +626,7 @@ public partial class DownloadView : UserControl
 
         var logText = new SelectableTextBlock
         {
-            FontFamily = new FontFamily("Consolas, Cascadia Mono, Microsoft YaHei"),
+            FontFamily = ThemeTokens.MonoFont,
             FontSize = 10.5,
             Foreground = ThemeTokens.Brush("NekoMutedBrush"),
             TextWrapping = TextWrapping.Wrap,
@@ -642,7 +643,7 @@ public partial class DownloadView : UserControl
             IsVisible = false,
             Margin = new Thickness(0, 10, 0, 0),
             Padding = new Thickness(10, 8),
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = NekoShape.Card,
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
@@ -2401,7 +2402,7 @@ public partial class DownloadView : UserControl
             {
                 var badge = new Border
                 {
-                    CornerRadius = new CornerRadius(5),
+                    CornerRadius = NekoShape.Chip,
                     Padding = new Thickness(7, 1),
                     Margin = new Thickness(0, 0, 8, 0),
                     VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
@@ -2551,7 +2552,7 @@ public partial class DownloadView : UserControl
         var card = new Border
         {
             Classes = { "card" },
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = NekoShape.Card,
             Padding = new Thickness(16, 12),
         };
 
@@ -2572,7 +2573,7 @@ public partial class DownloadView : UserControl
         });
         titleRow.Children.Add(new Border
         {
-            CornerRadius = new CornerRadius(5),
+            CornerRadius = NekoShape.Chip,
             Padding = new Thickness(7, 1),
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             Background = ThemeTokens.Brush(HostSoftBrushOf(entry.HostName)),

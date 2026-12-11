@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Mofumofu.Launcher.Services;
+using NekoUI.Services;
 
 namespace Mofumofu.Launcher.Controls;
 
@@ -20,7 +21,7 @@ public static class MofuCard
             Background = MofuDialogHost.Res("NekoDialogBrush", Color.FromArgb(0xFF, 0x12, 0x1A, 0x24)),
             BorderBrush = MofuDialogHost.Res("NekoBorderBrush", Color.FromArgb(0xFF, 0x26, 0x30, 0x3D)),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(16),
+            CornerRadius = NekoShape.Dialog,
             MaxWidth = 880,
             MaxHeight = 760,
             BoxShadow = new BoxShadows(
@@ -50,7 +51,7 @@ public static class MofuCard
             Background = MofuDialogHost.Res("NekoDialogBrush", Color.FromArgb(0xFF, 0x12, 0x1A, 0x24)),
             BorderBrush = MofuDialogHost.Res("NekoBorderBrush", Color.FromArgb(0xFF, 0x26, 0x30, 0x3D)),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = NekoShape.Card,
             Padding = padding,
             BoxShadow = new BoxShadows(
                 new BoxShadow

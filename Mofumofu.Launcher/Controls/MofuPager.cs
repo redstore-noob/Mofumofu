@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Mofumofu.Launcher.Services;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Controls;
@@ -58,7 +59,7 @@ public sealed class MofuPager : UserControl
             FontSize = 10.5,
             TextAlignment = TextAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = NekoShape.Button,
             Margin = new Thickness(8, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -147,7 +148,7 @@ public sealed class MofuPager : UserControl
             MinWidth = 0,
             MinHeight = 0,
             Padding = new Thickness(0),
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = NekoShape.Button,
             BorderThickness = new Thickness(0),
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             HorizontalContentAlignment = HorizontalAlignment.Center,
@@ -186,7 +187,7 @@ public sealed class MofuPager : UserControl
             MinWidth = 0,
             MinHeight = 0,
             Padding = new Thickness(0),
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = NekoShape.Button,
             BorderThickness = new Thickness(0),
             Background = active
                 ? ThemeTokens.Brush("NekoAccentBrush")

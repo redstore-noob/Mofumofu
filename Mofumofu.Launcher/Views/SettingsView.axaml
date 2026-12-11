@@ -4,16 +4,46 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:controls="clr-namespace:Mofumofu.Launcher.Controls"
         xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
+             xmlns:assists="clr-namespace:NekoUI.Assists;assembly=NekoUI"
              xmlns:views="clr-namespace:Mofumofu.Launcher.Views"
              mc:Ignorable="d" d:DesignWidth="1240" d:DesignHeight="720"
              x:Class="Mofumofu.Launcher.Views.SettingsView">
     <UserControl.Styles>
 
+        <!-- 分段按钮：选中态用强调色铺底（主题模式等互斥选项共用）。
+             底色必须设在按钮自己的 Background 上——模板把它绑到带圆角的 PART_RootBorder；
+             设到 /template/ ContentPresenter 上会渲染成没有圆角的方块。 -->
+        <Style Selector="ToggleButton.seg">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeButton}" />
+            <Setter Property="Padding" Value="14,6" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <!-- 未选中项不投影：整条轨道里只有选中那一粒是浮起来的 -->
+            <Setter Property="assists:ShadowAssist.ShadowDepth" Value="Depth0" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.14" />
+                    <BrushTransition Property="Foreground" Duration="0:0:0.14" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="ToggleButton.seg:not(:checked):pointerover">
+            <Setter Property="Background" Value="{DynamicResource NekoControlHoverBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.seg:checked">
+            <Setter Property="Background" Value="{DynamicResource NekoAccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoAccentOnBrush}" />
+            <Setter Property="assists:ShadowAssist.ShadowDepth" Value="CenterDepth1" />
+        </Style>
+
         <Style Selector="Border.setting-group">
             <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="18" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
             <Setter Property="Padding" Value="18,14" />
             <Setter Property="Margin" Value="0,0,0,12" />
         </Style>
@@ -66,21 +96,32 @@
             <Setter Property="Height" Value="28" />
             <Setter Property="Padding" Value="10,0" />
             <Setter Property="FontSize" Value="11.5" />
-            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeButton}" />
         </Style>
         <Style Selector="Button.danger-text">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="Padding" Value="7,0" />
             <Setter Property="Height" Value="28" />
             <Setter Property="FontSize" Value="11.5" />
             <Setter Property="Foreground" Value="{DynamicResource NekoDangerBrush}" />
-            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeButton}" />
+        </Style>
+        <Style Selector="Button.danger-text /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <!-- 悬停保持危险色文字与透明底：否则会被全局 Button:pointerover 换成强调色并糊一层灰底。 -->
+        <Style Selector="Button.danger-text:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource NekoDangerBrush}" />
         </Style>
         <Style Selector="Button.danger-text:pointerover /template/ ContentPresenter">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoDangerBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.danger-text:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource NekoPressBrush}" />
         </Style>
         <Style Selector="Border.divider">
             <Setter Property="Height" Value="1" />
@@ -89,7 +130,7 @@
 
         <Style Selector="Border.tag">
             <Setter Property="Background" Value="{DynamicResource NekoFieldBrush}" />
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeChip}" />
             <Setter Property="Padding" Value="7,2" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -116,7 +157,7 @@
         <Style Selector="Border.accent-swatch">
             <Setter Property="Width" Value="26" />
             <Setter Property="Height" Value="26" />
-            <Setter Property="CornerRadius" Value="13" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeCornerFull}" />
             <Setter Property="BorderThickness" Value="2" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="Cursor" Value="Hand" />
@@ -131,7 +172,7 @@
         <Style Selector="Button.accent-custom">
             <Setter Property="Height" Value="28" />
             <Setter Property="Padding" Value="10,0" />
-            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeButton}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
@@ -152,13 +193,13 @@
             <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="20" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
             <Setter Property="ClipToBounds" Value="True" />
         </Style>
         <Style Selector="Border.about-app-icon">
             <Setter Property="Width" Value="92" />
             <Setter Property="Height" Value="92" />
-            <Setter Property="CornerRadius" Value="26" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeIconContainer}" />
             <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
             <Setter Property="BorderThickness" Value="1" />
@@ -193,7 +234,7 @@
         <Style Selector="Border.about-stat-icon">
             <Setter Property="Width" Value="32" />
             <Setter Property="Height" Value="32" />
-            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeIconContainer}" />
             <Setter Property="Background" Value="{DynamicResource NekoFieldBrush}" />
             <Setter Property="HorizontalAlignment" Value="Left" />
         </Style>
@@ -221,7 +262,7 @@
             <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="999" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeCornerFull}" />
             <Setter Property="Padding" Value="9,3" />
         </Style>
         <Style Selector="TextBlock.about-chip-text">
@@ -232,7 +273,7 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeListItem}" />
             <Setter Property="Padding" Value="8,6" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -241,7 +282,7 @@
         <Style Selector="Button.about-link-row /template/ ContentPresenter">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeListItem}" />
         </Style>
         <Style Selector="Button.about-link-row:pointerover">
             <Setter Property="RenderTransform" Value="none" />
@@ -256,7 +297,7 @@
         <Style Selector="Border.about-link-icon">
             <Setter Property="Width" Value="30" />
             <Setter Property="Height" Value="30" />
-            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeIconContainer}" />
             <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -264,7 +305,7 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeButton}" />
             <Setter Property="Height" Value="30" />
             <Setter Property="Padding" Value="9,0" />
             <Setter Property="FontSize" Value="12" />
@@ -274,7 +315,7 @@
         <Style Selector="Button.about-ghost-link /template/ ContentPresenter">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeButton}" />
         </Style>
         <Style Selector="Button.about-ghost-link:pointerover">
             <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
@@ -325,6 +366,8 @@
                                        Header="{DynamicResource L.Settings.Nav.Appearance}" />
                 <neko:NekoSideViewItem x:Name="TabNetwork" IconKind="IconFluentDownload"
                                        Header="{DynamicResource L.Settings.Nav.Network}" />
+                <neko:NekoSideViewItem x:Name="TabAgent" IconKind="IconRobot"
+                                       Header="{DynamicResource L.Settings.Nav.Agent}" />
                 <neko:NekoSideViewItem x:Name="TabAbout" IconKind="IconFluentInfo"
                                        Header="{DynamicResource L.Settings.Nav.About}" />
             </neko:NekoSideView>
@@ -341,10 +384,10 @@
 
                     <StackPanel x:Name="GamePanel" Tag="游戏 game java 运行时 runtime jdk jre 目录 folder directory 内存 memory 启动 launch 版本 version 默认 default 路径 path">
 
-                        <neko:NekoCard Tag="游戏目录 game directory folder 目录 minecraft 路径 path 更改 change 打开 open 恢复默认 reset 文件夹 folder" Margin="0,0,0,12" CornerRadius="12" Padding="18,14">
+                        <neko:NekoCard Tag="游戏目录 game directory folder 目录 minecraft 路径 path 更改 change 打开 open 恢复默认 reset 文件夹 folder" Margin="0,0,0,12" CornerRadius="{StaticResource ShapeCard}" Padding="18,14">
                             <StackPanel>
                                 <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
-                                    <Border Width="30" Height="30" CornerRadius="9"
+                                    <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}"
                                             Background="{DynamicResource NekoAccentSoftBrush}">
                                         <neko:IconParkIcon Kind="IconFluentFolder" Width="15" Height="15"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -355,14 +398,14 @@
                                 </Grid>
                                 <Border Classes="setting-row">
                                     <Grid ColumnDefinitions="Auto,*,Auto">
-                                        <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource NekoFieldBrush}"
+                                        <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}" Background="{DynamicResource NekoFieldBrush}"
                                                 VerticalAlignment="Center">
                                             <neko:IconParkIcon Kind="IconFolder" Width="15" Height="15" />
                                         </Border>
                                         <StackPanel Grid.Column="1" Margin="10,0,12,0" Spacing="1"
                                                     VerticalAlignment="Center">
                                             <TextBlock x:Name="GameDirPathText" FontSize="12.5"
-                                                       FontFamily="Consolas, Microsoft YaHei"
+                                                       FontFamily="{DynamicResource NekoMonoFontFamily}"
                                                        TextTrimming="CharacterEllipsis" />
                                             <TextBlock x:Name="GameDirStatusText" Classes="row-hint" />
                                         </StackPanel>
@@ -370,7 +413,7 @@
                                                     VerticalAlignment="Center">
                                             <Button Classes="ghost small" Content="{DynamicResource L.Settings.Game.Directory.Change}" Click="OnChangeGameDirClick" />
                                             <Button Classes="ghost small" Content="{DynamicResource L.Common.Open}" Click="OnOpenGameDirClick" />
-                                            <Button Classes="danger-text" Content="{DynamicResource L.Settings.Game.Directory.Reset}" Click="OnResetGameDirClick" />
+                                            <Button Classes="ghost small" Content="{DynamicResource L.Settings.Game.Directory.Reset}" Click="OnResetGameDirClick" />
                                         </StackPanel>
                                     </Grid>
                                 </Border>
@@ -387,10 +430,10 @@
                             </StackPanel>
                         </neko:NekoCard>
 
-                        <neko:NekoCard Tag="内存 memory 最大 max 分配 allocate 2048 16384" Classes="setting-group" CornerRadius="12" Padding="18,14" Margin="0,0,0,12">
+                        <neko:NekoCard Tag="内存 memory 最大 max 分配 allocate 2048 16384" Classes="setting-group" CornerRadius="{StaticResource ShapeCard}" Padding="18,14" Margin="0,0,0,12">
                             <StackPanel>
                                 <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
-                                    <Border Width="30" Height="30" CornerRadius="9"
+                                    <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}"
                                             Background="{DynamicResource NekoAccentSoftBrush}">
                                         <neko:IconParkIcon Kind="IconMemory" Width="15" Height="15"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -435,11 +478,11 @@
                             </StackPanel>
                         </neko:NekoCard>
 
-                        <neko:NekoCard Classes="setting-group" CornerRadius="12" Padding="18,14" Margin="0,0,0,12"
+                        <neko:NekoCard Classes="setting-group" CornerRadius="{StaticResource ShapeCard}" Padding="18,14" Margin="0,0,0,12"
                                         Tag="全局默认 global default java 运行时 runtime 重新检测 detect 检索 auto-detect 添加 add 打开目录 open folder 路径 path 版本 version">
                             <StackPanel>
                                 <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
-                                    <Border Width="30" Height="30" CornerRadius="9"
+                                    <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}"
                                             Background="{DynamicResource NekoAccentSoftBrush}">
                                         <neko:IconParkIcon Kind="IconFluentCode" Width="15" Height="15"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -450,7 +493,7 @@
                                 </Grid>
                                 <Border Classes="setting-row">
                                     <Grid ColumnDefinitions="Auto,*,Auto">
-                                        <Border Width="34" Height="34" CornerRadius="9"
+                                        <Border Width="34" Height="34" CornerRadius="{StaticResource ShapeIconContainer}"
                                                 Background="{DynamicResource NekoFieldBrush}"
                                                 VerticalAlignment="Center">
                                             <neko:IconParkIcon Kind="IconFluentCoffee" Width="16" Height="16"
@@ -488,11 +531,11 @@
                             </StackPanel>
                         </neko:NekoCard>
 
-                        <neko:NekoCard Classes="setting-group" CornerRadius="12" Padding="18,14" Margin="0,0,0,12"
+                        <neko:NekoCard Classes="setting-group" CornerRadius="{StaticResource ShapeCard}" Padding="18,14" Margin="0,0,0,12"
                                         Tag="已安装 installed 运行时 runtime 列表 list 版本 version 默认 default 使用 use 移除 remove 删除 delete">
                             <StackPanel>
                                 <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,8">
-                                    <Border Width="30" Height="30" CornerRadius="9"
+                                    <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}"
                                             Background="{DynamicResource NekoAccentSoftBrush}">
                                         <neko:IconParkIcon Kind="IconMemory" Width="15" Height="15"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -511,7 +554,7 @@
                                                 <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                                                     <StackPanel Spacing="1" Margin="0,0,10,0" VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding Path}" FontSize="12.5"
-                                                                   FontFamily="Consolas, Microsoft YaHei"
+                                                                   FontFamily="{DynamicResource NekoMonoFontFamily}"
                                                                    TextTrimming="CharacterEllipsis" />
                                                         <TextBlock Text="{Binding Detail}" Classes="row-hint" />
                                                     </StackPanel>
@@ -544,10 +587,10 @@
 
                     <StackPanel x:Name="GeneralPanel" IsVisible="False" Tag="通用 general 行为 behavior 语言 language 窗口 window">
 
-                        <neko:NekoCard Tag="窗口 window 关闭 close 托盘 tray 最小化 minimize 单实例 single instance 启动 startup 行为 behavior" Classes="setting-group" CornerRadius="12" Padding="18,14" Margin="0,0,0,12">
+                        <neko:NekoCard Tag="窗口 window 关闭 close 托盘 tray 最小化 minimize 单实例 single instance 启动 startup 行为 behavior" Classes="setting-group" CornerRadius="{StaticResource ShapeCard}" Padding="18,14" Margin="0,0,0,12">
                             <StackPanel>
                                 <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
-                                    <Border Width="30" Height="30" CornerRadius="9"
+                                    <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}"
                                             Background="{DynamicResource NekoAccentSoftBrush}">
                                         <neko:IconParkIcon Kind="IconFluentDesktop" Width="15" Height="15"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -591,10 +634,10 @@
                             </StackPanel>
                         </neko:NekoCard>
 
-                        <neko:NekoCard Tag="语言 language 界面 interface 简体 chinese 繁体 英文 english 日语 japanese" Classes="setting-group" CornerRadius="12" Padding="18,14" Margin="0,0,0,12">
+                        <neko:NekoCard Tag="语言 language 界面 interface 简体 chinese 繁体 英文 english 日语 japanese" Classes="setting-group" CornerRadius="{StaticResource ShapeCard}" Padding="18,14" Margin="0,0,0,12">
                             <StackPanel>
                                 <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
-                                    <Border Width="30" Height="30" CornerRadius="9"
+                                    <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}"
                                             Background="{DynamicResource NekoAccentSoftBrush}">
                                         <neko:IconParkIcon Kind="IconFluentGlobe" Width="15" Height="15"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -623,10 +666,10 @@
                     <StackPanel x:Name="AppearancePanel" IsVisible="False"
                                 Tag="界面 appearance 外观 theme 主题 theme 颜色 color 窗口 window 开始栏 start bar">
 
-                        <neko:NekoCard Tag="主题 theme 深色 dark 浅色 light 跟随系统 system 主题色 accent 强调色 accent 青绿 teal 克莱因蓝 klein 蓝 blue 绿 green 橙 orange 颜色 color" Classes="setting-group" CornerRadius="12" Padding="18,14" Margin="0,0,0,12">
+                        <neko:NekoCard Tag="主题 theme 深色 dark 浅色 light 跟随系统 system 主题色 accent 强调色 accent 青绿 teal 克莱因蓝 klein 蓝 blue 绿 green 橙 orange 颜色 color" Classes="setting-group" CornerRadius="{StaticResource ShapeCard}" Padding="18,14" Margin="0,0,0,12">
                             <StackPanel>
                                 <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
-                                    <Border Width="30" Height="30" CornerRadius="9"
+                                    <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}"
                                             Background="{DynamicResource NekoAccentSoftBrush}">
                                         <neko:IconParkIcon Kind="IconFluentPaint" Width="15" Height="15"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -640,12 +683,21 @@
                                         <StackPanel Spacing="2" Margin="0,0,16,0">
                                             <TextBlock Text="{DynamicResource L.Settings.Appearance.Theme.Ui}" Classes="row-label" />
                                         </StackPanel>
-                                        <ComboBox Grid.Column="1" x:Name="ThemeCombo" SelectedIndex="0"
-                                                  SelectionChanged="OnThemeChanged">
-                                            <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.Theme.Dark}" />
-                                            <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.Theme.Light}" />
-                                            <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.Theme.System}" />
-                                        </ComboBox>
+                                        <Border Grid.Column="1" CornerRadius="{StaticResource ShapeButton}" Padding="3"
+                                                Background="{DynamicResource NekoFieldSoftBrush}"
+                                                VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                                <ToggleButton x:Name="ThemeDarkButton" Classes="seg" Tag="dark"
+                                                              Content="{DynamicResource L.Settings.Appearance.Theme.Dark}"
+                                                              Click="OnThemeChoiceClick" />
+                                                <ToggleButton x:Name="ThemeLightButton" Classes="seg" Tag="light"
+                                                              Content="{DynamicResource L.Settings.Appearance.Theme.Light}"
+                                                              Click="OnThemeChoiceClick" />
+                                                <ToggleButton x:Name="ThemeSystemButton" Classes="seg" Tag="system"
+                                                              Content="{DynamicResource L.Settings.Appearance.Theme.System}"
+                                                              Click="OnThemeChoiceClick" />
+                                            </StackPanel>
+                                        </Border>
                                     </Grid>
                                 </Border>
                                 <Border Classes="setting-row"
@@ -678,7 +730,7 @@
                                                     Click="OnCustomAccentClick">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <Border x:Name="CustomAccentDot" Width="14" Height="14"
-                                                            CornerRadius="7"
+                                                            CornerRadius="{StaticResource ShapeCornerFull}"
                                                             Background="{DynamicResource NekoFieldHoverBrush}"
                                                             VerticalAlignment="Center" />
                                                     <TextBlock Text="{DynamicResource L.Settings.Appearance.Accent.Custom}"
@@ -700,13 +752,121 @@
                             </StackPanel>
                         </neko:NekoCard>
 
-                        <views:WallpaperPicker Classes="setting-group"
+                        <views:WallpaperPicker x:Name="WallpaperPickerControl" Classes="setting-group"
                                                Tag="壁纸 wallpaper 图片 image 照片 photo 视频 video 轮播 slideshow 幻灯片 背景 background 静音 mute 失焦 unfocused 间隔 interval 随机 shuffle" />
 
-                        <neko:NekoCard Tag="主页 home 分割 split grid 网格 列 column 行 row 自由滚动 free scroll 无限 infinite 组件 widget 桌面 desktop" Classes="setting-group" CornerRadius="12" Padding="18,14" Margin="0,0,0,12">
+                        <neko:NekoCard Tag="窗口 window 面板 panel 毛玻璃 blur 模糊 blur 不透明度 opacity 透明度 transparency" Classes="setting-group" CornerRadius="{StaticResource ShapeCard}" Padding="18,14" Margin="0,0,0,12">
                             <StackPanel>
                                 <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
-                                    <Border Width="30" Height="30" CornerRadius="9"
+                                    <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}"
+                                            Background="{DynamicResource NekoAccentSoftBrush}">
+                                        <neko:IconParkIcon Kind="IconFluentDesktop" Width="15" Height="15"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Margin="10,0,0,0"
+                                               Text="{DynamicResource L.Settings.Appearance.Window.Title}" Classes="group-title"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <Border Classes="setting-row" Tag="面板毛玻璃 panel blur 模糊 blur">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.Blur}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.BlurHint}"
+                                                       Classes="row-hint"
+                                                       Foreground="{DynamicResource NekoDangerBrush}" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="PanelBlurToggle" IsChecked="True"
+                                                      IsCheckedChanged="OnPanelBlurChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row" Tag="面板不透明度 panel opacity 面板 panel 透明 transparency">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.PanelOpacity}" Classes="row-label" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
+                                                    VerticalAlignment="Center">
+                                            <TextBlock x:Name="PanelOpacityValue" Text="100%" Classes="value-text" />
+                                            <Slider x:Name="PanelOpacitySlider" Classes="ctl"
+                                                    Minimum="0" Maximum="100" Value="100"
+                                                    TickFrequency="5" IsSnapToTickEnabled="True"
+                                                    ValueChanged="OnPanelOpacityChanged" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row" Tag="背景不透明度 background opacity 背景 background 壁纸 wallpaper">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.BackgroundOpacity}" Classes="row-label" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
+                                                    VerticalAlignment="Center">
+                                            <TextBlock x:Name="BackgroundOpacityValue" Text="80%" Classes="value-text" />
+                                            <Slider x:Name="BackgroundOpacitySlider" Classes="ctl"
+                                                    Minimum="0" Maximum="100" Value="80"
+                                                    TickFrequency="5" IsSnapToTickEnabled="True"
+                                                    ValueChanged="OnBackgroundOpacityChanged" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row" Tag="控件辉光 glow 发光 强调色 accent">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.Glow}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.GlowHint}"
+                                                       Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="GlowToggle" IsChecked="True"
+                                                      IsCheckedChanged="OnGlowChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row" Tag="UI 动画 animation 过渡 transition 页面 page 侧栏 sidebar 标签 tab">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.UiAnimations}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.UiAnimationsHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="UiAnimationsToggle"
+                                                      IsCheckedChanged="OnUiAnimationsChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row" Tag="窗口动画 window animation 打开 open 关闭 close 最大化 maximize 缩放 scale">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.WindowAnimations}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.WindowAnimationsHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="WindowAnimationsToggle"
+                                                      IsCheckedChanged="OnWindowAnimationsChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row" Tag="跳过启动动画 skip splash 启动页 startup 启动 startup animation">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.SkipSplash}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.SkipSplashHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="SkipSplashToggle"
+                                                      IsCheckedChanged="OnSkipSplashChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row" Tag="自绘窗口栏 custom chrome 标题栏 title bar 系统原生 native">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.CustomChrome}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.CustomChromeHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="CustomChromeToggle"
+                                                      IsCheckedChanged="OnCustomChromeChanged" />
+                                    </Grid>
+                                </Border>
+                                                            </StackPanel>
+                        </neko:NekoCard>
+
+                        <neko:NekoCard Tag="主页 home 分割 split grid 网格 列 column 行 row 自由滚动 free scroll 无限 infinite 组件 widget 桌面 desktop" Classes="setting-group" CornerRadius="{StaticResource ShapeCard}" Padding="18,14" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
+                                    <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}"
                                             Background="{DynamicResource NekoAccentSoftBrush}">
                                         <neko:IconParkIcon Kind="IconFluentGrid" Width="15" Height="15"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -751,7 +911,7 @@
                                             <TextBlock Text="{DynamicResource L.Settings.Appearance.HomeGrid.FreeScroll}" Classes="row-label" />
                                             <TextBlock Text="{DynamicResource L.Settings.Appearance.HomeGrid.FreeScrollHint}"
                                                        Classes="row-hint" />
-                                        </StackPanel>
+                            </StackPanel>
                                         <ToggleSwitch Grid.Column="1" x:Name="HomeFreeScrollToggle"
                                                       IsCheckedChanged="OnHomeFreeScrollChanged" />
                                     </Grid>
@@ -759,108 +919,10 @@
                             </StackPanel>
                         </neko:NekoCard>
 
-                        <neko:NekoCard Tag="窗口 window 面板 panel 毛玻璃 blur 模糊 blur 不透明度 opacity 透明度 transparency" Classes="setting-group" CornerRadius="12" Padding="18,14" Margin="0,0,0,12">
+                        <neko:NekoCard Tag="开始栏 start bar 任务栏 taskbar 位置 position 底部 bottom 左侧 left 右侧 right 顶部 top 自动隐藏 auto-hide" Classes="setting-group" CornerRadius="{StaticResource ShapeCard}" Padding="18,14" Margin="0,0,0,12">
                             <StackPanel>
                                 <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
-                                    <Border Width="30" Height="30" CornerRadius="9"
-                                            Background="{DynamicResource NekoAccentSoftBrush}">
-                                        <neko:IconParkIcon Kind="IconFluentDesktop" Width="15" Height="15"
-                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <TextBlock Grid.Column="1" Margin="10,0,0,0"
-                                               Text="{DynamicResource L.Settings.Appearance.Window.Title}" Classes="group-title"
-                                               VerticalAlignment="Center" />
-                                </Grid>
-                                <Border Classes="setting-row" Tag="面板毛玻璃 panel blur 模糊 blur">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="2" Margin="0,0,16,0">
-                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.Blur}" Classes="row-label" />
-                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.BlurHint}"
-                                                       Classes="row-hint"
-                                                       Foreground="{DynamicResource NekoDangerBrush}" />
-                                        </StackPanel>
-                                        <ToggleSwitch Grid.Column="1" x:Name="PanelBlurToggle" IsChecked="True"
-                                                      IsCheckedChanged="OnPanelBlurChanged" />
-                                    </Grid>
-                                </Border>
-                                <Border Classes="setting-row" Tag="控件辉光 glow 发光 强调色 accent">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="2" Margin="0,0,16,0">
-                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.Glow}" Classes="row-label" />
-                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.GlowHint}"
-                                                       Classes="row-hint" />
-                                        </StackPanel>
-                                        <ToggleSwitch Grid.Column="1" x:Name="GlowToggle" IsChecked="True"
-                                                      IsCheckedChanged="OnGlowChanged" />
-                                    </Grid>
-                                </Border>
-                                <Border Classes="setting-row" Tag="UI 动画 animation 过渡 transition 页面 page 侧栏 sidebar 标签 tab">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="2" Margin="0,0,16,0">
-                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.UiAnimations}" Classes="row-label" />
-                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.UiAnimationsHint}" Classes="row-hint" />
-                                        </StackPanel>
-                                        <ToggleSwitch Grid.Column="1" x:Name="UiAnimationsToggle"
-                                                      IsCheckedChanged="OnUiAnimationsChanged" />
-                                    </Grid>
-                                </Border>
-                                <Border Classes="setting-row" Tag="窗口动画 window animation 打开 open 关闭 close 最大化 maximize 缩放 scale">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="2" Margin="0,0,16,0">
-                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.WindowAnimations}" Classes="row-label" />
-                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.WindowAnimationsHint}" Classes="row-hint" />
-                                        </StackPanel>
-                                        <ToggleSwitch Grid.Column="1" x:Name="WindowAnimationsToggle"
-                                                      IsCheckedChanged="OnWindowAnimationsChanged" />
-                                    </Grid>
-                                </Border>
-                                <Border Classes="setting-row" Tag="自绘窗口栏 custom chrome 标题栏 title bar 系统原生 native">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="2" Margin="0,0,16,0">
-                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.CustomChrome}" Classes="row-label" />
-                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.CustomChromeHint}" Classes="row-hint" />
-                                        </StackPanel>
-                                        <ToggleSwitch Grid.Column="1" x:Name="CustomChromeToggle"
-                                                      IsCheckedChanged="OnCustomChromeChanged" />
-                                    </Grid>
-                                </Border>
-                                <Border Classes="setting-row" Tag="面板不透明度 panel opacity 面板 panel 透明 transparency">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="2" Margin="0,0,16,0">
-                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.PanelOpacity}" Classes="row-label" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
-                                                    VerticalAlignment="Center">
-                                            <TextBlock x:Name="PanelOpacityValue" Text="100%" Classes="value-text" />
-                                            <Slider x:Name="PanelOpacitySlider" Classes="ctl"
-                                                    Minimum="0" Maximum="100" Value="100"
-                                                    TickFrequency="5" IsSnapToTickEnabled="True"
-                                                    ValueChanged="OnPanelOpacityChanged" />
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
-                                <Border Classes="setting-row" Tag="背景不透明度 background opacity 背景 background 壁纸 wallpaper">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="2" Margin="0,0,16,0">
-                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.BackgroundOpacity}" Classes="row-label" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
-                                                    VerticalAlignment="Center">
-                                            <TextBlock x:Name="BackgroundOpacityValue" Text="80%" Classes="value-text" />
-                                            <Slider x:Name="BackgroundOpacitySlider" Classes="ctl"
-                                                    Minimum="0" Maximum="100" Value="80"
-                                                    TickFrequency="5" IsSnapToTickEnabled="True"
-                                                    ValueChanged="OnBackgroundOpacityChanged" />
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
-                            </StackPanel>
-                        </neko:NekoCard>
-
-                        <neko:NekoCard Tag="开始栏 start bar 任务栏 taskbar 位置 position 底部 bottom 左侧 left 右侧 right 顶部 top 自动隐藏 auto-hide" Classes="setting-group" CornerRadius="12" Padding="18,14" Margin="0,0,0,12">
-                            <StackPanel>
-                                <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
-                                    <Border Width="30" Height="30" CornerRadius="9"
+                                    <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}"
                                             Background="{DynamicResource NekoAccentSoftBrush}">
                                         <neko:IconParkIcon Kind="IconGrid" Width="15" Height="15"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -932,10 +994,10 @@
                     <StackPanel x:Name="NetworkPanel" IsVisible="False"
                                 Tag="下载 download 网络 network 源 source 镜像 mirror 并行 parallel curseforge api 前置 dependency 依赖 dependency">
 
-                        <neko:NekoCard Tag="下载 download 源 source 镜像 mirror 官方 official 自动 auto 选择 select 并行 parallel 线程 thread 数量 count" Classes="setting-group" CornerRadius="12" Padding="18,14" Margin="0,0,0,12">
+                        <neko:NekoCard Tag="下载 download 源 source 镜像 mirror 官方 official 自动 auto 选择 select 并行 parallel 线程 thread 数量 count" Classes="setting-group" CornerRadius="{StaticResource ShapeCard}" Padding="18,14" Margin="0,0,0,12">
                             <StackPanel>
                                 <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
-                                    <Border Width="30" Height="30" CornerRadius="9"
+                                    <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}"
                                             Background="{DynamicResource NekoAccentSoftBrush}">
                                         <neko:IconParkIcon Kind="IconFluentDownload" Width="15" Height="15"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -1017,10 +1079,10 @@
                             </StackPanel>
                         </neko:NekoCard>
 
-                        <neko:NekoCard Tag="curseforge api key 密钥 key 前置 dependency 依赖 dependency 模组 mod 自动安装 auto install" Classes="setting-group" CornerRadius="12" Padding="18,14" Margin="0,0,0,12">
+                        <neko:NekoCard Tag="curseforge api key 密钥 key 前置 dependency 依赖 dependency 模组 mod 自动安装 auto install" Classes="setting-group" CornerRadius="{StaticResource ShapeCard}" Padding="18,14" Margin="0,0,0,12">
                             <StackPanel>
                                 <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
-                                    <Border Width="30" Height="30" CornerRadius="9"
+                                    <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}"
                                             Background="{DynamicResource NekoAccentSoftBrush}">
                                         <neko:IconParkIcon Kind="IconFluentPuzzle" Width="15" Height="15"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -1053,6 +1115,12 @@
                         </neko:NekoCard>
                     </StackPanel>
 
+                    <!-- MofuAgent：整个面板是代码搭建的控件，设置页只负责把它挂进分栏并参与搜索。 -->
+                    <StackPanel x:Name="AgentPanel" IsVisible="False" MaxWidth="980" HorizontalAlignment="Stretch"
+                                Tag="agent mofuagent 智能体 ai 模型 model 供应商 provider key mcp 服务器 server 工具 tools 记忆 memory 上下文 context 提示词 prompt">
+                        <views:AgentSettingsPanel />
+                    </StackPanel>
+
                     <StackPanel x:Name="AboutPanel" IsVisible="False" Spacing="14" MaxWidth="980" HorizontalAlignment="Stretch"
                                 Tag="关于 about project mofumofu 版本 version 应用 app 许可 license apache 开源 open source 贡献者 contributor 作者 author 技术栈 stack avalonia fluent .net 日志 log 清除 clear">
 
@@ -1072,7 +1140,7 @@
 
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
                                         <StackPanel Orientation="Horizontal" Spacing="7" Margin="1,0,0,2">
-                                            <Border Width="14" Height="2" CornerRadius="1"
+                                            <Border Width="14" Height="2" CornerRadius="{StaticResource ShapeCornerFull}"
                                                     Background="{DynamicResource NekoAccentBrush}"
                                                     VerticalAlignment="Center" />
                                             <TextBlock Text="Project Mofumofu" Classes="about-project-mark"
@@ -1134,7 +1202,7 @@
 
                         <!-- 版本 / 框架 / 运行时规格 -->
                         <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
-                            <neko:NekoCard Grid.Column="0" CornerRadius="14" Padding="16,14">
+                            <neko:NekoCard Grid.Column="0" CornerRadius="{StaticResource ShapeCard}" Padding="16,14">
                                 <StackPanel Spacing="7">
                                     <Border Classes="about-stat-icon">
                                         <neko:IconParkIcon Kind="IconFluentCode" Width="15" Height="15"
@@ -1144,7 +1212,7 @@
                                     <TextBlock x:Name="AboutFrameworkValue" Classes="about-stat-value" />
                                 </StackPanel>
                             </neko:NekoCard>
-                            <neko:NekoCard Grid.Column="1" CornerRadius="14" Padding="16,14">
+                            <neko:NekoCard Grid.Column="1" CornerRadius="{StaticResource ShapeCard}" Padding="16,14">
                                 <StackPanel Spacing="7">
                                     <Border Classes="about-stat-icon">
                                         <neko:IconParkIcon Kind="IconMemory" Width="15" Height="15"
@@ -1154,7 +1222,7 @@
                                     <TextBlock x:Name="AboutRuntimeValue" Classes="about-stat-value" />
                                 </StackPanel>
                             </neko:NekoCard>
-                            <neko:NekoCard Grid.Column="2" CornerRadius="14" Padding="16,14">
+                            <neko:NekoCard Grid.Column="2" CornerRadius="{StaticResource ShapeCard}" Padding="16,14">
                                 <StackPanel Spacing="7">
                                     <Border Classes="about-stat-icon">
                                         <neko:IconParkIcon Kind="IconFluentInfo" Width="15" Height="15"
@@ -1168,10 +1236,10 @@
 
                         <Grid ColumnDefinitions="1.18*,*" ColumnSpacing="12">
                             <!-- 技术栈 -->
-                            <neko:NekoCard Grid.Column="0" CornerRadius="16" Padding="18,16">
+                            <neko:NekoCard Grid.Column="0" CornerRadius="{StaticResource ShapeCard}" Padding="18,16">
                                 <StackPanel Spacing="11">
                                     <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <Border Width="32" Height="32" CornerRadius="9"
+                                        <Border Width="32" Height="32" CornerRadius="{StaticResource ShapeIconContainer}"
                                                 Background="{DynamicResource NekoAccentSoftBrush}">
                                             <neko:IconParkIcon Kind="IconFluentCode" Width="15" Height="15"
                                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -1245,10 +1313,10 @@
                             </neko:NekoCard>
 
                             <!-- 维护与支持 -->
-                            <neko:NekoCard Grid.Column="1" CornerRadius="16" Padding="18,16">
+                            <neko:NekoCard Grid.Column="1" CornerRadius="{StaticResource ShapeCard}" Padding="18,16">
                                 <StackPanel Spacing="10">
                                     <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <Border Width="32" Height="32" CornerRadius="9"
+                                        <Border Width="32" Height="32" CornerRadius="{StaticResource ShapeIconContainer}"
                                                 Background="{DynamicResource NekoAccentSoftBrush}">
                                             <neko:IconParkIcon Kind="IconFluentHeart" Width="15" Height="15"
                                                                HorizontalAlignment="Center" VerticalAlignment="Center" />

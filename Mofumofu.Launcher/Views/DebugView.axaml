@@ -13,17 +13,17 @@
         <DataTemplate x:Key="DebugLogLineTemplate">
             <Grid ColumnDefinitions="Auto,Auto,*" Margin="0,1">
                 <TextBlock Text="{Binding Time}" FontSize="11"
-                           FontFamily="Consolas, Cascadia Mono, Menlo"
+                           FontFamily="{DynamicResource NekoMonoFontFamily}"
                            Foreground="{DynamicResource NekoDimBrush}"
                            VerticalAlignment="Top" Margin="0,1,10,0" />
-                <Border Grid.Column="1" CornerRadius="5" Padding="5,0" Margin="0,0,8,0"
+                <Border Grid.Column="1" CornerRadius="{StaticResource ShapeChip}" Padding="5,0" Margin="0,0,8,0"
                         Background="{Binding LevelBackground}" VerticalAlignment="Top">
                     <TextBlock Text="{Binding Level}" FontSize="10"
-                               FontFamily="Consolas, Cascadia Mono, Menlo"
+                               FontFamily="{DynamicResource NekoMonoFontFamily}"
                                FontWeight="SemiBold" Foreground="{Binding LevelBrush}" />
                 </Border>
                 <SelectableTextBlock Grid.Column="2" Text="{Binding Text}" FontSize="12"
-                                     FontFamily="Consolas, Cascadia Mono, Menlo"
+                                     FontFamily="{DynamicResource NekoMonoFontFamily}"
                                      TextWrapping="Wrap" Foreground="{Binding TextBrush}" />
             </Grid>
         </DataTemplate>
@@ -58,25 +58,25 @@
             <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="999" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeCornerFull}" />
             <Setter Property="Padding" Value="8,3" />
         </Style>
         <Style Selector="TextBlock.debug-chip-text">
             <Setter Property="FontSize" Value="10.5" />
-            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, Menlo" />
+            <Setter Property="FontFamily" Value="{DynamicResource NekoMonoFontFamily}" />
             <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
         </Style>
         <Style Selector="Border.debug-preview">
             <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
             <Setter Property="Padding" Value="14" />
         </Style>
         <Style Selector="Border.debug-icon-tile">
             <Setter Property="Width" Value="30" />
             <Setter Property="Height" Value="30" />
-            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeIconContainer}" />
             <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
         </Style>
         <Style Selector="Button.debug-icon-button">
@@ -86,7 +86,7 @@
             <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeIconButton}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
@@ -132,7 +132,7 @@
                         <!-- 顶部说明 -->
                         <Border Classes="card" Padding="20,16">
                             <Grid ColumnDefinitions="Auto,*,Auto">
-                                <Border Width="44" Height="44" CornerRadius="13"
+                                <Border Width="44" Height="44" CornerRadius="{StaticResource ShapeIconContainer}"
                                         Background="{DynamicResource NekoAccentSoftBrush}">
                                     <neko:IconParkIcon Kind="IconFluentCode" Width="20" Height="20"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -156,7 +156,7 @@
                         </Border>
 
                         <!-- 环境 / 毛玻璃 -->
-                        <neko:NekoCard CornerRadius="16" Padding="18,16">
+                        <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="18,16">
                             <StackPanel Spacing="12">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <Border Classes="debug-icon-tile">
@@ -173,25 +173,25 @@
                                     <StackPanel Spacing="3">
                                         <TextBlock Text="版本" Classes="debug-label" />
                                         <SelectableTextBlock x:Name="VersionValue" FontSize="12.5"
-                                                             FontFamily="Consolas, Cascadia Mono, Menlo"
+                                                             FontFamily="{DynamicResource NekoMonoFontFamily}"
                                                              Foreground="{DynamicResource NekoTextBrush}" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Spacing="3">
                                         <TextBlock Text="运行时" Classes="debug-label" />
                                         <SelectableTextBlock x:Name="RuntimeValue" FontSize="12.5"
-                                                             FontFamily="Consolas, Cascadia Mono, Menlo"
+                                                             FontFamily="{DynamicResource NekoMonoFontFamily}"
                                                              Foreground="{DynamicResource NekoTextBrush}" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Spacing="3">
                                         <TextBlock Text="渲染 / 缩放" Classes="debug-label" />
                                         <SelectableTextBlock x:Name="RenderValue" FontSize="12.5"
-                                                             FontFamily="Consolas, Cascadia Mono, Menlo"
+                                                             FontFamily="{DynamicResource NekoMonoFontFamily}"
                                                              Foreground="{DynamicResource NekoTextBrush}" />
                                         <TextBlock x:Name="RenderLoopValue" FontSize="11"
-                                                   FontFamily="Consolas, Cascadia Mono, Menlo"
+                                                   FontFamily="{DynamicResource NekoMonoFontFamily}"
                                                    Foreground="{DynamicResource NekoMutedBrush}" />
                                         <TextBlock x:Name="ChromeValue" FontSize="11"
-                                                   FontFamily="Consolas, Cascadia Mono, Menlo"
+                                                   FontFamily="{DynamicResource NekoMonoFontFamily}"
                                                    Foreground="{DynamicResource NekoMutedBrush}" />
                                     </StackPanel>
                                 </Grid>
@@ -233,6 +233,18 @@
 
                                 <Grid ColumnDefinitions="Auto,*,Auto">
                                     <StackPanel Spacing="2" VerticalAlignment="Center">
+                                        <TextBlock Text="跳过启动动画" FontSize="12.5"
+                                                   Foreground="{DynamicResource NekoTextBrush}" />
+                                        <TextBlock Text="下次启动不显示启动页，直接进主窗口（省掉约 1.7s）"
+                                                   Classes="debug-section-desc" />
+                                    </StackPanel>
+                                    <ToggleSwitch Grid.Column="2" x:Name="SkipSplashToggle" Width="54"
+                                                  VerticalAlignment="Center"
+                                                  IsCheckedChanged="OnSkipSplashChanged" />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <StackPanel Spacing="2" VerticalAlignment="Center">
                                         <TextBlock Text="FPS 叠层 / UI 帧间隔" FontSize="12.5"
                                                    Foreground="{DynamicResource NekoTextBrush}" />
                                         <TextBlock x:Name="FpsHintText" Classes="debug-section-desc"
@@ -241,7 +253,7 @@
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10"
                                                 VerticalAlignment="Center">
                                         <TextBlock x:Name="FpsStatsText" Text="未开启"
-                                                   FontSize="11" FontFamily="Consolas, Cascadia Mono, Menlo"
+                                                   FontSize="11" FontFamily="{DynamicResource NekoMonoFontFamily}"
                                                    Foreground="{DynamicResource NekoAccentBrush}"
                                                    VerticalAlignment="Center" />
                                         <ToggleSwitch x:Name="FpsOverlayToggle" Width="54"
@@ -264,7 +276,7 @@
                         </neko:NekoCard>
 
                         <!-- 基础展示控件 -->
-                        <neko:NekoCard CornerRadius="16" Padding="18,16">
+                        <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="18,16">
                             <StackPanel Spacing="12">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <Border Classes="debug-icon-tile">
@@ -287,7 +299,7 @@
                                                 <neko:NekoCapsule Text="Debug" IconKind="IconFluentWrench" Margin="0,0,6,6" />
                                             </WrapPanel>
                                             <TextBlock Text="NekoCard" Classes="debug-label" Margin="0,2,0,0" />
-                                            <neko:NekoCard CornerRadius="10" Padding="12,10">
+                                            <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="12,10">
                                                 <TextBlock Text="NekoCard：半透明底 + 原生 backdrop blur，圆角随卡片裁剪。"
                                                            Classes="debug-section-desc" />
                                             </neko:NekoCard>
@@ -324,7 +336,7 @@
                         </neko:NekoCard>
 
                         <!-- 按钮与输入 -->
-                        <neko:NekoCard CornerRadius="16" Padding="18,16">
+                        <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="18,16">
                             <StackPanel Spacing="14">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <Border Classes="debug-icon-tile">
@@ -333,7 +345,7 @@
                                     </Border>
                                     <StackPanel VerticalAlignment="Center" Spacing="1">
                                         <TextBlock Text="按钮与输入 · Button / TextBox / ComboBox / Toggle / Slider" Classes="debug-section-title" />
-                                        <TextBlock Text="Material.Avalonia 迁移进 NekoUI 后的常用交互控件" Classes="debug-section-desc" />
+                                        <TextBlock Text="NekoUI 内置的常用交互控件" Classes="debug-section-desc" />
                                     </StackPanel>
                                 </StackPanel>
 
@@ -388,7 +400,7 @@
                         </neko:NekoCard>
 
                         <!-- 导航容器 -->
-                        <neko:NekoCard CornerRadius="16" Padding="18,16">
+                        <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="18,16">
                             <StackPanel Spacing="14">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <Border Classes="debug-icon-tile">
@@ -438,7 +450,7 @@
                         </neko:NekoCard>
 
                         <!-- 颜色与图标 -->
-                        <neko:NekoCard CornerRadius="16" Padding="18,16">
+                        <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="18,16">
                             <StackPanel Spacing="14">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <Border Classes="debug-icon-tile">
@@ -493,7 +505,7 @@
                         </neko:NekoCard>
 
                         <!-- 窗口与玻璃 -->
-                        <neko:NekoCard CornerRadius="16" Padding="18,16">
+                        <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="18,16">
                             <StackPanel Spacing="14">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <Border Classes="debug-icon-tile">
@@ -524,7 +536,7 @@
                                     <Border Grid.Column="1" Classes="debug-preview">
                                         <StackPanel Spacing="10">
                                             <TextBlock Text="玻璃表面" Classes="debug-label" />
-                                            <Border Name="DebugGlassSurface" CornerRadius="12" MinHeight="86"
+                                            <Border Name="DebugGlassSurface" CornerRadius="{StaticResource ShapeCard}" MinHeight="86"
                                                     Background="{DynamicResource NekoGlassBrush}"
                                                     BorderBrush="{DynamicResource NekoBorderBrush}"
                                                     BorderThickness="1" Padding="12">
@@ -542,7 +554,7 @@
                         </neko:NekoCard>
 
                         <!-- 核弹按钮与重置演示 -->
-                        <neko:NekoCard CornerRadius="16" Padding="18,16">
+                        <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="18,16">
                             <StackPanel Spacing="14">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <Border Classes="debug-icon-tile">
@@ -588,7 +600,7 @@
 
             <TabItem Header="启动器日志">
                 <Grid RowDefinitions="Auto,*,Auto" Margin="0,4,4,0">
-                    <neko:NekoCard Grid.Row="0" CornerRadius="14" Padding="14,12">
+                    <neko:NekoCard Grid.Row="0" CornerRadius="{StaticResource ShapeCard}" Padding="14,12">
                         <StackPanel Spacing="10">
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                                 <StackPanel Spacing="3">
@@ -630,7 +642,7 @@
                         </StackPanel>
                     </neko:NekoCard>
 
-                    <Border Grid.Row="1" Margin="0,12,0,0" CornerRadius="14"
+                    <Border Grid.Row="1" Margin="0,12,0,0" CornerRadius="{StaticResource ShapeCard}"
                             Background="{DynamicResource NekoTerminalBrush}"
                             BorderBrush="{DynamicResource NekoBorderBrush}"
                             BorderThickness="1" ClipToBounds="True">
@@ -639,19 +651,19 @@
                                     BorderBrush="{DynamicResource NekoBorderBrush}">
                                 <Grid ColumnDefinitions="Auto,*,Auto">
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                        <Border Width="9" Height="9" CornerRadius="5"
+                                        <Border Width="9" Height="9" CornerRadius="{StaticResource ShapeCornerFull}"
                                                 Background="{DynamicResource NekoDangerBrush}" />
-                                        <Border Width="9" Height="9" CornerRadius="5"
+                                        <Border Width="9" Height="9" CornerRadius="{StaticResource ShapeCornerFull}"
                                                 Background="{DynamicResource NekoWarningBrush}" />
-                                        <Border Width="9" Height="9" CornerRadius="5"
+                                        <Border Width="9" Height="9" CornerRadius="{StaticResource ShapeCornerFull}"
                                                 Background="{DynamicResource NekoSuccessBrush}" />
                                     </StackPanel>
                                     <TextBlock x:Name="LogPathText" Grid.Column="1" Margin="14,0"
-                                               FontSize="11" FontFamily="Consolas, Cascadia Mono, Menlo"
+                                               FontSize="11" FontFamily="{DynamicResource NekoMonoFontFamily}"
                                                Foreground="{DynamicResource NekoDimBrush}"
                                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                     <TextBlock x:Name="LogLineCountText" Grid.Column="2" FontSize="10.5"
-                                               FontFamily="Consolas, Cascadia Mono, Menlo"
+                                               FontFamily="{DynamicResource NekoMonoFontFamily}"
                                                Foreground="{DynamicResource NekoAccentBrush}"
                                                VerticalAlignment="Center" />
                                 </Grid>

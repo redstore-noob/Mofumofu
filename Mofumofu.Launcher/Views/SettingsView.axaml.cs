@@ -30,6 +30,7 @@ using MofuCore.Log;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Wallpaper;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
@@ -60,30 +61,50 @@ public partial class SettingsView : UserControl
     private NekoSideViewItem[] _tabButtons = Array.Empty<NekoSideViewItem>();
     private readonly List<Border> _accentSwatches = new();
 
+    private static WeakReference<SettingsView>? _current;
+    private static bool _agentTabRequested;
+
     private DateTime _lastSearchReveal = DateTime.MinValue;
     private DateTime _aboutVersionLastTap;
     private int _aboutVersionTapCount;
 
     /// <summary>调试页 / 命令行截图用：直接切到「关于」分栏。</summary>
-    public void ShowAboutTab() => SideTabs.SelectedIndex = 4;
+    public void ShowAboutTab() => Select(TabAbout);
 
     /// <summary>调试页 / 命令行截图用：直接切到「通用」分栏。</summary>
-    public void ShowGeneralTab() => SideTabs.SelectedIndex = 1;
+    public void ShowGeneralTab() => Select(TabGeneral);
 
     /// <summary>调试页 / 命令行截图用：直接切到「界面」分栏并露出动画开关。</summary>
     public void ShowAppearanceTab()
     {
-        SideTabs.SelectedIndex = 2;
+        Select(TabAppearance);
         DispatcherTimer.RunOnce(() => CustomChromeToggle.BringIntoView(), TimeSpan.FromMilliseconds(600));
     }
+
+    /// <summary>直接切到「MofuAgent」分栏。</summary>
+    public void ShowAgentTab()
+    {
+        _agentTabRequested = false;
+        Select(TabAgent);
+    }
+
+    /// <summary>聊天页 / 旧 mofuagent-settings 页面 id 跳转用：打开设置页并落在「MofuAgent」分栏。</summary>
+    public static void RequestAgentTab()
+    {
+        _agentTabRequested = true;
+        if (_current is { } reference && reference.TryGetTarget(out SettingsView? view)) view.ShowAgentTab();
+    }
+
+    private void Select(NekoSideViewItem item) => SideTabs.SelectedItem = item;
 
     public SettingsView()
     {
         InitializeComponent();
 
         _searchBox = SearchBox;
-        _tabPanels = new[] { GamePanel, GeneralPanel, AppearancePanel, NetworkPanel, AboutPanel };
-        _tabButtons = new[] { TabGame, TabGeneral, TabAppearance, TabNetwork, TabAbout };
+        _tabPanels = new[] { GamePanel, GeneralPanel, AppearancePanel, NetworkPanel, AgentPanel, AboutPanel };
+        _tabButtons = new[] { TabGame, TabGeneral, TabAppearance, TabNetwork, TabAgent, TabAbout };
+        _current = new WeakReference<SettingsView>(this);
 
         LanguageGlobeControl.LanguageSelected += OnGlobeLanguageSelected;
 
@@ -93,6 +114,7 @@ public partial class SettingsView : UserControl
 
         AttachedToVisualTree += (_, _) =>
         {
+            if (_agentTabRequested) ShowAgentTab();
             RefreshGameDirectory();
             RefreshJavaList();
             Dispatcher.UIThread.Post(async () =>
@@ -113,12 +135,7 @@ public partial class SettingsView : UserControl
     {
         var settings = LocalSettings.Current;
 
-        ThemeCombo.SelectedIndex = settings.Theme switch
-        {
-            "light" => 1,
-            "system" => 2,
-            _ => 0,
-        };
+        UpdateThemeButtons();
 
         BuildAccentSwatches();
         UpdateAccentSelection();
@@ -134,6 +151,7 @@ public partial class SettingsView : UserControl
         GlowToggle.IsChecked = settings.ControlGlow;
         UiAnimationsToggle.IsChecked = settings.UiAnimations;
         WindowAnimationsToggle.IsChecked = settings.WindowAnimations;
+        SkipSplashToggle.IsChecked = settings.SkipSplash;
         CustomChromeToggle.IsChecked = settings.CustomWindowChrome;
         PanelOpacitySlider.Value = settings.PanelOpacity;
         PanelOpacityValue.Text = $"{settings.PanelOpacity}%";
@@ -353,6 +371,9 @@ public partial class SettingsView : UserControl
                 }
             }
         }
+
+        // 搜索会把所有行重新设为可见，壁纸面板里按模式隐藏的行要拉回来。
+        WallpaperPickerControl.SyncModeVisibility();
 
         ContentScroll.Offset = new Avalonia.Vector(0, 0);
     }
@@ -794,19 +815,22 @@ public partial class SettingsView : UserControl
         IconParkIcon.PaletteMode = mode;
     }
 
-    private void OnThemeChanged(object? sender, SelectionChangedEventArgs e)
+    private void UpdateThemeButtons()
+    {
+        string theme = LocalSettings.Current.Theme;
+        ThemeDarkButton.IsChecked = theme != "light" && theme != "system";
+        ThemeLightButton.IsChecked = theme == "light";
+        ThemeSystemButton.IsChecked = theme == "system";
+    }
+
+    private void OnThemeChoiceClick(object? sender, RoutedEventArgs e)
     {
         if (_loading) return;
-
-        var theme = ThemeCombo.SelectedIndex switch
-        {
-            1 => "light",
-            2 => "system",
-            _ => "dark",
-        };
+        if (sender is not ToggleButton { Tag: string theme }) return;
 
         LocalSettings.Current.Theme = theme;
         ThemeManager.Apply(theme, LocalSettings.Current.AccentColor);
+        UpdateThemeButtons();
     }
 
     private void BuildAccentSwatches()
@@ -948,7 +972,7 @@ public partial class SettingsView : UserControl
             Background = ThemeTokens.Brush("NekoCardSoftBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(18),
+            CornerRadius = NekoShape.Card,
             Padding = new Thickness(18),
             Child = picker,
         };
@@ -958,7 +982,7 @@ public partial class SettingsView : UserControl
             Background = ThemeTokens.Brush("NekoCardSoftBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(18),
+            CornerRadius = NekoShape.Card,
             Padding = new Thickness(18),
             Child = new StackPanel
             {
@@ -1070,7 +1094,7 @@ public partial class SettingsView : UserControl
         {
             Width = size,
             Height = size,
-            CornerRadius = new CornerRadius(size / 2),
+            CornerRadius = NekoShape.Full,
             Background = new SolidColorBrush(color),
             BorderThickness = new Thickness(1),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
@@ -1128,8 +1152,7 @@ public partial class SettingsView : UserControl
 
     public static async Task<bool> ApplyAccentFromWallpaperAsync(bool silent)
     {
-        var preview = WallpaperService.Instance.Settings.Images
-            .FirstOrDefault(WallpaperService.IsImageFile) ?? string.Empty;
+        var preview = WallpaperService.Instance.CurrentImagePath;
         if (string.IsNullOrWhiteSpace(preview) || !File.Exists(preview))
         {
             if (!silent)
@@ -1151,18 +1174,7 @@ public partial class SettingsView : UserControl
             return false;
         }
 
-        var best = LocalSettings.Current.AccentColor;
-        var bestDistance = double.MaxValue;
-        foreach (var option in ThemeManager.AccentOptions)
-        {
-            // 借 ThemeManager 应用一次，再从令牌读回该主题色的真实颜色（避免在视图里复制一份调色板）
-            ThemeManager.Apply(LocalSettings.Current.Theme, option.Key);
-            var distance = ColorDistance(ThemeTokens.Color("NekoAccentBrush"), average.Value);
-            if (distance >= bestDistance) continue;
-            bestDistance = distance;
-            best = option.Key;
-        }
-
+        var best = ThemeManager.NearestAccentKey(average.Value);
         ThemeManager.Apply(LocalSettings.Current.Theme, best);
         if (!silent)
         {
@@ -1215,14 +1227,6 @@ public partial class SettingsView : UserControl
         }
     }
 
-    private static double ColorDistance(Color a, Color b)
-    {
-        double dr = a.R - b.R;
-        double dg = a.G - b.G;
-        double db = a.B - b.B;
-        return dr * dr + dg * dg * 1.5 + db * db * 0.8;
-    }
-
     private void OnPanelBlurChanged(object? sender, RoutedEventArgs e)
     {
         if (_loading) return;
@@ -1258,6 +1262,15 @@ public partial class SettingsView : UserControl
         bool enabled = WindowAnimationsToggle.IsChecked == true;
         LocalSettings.Current.WindowAnimations = enabled;
         NekoWindow.GlobalAnimationsEnabled = enabled;
+        LocalSettings.Save();
+    }
+
+    private void OnSkipSplashChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+
+        // 启动页只在启动时出现，改完要下次启动才看得到。
+        LocalSettings.Current.SkipSplash = SkipSplashToggle.IsChecked == true;
         LocalSettings.Save();
     }
 
@@ -1958,7 +1971,7 @@ public partial class SettingsView : UserControl
             {
                 Text = licenseText,
                 FontSize = 11.5,
-                FontFamily = new FontFamily("Consolas, Microsoft YaHei"),
+                FontFamily = ThemeTokens.MonoFont,
                 TextWrapping = TextWrapping.Wrap,
             },
         }, "提示", sender as Control);

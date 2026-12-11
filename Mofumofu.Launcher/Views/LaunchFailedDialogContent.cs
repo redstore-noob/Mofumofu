@@ -4,6 +4,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
@@ -32,7 +33,7 @@ public static class LaunchFailedDialogContent
         {
             Width = 26,
             Height = 26,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = NekoShape.IconContainer,
             Background = ThemeTokens.Brush("NekoWarningSoftBrush"),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock
@@ -71,7 +72,7 @@ public static class LaunchFailedDialogContent
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = NekoShape.Card,
             Padding = new Thickness(12, 10),
             Child = new TextBlock
             {

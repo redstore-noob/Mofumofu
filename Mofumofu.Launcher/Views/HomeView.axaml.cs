@@ -20,6 +20,7 @@ using Avalonia.VisualTree;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Views.Widgets;
 using Mofumofu.Launcher.Web;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
@@ -69,7 +70,7 @@ public partial class HomeView : UserControl
 
     private DispatcherTimer? _holdProgressTimer;
     private long _holdStartedAt;
-    /// <summary>长按进度动画代次：新一轮按下时 +1，让上一轮还在淡出的爪印收尾逻辑不再隐藏新爪印。</summary>
+    /// <summary>长按进度动画代次：新一轮按下时 +1，让上一轮还在淡出的描边收尾逻辑不再隐藏新描边。</summary>
     private int _holdGeneration;
     private WidgetHost? _pressHost;
     private WidgetHost? _dragHost;
@@ -180,7 +181,7 @@ public partial class HomeView : UserControl
                 VerticalAlignment = VerticalAlignment.Bottom,
                 BorderBrush = ThemeTokens.Brush("NekoAccentBrush"),
                 BorderThickness = new Thickness(0, 0, 2, 2),
-                CornerRadius = new CornerRadius(0, 0, 3, 0),
+                CornerRadius = NekoShape.BottomRightSmall,
             };
 
             var resizeHandle = new Border
@@ -277,7 +278,7 @@ public partial class HomeView : UserControl
 
             var glass = new NekoCard
             {
-                CornerRadius = new CornerRadius(12),
+                CornerRadius = NekoShape.Card,
                 Padding = new Thickness(0),
                 Content = inner,
             };
@@ -611,7 +612,7 @@ public partial class HomeView : UserControl
                 Height = 34,
                 MinWidth = 34,
                 Padding = new Thickness(10, 0),
-                CornerRadius = new CornerRadius(17),
+                CornerRadius = NekoShape.Button,
                 FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center,
             };
@@ -1135,13 +1136,12 @@ public partial class HomeView : UserControl
         GridLines.IsVisible = true;
         GridLines.Opacity = 0;
 
-        // 新一轮长按：作废上一轮爪印的收尾计时器（它可能还在淡出）
+        // 新一轮长按：作废上一轮描边的收尾计时器（它可能还在淡出）
         _holdGeneration++;
-        PositionHoldPaw(widget);
-        HoldPaw.Progress = 0;
-        HoldPaw.RenderTransformOrigin = RelativePoint.Center;
-        HoldPaw.IsVisible = true;
-        PlayMotion(HoldPaw, Transform(0, 6, 0.6), Transform(0, 0, 1), 160, new CubicEaseOut(), 0, 1);
+        PositionHoldRing(widget);
+        HoldRing.Progress = 0;
+        HoldRing.IsVisible = true;
+        PlayMotion(HoldRing, Transform(0, 0, 1), Transform(0, 0, 1), 120, new CubicEaseOut(), 0, 1);
 
         _holdStartedAt = Environment.TickCount64;
         _holdProgressTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
@@ -1149,22 +1149,24 @@ public partial class HomeView : UserControl
         _holdProgressTimer.Start();
     }
 
-    /// <summary>把爪印贴在卡片正上方居中；卡片太靠顶放不下时，退到卡片内部上沿。</summary>
-    private void PositionHoldPaw(WidgetHost widget)
+    /// <summary>把描边铺到被按的那张卡片上：与卡片同位置、同尺寸、同圆角，线才正好压在卡片边框上。</summary>
+    private void PositionHoldRing(WidgetHost widget)
     {
-        if (widget.Host.TranslatePoint(new Point(0, 0), HoldOverlay) is not { } origin) return;
+        Control target = widget.Card ?? widget.Host;
+        if (target.TranslatePoint(new Point(0, 0), HoldOverlay) is not { } origin) return;
 
-        var size = HoldPaw.Width;
-        var above = origin.Y - size - 8;
-        Canvas.SetLeft(HoldPaw, origin.X + widget.Host.Bounds.Width / 2 - size / 2);
-        Canvas.SetTop(HoldPaw, above >= 4 ? above : origin.Y + 10);
+        Canvas.SetLeft(HoldRing, origin.X);
+        Canvas.SetTop(HoldRing, origin.Y);
+        HoldRing.Width = target.Bounds.Width;
+        HoldRing.Height = target.Bounds.Height;
+        HoldRing.CornerRadius = target is Border card ? card.CornerRadius : NekoShape.Card;
     }
 
     private void TickHoldProgress()
     {
         // 按真实经过时间算进度，而不是按 tick 次数累加，掉帧时也准时按满
         var progress = Math.Min(1, (Environment.TickCount64 - _holdStartedAt) / HoldMilliseconds);
-        HoldPaw.Progress = progress;
+        HoldRing.Progress = progress;
         GridLines.Opacity = 0.6 * progress;
         if (progress < 1) return;
 
@@ -1194,8 +1196,8 @@ public partial class HomeView : UserControl
     }
 
     /// <summary>
-    /// 结束长按进度。<paramref name="completed"/> 为 true 表示按满（爪印"盖章"放大淡出），
-    /// 否则是中途松手 / 移出容差（爪印缩回淡出）。
+    /// 结束长按进度。<paramref name="completed"/> 为 true 表示按满（描边走满一整圈后淡出），
+    /// 否则是中途松手 / 移出容差（描边直接淡出）。
     /// </summary>
     private void StopHoldProgress(bool completed = false)
     {
@@ -1206,22 +1208,17 @@ public partial class HomeView : UserControl
 
         timer.Stop();
         var generation = ++_holdGeneration;
-        HoldPaw.RenderTransformOrigin = RelativePoint.Center;
-        if (completed)
-        {
-            HoldPaw.Progress = 1;
-            PlayMotion(HoldPaw, Transform(0, 0, 1), Transform(0, -5, 1.3), 200, new CubicEaseOut(), 1, 0);
-        }
-        else
-        {
-            PlayMotion(HoldPaw, Transform(0, 0, 1), Transform(0, 2, 0.62), 140, new CubicEaseOut(), 1, 0);
-        }
+        if (completed) HoldRing.Progress = 1;
+
+        // 描边贴在卡片上，不做位移 / 缩放，只淡出
+        PlayMotion(HoldRing, Transform(0, 0, 1), Transform(0, 0, 1), completed ? 200 : 140,
+            new CubicEaseOut(), 1, 0);
 
         DispatcherTimer.RunOnce(() =>
         {
             if (generation != _holdGeneration) return;
-            HoldPaw.IsVisible = false;
-            HoldPaw.Progress = 0;
+            HoldRing.IsVisible = false;
+            HoldRing.Progress = 0;
         }, TimeSpan.FromMilliseconds(completed ? 230 : 170));
     }
 
@@ -1584,7 +1581,7 @@ public partial class HomeView : UserControl
         {
             Width = 32,
             Height = 32,
-            CornerRadius = new CornerRadius(9),
+            CornerRadius = NekoShape.IconContainer,
             Background = ThemeTokens.Brush(placed ? "NekoFieldBrush" : "NekoAccentSoftBrush"),
             Child = new IconParkIcon
             {
@@ -1624,7 +1621,7 @@ public partial class HomeView : UserControl
         var sizeBadge = new Border
         {
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
-            CornerRadius = new CornerRadius(5),
+            CornerRadius = NekoShape.Chip,
             Padding = new Thickness(5, 1, 5, 1),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock
@@ -1673,7 +1670,7 @@ public partial class HomeView : UserControl
             Background = ThemeTokens.Brush(placed ? "NekoFieldSoftBrush" : "NekoCardSoftBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = NekoShape.Card,
             Padding = new Thickness(10, 8),
             Child = row,
         };
@@ -1763,35 +1760,23 @@ public partial class HomeView : UserControl
 
     private void OnPageManageClick(object? sender, RoutedEventArgs e)
     {
-        var flyout = new MenuFlyout();
-
+        // 当前页的摆放还在 _placements 里（切页 / 增删时才写回页面），其余页直接读各自的列表。
+        var pages = new List<PageManagerEntry>(_widgetPages.Count);
         for (var index = 0; index < _widgetPages.Count; index++)
         {
-            int pageIndex = index;
-            var item = new MenuItem
-            {
-                Header = (index == _activeWidgetPage ? "✓ " : string.Empty) + (index + 1).ToString(),
-                FontWeight = index == _activeWidgetPage ? FontWeight.SemiBold : FontWeight.Normal,
-            };
-            item.Click += (_, _) => SwitchWidgetPage(pageIndex);
-            flyout.Items.Add(item);
+            int widgetCount = index == _activeWidgetPage
+                ? _placements.Count
+                : _widgetPages[index].Widgets?.Count ?? 0;
+            pages.Add(new PageManagerEntry(index, widgetCount));
         }
 
-        flyout.Items.Add(new Separator());
-
-        var addPage = new MenuItem { Header = L.T("Home.Page.Add", "新建页面") };
-        addPage.Click += (_, _) => AddWidgetPage();
-        flyout.Items.Add(addPage);
-
-        var deletePage = new MenuItem
-        {
-            Header = L.T("Home.Page.Delete", "删除页面"),
-            IsEnabled = _widgetPages.Count > 1,
-        };
-        deletePage.Click += (_, _) => ConfirmDeleteWidgetPage(_activeWidgetPage);
-        flyout.Items.Add(deletePage);
-
-        flyout.ShowAt(WidgetPageManageButton);
+        var popover = new PageManagerPopover(
+            pages,
+            _activeWidgetPage,
+            SwitchWidgetPage,
+            AddWidgetPage,
+            () => ConfirmDeleteWidgetPage(_activeWidgetPage));
+        MofuPopover.Show(WidgetPageManageButton, popover, dismissOnBackdrop: true);
     }
 
     private void OpenWidgetDrawer()

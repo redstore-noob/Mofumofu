@@ -14,7 +14,7 @@
 
         <DataTemplate x:Key="InstanceItemTemplate">
             <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,5">
-                <Border Width="36" Height="36" CornerRadius="8" Background="{DynamicResource NekoFieldBrush}">
+                <Border Width="36" Height="36" CornerRadius="{StaticResource ShapeIconContainer}" Background="{DynamicResource NekoFieldBrush}">
                     <Image Width="26" Height="26"
                            Source="{Binding Icon, Converter={StaticResource InstanceIcon}}" />
                 </Border>
@@ -42,7 +42,7 @@
         <DataTemplate x:Key="ContentRowTemplate">
             <Border Classes="row">
                 <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,3">
-                    <Border Width="32" Height="32" CornerRadius="8"
+                    <Border Width="32" Height="32" CornerRadius="{StaticResource ShapeIconContainer}"
                             Background="{DynamicResource NekoFieldBrush}">
                         <Grid>
                             <neko:IconParkIcon Kind="IconFluentBox" Width="15" Height="15"
@@ -66,7 +66,7 @@
         <DataTemplate x:Key="WorldRowTemplate">
             <Border Classes="row">
                 <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,3">
-                    <Border Width="32" Height="32" CornerRadius="8"
+                    <Border Width="32" Height="32" CornerRadius="{StaticResource ShapeIconContainer}"
                             Background="{DynamicResource NekoFieldBrush}">
                         <Grid>
                             <neko:IconParkIcon Kind="IconFluentGlobe" Width="15" Height="15"
@@ -110,7 +110,7 @@
         <DataTemplate x:Key="JavaRowTemplate">
             <Border Classes="row">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="4,2">
-                    <Border Width="34" Height="34" CornerRadius="9"
+                    <Border Width="34" Height="34" CornerRadius="{StaticResource ShapeIconContainer}"
                             Background="{DynamicResource NekoFieldBrush}">
                         <neko:IconParkIcon Kind="IconFluentCoffee" Width="16" Height="16"
                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -121,7 +121,7 @@
                             <TextBlock Text="{Binding DisplayName}" FontSize="12.5"
                                        FontWeight="SemiBold"
                                        Foreground="{DynamicResource NekoTextBrush}" />
-                            <Border CornerRadius="6" Padding="6,1"
+                            <Border CornerRadius="{StaticResource ShapeChip}" Padding="6,1"
                                     Background="{DynamicResource NekoAccentSoftBrush}"
                                     IsVisible="{Binding IsDefault}">
                                 <TextBlock Text="{DynamicResource L.Instances.Java.Default}" FontSize="10"
@@ -149,22 +149,24 @@
             <Setter Property="Background" Value="{DynamicResource NekoCardSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
             <Setter Property="Padding" Value="12" />
         </Style>
         <Style Selector="Border.row">
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="6,4" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeListItem}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="5,3" />
             <Setter Property="Transitions">
                 <Transitions>
                     <BrushTransition Property="Background" Duration="0:0:0.16" />
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.16" />
                 </Transitions>
             </Setter>
         </Style>
         <Style Selector="Border.row:pointerover">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
         </Style>
         <Style Selector="ListBoxItem /template/ ContentPresenter">
             <Setter Property="Transitions">
@@ -183,7 +185,7 @@
         <Style Selector="Button.danger">
             <Setter Property="Background" Value="{DynamicResource NekoDangerBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource NekoAccentOnBrush}" />
-            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeButton}" />
             <Setter Property="Padding" Value="14,8" />
         </Style>
         <Style Selector="Button.danger:pointerover /template/ ContentPresenter">
@@ -192,16 +194,10 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid RowDefinitions="Auto,Auto,*">
+    <Grid RowDefinitions="Auto,*">
         <controls:PageHeader Grid.Row="0">
             <controls:PageHeader.Actions>
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Classes="ghost" Height="36" Padding="12,0" Click="OnImportClick">
-                        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                            <neko:IconParkIcon Kind="IconDownload" Width="14" Height="14" />
-                            <TextBlock Text="{DynamicResource L.Instances.Action.Import}" FontSize="12" />
-                        </StackPanel>
-                    </Button>
                     <Button Classes="ghost" Height="36" Padding="12,0" Click="OnRescanClick">
                         <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                             <neko:IconParkIcon Kind="IconRefresh" Width="14" Height="14" />
@@ -224,36 +220,29 @@
             </controls:PageHeader.Actions>
         </controls:PageHeader>
 
-        <Border Grid.Row="1" Classes="card" Padding="10" Margin="0,0,0,12">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto" VerticalAlignment="Center">
-                <ComboBox x:Name="GameDirCombo" Width="300" Height="38" SelectedIndex="0"
-                          SelectionChanged="OnGameDirChanged">
-                    <ComboBoxItem Content="E:/Mofumofu/.minecraft" />
-                    <ComboBoxItem Content="D:/Games/.minecraft" />
-                    <ComboBoxItem Content="C:/Users/22907/AppData/Roaming/.minecraft" />
-                </ComboBox>
-                <Button Grid.Column="1" Classes="round" Margin="10,0,0,0"
-                        ToolTip.Tip="{DynamicResource L.Instances.Action.NewInstance}"
-                        Click="OnNewInstanceClick">
-                    <neko:IconParkIcon Kind="IconPlus" Width="16" Height="16" />
-                </Button>
-                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="10"
-                            VerticalAlignment="Center">
-                    <TextBlock x:Name="ScanStatusText"
-                               Text="{DynamicResource L.Instances.Scan.Placeholder}"
-                               Classes="caption" />
-                    <Border Width="1" Height="22" Background="{DynamicResource NekoBorderBrush}" />
-                    <TextBlock x:Name="DiskUsageText" Text="—" Classes="caption" />
-                </StackPanel>
-            </Grid>
-        </Border>
-
-        <Grid Grid.Row="2" ColumnDefinitions="330,*">
-            <neko:NekoCard Grid.Column="0" CornerRadius="12" Padding="12" Margin="0,0,12,0"
+        <Grid Grid.Row="1" ColumnDefinitions="330,*">
+            <neko:NekoCard Grid.Column="0" CornerRadius="{StaticResource ShapeCard}" Padding="12" Margin="0,0,12,0"
                             HorizontalContentAlignment="Stretch"
                             VerticalContentAlignment="Stretch">
-                <Grid RowDefinitions="Auto,*">
-                    <Grid Margin="2,0,2,10" ColumnDefinitions="Auto,*,Auto">
+                <Grid RowDefinitions="Auto,Auto,*,Auto">
+                    <!-- 游戏目录 + 新建实例：原来独占一行卡片，合并进实例列表卡片 -->
+                    <Grid Grid.Row="0" Margin="2,0,2,10" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+                        <ComboBox x:Name="GameDirCombo" Height="34" HorizontalAlignment="Stretch"
+                                  SelectedIndex="0"
+                                  SelectionChanged="OnGameDirChanged">
+                            <ComboBoxItem Content="E:/Mofumofu/.minecraft" />
+                            <ComboBoxItem Content="D:/Games/.minecraft" />
+                            <ComboBoxItem Content="C:/Users/22907/AppData/Roaming/.minecraft" />
+                        </ComboBox>
+                        <Button Grid.Column="1" Classes="round" Margin="8,0,0,0"
+                                ToolTip.Tip="{DynamicResource L.Instances.Action.NewInstance}"
+                                Click="OnNewInstanceClick">
+                            <neko:IconParkIcon Kind="IconPlus" Width="15" Height="15" />
+                        </Button>
+                    </Grid>
+
+                    <!-- 实例计数 + 搜索 -->
+                    <Grid Grid.Row="1" Margin="2,0,2,10" ColumnDefinitions="Auto,*,Auto">
                         <TextBlock x:Name="InstanceCountText" Text="0 / 0" Classes="caption"
                                    VerticalAlignment="Center" />
                         <TextBox x:Name="InstanceSearchBox" Grid.Column="2" Width="150"
@@ -261,7 +250,8 @@
                                  PlaceholderText="{DynamicResource L.Instances.Search.Placeholder}"
                                  TextChanged="OnInstanceSearchChanged" />
                     </Grid>
-                    <Grid Grid.Row="1">
+
+                    <Grid Grid.Row="2">
                         <ListBox x:Name="InstanceList" Background="Transparent" BorderThickness="0"
                                  Padding="0" ItemTemplate="{StaticResource InstanceItemTemplate}"
                                  SelectionChanged="OnInstanceSelectionChanged"
@@ -271,6 +261,24 @@
                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                    IsVisible="False" IsHitTestVisible="False" />
                     </Grid>
+
+                    <!-- 底部：扫描状态 / 磁盘占用 / 添加文件夹（文件夹添加入口并入实例列表） -->
+                    <Grid Grid.Row="3" Margin="2,10,2,0" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock x:Name="ScanStatusText"
+                                       Text="{DynamicResource L.Instances.Scan.Placeholder}"
+                                       Classes="caption" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="DiskUsageText" Text="—" Classes="caption" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="ghost" Height="30" Padding="10,0"
+                                Click="OnImportClick"
+                                ToolTip.Tip="{DynamicResource L.Instances.Import.PickFolder}">
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <neko:IconParkIcon Kind="IconFolder" Width="13" Height="13" />
+                                <TextBlock Text="{DynamicResource L.Instances.Action.AddFolder}" FontSize="12" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
                 </Grid>
             </neko:NekoCard>
 
@@ -278,7 +286,7 @@
                 <Grid RowDefinitions="Auto,Auto,*">
                     <Border Grid.Row="0" Classes="card-soft" Padding="14">
                         <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto">
-                            <Border Width="50" Height="50" CornerRadius="10" Background="{DynamicResource NekoFieldBrush}">
+                            <Border Width="50" Height="50" CornerRadius="{StaticResource ShapeIconContainer}" Background="{DynamicResource NekoFieldBrush}">
                                 <Image x:Name="DetailIcon" Width="36" Height="36" />
                             </Border>
                             <StackPanel Grid.Column="1" Margin="12,0,10,0" Spacing="3"
@@ -286,7 +294,7 @@
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <TextBlock x:Name="DetailName" Text="—" FontSize="17"
                                                FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                    <Border CornerRadius="6" Padding="7,2"
+                                    <Border CornerRadius="{StaticResource ShapeChip}" Padding="7,2"
                                             Background="{DynamicResource NekoAccentSoftBrush}"
                                             VerticalAlignment="Center">
                                         <TextBlock Text="{DynamicResource L.Instances.Detail.Current}" FontSize="10"
@@ -419,7 +427,7 @@
                                                     <Border Classes="row">
                                                         <Grid ColumnDefinitions="Auto,*,Auto,Auto"
                                                               Margin="0,4">
-                                                            <Border Width="34" Height="34" CornerRadius="9"
+                                                            <Border Width="34" Height="34" CornerRadius="{StaticResource ShapeIconContainer}"
                                                                     Background="{DynamicResource NekoFieldBrush}">
                                                                 <neko:IconParkIcon Kind="{Binding IconKey}"
                                                                           Width="15" Height="15"
@@ -594,7 +602,7 @@
                                         
                                         <Border x:Name="ModUpdatePanel" IsVisible="False"
                                                 Background="{DynamicResource NekoAccentSoftBrush}"
-                                                CornerRadius="8" Padding="10">
+                                                CornerRadius="{StaticResource ShapeCard}" Padding="10">
                                             <StackPanel Spacing="6">
                                                 <Grid ColumnDefinitions="*,Auto">
                                                     <StackPanel Orientation="Horizontal" Spacing="8"
@@ -620,7 +628,7 @@
                                                         <DataTemplate>
                                                             <Border Classes="row">
                                                                 <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,3">
-                                                                    <Border Width="30" Height="30" CornerRadius="7"
+                                                                    <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}"
                                                                             Background="{DynamicResource NekoFieldBrush}">
                                                                         <Grid>
                                                                             <neko:IconParkIcon Kind="IconFluentBox"

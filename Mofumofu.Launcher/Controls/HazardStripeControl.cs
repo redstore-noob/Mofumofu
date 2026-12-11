@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using NekoUI.Services;
 
 namespace Mofumofu.Launcher.Controls;
 
@@ -25,7 +26,7 @@ public sealed class HazardStripeControl : Control
         AvaloniaProperty.Register<HazardStripeControl, double>(nameof(Angle), Math.PI / 4);
 
     public static readonly StyledProperty<double> CornerRadiusProperty =
-        AvaloniaProperty.Register<HazardStripeControl, double>(nameof(CornerRadius), 14);
+        AvaloniaProperty.Register<HazardStripeControl, double>(nameof(CornerRadius), NekoShape.Medium.TopLeft);
 
     /// <summary>条纹沿斜向的滚动量（像素），用于「解除保险」时的流动动画。</summary>
     public static readonly StyledProperty<double> OffsetProperty =

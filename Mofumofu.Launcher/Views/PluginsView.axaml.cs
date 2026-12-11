@@ -1,4 +1,4 @@
-﻿using Mofumofu.Launcher.Controls;
+using Mofumofu.Launcher.Controls;
 using NekoUI.Controls;
 using System;
 using System.Collections.Generic;
@@ -17,6 +17,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Plugins;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
@@ -138,7 +139,7 @@ public partial class PluginsView : UserControl
         bool selected = string.Equals(runtime.Manifest.Id, _selectedId, StringComparison.OrdinalIgnoreCase);
         var border = new Border
         {
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = NekoShape.ListItem,
             Background = selected ? ThemeTokens.Brush("NekoFieldSoftBrush") : Brushes.Transparent,
             Child = row,
         };
@@ -153,7 +154,7 @@ public partial class PluginsView : UserControl
         {
             Width = size,
             Height = size,
-            CornerRadius = new CornerRadius(radius),
+            CornerRadius = NekoShape.IconContainer,
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -210,7 +211,7 @@ public partial class PluginsView : UserControl
 
         return new Border
         {
-            CornerRadius = new CornerRadius(4),
+            CornerRadius = NekoShape.Chip,
             Padding = new Thickness(6, 1),
             VerticalAlignment = VerticalAlignment.Center,
             Background = ThemeTokens.Brush(brush),
@@ -371,7 +372,7 @@ public partial class PluginsView : UserControl
         });
         content.Children.Add(new Border
         {
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = NekoShape.Card,
             Padding = new Thickness(12, 10),
             Background = ThemeTokens.Brush("NekoDangerSoftBrush"),
             BorderBrush = ThemeTokens.Brush("NekoDangerBrush"),
@@ -421,7 +422,7 @@ public partial class PluginsView : UserControl
         content.Children.Add(new TextBlock
         {
             Text = dllHash.Length > 0 ? FormatFingerprint(dllHash) : "—",
-            FontFamily = new FontFamily("Consolas,Courier New,monospace"),
+            FontFamily = ThemeTokens.MonoFont,
             FontSize = 11.5,
             Foreground = ThemeTokens.Brush("NekoTextBrush"),
             TextWrapping = TextWrapping.Wrap,

@@ -585,12 +585,8 @@ public static class DragImportService
 
     private static void AddWallpaper(string path)
     {
-        string directory = WallpaperDefaults.WallpaperDirectory;
-        Directory.CreateDirectory(directory);
-        string target = UniqueFile(Path.Combine(directory, SafeName(Path.GetFileName(path))));
-        File.Copy(path, target, overwrite: false);
-        WallpaperService.Instance.AddImages([target]);
-        if (!WallpaperService.Instance.IsEnabled) WallpaperService.Instance.SetEnabled(true);
+        // 导入 = 复制进壁纸库 + 加入播放列表；关闭状态下会自动打开。
+        WallpaperService.Instance.Import([path]);
     }
 
     private static void AddMusic(string path)

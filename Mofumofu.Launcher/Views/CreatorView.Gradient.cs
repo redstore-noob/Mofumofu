@@ -32,6 +32,7 @@ using L = Mofumofu.Launcher.Localization.Localization;
 using Mofumofu.Launcher.Models;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Web;
+using NekoUI.Services;
 
 namespace Mofumofu.Launcher.Views;
 
@@ -126,7 +127,7 @@ public partial class CreatorView
                 {
                     Width = 26,
                     Height = 26,
-                    CornerRadius = new CornerRadius(7),
+                    CornerRadius = NekoShape.IconContainer,
                     BorderThickness = new Thickness(1),
                     BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
                     Background = TryColorBrush(stops[i]),
@@ -168,7 +169,7 @@ public partial class CreatorView
                 {
                     Width = 22,
                     Height = 30,
-                    CornerRadius = new CornerRadius(7),
+                    CornerRadius = NekoShape.IconContainer,
                     Background = Brushes.Transparent,
                     Cursor = new Cursor(StandardCursorType.SizeNorthSouth),
                     Child = new IconParkIcon

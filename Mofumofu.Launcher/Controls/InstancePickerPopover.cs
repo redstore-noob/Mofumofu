@@ -10,6 +10,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Mofumofu.Launcher.Services;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Controls;
@@ -61,7 +62,7 @@ public sealed class InstancePickerPopover : Border
             Background = ThemeTokens.Brush("NekoCardBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(14),
+            CornerRadius = NekoShape.Menu,
             ClipToBounds = true,
             Padding = new Thickness(10),
             Child = items.Count == 0
@@ -149,7 +150,7 @@ public sealed class InstancePickerPopover : Border
         return body;
     }
 
-    /// <summary>胶囊搜索框：外面一层 Border 承担底色与聚焦描边，里面是去掉 Material 外观的 TextBox。</summary>
+    /// <summary>胶囊搜索框：外面一层 Border 承担底色与聚焦描边，里面是去掉主题外观的 TextBox。</summary>
     private static Border BuildSearchHost(out TextBox search)
     {
         search = new TextBox
@@ -161,7 +162,7 @@ public sealed class InstancePickerPopover : Border
             Padding = new Thickness(0),
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(0),
+            CornerRadius = NekoShape.None,
             Foreground = ThemeTokens.Brush("NekoTextBrush"),
             CaretBrush = ThemeTokens.Brush("NekoAccentBrush"),
             VerticalContentAlignment = VerticalAlignment.Center,
@@ -183,7 +184,7 @@ public sealed class InstancePickerPopover : Border
         {
             Classes = { "picker-search-host" },
             Height = 36,
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = NekoShape.TextField,
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             BorderBrush = Brushes.Transparent,
             BorderThickness = new Thickness(1),
@@ -279,7 +280,7 @@ public sealed class InstancePickerPopover : Border
         {
             Width = RowIconSize,
             Height = RowIconSize,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = NekoShape.IconContainer,
             Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -343,7 +344,7 @@ public sealed class InstancePickerPopover : Border
             {
                 Width = 6,
                 Height = 6,
-                CornerRadius = new CornerRadius(3),
+                CornerRadius = NekoShape.Full,
                 Background = ThemeTokens.Brush("NekoSuccessBrush"),
                 VerticalAlignment = VerticalAlignment.Center,
             });
@@ -380,7 +381,7 @@ public sealed class InstancePickerPopover : Border
             {
                 Width = 3,
                 Height = 18,
-                CornerRadius = new CornerRadius(1.5),
+                CornerRadius = NekoShape.Indicator,
                 Background = ThemeTokens.Brush("NekoAccentBrush"),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -414,7 +415,7 @@ public sealed class InstancePickerPopover : Border
         {
             Width = 18,
             Height = 18,
-            CornerRadius = new CornerRadius(9),
+            CornerRadius = NekoShape.Full,
             Background = ThemeTokens.Brush("NekoAccentBrush"),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new Avalonia.Controls.Shapes.Path
@@ -486,7 +487,7 @@ public sealed class InstancePickerPopover : Border
         {
             Width = 44,
             Height = 44,
-            CornerRadius = new CornerRadius(22),
+            CornerRadius = NekoShape.Full,
             Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
             HorizontalAlignment = HorizontalAlignment.Center,
             Child = new IconParkIcon

@@ -5,6 +5,8 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Mofumofu.Launcher.Controls;
+using Mofumofu.Launcher.Services;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
@@ -78,7 +80,7 @@ internal static class ToolUi
         {
             Width = 30,
             Height = 30,
-            CornerRadius = new CornerRadius(9),
+            CornerRadius = NekoShape.IconContainer,
             Background = Services.ThemeTokens.Brush("NekoAccentSoftBrush"),
             Child = new IconParkIcon
             {
@@ -227,7 +229,7 @@ internal static class ToolUi
     {
         Text = text,
         TextWrapping = TextWrapping.Wrap,
-        FontFamily = new FontFamily("Consolas, Cascadia Mono, Microsoft YaHei"),
+        FontFamily = ThemeTokens.MonoFont,
         FontSize = 11.5,
         Foreground = Services.ThemeTokens.Brush("NekoTextBrush"),
     };

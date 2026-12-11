@@ -18,6 +18,7 @@ using MofuCore.Tools;
 using Mofumofu.Launcher.Mock;
 using Mofumofu.Launcher.Models;
 using Mofumofu.Launcher.Services;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
@@ -167,7 +168,7 @@ public static class RewindDialogContent
             MinWidth = 220,
             Background = FieldSoftBrush,
             BorderBrush = BorderBrush,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = NekoShape.TextField,
             FontSize = 12,
         };
 
@@ -445,7 +446,7 @@ public static class RewindDialogContent
                 {
                     Width = 11,
                     Height = 11,
-                    CornerRadius = new CornerRadius(6),
+                    CornerRadius = NekoShape.Full,
                     Background = hollow ? Brushes.Transparent : swatch,
                     BorderBrush = swatch,
                     BorderThickness = new Thickness(hollow ? 1.4 : 0),
@@ -519,7 +520,7 @@ public static class RewindDialogContent
             var countBadge = new Border
             {
                 Background = AccentSoftBrush,
-                CornerRadius = new CornerRadius(5),
+                CornerRadius = NekoShape.Chip,
                 Padding = new Thickness(5, 1),
                 Child = new TextBlock
                 {
@@ -599,7 +600,7 @@ public static class RewindDialogContent
                 {
                     Width = 22,
                     Height = 22,
-                    CornerRadius = new CornerRadius(11),
+                    CornerRadius = NekoShape.Full,
                     BorderBrush = AccentBrush,
                     BorderThickness = new Thickness(2),
                     HorizontalAlignment = HorizontalAlignment.Center,
@@ -612,7 +613,7 @@ public static class RewindDialogContent
             {
                 Width = dotSize,
                 Height = dotSize,
-                CornerRadius = new CornerRadius(dotSize / 2),
+                CornerRadius = NekoShape.Full,
                 Background = DotBrush(entry.Color),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -625,7 +626,7 @@ public static class RewindDialogContent
                 Padding = new Thickness(0),
                 Background = ThemeTokens.WithAlpha("NekoMutedBrush", 0),
                 BorderThickness = new Thickness(0),
-                CornerRadius = new CornerRadius(12),
+                CornerRadius = NekoShape.IconButton,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 Content = inner,
@@ -646,13 +647,13 @@ public static class RewindDialogContent
                 Padding = new Thickness(0),
                 Background = ThemeTokens.WithAlpha("NekoMutedBrush", 0),
                 BorderThickness = new Thickness(0),
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = NekoShape.IconButton,
                 VerticalAlignment = VerticalAlignment.Center,
                 Content = new Border
                 {
                     Width = 10,
                     Height = 10,
-                    CornerRadius = new CornerRadius(5),
+                    CornerRadius = NekoShape.Full,
                     Background = DotBrush(entry.Color),
                     BorderBrush = ThemeTokens.WithAlpha("NekoBorderBrush", 0.9),
                     BorderThickness = new Thickness(0.8),
@@ -683,7 +684,7 @@ public static class RewindDialogContent
             var reasonBadge = new Border
             {
                 Background = reasonBackground,
-                CornerRadius = new CornerRadius(5),
+                CornerRadius = NekoShape.Chip,
                 Padding = new Thickness(5, 1),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
@@ -705,7 +706,7 @@ public static class RewindDialogContent
                 var latestBadge = new Border
                 {
                     Background = AccentSoftBrush,
-                    CornerRadius = new CornerRadius(5),
+                    CornerRadius = NekoShape.Chip,
                     Padding = new Thickness(5, 1),
                     Margin = new Thickness(4, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center,
@@ -802,7 +803,7 @@ public static class RewindDialogContent
                 Background = isSelected ? AccentSoftBrush : FieldSoftBrush,
                 BorderBrush = isSelected ? AccentBrush : BorderBrush,
                 BorderThickness = new Thickness(isSelected ? 2 : 1),
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = NekoShape.ListItem,
                 Padding = new Thickness(8, 6),
                 Child = content,
             };
@@ -1124,7 +1125,7 @@ public static class RewindDialogContent
         return new Border
         {
             Background = ThemeTokens.Brush("NekoDialogSolidBrush"),
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = NekoShape.Dialog,
             // 用负外边距把底板铺到弹窗卡片的内边距上，避免边缘透出下层页面
             Margin = new Thickness(-18, -14, -18, -14),
             Padding = new Thickness(20, 16, 20, 14),

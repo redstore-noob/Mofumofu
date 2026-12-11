@@ -7,6 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Mofumofu.Launcher.Services;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Controls;
@@ -58,7 +59,7 @@ public sealed class NukeHoldButton : Border
 
     public NukeHoldButton()
     {
-        CornerRadius = new CornerRadius(0);
+        CornerRadius = NekoShape.None;
         BorderBrush = TnoBlue;
         BorderThickness = new Thickness(1);
         Cursor = new Cursor(StandardCursorType.Hand);
@@ -90,7 +91,7 @@ public sealed class NukeHoldButton : Border
             StripeWidth = 2,
             Gap = 8,
             Angle = 0,
-            CornerRadius = 0,
+            CornerRadius = NekoShape.None.TopLeft,
         };
 
         var track = new Grid { MinHeight = 96, ClipToBounds = true };

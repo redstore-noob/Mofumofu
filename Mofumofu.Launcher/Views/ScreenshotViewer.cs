@@ -14,6 +14,7 @@ using Avalonia.Threading;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Views.Widgets;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
@@ -31,7 +32,7 @@ internal static class ScreenshotViewer
 
         var tile = new Border
         {
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = NekoShape.Thumbnail,
             ClipToBounds = true,
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             Child = image,
@@ -87,7 +88,7 @@ internal static class ScreenshotViewer
         var stage = new Border
         {
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = NekoShape.Card,
             ClipToBounds = true,
             Height = 420,
             Child = image,

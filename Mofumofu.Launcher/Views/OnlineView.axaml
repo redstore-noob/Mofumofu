@@ -11,7 +11,7 @@
             <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="20" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeChip}" />
             <Setter Property="Padding" Value="12,5" />
         </Style>
         <Style Selector="Border.chip.accent">
@@ -21,11 +21,11 @@
         <Style Selector="Border.provider-icon">
             <Setter Property="Width" Value="42" />
             <Setter Property="Height" Value="42" />
-            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeIconContainer}" />
             <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
         </Style>
         <Style Selector="TextBlock.room-code">
-            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, Microsoft YaHei" />
+            <Setter Property="FontFamily" Value="{DynamicResource NekoMonoFontFamily}" />
             <Setter Property="FontSize" Value="30" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
@@ -34,14 +34,14 @@
             <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
             <Setter Property="Padding" Value="16,14" />
         </Style>
         <Style Selector="Button.danger">
             <Setter Property="Background" Value="{DynamicResource NekoDangerSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoDangerBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeButton}" />
             <Setter Property="Foreground" Value="{DynamicResource NekoDangerBrush}" />
             <Setter Property="Padding" Value="14,7" />
         </Style>
@@ -82,7 +82,7 @@
         <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,12">
             <Border x:Name="StatusChip" Classes="chip" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                    <Border x:Name="StatusDot" Width="7" Height="7" CornerRadius="4"
+                    <Border x:Name="StatusDot" Width="7" Height="7" CornerRadius="{StaticResource ShapeCornerFull}"
                             Background="{DynamicResource NekoDimBrush}" />
                     <TextBlock x:Name="StatusText" Text="{DynamicResource L.Pages.Online.Status.Idle}" FontSize="11.5"
                                Foreground="{DynamicResource NekoMutedBrush}" />
@@ -117,7 +117,7 @@
                 <StackPanel Spacing="12">
 
                     <!-- 当前房间：开房 / 进房共用，只有真的在房间里才显示 -->
-                    <neko:NekoCard x:Name="TerracottaReady" IsVisible="False" CornerRadius="12" Padding="20">
+                    <neko:NekoCard x:Name="TerracottaReady" IsVisible="False" CornerRadius="{StaticResource ShapeCard}" Padding="20">
                         <StackPanel Spacing="10">
                             <Grid ColumnDefinitions="*,Auto">
                                 <StackPanel Spacing="2">
@@ -158,7 +158,7 @@
                     <!-- 开房 / 进房：两个标签页，切换走 NekoTabControl 的透视荡入 -->
                     <neko:NekoTabControl x:Name="ModeTabs" SelectedIndex="0">
                         <TabItem x:Name="HostTab">
-                            <neko:NekoCard CornerRadius="12" Padding="20">
+                            <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="20">
                                 <StackPanel Spacing="12">
                                     <Grid ColumnDefinitions="Auto,*,Auto">
                                         <Border Classes="provider-icon">
@@ -228,7 +228,7 @@
                         </TabItem>
 
                         <TabItem x:Name="JoinTab">
-                            <neko:NekoCard CornerRadius="12" Padding="20">
+                            <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="20">
                                 <StackPanel Spacing="10">
                                     <Grid ColumnDefinitions="*,Auto">
                                         <StackPanel Spacing="2">
@@ -256,7 +256,7 @@
 
             <ScrollViewer Grid.Column="1" x:Name="SettingsPanel" Width="318"
                           HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                <neko:NekoCard CornerRadius="12" Padding="18">
+                <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="18">
                     <StackPanel Spacing="14">
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBlock Text="{DynamicResource L.Pages.Online.SettingsPanel.Title}" Classes="section-title" VerticalAlignment="Center" />

@@ -111,13 +111,13 @@
                                         ToolTip.Tip="{DynamicResource L.Shell.StartBar.InstanceTip}">
                                     <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
                                         <Panel Width="24" Height="24" VerticalAlignment="Center">
-                                            <Border x:Name="InstanceChipFallback" CornerRadius="6"
+                                            <Border x:Name="InstanceChipFallback" CornerRadius="{StaticResource ShapeIconContainer}"
                                                     Background="{DynamicResource NekoAccentSoftBrush}">
                                                 <neko:IconParkIcon Kind="IconCube" Width="14" Height="14"
                                                                    HorizontalAlignment="Center"
                                                                    VerticalAlignment="Center" />
                                             </Border>
-                                            <Border x:Name="InstanceChipIconBox" CornerRadius="6"
+                                            <Border x:Name="InstanceChipIconBox" CornerRadius="{StaticResource ShapeIconContainer}"
                                                     ClipToBounds="True" IsVisible="False">
                                                 <Image x:Name="InstanceChipIcon" Width="24" Height="24"
                                                        Stretch="UniformToFill" />
@@ -136,13 +136,13 @@
                                         ToolTip.Tip="{DynamicResource L.Shell.StartBar.AccountTip}">
                                     <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
                                         <Panel Width="24" Height="24" VerticalAlignment="Center">
-                                            <Border x:Name="AccountChipFallback" CornerRadius="6"
+                                            <Border x:Name="AccountChipFallback" CornerRadius="{StaticResource ShapeIconContainer}"
                                                     Background="{DynamicResource NekoAccentSoftBrush}">
                                                 <neko:IconParkIcon Kind="IconAccount" Width="14" Height="14"
                                                                    HorizontalAlignment="Center"
                                                                    VerticalAlignment="Center" />
                                             </Border>
-                                            <Border x:Name="AccountChipIconBox" CornerRadius="6"
+                                            <Border x:Name="AccountChipIconBox" CornerRadius="{StaticResource ShapeIconContainer}"
                                                     ClipToBounds="True" IsVisible="False">
                                                 <Image x:Name="AccountChipIcon" Width="24" Height="24"
                                                        Stretch="UniformToFill" />
@@ -203,7 +203,7 @@
                             HorizontalAlignment="Left"
                             VerticalAlignment="Bottom"
                             Margin="16,0,0,70"
-                            CornerRadius="16"
+                            CornerRadius="{StaticResource ShapePanel}"
                             Background="Transparent" />
                     <Border x:Name="StartMenuCard"
                             Width="380"
@@ -215,7 +215,7 @@
                             Background="{DynamicResource NekoDialogBrush}"
                             BorderBrush="{StaticResource NekoBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="16"
+                            CornerRadius="{StaticResource ShapePanel}"
                             BoxShadow="0 14 38 0 #59000000">
                         <ScrollViewer Margin="12,14,12,12"
                                       VerticalScrollBarVisibility="Auto"
@@ -229,12 +229,12 @@
         <Border x:Name="FileDropOverlay" IsVisible="False" IsHitTestVisible="False"
                 Background="{DynamicResource NekoBackdropDimBrush}">
             <Border HorizontalAlignment="Center" VerticalAlignment="Center"
-                    MinWidth="320" MaxWidth="520" Padding="28,24" CornerRadius="14"
+                    MinWidth="320" MaxWidth="520" Padding="28,24" CornerRadius="{StaticResource ShapeDialog}"
                     Background="{DynamicResource NekoDialogBrush}"
                     BorderBrush="{DynamicResource NekoAccentBrush}"
                     BorderThickness="2">
                 <StackPanel Spacing="10" HorizontalAlignment="Center">
-                    <Border Width="42" Height="42" CornerRadius="12"
+                    <Border Width="42" Height="42" CornerRadius="{StaticResource ShapeIconContainer}"
                             Background="{DynamicResource NekoAccentSoftBrush}"
                             HorizontalAlignment="Center">
                         <neko:IconParkIcon Kind="IconFluentDownload" Width="20" Height="20"

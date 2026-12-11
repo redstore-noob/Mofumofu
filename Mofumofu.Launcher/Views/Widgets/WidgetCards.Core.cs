@@ -15,6 +15,7 @@ using MofuCore.Server;
 using MofuCore.Tools;
 using Mofumofu.Launcher.Mock;
 using Mofumofu.Launcher.Services;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views.Widgets;
@@ -204,7 +205,7 @@ internal static partial class WidgetCards
         return new Border
         {
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = NekoShape.Chip,
             Padding = new Thickness(8, 6),
             Child = row,
         };
@@ -321,7 +322,7 @@ internal static partial class WidgetCards
         {
             Text = time,
             FontSize = WidgetChrome.CaptionSize,
-            FontFamily = new FontFamily("Consolas, Microsoft YaHei"),
+            FontFamily = ThemeTokens.MonoFont,
             Foreground = ThemeTokens.Brush("NekoDimBrush"),
         });
 
@@ -329,7 +330,7 @@ internal static partial class WidgetCards
         {
             Text = type,
             FontSize = WidgetChrome.CaptionSize,
-            FontFamily = new FontFamily("Consolas, Microsoft YaHei"),
+            FontFamily = ThemeTokens.MonoFont,
             Foreground = ThemeTokens.Brush(typeBrush),
             Margin = new Thickness(6, 0, 6, 0),
             MinWidth = 34,
@@ -341,7 +342,7 @@ internal static partial class WidgetCards
         {
             Text = message,
             FontSize = WidgetChrome.CaptionSize + 0.5,
-            FontFamily = new FontFamily("Consolas, Microsoft YaHei"),
+            FontFamily = ThemeTokens.MonoFont,
             Foreground = ThemeTokens.Brush("NekoMutedBrush"),
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
@@ -435,7 +436,7 @@ internal static partial class WidgetCards
                     {
                         Width = 26,
                         Height = 26,
-                        CornerRadius = new CornerRadius(7),
+                        CornerRadius = NekoShape.IconContainer,
                         Background = ThemeTokens.Brush("NekoFieldBrush"),
                         Child = WidgetChrome.AssetImage(instance.Icon, 20, "IconFluentCube"),
                     };
@@ -564,7 +565,7 @@ internal static partial class WidgetCards
                 {
                     Width = size + 7,
                     Height = size + 7,
-                    CornerRadius = new CornerRadius((size + 7) / 2),
+                    CornerRadius = NekoShape.Full,
                     BorderThickness = new Thickness(1),
                     BorderBrush = latestRing,
                     HorizontalAlignment = HorizontalAlignment.Center,
@@ -594,7 +595,7 @@ internal static partial class WidgetCards
             {
                 Width = size,
                 Height = size,
-                CornerRadius = new CornerRadius(size / 2),
+                CornerRadius = NekoShape.Full,
                 Background = RewindColorBrush(point.Color),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,

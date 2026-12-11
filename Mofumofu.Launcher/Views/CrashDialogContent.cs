@@ -13,6 +13,7 @@ using MofuCore.Tools;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Agent;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
@@ -37,7 +38,7 @@ public static class CrashDialogContent
     private static IBrush SuccessBrush => ThemeTokens.Brush("NekoSuccessBrush");
     private static IBrush InfoBrush => ThemeTokens.Brush("NekoInfoBrush");
 
-    private static readonly FontFamily MonoFont = new("Consolas, Cascadia Mono, Courier New");
+    private static readonly FontFamily MonoFont = ThemeTokens.MonoFont;
 
     public static Control Build(LogAnalysisResult result, string instanceName, CrashRescueInfo? rescue = null)
     {
@@ -156,7 +157,7 @@ public static class CrashDialogContent
             Background = AccentSoftBrush,
             BorderBrush = BorderBrush,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = NekoShape.Card,
             Padding = new Thickness(14),
         };
     }
@@ -256,7 +257,7 @@ public static class CrashDialogContent
             Background = WarningSoftBrush,
             BorderBrush = WarningBrush,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = NekoShape.Card,
             Padding = new Thickness(14),
         };
     }
@@ -303,7 +304,7 @@ public static class CrashDialogContent
             Background = FieldSoftBrush,
             BorderBrush = BorderBrush,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = NekoShape.Card,
             Padding = new Thickness(12),
         };
     }
@@ -326,7 +327,7 @@ public static class CrashDialogContent
                 Foreground = OnColor(brush),
             },
             Background = brush,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = NekoShape.Button,
             Padding = new Thickness(8, 2, 8, 3),
             VerticalAlignment = VerticalAlignment.Top,
         };
@@ -371,7 +372,7 @@ public static class CrashDialogContent
             Background = FieldSoftBrush,
             BorderBrush = BorderBrush,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = NekoShape.Card,
             Padding = new Thickness(12),
         };
     }

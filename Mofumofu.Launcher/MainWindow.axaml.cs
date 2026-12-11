@@ -30,6 +30,7 @@ using Mofumofu.Launcher.Services.Agent;
 using Mofumofu.Launcher.Services.Wallpaper;
 using Mofumofu.Launcher.Views;
 using Mofumofu.Launcher.Web;
+using NekoUI.Services;
 
 namespace Mofumofu.Launcher;
 
@@ -479,7 +480,6 @@ public partial class MainWindow : NekoWindow
         "servers" => new ServersView(),
         "plugins" => new PluginsView(),
         "mofuagent" => new AgentChatPage(),
-        "mofuagent-settings" => new AgentOptionsPage(),
         "creator" => new CreatorView(),
         "settings" => new SettingsView(),
         "debug" => new DebugView(),
@@ -507,6 +507,13 @@ public partial class MainWindow : NekoWindow
 
     private void Navigate(string pageId)
     {
+        // 旧的独立 MofuAgent 设置页已并入「设置」页：旧页面 id 一律重定向到设置页的 MofuAgent 分栏。
+        if (pageId == "mofuagent-settings")
+        {
+            pageId = "settings";
+            SettingsView.RequestAgentTab();
+        }
+
         // CI 构建里调试页默认不可达；关于页 5 连点把 DebugModeEnabled 置 true 后才能导航。
         if (pageId == "debug" && !DebugPageAvailable) return;
 
@@ -763,7 +770,7 @@ public partial class MainWindow : NekoWindow
         {
             Width = 34,
             Height = 34,
-            CornerRadius = new CornerRadius(9),
+            CornerRadius = NekoShape.IconContainer,
             Background = (IBrush)FindRes("NekoAccentSoftBrush")!,
             Child = new IconParkIcon
             {
@@ -831,7 +838,7 @@ public partial class MainWindow : NekoWindow
         {
             Width = width,
             Height = 3,
-            CornerRadius = new CornerRadius(1.5),
+            CornerRadius = NekoShape.Indicator,
             Background = brush,
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
         };
@@ -840,7 +847,7 @@ public partial class MainWindow : NekoWindow
         {
             Width = 34,
             Height = 26,
-            CornerRadius = new CornerRadius(4),
+            CornerRadius = NekoShape.IconContainer,
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
@@ -928,7 +935,7 @@ public partial class MainWindow : NekoWindow
         {
             Width = 26,
             Height = 26,
-            CornerRadius = new CornerRadius(7),
+            CornerRadius = NekoShape.IconContainer,
             Background = (IBrush)FindRes("NekoFieldSoftBrush")!,
             Child = icon,
         };
@@ -1237,7 +1244,7 @@ public partial class MainWindow : NekoWindow
         {
             Width = 26,
             Height = 26,
-            CornerRadius = new CornerRadius(13),
+            CornerRadius = NekoShape.Full,
             Background = ThemeTokens.WithAlpha("NekoAccentBrush", 0.15),
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top,
             Child = new IconParkIcon
@@ -1281,7 +1288,7 @@ public partial class MainWindow : NekoWindow
         var toast = new Border
         {
             Width = 340,
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = NekoShape.Snackbar,
             Padding = new Thickness(12, 10),
             Background = ThemeTokens.Brush("NekoDialogBrush"),
             BorderBrush = ThemeTokens.Brush("NekoAccentBrush"),
@@ -1626,7 +1633,7 @@ public partial class MainWindow : NekoWindow
     private const double StartBarIslandInset = 10;
 
     /// <summary>岛式：面板圆角。</summary>
-    private const double StartBarIslandRadius = 18;
+    private static readonly double StartBarIslandRadius = NekoShape.Panel.TopLeft;
 
     /// <summary>判定「指针在栏上」时给栏外扩的容差：贴边滑入时不必精确压到像素。</summary>
     private const double StartBarHoverSlop = 8;
@@ -1989,7 +1996,7 @@ public partial class MainWindow : NekoWindow
     /// <summary>陆式：整条贴边，没有圆角、阴影与外边距。</summary>
     private void ResetIslandChrome()
     {
-        StartBar.CornerRadius = new CornerRadius(0);
+        StartBar.CornerRadius = NekoShape.None;
         StartBar.BoxShadow = default;
         StartBar.Margin = new Thickness(0);
         StartBar.HorizontalAlignment = HorizontalAlignment.Stretch;

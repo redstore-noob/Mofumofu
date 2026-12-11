@@ -23,6 +23,7 @@ using MofuCore.Log;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
 using NekoUI.Controls;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
@@ -80,6 +81,7 @@ public partial class DebugView : UserControl
         _loading = true;
         DebugBlurToggle.IsChecked = GlassEffects.Enabled;
         PerformanceModeToggle.IsChecked = LocalSettings.Current.PerformanceMode;
+        SkipSplashToggle.IsChecked = LocalSettings.Current.SkipSplash;
         _loading = false;
         UpdateBlurStatus();
         UpdatePerformanceStatus();
@@ -273,7 +275,7 @@ public partial class DebugView : UserControl
             {
                 Width = 40,
                 Height = 40,
-                CornerRadius = new CornerRadius(10),
+                CornerRadius = NekoShape.IconContainer,
                 Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
                 BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
                 BorderThickness = new Thickness(1),
@@ -336,6 +338,15 @@ public partial class DebugView : UserControl
         LocalSettings.Save();
     }
 
+    private void OnSkipSplashChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+
+        // 启动页只在启动时出现，改完要下次启动才看得到。
+        LocalSettings.Current.SkipSplash = SkipSplashToggle.IsChecked == true;
+        LocalSettings.Save();
+    }
+
     private async void OnOpenNekoWindowClick(object? sender, RoutedEventArgs e)
     {
         try
@@ -392,7 +403,7 @@ public partial class DebugView : UserControl
         });
         panel.Children.Add(new NekoCard
         {
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = NekoShape.Card,
             Padding = new Thickness(14),
             Content = new StackPanel
             {

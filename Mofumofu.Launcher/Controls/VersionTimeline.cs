@@ -9,6 +9,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Mofumofu.Launcher.Services;
+using NekoUI.Services;
 
 namespace Mofumofu.Launcher.Controls;
 
@@ -169,7 +170,7 @@ public sealed class VersionTimeline : UserControl
     {
         Width = node.IsCurrent ? 11 : 9,
         Height = node.IsCurrent ? 11 : 9,
-        CornerRadius = new CornerRadius(node.IsCurrent ? 5.5 : 4.5),
+        CornerRadius = NekoShape.Full,
         Background = ThemeTokens.Brush(node.IsCurrent ? "NekoAccentBrush" : "NekoBorderBrush"),
         BorderBrush = ThemeTokens.Brush("NekoCardSolidBrush"),
         BorderThickness = new Thickness(2),
@@ -208,7 +209,7 @@ public sealed class VersionTimeline : UserControl
             var badge = new Border
             {
                 Background = ThemeTokens.Brush(node.BadgeTone + "SoftBrush"),
-                CornerRadius = new CornerRadius(6),
+                CornerRadius = NekoShape.Chip,
                 Padding = new Thickness(7, 2),
                 Margin = new Thickness(10, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -225,7 +226,7 @@ public sealed class VersionTimeline : UserControl
 
         var card = new Border
         {
-            CornerRadius = new CornerRadius(9),
+            CornerRadius = NekoShape.Card,
             Padding = new Thickness(10, 8),
             Margin = new Thickness(0, 2, 0, 2),
             BorderThickness = new Thickness(1),
@@ -263,7 +264,7 @@ public sealed class VersionTimeline : UserControl
         bool highlight = active || current;
         view.Dot.Width = highlight ? 11 : 9;
         view.Dot.Height = highlight ? 11 : 9;
-        view.Dot.CornerRadius = new CornerRadius(highlight ? 5.5 : 4.5);
+        view.Dot.CornerRadius = NekoShape.Full;
         view.Dot.Background = ThemeTokens.Brush(highlight ? "NekoAccentBrush" : "NekoBorderBrush");
     }
 

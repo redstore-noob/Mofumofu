@@ -27,6 +27,16 @@ public partial class App : Application
     {
         LocalSettings.Load();
 
+        // 启动器自己作为 MCP 服务器：按上次保存的设置把本机端点拉起来。
+        try
+        {
+            Services.Agent.Mcp.LauncherMcpServer.Apply(Services.Agent.AgentSettingsStore.Load());
+        }
+        catch
+        {
+        }
+
+
         // 全局外观开关必须在创建任何 NekoWindow 前落地；Oobe / 主窗口 / 登录窗都继承这组默认值。
         UiAnimations.Enabled = LocalSettings.Current.UiAnimations;
         NekoWindow.GlobalAnimationsEnabled = LocalSettings.Current.WindowAnimations;
@@ -58,9 +68,13 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            if (LocalSettings.Current.OobeCompleted)
+            if (Views.SplashWindow.TryHandleDebugArguments(desktop))
             {
-                CreateMainWindow(desktop);
+                // --splash-shot：渲染完启动页自己退出，不建主窗口。
+            }
+            else if (LocalSettings.Current.OobeCompleted)
+            {
+                StartMainWindow(desktop);
             }
             else
             {
@@ -91,6 +105,28 @@ public partial class App : Application
 
 
     private static bool _autoUpdateCheckScheduled;
+
+    /// <summary>
+    /// 启动页先上屏，播完才建主窗口：<see cref="MainWindow"/> 的构造会同步解析 XAML，
+    /// 放在动画期间会把启动页卡住。动效关掉时启动页直接摆终态，不等时间线。
+    /// </summary>
+    private static void StartMainWindow(IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        if (!Views.SplashWindow.ShouldShow())
+        {
+            CreateMainWindow(desktop);
+            return;
+        }
+
+        var splash = new Views.SplashWindow();
+        desktop.MainWindow = splash;
+        splash.Show();
+        splash.Play(UiAnimations.Enabled, () =>
+        {
+            CreateMainWindow(desktop);
+            splash.Close();
+        });
+    }
 
     private static void CreateMainWindow(IClassicDesktopStyleApplicationLifetime desktop)
     {

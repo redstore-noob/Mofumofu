@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views.Widgets;
@@ -150,7 +151,7 @@ internal static partial class WidgetCards
             Background = ThemeTokens.Brush("NekoFieldBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = NekoShape.Card,
         };
 
         var form = MofuDialog.Stack();

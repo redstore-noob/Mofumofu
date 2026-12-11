@@ -36,6 +36,7 @@ using Mofumofu.Launcher.Models;
 using Mofumofu.Launcher.Mock;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Servers;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 using CoreBackup = MofuCore.Server.ServerBackup;
 using CoreBackupInfo = MofuCore.Server.ServerBackupInfo;
@@ -630,7 +631,7 @@ public partial class ServersView : UserControl
     {
         var chip = new Border
         {
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = NekoShape.Chip,
             Padding = new Thickness(9, 4, 9, 4),
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             Margin = new Thickness(0, 0, 6, 6),
@@ -2035,7 +2036,7 @@ public partial class ServersView : UserControl
                 {
                     Child = row,
                     Padding = new Thickness(12, 8),
-                    CornerRadius = new CornerRadius(10),
+                    CornerRadius = NekoShape.ListItem,
                     Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
                 };
                 RewindPanel.Children.Add(card);
@@ -2284,7 +2285,7 @@ public partial class ServersView : UserControl
         {
             Child = grid,
             Padding = new Thickness(10, 8),
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = NekoShape.ListItem,
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
         });
     }

@@ -9,6 +9,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using Mofumofu.Launcher.Services;
+using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Controls;
@@ -57,7 +58,7 @@ public sealed class AccountPickerPopover : Border
             Background = ThemeTokens.Brush("NekoCardBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(14),
+            CornerRadius = NekoShape.Menu,
             ClipToBounds = true,
             Padding = new Thickness(10),
             Child = accounts.Count == 0
@@ -154,7 +155,7 @@ public sealed class AccountPickerPopover : Border
         {
             Width = RowIconSize,
             Height = RowIconSize,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = NekoShape.IconContainer,
             Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             VerticalAlignment = VerticalAlignment.Center,
@@ -230,7 +231,7 @@ public sealed class AccountPickerPopover : Border
             {
                 Width = 3,
                 Height = 18,
-                CornerRadius = new CornerRadius(1.5),
+                CornerRadius = NekoShape.Indicator,
                 Background = ThemeTokens.Brush("NekoAccentBrush"),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -264,7 +265,7 @@ public sealed class AccountPickerPopover : Border
         {
             Width = 18,
             Height = 18,
-            CornerRadius = new CornerRadius(9),
+            CornerRadius = NekoShape.Full,
             Background = ThemeTokens.Brush("NekoAccentBrush"),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new Avalonia.Controls.Shapes.Path
@@ -373,7 +374,7 @@ public sealed class AccountPickerPopover : Border
         {
             Width = 44,
             Height = 44,
-            CornerRadius = new CornerRadius(22),
+            CornerRadius = NekoShape.Full,
             Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
             HorizontalAlignment = HorizontalAlignment.Center,
             Child = new IconParkIcon

@@ -77,6 +77,9 @@ public sealed class LocalSettings
     /// <summary>NekoWindow 打开、关闭、最大化 / 还原的动画。</summary>
     public bool WindowAnimations { get; set; } = true;
 
+    /// <summary>启动时不显示启动页，直接进主窗口（省掉约 1.7s 的启动动画）。下次启动生效。</summary>
+    public bool SkipSplash { get; set; }
+
     /// <summary>使用 NekoUI 自绘标题栏；关闭后使用系统原生窗口栏。</summary>
     public bool CustomWindowChrome { get; set; } = true;
 
@@ -128,7 +131,19 @@ public sealed class LocalSettings
     [YamlMember(Alias = "CurseForgeApiKey")]
     public string CurseForgeApiKeyProtected
     {
-        get => AgentSecretProtector.Protect(CurseForgeApiKey);
+        get
+        {
+            try
+            {
+                return AgentSecretProtector.Protect(CurseForgeApiKey);
+            }
+            catch (System.Security.Cryptography.CryptographicException)
+            {
+                // 主密钥不可用：写空串而不是明文，也别让整份启动器设置存不下来。
+                AgentSecretProtector.MarkSecretDropped();
+                return string.Empty;
+            }
+        }
         set => CurseForgeApiKey = AgentSecretProtector.Unprotect(value);
     }
 
@@ -141,6 +156,9 @@ public sealed class LocalSettings
     public string UpdateChannel { get; set; } = "stable";
 
     public bool OobeCompleted { get; set; }
+
+    /// <summary>首次运行已按硬件配置预设过毛玻璃 / 控件辉光；之后不再自动改写用户的选择。</summary>
+    public bool HardwarePresetApplied { get; set; }
 
     public List<PluginStateEntry> PluginStates { get; set; } = new();
 
