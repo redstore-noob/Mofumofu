@@ -1607,6 +1607,8 @@ public partial class SettingsView : UserControl
         AboutFrameworkValue.Text = $"Avalonia {ComponentVersion(typeof(Avalonia.Application))}";
         AboutRuntimeValue.Text = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription;
         AboutFileVersionValue.Text = fileVersion;
+        AboutLabelOs.Text = L.T("Settings.About.Label.Os", "操作系统");
+        AboutOsValue.Text = System.Runtime.InteropServices.RuntimeInformation.OSDescription;
 
         // 自编译快照版：更新提示换成警告色；其余用弱化文字色。
         // 走主题令牌，浅色主题下也保持足够对比度（之前写死的 #98989F 在亮色玻璃上偏灰）。

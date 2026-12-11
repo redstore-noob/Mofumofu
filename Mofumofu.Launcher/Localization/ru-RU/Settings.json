@@ -147,6 +147,8 @@
   "Settings.About.Update": "Проверить обновления",
   "Settings.About.AutoCheck": "Проверять автоматически",
   "Settings.About.AutoCheckHint": "Недоступно для сборок, скомпилированных вручную!",
+  "Settings.About.Tagline": "Запуск, мультиплеер, модпаки и ИИ-ассистент — всё в одном окне",
+  "Settings.About.AutoCheckDesc": "Проверять наличие новых версий при запуске",
   "Settings.About.AutoCheck.Found": "Найдена новая версия {0}. Скачать можно в «Настройки → О программе».",
   "Settings.About.UpdateChannel": "Канал обновлений",
   "Settings.About.UpdateChannelHint": "Канал Order получает только стабильные релизы, канал Rise — только сборки с preview.",

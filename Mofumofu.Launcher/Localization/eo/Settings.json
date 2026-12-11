@@ -147,6 +147,8 @@
   "Settings.About.Update": "Kontroli ĝisdatigojn",
   "Settings.About.AutoCheck": "Aŭtomate kontroli ĝisdatigojn",
   "Settings.About.AutoCheckHint": "Ne disponebla por memkompilitaj versioj!",
+  "Settings.About.Tagline": "Lanĉo, plurludado, modpakaĵoj kaj AI-asistanto — ĉio en unu fenestro",
+  "Settings.About.AutoCheckDesc": "Kontroli novajn versiojn ĉe lanĉo",
   "Settings.About.AutoCheck.Found": "Nova versio {0} trovebla. Elŝutu ĝin en Agordoj → Prie.",
   "Settings.About.UpdateChannel": "Ĝisdatiga kanalo",
   "Settings.About.UpdateChannelHint": "Order-kanalo ricevas nur stabilajn eldonojn; Rise-kanalo nur versiojn kun preview.",

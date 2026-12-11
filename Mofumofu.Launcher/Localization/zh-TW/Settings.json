@@ -147,6 +147,8 @@
   "Settings.About.Update": "檢查更新",
   "Settings.About.AutoCheck": "自動檢查更新",
   "Settings.About.AutoCheckHint": "自編譯版不適用喵！",
+  "Settings.About.Tagline": "啟動、聯機、整合包與 AI 助手，都在這一個視窗裡",
+  "Settings.About.AutoCheckDesc": "啟動時自動檢查新版本並提示",
   "Settings.About.AutoCheck.Found": "發現新版本 {0}，可到「設定 → 關於」下載。",
   "Settings.About.UpdateChannel": "更新通道",
   "Settings.About.UpdateChannelHint": "Order 通道只接收正式版更新，Rise 通道只接收帶 preview 的測試版本。",

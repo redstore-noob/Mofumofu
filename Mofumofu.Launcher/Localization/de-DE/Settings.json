@@ -147,6 +147,8 @@
   "Settings.About.Update": "Nach Updates suchen",
   "Settings.About.AutoCheck": "Automatisch nach Updates suchen",
   "Settings.About.AutoCheckHint": "Für selbst kompilierte Builds nicht verfügbar!",
+  "Settings.About.Tagline": "Start, Mehrspieler, Modpacks und KI-Assistent – alles in einem Fenster",
+  "Settings.About.AutoCheckDesc": "Beim Start nach neuen Versionen suchen",
   "Settings.About.AutoCheck.Found": "Neue Version {0} verfügbar. Download in Einstellungen → Über.",
   "Settings.About.UpdateChannel": "Update-Kanal",
   "Settings.About.UpdateChannelHint": "Order-Kanal erhält nur stabile Releases, Rise-Kanal nur Builds mit preview.",

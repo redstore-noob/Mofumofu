@@ -149,6 +149,8 @@
   "Settings.About.Update": "Check for updates",
   "Settings.About.AutoCheck": "Check for updates automatically",
   "Settings.About.AutoCheckHint": "Not available for self-compiled builds!",
+  "Settings.About.Tagline": "Launching, multiplayer, modpacks and the AI assistant — all in one window",
+  "Settings.About.AutoCheckDesc": "Check for new versions on startup",
   "Settings.About.AutoCheck.Found": "New version {0} available. Download it in Settings → About.",
   "Settings.About.UpdateChannel": "Update channel",
   "Settings.About.UpdateChannelHint": "Order Channel only receives stable releases; Rise Channel only receives preview builds.",
