@@ -1,0 +1,47 @@
+[package]
+name = "mofumofu-installer"
+# 包元数据版本；界面与注册项显示的版本由 build.rs 注入（MOFUMOFU_VERSION）
+version = "2.4.0"
+description = "Mofumofu Launcher 安装器"
+authors = ["Mofumofu Project"]
+license = "Apache-2.0"
+repository = "https://github.com/redstore-noob/Mofumofu"
+edition = "2021"
+rust-version = "1.89"
+
+[[bin]]
+name = "mofumofu-installer"
+path = "src/main.rs"
+
+[dependencies]
+cpui = "0.2.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# 整合包（NekoSolo 格式）安装：解压、CRC32 校验、SHA256 校验、Release 下载
+zip = { version = "4", default-features = false, features = ["deflate-flate2"] }
+sha2 = "0.11"
+crc32fast = "1"
+# HTTP 客户端：用 native-tls（Windows 走系统 schannel）而不是 rustls：
+# rustls 的默认加密后端 aws-lc-rs 需要 cmake 与 C 工具链，本机装不上
+ureq = { version = "3", default-features = false, features = ["native-tls", "gzip"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Registry",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Storage_FileSystem",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+# 不能用 panic = "abort"：安装线程的 catch_unwind 兜底（否则界面永远停在「安装中」）依赖 unwind
+panic = "unwind"

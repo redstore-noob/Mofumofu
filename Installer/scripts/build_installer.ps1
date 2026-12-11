@@ -4,18 +4,16 @@
 
 .DESCRIPTION
     1. dotnet publish 启动器（自包含单文件）到 publish/win-x64，作为 payload
-    2. 同步许可文本到 Installer/dist/license.js
-    3. tauri build --no-bundle 产出安装器本体
-    4. pack_payload.py 把 payload 追加到安装器 exe 尾部，得到 dist/Mofumofu-Setup-win-x64.exe
+    2. cargo build --release 构建安装器外壳（CPUI，纯 CPU 渲染，不依赖 WebView2）
+    3. gen_nsis_files.py 生成 NSIS 内核需要的文件清单与安装标记
+    4. makensis 编译 NSIS 内核（只负责装文件 / 卸载注册项 / 快捷方式 / 卸载器）
+    5. pack_kernel.py 把内核追加到外壳 exe 尾部，得到 dist/Mofumofu-Setup-win-x64.exe
 
 .PARAMETER Version
-    覆盖版本号（合法 semver，例如 2.5.0 或 2.5.0-preview.1）；留空则沿用仓库内版本。
+    覆盖版本号（例如 v2.5.0 或 v2.5.0-preview.1）；留空则按 MOFUMOFU_VERSION → CI 的 MOFU_BUILD_TAG → Mofu_Snapshot 依次取。
 
 .PARAMETER SkipPublish
     跳过 dotnet publish（publish/win-x64 已经有产物时用）。
-
-.EXAMPLE
-    powershell -ExecutionPolicy Bypass -File Installer/scripts/build_installer.ps1
 #>
 [CmdletBinding()]
 param(
@@ -27,7 +25,11 @@ $ErrorActionPreference = 'Stop'
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $installerDir = Join-Path $repo 'Installer'
+$shellDir = Join-Path $installerDir 'src-shell'
 $payloadDir = Join-Path $repo 'publish/win-x64'
+$nsisDir = Join-Path $installerDir 'nsis'
+$kernelExe = Join-Path $nsisDir 'Mofumofu-Kernel.exe'
+$shellExe = Join-Path $shellDir 'target/release/mofumofu-installer.exe'
 $outFile = Join-Path $repo 'dist/Mofumofu-Setup-win-x64.exe'
 
 function Invoke-Step {
@@ -38,6 +40,25 @@ function Invoke-Step {
         throw "$Name 失败（退出码 $LASTEXITCODE）"
     }
 }
+
+function Resolve-Makensis {
+    $command = Get-Command makensis -ErrorAction SilentlyContinue
+    if ($command) { return $command.Source }
+    foreach ($candidate in @('C:\Program Files (x86)\NSIS\makensis.exe', 'C:\Program Files\NSIS\makensis.exe')) {
+        if (Test-Path $candidate) { return $candidate }
+    }
+    throw '找不到 makensis：请先安装 NSIS（winget install NSIS.NSIS）'
+}
+
+# 版本号：命令行 > 环境变量 MOFUMOFU_VERSION > CI 的 MOFU_BUILD_TAG > Mofu_Snapshot。
+# 与启动器的 Directory.Build.props、src-shell/build.rs 是同一套规则；
+# 壳界面、NSIS 内核的卸载注册项与安装标记都用这一个版本号。
+if (-not $Version) { $Version = $env:MOFUMOFU_VERSION }
+if (-not $Version -and $env:GITHUB_ACTIONS -eq 'true' -and $env:MOFU_BUILD_TAG) { $Version = $env:MOFU_BUILD_TAG }
+if (-not $Version) { $Version = 'Mofu_Snapshot' }
+# 交给 build.rs 注入外壳
+$env:MOFUMOFU_VERSION = $Version
+Write-Host "安装器版本：$Version"
 
 # 1) payload：与安装器、便携版共用同一份发布产物
 if (-not $SkipPublish) {
@@ -57,56 +78,39 @@ if (-not (Test-Path (Join-Path $payloadDir 'Mofumofu.Launcher.exe'))) {
     throw "payload 缺少 Mofumofu.Launcher.exe：$payloadDir"
 }
 
-# 2) 许可文本：安装器「许可协议」页直接读 dist/license.js
-Invoke-Step '同步许可文本' {
-    python (Join-Path $installerDir 'scripts/sync_license.py')
+# 外壳把图标编译进 exe（include_bytes!），缺了直接编不过
+if (-not (Test-Path (Join-Path $installerDir 'dist/assets/appicon.png'))) {
+    throw '缺少 Installer/dist/assets/appicon.png（外壳的窗口图标）'
 }
 
-# 3) 前端依赖：dist/ 是零构建前端，只有 tauri CLI 需要 npm 包
-if (-not (Test-Path (Join-Path $installerDir 'node_modules'))) {
-    Invoke-Step '安装前端依赖' {
-        Push-Location $installerDir
-        try { npm ci } finally { Pop-Location }
-    }
+# 2) 安装器外壳：CPUI（Rust）。许可文本用 include_str! 直接嵌进 exe，不需要再同步；
+#    版本号由 build.rs 从 MOFUMOFU_VERSION 注入，不再改源码
+Invoke-Step '构建 CPUI 安装器外壳' {
+    cargo build --release --manifest-path (Join-Path $shellDir 'Cargo.toml')
 }
 
-# 4) 安装器本体：--no-bundle 只要 Tauri exe，payload 由下一步追加
-Invoke-Step '构建 Tauri 安装器' {
-    Push-Location $installerDir
-    try {
-        $tauriArgs = @('build', '--no-bundle', '--ci')
-
-        if ($Version) {
-            # 版本号两处同步：installer.rs 决定界面与注册表，tauri.conf.json 决定包元数据
-            $rs = Join-Path $installerDir 'src-tauri/src/installer.rs'
-            $text = Get-Content -Raw -Encoding UTF8 $rs
-            $text = (New-Object System.Text.RegularExpressions.Regex 'version:s*"[^"]*"').Replace($text, "version: `"$Version`"", 1)
-            [System.IO.File]::WriteAllText($rs, $text, (New-Object System.Text.UTF8Encoding $false))
-
-            $configFile = Join-Path $installerDir 'tauri.version.json'
-            [System.IO.File]::WriteAllText($configFile, "{ `"version`": `"$Version`" }", (New-Object System.Text.UTF8Encoding $false))
-            $tauriArgs += @('--config', 'tauri.version.json')
-        }
-
-        # 优先用本地已安装的 CLI：npx 在部分环境会被 pnpm 接管（ERR_PNPM_DLX_NO_BIN）
-        $tauriCli = Join-Path $installerDir 'node_modules/.bin/tauri.cmd'
-        if (Test-Path $tauriCli) {
-            & $tauriCli @tauriArgs
-        }
-        else {
-            npx tauri @tauriArgs
-        }
-    }
-    finally {
-        Pop-Location
-    }
+if (-not (Test-Path $shellExe)) {
+    throw "外壳没有构建出来：$shellExe"
 }
 
-# 5) 单文件安装器
-Invoke-Step '追加 payload 生成单文件安装器' {
-    python (Join-Path $installerDir 'scripts/pack_payload.py') `
-        --exe (Join-Path $installerDir 'src-tauri/target/release/mofumofu-installer.exe') `
-        --payload $payloadDir `
+# 3) NSIS 内核的构建期文件：逐文件安装清单、卸载清单、安装标记
+Invoke-Step '生成 NSIS 构建文件' {
+    python (Join-Path $installerDir 'scripts/gen_nsis_files.py') --payload $payloadDir --version $Version
+}
+
+# 4) 编译 NSIS 内核
+$makensis = Resolve-Makensis
+Invoke-Step '编译 NSIS 内核' {
+    & $makensis /INPUTCHARSET UTF8 "/DVERSION=$Version" "/DOUT_FILE=$kernelExe" (Join-Path $nsisDir 'Mofumofu.nsi')
+}
+
+# 5) 单文件安装器：外壳 + 尾随的 NSIS 内核
+Invoke-Step '追加内核生成单文件安装器' {
+    $installedSize = (Get-ChildItem $payloadDir -Recurse -File | Measure-Object -Property Length -Sum).Sum
+    python (Join-Path $installerDir 'scripts/pack_kernel.py') `
+        --exe $shellExe `
+        --kernel $kernelExe `
+        --installed-size $installedSize `
         --out $outFile
 }
 
@@ -114,4 +118,4 @@ $size = [math]::Round((Get-Item $outFile).Length / 1MB, 1)
 Write-Host ""
 Write-Host "完成：$outFile（$size MB）" -ForegroundColor Green
 Write-Host ('试装：  {0} --silent --dir "{1}\Mofumofu-test" --no-shortcuts' -f $outFile, $env:TEMP)
-Write-Host "卸载：  <安装目录>\uninstall.exe"
+Write-Host "卸载：  <安装目录>\Uninstall.exe"

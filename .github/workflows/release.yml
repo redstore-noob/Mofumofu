@@ -1,7 +1,7 @@
 name: Release Build
 
 # 发布流水线：push v* 标签触发
-# Windows 只出两个产物：Tauri 安装器（Installer/）本体追加 payload 后的单文件安装器 + 单文件自包含便携版；
+# Windows 只出两个产物：CPUI 安装器（Installer/）本体追加 payload 后的单文件安装器 + 单文件自包含便携版；
 # macOS dmg + Linux deb/rpm/pkg.tar.zst 保持不变
 on:
   push:
@@ -23,8 +23,9 @@ env:
 jobs:
   # ------------------------------------------------------------------
   # Windows：只出两个产物
-  #   1. Mofumofu-Setup-win-x64.exe —— Installer/（Tauri）本体 + 追加在尾部的 payload，
-  #                                    双击即装，不再套 NSIS（不装「安装器」这个程序）
+  #   1. Mofumofu-Setup-win-x64.exe —— Installer/（CPUI）外壳 + 追加在尾部的 NSIS 内核，
+  #                                    双击即装：界面走 CPUI（纯 CPU 渲染，不依赖 WebView2），
+  #                                    装文件 / 注册表 / 快捷方式 / 卸载器走 NSIS
   #   2. Mofumofu-win-x64.exe      —— 单文件自包含便携版（免装运行时）
   # 便携版保留插件系统；NativeAOT 因 WebView2(COM 互操作)、YamlDotNet 反射序列化、
   # 反射式 XAML 绑定（100+ 处）不可行，已放弃。
@@ -40,13 +41,6 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: npm
-          cache-dependency-path: Installer/package-lock.json
-
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
@@ -54,17 +48,17 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: Installer/src-tauri
+          workspaces: Installer/src-shell
 
-      # Installer/ 必须入库（含 dist/ 零构建前端），否则安装器无从构建
+      # Installer/ 必须入库，否则安装器无从构建
       - name: Check installer sources
         shell: pwsh
         run: |
-          if (-not (Test-Path "Installer/src-tauri/tauri.conf.json")) {
-            throw "Installer/src-tauri 未入库：需要把 Installer/ 提交到仓库，CI 才能构建安装器。"
+          if (-not (Test-Path "Installer/src-shell/Cargo.toml")) {
+            throw "Installer/src-shell 未入库：需要把 Installer/ 提交到仓库，CI 才能构建安装器。"
           }
-          if (-not (Test-Path "Installer/dist/index.html")) {
-            throw "Installer/dist 未入库：tauri.conf.json 的 frontendDist 指向 ../dist，缺失会导致构建失败。"
+          if (-not (Test-Path "Installer/dist/assets/appicon.png")) {
+            throw "Installer/dist/assets/appicon.png 未入库：外壳用 include_bytes! 编译窗口图标，缺失会导致构建失败。"
           }
 
       # 自包含单 exe：玩家机器免装运行时（便携版与安装器 payload 共用这一份）
@@ -79,47 +73,38 @@ jobs:
           -p:PublishTrimmed=${{ env.TRIM_SAFE }}
           -o publish/win-x64
 
-      # 许可文本跟随根 LICENSE（Apache-2.0 第 4 条要求分发时随附全文）
-      - name: Sync installer license text
+      # 内核用 NSIS 编译（makensis）；choco 装完就在 PATH 里
+      - name: Install NSIS
         shell: pwsh
-        run: python Installer/scripts/sync_license.py
+        run: choco install nsis -y --no-progress
 
-      - name: Install installer dependencies
-        working-directory: Installer
-        run: npm ci
-
-      # 智能识别 tag 形态：纯数字=正式版，带 preview.N=预览版（1.2.3-preview.1 与 1.2.3preview.1 都认）；
-      # 未识别时 semver 为空，下面的构建沿用仓库内默认版本。
-      - name: Resolve version from tag
-        id: version
-        shell: pwsh
-        run: python .github/scripts/parse_version.py --github-output $env:GITHUB_OUTPUT
-
-      # 版本号两处同步：tauri.conf.json 用 --config 覆盖，
-      # installer.rs 的 CONFIG.version 决定界面显示与注册表 DisplayVersion。
-      # Tauri 只接受合法 semver，所以预览版统一归一化成 1.2.3-preview.N。
-      # --no-bundle：只要 Tauri 本体，payload 由下一步追加到 exe 尾部，不出 NSIS 包。
-      - name: Build Tauri installer
-        working-directory: Installer
+      # 只出外壳 exe，NSIS 内核由下面的步骤产出并追加到 exe 尾部。
+      # 版本号由 src-shell/build.rs 注入：CI 用当前 tag，其余一律 Mofu_Snapshot（与启动器同一套规则）。
+      - name: Build CPUI installer shell
         shell: pwsh
         run: |
-          $ver = '${{ steps.version.outputs.semver }}'
+          $ver = if ($env:MOFU_BUILD_TAG) { $env:MOFU_BUILD_TAG } else { 'Mofu_Snapshot' }
+          $env:MOFUMOFU_VERSION = $ver
+          Write-Host "安装器版本：$ver"
 
-          $tauriArgs = @('build', '--no-bundle', '--ci')
+          cargo build --release --manifest-path Installer/src-shell/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw "构建安装器外壳失败（退出码 $LASTEXITCODE）" }
 
-          if ($ver) {
-            $rs = "src-tauri/src/installer.rs"
-            $text = Get-Content -Raw -Encoding UTF8 $rs
-            $text = (New-Object System.Text.RegularExpressions.Regex 'version:\s*"[^"]*"').Replace($text, "version: `"$ver`"", 1)
-            [System.IO.File]::WriteAllText((Resolve-Path $rs), $text, (New-Object System.Text.UTF8Encoding $false))
+      # 内核只做「装文件 + 写卸载注册项 + 建快捷方式 + 生成卸载器」，不显示任何界面
+      - name: Build NSIS kernel
+        shell: pwsh
+        run: |
+          # 与外壳同一个版本号：注册项 DisplayVersion 与安装标记都写它
+          $ver = if ($env:MOFU_BUILD_TAG) { $env:MOFU_BUILD_TAG } else { 'Mofu_Snapshot' }
 
-            # --config 直接给 JSON 字符串时，双引号会被 npx.cmd 吞掉，tauri 收到
-            # {version:x.y.z} 直接报 failed to parse config，所以写临时文件按路径传
-            [System.IO.File]::WriteAllText((Join-Path $PWD 'tauri.version.json'), "{`"version`":`"$ver`"}", (New-Object System.Text.UTF8Encoding $false))
-            $tauriArgs += @('--config', 'tauri.version.json')
-          }
+          python Installer/scripts/gen_nsis_files.py --payload publish/win-x64 --version $ver
+          if ($LASTEXITCODE -ne 0) { throw "生成 NSIS 构建文件失败（退出码 $LASTEXITCODE）" }
 
-          npx tauri @tauriArgs
+          $makensis = (Get-Command makensis -ErrorAction SilentlyContinue).Source
+          if (-not $makensis) { $makensis = 'C:\Program Files (x86)\NSIS\makensis.exe' }
+
+          & $makensis /INPUTCHARSET UTF8 "/DVERSION=$ver" "/DOUT_FILE=$PWD\Installer\nsis\Mofumofu-Kernel.exe" Installer/nsis/Mofumofu.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis 失败（退出码 $LASTEXITCODE）" }
 
       - name: Stage artifacts
         shell: pwsh
@@ -129,11 +114,13 @@ jobs:
           # 便携版：单文件自包含 exe，GitHubUpdater 按资产名精确匹配它做自动更新
           Copy-Item publish/win-x64/Mofumofu.Launcher.exe dist/Mofumofu-win-x64.exe
 
-          # 单文件安装器：把同一份发布追加到安装器 exe 尾部，双击即装，
-          # 不再需要「先装一个安装器」；安装版启动器更新时下载的就是它
-          python Installer/scripts/pack_payload.py `
-            --exe Installer/src-tauri/target/release/mofumofu-installer.exe `
-            --payload publish/win-x64 `
+          # 单文件安装器：外壳 + 尾随的 NSIS 内核，双击即装；
+          # 安装版启动器更新时下载的就是它
+          $installedSize = (Get-ChildItem publish/win-x64 -Recurse -File | Measure-Object -Property Length -Sum).Sum
+          python Installer/scripts/pack_kernel.py `
+            --exe Installer/src-shell/target/release/mofumofu-installer.exe `
+            --kernel Installer/nsis/Mofumofu-Kernel.exe `
+            --installed-size $installedSize `
             --out dist/Mofumofu-Setup-win-x64.exe
 
       - name: Upload Windows artifacts

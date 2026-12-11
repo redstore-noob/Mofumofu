@@ -144,7 +144,7 @@ pub fn run_headless(options: &CliOptions) -> Option<i32> {
 
         let scope = installer::scope_for(&root);
         if scope == installer::IntegrationScope::User {
-            let report = installer::integrate(&root, scope, !options.no_shortcuts, &mut |_| {});
+            let report = installer::integrate_with_kernel(&dir, !options.no_shortcuts);
             if !report.success {
                 eprintln!("[installer] {}", report.message);
                 return Some(1);
@@ -215,7 +215,7 @@ fn run_register_only(options: &CliOptions) -> i32 {
         };
     }
 
-    let report = installer::integrate(&root, scope, !options.no_shortcuts, &mut |_| {});
+    let report = installer::integrate_with_kernel(&dir, !options.no_shortcuts);
     if !report.success {
         eprintln!("[installer] {}", report.message);
         return 1;
@@ -406,7 +406,7 @@ fn start_install(app: AppHandle, path: String) -> Result<(), String> {
                     percent: 92,
                     message: "注册卸载信息…".into(),
                 });
-                installer::integrate(&root, scope, true, &mut emit)
+                installer::integrate_with_kernel(&path, true)
             } else {
                 InstallReport {
                     success: true,

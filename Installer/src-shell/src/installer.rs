@@ -14,9 +14,13 @@ pub struct AppConfig {
     pub exe_name: &'static str,
 }
 
+/// 安装器版本：构建时由 build.rs 注入，规则与启动器的 Directory.Build.props 一致——
+/// CI 用当前 tag（MOFU_BUILD_TAG），本地 / 分支构建一律 Mofu_Snapshot。
+pub const VERSION: &str = env!("MOFUMOFU_VERSION");
+
 pub const CONFIG: AppConfig = AppConfig {
     name: "Mofumofu",
-    version: "2.4.0",
+    version: VERSION,
     publisher: "Mofumofu Project",
     exe_name: "Mofumofu.Launcher.exe",
 };
@@ -24,8 +28,14 @@ pub const CONFIG: AppConfig = AppConfig {
 /// 安装标记：启动器靠它区分「安装版」和「便携版」，决定自动更新走哪条路
 pub const INSTALL_MARKER: &str = "mofumofu.install.json";
 
-/// 卸载程序文件名：安装时由安装器自己（去掉 payload 的前半段）写进安装目录
-pub const UNINSTALLER_NAME: &str = "uninstall.exe";
+/// 卸载程序文件名：由 NSIS 内核的 WriteUninstaller 写进安装目录
+pub const UNINSTALLER_NAME: &str = "Uninstall.exe";
+
+/// NSIS 内核在尾随块里的文件名（与 Installer/scripts/pack_kernel.py 的 KERNEL_NAME 一致）
+const KERNEL_NAME: &str = "Mofumofu-Kernel.exe";
+
+/// 内核退出码：文件已经装好，但注册项 / 快捷方式写入失败
+const KERNEL_EXIT_INTEGRATE_FAILED: i32 = 3;
 
 /// 安装选项
 #[derive(Debug, Clone)]
@@ -188,7 +198,10 @@ fn is_writable_dir(dir: &Path) -> bool {
     }
 }
 
-/// 安装主流程（同步执行，应在后台线程中运行）
+/// 安装：把 NSIS 内核释放到临时目录并静默运行。
+///
+/// 内核负责释放文件、写安装标记、写卸载注册项、建快捷方式、生成卸载器；
+/// 壳只负责准备目录、跑内核、校验结果、清掉旧版本文件、把权限还给用户。
 pub fn install(
     target_dir: &str,
     options: InstallOptions,
@@ -201,32 +214,8 @@ pub fn install(
         return fail(format!("无法创建安装目录：{}", e));
     }
 
-    // 找不到载荷必须报错：以前是静默跳过，结果「安装成功」但目录是空的。
-    // 需要在没有负载的情况下跑通界面时，用 MOFUMOFU_INSTALLER_ALLOW_EMPTY_PAYLOAD=1 显式开启演示模式。
-    let Some(payload) = payload() else {
-        if allow_empty_payload() {
-            on_progress(ProgressPayload {
-                percent: 100,
-                message: "演示模式：未找到 payload，未安装任何文件".into(),
-            });
-            return InstallReport {
-                success: true,
-                message: format!(
-                    "演示模式：仅创建了目录 {}，未安装任何文件",
-                    root.display()
-                ),
-                warning: None,
-            };
-        }
-        return fail(
-            "未找到安装包文件（安装器未内嵌 payload），请重新下载安装器；\
-             调试界面可设置环境变量 MOFUMOFU_INSTALLER_ALLOW_EMPTY_PAYLOAD=1"
-                .into(),
-        );
-    };
-
     // 空间不够就先别写半个目录再失败：直接拦住，给出可读的数字
-    let required = payload.total_size();
+    let required = required_size();
     let (free, _) = disk_space(&root);
     if required > 0 && free > 0 && required > free {
         return fail(format!(
@@ -239,97 +228,72 @@ pub fn install(
     // 升级前先读旧清单，装完用它清掉「上一版有、这一版没有」的文件
     let old_files = read_manifest(&root).map(|m| m.files).unwrap_or_default();
 
-    on_progress(ProgressPayload {
-        percent: COPY_PERCENT_START,
-        message: "复制程序文件…".into(),
-    });
-    let mut progress = Progress::new(required, &mut *on_progress);
-    let copied = match &payload {
-        Payload::Embedded {
-            exe,
-            payload_offset,
-            files,
-        } => extract_embedded(exe, *payload_offset, files, &root, &mut progress),
-        Payload::Directory(dir) => copy_dir(dir, &root, &mut progress),
+    on_progress(ProgressPayload { percent: 8, message: "准备安装内核…".into() });
+    let workspace = match KernelWorkspace::create() {
+        Ok(workspace) => workspace,
+        Err(e) => return fail(e),
     };
-    if let Err(e) = copied {
-        return fail(format!("复制文件失败：{}", e));
+
+    let scope = scope_for(&root);
+    // 提权子进程装用户级目录时只放文件：HKCU 与用户桌面属于发起安装的那个账户，
+    // 提权进程（可能是另一个管理员账户）去写会落到管理员那边，用户自己反而看不到。
+    // 机器级目录本来就要管理员权限写 HKLM 与公共快捷方式，直接一起做完。
+    let integrate = !(options.files_only && scope == IntegrationScope::User);
+
+    let code = match run_kernel(
+        &workspace,
+        &root,
+        scope,
+        true,
+        integrate,
+        options.shortcuts,
+        on_progress,
+    ) {
+        Ok(code) => code,
+        Err(e) => return fail(e),
+    };
+
+    let mut warnings: Vec<String> = Vec::new();
+    match code {
+        0 => {}
+        KERNEL_EXIT_INTEGRATE_FAILED => warnings.push(format!(
+            "未能写入卸载注册项或快捷方式：「应用和功能」里可能看不到 Mofumofu，             可运行安装目录中的 {UNINSTALLER_NAME} 卸载"
+        )),
+        other => return fail(format!("安装内核执行失败（退出码 {other}）")),
     }
 
-    // 复制完必须真的存在主程序，否则说明 payload 放错了内容
-    let exe = root.join(CONFIG.exe_name);
-    if !exe.is_file() {
+    // 内核说装完了，但主程序与安装标记必须真的在，否则不能算成功
+    if !root.join(CONFIG.exe_name).is_file() {
         return fail(format!(
             "安装包不完整：未在安装目录中找到 {}",
             CONFIG.exe_name
         ));
     }
-
-    on_progress(ProgressPayload { percent: 62, message: "写入卸载程序…".into() });
-    if let Err(e) = write_uninstaller(&root, &payload) {
-        return fail(format!("写入卸载程序失败：{}", e));
+    if !manifest_path(&root).is_file() {
+        return fail(format!(
+            "安装标记 {} 未写入：启动器会把自己当成便携版，自动更新会走错分支",
+            INSTALL_MARKER
+        ));
     }
 
-    let mut files = payload.relative_files();
-    files.push(UNINSTALLER_NAME.to_string());
-
-    on_progress(ProgressPayload { percent: 66, message: "清理旧版本文件…".into() });
-    let removed = remove_stale_files(&root, &old_files, &files);
+    on_progress(ProgressPayload { percent: 90, message: "清理旧版本文件…".into() });
+    let new_files = read_manifest(&root).map(|m| m.files).unwrap_or_default();
+    let removed = remove_stale_files(&root, &old_files, &new_files);
     if removed > 0 {
         eprintln!("[installer] 已清理 {} 个旧版本文件", removed);
     }
 
-    // 标记写在安装目录里，启动器据此判断自己该走「下载安装器静默升级」而不是「覆盖自身 exe」
-    if let Err(e) = write_manifest(&root, &files, options.owner.as_deref()) {
-        return fail(format!("写入安装标记失败：{}", e));
-    }
-
-    let mut warnings: Vec<String> = Vec::new();
-    let scope = scope_for(&root);
-
-    // 提权子进程装的是用户自己的目录：HKCU 与用户桌面属于发起安装的那个账户，
-    // 提权进程（可能是另一个管理员账户）去写会落到管理员的注册表和桌面里，
-    // 用户自己反而看不到、也删不掉。所以这里只把文件权限还回去，集成留给发起安装的进程。
-    if options.files_only && scope == IntegrationScope::User {
+    // 提权安装可能用的是另一个管理员账户：文件属主变成管理员后，
+    // 真正的用户既没法自更新也删不掉，这里把权限还回去。
+    // 现在启动就提权，整趟安装都在管理员进程里跑，所以只要是提权进程装用户级目录就要还。
+    if (options.files_only || is_elevated()) && scope == IntegrationScope::User {
         if let Some(owner) = options.owner.as_deref() {
-            on_progress(ProgressPayload { percent: 70, message: "归还文件权限…".into() });
+            on_progress(ProgressPayload { percent: 94, message: "归还文件权限…".into() });
             if let Err(e) = grant_owner_access(&root, owner) {
                 let text = format!("未能把安装目录的权限授予 {owner}（{e}）");
                 eprintln!("[installer] {text}");
                 warnings.push(text);
             }
-        }
-
-        on_progress(ProgressPayload { percent: 100, message: "安装完成".into() });
-        return InstallReport {
-            success: true,
-            message: format!("已安装到 {}", root.display()),
-            warning: if warnings.is_empty() {
-                None
-            } else {
-                Some(warnings.join("；"))
-            },
-        };
-    }
-
-    on_progress(ProgressPayload { percent: 70, message: "注册卸载信息…".into() });
-    if let Err(e) = register_uninstall_entry(&root, scope) {
-        // 写卸载注册项失败（安全软件拦截、注册表被锁）不能让整个安装失败：
-        // 程序文件已经装好，用户仍可以从安装目录里的 uninstall.exe 卸载。
-        let text = format!(
-            "未能写入卸载注册项（{}）：「应用和功能」里可能看不到 Mofumofu，可运行安装目录中的 {} 卸载",
-            e, UNINSTALLER_NAME
-        );
-        eprintln!("[installer] {}", text);
-        warnings.push(text);
-    }
-
-    if options.shortcuts {
-        on_progress(ProgressPayload { percent: 85, message: "创建快捷方式…".into() });
-        if let Err(e) = create_shortcuts(&root, scope) {
-            let text = format!("未能创建快捷方式（{}）", e);
-            eprintln!("[installer] {}", text);
-            warnings.push(text);
         }
     }
 
@@ -344,7 +308,6 @@ pub fn install(
         },
     }
 }
-
 fn fail(message: String) -> InstallReport {
     InstallReport {
         success: false,
@@ -355,29 +318,6 @@ fn fail(message: String) -> InstallReport {
 
 fn ensure_directory(path: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(path)
-}
-
-/// 演示模式开关：允许在没有 payload 的情况下「安装成功」（只建目录），
-/// 用于调试界面流程。必须显式设置环境变量，避免正式安装包静默装出空目录。
-fn allow_empty_payload() -> bool {
-    matches!(
-        std::env::var("MOFUMOFU_INSTALLER_ALLOW_EMPTY_PAYLOAD").as_deref(),
-        Ok("1") | Ok("true") | Ok("TRUE") | Ok("yes")
-    )
-}
-
-/// 待安装的程序文件。
-///
-/// 正式分发包是单文件：payload 由 `scripts/pack_payload.py` 追加在安装器 exe 尾部，
-/// 运行时从自身 exe 里读出来。开发构建没有尾部，退化成 exe 同级的 payload 目录。
-pub enum Payload {
-    Embedded {
-        exe: PathBuf,
-        /// payload 数据块在 exe 中的起始偏移
-        payload_offset: u64,
-        files: Vec<PayloadFile>,
-    },
-    Directory(PathBuf),
 }
 
 /// 内嵌载荷里的单个文件
@@ -399,78 +339,17 @@ struct RawPayloadFile {
 #[derive(serde::Deserialize)]
 struct RawPayloadIndex {
     files: Vec<RawPayloadFile>,
+    /// 装完后占用的字节数（pack_kernel.py 写入）；旧包没有这个字段
+    #[serde(default)]
+    installed_size: u64,
 }
 
 /// 尾部固定 40 字节：magic + payload_offset + payload_len + index_offset + index_len
 const TRAILER_MAGIC: &[u8; 8] = b"MOFUPKG1";
 const TRAILER_SIZE: u64 = 8 + 8 * 4;
 
-pub fn payload() -> Option<Payload> {
-    if let Some(embedded) = embedded_payload() {
-        return Some(embedded);
-    }
-    payload_dir().map(Payload::Directory)
-}
-
-impl Payload {
-    /// 安装所需空间
-    fn total_size(&self) -> u64 {
-        match self {
-            Payload::Embedded { files, .. } => files.iter().map(|f| f.size).sum(),
-            Payload::Directory(dir) => dir_size(dir),
-        }
-    }
-
-    /// payload 里的相对路径清单（`/` 分隔），写进安装清单
-    fn relative_files(&self) -> Vec<String> {
-        match self {
-            Payload::Embedded { files, .. } => files
-                .iter()
-                .map(|f| join_relative(&f.path))
-                .collect(),
-            Payload::Directory(dir) => {
-                let mut out = Vec::new();
-                collect_relative_files(dir, dir, &mut out);
-                out
-            }
-        }
-    }
-
-    /// 安装器本体（不含 payload）在自身 exe 里的长度：卸载程序只需要这一段
-    fn prefix_len(&self) -> Option<u64> {
-        match self {
-            Payload::Embedded { payload_offset, .. } => Some(*payload_offset),
-            Payload::Directory(_) => None,
-        }
-    }
-}
-
-fn join_relative(path: &Path) -> String {
-    path.iter()
-        .map(|segment| segment.to_string_lossy().to_string())
-        .collect::<Vec<_>>()
-        .join("/")
-}
-
-fn collect_relative_files(root: &Path, dir: &Path, out: &mut Vec<String>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let Ok(meta) = std::fs::metadata(&path) else {
-            continue;
-        };
-        if meta.is_dir() {
-            collect_relative_files(root, &path, out);
-        } else if let Ok(relative) = path.strip_prefix(root) {
-            out.push(join_relative(relative));
-        }
-    }
-}
-
-/// 读取自身 exe 尾部的内嵌载荷；没有尾部（开发构建）或尾部损坏时返回 None
-fn embedded_payload() -> Option<Payload> {
+/// 读取自身 exe 尾部的数据块；没有尾部（开发构建）或尾部损坏时返回 None
+fn embedded_payload() -> Option<EmbeddedPayload> {
     let exe = std::env::current_exe().ok()?;
     let mut file = std::fs::File::open(&exe).ok()?;
     let len = file.metadata().ok()?.len();
@@ -519,13 +398,13 @@ fn embedded_payload() -> Option<Payload> {
         return None;
     }
 
-    Some(Payload::Embedded {
+    Some(EmbeddedPayload {
         exe,
         payload_offset,
         files,
+        installed_size: index.installed_size,
     })
 }
-
 /// 索引路径由打包脚本生成，这里仍然拒绝 `..`、绝对路径与盘符，
 /// 避免坏包把文件写到安装目录之外。
 fn safe_relative_path(path: &str) -> Option<PathBuf> {
@@ -545,38 +424,13 @@ fn safe_relative_path(path: &str) -> Option<PathBuf> {
     Some(out)
 }
 
-/// 开发用的 payload 目录位置。
-///
-/// 正式单文件包里 payload 已经内嵌，只有本地 `cargo run` / `tauri dev` 调试才会走到这里。
-/// 不能依赖当前工作目录：安装器一般是从「下载」等任意目录双击启动的，
-/// 相对路径 `payload` 会指向启动目录而不是安装器所在目录。
-fn payload_dir() -> Option<PathBuf> {
-    let mut candidates = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            candidates.push(dir.join("payload"));
-            candidates.push(dir.join("resources").join("payload"));
-        }
-    }
-    candidates.push(PathBuf::from("payload"));
-    candidates.into_iter().find(|p| p.is_dir())
-}
-
-/// 安装所需空间：优先按 payload 实际体积，payload 不存在时用估算值。
+/// 安装所需空间：优先用打包时记下的实际体积，没有就用估算值。
 pub fn required_size() -> u64 {
-    match payload() {
-        Some(payload) => {
-            let size = payload.total_size();
-            if size == 0 {
-                ESTIMATED_PAYLOAD_SIZE
-            } else {
-                size
-            }
-        }
-        None => ESTIMATED_PAYLOAD_SIZE,
+    match embedded_payload() {
+        Some(payload) if payload.installed_size > 0 => payload.installed_size,
+        _ => ESTIMATED_PAYLOAD_SIZE,
     }
 }
-
 fn manifest_path(root: &Path) -> PathBuf {
     root.join(INSTALL_MARKER)
 }
@@ -585,43 +439,6 @@ fn manifest_path(root: &Path) -> PathBuf {
 fn read_manifest(root: &Path) -> Option<InstallManifest> {
     let text = std::fs::read_to_string(manifest_path(root)).ok()?;
     serde_json::from_str(&text).ok()
-}
-
-/// 写入安装清单：版本号给启动器看，文件列表给卸载器看
-fn write_manifest(root: &Path, files: &[String], owner: Option<&str>) -> std::io::Result<()> {
-    let manifest = InstallManifest {
-        version: CONFIG.version.to_string(),
-        files: files.to_vec(),
-        owner: owner.map(str::to_string),
-    };
-    let mut text = serde_json::to_string_pretty(&manifest).map_err(std::io::Error::other)?;
-    text.push('\n');
-    std::fs::write(manifest_path(root), text)
-}
-
-/// 把安装器自身（不含 payload 的前半段）写成卸载程序。
-///
-/// 单文件安装器动辄几百 MB，整份复制进安装目录既慢又占空间；
-/// 卸载只需要「删文件 + 删注册项 + 删快捷方式」，不需要 payload，
-/// 所以只截取 exe 本体那一段。
-fn write_uninstaller(root: &Path, payload: &Payload) -> std::io::Result<()> {
-    let exe = std::env::current_exe()?;
-    let target = root.join(UNINSTALLER_NAME);
-    clear_readonly(&target);
-
-    let mut source = std::fs::File::open(&exe)?;
-    let mut out = std::fs::File::create(&target).map_err(|e| copy_error(&target, e))?;
-    match payload.prefix_len() {
-        Some(len) => {
-            std::io::copy(&mut (&mut source).take(len), &mut out)?;
-        }
-        // 开发构建没有尾部 payload，整个 exe 复制过去即可
-        None => {
-            std::io::copy(&mut source, &mut out)?;
-        }
-    }
-    out.flush()?;
-    Ok(())
 }
 
 /// 删掉旧清单里有、新清单里没有的文件，返回删除数量。
@@ -633,7 +450,7 @@ fn remove_stale_files(root: &Path, old: &[String], new: &[String]) -> usize {
     let keep: std::collections::HashSet<&str> = new.iter().map(|s| s.as_str()).collect();
     let mut removed = 0;
     for rel in old {
-        if keep.contains(rel.as_str()) || rel == UNINSTALLER_NAME || rel == INSTALL_MARKER {
+        if keep.contains(rel.as_str()) || is_protected(rel) {
             continue;
         }
         let Some(path) = safe_relative_path(rel) else {
@@ -850,6 +667,28 @@ pub fn confirm_uninstall(_root: &Path) -> bool {
     true
 }
 
+/// 提示框：提权被拒这类没有窗口可依托的场景（父进程只是提权跳板，自己不开窗口）
+#[cfg(windows)]
+pub fn show_message(text: &str, caption: &str) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        MessageBoxW, MB_ICONWARNING, MB_OK, MB_SETFOREGROUND, MB_TOPMOST,
+    };
+
+    let text = to_wide(text);
+    let caption = to_wide(caption);
+    unsafe {
+        MessageBoxW(
+            None,
+            windows::core::PCWSTR(text.as_ptr()),
+            windows::core::PCWSTR(caption.as_ptr()),
+            MB_OK | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+pub fn show_message(_text: &str, _caption: &str) {}
+
 /// 单实例保护：已经有安装器界面在跑时返回 false，后来者应当直接退出。
 ///
 /// 安装器被重复启动（用户双击两次，或安全软件把未知程序隔离重跑）时，
@@ -896,25 +735,6 @@ fn human_size(bytes: u64) -> String {
     }
 }
 
-fn dir_size(dir: &Path) -> u64 {
-    let mut total = 0;
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return 0;
-    };
-    for entry in entries.flatten() {
-        // 用 metadata（跟随符号链接），避免把目录链接当成文件漏算体积
-        let Ok(meta) = std::fs::metadata(entry.path()) else {
-            continue;
-        };
-        if meta.is_dir() {
-            total += dir_size(&entry.path());
-        } else {
-            total += meta.len();
-        }
-    }
-    total
-}
-
 /// 目标目录所在卷的可用 / 总空间（字节）。目录不存在时向上找最近的已存在父目录。
 pub fn disk_space<P: AsRef<Path>>(target: P) -> (u64, u64) {
     let mut current = target.as_ref().to_path_buf();
@@ -954,107 +774,6 @@ fn query_disk_space(dir: &Path) -> Option<(u64, u64)> {
 #[cfg(not(windows))]
 fn query_disk_space(_dir: &Path) -> Option<(u64, u64)> {
     None
-}
-
-/// 复制/解包进度：按已处理字节数换算成百分比
-struct Progress<'a> {
-    total: u64,
-    copied: u64,
-    last_percent: u8,
-    on_progress: &'a mut dyn FnMut(ProgressPayload),
-}
-
-impl<'a> Progress<'a> {
-    fn new(total: u64, on_progress: &'a mut dyn FnMut(ProgressPayload)) -> Self {
-        Self {
-            total,
-            copied: 0,
-            last_percent: COPY_PERCENT_START,
-            on_progress,
-        }
-    }
-
-    /// 累加已处理字节数，百分比每前进 1% 才发一次事件，避免事件风暴
-    fn advance(&mut self, bytes: u64) {
-        self.copied = self.copied.saturating_add(bytes);
-        let span = (COPY_PERCENT_END - COPY_PERCENT_START) as u64;
-        let percent = if self.total == 0 {
-            COPY_PERCENT_END
-        } else {
-            COPY_PERCENT_START + ((self.copied.min(self.total) * span) / self.total) as u8
-        };
-        if percent > self.last_percent {
-            self.last_percent = percent;
-            (self.on_progress)(ProgressPayload {
-                percent,
-                message: "复制程序文件…".into(),
-            });
-        }
-    }
-}
-
-/// 目标文件被占用时给出可操作的提示
-fn copy_error(path: &Path, e: std::io::Error) -> std::io::Error {
-    let hint = if e.kind() == std::io::ErrorKind::PermissionDenied {
-        "（目标文件可能正在运行，请先关闭 Mofumofu 后重试）"
-    } else {
-        ""
-    };
-    std::io::Error::new(e.kind(), format!("{}{}{}", path.display(), e, hint))
-}
-
-/// 复制 payload 目录中的文件到安装目录（开发构建用）
-fn copy_dir(src: &Path, dst: &Path, progress: &mut Progress) -> std::io::Result<()> {
-    std::fs::create_dir_all(dst)?;
-    for entry in std::fs::read_dir(src)? {
-        let entry = entry?;
-        let from = entry.path();
-        let to = dst.join(entry.file_name());
-        // metadata 跟随符号链接，目录链接按目录递归而不是当成文件复制
-        let meta = std::fs::metadata(&from)?;
-        if meta.is_dir() {
-            copy_dir(&from, &to, progress)?;
-        } else {
-            clear_readonly(&to);
-            std::fs::copy(&from, &to).map_err(|e| copy_error(&from, e))?;
-            progress.advance(meta.len());
-        }
-    }
-    Ok(())
-}
-
-/// 从安装器自身 exe 里把内嵌载荷写到安装目录
-fn extract_embedded(
-    exe: &Path,
-    payload_offset: u64,
-    files: &[PayloadFile],
-    root: &Path,
-    progress: &mut Progress,
-) -> std::io::Result<()> {
-    let mut source = std::fs::File::open(exe)?;
-    for file in files {
-        let to = root.join(&file.path);
-        if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        clear_readonly(&to);
-        source.seek(SeekFrom::Start(payload_offset + file.offset))?;
-        let mut target = std::fs::File::create(&to).map_err(|e| copy_error(&to, e))?;
-        let written = std::io::copy(&mut (&mut source).take(file.size), &mut target)?;
-        if written != file.size {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                format!(
-                    "{} 数据不完整（应为 {} 字节，实际 {} 字节）",
-                    file.path.display(),
-                    file.size,
-                    written
-                ),
-            ));
-        }
-        progress.advance(file.size);
-    }
-    Ok(())
 }
 
 /// 覆盖安装时目标文件可能带只读属性，std::fs::copy 会直接失败，先清掉
@@ -1221,19 +940,6 @@ pub fn is_uninstaller_exe() -> bool {
         .unwrap_or(false)
 }
 
-/// 把自己收到的命令行参数原样重拼一遍，并追加 `--elevated`。
-///
-/// 不能手写 `--silent --dir "..."`：安装目录可能带空格和引号，
-/// 这里按 MSVC 命令行规则重新转义，保证提权子进程拿到和本进程完全一样的参数。
-pub fn self_arguments_elevated() -> String {
-    let mut parts: Vec<String> = std::env::args_os()
-        .skip(1)
-        .map(|arg| quote_arg(&arg.to_string_lossy()))
-        .collect();
-    parts.push("--elevated".to_string());
-    parts.join(" ")
-}
-
 /// 按 MSVC 命令行解析规则给单个参数加引号
 pub fn quote_arg(arg: &str) -> String {
     if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
@@ -1266,12 +972,14 @@ pub fn quote_arg(arg: &str) -> String {
 
 /// 以管理员身份重新拉起自身并等它跑完，返回子进程退出码。
 ///
-/// 界面模式下用它代替「提权后开第二个窗口」：两个实例会抢同一个 WebView2 用户数据目录，
-/// 第二个实例会以 0x800700AA（请求的资源在使用中）启动失败。
-pub fn relaunch_elevated_wait(arguments: &str) -> Result<i32, String> {
+/// `show_window`：提权后的子进程要不要显示窗口。界面模式必须为 true，
+/// 否则安装器窗口会被 ShellExecute 的 SW_HIDE 一起藏起来。
+pub fn relaunch_elevated_wait(arguments: &str, show_window: bool) -> Result<i32, String> {
     #[cfg(windows)]
     {
         use windows::Win32::Foundation::{CloseHandle, HANDLE};
+        // WaitForSingleObject 的「永不超时」
+        const INFINITE: u32 = 0xFFFF_FFFF;
 
         if elevation_denied() {
             return Err("已申请过管理员权限但未获授权".into());
@@ -1283,7 +991,7 @@ pub fn relaunch_elevated_wait(arguments: &str) -> Result<i32, String> {
         use windows::Win32::UI::Shell::{
             ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
         };
-        use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
+        use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
 
         let exe = std::env::current_exe().map_err(|e| format!("无法定位安装器：{}", e))?;
         let exe_w = to_wide(&exe.to_string_lossy());
@@ -1296,7 +1004,7 @@ pub fn relaunch_elevated_wait(arguments: &str) -> Result<i32, String> {
             lpVerb: windows::core::PCWSTR(verb_w.as_ptr()),
             lpFile: windows::core::PCWSTR(exe_w.as_ptr()),
             lpParameters: windows::core::PCWSTR(args_w.as_ptr()),
-            nShow: SW_HIDE.0,
+            nShow: if show_window { SW_SHOWNORMAL.0 } else { SW_HIDE.0 },
             ..Default::default()
         };
 
@@ -1309,8 +1017,9 @@ pub fn relaunch_elevated_wait(arguments: &str) -> Result<i32, String> {
             if handle.is_invalid() {
                 return Err("提权启动失败：没有拿到进程句柄".into());
             }
-            // 解包上百 MB 的 payload 要几分钟，别提前放弃
-            WaitForSingleObject(handle, 600_000);
+            // 父进程只是「提权跳板」：子进程跑多久就等多久，退出码必须如实传回去。
+            // 提前放弃会让自动更新以为装完了，子进程却还在写文件。
+            WaitForSingleObject(handle, INFINITE);
             let mut code = 0u32;
             let ok = GetExitCodeProcess(handle, &mut code).is_ok();
             let _ = CloseHandle(handle);
@@ -1322,83 +1031,9 @@ pub fn relaunch_elevated_wait(arguments: &str) -> Result<i32, String> {
     }
     #[cfg(not(windows))]
     {
-        let _ = arguments;
+        let _ = (arguments, show_window);
         Err("当前平台不支持提权安装".into())
     }
-}
-
-#[cfg(windows)]
-fn register_uninstall_entry(root: &Path, scope: IntegrationScope) -> Result<(), Box<dyn std::error::Error>> {
-    use windows::Win32::System::Registry::{
-        RegCloseKey, RegCreateKeyExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
-        KEY_QUERY_VALUE, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE,
-    };
-
-    let wide = to_wide(&uninstall_subkey());
-    let mut hkey = HKEY::default();
-    // 装进 Program Files 才是机器级安装：写 HKLM，「应用和功能」照样能列出来。
-    // 其余情况一律写 HKCU——普通用户自己就能删，卸载时不用再弹 UAC。
-    let hive = match scope {
-        IntegrationScope::Machine => HKEY_LOCAL_MACHINE,
-        IntegrationScope::User => HKEY_CURRENT_USER,
-    };
-
-    unsafe {
-        // 只申请「写值 + 读值」：RegCreateKeyW 默认要 KEY_ALL_ACCESS，
-        // 在被安全软件收紧过的注册表上会直接被拒（ERROR_ACCESS_DENIED），安装就白装了。
-        let code = RegCreateKeyExW(
-            hive,
-            windows::core::PCWSTR(wide.as_ptr()),
-            None,
-            windows::core::PCWSTR::null(),
-            REG_OPTION_NON_VOLATILE,
-            KEY_SET_VALUE | KEY_QUERY_VALUE,
-            None,
-            &mut hkey,
-            None,
-        );
-        code.ok()?;
-
-        macro_rules! reg {
-            ($call:expr, $what:expr) => {
-                if let Err(e) = $call {
-                    eprintln!("[installer] 写注册表值 {} 失败：{}", $what, e);
-                    return Err(e.into());
-                }
-            };
-        }
-
-        reg!(set_reg_sz(hkey, "DisplayName", CONFIG.name), "DisplayName");
-        reg!(set_reg_sz(hkey, "DisplayVersion", CONFIG.version), "DisplayVersion");
-        reg!(set_reg_sz(hkey, "Publisher", CONFIG.publisher), "Publisher");
-        reg!(set_reg_sz(hkey, "InstallLocation", &root.to_string_lossy()), "InstallLocation");
-        reg!(
-            set_reg_sz(
-                hkey,
-                "DisplayIcon",
-                &root.join(CONFIG.exe_name).to_string_lossy(),
-            ),
-            "DisplayIcon"
-        );
-
-        // 只有真的带了卸载器才写卸载命令，否则「应用和功能」里会出现一个卸不掉的条目
-        let uninstaller = root.join(UNINSTALLER_NAME);
-        if uninstaller.is_file() {
-            let quoted = format!("\"{}\"", uninstaller.display());
-            reg!(set_reg_sz(hkey, "UninstallString", &quoted), "UninstallString");
-            reg!(set_reg_sz(hkey, "QuietUninstallString", &format!("{} --silent", quoted)), "QuietUninstallString");
-            // 「应用和功能」里不显示「修改 / 修复」按钮：安装器没有这两个功能
-            reg!(set_reg_dword(hkey, "NoModify", 1), "NoModify");
-            reg!(set_reg_dword(hkey, "NoRepair", 1), "NoRepair");
-            // 估算占用（KB），让列表里能显示体积
-            reg!(set_reg_dword(hkey, "EstimatedSize", (dir_size(root) / 1024) as u32), "EstimatedSize");
-        } else {
-            eprintln!("[installer] 未找到 {}，已跳过 UninstallString", UNINSTALLER_NAME);
-        }
-
-        RegCloseKey(hkey).ok()?;
-    }
-    Ok(())
 }
 
 #[cfg(windows)]
@@ -1418,58 +1053,6 @@ fn is_under_program_files(path: &Path) -> bool {
 #[cfg(not(windows))]
 fn is_under_program_files(_path: &Path) -> bool {
     false
-}
-
-#[cfg(windows)]
-fn set_reg_sz(
-    hkey: windows::Win32::System::Registry::HKEY,
-    name: &str,
-    value: &str,
-) -> windows::core::Result<()> {
-    use windows::Win32::System::Registry::{RegSetValueExW, REG_SZ};
-
-    let name_w = to_wide(name);
-    let value_bytes = to_wide(value);
-    // REG_SZ 数据以 UTF-16 字节序列写入，末尾含 NUL
-    let bytes: &[u8] = unsafe {
-        std::slice::from_raw_parts(
-            value_bytes.as_ptr() as *const u8,
-            value_bytes.len() * std::mem::size_of::<u16>(),
-        )
-    };
-    unsafe {
-        RegSetValueExW(
-            hkey,
-            windows::core::PCWSTR(name_w.as_ptr()),
-            None,
-            REG_SZ,
-            Some(bytes),
-        )
-        .ok()
-    }
-    .map_err(Into::into)
-}
-
-#[cfg(windows)]
-fn set_reg_dword(
-    hkey: windows::Win32::System::Registry::HKEY,
-    name: &str,
-    value: u32,
-) -> windows::core::Result<()> {
-    use windows::Win32::System::Registry::{RegSetValueExW, REG_DWORD};
-
-    let name_w = to_wide(name);
-    let bytes = value.to_le_bytes();
-    unsafe {
-        RegSetValueExW(
-            hkey,
-            windows::core::PCWSTR(name_w.as_ptr()),
-            None,
-            REG_DWORD,
-            Some(&bytes),
-        )
-        .ok()
-    }
 }
 
 /// 卸载注册项的子键名（写入与删除共用）
@@ -1529,114 +1112,6 @@ fn remove_shortcuts() {
 #[cfg(not(windows))]
 fn remove_shortcuts() {}
 
-#[cfg(not(windows))]
-fn register_uninstall_entry(
-    _root: &Path,
-    _scope: IntegrationScope,
-) -> Result<(), Box<dyn std::error::Error>> {
-    Ok(())
-}
-
-#[cfg(windows)]
-fn create_shortcuts(root: &Path, scope: IntegrationScope) -> Result<(), Box<dyn std::error::Error>> {
-    use windows::core::Interface;
-    use windows::Win32::System::Com::{
-        CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED,
-        IPersistFile,
-    };
-    use windows::Win32::UI::Shell::{
-        FOLDERID_CommonStartMenu, FOLDERID_Desktop, FOLDERID_PublicDesktop, FOLDERID_StartMenu,
-        IShellLinkW, ShellLink,
-    };
-
-    let exe = root.join(CONFIG.exe_name);
-    if !exe.exists() {
-        return Ok(());
-    }
-
-    // 机器级安装写公共桌面 / 公共开始菜单（需要管理员权限）；
-    // 用户级安装写自己的桌面 / 开始菜单，用户随时能删。
-    let folders: [&windows::core::GUID; 2] = match scope {
-        IntegrationScope::Machine => [&FOLDERID_PublicDesktop, &FOLDERID_CommonStartMenu],
-        IntegrationScope::User => [&FOLDERID_Desktop, &FOLDERID_StartMenu],
-    };
-    let mut targets = Vec::with_capacity(folders.len());
-    for folder in folders {
-        targets.push(known_folder_path(folder)?.join(format!("{}.lnk", CONFIG.name)));
-    }
-
-    unsafe {
-        // CoInitializeEx 成功（S_OK / S_FALSE）才需要配对 CoUninitialize；
-        // 失败（如 RPC_E_CHANGED_MODE）时不能调 CoUninitialize，否则会破坏线程已有的 COM 状态
-        let initialized = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
-        let result = (|| -> windows::core::Result<()> {
-            let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_ALL)?;
-            let exe_w = to_wide(&exe.to_string_lossy());
-            link.SetPath(windows::core::PCWSTR(exe_w.as_ptr()))?;
-            // 工作目录指向安装目录，避免主程序按 CWD 找资源时落到快捷方式所在目录
-            let dir_w = to_wide(&root.to_string_lossy());
-            link.SetWorkingDirectory(windows::core::PCWSTR(dir_w.as_ptr()))?;
-            let desc_w = to_wide(CONFIG.name);
-            link.SetDescription(windows::core::PCWSTR(desc_w.as_ptr()))?;
-            let persist: IPersistFile = link.cast()?;
-            for target in &targets {
-                let path_w = to_wide(&target.to_string_lossy());
-                persist.Save(windows::core::PCWSTR(path_w.as_ptr()), true)?;
-            }
-            Ok(())
-        })();
-        if initialized {
-            CoUninitialize();
-        }
-        result?;
-    }
-    Ok(())
-}
-
-/// 只补写系统集成（卸载注册项 + 快捷方式），不碰程序文件。
-///
-/// 安装时注册项 / 快捷方式被安全软件拦下后，由提权进程跑这一段：
-/// 写 HKLM 与公共快捷方式，绕开「按进程镜像拦截当前用户位置」的限制。
-pub fn integrate(
-    root: &Path,
-    scope: IntegrationScope,
-    shortcuts: bool,
-    on_progress: &mut dyn FnMut(ProgressPayload),
-) -> InstallReport {
-    if !root.join(CONFIG.exe_name).is_file() {
-        return fail(format!(
-            "{} 里没有 {}，无法补写卸载信息",
-            root.display(),
-            CONFIG.exe_name
-        ));
-    }
-
-    let mut warnings: Vec<String> = Vec::new();
-
-    on_progress(ProgressPayload { percent: 20, message: "注册卸载信息…".into() });
-    if let Err(e) = register_uninstall_entry(root, scope) {
-        warnings.push(format!("未能写入卸载注册项（{}）", e));
-    }
-
-    if shortcuts {
-        on_progress(ProgressPayload { percent: 60, message: "创建快捷方式…".into() });
-        if let Err(e) = create_shortcuts(root, scope) {
-            warnings.push(format!("未能创建快捷方式（{}）", e));
-        }
-    }
-
-    on_progress(ProgressPayload { percent: 100, message: "安装完成".into() });
-    if warnings.is_empty() {
-        InstallReport {
-            success: true,
-            message: format!("已补写 {} 的卸载信息与快捷方式", root.display()),
-            warning: None,
-        }
-    } else {
-        fail(warnings.join("；"))
-    }
-}
-
 /// 卸载注册项是否写在 HKLM（提权补写或装进 Program Files 时会这样）。
 /// 读 HKLM 普通用户也有权限，用它决定卸载时要不要提权。
 #[cfg(windows)]
@@ -1679,11 +1154,6 @@ fn known_folder_path(folder_id: &windows::core::GUID) -> Result<PathBuf, Box<dyn
     // SHGetKnownFolderPath 返回的缓冲区由调用方用 CoTaskMemFree 释放，否则每次调用都泄漏
     unsafe { CoTaskMemFree(Some(path.as_ptr() as *const core::ffi::c_void)) };
     Ok(PathBuf::from(text?))
-}
-
-#[cfg(not(windows))]
-fn create_shortcuts(_root: &Path, _scope: IntegrationScope) -> Result<(), Box<dyn std::error::Error>> {
-    Ok(())
 }
 
 fn to_wide(s: &str) -> Vec<u16> {
@@ -1989,3 +1459,197 @@ mod permission_tests {
     }
 }
 
+// ---------------------------------------------------------------------------
+// NSIS 内核
+// ---------------------------------------------------------------------------
+
+/// 追加在壳 exe 尾部的数据块：正式包里只有一个文件——NSIS 内核
+pub struct EmbeddedPayload {
+    exe: PathBuf,
+    payload_offset: u64,
+    files: Vec<PayloadFile>,
+    /// 装完后占用的字节数（构建期由 pack_kernel.py 写进索引）
+    installed_size: u64,
+}
+
+/// 内核来源：正式包里在自身 exe 尾部，开发构建放在 exe 同级的 kernel/ 目录
+enum KernelSource {
+    Embedded { exe: PathBuf, offset: u64, size: u64 },
+    File(PathBuf),
+}
+
+fn kernel_source() -> Option<KernelSource> {
+    if let Some(embedded) = embedded_payload() {
+        for file in &embedded.files {
+            if file.path == Path::new(KERNEL_NAME) {
+                return Some(KernelSource::Embedded {
+                    exe: embedded.exe.clone(),
+                    offset: embedded.payload_offset + file.offset,
+                    size: file.size,
+                });
+            }
+        }
+    }
+
+    let exe = std::env::current_exe().ok()?;
+    let candidate = exe.parent()?.join("kernel").join(KERNEL_NAME);
+    candidate.is_file().then_some(KernelSource::File(candidate))
+}
+
+/// 把尾随块里的内核写到目标路径
+fn extract_kernel(exe: &Path, offset: u64, size: u64, target: &Path) -> std::io::Result<()> {
+    let mut source = std::fs::File::open(exe)?;
+    source.seek(SeekFrom::Start(offset))?;
+    let mut out = std::fs::File::create(target)?;
+    let written = std::io::copy(&mut (&mut source).take(size), &mut out)?;
+    if written != size {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("安装内核数据不完整（应为 {size} 字节，实际 {written} 字节）"),
+        ));
+    }
+    out.flush()?;
+    Ok(())
+}
+
+/// 内核的工作目录：内核 exe 与进度文件都放这里，结束（无论成败）时整个删掉。
+///
+/// 内核必须在临时目录里运行：它启动时要把自己的插件释放到临时目录。
+struct KernelWorkspace {
+    dir: PathBuf,
+    kernel: PathBuf,
+    status: PathBuf,
+}
+
+impl KernelWorkspace {
+    fn create() -> Result<Self, String> {
+        let dir = std::env::temp_dir().join(format!("mofumofu-setup-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).map_err(|e| format!("无法创建临时目录：{}", e))?;
+
+        let kernel = dir.join(KERNEL_NAME);
+        match kernel_source() {
+            Some(KernelSource::Embedded { exe, offset, size }) => {
+                extract_kernel(&exe, offset, size, &kernel)
+                    .map_err(|e| format!("无法释放安装内核：{}", e))?;
+            }
+            Some(KernelSource::File(path)) => {
+                std::fs::copy(&path, &kernel).map_err(|e| format!("无法复制安装内核：{}", e))?;
+            }
+            None => {
+                return Err("未找到安装内核（安装器未内嵌 NSIS 内核），请重新下载安装器".into())
+            }
+        }
+
+        let status = dir.join("status.txt");
+        Ok(Self { dir, kernel, status })
+    }
+}
+
+impl Drop for KernelWorkspace {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// 静默运行内核，轮询进度文件回传百分比，返回内核退出码
+fn run_kernel(
+    workspace: &KernelWorkspace,
+    root: &Path,
+    scope: IntegrationScope,
+    files: bool,
+    integrate: bool,
+    shortcuts: bool,
+    on_progress: &mut dyn FnMut(ProgressPayload),
+) -> Result<i32, String> {
+    let mut command = std::process::Command::new(&workspace.kernel);
+    command
+        .arg("/S")
+        .env("MOFUMOFU_INSTDIR", root)
+        .env(
+            "MOFUMOFU_SCOPE",
+            match scope {
+                IntegrationScope::User => "user",
+                IntegrationScope::Machine => "machine",
+            },
+        )
+        .env("MOFUMOFU_FILES", if files { "1" } else { "0" })
+        .env("MOFUMOFU_INTEGRATE", if integrate { "1" } else { "0" })
+        .env("MOFUMOFU_SHORTCUTS", if shortcuts { "1" } else { "0" })
+        .env("MOFUMOFU_STATUS", &workspace.status);
+
+    let mut child = command
+        .spawn()
+        .map_err(|e| format!("无法启动安装内核：{}", e))?;
+
+    let span = (COPY_PERCENT_END - COPY_PERCENT_START) as u64;
+    let mut last_percent = 0u8;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status.code().unwrap_or(-1)),
+            Ok(None) => {}
+            Err(e) => return Err(format!("等待安装内核失败：{}", e)),
+        }
+
+        if let Ok(text) = std::fs::read_to_string(&workspace.status) {
+            if let Ok(kernel_percent) = text.trim().parse::<u8>() {
+                let kernel_percent = kernel_percent.min(100);
+                let percent = COPY_PERCENT_START + ((kernel_percent as u64 * span) / 100) as u8;
+                if percent > last_percent {
+                    last_percent = percent;
+                    on_progress(ProgressPayload {
+                        percent,
+                        message: if kernel_percent >= 100 {
+                            "注册卸载信息…".into()
+                        } else {
+                            "复制程序文件…".into()
+                        },
+                    });
+                }
+            }
+        }
+
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+}
+
+/// 只补系统集成（卸载注册项 + 快捷方式），不碰程序文件：内核的「只集成」模式。
+///
+/// 提权进程只放文件时由发起安装的用户进程调用：注册项与快捷方式必须写在用户自己的
+/// HKCU 与桌面上，提权进程（可能是另一个管理员账户）去写会落到管理员那边。
+pub fn integrate_with_kernel(target_dir: &str, shortcuts: bool) -> InstallReport {
+    let root = PathBuf::from(target_dir);
+    if !root.join(CONFIG.exe_name).is_file() {
+        return fail(format!(
+            "{} 里没有 {}，无法补写卸载信息",
+            root.display(),
+            CONFIG.exe_name
+        ));
+    }
+
+    let workspace = match KernelWorkspace::create() {
+        Ok(workspace) => workspace,
+        Err(e) => return fail(e),
+    };
+
+    let scope = scope_for(&root);
+    let code = match run_kernel(&workspace, &root, scope, false, true, shortcuts, &mut |_| {}) {
+        Ok(code) => code,
+        Err(e) => return fail(e),
+    };
+
+    let message = format!("已补写 {} 的卸载信息与快捷方式", root.display());
+    match code {
+        0 => InstallReport { success: true, message, warning: None },
+        KERNEL_EXIT_INTEGRATE_FAILED => InstallReport {
+            success: true,
+            message,
+            warning: Some("未能写入卸载注册项或快捷方式".into()),
+        },
+        other => fail(format!("安装内核执行失败（退出码 {other}）")),
+    }
+}
+
+/// 清理旧文件时必须留下的：NSIS 卸载器与安装标记
+fn is_protected(rel: &str) -> bool {
+    rel.eq_ignore_ascii_case(UNINSTALLER_NAME) || rel.eq_ignore_ascii_case(INSTALL_MARKER)
+}

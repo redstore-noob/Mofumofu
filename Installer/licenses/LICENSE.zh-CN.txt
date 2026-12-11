@@ -158,3 +158,11 @@ Copyright (c) CreateLab, SKProCH, appleneko2001 and Contributors
 特定用途适用性和非侵权的担保。在任何情况下，作者或版权持有人均不对因本软件
 或本软件的使用或其他交易而产生、引起或与之相关的任何索赔、损害或其他责任
 承担责任，无论是在合同诉讼、侵权诉讼还是其他诉讼中。
+
+2. IconPark（图标矢量路径，已收录进 NekoUI/Controls/IconParkGlyphs.cs）-
+   Apache 许可协议 2.0
+   项目地址：https://github.com/bytedance/IconPark
+   版权：Copyright (c) ByteDance Ltd. 保留所有权利。
+
+   本项目的图标图形取自 IconPark 图标集。IconPark 采用 Apache 许可协议 2.0，
+   与本项目所用协议相同；Apache 许可协议 2.0 全文已在上文列出。
