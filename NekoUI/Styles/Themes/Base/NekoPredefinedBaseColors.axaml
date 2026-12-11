@@ -1,0 +1,198 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:themes="clr-namespace:NekoUI.Themes">
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="{x:Static themes:Theme.NekoLight}">
+      <Color x:Key="NekoValidationErrorColor">#F44336</Color>
+      <Color x:Key="NekoBackgroundColor">#FFFFFFFF</Color>
+      <Color x:Key="NekoPaperColor">#FFFAFAFA</Color>
+      <Color x:Key="NekoCardBackgroundColor">#FFFFFFFF</Color>
+      <Color x:Key="NekoToolBarBackgroundColor">#FFF5F5F5</Color>
+      <Color x:Key="NekoBodyColor">#DD000000</Color>
+      <Color x:Key="NekoBodyLightColor">#89000000</Color>
+      <Color x:Key="NekoColumnHeaderColor">#BC000000</Color>
+      <Color x:Key="NekoCheckBoxOffColor">#89000000</Color>
+      <Color x:Key="NekoCheckBoxDisabledColor">#FFBDBDBD</Color>
+      <Color x:Key="NekoTextBoxBorderColor">#89000000</Color>
+      <Color x:Key="NekoGroupBoxBorderColor">#89000000</Color>
+      <Color x:Key="NekoDividerColor">#1F000000</Color>
+      <Color x:Key="NekoSelectionColor">#FFDEDEDE</Color>
+      <Color x:Key="NekoToolForegroundColor">#FF616161</Color>
+      <Color x:Key="NekoToolBackgroundColor">#FFE0E0E0</Color>
+      <Color x:Key="NekoFlatButtonClickColor">#FFDEDEDE</Color>
+      <Color x:Key="NekoFlatButtonRippleColor">#FFB6B6B6</Color>
+      <Color x:Key="NekoToolTipBackgroundColor">#757575</Color>
+      <Color x:Key="NekoChipBackgroundColor">#12000000</Color>
+      <Color x:Key="NekoSnackbarBackgroundColor">#FF323232</Color>
+      <Color x:Key="NekoSnackbarMouseOverColor">#FF464642</Color>
+      <Color x:Key="NekoSnackbarRippleColor">#FFB6B6B6</Color>
+      <Color x:Key="NekoTextFieldBoxBackgroundColor">#0F000000</Color>
+      <Color x:Key="NekoTextFieldBoxHoverBackgroundColor">#14000000</Color>
+      <Color x:Key="NekoTextFieldBoxDisabledBackgroundColor">#08000000</Color>
+      <Color x:Key="NekoTextAreaBorderColor">#BC000000</Color>
+      <Color x:Key="NekoTextAreaInactiveBorderColor">#0F000000</Color>
+      <Color x:Key="NekoDataGridRowHoverBackgroundColor">#0A000000</Color>
+      
+      <Color x:Key="NekoHyperlinkColor">#FF1F50D0</Color>
+      <Color x:Key="NekoHyperlinkVisitedColor">#FF681DA8</Color>
+
+      <Color x:Key="NekoCaptionButtonBackgroundColor">#20000000</Color>
+      <Color x:Key="NekoCaptionButtonBorderBrushColor">#30000000</Color>
+
+      <SolidColorBrush x:Key="NekoValidationErrorColorBrush" Color="{StaticResource NekoValidationErrorColor}" />
+      <SolidColorBrush x:Key="NekoThemeBackgroundBrush" Color="{StaticResource NekoBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoPaperBrush" Color="{StaticResource NekoPaperColor}" />
+      <SolidColorBrush x:Key="NekoCardBackgroundBrush" Color="{StaticResource NekoCardBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoToolBarBackgroundBrush"
+                       Color="{StaticResource NekoToolBarBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoBodyBrush" Color="{StaticResource NekoBodyColor}" />
+      <SolidColorBrush x:Key="NekoBodyLightBrush" Color="{StaticResource NekoBodyLightColor}" />
+      <SolidColorBrush x:Key="NekoColumnHeaderBrush" Color="{StaticResource NekoColumnHeaderColor}" />
+      <SolidColorBrush x:Key="NekoCheckBoxOffBrush" Color="{StaticResource NekoCheckBoxOffColor}" />
+      <SolidColorBrush x:Key="NekoCheckBoxDisabledBrush"
+                       Color="{StaticResource NekoCheckBoxDisabledColor}" />
+      <SolidColorBrush x:Key="NekoTextBoxBorderBrush" Color="{StaticResource NekoTextBoxBorderColor}" />
+      <SolidColorBrush x:Key="NekoGroupBoxBorderBrush" Color="{StaticResource NekoGroupBoxBorderColor}" />
+      <SolidColorBrush x:Key="NekoDividerBrush" Color="{StaticResource NekoDividerColor}" />
+      <SolidColorBrush x:Key="NekoSelectionBrush" Color="{StaticResource NekoSelectionColor}" />
+      <SolidColorBrush x:Key="NekoToolForegroundBrush" Color="{StaticResource NekoToolForegroundColor}" />
+      <SolidColorBrush x:Key="NekoToolBackgroundBrush" Color="{StaticResource NekoToolBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoFlatButtonClickBrush"
+                       Color="{StaticResource NekoFlatButtonClickColor}" />
+      <SolidColorBrush x:Key="NekoFlatButtonRippleBrush"
+                       Color="{StaticResource NekoFlatButtonRippleColor}" />
+      <SolidColorBrush x:Key="NekoToolTipBackgroundBrush"
+                       Color="{StaticResource NekoToolTipBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoChipBackgroundBrush" Color="{StaticResource NekoChipBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoSnackbarBackgroundBrush"
+                       Color="{StaticResource NekoSnackbarBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoSnackbarMouseOverBrush"
+                       Color="{StaticResource NekoSnackbarMouseOverColor}" />
+      <SolidColorBrush x:Key="NekoSnackbarRippleBrush" Color="{StaticResource NekoSnackbarRippleColor}" />
+      <SolidColorBrush x:Key="NekoTextFieldBoxBackgroundBrush"
+                       Color="{StaticResource NekoTextFieldBoxBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoTextFieldBoxHoverBackgroundBrush"
+                       Color="{StaticResource NekoTextFieldBoxHoverBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoTextFieldBoxDisabledBackgroundBrush"
+                       Color="{StaticResource NekoTextFieldBoxDisabledBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoTextAreaBorderBrush" Color="{StaticResource NekoTextAreaBorderColor}" />
+      <SolidColorBrush x:Key="NekoTextAreaInactiveBorderBrush"
+                       Color="{StaticResource NekoTextAreaInactiveBorderColor}" />
+      <SolidColorBrush x:Key="NekoDataGridRowHoverBackgroundBrush"
+                       Color="{StaticResource NekoDataGridRowHoverBackgroundColor}" />
+      
+      <SolidColorBrush x:Key="NekoHyperlinkBrush"
+                       Color="{StaticResource NekoHyperlinkColor}"/>
+      <SolidColorBrush x:Key="NekoHyperlinkVisitedBrush"
+                       Color="{StaticResource NekoHyperlinkVisitedColor}"/>
+
+      <SolidColorBrush x:Key="NekoCaptionButtonBackground" Color="{StaticResource NekoCaptionButtonBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoCaptionButtonBorderBrush" Color="{StaticResource NekoCaptionButtonBorderBrushColor}" />
+    </ResourceDictionary>
+
+    <ResourceDictionary x:Key="{x:Static themes:Theme.NekoDark}">
+      <Color x:Key="NekoValidationErrorColor">#f44336</Color>
+      <Color x:Key="NekoBackgroundColor">#FF000000</Color>
+      <Color x:Key="NekoPaperColor">#FF303030</Color>
+      <Color x:Key="NekoCardBackgroundColor">#FF424242</Color>
+      <Color x:Key="NekoToolBarBackgroundColor">#FF212121</Color>
+      <Color x:Key="NekoBodyColor">#DDFFFFFF</Color>
+      <Color x:Key="NekoBodyLightColor">#89FFFFFF</Color>
+      <Color x:Key="NekoColumnHeaderColor">#BCFFFFFF</Color>
+      <Color x:Key="NekoCheckBoxOffColor">#89FFFFFF</Color>
+      <Color x:Key="NekoCheckBoxDisabledColor">#FF647076</Color>
+      <Color x:Key="NekoTextBoxBorderColor">#89FFFFFF</Color>
+      <Color x:Key="NekoGroupBoxBorderColor">#89FFFFFF</Color>
+      <Color x:Key="NekoDividerColor">#1FFFFFFF</Color>
+      <Color x:Key="NekoSelectionColor">#757575</Color>
+      <Color x:Key="NekoToolForegroundColor">#FF616161</Color>
+      <Color x:Key="NekoToolBackgroundColor">#FFe0e0e0</Color>
+      <Color x:Key="NekoFlatButtonClickColor">#19757575</Color>
+      <Color x:Key="NekoFlatButtonRippleColor">#FFB6B6B6</Color>
+      <Color x:Key="NekoToolTipBackgroundColor">#eeeeee</Color>
+      <Color x:Key="NekoChipBackgroundColor">#FF2E3C43</Color>
+      <Color x:Key="NekoSnackbarBackgroundColor">#FFCDCDCD</Color>
+      <Color x:Key="NekoSnackbarMouseOverColor">#FFB9B9BD</Color>
+      <Color x:Key="NekoSnackbarRippleColor">#FF494949</Color>
+      <Color x:Key="NekoTextFieldBoxBackgroundColor">#1AFFFFFF</Color>
+      <Color x:Key="NekoTextFieldBoxHoverBackgroundColor">#1FFFFFFF</Color>
+      <Color x:Key="NekoTextFieldBoxDisabledBackgroundColor">#0DFFFFFF</Color>
+      <Color x:Key="NekoTextAreaBorderColor">#BCFFFFFF</Color>
+      <Color x:Key="NekoTextAreaInactiveBorderColor">#1AFFFFFF</Color>
+      <Color x:Key="NekoDataGridRowHoverBackgroundColor">#14FFFFFF</Color>
+      
+      <Color x:Key="NekoHyperlinkColor">#FF7EAAFF</Color>
+      <Color x:Key="NekoHyperlinkVisitedColor">#FFD19EFA</Color>
+
+      <Color x:Key="NekoCaptionButtonBackgroundColor">#20FFFFFF</Color>
+      <Color x:Key="NekoCaptionButtonBorderBrushColor">#30FFFFFF</Color>
+
+      <SolidColorBrush x:Key="NekoValidationErrorColorBrush" Color="{StaticResource NekoValidationErrorColor}" />
+      <SolidColorBrush x:Key="NekoThemeBackgroundBrush" Color="{StaticResource NekoBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoPaperBrush" Color="{StaticResource NekoPaperColor}" />
+      <SolidColorBrush x:Key="NekoCardBackgroundBrush" Color="{StaticResource NekoCardBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoToolBarBackgroundBrush"
+                       Color="{StaticResource NekoToolBarBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoBodyBrush" Color="{StaticResource NekoBodyColor}" />
+      <SolidColorBrush x:Key="NekoBodyLightBrush" Color="{StaticResource NekoBodyLightColor}" />
+      <SolidColorBrush x:Key="NekoColumnHeaderBrush" Color="{StaticResource NekoColumnHeaderColor}" />
+      <SolidColorBrush x:Key="NekoCheckBoxOffBrush" Color="{StaticResource NekoCheckBoxOffColor}" />
+      <SolidColorBrush x:Key="NekoCheckBoxDisabledBrush"
+                       Color="{StaticResource NekoCheckBoxDisabledColor}" />
+      <SolidColorBrush x:Key="NekoTextBoxBorderBrush" Color="{StaticResource NekoTextBoxBorderColor}" />
+      <SolidColorBrush x:Key="NekoGroupBoxBorderBrush" Color="{StaticResource NekoGroupBoxBorderColor}" />
+      <SolidColorBrush x:Key="NekoDividerBrush" Color="{StaticResource NekoDividerColor}" />
+      <SolidColorBrush x:Key="NekoSelectionBrush" Color="{StaticResource NekoSelectionColor}" />
+      <SolidColorBrush x:Key="NekoToolForegroundBrush" Color="{StaticResource NekoToolForegroundColor}" />
+      <SolidColorBrush x:Key="NekoToolBackgroundBrush" Color="{StaticResource NekoToolBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoFlatButtonClickBrush"
+                       Color="{StaticResource NekoFlatButtonClickColor}" />
+      <SolidColorBrush x:Key="NekoFlatButtonRippleBrush"
+                       Color="{StaticResource NekoFlatButtonRippleColor}" />
+      <SolidColorBrush x:Key="NekoToolTipBackgroundBrush"
+                       Color="{StaticResource NekoToolTipBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoChipBackgroundBrush" Color="{StaticResource NekoChipBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoSnackbarBackgroundBrush"
+                       Color="{StaticResource NekoSnackbarBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoSnackbarMouseOverBrush"
+                       Color="{StaticResource NekoSnackbarMouseOverColor}" />
+      <SolidColorBrush x:Key="NekoSnackbarRippleBrush" Color="{StaticResource NekoSnackbarRippleColor}" />
+      <SolidColorBrush x:Key="NekoTextFieldBoxBackgroundBrush"
+                       Color="{StaticResource NekoTextFieldBoxBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoTextFieldBoxHoverBackgroundBrush"
+                       Color="{StaticResource NekoTextFieldBoxHoverBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoTextFieldBoxDisabledBackgroundBrush"
+                       Color="{StaticResource NekoTextFieldBoxDisabledBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoTextAreaBorderBrush" Color="{StaticResource NekoTextAreaBorderColor}" />
+      <SolidColorBrush x:Key="NekoTextAreaInactiveBorderBrush"
+                       Color="{StaticResource NekoTextAreaInactiveBorderColor}" />
+      <SolidColorBrush x:Key="NekoDataGridRowHoverBackgroundBrush"
+                       Color="{StaticResource NekoDataGridRowHoverBackgroundColor}" />
+      
+      <SolidColorBrush x:Key="NekoHyperlinkBrush"
+                       Color="{StaticResource NekoHyperlinkColor}"/>
+      <SolidColorBrush x:Key="NekoHyperlinkVisitedBrush"
+                       Color="{StaticResource NekoHyperlinkVisitedColor}"/>
+
+      <SolidColorBrush x:Key="NekoCaptionButtonBackground" Color="{StaticResource NekoCaptionButtonBackgroundColor}" />
+      <SolidColorBrush x:Key="NekoCaptionButtonBorderBrush" Color="{StaticResource NekoCaptionButtonBorderBrushColor}" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+
+  <Color x:Key="NekoLightBackgroundColor">#FFFAFAFA</Color>
+  <Color x:Key="NekoLightForegroundColor">#DD000000</Color>
+  <Color x:Key="NekoDarkBackgroundColor">#FF303030</Color>
+  <Color x:Key="NekoDarkForegroundColor">#FFFAFAFA</Color>
+  <Color x:Key="NekoDarkSeparatorBackgroundColor">#1F000000</Color>
+  <Color x:Key="NekoLightSeparatorBackgroundColor">#1FFFFFFF</Color>
+  <Color x:Key="NekoValidationErrorForegroundColor">#000000</Color>
+  
+
+  <SolidColorBrush x:Key="NekoLightBackgroundBrush" Color="{StaticResource NekoLightBackgroundColor}" />
+  <SolidColorBrush x:Key="NekoLightForegroundBrush" Color="{StaticResource NekoLightForegroundColor}" />
+  <SolidColorBrush x:Key="NekoDarkBackgroundBrush" Color="{StaticResource NekoDarkBackgroundColor}" />
+  <SolidColorBrush x:Key="NekoDarkForegroundBrush" Color="{StaticResource NekoDarkForegroundColor}" />
+  <SolidColorBrush x:Key="NekoDarkSeparatorBackgroundBrush" Color="{StaticResource NekoDarkSeparatorBackgroundColor}" />
+  <SolidColorBrush x:Key="NekoLightSeparatorBackgroundBrush" Color="{StaticResource NekoLightSeparatorBackgroundColor}" />
+  <SolidColorBrush x:Key="NekoValidationErrorForegroundBrush" Color="{StaticResource NekoValidationErrorForegroundColor}" />
+</ResourceDictionary>

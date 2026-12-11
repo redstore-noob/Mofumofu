@@ -1,0 +1,116 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="NekoUI.Styles.NekoToolKit">
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <!-- Localization -->
+        <ResourceInclude Source="avares://NekoUI/Styles/InvariantResources.xaml" />
+        <!-- Cross-project resource cannot be compile-time merged. -->
+        <ResourceInclude Source="avares://NekoUI/Ripple/Theme.axaml" />
+
+        <!-- MD3 形状令牌：必须排在所有控件主题之前合并，否则主题里的 {StaticResource Shape*} 在运行期解析不到 -->
+        <MergeResourceInclude Source="avares://NekoUI/Styles/SharedResources.axaml" />
+
+        <!-- 内置控件主题 -->
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Controls/Badge.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Controls/Badged.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Controls/Card.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Controls/CircleClockPicker.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Controls/CircleClockPickerCell.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Controls/Clock.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Controls/ColorZone.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Controls/ContentExpandControl.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Controls/FloatingButton.axaml" />
+            <MergeResourceInclude Source="avares://NekoUI/Styles/Controls/NekoUnderline.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Controls/NavigationDrawer.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Controls/Scroller.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Controls/SideSheet.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Controls/SnackbarHost.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/AdornerLayer.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/AutoCompleteBox.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/Button.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/ButtonSpinner.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/Calendar.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/CalendarButton.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/CalendarDatePicker.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/CalendarDayButton.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/CalendarItem.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/Carousel.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/CarouselPage.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/CheckBox.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/CommandBar.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/ComboBox.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/ComboBoxItem.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/ContentControl.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/ContentPage.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/ContextMenu.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/DataValidationErrors.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/DatePicker.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/DrawerPage.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/DropDownButton.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/EmbeddableControlRoot.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/Expander.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/FlyoutPresenter.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/FontFamily.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/GridSplitter.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/GroupBox.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/HeaderedContentControl.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/HyperlinkButton.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/ItemsControl.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/Label.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/ListBox.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/ListBoxItem.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/ManagedFileChooser.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/Menu.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/MenuFlyoutPresenter.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/MenuItem.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/MenuScrollViewer.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/NavigationPage.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/NotificationCard.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/NumericUpDown.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/OverlayPopupHost.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/PathIcon.xaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/PipsPager.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/PopupRoot.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/ProgressBar.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/RadioButton.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/RefreshContainer.xaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/RefreshVisualizer.xaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/RepeatButton.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/ScrollBar.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/ScrollViewer.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/SelectableTextBlock.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/Separator.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/Slider.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/SplitButton.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/SplitView.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/TabControl.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/TabItem.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/TabStrip.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/TabStripItem.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/TabbedPage.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/TableView.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/TableViewCell.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/TableViewColumnHeader.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/TableViewRow.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/TextBlock.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/TextBox.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/TextSelectionHandle.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/ThemeVariantScope.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/TimePicker.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/ToggleButton.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/ToggleSwitch.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/ToolTip.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/TransitioningContentControl.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/TreeView.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/TreeViewItem.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/Window.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/WindowDrawnDecorations.axaml" />
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Resources/Themes/WindowNotificationManager.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <StyleInclude Source="avares://NekoUI/Styles/UserControl.axaml" />
+</Styles>

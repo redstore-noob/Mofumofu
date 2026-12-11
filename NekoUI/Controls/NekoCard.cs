@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Templates;
 using Avalonia.Media;
+using NekoUI.Services;
 
 namespace NekoUI.Controls;
 
@@ -34,7 +35,7 @@ public class NekoCard : ContentControl
     public NekoCard()
     {
         BorderThickness = new Thickness(1);
-        CornerRadius = new CornerRadius(12);
+        CornerRadius = NekoShape.Card;
         // 设计规范：卡片默认使用原生 backdrop blur，保证文字可读性。
         // 若宿主已关闭全局毛玻璃，新建卡片不能再偷偷带上模糊。
         SetCurrentValue(BackgroundEffectProperty, NekoGlass.CreateEffect(BlurRadius));

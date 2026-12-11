@@ -20,6 +20,19 @@ public sealed record IconParkShape(
 
 public static class IconParkGlyphs
 {
+    // 日历（IconPark Calendar，48 网格）。IconFluentCalendar 是历史别名，插件侧仍可能按旧名引用，两个 Key 共用同一组图形。
+    private static readonly IconParkShape[] CalendarShapes =
+    [
+        new IconParkShape(Geometry.Parse("M5 19H43V40C43 41.1046 42.1046 42 41 42H7C5.89543 42 5 41.1046 5 40V19Z"), IconParkPaint.AccentSoft, true, IconParkPaint.Accent),
+        new IconParkShape(Geometry.Parse("M5 9C5 7.89543 5.89543 7 7 7H41C42.1046 7 43 7.89543 43 9V19H5V9Z"), IconParkPaint.None, true, IconParkPaint.Accent),
+        new IconParkShape(Geometry.Parse("M16 4V12"), IconParkPaint.None, true, IconParkPaint.Accent),
+        new IconParkShape(Geometry.Parse("M32 4V12"), IconParkPaint.None, true, IconParkPaint.Accent),
+        new IconParkShape(Geometry.Parse("M28 34H34"), IconParkPaint.None, true, IconParkPaint.Text),
+        new IconParkShape(Geometry.Parse("M14 34H20"), IconParkPaint.None, true, IconParkPaint.Text),
+        new IconParkShape(Geometry.Parse("M28 26H34"), IconParkPaint.None, true, IconParkPaint.Text),
+        new IconParkShape(Geometry.Parse("M14 26H20"), IconParkPaint.None, true, IconParkPaint.Text),
+    ];
+
     public static readonly IReadOnlyDictionary<string, IconParkShape[]> ByKey =
         new Dictionary<string, IconParkShape[]>
         {
@@ -44,6 +57,14 @@ public static class IconParkGlyphs
             [
             new IconParkShape(Geometry.Parse("M36 18L24 30L12 18"), IconParkPaint.None, true, IconParkPaint.Accent),
             ],
+            ["IconChevronLeft"] =
+            [
+            new IconParkShape(Geometry.Parse("M31 36L19 24L31 12"), IconParkPaint.None, true, IconParkPaint.Accent),
+            ],
+            ["IconChevronRight"] =
+            [
+            new IconParkShape(Geometry.Parse("M19 12L31 24L19 36"), IconParkPaint.None, true, IconParkPaint.Accent),
+            ],
             ["IconClock"] =
             [
             new IconParkShape(Geometry.Parse("M24 44C35.0457 44 44 35.0457 44 24C44 12.9543 35.0457 4 24 4C12.9543 4 4 12.9543 4 24C4 35.0457 12.9543 44 24 44Z"), IconParkPaint.AccentSoft, true, IconParkPaint.Accent),
@@ -53,6 +74,16 @@ public static class IconParkGlyphs
             [
             new IconParkShape(Geometry.Parse("M8 8L40 40"), IconParkPaint.None, true, IconParkPaint.Accent),
             new IconParkShape(Geometry.Parse("M8 40L40 8"), IconParkPaint.None, true, IconParkPaint.Accent),
+            ],
+            ["IconClipboard"] =
+            [
+            new IconParkShape(Geometry.Parse("M17 7H16H10C8.89543 7 8 7.89543 8 9L8 42C8 43.1046 8.89543 44 10 44H38C39.1046 44 40 43.1046 40 42V9C40 7.89543 39.1046 7 38 7H33.0499H31"), IconParkPaint.None, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M17 4H31V10H17Z"), IconParkPaint.AccentSoft, true, IconParkPaint.Accent),
+            ],
+            ["IconCopy"] =
+            [
+            new IconParkShape(Geometry.Parse("M13 12.4316V7.8125C13 6.2592 14.2592 5 15.8125 5H40.1875C41.7408 5 43 6.2592 43 7.8125V32.1875C43 33.7408 41.7408 35 40.1875 35H35.5163"), IconParkPaint.None, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M32.1875 13H7.8125C6.2592 13 5 14.2592 5 15.8125V40.1875C5 41.7408 6.2592 43 7.8125 43H32.1875C33.7408 43 35 41.7408 35 40.1875V15.8125C35 14.2592 33.7408 13 32.1875 13Z"), IconParkPaint.AccentSoft, true, IconParkPaint.Accent),
             ],
             ["IconCreator"] =
             [
@@ -85,6 +116,19 @@ public static class IconParkGlyphs
             new IconParkShape(Geometry.Parse("M33 23L24 32L15 23"), IconParkPaint.None, true, IconParkPaint.Accent),
             new IconParkShape(Geometry.Parse("M23.9917 6V32"), IconParkPaint.None, true, IconParkPaint.Accent),
             ],
+            ["IconEye"] =
+            [
+            new IconParkShape(Geometry.Parse("M24 36C35.0457 36 44 24 44 24C44 24 35.0457 12 24 12C12.9543 12 4 24 4 24C4 24 12.9543 36 24 36Z"), IconParkPaint.AccentSoft, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M24 29C26.7614 29 29 26.7614 29 24C29 21.2386 26.7614 19 24 19C21.2386 19 19 21.2386 19 24C19 26.7614 21.2386 29 24 29Z"), IconParkPaint.FieldSoft, true, IconParkPaint.Text),
+            ],
+            ["IconEyeOff"] =
+            [
+            new IconParkShape(Geometry.Parse("M6 16C6.63472 17.2193 7.59646 18.3504 8.82276 19.3554C12.261 22.1733 17.779 24 24 24C30.221 24 35.739 22.1733 39.1772 19.3554C40.4035 18.3504 41.3653 17.2193 42 16"), IconParkPaint.None, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M28.9775 24L31.048 31.7274"), IconParkPaint.None, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M37.3535 21.3536L43.0103 27.0104"), IconParkPaint.None, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M5.00004 27.0103L10.6569 21.3534"), IconParkPaint.None, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M16.9278 31.7276L18.9983 24.0001"), IconParkPaint.None, true, IconParkPaint.Accent),
+            ],
             ["IconFluentArrowClockwise"] =
             [
             new IconParkShape(Geometry.Parse("M42 8V24"), IconParkPaint.None, true, IconParkPaint.Accent),
@@ -102,17 +146,8 @@ public static class IconParkGlyphs
             new IconParkShape(Geometry.Parse("M17.9497 24.0083L29.9497 24.0083"), IconParkPaint.None, true, IconParkPaint.Text),
             new IconParkShape(Geometry.Parse("M6 13L13 5H35L42 13"), IconParkPaint.None, true, IconParkPaint.Accent),
             ],
-            ["IconFluentCalendar"] =
-            [
-            new IconParkShape(Geometry.Parse("M5 19H43V40C43 41.1046 42.1046 42 41 42H7C5.89543 42 5 41.1046 5 40V19Z"), IconParkPaint.AccentSoft, true, IconParkPaint.Accent),
-            new IconParkShape(Geometry.Parse("M5 9C5 7.89543 5.89543 7 7 7H41C42.1046 7 43 7.89543 43 9V19H5V9Z"), IconParkPaint.None, true, IconParkPaint.Accent),
-            new IconParkShape(Geometry.Parse("M16 4V12"), IconParkPaint.None, true, IconParkPaint.Accent),
-            new IconParkShape(Geometry.Parse("M32 4V12"), IconParkPaint.None, true, IconParkPaint.Accent),
-            new IconParkShape(Geometry.Parse("M28 34H34"), IconParkPaint.None, true, IconParkPaint.Text),
-            new IconParkShape(Geometry.Parse("M14 34H20"), IconParkPaint.None, true, IconParkPaint.Text),
-            new IconParkShape(Geometry.Parse("M28 26H34"), IconParkPaint.None, true, IconParkPaint.Text),
-            new IconParkShape(Geometry.Parse("M14 26H20"), IconParkPaint.None, true, IconParkPaint.Text),
-            ],
+            ["IconCalendar"] = CalendarShapes,
+            ["IconFluentCalendar"] = CalendarShapes,
             ["IconFluentChat"] =
             [
             new IconParkShape(Geometry.Parse("M44.0001 24C44.0001 35.0457 35.0458 44 24.0001 44C18.0266 44 4.00006 44 4.00006 44C4.00006 44 4.00006 29.0722 4.00006 24C4.00006 12.9543 12.9544 4 24.0001 4C35.0458 4 44.0001 12.9543 44.0001 24Z"), IconParkPaint.AccentSoft, true, IconParkPaint.Accent),
@@ -516,11 +551,25 @@ public static class IconParkGlyphs
             new IconParkShape(Geometry.Parse("M9 24H4V34H9"), IconParkPaint.None, true, IconParkPaint.Accent),
             new IconParkShape(Geometry.Parse("M39 24H44V34H39"), IconParkPaint.None, true, IconParkPaint.Accent),
             ],
+            ["IconScissors"] =
+            [
+            new IconParkShape(Geometry.Parse("M5 5H43V43H5Z"), IconParkPaint.AccentSoft, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M19 19C21 22 21 26 19 29"), IconParkPaint.None, true, IconParkPaint.Text),
+            new IconParkShape(Geometry.Parse("M36 14L21 24L36 34"), IconParkPaint.None, true, IconParkPaint.Text),
+            new IconParkShape(Geometry.Parse("M12,16 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0"), IconParkPaint.None, true, IconParkPaint.Text),
+            new IconParkShape(Geometry.Parse("M12,32 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0"), IconParkPaint.None, true, IconParkPaint.Text),
+            ],
             ["IconSearch"] =
             [
             new IconParkShape(Geometry.Parse("M21 38C30.3888 38 38 30.3888 38 21C38 11.6112 30.3888 4 21 4C11.6112 4 4 11.6112 4 21C4 30.3888 11.6112 38 21 38Z"), IconParkPaint.AccentSoft, true, IconParkPaint.Accent),
             new IconParkShape(Geometry.Parse("M26.657 14.3431C25.2093 12.8954 23.2093 12 21.0001 12C18.791 12 16.791 12.8954 15.3433 14.3431"), IconParkPaint.None, true, IconParkPaint.Text),
             new IconParkShape(Geometry.Parse("M33.2216 33.2217L41.7069 41.707"), IconParkPaint.None, true, IconParkPaint.Accent),
+            ],
+            ["IconSelectAll"] =
+            [
+            new IconParkShape(Geometry.Parse("M34 5H8C6.34315 5 5 6.34315 5 8V34C5 35.6569 6.34315 37 8 37H34C35.6569 37 37 35.6569 37 34V8C37 6.34315 35.6569 5 34 5Z"), IconParkPaint.AccentSoft, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M43.9998 13.002V42.0001C43.9998 43.1046 43.1044 44.0001 41.9998 44.0001H13.0034"), IconParkPaint.None, true, IconParkPaint.Accent),
+            new IconParkShape(Geometry.Parse("M13 20.4858L18.9997 26.0109L29 15.7192"), IconParkPaint.None, true, IconParkPaint.Text),
             ],
             ["IconServer"] =
             [

@@ -16,7 +16,7 @@ public class ColorWheel : Control
     private const int RingSegments = 72;
 
     public static readonly StyledProperty<Color> ColorProperty =
-        AvaloniaProperty.Register<ColorWheel, Color>(nameof(Color), Colors.White);
+        AvaloniaProperty.Register<ColorWheel, Color>(nameof(Color), Avalonia.Media.Colors.White);
 
     private readonly List<(Geometry Geometry, IBrush Brush)> _ringSegments = new();
     private double _builtWidth = -1;
@@ -35,7 +35,7 @@ public class ColorWheel : Control
         ClipToBounds = true;
         Cursor = new Cursor(StandardCursorType.Hand);
         Focusable = true;
-        var initial = Colors.White;
+        var initial = Avalonia.Media.Colors.White;
         var (h, s, v) = ToHsv(initial);
         _hue = h;
         _sat = s;

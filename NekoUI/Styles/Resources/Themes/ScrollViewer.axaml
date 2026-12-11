@@ -1,0 +1,80 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:system="clr-namespace:System;assembly=netstandard">
+  <system:Double x:Key="ScrollBarThickness">16</system:Double>
+  <system:Double x:Key="ScrollBarThumbMinimizedThickness">4</system:Double>
+
+  <ControlTheme x:Key="NekoScrollViewer" TargetType="ScrollViewer">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid ColumnDefinitions="*, Auto"
+              RowDefinitions="*, Auto">
+          <ScrollContentPresenter Grid.Row="0" Grid.RowSpan="2"
+                                  Grid.Column="0" Grid.ColumnSpan="2"
+                                  Name="PART_ContentPresenter"
+                                  Background="{TemplateBinding Background}"
+                                  Padding="{TemplateBinding Padding}"
+                                  ScrollViewer.IsScrollInertiaEnabled="{TemplateBinding IsScrollInertiaEnabled}"
+                                  HorizontalSnapPointsType="{TemplateBinding HorizontalSnapPointsType}"
+                                  VerticalSnapPointsType="{TemplateBinding VerticalSnapPointsType}"
+                                  HorizontalSnapPointsAlignment="{TemplateBinding HorizontalSnapPointsAlignment}"
+                                  VerticalSnapPointsAlignment="{TemplateBinding VerticalSnapPointsAlignment}">
+            <ScrollContentPresenter.GestureRecognizers>
+              <ScrollGestureRecognizer
+                CanHorizontallyScroll="{Binding CanHorizontallyScroll, ElementName=PART_ContentPresenter}"
+                CanVerticallyScroll="{Binding CanVerticallyScroll, ElementName=PART_ContentPresenter}"
+                IsScrollInertiaEnabled="{Binding (ScrollViewer.IsScrollInertiaEnabled), ElementName=PART_ContentPresenter}" />
+            </ScrollContentPresenter.GestureRecognizers>
+          </ScrollContentPresenter>
+
+          <ScrollBar Grid.Row="1" Grid.Column="0"
+                     Name="PART_HorizontalScrollBar"
+                     Orientation="Horizontal"
+                     ClipToBounds="False" />
+          <ScrollBar Grid.Row="0" Grid.Column="1"
+                     Name="PART_VerticalScrollBar"
+                     Orientation="Vertical"
+                     ClipToBounds="False" />
+          <Rectangle Grid.Row="1" Grid.Column="1"
+                     Name="PART_CornerFillRectangle"
+                     Fill="{DynamicResource NekoSelectionBrush}" />
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+
+    <!-- 滚动条自身的宽高由 ScrollBar 主题（NekoSlimScrollBar）统一决定：
+         之前这两条选择器写的是 PART_HScrollBar / PART_VScrollBar，和模板里的
+         PART_HorizontalScrollBar / PART_VerticalScrollBar 对不上，等于没生效。 -->
+
+    <Style Selector="^ /template/ Rectangle#PART_CornerFillRectangle">
+      <Setter Property="Opacity" Value="0" />
+    </Style>
+
+    <Style Selector="^.no-auto-hide">
+      <Style Selector="^ /template/ ScrollBar">
+        <Setter Property="AllowAutoHide" Value="False" />
+      </Style>
+
+      <Style Selector="^ /template/ Rectangle#PART_CornerFillRectangle">
+        <Setter Property="Opacity" Value="0.7" />
+      </Style>
+    </Style>
+  </ControlTheme>
+
+  <ControlTheme x:Key="{x:Type ScrollViewer}" TargetType="ScrollViewer"
+                BasedOn="{StaticResource NekoScrollViewer}" />
+
+  <!-- Modern -->
+  <ControlTheme x:Key="NekoModernScrollViewer"
+                BasedOn="{StaticResource NekoScrollViewer}"
+                TargetType="ScrollViewer">
+    <Style Selector="^ /template/ ScrollBar">
+      <Setter Property="Theme" Value="{StaticResource NekoModernScrollBar}" />
+    </Style>
+
+    <Style Selector="^ /template/ Rectangle#PART_CornerFillRectangle">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+  </ControlTheme>
+</ResourceDictionary>

@@ -161,7 +161,7 @@ public class NekoWindow : Window
     private bool _closed;
     private bool _exitPlayed;
 
-    // Window 基类把样式键固定为 typeof(Window)，不覆盖就会落到 Material 的 Window 主题上
+    // Window 基类把样式键固定为 typeof(Window)，不覆盖就会落到内置 Window 主题上
     protected override Type StyleKeyOverride => typeof(NekoWindow);
 
     public NekoWindow()

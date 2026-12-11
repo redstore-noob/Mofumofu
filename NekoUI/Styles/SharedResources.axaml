@@ -1,0 +1,85 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:converters="clr-namespace:NekoUI.Converters"
+                    xmlns:parameters="clr-namespace:NekoUI.Converters.Parameters"
+                    xmlns:system="clr-namespace:System;assembly=netstandard">
+  <converters:BrushRoundConverter x:Key="BrushRoundConverter" />
+  <converters:MarginMultiplyConverter x:Key="MarginCreator" />
+  <SineEaseInOut x:Key="EasingConstant" />
+  <parameters:MarginMultiplyParameter x:Key="LeftMarginCreatorParam" LeftMultiplier="-1" />
+  <parameters:MarginMultiplyParameter x:Key="RightMarginCreatorParam" RightMultiplier="-1" />
+  <!--
+      MD3 形状体系（shape scale）：全项目唯一的圆角来源。
+      形状阶梯 none 0 / extra small 4 / small 8 / medium 12 / large 16 / extra large 28 / full 9999。
+      组件形状：按钮与图标按钮是胶囊（full），卡片 12，对话框 28，菜单 4，文本框 4，芯片 8。
+      必须放在本文件里而不是单独一个字典：NekoUI.Styles 的控件主题以资源形式挂在资源字典中，
+      没有父级资源作用域，主题内部的 {StaticResource Shape*} 只能靠编译期解析，
+      而编译期只认同一编译单元里的直接条目。
+  -->
+  <!-- ===== 形状阶梯 ===== -->
+  <CornerRadius x:Key="ShapeCornerNone">0</CornerRadius>
+  <CornerRadius x:Key="ShapeCornerExtraSmall">4</CornerRadius>
+  <CornerRadius x:Key="ShapeCornerSmall">8</CornerRadius>
+  <CornerRadius x:Key="ShapeCornerMedium">12</CornerRadius>
+  <CornerRadius x:Key="ShapeCornerLarge">16</CornerRadius>
+  <CornerRadius x:Key="ShapeCornerExtraLarge">28</CornerRadius>
+  <CornerRadius x:Key="ShapeCornerFull">9999</CornerRadius>
+
+  <!-- ===== 组件形状 ===== -->
+  <!-- 按钮：MD3 的 filled / tonal / outlined / text 按钮一律是胶囊 -->
+  <CornerRadius x:Key="ShapeButton">9999</CornerRadius>
+  <!-- 图标按钮：容器是圆形 -->
+  <CornerRadius x:Key="ShapeIconButton">9999</CornerRadius>
+  <!-- 卡片与设置分组 -->
+  <CornerRadius x:Key="ShapeCard">12</CornerRadius>
+  <!-- 侧栏、抽屉一类的分区面板 -->
+  <CornerRadius x:Key="ShapePanel">16</CornerRadius>
+  <!-- 对话框与向导窗口 -->
+  <CornerRadius x:Key="ShapeDialog">28</CornerRadius>
+  <!-- 菜单、下拉、浮层 -->
+  <CornerRadius x:Key="ShapeMenu">4</CornerRadius>
+  <!-- 文本框 -->
+  <CornerRadius x:Key="ShapeTextField">4</CornerRadius>
+  <!-- 芯片、标签 -->
+  <CornerRadius x:Key="ShapeChip">8</CornerRadius>
+  <!-- 计数徽标 -->
+  <CornerRadius x:Key="ShapeBadge">9999</CornerRadius>
+  <!-- 方形图标容器 -->
+  <CornerRadius x:Key="ShapeIconContainer">12</CornerRadius>
+  <!-- 封面、缩略图 -->
+  <CornerRadius x:Key="ShapeThumbnail">12</CornerRadius>
+  <!-- 浮动操作按钮 -->
+  <CornerRadius x:Key="ShapeFab">16</CornerRadius>
+  <!-- 列表行 -->
+  <CornerRadius x:Key="ShapeListItem">8</CornerRadius>
+  <!-- 标签页 -->
+  <CornerRadius x:Key="ShapeTab">9999</CornerRadius>
+  <!-- 开关 -->
+  <CornerRadius x:Key="ShapeSwitch">9999</CornerRadius>
+  <!-- 进度指示器 -->
+  <CornerRadius x:Key="ShapeProgress">9999</CornerRadius>
+  <!-- 滑块把手与轨道 -->
+  <CornerRadius x:Key="ShapeSlider">9999</CornerRadius>
+  <!-- 文字提示 -->
+  <CornerRadius x:Key="ShapeTooltip">4</CornerRadius>
+  <!-- 通知条 -->
+  <CornerRadius x:Key="ShapeSnackbar">4</CornerRadius>
+  <!-- 滚动条滑块 -->
+  <CornerRadius x:Key="ShapeScrollbar">9999</CornerRadius>
+  <!-- 选中指示条 -->
+  <CornerRadius x:Key="ShapeIndicator">9999</CornerRadius>
+
+  <!-- ===== 单边圆角 ===== -->
+  <CornerRadius x:Key="ShapeTopSmall">4,4,0,0</CornerRadius>
+  <CornerRadius x:Key="ShapeBottomSmall">0,0,4,4</CornerRadius>
+  <CornerRadius x:Key="ShapeBottomRightSmall">0,0,4,0</CornerRadius>
+  <CornerRadius x:Key="ShapeTopMedium">12,12,0,0</CornerRadius>
+  <CornerRadius x:Key="ShapeBottomMedium">0,0,12,12</CornerRadius>
+  <CornerRadius x:Key="ShapeLeftMedium">0,12,12,0</CornerRadius>
+  <system:Double x:Key="ButtonHoveredOpacity">0.12</system:Double>
+  <system:Double x:Key="ButtonPressedOpacity">0.26</system:Double>
+  <system:Double x:Key="ButtonDisabledOpacity">0.38</system:Double>
+  <system:Double x:Key="ToggleButtonHoveredOpacity">0.05</system:Double>
+  <system:Double x:Key="ToggleButtonPressedOpacity">0.12</system:Double>
+  <system:Double x:Key="ToggleButtonDisabledOpacity">0.38</system:Double>
+</ResourceDictionary>

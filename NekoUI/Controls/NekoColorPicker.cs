@@ -23,11 +23,11 @@ public class NekoColorPicker : TemplatedControl
     private static readonly FontFamily Mono = new("Consolas, Cascadia Mono, monospace");
 
     public static readonly StyledProperty<Color> ColorProperty =
-        AvaloniaProperty.Register<NekoColorPicker, Color>(nameof(Color), Colors.White);
+        AvaloniaProperty.Register<NekoColorPicker, Color>(nameof(Color), Avalonia.Media.Colors.White);
 
     /// <summary>预览条左侧的「原色」，一般设为打开取色器时的颜色。</summary>
     public static readonly StyledProperty<Color> OriginalColorProperty =
-        AvaloniaProperty.Register<NekoColorPicker, Color>(nameof(OriginalColor), Colors.White);
+        AvaloniaProperty.Register<NekoColorPicker, Color>(nameof(OriginalColor), Avalonia.Media.Colors.White);
 
     public static readonly StyledProperty<string> InvalidHexMessageProperty =
         AvaloniaProperty.Register<NekoColorPicker, string>(nameof(InvalidHexMessage), DefaultInvalidHexMessage);
@@ -111,13 +111,13 @@ public class NekoColorPicker : TemplatedControl
         {
             Width = 22,
             Height = 22,
-            CornerRadius = new CornerRadius(11),
+            CornerRadius = NekoShape.Full,
             BorderThickness = new Thickness(1),
             BorderBrush = NekoTokens.Brush("NekoBorderBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _previewBrush = new SolidColorBrush(Colors.White);
-        _previewTextBrush = new SolidColorBrush(Colors.White);
+        _previewBrush = new SolidColorBrush(Avalonia.Media.Colors.White);
+        _previewTextBrush = new SolidColorBrush(Avalonia.Media.Colors.White);
         _previewHex = new TextBlock
         {
             FontFamily = Mono,
@@ -130,7 +130,7 @@ public class NekoColorPicker : TemplatedControl
         _previewBar = new Border
         {
             Height = 36,
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = NekoShape.Full,
             Background = _previewBrush,
             Child = _previewHex,
             Cursor = new Cursor(StandardCursorType.Hand),
@@ -315,7 +315,7 @@ public class NekoColorPicker : TemplatedControl
         // 浅色底换深色字，保证色值可读
         _previewTextBrush.Color = color.R * 0.299 + color.G * 0.587 + color.B * 0.114 > 140
             ? Color.Parse("#06121A")
-            : Colors.White;
+            : Avalonia.Media.Colors.White;
     }
 
     private static TextBox ChannelBox() => new()

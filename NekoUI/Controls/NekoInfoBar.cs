@@ -67,7 +67,7 @@ public class NekoInfoBar : ContentControl
             var border = new Border
             {
                 Name = "PART_Bar",
-                CornerRadius = new CornerRadius(10),
+                CornerRadius = NekoShape.Snackbar,
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(12, 10),
                 Child = grid

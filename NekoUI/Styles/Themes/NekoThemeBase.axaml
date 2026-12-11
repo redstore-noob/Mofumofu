@@ -1,0 +1,19 @@
+<themes:NekoThemeBase xmlns="https://github.com/avaloniaui"
+                          xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                          xmlns:themes="clr-namespace:NekoUI.Themes"
+                          x:Class="NekoUI.Themes.NekoThemeBase">
+  <themes:NekoThemeBase.InternalResources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <MergeResourceInclude Source="avares://NekoUI/Styles/Themes/Base/NekoPredefinedBaseColors.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <ResourceDictionary.ThemeDictionaries>
+        <!-- This dictionary for changeable colors -->
+        <ResourceDictionary x:Key="Default" />
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </themes:NekoThemeBase.InternalResources>
+
+  <StyleInclude Source="avares://NekoUI/Styles/NekoToolKit.xaml" />
+
+</themes:NekoThemeBase>

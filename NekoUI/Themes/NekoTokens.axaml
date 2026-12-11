@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:system="clr-namespace:System;assembly=netstandard">
     <!-- NekoUI 独立使用时的默认深色画板；接入主项目后由 AppStyles 的同名画刷接管 -->
     <SolidColorBrush x:Key="NekoAccentBrush" Color="#3B6EF6" />
     <SolidColorBrush x:Key="NekoAccentHoverBrush" Color="#5C8AFB" />
@@ -12,7 +13,10 @@
     <SolidColorBrush x:Key="NekoTextBrush" Color="#E9EEF6" />
     <SolidColorBrush x:Key="NekoMutedBrush" Color="#93A0B4" />
     <SolidColorBrush x:Key="NekoDimBrush" Color="#94A3B8" />
-    <SolidColorBrush x:Key="NekoBorderBrush" Color="#34435A" />
+    <!-- 边框阶梯：alpha 白三档。颜色跟着主题走，不用维护十六进制 -->
+    <SolidColorBrush x:Key="NekoBorderSubtleBrush" Color="#14FFFFFF" />
+    <SolidColorBrush x:Key="NekoBorderBrush" Color="#24FFFFFF" />
+    <SolidColorBrush x:Key="NekoBorderStrongBrush" Color="#40FFFFFF" />
 
     <SolidColorBrush x:Key="NekoDangerBrush" Color="#E5484D" />
     <SolidColorBrush x:Key="NekoDangerHoverBrush" Color="#F0565B" />
@@ -62,4 +66,24 @@
         <GradientStop Color="#00121822" Offset="0.6" />
         <GradientStop Color="#000A0E15" Offset="1" />
     </LinearGradientBrush>
+    <!-- 侧栏材质：比卡片更透，壁纸透得出来；内容区保持不透明 -->
+    <SolidColorBrush x:Key="NekoSidebarBrush" Color="#D41A2332" />
+
+    <!-- 间距阶梯（4 的倍数）与控件高度三档 -->
+    <system:Double x:Key="SpaceXs">4</system:Double>
+    <system:Double x:Key="SpaceSm">8</system:Double>
+    <system:Double x:Key="SpaceMd">12</system:Double>
+    <system:Double x:Key="SpaceLg">16</system:Double>
+    <system:Double x:Key="SpaceXl">20</system:Double>
+    <system:Double x:Key="SpaceXxl">24</system:Double>
+    <system:Double x:Key="ControlHeightSm">24</system:Double>
+    <system:Double x:Key="ControlHeightMd">32</system:Double>
+    <system:Double x:Key="ControlHeightLg">40</system:Double>
+
+    <!-- 常用内边距 -->
+    <Thickness x:Key="PadPanel">12</Thickness>
+    <Thickness x:Key="PadRow">12,10</Thickness>
+    <Thickness x:Key="PadControl">12,8</Thickness>
+    <Thickness x:Key="PadChip">10,4</Thickness>
+    <Thickness x:Key="PadTab">14,6</Thickness>
 </ResourceDictionary>

@@ -79,46 +79,37 @@ public class NekoSideView : TabControl
         LayoutUpdated += OnLayoutUpdated;
         _indicatorPlaced = false;
 
+        // 侧栏的选中态不学标签页那样「沿着导航滑过去」：位置直接落到新的一项，
+        // 再用淡入 + 轻微放大点亮它。位置不参与过渡，指示条就不会在两个导航项之间横跳，
+        // 和 NekoTabControl 的横向滑动指示条形成明确区分。
         _indicatorTransitions = new Transitions
         {
-            new ThicknessTransition
-            {
-                Property = MarginProperty,
-                Duration = TimeSpan.FromMilliseconds(260),
-                Easing = new CubicEaseOut(),
-            },
             new DoubleTransition
             {
                 Property = OpacityProperty,
-                Duration = TimeSpan.FromMilliseconds(160),
+                Duration = TimeSpan.FromMilliseconds(140),
+                Easing = new CubicEaseOut(),
+            },
+            new TransformOperationsTransition
+            {
+                Property = RenderTransformProperty,
+                Duration = TimeSpan.FromMilliseconds(220),
                 Easing = new CubicEaseOut(),
             },
         };
 
         _ringTransitions = new Transitions
         {
-            new ThicknessTransition
-            {
-                Property = MarginProperty,
-                Duration = TimeSpan.FromMilliseconds(260),
-                Easing = new CubicEaseOut(),
-            },
-            new DoubleTransition
-            {
-                Property = WidthProperty,
-                Duration = TimeSpan.FromMilliseconds(260),
-                Easing = new CubicEaseOut(),
-            },
-            new DoubleTransition
-            {
-                Property = HeightProperty,
-                Duration = TimeSpan.FromMilliseconds(260),
-                Easing = new CubicEaseOut(),
-            },
             new DoubleTransition
             {
                 Property = OpacityProperty,
-                Duration = TimeSpan.FromMilliseconds(160),
+                Duration = TimeSpan.FromMilliseconds(170),
+                Easing = new CubicEaseOut(),
+            },
+            new TransformOperationsTransition
+            {
+                Property = RenderTransformProperty,
+                Duration = TimeSpan.FromMilliseconds(240),
                 Easing = new CubicEaseOut(),
             },
         };
@@ -349,8 +340,10 @@ public class NekoSideView : TabControl
             _selectionRing.Height = height;
             _selectionRing.Margin = ringMargin;
             _selectionRing.Opacity = 1;
+            _selectionRing.RenderTransform = TransformOperations.Parse("scale(1)");
             _selectionIndicator.Margin = barMargin;
             _selectionIndicator.Opacity = 1;
+            _selectionIndicator.RenderTransform = TransformOperations.Parse("scaleY(1)");
 
             Border indicator = _selectionIndicator;
             Border ring = _selectionRing;
@@ -364,13 +357,45 @@ public class NekoSideView : TabControl
             return;
         }
 
-        // 布局每轮都会进来，只在真的变了才写属性，否则会不断重启过渡。
-        if (!CloseEnough(_selectionRing.Margin, ringMargin)) _selectionRing.Margin = ringMargin;
-        if (Math.Abs(_selectionRing.Width - width) > 0.5) _selectionRing.Width = width;
-        if (Math.Abs(_selectionRing.Height - height) > 0.5) _selectionRing.Height = height;
-        if (_selectionRing.Opacity != 1) _selectionRing.Opacity = 1;
+        // 选中项换了：位置一步到位（不走 Margin 过渡），再用淡入 + 放大点亮。
+        bool moved = !CloseEnough(_selectionRing.Margin, ringMargin)
+            || Math.Abs(_selectionRing.Width - width) > 0.5
+            || Math.Abs(_selectionRing.Height - height) > 0.5
+            || !CloseEnough(_selectionIndicator.Margin, barMargin);
 
-        if (!CloseEnough(_selectionIndicator.Margin, barMargin)) _selectionIndicator.Margin = barMargin;
+        if (moved)
+        {
+            _selectionRing.Transitions = null;
+            _selectionIndicator.Transitions = null;
+
+            _selectionRing.Width = width;
+            _selectionRing.Height = height;
+            _selectionRing.Margin = ringMargin;
+            _selectionIndicator.Margin = barMargin;
+
+            _selectionRing.RenderTransform = TransformOperations.Parse("scale(0.97)");
+            _selectionIndicator.RenderTransform = TransformOperations.Parse("scaleY(0.35)");
+            _selectionRing.Opacity = 0;
+            _selectionIndicator.Opacity = 0;
+
+            Border indicator = _selectionIndicator;
+            Border ring = _selectionRing;
+            Transitions? indicatorTransitions = _indicatorTransitions;
+            Transitions? ringTransitions = _ringTransitions;
+            Dispatcher.UIThread.Post(() =>
+            {
+                indicator.Transitions = indicatorTransitions;
+                ring.Transitions = ringTransitions;
+                ring.RenderTransform = TransformOperations.Parse("scale(1)");
+                indicator.RenderTransform = TransformOperations.Parse("scaleY(1)");
+                ring.Opacity = 1;
+                indicator.Opacity = 1;
+            }, DispatcherPriority.Loaded);
+            return;
+        }
+
+        // 位置没变：只保证亮度是满的。
+        if (_selectionRing.Opacity != 1) _selectionRing.Opacity = 1;
         if (_selectionIndicator.Opacity != 1) _selectionIndicator.Opacity = 1;
     }
 

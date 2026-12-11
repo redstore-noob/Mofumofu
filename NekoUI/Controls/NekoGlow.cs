@@ -151,7 +151,7 @@ public static class NekoGlow
             return brush.Color;
         }
 
-        return Colors.Transparent;
+        return Avalonia.Media.Colors.Transparent;
     }
 
     /// <summary>

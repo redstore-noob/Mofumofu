@@ -1,16 +1,19 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:neko="clr-namespace:NekoUI.Controls"
-        xmlns:ripple="clr-namespace:Material.Ripple;assembly=NekoUI"
-        xmlns:assists="clr-namespace:Material.Styles.Assists;assembly=NekoUI">
+        xmlns:ripple="clr-namespace:NekoUI.Ripple;assembly=NekoUI"
+        xmlns:assists="clr-namespace:NekoUI.Assists;assembly=NekoUI">
     <Styles.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceInclude Source="avares://NekoUI/Themes/NekoTokens.axaml" />
             </ResourceDictionary.MergedDictionaries>
-            <!-- 界面字体：SukiUI 同款 Quicksand + CJK 回退 -->
-            <FontFamily x:Key="MaterialDesignFonts">avares://NekoUI/Assets/Fonts#Quicksand, Microsoft YaHei UI, Microsoft YaHei, PingFang SC</FontFamily>
-            <FontFamily x:Key="NekoFontFamily">avares://NekoUI/Assets/Fonts#Quicksand, Microsoft YaHei UI, Microsoft YaHei, PingFang SC</FontFamily>
+            <!-- 界面字体：拉丁走 Quicksand（圆润几何），中文走裁剪版资源圆体（同样圆润，字形才是一套），
+                 尾部保留系统字体兜底，缺字（繁体 / 日文）时回落，不会出现豆腐块。 -->
+            <FontFamily x:Key="NekoThemeFonts">avares://NekoUI/Assets/Fonts#Quicksand, avares://NekoUI/Assets/Fonts#Neko Rounded SC, Microsoft YaHei UI, Microsoft YaHei, PingFang SC</FontFamily>
+            <FontFamily x:Key="NekoFontFamily">avares://NekoUI/Assets/Fonts#Quicksand, avares://NekoUI/Assets/Fonts#Neko Rounded SC, Microsoft YaHei UI, Microsoft YaHei, PingFang SC</FontFamily>
+            <!-- 等宽：JetBrains Mono（OFL）+ 中文回落圆体，统一全项目的代码 / 终端 / 日志字体 -->
+            <FontFamily x:Key="NekoMonoFontFamily">avares://NekoUI/Assets/Fonts#JetBrains Mono, avares://NekoUI/Assets/Fonts#Neko Rounded SC, Consolas, Cascadia Mono, monospace</FontFamily>
 
             <!-- NekoLauncher：自绘窗口栏打包成的可复用窗口 -->
             <ControlTheme x:Key="{x:Type neko:NekoWindow}" TargetType="neko:NekoWindow">
@@ -106,22 +109,22 @@
                 <Setter Property="Template">
                     <ControlTemplate>
                         <Grid Name="PART_RootGrid" ColumnDefinitions="236,*">
-                            <Border CornerRadius="18" Background="{DynamicResource NekoCardBrush}"
-                                    BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1" Padding="10">
+                            <Border CornerRadius="{StaticResource ShapePanel}" Background="{DynamicResource NekoSidebarBrush}"
+                                    BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1" Padding="{StaticResource PadPanel}">
                                 <Grid RowDefinitions="*,Auto">
                                     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                                         <!-- 选中指示条和导航项放在同一个格子里：指示条跟着滚动内容一起走，
-                                             位置由 NekoSideView 按选中项的实时位置驱动（带过渡），不再靠 :selected 瞬切背景 -->
+                                             位置由 NekoSideView 按选中项的实时位置驱动（就地点亮，不滑动），不再靠 :selected 瞬切背景 -->
                                         <Grid Name="PART_NavHost">
-                                            <!-- 选中边框圈：和选中项同大的一圈描边（不填色），切换时跟着滑动 -->
-                                            <Border Name="PART_SelectionRing" CornerRadius="10" Opacity="0"
+                                            <!-- 选中边框圈：和选中项同大的一圈描边（不填色），切换时就地淡入并轻微放大 -->
+                                            <Border Name="PART_SelectionRing" CornerRadius="{StaticResource ShapeListItem}" Opacity="0"
                                                     Background="Transparent"
                                                     BorderBrush="{DynamicResource NekoAccentLineBrush}" BorderThickness="1"
                                                     HorizontalAlignment="Left" VerticalAlignment="Top"
                                                     neko:NekoGlow.IsEnabled="True" neko:NekoGlow.Radius="12"
                                                     IsHitTestVisible="False" />
-                                            <!-- 细指示条：贴在选中项左缘并垂直居中，切换时沿导航上下滑动 -->
-                                            <Border Name="PART_SelectionIndicator" CornerRadius="999" Opacity="0"
+                                            <!-- 细指示条：贴在选中项左缘并垂直居中，切换时直接落到新位置再淡入，不做上下滑动（和 NekoTabControl 的滑动指示条区分开） -->
+                                            <Border Name="PART_SelectionIndicator" CornerRadius="{StaticResource ShapeIndicator}" Opacity="0"
                                                     Width="4" Height="18"
                                                     Background="{DynamicResource NekoAccentBrush}"
                                                     HorizontalAlignment="Left" VerticalAlignment="Top"
@@ -155,7 +158,7 @@
                 </Setter>
                 <Setter Property="Template">
                     <ControlTemplate>
-                        <Border Name="PART_Root" CornerRadius="10" Padding="10,9"
+                        <Border Name="PART_Root" CornerRadius="{StaticResource ShapeListItem}" Padding="{StaticResource PadRow}"
                                 Background="Transparent" BorderThickness="1" BorderBrush="Transparent"
                                 RenderTransformOrigin="0.5,0.5" RenderTransform="scale(1)">
                             <Border.Transitions>
@@ -218,7 +221,7 @@
                           BasedOn="{StaticResource {x:Type neko:NekoSideViewItem}}">
                 <Setter Property="Template">
                     <ControlTemplate>
-                        <Border Name="PART_Root" CornerRadius="10" Padding="10,9"
+                        <Border Name="PART_Root" CornerRadius="{StaticResource ShapeListItem}" Padding="{StaticResource PadRow}"
                                 Background="Transparent" BorderThickness="1" BorderBrush="Transparent"
                                 RenderTransformOrigin="0.5,0.5" RenderTransform="scale(1)">
                             <Border.Transitions>
@@ -266,11 +269,11 @@
                 <Setter Property="Template">
                     <ControlTemplate>
                         <Grid RowDefinitions="Auto,*">
-                            <Border CornerRadius="999" Background="{DynamicResource NekoFieldSoftBrush}"
+                            <Border CornerRadius="{StaticResource ShapeTab}" Background="{DynamicResource NekoFieldSoftBrush}"
                                     BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1"
                                     Padding="4" HorizontalAlignment="Left">
                                 <Panel Name="PART_StripPanel">
-                                    <Border Name="PART_Indicator" CornerRadius="999" Width="0"
+                                    <Border Name="PART_Indicator" CornerRadius="{StaticResource ShapeTab}" Width="0"
                                             Background="{DynamicResource NekoAccentSoftBrush}"
                                             neko:NekoGlow.IsEnabled="True" neko:NekoGlow.Radius="12"
                                             HorizontalAlignment="Left" VerticalAlignment="Stretch" />
@@ -303,7 +306,7 @@
                                           ContentTemplate="{TemplateBinding HeaderTemplate}">
                                 <ToggleButton.Template>
                                     <ControlTemplate>
-                                        <Border Background="{TemplateBinding Background}" CornerRadius="10" Padding="10,8">
+                                        <Border Background="{TemplateBinding Background}" CornerRadius="{StaticResource ShapeListItem}" Padding="10,8">
                                             <Grid ColumnDefinitions="*,Auto">
                                                 <ContentPresenter Content="{TemplateBinding Content}"
                                                                   ContentTemplate="{TemplateBinding ContentTemplate}"
@@ -329,8 +332,8 @@
             <ControlTheme x:Key="{x:Type neko:NekoCapsule}" TargetType="neko:NekoCapsule">
                 <Setter Property="Template">
                     <ControlTemplate>
-                        <Border CornerRadius="999" Background="{DynamicResource NekoFieldSoftBrush}"
-                                BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1" Padding="10,4">
+                        <Border CornerRadius="{StaticResource ShapeCornerFull}" Background="{DynamicResource NekoFieldSoftBrush}"
+                                BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1" Padding="{StaticResource PadChip}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <neko:IconParkIcon Kind="{TemplateBinding IconKind}" Width="12" Height="12"
                                                    VerticalAlignment="Center" />
@@ -350,7 +353,7 @@
 
             <!-- ListBoxItem：悬停水波纹（鼠标中心向两侧扩散 ~0.3s），边框常宽 1 杜绝悬停变宽 -->
             <ControlTheme x:Key="{x:Type ListBoxItem}" TargetType="ListBoxItem">
-                <Setter Property="Padding" Value="10,8" />
+                <Setter Property="Padding" Value="{StaticResource PadControl}" />
                 <Setter Property="Template">
                     <ControlTemplate>
                         <ripple:RippleEffect Name="PART_Ripple"
@@ -359,7 +362,7 @@
                                              FadeOutDuration="0.05"
                                              RippleFill="{DynamicResource NekoControlHoverBrush}"
                                              RippleOpacity="0.5"
-                                             CornerRadius="8"
+                                             CornerRadius="{StaticResource ShapeListItem}"
                                              BorderThickness="1"
                                              BorderBrush="Transparent"
                                              Background="Transparent"
@@ -402,7 +405,7 @@
     <Style Selector="Button.icon">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="{StaticResource ShapeIconButton}" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
     </Style>
@@ -439,13 +442,13 @@
     </Style>
 
     <!-- neko-row：无边框菜单行（开始菜单 / 列表行一类）。
-         Material 默认 Button 带 Depth1 阴影，看起来像每行一圈描边，这里归零；
+         默认 Button 带 Depth1 阴影，看起来像每行一圈描边，这里归零；
          悬停/按下只换背景色，不画边框；悬停时左侧显示小高亮竖条。 -->
     <Style Selector="Button.neko-row">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="{StaticResource ShapeListItem}" />
         <Setter Property="Padding" Value="10,0" />
         <Setter Property="Height" Value="38" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -471,7 +474,7 @@
                                           VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
                         <Border Name="PART_HoverBar"
                                 Width="3" Height="18"
-                                CornerRadius="1.5"
+                                CornerRadius="{StaticResource ShapeIndicator}"
                                 Background="{DynamicResource NekoAccentBrush}"
                                 HorizontalAlignment="Left"
                                 VerticalAlignment="Center"
@@ -509,7 +512,7 @@
     <!-- featured：菜单里的特色行（桌面），强调色底 + 更高的行高 -->
     <Style Selector="Button.neko-row.featured">
         <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
-        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="CornerRadius" Value="{StaticResource ShapeListItem}" />
         <Setter Property="Height" Value="60" />
     </Style>
     <Style Selector="Button.neko-row.featured:pointerover">
@@ -521,7 +524,7 @@
         <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="CornerRadius" Value="{StaticResource ShapeButton}" />
         <Setter Property="Height" Value="36" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="FontSize" Value="12.5" />
@@ -544,13 +547,13 @@
 
     <Style Selector="neko|NekoTabControl TabItem">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="CornerRadius" Value="999" />
-        <Setter Property="Padding" Value="14,6" />
+        <Setter Property="CornerRadius" Value="{StaticResource ShapeTab}" />
+        <Setter Property="Padding" Value="{StaticResource PadTab}" />
         <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
         <Setter Property="FontSize" Value="12.5" />
         <Setter Property="MinHeight" Value="0" />
         <Setter Property="MinWidth" Value="0" />
-        <!-- 自定义模板：去掉 Material TabItem 的选中下划线与 48px 最小高度 -->
+        <!-- 自定义模板：去掉内置 TabItem 的选中下划线与 48px 最小高度 -->
         <Setter Property="Template">
             <ControlTemplate>
                 <Border Background="{TemplateBinding Background}"
@@ -616,5 +619,38 @@
     <Style Selector="ProgressBar:pointerover /template/ Border#PART_Indicator">
         <Setter Property="neko:NekoGlow.IsEnabled" Value="True" />
         <Setter Property="neko:NekoGlow.Radius" Value="8" />
+    </Style>
+
+    <!-- 键盘焦点环：只对 :focus-visible 生效，鼠标点击不会留下环。
+         与辉光分开，辉光可在设置里整体关掉，焦点环永远开启（可达性反馈不能被装饰开关吞掉）。 -->
+    <Style Selector="Button:focus-visible">
+        <Setter Property="neko:NekoFocus.IsEnabled" Value="True" />
+    </Style>
+    <Style Selector="ToggleButton:focus-visible">
+        <Setter Property="neko:NekoFocus.IsEnabled" Value="True" />
+    </Style>
+    <Style Selector="TextBox:focus-visible">
+        <Setter Property="neko:NekoFocus.IsEnabled" Value="True" />
+    </Style>
+    <Style Selector="ComboBox:focus-visible">
+        <Setter Property="neko:NekoFocus.IsEnabled" Value="True" />
+    </Style>
+    <Style Selector="CheckBox:focus-visible">
+        <Setter Property="neko:NekoFocus.IsEnabled" Value="True" />
+    </Style>
+    <Style Selector="RadioButton:focus-visible">
+        <Setter Property="neko:NekoFocus.IsEnabled" Value="True" />
+    </Style>
+    <Style Selector="Slider:focus-visible">
+        <Setter Property="neko:NekoFocus.IsEnabled" Value="True" />
+    </Style>
+    <Style Selector="ListBoxItem:focus-visible">
+        <Setter Property="neko:NekoFocus.IsEnabled" Value="True" />
+    </Style>
+    <Style Selector="neko|NekoSideViewItem:focus-visible">
+        <Setter Property="neko:NekoFocus.IsEnabled" Value="True" />
+    </Style>
+    <Style Selector="neko|NekoTabControl TabItem:focus-visible">
+        <Setter Property="neko:NekoFocus.IsEnabled" Value="True" />
     </Style>
 </Styles>

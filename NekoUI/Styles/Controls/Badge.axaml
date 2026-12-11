@@ -1,0 +1,94 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:assists="clr-namespace:NekoUI.Assists"
+                    xmlns:controls="clr-namespace:NekoUI.Controls">
+  <ControlTheme x:Key="NekoBadge" TargetType="controls:Badge">
+    <Setter Property="CornerRadius" Value="{StaticResource ShapeBadge}" />
+    <Setter Property="Padding" Value="3 0" />
+    <Setter Property="MinHeight" Value="19" />
+    <Setter Property="MinWidth" Value="19" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate>
+          <Border Width="{TemplateBinding Width}"
+                  Height="{TemplateBinding Height}"
+                  MinWidth="{TemplateBinding MinWidth}"
+                  MinHeight="{TemplateBinding MinHeight}"
+                  Padding="{TemplateBinding Padding}"
+                  HorizontalAlignment="{TemplateBinding HorizontalAlignment}"
+                  VerticalAlignment="{TemplateBinding VerticalAlignment}"
+                  Background="{TemplateBinding Background}"
+                  CornerRadius="{TemplateBinding CornerRadius}"
+                  IsHitTestVisible="False">
+            <ContentPresenter Name="PART_ContentPresenter"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center"
+                              Content="{TemplateBinding Content}"
+                              FontSize="{TemplateBinding FontSize}"
+                              Foreground="{TemplateBinding Foreground}" />
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+
+    <Style Selector="^:content-hidden">
+      <Setter Property="MinWidth" Value="6" />
+      <Setter Property="MinHeight" Value="6" />
+      <Setter Property="Padding" Value="0" />
+      <Style Selector="^ /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="IsVisible" Value="False" />
+      </Style>
+    </Style>
+
+    <Style Selector="^[ColorMode=Standard]">
+      <Setter Property="Background" Value="{DynamicResource NekoPaperBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource NekoBodyBrush}" />
+    </Style>
+
+    <Style Selector="^[ColorMode=Inverted]">
+      <Setter Property="Background" Value="{DynamicResource NekoBodyBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource NekoPaperBrush}" />
+    </Style>
+
+    <Style Selector="^[ColorMode=PrimaryLight]">
+      <Setter Property="Background" Value="{DynamicResource NekoPrimaryLightBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource NekoPrimaryLightForegroundBrush}" />
+    </Style>
+
+    <Style Selector="^[ColorMode=PrimaryMid]">
+      <Setter Property="Background" Value="{DynamicResource NekoPrimaryMidBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource NekoPrimaryMidForegroundBrush}" />
+    </Style>
+
+    <Style Selector="^[ColorMode=PrimaryDark]">
+      <Setter Property="Background" Value="{DynamicResource NekoPrimaryDarkBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource NekoPrimaryForegroundBrush}" />
+    </Style>
+
+    <Style Selector="^[ColorMode=Accent]">
+      <Setter Property="Background" Value="{DynamicResource NekoSecondaryMidBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource NekoSecondaryMidForegroundBrush}" />
+    </Style>
+
+    <Style Selector="^[ColorMode=Light]">
+      <Setter Property="Background" Value="{DynamicResource NekoLightBackgroundBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource NekoLightForegroundBrush}" />
+    </Style>
+
+    <Style Selector="^[ColorMode=Dark]">
+      <Setter Property="Background" Value="{DynamicResource NekoDarkBackgroundBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource NekoDarkForegroundBrush}" />
+    </Style>
+
+    <Style Selector="^[ColorMode=Error]">
+      <Setter Property="Background" Value="{DynamicResource NekoValidationErrorBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource NekoValidationErrorForegroundBrush}" />
+    </Style>
+  </ControlTheme>
+
+  <ControlTheme x:Key="{x:Type controls:Badge}"
+                BasedOn="{StaticResource NekoBadge}"
+                TargetType="controls:Badge" />
+</ResourceDictionary>

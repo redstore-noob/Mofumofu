@@ -27,14 +27,14 @@ public static class NekoDrift
     /// <summary>总开关。关掉时所有入口立即摆到终态（滑出的收尾回调同步触发）。</summary>
     public static bool Enabled { get; set; } = true;
 
-    public const int DefaultInMilliseconds = 300;
-    public const int DefaultOutMilliseconds = 170;
+    public const int DefaultInMilliseconds = 280;
+    public const int DefaultOutMilliseconds = 160;
 
     /// <summary>滑入的起始位移：往下切时内容从下方升上来，往上切时从上方落下来。</summary>
-    private const double Travel = 26;
+    private const double Travel = 22;
 
-    private const double InScale = 0.975;
-    private const double OutScale = 1.012;
+    private const double InScale = 0.985;
+    private const double OutScale = 1.008;
 
     private static readonly Easing Ease = new SplineEasing(new KeySpline(0.2, 0, 0, 1));
 

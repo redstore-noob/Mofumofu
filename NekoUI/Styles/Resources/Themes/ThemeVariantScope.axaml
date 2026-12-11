@@ -1,0 +1,9 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ControlTheme x:Key="NekoThemeVariantScope" TargetType="ThemeVariantScope">
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource NekoBodyBrush}" />
+  </ControlTheme>
+
+  <ControlTheme x:Key="{x:Type ThemeVariantScope}" TargetType="ThemeVariantScope"
+                BasedOn="{StaticResource NekoThemeVariantScope}" />
+</ResourceDictionary>

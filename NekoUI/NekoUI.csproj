@@ -9,20 +9,20 @@
     <ItemGroup>
         <Compile Include="Controls\**\*.cs" />
         <Compile Include="Services\**\*.cs" />
-        <!-- Material.Avalonia 源码已完全融入本程序集（MIT，见 Material.Avalonia.LICENSE.txt） -->
-        <Compile Include="Material.Styles\**\*.cs" />
-        <Compile Include="Material.Ripple\**\*.cs" />
-        <Compile Include="Material.Colors\**\*.cs" />
+        <!-- 原 Material.Avalonia 源码已肢解并入本程序集（MIT，署名见 Material.Avalonia.LICENSE.txt） -->
+        <Compile Include="Styles\**\*.cs" />
+        <Compile Include="Ripple\**\*.cs" />
+        <Compile Include="Colors\**\*.cs" />
         <AvaloniaResource Include="Themes\**\*.axaml" />
         <AvaloniaResource Include="Assets\**" />
-        <AvaloniaResource Include="Material.Styles\**\*.axaml" />
-        <AvaloniaResource Include="Material.Styles\**\*.xaml" />
-        <AvaloniaResource Include="Material.Ripple\**\*.axaml" />
+        <AvaloniaResource Include="Styles\**\*.axaml" />
+        <AvaloniaResource Include="Styles\**\*.xaml" />
+        <AvaloniaResource Include="Ripple\**\*.axaml" />
     </ItemGroup>
 
     <ItemGroup>
         <PackageReference Include="Avalonia" Version="12.2.0" />
-        <!-- Material.Ripple 需要访问 Avalonia.Controls 的内部成员 -->
+        <!-- Ripple 需要访问 Avalonia.Controls 的内部成员 -->
         <PackageReference Include="IgnoresAccessChecksToGenerator" Version="1.0.0" PrivateAssets="All" />
         <IgnoresAccessChecksTo Include="Avalonia.Controls" />
     </ItemGroup>
