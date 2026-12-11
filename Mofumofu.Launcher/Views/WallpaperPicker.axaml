@@ -1,10 +1,11 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Mofumofu.Launcher.Controls"
-        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
+             xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
+             xmlns:assists="clr-namespace:NekoUI.Assists;assembly=NekoUI"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="520"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="620"
              x:Class="Mofumofu.Launcher.Views.WallpaperPicker">
     <UserControl.Styles>
         <Style Selector="TextBlock.wp-caption">
@@ -17,15 +18,52 @@
             <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
+
+        <!-- 模式分段按钮：选中态用强调色铺底。
+             底色必须设在按钮自己的 Background 上——模板把它绑到带圆角的 PART_RootBorder；
+             设到 /template/ ContentPresenter 上会渲染成没有圆角的方块。 -->
+        <Style Selector="ToggleButton.wp-seg">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="{StaticResource ShapeButton}" />
+            <Setter Property="Padding" Value="14,6" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <!-- 未选中项不投影：整条轨道里只有选中那一粒是浮起来的 -->
+            <Setter Property="assists:ShadowAssist.ShadowDepth" Value="Depth0" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.14" />
+                    <BrushTransition Property="Foreground" Duration="0:0:0.14" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="ToggleButton.wp-seg:not(:checked):pointerover">
+            <Setter Property="Background" Value="{DynamicResource NekoControlHoverBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.wp-seg:checked">
+            <Setter Property="Background" Value="{DynamicResource NekoAccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoAccentOnBrush}" />
+            <Setter Property="assists:ShadowAssist.ShadowDepth" Value="CenterDepth1" />
+        </Style>
+
+        <!-- 壁纸缩略图卡片 -->
+        <Style Selector="Border.wp-tile">
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Border.wp-tile:pointerover">
+            <Setter Property="Opacity" Value="0.92" />
+        </Style>
     </UserControl.Styles>
 
-    <Border CornerRadius="18" Padding="18,14" Margin="0,0,0,12"
+    <Border CornerRadius="{StaticResource ShapeCard}" Padding="18,14" Margin="0,0,0,12"
             Background="{DynamicResource NekoCardBrush}"
             BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1">
         <StackPanel Spacing="12">
             <Grid ColumnDefinitions="Auto,*,Auto">
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <Border Width="30" Height="30" CornerRadius="9"
+                    <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}"
                             Background="{DynamicResource NekoAccentSoftBrush}">
                         <neko:IconParkIcon Kind="IconFluentImage" Width="15" Height="15"
                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -37,93 +75,138 @@
                               IsCheckedChanged="OnEnabledChanged" />
             </Grid>
 
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto">
-                <TextBlock Text="{DynamicResource L.Wallpaper.Mode}" Classes="wp-caption" Margin="0,0,10,0" />
-                <ComboBox Grid.Column="1" x:Name="ModeCombo" Width="170"
-                          SelectionChanged="OnModeChanged">
-                    <ComboBoxItem Content="{DynamicResource L.Wallpaper.Mode.Image}" Tag="image" />
-                    <ComboBoxItem Content="{DynamicResource L.Wallpaper.Mode.Slideshow}" Tag="slideshow" />
-                    <ComboBoxItem Content="{DynamicResource L.Wallpaper.Mode.None}" Tag="none" />
-                </ComboBox>
-                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8">
-                    <Button x:Name="PickImageButton" Classes="ghost small"
-                            Content="{DynamicResource L.Wallpaper.PickImage}" Click="OnPickImageClick" />
-                    <Button x:Name="AddImagesButton" Classes="ghost small"
-                            Content="{DynamicResource L.Wallpaper.AddImages}" Click="OnAddImagesClick" />
-                </StackPanel>
-            </Grid>
-
-            <Border x:Name="ImagePanel" Height="170" CornerRadius="12" ClipToBounds="True"
-                    Background="{DynamicResource NekoFieldSoftBrush}">
-                <Panel>
-                    <Image x:Name="ImagePreview" Stretch="UniformToFill" />
-                    <TextBlock x:Name="ImageEmptyText" Classes="wp-caption"
-                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                               Text="{DynamicResource L.Wallpaper.ImageEmpty}" />
-                </Panel>
+            <Border Classes="setting-row" Tag="壁纸 模式 mode 轮播 slideshow 单张 image 启动 rotate 关闭 none">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2" Margin="0,0,16,0">
+                        <TextBlock Text="{DynamicResource L.Wallpaper.Mode}" Classes="wp-label" />
+                        <TextBlock x:Name="ModeHintText" Classes="wp-caption" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Border Grid.Column="1" CornerRadius="{StaticResource ShapeButton}" Padding="3"
+                            Background="{DynamicResource NekoFieldSoftBrush}"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <ToggleButton x:Name="ModeRotateButton" Classes="wp-seg" Tag="rotate"
+                                          Content="{DynamicResource L.Wallpaper.Mode.Rotate}"
+                                          Click="OnModeClick" />
+                            <ToggleButton x:Name="ModeSlideshowButton" Classes="wp-seg" Tag="slideshow"
+                                          Content="{DynamicResource L.Wallpaper.Mode.Slideshow}"
+                                          Click="OnModeClick" />
+                            <ToggleButton x:Name="ModeImageButton" Classes="wp-seg" Tag="image"
+                                          Content="{DynamicResource L.Wallpaper.Mode.Image}"
+                                          Click="OnModeClick" />
+                            <ToggleButton x:Name="ModeNoneButton" Classes="wp-seg" Tag="none"
+                                          Content="{DynamicResource L.Wallpaper.Mode.None}"
+                                          Click="OnModeClick" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
             </Border>
 
-            <StackPanel x:Name="SlideshowPanel" Spacing="10" IsVisible="False">
-                <Grid ColumnDefinitions="Auto,*,Auto">
-                    <TextBlock Text="{DynamicResource L.Wallpaper.Interval}" Classes="wp-caption"
-                               Margin="0,0,12,0" />
-                    <Slider Grid.Column="1" x:Name="IntervalSlider" Minimum="5" Maximum="120"
-                            TickFrequency="5" IsSnapToTickEnabled="True"
-                            ValueChanged="OnIntervalChanged" />
-                    <TextBlock Grid.Column="2" x:Name="IntervalValue" Classes="wp-caption"
-                               Width="64" TextAlignment="Right" />
-                </Grid>
-                <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="{DynamicResource L.Wallpaper.Shuffle}" Classes="wp-label" />
-                    <ToggleSwitch Grid.Column="1" x:Name="ShuffleSwitch" OnContent="" OffContent=""
-                                  IsCheckedChanged="OnShuffleChanged" />
-                </Grid>
+            <Border Classes="setting-row" Tag="壁纸库 gallery 添加 图片 add 恢复默认 restore 默认壁纸 删除 remove">
+                <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <TextBlock Text="{DynamicResource L.Wallpaper.Gallery}" Classes="wp-label"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" x:Name="CountText" Classes="wp-caption" Margin="10,0,0,0" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="AddButton" Classes="primary small"
+                                    Content="{DynamicResource L.Wallpaper.AddImages}"
+                                    Click="OnAddClick" />
+                            <Button x:Name="RestoreButton" Classes="ghost small"
+                                    Content="{DynamicResource L.Wallpaper.RestoreDefaults}"
+                                    Click="OnRestoreClick" />
+                        </StackPanel>
+                    </Grid>
 
-                <ItemsControl x:Name="SlideshowList">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <WrapPanel />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border Width="148" Height="92" Margin="0,0,8,8"
-                                    CornerRadius="10" ClipToBounds="True"
-                                    Background="{DynamicResource NekoFieldSoftBrush}">
-                                <Panel>
-                                    <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
-                                    <Button Classes="icon" Width="24" Height="24"
-                                            HorizontalAlignment="Right" VerticalAlignment="Top"
-                                            Margin="4" Content="×" FontSize="14"
-                                            Tag="{Binding Path}" Click="OnRemoveSlideClick" />
-                                </Panel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock x:Name="SlideshowEmptyText" Classes="wp-caption"
-                           Text="{DynamicResource L.Wallpaper.SlideshowEmpty}" />
-            </StackPanel>
+                    <ItemsControl x:Name="GalleryList">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Classes="wp-tile" Width="168" Height="96" Margin="0,0,8,8"
+                                        CornerRadius="{StaticResource ShapeThumbnail}" ClipToBounds="True"
+                                        Background="{DynamicResource NekoFieldSoftBrush}"
+                                        BorderThickness="2"
+                                        BorderBrush="{DynamicResource NekoBorderBrush}"
+                                        Tag="{Binding Path}"
+                                        PointerPressed="OnTilePressed">
+                                    <Panel>
+                                        <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                                        <Border IsVisible="{Binding IsCurrent}"
+                                                BorderBrush="{DynamicResource NekoAccentBrush}"
+                                                BorderThickness="2" CornerRadius="{StaticResource ShapeThumbnail}" />
+                                        <Border IsVisible="{Binding IsCurrent}"
+                                                VerticalAlignment="Bottom" HorizontalAlignment="Left"
+                                                Margin="6" CornerRadius="{StaticResource ShapeChip}" Padding="7,2"
+                                                Background="{DynamicResource NekoAccentBrush}">
+                                            <TextBlock Text="{DynamicResource L.Wallpaper.Current}"
+                                                       FontSize="11"
+                                                       Foreground="{DynamicResource NekoAccentOnBrush}" />
+                                        </Border>
+                                        <Button Classes="icon" Width="24" Height="24"
+                                                HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                Margin="4" Content="×" FontSize="14"
+                                                Tag="{Binding Path}" Click="OnRemoveClick" />
+                                    </Panel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <TextBlock x:Name="EmptyText" Classes="wp-caption" IsVisible="False"
+                               Text="{DynamicResource L.Wallpaper.Gallery.Empty}" />
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="SlideshowRow" Classes="setting-row"
+                    Tag="轮播 间隔 interval 秒 随机 shuffle 顺序">
+                <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <TextBlock Text="{DynamicResource L.Wallpaper.Interval}" Classes="wp-caption"
+                                   Margin="0,0,12,0" />
+                        <Slider Grid.Column="1" x:Name="IntervalSlider" Classes="ctl"
+                                Minimum="5" Maximum="120" TickFrequency="5" IsSnapToTickEnabled="True"
+                                ValueChanged="OnIntervalChanged" />
+                        <TextBlock Grid.Column="2" x:Name="IntervalValue" Classes="wp-caption"
+                                   Width="64" TextAlignment="Right" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{DynamicResource L.Wallpaper.Shuffle}" Classes="wp-label" />
+                        <ToggleSwitch Grid.Column="1" x:Name="ShuffleSwitch" OnContent="" OffContent=""
+                                      IsCheckedChanged="OnShuffleChanged" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <Border Classes="setting-row" Tag="壁纸 模糊 blur 背景 background">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <TextBlock Text="{DynamicResource L.Wallpaper.Blur}" Classes="wp-caption"
+                               Margin="0,0,12,0" />
+                    <Slider Grid.Column="1" x:Name="BlurSlider" Classes="ctl"
+                            Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                            ValueChanged="OnBlurChanged" />
+                    <TextBlock Grid.Column="2" x:Name="BlurValue" Classes="wp-caption"
+                               Width="52" TextAlignment="Right" />
+                </Grid>
+            </Border>
+
+            <Border Classes="setting-row" Tag="壁纸 遮罩 dim 压暗 背景 background">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <TextBlock Text="{DynamicResource L.Wallpaper.Dim}" Classes="wp-caption"
+                               Margin="0,0,12,0" />
+                    <Slider Grid.Column="1" x:Name="DimSlider" Classes="ctl"
+                            Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                            ValueChanged="OnDimChanged" />
+                    <TextBlock Grid.Column="2" x:Name="DimValue" Classes="wp-caption"
+                               Width="52" TextAlignment="Right" />
+                </Grid>
+            </Border>
 
             <TextBlock x:Name="StatusText" Classes="wp-caption" HorizontalAlignment="Right"
                        MaxWidth="420" TextTrimming="CharacterEllipsis" />
-            <Grid ColumnDefinitions="Auto,*,Auto">
-                <TextBlock Text="{DynamicResource L.Wallpaper.Blur}" Classes="wp-caption" Margin="0,0,12,0" />
-                <Slider Grid.Column="1" x:Name="BlurSlider" Minimum="0" Maximum="100"
-                        TickFrequency="5" IsSnapToTickEnabled="True"
-                        ValueChanged="OnBlurChanged" />
-                <TextBlock Grid.Column="2" x:Name="BlurValue" Classes="wp-caption"
-                           Width="52" TextAlignment="Right" />
-            </Grid>
-            <Grid ColumnDefinitions="Auto,*,Auto">
-                <TextBlock Text="{DynamicResource L.Wallpaper.Dim}" Classes="wp-caption" Margin="0,0,12,0" />
-                <Slider Grid.Column="1" x:Name="DimSlider" Minimum="0" Maximum="100"
-                        TickFrequency="5" IsSnapToTickEnabled="True"
-                        ValueChanged="OnDimChanged" />
-                <TextBlock Grid.Column="2" x:Name="DimValue" Classes="wp-caption"
-                           Width="52" TextAlignment="Right" />
-            </Grid>
-
         </StackPanel>
     </Border>
 </UserControl>

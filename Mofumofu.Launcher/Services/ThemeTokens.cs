@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -21,6 +21,10 @@ public static class ThemeTokens
 
         return null;
     }
+
+    /// <summary>全项目统一的等宽字体：JetBrains Mono + 中文回落圆体。资源缺失时退回系统等宽。</summary>
+    public static FontFamily MonoFont =>
+        Find("NekoMonoFontFamily") as FontFamily ?? ThemeTokens.MonoFont;
 
     public static IBrush Brush(string key) => Find(key) switch
     {

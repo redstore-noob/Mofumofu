@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
@@ -18,19 +19,26 @@ namespace Mofumofu.Launcher.Views;
 /// 画在 Avalonia 内容里，玻璃面板才能采样到壁纸做毛玻璃。
 /// </summary>
 /// <remarks>
-/// 壁纸自身的模糊（设置里的「壁纸模糊」）不给全屏 Image 挂 <c>Effect</c>——
-/// 那会在轮播交叉淡入的 700ms 里每帧重算一次全屏模糊；改成预模糊成一张 1/4 分辨率的贴图
-/// 叠在清晰图上面，只在换图 / 改尺寸 / 改模糊强度时重算。
+/// 壁纸自身的模糊直接挂在绘制层上，用 Avalonia 原生的 <see cref="BlurEffect"/>：
+/// 半径是 DIP，渲染时按屏幕缩放换算成物理像素，高分屏上不会像「先降采样成贴图再拉伸」那样糊成一片。
+/// 代价是轮播交叉淡入的 700ms 里每帧都要重算一次全屏模糊。
+/// <para>
+/// 高斯核会向画布外取样，画布外是透明底，采到就会让窗口边缘发暗。
+/// 所以模糊时把绘制层往外多铺一圈（负边距），多出来的这一圈由中心图片的镜像副本补上：
+/// 图片本身仍然只铺满「可见区域」，四周是它的翻转镜像 —— 补边不放大，
+/// 模糊前后图片的缩放比例和构图完全一致。
+/// </para>
 /// </remarks>
 public sealed class InAppWallpaperSurface : Panel
 {
-    /// <summary>模糊前的降采样倍数。4 表示在 1/4 分辨率下模糊，像素量约为 1/16。</summary>
-    private const int BlurDownsample = 4;
+    /// <summary>滑块 0-100 → 模糊半径（DIP）的换算系数。</summary>
+    private const double RadiusPerPercent = 0.3;
 
-    private readonly Image _imageA;
-    private readonly Image _imageB;
-    private readonly Image _blurA;
-    private readonly Image _blurB;
+    /// <summary>模糊时画布往外多铺几倍半径：边缘采样到的是镜像出来的壁纸，而不是画布外的透明底。</summary>
+    private const double OverscanFactor = 2.0;
+
+    private readonly MirrorLayer _layerA;
+    private readonly MirrorLayer _layerB;
     private readonly Panel _groupA;
     private readonly Panel _groupB;
     private readonly DispatcherTimer _slideTimer = new();
@@ -43,40 +51,19 @@ public sealed class InAppWallpaperSurface : Panel
 
     public InAppWallpaperSurface()
     {
-        _imageA = CreateSharpImage();
-        _imageB = CreateSharpImage();
-        _blurA = CreateBlurOverlay();
-        _blurB = CreateBlurOverlay();
+        _layerA = new MirrorLayer();
+        _layerB = new MirrorLayer();
 
-        _groupA = CreateGroup(_imageA, _blurA);
-        _groupB = CreateGroup(_imageB, _blurB);
+        _groupA = CreateGroup(_layerA);
+        _groupB = CreateGroup(_layerB);
         Children.Add(_groupA);
         Children.Add(_groupB);
 
         _slideTimer.Tick += (_, _) => AdvanceSlide();
     }
 
-    private static Image CreateSharpImage() => new()
-    {
-        Stretch = Stretch.UniformToFill,
-        IsVisible = true,
-    };
-
-    /// <summary>预模糊贴图已经按表面尺寸铺好了，这里只需要拉伸填满。</summary>
-    private static Image CreateBlurOverlay()
-    {
-        var image = new Image
-        {
-            Stretch = Stretch.Fill,
-            IsHitTestVisible = false,
-            IsVisible = false,
-        };
-        RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.MediumQuality);
-        return image;
-    }
-
-    /// <summary>清晰图和它的模糊层放在同一组里一起淡入淡出，交叉淡入时两层保持同步。</summary>
-    private static Panel CreateGroup(Image sharp, Image blur)
+    /// <summary>每张图放在自己的组里淡入淡出，交叉淡入时两张互不影响。</summary>
+    private static Panel CreateGroup(MirrorLayer layer)
     {
         var group = new Panel
         {
@@ -90,8 +77,7 @@ public sealed class InAppWallpaperSurface : Panel
                 },
             },
         };
-        group.Children.Add(sharp);
-        group.Children.Add(blur);
+        group.Children.Add(layer);
         return group;
     }
 
@@ -104,7 +90,7 @@ public sealed class InAppWallpaperSurface : Panel
     }
 
     public void ShowSlideshow(IReadOnlyList<string> images, int intervalSeconds, bool shuffle,
-        Bitmap? firstBitmap = null)
+        Bitmap? firstBitmap = null, int startIndex = 0)
     {
         _slides = images.Where(File.Exists).ToList();
         if (_slides.Count == 0)
@@ -118,7 +104,7 @@ public sealed class InAppWallpaperSurface : Panel
             _slides = _slides.OrderBy(_ => Random.Shared.Next()).ToList();
         }
 
-        _slideIndex = 0;
+        _slideIndex = Math.Clamp(startIndex, 0, _slides.Count - 1);
         _slideTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(intervalSeconds, 5, 3600));
         _slideTimer.Start();
 
@@ -127,15 +113,30 @@ public sealed class InAppWallpaperSurface : Panel
     }
 
     /// <summary>
-    /// 壁纸自身的模糊强度（0-100）。改成预模糊贴图后，这里只影响那张低分辨率贴图，
-    /// 不再让全屏 Image 每帧重算模糊。
+    /// 壁纸自身的模糊强度（0-100）：直接换算成 BlurEffect 的半径，
+    /// 不再预模糊成低分辨率贴图。
     /// </summary>
     public void SetBlurPercent(int percent)
     {
         int clamped = Math.Clamp(percent, 0, 100);
         if (clamped == _blurPercent) return;
         _blurPercent = clamped;
-        RebuildBlurOverlays();
+        ApplyBlur();
+    }
+
+    private void ApplyBlur()
+    {
+        double radius = Math.Clamp(_blurPercent, 0, 100) * RadiusPerPercent;
+        bool blurred = radius > 0.1;
+        double overscan = blurred ? radius * OverscanFactor : 0;
+
+        BlurEffect? effect = blurred ? new BlurEffect { Radius = radius } : null;
+
+        foreach (MirrorLayer layer in new[] { _layerA, _layerB })
+        {
+            layer.Effect = effect;
+            layer.SetOverscan(overscan);
+        }
     }
 
     public void StopSlideshow()
@@ -143,12 +144,6 @@ public sealed class InAppWallpaperSurface : Panel
         _slideTimer.Stop();
         _slides = [];
         _slideIndex = 0;
-    }
-
-    protected override void OnSizeChanged(SizeChangedEventArgs e)
-    {
-        base.OnSizeChanged(e);
-        RebuildBlurOverlays();
     }
 
     private async Task LoadAndShowAsync(string path)
@@ -182,87 +177,12 @@ public sealed class InAppWallpaperSurface : Panel
     {
         Panel active = _showingA ? _groupA : _groupB;
         Panel hidden = _showingA ? _groupB : _groupA;
-        Image activeSharp = _showingA ? _imageA : _imageB;
+        MirrorLayer activeLayer = _showingA ? _layerA : _layerB;
 
-        activeSharp.Source = bitmap;
+        activeLayer.SetSource(bitmap);
         active.Opacity = 1;
         hidden.Opacity = 0;
         _showingA = !_showingA;
-
-        RebuildBlurOverlays();
-    }
-
-    private void RebuildBlurOverlays()
-    {
-        ApplyBlurOverlay(_blurA, _imageA.Source as Bitmap);
-        ApplyBlurOverlay(_blurB, _imageB.Source as Bitmap);
-    }
-
-    private void ApplyBlurOverlay(Image target, Bitmap? source)
-    {
-        var previous = target.Source as RenderTargetBitmap;
-        double radius = Math.Clamp(_blurPercent, 0, 100) * 0.3;
-
-        target.Source = radius <= 0.1
-            ? null
-            : CreateBlurred(source, Bounds.Size, radius);
-        target.IsVisible = target.Source is not null;
-
-        previous?.Dispose();
-    }
-
-    /// <summary>
-    /// 把壁纸按 UniformToFill 铺满 <paramref name="surfaceSize"/>，在 1/<see cref="BlurDownsample"/>
-    /// 分辨率下做一次模糊，返回覆盖整个表面的低分辨率位图。
-    /// 模糊在缩放空间里进行，所以视觉半径与全分辨率一致，但像素量只有 1/16。
-    /// </summary>
-    private static RenderTargetBitmap? CreateBlurred(Bitmap? source, Size surfaceSize, double radius)
-    {
-        if (source is null || radius <= 0) return null;
-        if (surfaceSize.Width < 1 || surfaceSize.Height < 1) return null;
-
-        var pixelSize = new PixelSize(
-            Math.Max(1, (int)Math.Ceiling(surfaceSize.Width / BlurDownsample)),
-            Math.Max(1, (int)Math.Ceiling(surfaceSize.Height / BlurDownsample)));
-
-        var target = new RenderTargetBitmap(pixelSize, new Vector(96, 96));
-        try
-        {
-            using var context = target.CreateDrawingContext();
-            var dest = new Rect(default, surfaceSize);
-
-            using (context.PushTransform(Matrix.CreateScale(1.0 / BlurDownsample, 1.0 / BlurDownsample)))
-            using (context.PushEffect(new BlurEffect { Radius = radius }, dest))
-            {
-                context.DrawImage(source, CoverSourceRect(source.Size, surfaceSize), dest);
-            }
-
-            return target;
-        }
-        catch
-        {
-            target.Dispose();
-            return null;
-        }
-    }
-
-    /// <summary>UniformToFill 下从原图里取哪一块来铺满目标尺寸。</summary>
-    private static Rect CoverSourceRect(Size sourceSize, Size destSize)
-    {
-        if (sourceSize.Width <= 0 || sourceSize.Height <= 0) return new Rect(default, sourceSize);
-        if (destSize.Width <= 0 || destSize.Height <= 0) return new Rect(default, sourceSize);
-
-        double sourceAspect = sourceSize.Width / sourceSize.Height;
-        double destAspect = destSize.Width / destSize.Height;
-
-        if (sourceAspect > destAspect)
-        {
-            double width = sourceSize.Height * destAspect;
-            return new Rect((sourceSize.Width - width) / 2, 0, width, sourceSize.Height);
-        }
-
-        double height = sourceSize.Width / destAspect;
-        return new Rect(0, (sourceSize.Height - height) / 2, sourceSize.Width, height);
     }
 
     private void AdvanceSlide()
@@ -271,5 +191,87 @@ public sealed class InAppWallpaperSurface : Panel
 
         _slideIndex = (_slideIndex + 1) % _slides.Count;
         _ = LoadAndShowAsync(_slides[_slideIndex]);
+    }
+
+    /// <summary>
+    /// 一张壁纸的绘制层：中心那块就是原图（只铺满可见区域），
+    /// 四周 8 块是它按各自中心翻转的镜像副本，位置由本层排版给出、互不重叠。
+    /// 模糊挂在整层上，镜像副本只为模糊提供「画布外」的取样内容。
+    /// </summary>
+    private sealed class MirrorLayer : Canvas
+    {
+        private const int Tiles = 9;
+
+        private readonly Image[] _tiles = new Image[Tiles];
+        private double _overscan;
+
+        public MirrorLayer()
+        {
+            for (int i = 0; i < Tiles; i++)
+            {
+                int gx = i % 3;
+                int gy = i / 3;
+
+                // 拉伸对齐：排版给多大就画多大，不受「源为空时期望尺寸为 0」影响
+                var image = new Image
+                {
+                    Stretch = Stretch.UniformToFill,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    VerticalAlignment = VerticalAlignment.Stretch,
+                };
+
+                if (gx != 1 || gy != 1)
+                {
+                    // 绕自身中心翻转：左右镜像、上下镜像、四角两个方向都镜像
+                    image.RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative);
+                    image.RenderTransform = new ScaleTransform(gx == 1 ? 1 : -1, gy == 1 ? 1 : -1);
+                }
+
+                _tiles[i] = image;
+                Children.Add(image);
+            }
+        }
+
+        public void SetSource(Bitmap bitmap)
+        {
+            foreach (Image image in _tiles) image.Source = bitmap;
+        }
+
+        /// <summary>外扩量（DIP）：整层往四周多铺这么多，模糊才采得到画布外的内容。</summary>
+        public void SetOverscan(double overscan)
+        {
+            if (Math.Abs(overscan - _overscan) < 0.01) return;
+            _overscan = overscan;
+            Margin = new Thickness(-overscan);
+            // 负边距改了本层尺寸：显式失效一次，确保画布变化后重新排版
+            InvalidateMeasure();
+        }
+
+        protected override Size ArrangeOverride(Size finalSize)
+        {
+            // 本层已经比可见区域每边多铺了 _overscan，中心那块只铺满可见区域
+            double o = _overscan;
+            double w = Math.Max(0, finalSize.Width - 2 * o);
+            double h = Math.Max(0, finalSize.Height - 2 * o);
+            bool mirrored = o > 0 && w > 0 && h > 0;
+
+            for (int i = 0; i < Tiles; i++)
+            {
+                Image image = _tiles[i];
+                int gx = i % 3;
+                int gy = i / 3;
+                bool isCenter = gx == 1 && gy == 1;
+
+                bool visible = isCenter || mirrored;
+                if (image.IsVisible != visible) image.IsVisible = visible;
+
+                double left = gx == 0 ? o - w : gx == 1 ? o : o + w;
+                double top = gy == 0 ? o - h : gy == 1 ? o : o + h;
+                image.Measure(new Size(w, h));
+                image.Arrange(new Rect(left, top, w, h));
+            }
+
+            return finalSize;
+        }
     }
 }

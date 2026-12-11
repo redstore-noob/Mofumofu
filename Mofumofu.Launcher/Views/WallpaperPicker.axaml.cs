@@ -1,11 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
@@ -16,6 +16,10 @@ using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
 
+/// <summary>
+/// 壁纸管理面板：模式分段按钮 + 壁纸库画廊。
+/// 点缩略图即设为当前，× 移除，导入 / 恢复默认都在同一块里完成。
+/// </summary>
 public partial class WallpaperPicker : UserControl
 {
     private static readonly FilePickerFileType ImageType = new("图片")
@@ -23,10 +27,8 @@ public partial class WallpaperPicker : UserControl
         Patterns = ["*.png", "*.jpg", "*.jpeg", "*.bmp", "*.webp", "*.gif"],
     };
 
-    private readonly List<SlideThumb> _slides = [];
+    private readonly List<WallpaperTile> _tiles = [];
     private bool _loading;
-
-    private string? _lastMode;
 
     public WallpaperPicker()
     {
@@ -59,101 +61,81 @@ public partial class WallpaperPicker : UserControl
 
     private async Task RefreshAsync()
     {
-        WallpaperSettings settings = WallpaperService.Instance.Settings;
+        WallpaperService service = WallpaperService.Instance;
+        WallpaperSettings settings = service.Settings;
 
         _loading = true;
         try
         {
             EnabledSwitch.IsChecked = settings.Enabled;
-            ModeCombo.SelectedIndex = settings.Mode switch
-            {
-                WallpaperModes.Slideshow => 1,
-                WallpaperModes.None => 2,
-                _ => 0,
-            };
+            ModeRotateButton.IsChecked = settings.Mode == WallpaperModes.Rotate;
+            ModeSlideshowButton.IsChecked = settings.Mode == WallpaperModes.Slideshow;
+            ModeImageButton.IsChecked = settings.Mode == WallpaperModes.Image;
+            ModeNoneButton.IsChecked = settings.Mode == WallpaperModes.None;
+
             IntervalSlider.Value = settings.IntervalSeconds;
             IntervalValue.Text = L.T("Wallpaper.Interval.Value", "{0} 秒", settings.IntervalSeconds);
             ShuffleSwitch.IsChecked = settings.Shuffle;
-        BlurSlider.Value = Math.Clamp(settings.BlurPercent, 0, 100);
-        DimSlider.Value = Math.Clamp(settings.DimPercent, 0, 100);
-        BlurValue.Text = $"{settings.BlurPercent}%";
-        DimValue.Text = $"{settings.DimPercent}%";
 
-            UpdateModeUi(settings);
+            BlurSlider.Value = Math.Clamp(settings.BlurPercent, 0, 100);
+            DimSlider.Value = Math.Clamp(settings.DimPercent, 0, 100);
+            BlurValue.Text = $"{settings.BlurPercent}%";
+            DimValue.Text = $"{settings.DimPercent}%";
+
+            SlideshowRow.IsVisible = settings.Mode == WallpaperModes.Slideshow;
+            ModeHintText.Text = settings.Mode switch
+            {
+                WallpaperModes.Rotate => L.T("Wallpaper.RotateHint", "每次启动启动器时切换到下一张图片。"),
+                WallpaperModes.Slideshow => L.T("Wallpaper.SlideshowHint", "按设定的间隔自动轮播。"),
+                WallpaperModes.Image => L.T("Wallpaper.ImageHint", "固定显示选中的那一张。"),
+                _ => L.T("Wallpaper.NoneHint", "不显示壁纸。"),
+            };
+
+            StatusText.Text = service.LastError.Length > 0
+                ? L.T("Wallpaper.Status.Error", "壁纸未生效：{0}", service.LastError)
+                : settings.Enabled
+                    ? L.T("Wallpaper.Status.On", "壁纸已启用")
+                    : L.T("Wallpaper.Status.Off", "壁纸已关闭");
         }
         finally
         {
             _loading = false;
         }
 
-        await RefreshPreviewsAsync(settings);
+        await RefreshGalleryAsync();
     }
 
-    private void UpdateModeUi(WallpaperSettings settings)
+    /// <summary>设置页搜索会重设所有行的可见性，这里把轮播专属行拉回当前模式。</summary>
+    public void SyncModeVisibility()
     {
-        var mode = settings.Mode;
-        var modeChanged = _lastMode != mode;
-        _lastMode = mode;
-
-        ImagePanel.IsVisible = mode == WallpaperModes.Image;
-        SlideshowPanel.IsVisible = mode == WallpaperModes.Slideshow;
-
-        PickImageButton.IsVisible = mode == WallpaperModes.Image;
-        AddImagesButton.IsVisible = mode == WallpaperModes.Slideshow;
-
-        if (modeChanged)
-        {
-            Control shown = mode == WallpaperModes.Image ? ImagePanel : SlideshowPanel;
-            UiAnimations.FadeSlideIn(shown, 0.99, 8, 200);
-        }
-
-        StatusText.Text = WallpaperService.Instance.LastError.Length > 0
-            ? L.T("Wallpaper.Status.Error", "壁纸未生效：{0}", WallpaperService.Instance.LastError)
-            : settings.Enabled
-                ? L.T("Wallpaper.Status.On", "壁纸已启用")
-                : L.T("Wallpaper.Status.Off", "壁纸已关闭");
+        SlideshowRow.IsVisible = WallpaperService.Instance.Settings.Mode == WallpaperModes.Slideshow;
     }
 
-    private async Task RefreshPreviewsAsync(WallpaperSettings settings)
+    private async Task RefreshGalleryAsync()
     {
-        var images = settings.Images.Where(WallpaperService.IsImageFile).ToList();
-        var previousCount = _slides.Count;
+        WallpaperService service = WallpaperService.Instance;
+        IReadOnlyList<string> images = service.Images;
+        string current = service.CurrentImagePath;
 
-        var first = images.Count > 0 ? await LoadBitmapAsync(images[0]) : null;
-        ImagePreview.Source = first;
-        ImageEmptyText.IsVisible = first is null;
-
-        var thumbs = new List<SlideThumb>();
-        foreach (var path in images)
+        var tiles = new List<WallpaperTile>(images.Count);
+        foreach (string path in images)
         {
-            thumbs.Add(new SlideThumb { Path = path, Thumbnail = await LoadBitmapAsync(path) });
+            tiles.Add(new WallpaperTile
+            {
+                Path = path,
+                Thumbnail = await WallpaperThumbnails.LoadAsync(path),
+                IsCurrent = string.Equals(path, current, StringComparison.OrdinalIgnoreCase),
+            });
         }
 
-        _slides.Clear();
-        _slides.AddRange(thumbs);
-        SlideshowList.ItemsSource = null;
-        SlideshowList.ItemsSource = _slides;
+        _tiles.Clear();
+        _tiles.AddRange(tiles);
+        GalleryList.ItemsSource = null;
+        GalleryList.ItemsSource = _tiles;
 
-        SlideshowEmptyText.IsVisible = settings.Mode == WallpaperModes.Slideshow && _slides.Count == 0;
-
-        if (_slides.Count != previousCount && _slides.Count > 0)
-        {
-            UiAnimations.FadeSlideIn(SlideshowList, 0.99, 6, 180);
-        }
+        EmptyText.IsVisible = tiles.Count == 0;
+        CountText.Text = L.T("Wallpaper.Count", "{0} 张壁纸", tiles.Count);
     }
-
-    private static Task<Bitmap?> LoadBitmapAsync(string path) => Task.Run(() =>
-    {
-        try
-        {
-            using FileStream stream = File.OpenRead(path);
-            return new Bitmap(stream);
-        }
-        catch
-        {
-            return (Bitmap?)null;
-        }
-    });
 
     private void OnEnabledChanged(object? sender, RoutedEventArgs e)
     {
@@ -162,42 +144,40 @@ public partial class WallpaperPicker : UserControl
         WallpaperService.Instance.SetEnabled(EnabledSwitch.IsChecked == true);
     }
 
-    private void OnModeChanged(object? sender, SelectionChangedEventArgs e)
+    private void OnModeClick(object? sender, RoutedEventArgs e)
     {
-        if (_loading || ModeCombo.SelectedItem is not ComboBoxItem { Tag: string mode }) return;
+        if (_loading) return;
+        if (sender is not ToggleButton { Tag: string mode }) return;
 
         WallpaperService.Instance.SetMode(mode);
     }
 
-    private async void OnPickImageClick(object? sender, RoutedEventArgs e)
+    private async void OnAddClick(object? sender, RoutedEventArgs e)
     {
-        var path = await PickFileAsync(ImageType, allowMultiple: false);
-        if (path.Count > 0) WallpaperService.Instance.SetImages([path[0]]);
+        IReadOnlyList<string> paths = await PickFilesAsync();
+        if (paths.Count == 0) return;
+
+        WallpaperService.Instance.Import(paths);
     }
 
-    private async void OnAddImagesClick(object? sender, RoutedEventArgs e)
+    private void OnRestoreClick(object? sender, RoutedEventArgs e)
     {
-        var paths = await PickFileAsync(ImageType, allowMultiple: true);
-        if (paths.Count > 0) WallpaperService.Instance.AddImages(paths);
+        WallpaperService.Instance.RestoreDefaults();
     }
 
-    private void OnRemoveSlideClick(object? sender, RoutedEventArgs e)
+    private void OnTilePressed(object? sender, PointerPressedEventArgs e)
     {
-        if (sender is Button { Tag: string path }) WallpaperService.Instance.RemoveImage(path);
+        if (sender is not Border { Tag: string path }) return;
+
+        WallpaperService.Instance.Select(path);
     }
 
-    private void OnBlurChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    private void OnRemoveClick(object? sender, RoutedEventArgs e)
     {
-        int value = (int)Math.Round(e.NewValue);
-        BlurValue.Text = value + "%";
-        WallpaperService.Instance.SetBlurPercent(value);
-    }
-
-    private void OnDimChanged(object? sender, RangeBaseValueChangedEventArgs e)
-    {
-        int value = (int)Math.Round(e.NewValue);
-        DimValue.Text = value + "%";
-        WallpaperService.Instance.SetDimPercent(value);
+        if (sender is Button { Tag: string path })
+        {
+            WallpaperService.Instance.Remove(path);
+        }
     }
 
     private void OnIntervalChanged(object? sender, RangeBaseValueChangedEventArgs e)
@@ -215,23 +195,40 @@ public partial class WallpaperPicker : UserControl
         WallpaperService.Instance.SetShuffle(ShuffleSwitch.IsChecked == true);
     }
 
-    private async Task<IReadOnlyList<string>> PickFileAsync(FilePickerFileType type, bool allowMultiple)
+    private void OnBlurChanged(object? sender, RangeBaseValueChangedEventArgs e)
     {
-        var topLevel = TopLevel.GetTopLevel(this);
-        if (topLevel is null) return [];
+        int value = (int)Math.Round(e.NewValue);
+        BlurValue.Text = value + "%";
+        if (_loading) return;
+
+        WallpaperService.Instance.SetBlurPercent(value);
+    }
+
+    private void OnDimChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    {
+        int value = (int)Math.Round(e.NewValue);
+        DimValue.Text = value + "%";
+        if (_loading) return;
+
+        WallpaperService.Instance.SetDimPercent(value);
+    }
+
+    private async Task<IReadOnlyList<string>> PickFilesAsync()
+    {
+        if (TopLevel.GetTopLevel(this) is not { } topLevel) return [];
 
         try
         {
             var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
                 Title = L.T("Wallpaper.PickerTitle", "选择壁纸文件"),
-                AllowMultiple = allowMultiple,
-                FileTypeFilter = [type],
+                AllowMultiple = true,
+                FileTypeFilter = [ImageType],
             });
 
             return files
                 .Select(file => file.Path.LocalPath)
-                .Where(File.Exists)
+                .Where(path => !string.IsNullOrWhiteSpace(path))
                 .ToList();
         }
         catch
@@ -240,10 +237,13 @@ public partial class WallpaperPicker : UserControl
         }
     }
 
-    private sealed class SlideThumb
+    /// <summary>画廊里的一张壁纸（缩略图已缓存，列表重建时直接复用）。</summary>
+    public sealed class WallpaperTile
     {
         public string Path { get; init; } = string.Empty;
 
         public Bitmap? Thumbnail { get; init; }
+
+        public bool IsCurrent { get; init; }
     }
 }

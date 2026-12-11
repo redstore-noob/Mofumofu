@@ -3,18 +3,22 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using Avalonia;
-using Avalonia.Media.Imaging;
 using Avalonia.Controls;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Mofumofu.Launcher.Views;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Services.Wallpaper;
 
+/// <summary>
+/// 壁纸服务：对外只暴露「当前显示哪张、怎么显示」和几个变更动作，
+/// 文件读写交给 <see cref="WallpaperLibrary"/>，配置读写交给 <see cref="WallpaperStore"/>。
+/// </summary>
 public sealed class WallpaperService
 {
     private static readonly System.Diagnostics.Stopwatch StartupClock = System.Diagnostics.Stopwatch.StartNew();
+
     internal static void WallpaperStartupLog(string message)
     {
         try
@@ -28,9 +32,6 @@ public sealed class WallpaperService
         }
     }
 
-    private static readonly string[] ImageExtensions =
-        [".png", ".jpg", ".jpeg", ".bmp", ".webp", ".gif"];
-
     private Window? _main;
     private Bitmap? _preloadedImage;
     private string _preloadedPath = string.Empty;
@@ -38,8 +39,9 @@ public sealed class WallpaperService
     private WallpaperService()
     {
         Settings = WallpaperStore.Load();
+        AdvanceStartupRotation();
         WallpaperStore.Save(Settings);
-        EnsurePreload();
+        EnsurePreload(CurrentImagePath);
     }
 
     public static WallpaperService Instance { get; } = new();
@@ -52,21 +54,44 @@ public sealed class WallpaperService
 
     public static string SettingsPath => WallpaperStore.SettingsPath;
 
-    public static bool IsImageFile(string path) =>
-        File.Exists(path) && ImageExtensions.Contains(Path.GetExtension(path).ToLowerInvariant());
+    public static bool IsImageFile(string path) => WallpaperLibrary.IsImageFile(path);
 
-    public bool HasValidContent => Settings.Mode switch
-    {
-        WallpaperModes.Image => ValidImages().Count > 0,
-        WallpaperModes.Slideshow => ValidImages().Count > 0,
-        _ => false,
-    };
+    /// <summary>播放列表里当前存在的图片（按列表顺序）。</summary>
+    public IReadOnlyList<string> Images => ValidImages();
+
+    public bool HasValidContent =>
+        Settings.Mode != WallpaperModes.None && ValidImages().Count > 0;
 
     public bool IsEnabled => Settings.Enabled && HasValidContent;
 
-    /// <summary>图片 / 轮播画在主窗口内部，方便面板毛玻璃采样；视频仍走独立窗口。</summary>
+    /// <summary>图片 / 轮播 / 启动切换都画在主窗口内部，方便面板毛玻璃采样。</summary>
     public bool UsesInAppSurface =>
-        Settings.Mode is WallpaperModes.Image or WallpaperModes.Slideshow;
+        Settings.Mode is WallpaperModes.Image or WallpaperModes.Slideshow or WallpaperModes.Rotate;
+
+    public int BlurPercent => Settings.BlurPercent;
+
+    public int DimPercent => Settings.DimPercent;
+
+    /// <summary>当前该显示的那张：单张 = 选中的；启动切换 = 本次轮到的那张；轮播 = 起点。</summary>
+    public string CurrentImagePath
+    {
+        get
+        {
+            List<string> images = ValidImages();
+            if (images.Count == 0) return string.Empty;
+
+            if (Settings.Mode == WallpaperModes.Rotate)
+            {
+                int index = Settings.LastIndex;
+                if (index < 0 || index >= images.Count) index = 0;
+                return images[index];
+            }
+
+            string current = Settings.Current;
+            return images.FirstOrDefault(path => string.Equals(path, current, StringComparison.OrdinalIgnoreCase))
+                   ?? images[0];
+        }
+    }
 
     public static void AttachToMainWindow(Window main) => Instance.Attach(main);
 
@@ -108,10 +133,11 @@ public sealed class WallpaperService
         _main = null;
     }
 
+    // ---------- 变更 ----------
+
     public void SetEnabled(bool enabled) => Update(settings => settings.Enabled = enabled);
 
-    public int BlurPercent => Settings.BlurPercent;
-    public int DimPercent => Settings.DimPercent;
+    public void SetMode(string mode) => Update(settings => settings.Mode = WallpaperModes.Normalize(mode));
 
     public void SetBlurPercent(int percent) =>
         Update(settings => settings.BlurPercent = Math.Clamp(percent, 0, 100));
@@ -119,38 +145,102 @@ public sealed class WallpaperService
     public void SetDimPercent(int percent) =>
         Update(settings => settings.DimPercent = Math.Clamp(percent, 0, 100));
 
-    public void SetMode(string mode) => Update(settings => settings.Mode = WallpaperModes.Normalize(mode));
-
-    public void SetImages(IEnumerable<string> images) => Update(settings =>
-    {
-        settings.Images.Clear();
-        settings.Images.AddRange(images.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase));
-    });
-
-    public void AddImages(IEnumerable<string> images) => Update(settings =>
-    {
-        foreach (var image in images.Where(File.Exists))
-        {
-            if (!settings.Images.Contains(image, StringComparer.OrdinalIgnoreCase))
-            {
-                settings.Images.Add(image);
-            }
-        }
-    });
-
-    public void RemoveImage(string path) => Update(settings => settings.Images.RemoveAll(
-        image => string.Equals(image, path, StringComparison.OrdinalIgnoreCase)));
-
-    public void SetIntervalSeconds(int seconds) => Update(settings =>
-        settings.IntervalSeconds = Math.Clamp(seconds, 5, 3600));
+    public void SetIntervalSeconds(int seconds) =>
+        Update(settings => settings.IntervalSeconds = Math.Clamp(seconds, 5, 3600));
 
     public void SetShuffle(bool shuffle) => Update(settings => settings.Shuffle = shuffle);
+
+    /// <summary>把某张设为当前壁纸；关闭状态下点选会自动打开。</summary>
+    public void Select(string path) => Update(settings =>
+    {
+        List<string> images = settings.Images.Where(IsImageFile).ToList();
+        string? target = images.FirstOrDefault(image =>
+            string.Equals(image, path, StringComparison.OrdinalIgnoreCase));
+        if (target is null) return;
+
+        settings.Current = target;
+        settings.LastIndex = Math.Max(0, images.IndexOf(target));
+        if (settings.Mode == WallpaperModes.None) settings.Mode = WallpaperModes.Image;
+        settings.Enabled = true;
+    });
+
+    /// <summary>把外部图片导入壁纸库并加入播放列表，返回库内的新路径。</summary>
+    public IReadOnlyList<string> Import(IEnumerable<string> paths)
+    {
+        List<string> imported = WallpaperLibrary.Import(paths);
+        if (imported.Count == 0)
+        {
+            LastError = L.T("Wallpaper.Error.ImportFailed", "没有可导入的图片");
+            Changed?.Invoke();
+            return imported;
+        }
+
+        Update(settings =>
+        {
+            foreach (string path in imported)
+            {
+                if (!settings.Images.Contains(path, StringComparer.OrdinalIgnoreCase))
+                {
+                    settings.Images.Add(path);
+                }
+            }
+
+            if (settings.Current.Length == 0) settings.Current = imported[0];
+            if (settings.Mode == WallpaperModes.None) settings.Mode = WallpaperModes.Image;
+            settings.Enabled = true;
+        });
+
+        return imported;
+    }
+
+    /// <summary>兼容旧调用：等同于导入。</summary>
+    public void AddImages(IEnumerable<string> images) => Import(images);
+
+    /// <summary>从播放列表移除，并删除壁纸库里的文件。</summary>
+    public void Remove(string path) => Update(settings =>
+    {
+        int removed = settings.Images.RemoveAll(image =>
+            string.Equals(image, path, StringComparison.OrdinalIgnoreCase));
+        if (removed == 0) return;
+
+        WallpaperLibrary.Delete(path);
+
+        if (string.Equals(settings.Current, path, StringComparison.OrdinalIgnoreCase))
+        {
+            settings.Current = settings.Images.FirstOrDefault() ?? string.Empty;
+        }
+
+        // 列表变了，轮换进度从头来，避免指向已经不存在的那张。
+        settings.LastIndex = -1;
+    });
+
+    /// <summary>兼容旧调用。</summary>
+    public void RemoveImage(string path) => Remove(path);
+
+    /// <summary>把缺失的默认壁纸补回播放列表（不会删掉用户自己的图）。</summary>
+    public void RestoreDefaults() => Update(settings =>
+    {
+        foreach (string path in WallpaperDefaults.EnsureSeeded())
+        {
+            if (!settings.Images.Contains(path, StringComparer.OrdinalIgnoreCase))
+            {
+                settings.Images.Add(path);
+            }
+        }
+
+        if (settings.Current.Length == 0)
+        {
+            settings.Current = settings.Images.FirstOrDefault() ?? string.Empty;
+        }
+    });
 
     public void Refresh() => Apply();
 
     public void NotifyThemeChanged()
     {
     }
+
+    // ---------- 内部 ----------
 
     private void Update(Action<WallpaperSettings> mutate)
     {
@@ -173,7 +263,7 @@ public sealed class WallpaperService
 
             if (!IsEnabled)
             {
-                LastError = Settings.Enabled
+                LastError = Settings.Enabled && Settings.Mode != WallpaperModes.None
                     ? L.T("Wallpaper.Error.NoContent", "壁纸文件不存在或已被删除")
                     : string.Empty;
                 mainWindow?.WallpaperSurface.StopSlideshow();
@@ -182,7 +272,7 @@ public sealed class WallpaperService
                 return;
             }
 
-            var images = ValidImages();
+            List<string> images = ValidImages();
             if (mainWindow is not null)
             {
                 var surface = mainWindow.WallpaperSurface;
@@ -190,14 +280,18 @@ public sealed class WallpaperService
 
                 if (Settings.Mode == WallpaperModes.Slideshow)
                 {
-                    EnsurePreload();
+                    string start = CurrentImagePath;
+                    int startIndex = Math.Max(0, images.FindIndex(image =>
+                        string.Equals(image, start, StringComparison.OrdinalIgnoreCase)));
+                    EnsurePreload(images[startIndex]);
                     surface.ShowSlideshow(images, Settings.IntervalSeconds, Settings.Shuffle,
-                        CachedBitmap(images[0]));
+                        CachedBitmap(images[startIndex]), startIndex);
                 }
                 else
                 {
-                    EnsurePreload();
-                    surface.ShowImage(images[0], CachedBitmap(images[0]));
+                    string path = CurrentImagePath;
+                    EnsurePreload(path);
+                    surface.ShowImage(path, CachedBitmap(path));
                 }
             }
 
@@ -214,11 +308,22 @@ public sealed class WallpaperService
     private List<string> ValidImages() =>
         Settings.Images.Where(IsImageFile).ToList();
 
-    /// <summary>提前在后台解码首张图片，避免壁纸窗口出现后才开始加载。</summary>
-    private void EnsurePreload()
+    /// <summary>rotate 模式：每次启动推进一张，按列表顺序循环。</summary>
+    private void AdvanceStartupRotation()
     {
-        var path = Settings.Images.FirstOrDefault(IsImageFile);
-        if (path is null || _preloadedPath == path) return;
+        if (Settings.Mode != WallpaperModes.Rotate) return;
+
+        List<string> images = ValidImages();
+        if (images.Count == 0) return;
+
+        int next = Settings.LastIndex + 1;
+        Settings.LastIndex = next < 0 || next >= images.Count ? 0 : next;
+    }
+
+    /// <summary>提前在后台解码当前这张，避免壁纸出现后才开始加载。</summary>
+    private void EnsurePreload(string path)
+    {
+        if (path.Length == 0 || !IsImageFile(path) || _preloadedPath == path) return;
 
         _preloadedPath = path;
         _preloadedImage = null;

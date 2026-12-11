@@ -1,0 +1,253 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Avalonia.Media;
+
+namespace Mofumofu.Launcher.Services;
+
+/// <summary>一个强调色预设：浅色 / 深色下各自的主色、悬停色、按下色。</summary>
+public sealed record AccentPreset(
+    string Key,
+    string Name,
+    string Primary,
+    string Hover,
+    string Pressed,
+    string? DarkPrimary = null,
+    string? DarkHover = null,
+    string? DarkPressed = null)
+{
+    public string PrimaryFor(bool light) => light || DarkPrimary is null ? Primary : DarkPrimary;
+
+    public string HoverFor(bool light) => light || DarkHover is null ? Hover : DarkHover;
+
+    public string PressedFor(bool light) => light || DarkPressed is null ? Pressed : DarkPressed;
+}
+
+/// <summary>当前生效的强调色三件套（已按深 / 浅色选好）。</summary>
+public readonly record struct AccentColors(string Primary, string Hover, string Pressed);
+
+/// <summary>
+/// 主题调色板：把「深 / 浅 + 强调色」算成一整套令牌颜色。
+/// 这里是唯一的取值来源，<see cref="ThemeManager"/> 只负责把结果写进资源。
+/// </summary>
+public sealed class ThemePalette
+{
+    private ThemePalette(bool light, AccentColors accent, IReadOnlyDictionary<string, string[]> tokens)
+    {
+        IsLight = light;
+        Accent = accent;
+        Tokens = tokens;
+    }
+
+    public bool IsLight { get; }
+
+    public AccentColors Accent { get; }
+
+    /// <summary>令牌键 -> 颜色（一个键可能是单色，也可能是渐变的多个色标）。</summary>
+    public IReadOnlyDictionary<string, string[]> Tokens { get; }
+
+    public static ThemePalette Build(bool light, AccentColors accent)
+    {
+        var tokens = new Dictionary<string, string[]>
+        {
+            ["NekoAccentBrush"] = [accent.Primary],
+            ["NekoAccentHoverBrush"] = [accent.Hover],
+            ["NekoAccentPressedBrush"] = [accent.Pressed],
+            ["NekoAccentSoftBrush"] = [Soft(accent.Primary, light, 0.82)],
+            ["NekoAccentSoftHoverBrush"] = [Soft(accent.Primary, light, 0.72)],
+            ["NekoAccentOnBrush"] = [OnAccent(accent.Primary)],
+            ["NekoAccentLineBrush"] = [Soft(accent.Primary, light, 0.45)],
+        };
+
+        foreach (var (key, colors) in light ? LightSurfaces(accent.Primary) : DarkSurfaces(accent.Primary))
+        {
+            tokens[key] = colors;
+        }
+
+        // 语义色：与强调色无关，深浅各一套。
+        tokens["NekoDangerBrush"] = [light ? "#C93B41" : "#E5484D"];
+        tokens["NekoDangerOnBrush"] = ["#FFFFFF"];
+        tokens["NekoSuccessBrush"] = [light ? "#1F9D63" : "#4CC38A"];
+        tokens["NekoSuccessHoverBrush"] = [light ? "#24B26F" : "#5FD49C"];
+        tokens["NekoSuccessPressedBrush"] = [light ? "#1A8755" : "#3FAE7A"];
+        tokens["NekoSuccessOnBrush"] = ["#FFFFFF"];
+        tokens["NekoWarningBrush"] = [light ? "#B9791A" : "#F2AE49"];
+        tokens["NekoInfoBrush"] = [light ? "#2C7FC0" : "#5AA9E6"];
+
+        return new ThemePalette(light, accent, tokens);
+    }
+
+    /// <summary>强调色按比例混进表面底色，得到「淡强调」系列。</summary>
+    private static string Soft(string accent, bool light, double ratio)
+    {
+        var accentColor = Color.Parse(accent);
+        var surface = Color.Parse(light ? "#F2F5F8" : "#0A0E15");
+        return ThemeAccents.Hex(ThemeAccents.Blend(accentColor, surface, ratio));
+    }
+
+    /// <summary>铺在强调色上的文字色：亮底用深字，暗底用白字。</summary>
+    private static string OnAccent(string accent)
+    {
+        var color = Color.Parse(accent);
+        return color.R * 0.299 + color.G * 0.587 + color.B * 0.114 > 140 ? "#06121A" : "#FFFFFF";
+    }
+
+    private static Dictionary<string, string[]> LightSurfaces(string accent)
+    {
+        var accentColor = Color.Parse(accent);
+        return new Dictionary<string, string[]>
+        {
+            ["NekoTextBrush"] = ["#1B2430"],
+            ["NekoMutedBrush"] = ["#5C6B7E"],
+            ["NekoDimBrush"] = ["#7C8AA0"],
+            ["NekoBorderSubtleBrush"] = ["#140B1119"],
+            ["NekoBorderBrush"] = ["#240B1119"],
+            ["NekoBorderStrongBrush"] = ["#3D0B1119"],
+            ["NekoSidebarBrush"] = ["#E6FFFFFF"],
+            ["NekoCardBrush"] = ["#F7FFFFFF"],
+            ["NekoCardSolidBrush"] = ["#FFFFFF"],
+            ["NekoCardSoftBrush"] = ["#FFF1F5F9"],
+            ["NekoCardHoverBrush"] = ["#E6EEF4"],
+            // 毛玻璃弹层：卡片色降到 ~72% 不透明，让 backdrop blur 透得出来
+            ["NekoGlassBrush"] = ["#B8FFFFFF"],
+            ["NekoSurfaceBrush"] = ["#F2F5F8"],
+            ["NekoFieldBrush"] = ["#E7EEF5"],
+            ["NekoFieldSoftBrush"] = ["#EEF3F8"],
+            ["NekoFieldHoverBrush"] = ["#DCE7F0"],
+            ["NekoPressBrush"] = ["#D6E3EE"],
+            ["NekoControlHoverBrush"] = ["#DCE7F0"],
+            ["NekoControlPressedBrush"] = ["#CDDCE8"],
+            ["NekoStartBarBrush"] = ["#EEF4F9"],
+            ["NekoTitleBarBrush"] = ["#E8F2F6FA"],
+            ["NekoDrawerBrush"] = ["#FAF8FBFF"],
+            ["NekoDialogBrush"] = ["#FAF8FBFF"],
+            ["NekoDialogSolidBrush"] = ["#FFFFFF"],
+            ["NekoOverlayBrush"] = ["#330B1119"],
+            ["NekoScrimBrush"] = ["#FFFFFFFF"],
+            ["NekoBackdropDimBrush"] = ["#FFFFFFFF"],
+            ["NekoNavIdleBrush"] = ["#6A7A8E"],
+            ["NekoBackgroundBrush"] = ["#F4F7FA", "#EEF4F9", "#F7FAFD"],
+            ["NekoHeroGlowBrush"] = [ThemeAccents.Hex(accentColor, 0x1F), "#00EAF2F7", "#00F4F7FA"],
+            ["NekoTerminalBrush"] = ["#F4F8FB"],
+            ["NekoTerminalTextBrush"] = ["#1D6B57"],
+            ["NekoDangerSoftBrush"] = ["#FBE7E8"],
+            ["NekoDangerHoverBrush"] = ["#B33238"],
+            ["NekoDangerPressedBrush"] = ["#992B31"],
+            ["NekoSuccessSoftBrush"] = ["#E2F5EC"],
+            ["NekoWarningSoftBrush"] = ["#FDF1DF"],
+            ["NekoInfoSoftBrush"] = ["#E4F0FA"],
+        };
+    }
+
+    private static Dictionary<string, string[]> DarkSurfaces(string accent)
+    {
+        var accentColor = Color.Parse(accent);
+        return new Dictionary<string, string[]>
+        {
+            ["NekoTextBrush"] = ["#E9EEF6"],
+            ["NekoMutedBrush"] = ["#93A0B4"],
+            ["NekoDimBrush"] = ["#94A3B8"],
+            ["NekoBorderSubtleBrush"] = ["#14FFFFFF"],
+            ["NekoBorderBrush"] = ["#24FFFFFF"],
+            ["NekoBorderStrongBrush"] = ["#40FFFFFF"],
+            ["NekoSidebarBrush"] = ["#D41A2332"],
+            ["NekoCardBrush"] = ["#F21A2332"],
+            ["NekoCardSolidBrush"] = ["#1A2332"],
+            ["NekoCardSoftBrush"] = ["#F2141C29"],
+            ["NekoCardHoverBrush"] = ["#222D3F"],
+            ["NekoGlassBrush"] = ["#B81A2332"],
+            ["NekoSurfaceBrush"] = ["#0A0E15"],
+            ["NekoFieldBrush"] = ["#16202B"],
+            ["NekoFieldSoftBrush"] = ["#0F151E"],
+            ["NekoFieldHoverBrush"] = ["#1A2430"],
+            ["NekoPressBrush"] = ["#1C2836"],
+            ["NekoControlHoverBrush"] = ["#243343"],
+            ["NekoControlPressedBrush"] = ["#2A3B4C"],
+            ["NekoStartBarBrush"] = ["#E60D131B"],
+            ["NekoTitleBarBrush"] = ["#B30C121A"],
+            ["NekoDrawerBrush"] = ["#F50C121A"],
+            ["NekoDialogBrush"] = ["#F20C121A"],
+            ["NekoDialogSolidBrush"] = ["#121A24"],
+            ["NekoOverlayBrush"] = ["#66101822"],
+            ["NekoScrimBrush"] = ["#FF000000"],
+            ["NekoBackdropDimBrush"] = ["#FF000000"],
+            ["NekoNavIdleBrush"] = ["#9AA9BC"],
+            ["NekoBackgroundBrush"] = ["#0A0E15", "#0C1520", "#0A1018"],
+            ["NekoHeroGlowBrush"] = [ThemeAccents.Hex(accentColor, 0x1F), "#00121822", "#000A0E15"],
+            ["NekoTerminalBrush"] = ["#05090C"],
+            ["NekoTerminalTextBrush"] = ["#9FE8D5"],
+            ["NekoDangerSoftBrush"] = ["#3A1B1E"],
+            ["NekoDangerHoverBrush"] = ["#F0565B"],
+            ["NekoDangerPressedBrush"] = ["#D84348"],
+            ["NekoSuccessSoftBrush"] = ["#17342A"],
+            ["NekoWarningSoftBrush"] = ["#3A2E18"],
+            ["NekoInfoSoftBrush"] = ["#16293A"],
+        };
+    }
+}
+
+/// <summary>强调色预设表与颜色小工具（预设只在这里定义一次）。</summary>
+public static class ThemeAccents
+{
+    public const string FallbackKey = "klein";
+
+    public static IReadOnlyList<AccentPreset> Presets { get; } =
+    [
+        new("klein", "克莱因蓝", "#002FA7", "#1B4FCC", "#00247D", "#3B6EF6", "#5C8AFB", "#2A57D8"),
+        new("teal", "青绿", "#3FC6C1", "#57D8D3", "#33BDB8"),
+        new("blue", "蔚蓝", "#5AA9E6", "#7CBEED", "#4590CE"),
+        new("green", "新绿", "#4CC38A", "#6BD3A3", "#3AA876"),
+        new("orange", "暖橙", "#F2AE49", "#F7C470", "#D8962F"),
+        new("pink", "樱粉", "#E5698F", "#EE8AA9", "#CC5379"),
+        new("purple", "紫藤", "#A78BFA", "#BCA5FF", "#8F6EF0"),
+    ];
+
+    public static AccentPreset? Find(string? key) =>
+        key is null ? null : Presets.FirstOrDefault(preset => string.Equals(preset.Key, key, StringComparison.Ordinal));
+
+    /// <summary>键是预设就按深 / 浅取对应三件套；是自定义颜色就由主色推算悬停 / 按下色。</summary>
+    public static AccentColors Resolve(string key, bool light)
+    {
+        if (Find(key) is { } preset)
+        {
+            return new AccentColors(preset.PrimaryFor(light), preset.HoverFor(light), preset.PressedFor(light));
+        }
+
+        var color = Color.TryParse(key, out var parsed) ? parsed : Color.Parse(Find(FallbackKey)!.Primary);
+        var opaque = Color.FromArgb(255, color.R, color.G, color.B);
+        return new AccentColors(
+            HexRgb(opaque),
+            HexRgb(Blend(opaque, Colors.White, 0.16)),
+            HexRgb(Blend(opaque, Colors.Black, 0.16)));
+    }
+
+    /// <summary>键是否是用户自定义的 HEX 颜色。</summary>
+    public static bool IsCustom(string? key) =>
+        !string.IsNullOrWhiteSpace(key) && key.TrimStart().StartsWith('#');
+
+    /// <summary>取某个键的代表色（预设取浅色主色，自定义直接解析）。</summary>
+    public static Color Parse(string? key)
+    {
+        if (Find(key) is { } preset) return Color.Parse(preset.Primary);
+        if (Color.TryParse(key, out var custom)) return custom;
+        return Color.Parse(Find(FallbackKey)!.Primary);
+    }
+
+    public static Color Blend(Color a, Color b, double t)
+    {
+        t = Math.Clamp(t, 0, 1);
+        return Color.FromArgb(
+            (byte)Math.Round(a.A + (b.A - a.A) * t),
+            (byte)Math.Round(a.R + (b.R - a.R) * t),
+            (byte)Math.Round(a.G + (b.G - a.G) * t),
+            (byte)Math.Round(a.B + (b.B - a.B) * t));
+    }
+
+    public static string Hex(Color color, byte? alpha = null)
+    {
+        var a = alpha ?? color.A;
+        return $"#{a:X2}{color.R:X2}{color.G:X2}{color.B:X2}";
+    }
+
+    public static string HexRgb(Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+}

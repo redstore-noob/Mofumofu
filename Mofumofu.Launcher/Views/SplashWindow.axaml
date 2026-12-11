@@ -1,0 +1,73 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Mofumofu.Launcher.Views.SplashWindow"
+        Width="480" Height="344"
+        CanResize="False"
+        WindowDecorations="None"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="CenterScreen">
+    <!--
+        启动页：appicon.png 拆出来的六个部件按时间线拼回去。
+        部件坐标来自 splash-preview/splash-parts.json（1024 画布坐标 × 148/1024），
+        白色圆角底板不作为图片，直接用 Border 画。
+    -->
+    <Border Name="SplashRoot" CornerRadius="28" ClipToBounds="True">
+        <Border.Background>
+            <LinearGradientBrush StartPoint="0.305,-0.172" EndPoint="0.695,1.172">
+                <GradientStop Color="#F4F9FF" Offset="0" />
+                <GradientStop Color="#DDEBFF" Offset="0.46" />
+                <GradientStop Color="#C2DBFE" Offset="1" />
+            </LinearGradientBrush>
+        </Border.Background>
+
+        <Grid>
+            <!-- 顶部玻璃高光：压在 logo 和文字下面（HTML 预览里 ::before 也是先画的） -->
+            <Rectangle Height="131" VerticalAlignment="Top" IsHitTestVisible="False">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#8CFFFFFF" Offset="0" />
+                        <GradientStop Color="#00FFFFFF" Offset="1" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Canvas Name="Logo" Width="148" Height="148">
+                    <Border Name="Tile" Width="148" Height="148" CornerRadius="29" Background="#FFFFFF" />
+
+                    <Image Name="Cloud" Canvas.Left="10.84" Canvas.Top="73.13" Width="126.5" Height="64"
+                           Stretch="Fill" Source="avares://Mofumofu.Launcher/Assets/Splash/cloud.png" />
+
+                    <Image Name="EarL" Canvas.Left="18.07" Canvas.Top="10.7" Width="40" Height="53"
+                           Stretch="Fill" Source="avares://Mofumofu.Launcher/Assets/Splash/earL.png" />
+                    <Image Name="EarR" Canvas.Left="89.75" Canvas.Top="10.7" Width="40.5" Height="53"
+                           Stretch="Fill" Source="avares://Mofumofu.Launcher/Assets/Splash/earR.png" />
+
+                    <Canvas Name="Cube" Width="148" Height="148">
+                        <Image Canvas.Left="40.04" Canvas.Top="26.59" Width="68" Height="38"
+                               Stretch="Fill" Source="avares://Mofumofu.Launcher/Assets/Splash/top.png" />
+                        <Image Canvas.Left="37" Canvas.Top="49" Width="35.5" Height="60"
+                               Stretch="Fill" Source="avares://Mofumofu.Launcher/Assets/Splash/left.png" />
+                        <Image Canvas.Left="75.59" Canvas.Top="48.85" Width="35" Height="60"
+                               Stretch="Fill" Source="avares://Mofumofu.Launcher/Assets/Splash/right.png" />
+                        <!-- 顶面点亮：盖在顶面上的白色蒙版，从 36% 褪到 0。盖住的白缝本来就是白的，看不出来。 -->
+                        <Polygon Name="TopGlow" Opacity="0" Fill="#FFFFFF"
+                                 Points="41,45.6 74,27.6 106.6,45.6 74,63.6" />
+                    </Canvas>
+                </Canvas>
+
+                <TextBlock Name="TitleText" Text="Mofumofu" Margin="0,18,0,0"
+                           HorizontalAlignment="Center"
+                           FontSize="22" FontWeight="SemiBold" LetterSpacing="0.44"
+                           Foreground="#12305C" />
+            </StackPanel>
+
+            <TextBlock Name="VersionText" Margin="0,0,0,16"
+                       HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                       FontSize="11" LetterSpacing="0.88"
+                       Foreground="#8AA3C7" />
+        </Grid>
+    </Border>
+</Window>
