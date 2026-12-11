@@ -72,5 +72,16 @@
   "Oobe.SummarySource": "Download source",
   "Oobe.Account.Ok": "This name works.",
   "Oobe.Account.Invalid": "Use 1–16 letters, digits and underscores only.",
-  "Oobe.Account.Later": "No need to sign in now — you can add an account later on the Account page."
+  "Oobe.Account.Later": "No need to sign in now — you can add an account later on the Account page.",
+  "Oobe.Hardware.Title": "Presets applied from your hardware",
+  "Oobe.Hardware.Detail": "Graphics: {0} · {1} GB RAM · {2} threads",
+  "Oobe.Hardware.Unknown": "Not detected",
+  "Oobe.Hardware.Result": "Tier \"{0}\": glass blur {1}, control glow {2}",
+  "Oobe.Hardware.Tier.Low": "Low",
+  "Oobe.Hardware.Tier.Medium": "Medium",
+  "Oobe.Hardware.Tier.High": "High",
+  "Oobe.Hardware.On": "on",
+  "Oobe.Hardware.Off": "off",
+  "Oobe.Hardware.Applied": "Applied automatically on first run and never changed again — adjust below if you like.",
+  "Oobe.Hardware.Kept": "This is what the first-run preset was based on; your current choices won't be overwritten."
 }

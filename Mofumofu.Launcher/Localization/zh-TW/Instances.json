@@ -1,5 +1,6 @@
 ﻿{
   "Instances.Action.Import": "匯入其他啟動器",
+  "Instances.Action.AddFolder": "＋ 新增資料夾",
   "Instances.Action.Rescan": "重新掃描",
   "Instances.Action.OpenGameDir": "打開遊戲目錄",
   "Instances.Action.Rewind": "Rewind",

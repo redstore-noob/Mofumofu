@@ -1,5 +1,6 @@
 ﻿{
   "Instances.Action.Import": "他のランチャーからインポート",
+  "Instances.Action.AddFolder": "＋ フォルダーを追加",
   "Instances.Action.Rescan": "再スキャン",
   "Instances.Action.OpenGameDir": "ゲームフォルダを開く",
   "Instances.Action.Rewind": "Rewind",

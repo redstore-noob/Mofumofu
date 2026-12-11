@@ -1,5 +1,6 @@
 ﻿{
   "Instances.Action.Import": "Import from launcher",
+  "Instances.Action.AddFolder": "＋ Add folder",
   "Instances.Action.Rescan": "Rescan",
   "Instances.Action.OpenGameDir": "Open game folder",
   "Instances.Action.Rewind": "Rewind",

@@ -1,5 +1,6 @@
 ﻿{
   "Instances.Action.Import": "Импорт из другого лаунчера",
+  "Instances.Action.AddFolder": "＋ Добавить папку",
   "Instances.Action.Rescan": "Пересканировать",
   "Instances.Action.OpenGameDir": "Открыть игровую папку",
   "Instances.Action.Rewind": "Rewind",

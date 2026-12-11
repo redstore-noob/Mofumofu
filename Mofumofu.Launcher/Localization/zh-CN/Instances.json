@@ -1,5 +1,6 @@
 ﻿{
   "Instances.Action.Import": "导入其他启动器",
+  "Instances.Action.AddFolder": "＋ 添加文件夹",
   "Instances.Action.Rescan": "重新扫描",
   "Instances.Action.OpenGameDir": "打开游戏目录",
   "Instances.Action.Rewind": "Rewind",
