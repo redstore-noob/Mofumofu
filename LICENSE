@@ -234,3 +234,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+2. IconPark (icon vector paths vendored in NekoUI/Controls/IconParkGlyphs.cs) -
+   Apache License 2.0
+   Project: https://github.com/bytedance/IconPark
+   Copyright (c) ByteDance Ltd. All rights reserved.
+
+   The icon artwork in this project is derived from the IconPark icon set. IconPark
+   is distributed under the Apache License 2.0, the same license this project uses;
+   the full text of the Apache License 2.0 is reproduced above.
+
