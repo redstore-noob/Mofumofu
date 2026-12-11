@@ -20,6 +20,9 @@ namespace Mofumofu.Extension.LogshareService;
 /// </summary>
 public class LogshareServicePlugin : IMofuPlugin, ILaunchAction
 {
+    /// <summary>MD3 full：胶囊圆角（本插件不引用 NekoUI，数值与 NekoShape.Full 保持一致）。</summary>
+    private const double FullCornerRadius = 9999;
+
     private IPluginContext _context = null!;
     private readonly object _stateLock = new();
     private string _pendingCrashLog = string.Empty;
@@ -99,7 +102,8 @@ public class LogshareServicePlugin : IMofuPlugin, ILaunchAction
         {
             Width = 48,
             Height = 48,
-            CornerRadius = new CornerRadius(24),
+            // MD3 full：胶囊圆角（本插件不引用 NekoUI，值与 NekoShape.Full 保持一致）
+            CornerRadius = new CornerRadius(FullCornerRadius),
             Background = new SolidColorBrush(Color.Parse("#CCD64545")),
             BorderBrush = Brushes.White,
             BorderThickness = new Thickness(2),
