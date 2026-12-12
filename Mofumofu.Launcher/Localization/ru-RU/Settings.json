@@ -221,5 +221,6 @@
   "Settings.About.ResetHold": "Ядерный запуск",
   "Settings.About.ResetHoldHint": "Удерживайте 10 с для сброса · отпустите для отмены",
   "Settings.About.ResetHoldCountdown": "{0:0.0} с",
-  "Settings.About.ResetHoldDone": "Подтверждено · Сброс…"
+  "Settings.About.ResetHoldDone": "Подтверждено · Сброс…",
+  "Settings.About.Update.TaskTitle": "Загрузка обновления лаунчера {0}"
 }

@@ -670,6 +670,9 @@ public static class PluginManager
         runtime.Context = null;
         runtime.Assembly = null;
 
+        // 回收沙箱：释放资源归属登记，避免下次加载时残留别人的占用。
+        PluginSandboxRegistry.Destroy(runtime.Manifest.Id);
+
         if (runtime.Alc is { } alc)
         {
             runtime.AlcReference = new WeakReference(alc);

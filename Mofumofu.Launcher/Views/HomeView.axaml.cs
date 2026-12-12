@@ -60,7 +60,12 @@ public partial class HomeView : UserControl
         public WidgetDefinition Definition { get; }
         public Grid Host { get; }
         public Border ResizeHandle { get; }
-        public Control? Card { get; set; }
+
+        /// <summary>玻璃卡外壳：尺寸变化时只换里面的内容，卡片本身不重建。</summary>
+        public NekoCard? Card { get; set; }
+
+        /// <summary>当前生效的尺寸上下文（网格列 / 行数）。</summary>
+        public WidgetSizeContext Size { get; set; }
     }
 
     private readonly List<WidgetHost> _widgets = new();
@@ -169,7 +174,9 @@ public partial class HomeView : UserControl
 
             SetWidgetTransitions(host, LiftMs, new CubicEaseOut());
 
-            var card = BuildCard(definition);
+            // 先按默认尺寸建一份，等布局读出真实格子数后再决定要不要按新断点重建。
+            var size = new WidgetSizeContext(definition.DefaultW, definition.DefaultH);
+            var card = BuildCard(definition, size);
             host.Children.Add(card);
 
             var marker = new Border
@@ -198,7 +205,7 @@ public partial class HomeView : UserControl
             host.Children.Add(resizeHandle);
 
             WidgetLayer.Children.Add(host);
-            _widgets.Add(new WidgetHost(definition, host, resizeHandle) { Card = card });
+            _widgets.Add(new WidgetHost(definition, host, resizeHandle) { Card = card, Size = size });
         }
     }
 
@@ -263,11 +270,26 @@ public partial class HomeView : UserControl
 
     private static bool IsDynamicWidgetId(string id) => id.Contains('.');
 
-    private Control BuildCard(WidgetDefinition definition)
+    private NekoCard BuildCard(WidgetDefinition definition, WidgetSizeContext size)
+    {
+        var glass = new NekoCard
+        {
+            CornerRadius = NekoShape.Card,
+            Padding = new Thickness(0),
+        };
+        glass.Loaded += (_, _) => GlassEffects.ApplyToCard(glass);
+        glass.Content = BuildInner(definition, size);
+        return glass;
+    }
+
+    /// <summary>
+    /// 按尺寸构建小组件内容；构建失败时退回一条提示，而不是让整块桌面报错。
+    /// </summary>
+    private Control BuildInner(WidgetDefinition definition, WidgetSizeContext size)
     {
         try
         {
-            var inner = definition.Build();
+            var inner = definition.BuildFor(size);
             if (inner is Border border)
             {
                 // 外观交给外层玻璃卡：内层退化成纯内容容器，去掉底色和描边，
@@ -276,14 +298,7 @@ public partial class HomeView : UserControl
                 border.BorderThickness = new Thickness(0);
             }
 
-            var glass = new NekoCard
-            {
-                CornerRadius = NekoShape.Card,
-                Padding = new Thickness(0),
-                Content = inner,
-            };
-            glass.Loaded += (_, _) => GlassEffects.ApplyToCard(glass);
-            return glass;
+            return inner;
         }
         catch (Exception ex)
         {
@@ -299,6 +314,33 @@ public partial class HomeView : UserControl
 
             return WidgetChrome.Notice(L.T("Home.Widget.RenderFailed", "「{0}」渲染失败：{1}", definition.Title, ex.Message));
         }
+    }
+
+    /// <summary>
+    /// 尺寸跨断点时按新尺寸重建内容：换掉上一套布局，而不是把它拉伸。
+    /// </summary>
+    private void RebuildWidget(WidgetHost widget)
+    {
+        if (widget.Card is null) return;
+        widget.Card.Content = BuildInner(widget.Definition, widget.Size);
+    }
+
+    /// <summary>
+    /// 把小组件的当前格子数同步到尺寸上下文；跨断点时重建内容。
+    /// 同一断点内只改格子数不重建，避免拖拽过程中反复构建内容。
+    /// </summary>
+    private void ApplyWidgetSize(WidgetHost widget, int columns, int rows)
+    {
+        var size = new WidgetSizeContext(columns, rows);
+        if (widget.Size == size) return;
+
+        var previous = widget.Size;
+        widget.Size = size;
+
+        if (widget.Definition.BuildResponsive is null) return;
+        if (previous.Breakpoint == size.Breakpoint) return;
+
+        RebuildWidget(widget);
     }
 
     private void BuildBoardInteractions()
@@ -346,7 +388,7 @@ public partial class HomeView : UserControl
         foreach (var widget in _widgets)
         {
             widget.Host.Children.Clear();
-            var card = BuildCard(widget.Definition);
+            var card = BuildCard(widget.Definition, widget.Size);
             widget.Card = card;
             widget.Host.Children.Add(card);
             widget.Host.Children.Add(widget.ResizeHandle);
@@ -716,6 +758,9 @@ public partial class HomeView : UserControl
                 widget.Host.IsVisible = false;
                 continue;
             }
+
+            // 尺寸变了就按新断点重建内容（跨断点时才重建）。
+            ApplyWidgetSize(widget, placement.W, placement.H);
 
             var left = placement.X * (_cellWidth + Gap);
             var top = placement.Y * (_rowHeight + Gap);
@@ -1152,7 +1197,7 @@ public partial class HomeView : UserControl
     /// <summary>把描边铺到被按的那张卡片上：与卡片同位置、同尺寸、同圆角，线才正好压在卡片边框上。</summary>
     private void PositionHoldRing(WidgetHost widget)
     {
-        Control target = widget.Card ?? widget.Host;
+        Control target = (Control?)widget.Card ?? widget.Host;
         if (target.TranslatePoint(new Point(0, 0), HoldOverlay) is not { } origin) return;
 
         Canvas.SetLeft(HoldRing, origin.X);

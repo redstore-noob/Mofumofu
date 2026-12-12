@@ -102,6 +102,12 @@ public partial class MainWindow : NekoWindow
         Shell.PageRequested += Navigate;
         Shell.AgentTaskRequested += OpenAgentTask;
         Shell.ToastRequested += ShowToast;
+
+        // 下载任务：新建任务时弹提示，开始栏圆环同步总进度。
+        DownloadTaskService.Added += OnDownloadTaskAdded;
+        DownloadTaskService.Changed += OnDownloadTaskChanged;
+        DownloadTaskService.Removed += OnDownloadTaskRemoved;
+        DownloadTaskService.FinishedCleared += UpdateDownloadRing;
         Shell.DialogRequested += ShowDialog;
         Shell.ToolRequested += OpenCreatorTool;
         Shell.ExitRequested += ExitApplication;
@@ -2846,6 +2852,105 @@ public partial class MainWindow : NekoWindow
 
         e.Handled = true;
         await CloseStartMenuAsync();
+    }
+
+    /// <summary>新建下载任务：弹一条提示，同时刷新开始栏的总进度环。</summary>
+    private void OnDownloadTaskAdded(DownloadTaskSnapshot snapshot)
+    {
+        UpdateDownloadRing();
+        Shell.Toast(L.T("Shell.Toast.DownloadStarted", "开始下载：{0}", snapshot.Title));
+    }
+
+    private void OnDownloadTaskChanged(DownloadTaskSnapshot snapshot) => UpdateDownloadRing();
+
+    private void OnDownloadTaskRemoved(string id) => UpdateDownloadRing();
+
+    /// <summary>
+    /// 刷新开始栏的下载总进度环。
+    /// 总进度取「仍在进行中的任务」的平均值：全部下完时进度归零并把圆环收起来。
+    /// </summary>
+    private void UpdateDownloadRing()
+    {
+        if (DownloadRing is null) return;
+
+        List<DownloadTaskSnapshot> active = DownloadTaskService.Snapshots
+            .Where(item => item.State is DownloadTaskState.Downloading or DownloadTaskState.Paused)
+            .ToList();
+
+        DownloadRing.ActiveCount = active.Count;
+        DownloadRing.Percent = active.Count == 0 ? 0 : active.Average(item => item.Percent);
+        DownloadRing.IsVisible = active.Count > 0;
+
+        if (active.Count > 0)
+        {
+            string tip = L.T("Shell.Download.RingTip",
+                "共 {0} 个下载任务，总进度 {1:0}%（点击查看）", active.Count, DownloadRing.Percent);
+            ToolTip.SetTip(DownloadRing, tip);
+        }
+        else
+        {
+            ToolTip.SetTip(DownloadRing, null);
+        }
+    }
+
+    /// <summary>点开下载总进度环：列出全部当前下载任务。</summary>
+    private void OnDownloadRingClicked(object? sender, EventArgs e)
+    {
+        List<DownloadTaskSnapshot> snapshots = DownloadTaskService.Snapshots.ToList();
+
+        var panel = MofuDialog.Stack(520, 10);
+        if (snapshots.Count == 0)
+        {
+            panel.Children.Add(MofuDialog.Message(L.T("Shell.Download.NoTasks", "当前没有下载任务。")));
+        }
+        else
+        {
+            panel.Children.Add(MofuDialog.Message(
+                L.T("Shell.Download.Title", "当前下载任务（{0}）", snapshots.Count)));
+
+            foreach (DownloadTaskSnapshot snapshot in snapshots)
+            {
+                panel.Children.Add(new TextBlock
+                {
+                    Text = "#" + snapshot.ShortId + "  " + snapshot.Title,
+                    FontSize = 12.5,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = ThemeTokens.Brush("NekoTextBrush"),
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                });
+
+                panel.Children.Add(new TextBlock
+                {
+                    Text = string.Join(" · ", new[]
+                    {
+                        L.T("Shell.Download.State." + snapshot.State, snapshot.State.ToString()),
+                        snapshot.Percent.ToString("0") + "%",
+                        snapshot.SpeedText,
+                        snapshot.SizeText,
+                    }),
+                    FontSize = 11.5,
+                    Foreground = ThemeTokens.Brush("NekoMutedBrush"),
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                });
+
+                if (!string.IsNullOrWhiteSpace(snapshot.Detail))
+                {
+                    panel.Children.Add(new TextBlock
+                    {
+                        Text = snapshot.Detail,
+                        FontSize = 11,
+                        Foreground = ThemeTokens.Brush("NekoDimBrush"),
+                        TextWrapping = TextWrapping.Wrap,
+                    });
+                }
+            }
+        }
+
+        Button close = MofuDialog.Secondary(L.T("Common.Close", "关闭"), () => { });
+        close.Click += (_, _) => MofuDialog.Close(close);
+        panel.Children.Add(MofuDialog.Footer(close));
+
+        Shell.Dialog(panel, L.T("Shell.Download.DialogTitle", "下载任务"));
     }
 
     private void OnLaunchButtonClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)

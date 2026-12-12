@@ -225,5 +225,6 @@
   "Settings.About.ResetHoldCountdown": "{0:0.0} 秒",
   "Settings.About.ResetHoldDone": "已授权 · 正在重置…",
   "Settings.About.NukeSuperTitle": "热核战争",
-  "Settings.About.NukeSuperContinue": "别了"
+  "Settings.About.NukeSuperContinue": "别了",
+  "Settings.About.Update.TaskTitle": "下载启动器更新 {0}"
 }

@@ -6,6 +6,10 @@
 
   <ControlTheme x:Key="NekoScrollViewer" TargetType="ScrollViewer">
     <Setter Property="Background" Value="Transparent" />
+
+    <!-- 惯性滚动默认关掉：滚轮停下内容就停下，不会有「飘一段」的手感。
+         需要动感的场合可以单独把某个 ScrollViewer 的 IsScrollInertiaEnabled 设回 True。 -->
+    <Setter Property="IsScrollInertiaEnabled" Value="False" />
     <Setter Property="Template">
       <ControlTemplate>
         <Grid ColumnDefinitions="*, Auto"

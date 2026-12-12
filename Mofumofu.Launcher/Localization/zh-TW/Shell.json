@@ -28,7 +28,7 @@
   "Shell.Page.Account": "帳戶",
   "Shell.Page.Download": "下載",
   "Shell.Page.Instances": "實例",
-  "Shell.Page.Music": "音樂(Beta)",
+  "Shell.Page.Music": "音樂",
   "Shell.Page.Online": "聯机",
   "Shell.Page.Servers": "伺服器",
   "Shell.Page.Plugins": "外掛",
@@ -53,5 +53,15 @@
   "Shell.AccountPicker.Manage": "管理帳號",
   "Shell.AccountPicker.Empty": "還沒有登入任何帳號",
   "Shell.AccountPicker.EmptyHint": "到帳號頁登入正版或新增離線帳號",
-  "Shell.AccountPicker.GoManage": "前往帳號頁"
+  "Shell.AccountPicker.GoManage": "前往帳號頁",
+  "Shell.Toast.DownloadStarted": "開始下載：{0}",
+  "Shell.Download.DialogTitle": "下載工作",
+  "Shell.Download.Title": "目前下載工作（{0}）",
+  "Shell.Download.NoTasks": "目前沒有下載工作。",
+  "Shell.Download.RingTip": "共 {0} 個下載工作，總進度 {1:0}%（點擊查看）",
+  "Shell.Download.State.Downloading": "下載中",
+  "Shell.Download.State.Paused": "已暫停",
+  "Shell.Download.State.Done": "已完成",
+  "Shell.Download.State.Cancelled": "已取消",
+  "Shell.Download.State.Failed": "失敗"
 }

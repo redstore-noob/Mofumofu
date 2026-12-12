@@ -105,7 +105,10 @@ public static class HeadlessUi
     private static void Loop()
     {
         AppBuilder.Configure<HeadlessTestApp>()
-            .UseHeadless(new AvaloniaHeadlessPlatformOptions())
+            // UseHeadlessDrawing = false：走 Skia 真实渲染，
+            // 这样测试里可以用 CaptureRenderedFrame() 截图检查界面排版。
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+            .UseSkia()
             .SetupWithoutStarting();
 
         Dispatcher.UIThread.RunJobs();

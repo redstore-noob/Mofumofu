@@ -221,5 +221,6 @@
   "Settings.About.ResetHold": "核彈發射",
   "Settings.About.ResetHoldHint": "按住 10 秒重置 · 鬆開即取消",
   "Settings.About.ResetHoldCountdown": "{0:0.0} 秒",
-  "Settings.About.ResetHoldDone": "已授權 · 正在重置…"
+  "Settings.About.ResetHoldDone": "已授權 · 正在重置…",
+  "Settings.About.Update.TaskTitle": "下載啟動器更新 {0}"
 }

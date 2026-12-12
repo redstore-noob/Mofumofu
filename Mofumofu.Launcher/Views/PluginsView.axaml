@@ -28,6 +28,12 @@
                             <TextBlock Text="{DynamicResource L.Pages.Plugins.OpenFolder}" FontSize="12" />
                         </StackPanel>
                     </Button>
+                    <Button Classes="ghost" Height="34" Click="OnRollbackLauncherClick">
+                        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                            <neko:IconParkIcon Kind="IconRefresh" Width="14" Height="14" />
+                            <TextBlock Text="{DynamicResource L.Pages.Plugins.Rollback}" FontSize="12" />
+                        </StackPanel>
+                    </Button>
                     <Button Classes="icon" Width="34" Height="34"
                             ToolTip.Tip="{DynamicResource L.Pages.Plugins.Reload}"
                             Click="OnReloadPluginsClick">

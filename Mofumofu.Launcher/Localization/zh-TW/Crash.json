@@ -27,5 +27,19 @@
   "Crash.Rescue.DoneTitle": "救磚成功，已回檔到啟動前狀態",
   "Crash.Rescue.DoneHint": "回檔前的狀態已存為安全快照，隨時可以反悔。現在可以重新啟動遊戲了。",
   "Crash.Rescue.Action.Relaunch": "重新啟動遊戲",
-  "Crash.Rescue.Failed": "救磚失敗：{0}"
+  "Crash.Rescue.Failed": "救磚失敗：{0}",
+  "Crash.Action.Share": "上傳崩潰日誌取得分享連結",
+  "Crash.Share.Title": "分享崩潰日誌",
+  "Crash.Share.ConfirmText": "崩潰日誌會上傳到 LogShare 並產生公開的分享連結，方便他人協助排查。",
+  "Crash.Share.Eula": "上傳即表示同意 LogShare 的服務條款與隱私權政策：日誌內容會公開，保留 7 天後自動刪除，且請勿包含密碼、權杖等敏感資訊。",
+  "Crash.Share.Agree": "同意並上傳",
+  "Crash.Share.Uploading": "正在上傳並分析崩潰日誌…",
+  "Crash.Share.Done": "崩潰日誌已上傳，分享連結：",
+  "Crash.Share.Copy": "複製連結",
+  "Crash.Share.Copied": "已複製 ✓",
+  "Crash.Share.Failed": "上傳失敗：{0}",
+  "Crash.Share.Problems": "偵測到的問題",
+  "Crash.Share.Information": "附加資訊",
+  "Crash.Share.NoInsight": "未能辨識出已知問題。",
+  "Crash.Share.Retention": "分享連結保留 7 天後自動失效。"
 }

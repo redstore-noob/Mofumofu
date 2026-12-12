@@ -28,7 +28,7 @@
   "Shell.Page.Account": "Konto",
   "Shell.Page.Download": "Download",
   "Shell.Page.Instances": "Instanzen",
-  "Shell.Page.Music": "Musik (Beta)",
+  "Shell.Page.Music": "Musik",
   "Shell.Page.Online": "Online",
   "Shell.Page.Servers": "Server",
   "Shell.Page.Plugins": "Plugins",
@@ -53,5 +53,15 @@
   "Shell.AccountPicker.Manage": "Konten verwalten",
   "Shell.AccountPicker.Empty": "Noch keine Konten",
   "Shell.AccountPicker.EmptyHint": "Melde dich auf der Kontoseite mit Microsoft an oder füge ein Offline-Konto hinzu",
-  "Shell.AccountPicker.GoManage": "Zur Kontoseite"
+  "Shell.AccountPicker.GoManage": "Zur Kontoseite",
+  "Shell.Toast.DownloadStarted": "Download gestartet: {0}",
+  "Shell.Download.DialogTitle": "Download-Aufträge",
+  "Shell.Download.Title": "Aktuelle Download-Aufträge ({0})",
+  "Shell.Download.NoTasks": "Es gibt keine Download-Aufträge.",
+  "Shell.Download.RingTip": "{0} Download-Aufträge, insgesamt {1:0}% (zum Ansehen klicken)",
+  "Shell.Download.State.Downloading": "Wird heruntergeladen",
+  "Shell.Download.State.Paused": "Pausiert",
+  "Shell.Download.State.Done": "Fertig",
+  "Shell.Download.State.Cancelled": "Abgebrochen",
+  "Shell.Download.State.Failed": "Fehlgeschlagen"
 }

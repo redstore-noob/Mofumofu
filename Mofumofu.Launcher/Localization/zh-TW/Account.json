@@ -15,6 +15,8 @@
   "Account.Toast.Added": "已添加帳號「{0}」",
   "Account.Toast.AddOfflineFailed": "保存離線帳號失敗：{0}",
   "Account.Appearance.Title": "玩家外观",
+  "Account.Avatar.NoSkin": "還沒有皮膚貼圖，先用首字母佔位",
+  "Account.Avatar.Tip": "目前帳號的皮膚頭像",
   "Account.Cape.BadSize": "披風纹理的寬高比需要是 2:1（例如 64×32 或 128×64）",
   "Account.Cape.Edit": "修改披風",
   "Account.Cape.FileType": "披風纹理",

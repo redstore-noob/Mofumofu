@@ -124,7 +124,7 @@ pub fn theme(dark: bool) -> Theme {
     let base = if dark { Theme::dark() } else { Theme::light() };
     base.with_base_color(BaseColor::Zinc)
         .with_accent(Color::hex(ACCENT))
-        .with_radius(10.0)
+        .with_radius(12.0)
 }
 
 /// 窗口配置：980×660、无系统边框（自绘标题栏）、默认深色

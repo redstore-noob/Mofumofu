@@ -74,6 +74,19 @@ public sealed class InstalledJavaEntry
     public bool IsSavedOnly { get; init; }
 }
 
+/// <summary>游戏目录下拉里的一项：一个已登记的 Minecraft 文件夹。</summary>
+public sealed class GameDirectoryEntry
+{
+    public string Path { get; init; } = string.Empty;
+
+    public string Display { get; init; } = string.Empty;
+
+    public bool IsPrimary { get; init; }
+
+    /// <summary>下拉没套上模板时也显示短路径，而不是类型名。</summary>
+    public override string ToString() => Display;
+}
+
 public partial class InstancesView : UserControl
 {
     private const int MaxVisibleContentRows = 80;
@@ -87,6 +100,7 @@ public partial class InstancesView : UserControl
     private InstanceInfo? _current;
     private bool _ready;
     private bool _suppressSelection;
+    private bool _suppressDirectorySelection;
     private int _activeTabIndex;
     private int _lastInstanceIndex;
     private List<InstalledJavaEntry> _installedJava = new();
@@ -123,15 +137,15 @@ public partial class InstancesView : UserControl
             local ? L.T("Instances.Scan.JustNow", "刚刚") : L.T("Instances.Scan.NotScanned", "尚未扫描"));
         DiskUsageText.Text = L.T("Instances.Scan.DiskUsage", "磁盘占用 {0}", FormatSize(GetDirectorySize(_gameDirectory)));
         JavaListStatus.Text = L.T("Instances.Java.Detecting", "正在检测本机 Java 运行时…");
-        GameDirCombo.Items.Clear();
-        GameDirCombo.Items.Add(new ComboBoxItem { Content = _gameDirectory });
-        GameDirCombo.SelectedIndex = 0;
+        RefreshGameDirectoryItems();
 
         _tabPanels.AddRange(new Control[]
         {
             OverviewPanel, LaunchSettingsPanel, JavaPanel,
             ContentPanel, GameSettingsPanel, ManagePanel,
         });
+
+        RestoreActiveTab();
 
         WorldsList.ItemsSource = Array.Empty<WorldInfo>();
 
@@ -157,6 +171,28 @@ public partial class InstancesView : UserControl
         }
 
         _ready = true;
+    }
+
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        ApplyResponsiveLayout(e.NewSize.Width);
+    }
+
+    /// <summary>窗口变窄时收窄左侧实例列表卡片，把空间让给右侧详情区，避免两栏互相挤压。</summary>
+    private void ApplyResponsiveLayout(double width)
+    {
+        double sidebar = width < 1120 ? 268 : 330;
+        if (ContentGrid.ColumnDefinitions.Count > 0)
+        {
+            ColumnDefinition first = ContentGrid.ColumnDefinitions[0];
+            if (Math.Abs(first.Width.Value - sidebar) > 0.5)
+            {
+                first.Width = new GridLength(sidebar);
+            }
+        }
+
+        HeaderActionsPanel.MaxWidth = Math.Max(320, width - 80);
     }
 
     public string? CurrentInstanceId => _current?.Id;
@@ -1170,22 +1206,319 @@ public partial class InstancesView : UserControl
     private void OnGameDirChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (!_ready) return;
+        if (_suppressDirectorySelection) return;
         if (BlockInstanceMutationWhileUpdating())
         {
-            _suppressSelection = true;
-            GameDirCombo.SelectedIndex = 0;
-            _suppressSelection = false;
+            RefreshGameDirectoryItems();
             return;
         }
 
-        var dir = (GameDirCombo.SelectedItem as ComboBoxItem)?.Content as string ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(dir)) return;
-        if (string.Equals(dir, _gameDirectory, StringComparison.OrdinalIgnoreCase)) return;
+        var entry = GameDirCombo.SelectedItem as GameDirectoryEntry;
+        if (entry is null) return;
+        if (string.IsNullOrWhiteSpace(entry.Path)) return;
+        if (string.Equals(entry.Path, _gameDirectory, StringComparison.OrdinalIgnoreCase)) return;
 
-        _gameDirectory = dir;
-        YamlRead.SaveGameDirectory(dir);
+        ApplyPrimaryDirectory(entry.Path, notify: true);
+    }
+
+    /// <summary>把某个已登记的 Minecraft 文件夹设成当前主目录，并刷新整页。</summary>
+    private void ApplyPrimaryDirectory(string path, bool notify)
+    {
+        _gameDirectory = path;
+        YamlRead.SetPrimaryGameDirectory(path);
+        RefreshGameDirectoryItems();
         RefreshInstanceList();
-        Shell.Toast(L.T("Instances.Toast.DirChanged", "已切换游戏目录到 {0}", dir));
+        if (notify)
+        {
+            Shell.Toast(L.T("Instances.Toast.DirChanged", "已切换游戏目录到 {0}", path));
+        }
+    }
+
+    /// <summary>重新填充游戏目录下拉：主目录排最前面，其余按登记顺序。</summary>
+    private void RefreshGameDirectoryItems()
+    {
+        List<GameDirectoryEntry> entries = [];
+        string primary = YamlRead.GameDirectory;
+        foreach (string path in InstanceCatalog.ResolveGameDirectories())
+        {
+            if (string.IsNullOrWhiteSpace(path)) continue;
+            entries.Add(new GameDirectoryEntry
+            {
+                Path = path,
+                Display = DisplayPath(path),
+                IsPrimary = string.Equals(path, primary, StringComparison.OrdinalIgnoreCase),
+            });
+        }
+
+        if (entries.Count == 0 && !string.IsNullOrWhiteSpace(primary))
+        {
+            entries.Add(new GameDirectoryEntry
+            {
+                Path = primary,
+                Display = DisplayPath(primary),
+                IsPrimary = true,
+            });
+        }
+
+        _suppressDirectorySelection = true;
+        try
+        {
+            GameDirCombo.ItemsSource = entries;
+            GameDirCombo.SelectedItem = entries.FirstOrDefault(entry => entry.IsPrimary) ?? entries.FirstOrDefault();
+        }
+        finally
+        {
+            _suppressDirectorySelection = false;
+        }
+    }
+
+    /// <summary>下拉里显示的短路径：太长时只留最后两级，完整路径放在 ToolTip 里。</summary>
+    private static string DisplayPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return string.Empty;
+        if (path.Length <= 36) return path;
+
+        string[] parts = path.Split(
+            new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
+            StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length >= 2)
+        {
+            return string.Concat("…", Path.DirectorySeparatorChar, parts[^2], Path.DirectorySeparatorChar, parts[^1]);
+        }
+
+        return path;
+    }
+
+    /// <summary>「新增文件夹目录」：挑一个已有的 Minecraft 根目录登记进来，并切过去。</summary>
+    private async void OnAddFolderDirectoryClick(object? sender, RoutedEventArgs e)
+    {
+        if (BlockInstanceMutationWhileUpdating()) return;
+
+        string? root = await PickMinecraftRootAsync(L.T("Instances.Folders.PickTitle", "选择 Minecraft 文件夹目录"));
+        if (root is null) return;
+
+        if (YamlRead.RegisterGameDirectory(root))
+        {
+            Shell.Toast(L.T("Instances.Folders.Added", "已添加 Minecraft 文件夹：{0}", root));
+        }
+        else
+        {
+            Shell.Toast(L.T("Instances.Folders.Exists", "该 Minecraft 文件夹已经在列表里了"));
+        }
+
+        ApplyPrimaryDirectory(root, notify: false);
+    }
+
+    /// <summary>「管理」：弹层里列出所有已登记的 Minecraft 文件夹，可新增 / 移除 / 设为主目录。</summary>
+    private void OnManageDirectoriesClick(object? sender, RoutedEventArgs e)
+    {
+        var list = new StackPanel { Spacing = 8 };
+        var content = new StackPanel { Spacing = 12, Width = 440 };
+        content.Children.Add(MofuDialog.Message(L.T("Instances.Folders.Hint",
+            "这里列出启动器登记的所有 Minecraft 文件夹，可以新增、移除或设为主目录。")));
+        content.Children.Add(list);
+
+        void Rebuild()
+        {
+            list.Children.Clear();
+            IReadOnlyList<string> directories = InstanceCatalog.ResolveGameDirectories();
+            if (directories.Count == 0)
+            {
+                list.Children.Add(new TextBlock
+                {
+                    Text = L.T("Instances.Folders.Empty", "还没有登记任何 Minecraft 文件夹"),
+                    FontSize = 12,
+                    Foreground = ThemeTokens.Brush("NekoDimBrush"),
+                });
+                return;
+            }
+
+            foreach (string path in directories)
+            {
+                list.Children.Add(BuildDirectoryRow(path, Rebuild));
+            }
+        }
+
+        Rebuild();
+        Shell.Dialog(content, L.T("Instances.Folders.Title", "管理 Minecraft 文件夹"), sender as Control);
+    }
+
+    /// <summary>管理弹层里的一行：路径、主目录标记、实例数量，以及设主目录 / 移除两个操作。</summary>
+    private Control BuildDirectoryRow(string path, Action rebuild)
+    {
+        bool isPrimary = string.Equals(path, YamlRead.GameDirectory, StringComparison.OrdinalIgnoreCase);
+        int count = InstanceCatalog.CountInstances(path);
+
+        var iconBox = new Border
+        {
+            Width = 34,
+            Height = 34,
+            CornerRadius = NekoUI.Services.NekoShape.IconContainer,
+            Background = ThemeTokens.Brush("NekoFieldBrush"),
+            Child = new NekoUI.Controls.IconParkIcon
+            {
+                Kind = "IconFolder",
+                Width = 15,
+                Height = 15,
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            },
+        };
+
+        var pathText = new TextBlock
+        {
+            Text = path,
+            FontSize = 12.5,
+            MaxLines = 1,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Foreground = ThemeTokens.Brush("NekoTextBrush"),
+        };
+        ToolTip.SetTip(pathText, path);
+
+        var meta = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
+        meta.Children.Add(new TextBlock
+        {
+            Text = L.T("Instances.Folders.InstanceCount", "{0} 个实例", count),
+            FontSize = 11,
+            Foreground = ThemeTokens.Brush("NekoDimBrush"),
+        });
+        if (isPrimary)
+        {
+            meta.Children.Add(new Border
+            {
+                CornerRadius = NekoUI.Services.NekoShape.Chip,
+                Padding = new Thickness(6, 1),
+                Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
+                Child = new TextBlock
+                {
+                    Text = L.T("Instances.Folders.Primary", "主目录"),
+                    FontSize = 10,
+                    Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+                },
+            });
+        }
+
+        var text = new StackPanel
+        {
+            Spacing = 2,
+            Margin = new Thickness(10, 0),
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+        };
+        text.Children.Add(pathText);
+        text.Children.Add(meta);
+
+        var actions = new StackPanel
+        {
+            Orientation = Avalonia.Layout.Orientation.Horizontal,
+            Spacing = 6,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+        };
+
+        if (!isPrimary)
+        {
+            var primaryButton = BuildDirectoryActionButton(L.T("Instances.Folders.UseAsPrimary", "设为主目录"));
+            primaryButton.Click += (_, _) =>
+            {
+                ApplyPrimaryDirectory(path, notify: false);
+                Shell.Toast(L.T("Instances.Folders.SetPrimary", "已设为主目录：{0}", path));
+                rebuild();
+            };
+            actions.Children.Add(primaryButton);
+        }
+
+        var removeButton = BuildDirectoryActionButton(L.T("Instances.Folders.Remove", "移除"));
+        removeButton.IsVisible = !isPrimary;
+        removeButton.Click += (_, _) =>
+        {
+            if (!YamlRead.UnregisterGameDirectory(path))
+            {
+                Shell.Toast(L.T("Instances.Folders.RemoveFailed", "移除 Minecraft 文件夹失败：{0}", path));
+                return;
+            }
+
+            Shell.Toast(L.T("Instances.Folders.Removed", "已移除 Minecraft 文件夹：{0}", path));
+            rebuild();
+        };
+        actions.Children.Add(removeButton);
+
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+        Grid.SetColumn(iconBox, 0);
+        Grid.SetColumn(text, 1);
+        Grid.SetColumn(actions, 2);
+        grid.Children.Add(iconBox);
+        grid.Children.Add(text);
+        grid.Children.Add(actions);
+
+        return new Border
+        {
+            Background = ThemeTokens.Brush("NekoCardSoftBrush"),
+            BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = NekoUI.Services.NekoShape.Card,
+            Padding = new Thickness(12, 10),
+            Child = grid,
+        };
+    }
+
+    private static Button BuildDirectoryActionButton(string text)
+    {
+        var button = new Button
+        {
+            Content = text,
+            Height = 30,
+            MinWidth = 0,
+            Padding = new Thickness(10, 0),
+            FontSize = 12,
+        };
+        button.Classes.Add("dialog-secondary");
+        return button;
+    }
+
+    /// <summary>挑一个 Minecraft 根目录：目录里要有 versions（也接受 .minecraft 子目录）。</summary>
+    private async Task<string?> PickMinecraftRootAsync(string title)
+    {
+        TopLevel? topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel?.StorageProvider is not { } storage)
+        {
+            Shell.Toast(L.T("Instances.Import.NoPicker", "当前环境无法打开文件夹选择器"));
+            return null;
+        }
+
+        IReadOnlyList<IStorageFolder> folders = await storage.OpenFolderPickerAsync(
+            new FolderPickerOpenOptions
+            {
+                Title = title,
+                AllowMultiple = false,
+            });
+        if (folders.Count == 0) return null;
+
+        string source = folders[0].TryGetLocalPath() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(source)) return null;
+
+        string? root = ResolveMinecraftRoot(source);
+        if (root is null)
+        {
+            Shell.Toast(L.T("Instances.Import.NoVersions", "所选目录下没有 versions 文件夹"));
+            return null;
+        }
+
+        return root;
+    }
+
+    private static string? ResolveMinecraftRoot(string source)
+    {
+        try
+        {
+            if (Directory.Exists(Path.Combine(source, "versions"))) return Path.GetFullPath(source);
+
+            string nested = Path.Combine(source, ".minecraft");
+            if (Directory.Exists(Path.Combine(nested, "versions"))) return Path.GetFullPath(nested);
+        }
+        catch (Exception)
+        {
+        }
+
+        return null;
     }
 
     private async void OnNewInstanceClick(object? sender, RoutedEventArgs e)
@@ -1448,6 +1781,23 @@ public partial class InstancesView : UserControl
         }
     }
 
+    /// <summary>恢复上次停留的详情标签（越界时回到第一个）。</summary>
+    private void RestoreActiveTab()
+    {
+        int index = LocalSettings.Current.InstancesActiveTab;
+        if (index <= 0 || index >= _tabPanels.Count) return;
+
+        _activeTabIndex = index;
+        for (var i = 0; i < _tabPanels.Count; i++)
+        {
+            _tabPanels[i].IsVisible = i == index;
+            _tabPanels[i].ZIndex = 0;
+            _tabPanels[i].IsHitTestVisible = true;
+        }
+
+        if (DetailTabs is not null) DetailTabs.SelectedIndex = index;
+    }
+
     private void OnDetailTabChanged(object? sender, SelectionChangedEventArgs e)
     {
         // 初始化期间事件先从 TabControl 自身 EndInit 抛出，命名字段尚未赋值，只能走 sender
@@ -1457,6 +1807,13 @@ public partial class InstancesView : UserControl
 
         int previous = _activeTabIndex;
         _activeTabIndex = next;
+
+        // 记住停在哪个标签，下次打开实例页直接接着看。
+        if (LocalSettings.Current.InstancesActiveTab != next)
+        {
+            LocalSettings.Current.InstancesActiveTab = next;
+            LocalSettings.Save();
+        }
 
         // 四个面板叠放在 DetailScroll 里同一个 Grid 格子：旧面板荡出、新面板荡入叠成交叉过渡。
         // 其余面板藏掉、ZIndex 归零，保证只有这两层参与叠放。

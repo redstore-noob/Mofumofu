@@ -221,5 +221,6 @@
   "Settings.About.ResetHold": "Atomstart",
   "Settings.About.ResetHoldHint": "10 Sekunden halten zum Zurücksetzen · loslassen bricht ab",
   "Settings.About.ResetHoldCountdown": "{0:0.0} s",
-  "Settings.About.ResetHoldDone": "Bestätigt · Wird zurückgesetzt…"
+  "Settings.About.ResetHoldDone": "Bestätigt · Wird zurückgesetzt…",
+  "Settings.About.Update.TaskTitle": "Launcher-Update {0} wird heruntergeladen"
 }

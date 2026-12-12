@@ -33,6 +33,9 @@ public static class NekoexInstaller
         string id = await ReadPackageIdAsync(source, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException("安装包里找不到 info.yaml / plugin.yaml，无法确定插件 id。");
 
+        // 装插件前先给启动器自身状态打个快照：插件装坏了还能退回去。
+        Services.Rewind.LauncherRewindService.CreateSnapshot("plugin-install:" + id);
+
         string pluginsRoot = PluginManager.PluginsRoot;
         Directory.CreateDirectory(pluginsRoot);
 

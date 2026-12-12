@@ -75,6 +75,9 @@ public partial class ServersView : UserControl
     private IServerBackend? _consoleBackend;
     private long _lastConsoleCursor;
     private string _activeDetailTab = "overview";
+
+    /// <summary>上次停留的详情标签是否已经应用过（第一次选中服务器时刷新面板内容）。</summary>
+    private bool _detailTabRestored;
     private string _fileRelativePath = string.Empty;
     private string? _openFileRelativePath;
     private string? _openFileRevision;
@@ -97,6 +100,10 @@ public partial class ServersView : UserControl
         _refreshTimer.Tick += OnRefreshTick;
         _refreshTimer.Start();
 
+        // 恢复上次停留的来源标签与详情标签（老配置没有这些键时就是默认值）
+        _showRemoteServers = LauncherUiState.NormalizeServerSource(LocalSettings.Current.ServersSourceTab) == "remote";
+        _activeDetailTab = LauncherUiState.NormalizeServerDetailTab(LocalSettings.Current.ServersDetailTab);
+
         UpdateSourceVisuals();
         _sourceTabsReady = true;
         _detailTabsReady = true;
@@ -108,6 +115,18 @@ public partial class ServersView : UserControl
         await LoadServersAsync();
         RefreshServerList();
         ServerList.SelectedIndex = _visibleServers.Count > 0 ? 0 : -1;
+
+        // 优先选中上次打开的那台服务器（还在列表里才选）
+        string remembered = LocalSettings.Current.ServersSelectedId;
+        if (remembered.Length > 0)
+        {
+            for (int i = 0; i < _visibleServers.Count; i++)
+            {
+                if (_visibleServers[i].ServerId != remembered) continue;
+                ServerList.SelectedIndex = i;
+                break;
+            }
+        }
 
         _ready = true;
         UpdateChips();
@@ -226,6 +245,7 @@ public partial class ServersView : UserControl
             ServerList.SelectedIndex = -1;
             _selectedServerId = null;
             _selectedBackendKey = null;
+            PersistSelectedServer();
             ShowEmptyDetail();
         }
     }
@@ -247,11 +267,40 @@ public partial class ServersView : UserControl
     private void SelectSource(bool remote)
     {
         _showRemoteServers = remote;
+        PersistSourceTab();
         UpdateSourceVisuals();
         RefreshServerList();
         UpdateChips();
         if (ServerList.SelectedItem is ServerRow row) LoadDetail(row);
         else ShowEmptyDetail();
+    }
+
+    /// <summary>记住当前选中的服务器，下次启动回到同一台。</summary>
+    private void PersistSelectedServer()
+    {
+        string id = _selectedServerId ?? string.Empty;
+        if (string.Equals(LocalSettings.Current.ServersSelectedId, id, StringComparison.Ordinal)) return;
+        LocalSettings.Current.ServersSelectedId = id;
+        LocalSettings.Save();
+    }
+
+    /// <summary>记住详情当前所在的标签，下次启动回到同一个标签。</summary>
+    private void PersistDetailTab()
+    {
+        string tab = LauncherUiState.NormalizeServerDetailTab(_activeDetailTab);
+        if (string.Equals(LocalSettings.Current.ServersDetailTab, tab, StringComparison.Ordinal)) return;
+        LocalSettings.Current.ServersDetailTab = tab;
+        LocalSettings.Save();
+    }
+
+    /// <summary>记住当前所在的来源标签，下次启动回到同一个列表。</summary>
+    private void PersistSourceTab()
+    {
+        string tab = LocalSettings.Current.ServersSourceTab;
+        string next = _showRemoteServers ? "remote" : "local";
+        if (string.Equals(tab, next, StringComparison.Ordinal)) return;
+        LocalSettings.Current.ServersSourceTab = next;
+        LocalSettings.Save();
     }
 
     private void OnEmptyActionClick(object? sender, RoutedEventArgs e)
@@ -273,7 +322,6 @@ public partial class ServersView : UserControl
             : L.T("Servers.Action.NewServer", "新建服务器");
         DetailEmptyActionButton.Content = ListEmptyActionButton.Content;
         int count = SourceServers.Count;
-        SourceHint.Text = L.T("Servers.Chip.Total", "共 {0} 台服务器", count);
     }
 
     private void UpdateChips()
@@ -287,7 +335,6 @@ public partial class ServersView : UserControl
         TotalChipText.Text = servers.Count.ToString();
         StoppedChipText.Text = stopped.ToString();
         PlayersChipText.Text = players.ToString();
-        SourceHint.Text = L.T("Servers.Chip.Total", "共 {0} 台服务器", servers.Count);
     }
 
     private void ShowEmptyDetail()
@@ -313,6 +360,7 @@ public partial class ServersView : UserControl
     {
         _selectedServerId = row.ServerId;
         _selectedBackendKey = row.Backend.BackendKey;
+        PersistSelectedServer();
         if (_consoleBackend is not null)
         {
             _consoleBackend.ConsoleLine -= OnBackendConsoleLine;
@@ -343,6 +391,16 @@ public partial class ServersView : UserControl
             (_activeDetailTab == "properties" && !TabProperties.IsVisible))
         {
             ShowDetailTab("overview");
+        }
+
+        // 恢复上次停留的详情标签：第一次选中服务器时把面板内容也刷新一遍。
+        if (!_detailTabRestored)
+        {
+            _detailTabRestored = true;
+            if (!string.Equals(_activeDetailTab, "overview", StringComparison.Ordinal))
+            {
+                ShowDetailTab(_activeDetailTab);
+            }
         }
 
         ClearConsole();
@@ -1260,6 +1318,7 @@ public partial class ServersView : UserControl
     {
         string? previous = _activeDetailTab;
         _activeDetailTab = tab;
+        PersistDetailTab();
         OverviewPane.IsVisible = tab == "overview";
         FilesPane.IsVisible = tab == "files";
         BackupPane.IsVisible = tab == "backups";

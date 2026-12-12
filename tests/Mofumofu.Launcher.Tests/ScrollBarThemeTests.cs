@@ -139,6 +139,61 @@ public class ScrollBarThemeTests
     }
 
     /// <summary>
+    /// 滚动条不做任何过渡动画：悬停 / 按下直接切状态，轨道底色直接显隐。
+    /// 淡入淡出会让「按下」和「松手」之间对不上，拖动时尤其明显。
+    /// </summary>
+    [Fact]
+    public void ScrollBarHasNoTransitions()
+    {
+        HeadlessUi.Run(() =>
+        {
+            ScrollBar bar = Host(Viewer(Orientation.Vertical), out Window window);
+
+            Thumb thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
+            Assert.True(thumb.Transitions is null || thumb.Transitions.Count == 0,
+                "滑块不允许有过渡动画");
+
+            Border trackBackground = bar.GetVisualDescendants()
+                .OfType<Border>()
+                .First(b => b.Name == "PART_TrackBackground");
+            Assert.True(trackBackground.Transitions is null || trackBackground.Transitions.Count == 0,
+                "轨道底色不允许有淡入淡出动画");
+
+            window.Close();
+        });
+    }
+
+    /// <summary>
+    /// 惯性滚动默认关掉：滚轮停下内容就停下，不会有「飘一段」的手感。
+    /// </summary>
+    [Fact]
+    public void ScrollViewerDisablesScrollInertiaByDefault()
+    {
+        HeadlessUi.Run(() =>
+        {
+            var viewer = new ScrollViewer
+            {
+                Content = new StackPanel
+                {
+                    Children =
+                    {
+                        new TextBlock { Text = "行" },
+                        new TextBlock { Text = "行" },
+                    },
+                },
+            };
+
+            var window = new Window { Width = 280, Height = 180, Content = viewer };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(viewer.IsScrollInertiaEnabled, "滚动惯性应默认关闭");
+
+            window.Close();
+        });
+    }
+
+    /// <summary>
     /// 滑块宽度必须与展开状态无关：尺寸一变，Track 就会按新长度重算滑块位置，
     /// 滚动过程中滑块会一直来回跳（用户反馈「滑动的时候老是跳」）。
     /// </summary>

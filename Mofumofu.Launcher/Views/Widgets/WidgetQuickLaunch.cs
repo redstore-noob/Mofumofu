@@ -44,4 +44,58 @@ internal static class WidgetQuickLaunch
             Shell.Toast(L.T("Home.QuickLaunch.Failed", "启动失败：{0}", ex.Message));
         }
     }
+
+    /// <summary>
+    /// 启动某个存档所在实例，并尽量直接进入该世界。
+    /// 版本不支持快速进入时退化为普通启动，并说明原因。
+    /// </summary>
+    public static void LaunchWorld(string? instanceId, string worldName, string? gameVersion, string successToast)
+    {
+        string? version = gameVersion;
+        if (string.IsNullOrWhiteSpace(version) && string.IsNullOrWhiteSpace(instanceId))
+        {
+            // 共享存档归属当前选中的实例：用实例 id 粗略判断版本能力。
+            version = GameState.SelectedVersion;
+        }
+
+        var arguments = BuildWorldArguments(worldName, version);
+        Launch(instanceId, arguments, arguments.Count > 0
+            ? successToast
+            : L.T("Home.QuickPlay.Unsupported",
+                "「{0}」所在版本不支持快速进入世界，已按普通方式启动，请手动选择存档", worldName));
+    }
+
+    /// <summary>
+    /// 直达单个存档的游戏参数：Minecraft 1.20 起支持 --quickPlaySingle &lt;世界名&gt;。
+    /// 更早的版本没有这个开关，硬塞进去原版会拒绝启动，所以按版本退回「只启动实例」。
+    /// </summary>
+    public static IReadOnlyList<string> BuildWorldArguments(string worldName, string? gameVersion)
+    {
+        if (string.IsNullOrWhiteSpace(worldName)) return [];
+        if (!SupportsQuickPlay(gameVersion)) return [];
+
+        return ["--quickPlaySingle", worldName.Trim()];
+    }
+
+    /// <summary>该版本是否支持 --quickPlaySingle（1.20 起才有「快速进入单人游戏」）。</summary>
+    public static bool SupportsQuickPlay(string? gameVersion)
+    {
+        if (string.IsNullOrWhiteSpace(gameVersion)) return true;
+
+        ReadOnlySpan<char> span = gameVersion.AsSpan().Trim();
+        int dot = span.IndexOf('.');
+        if (dot <= 0) return true;
+
+        if (!int.TryParse(span[..dot], out int major)) return true;
+
+        int minor = 0;
+        int index = dot + 1;
+        while (index < span.Length && char.IsDigit(span[index]))
+        {
+            minor = minor * 10 + (span[index] - '0');
+            index++;
+        }
+
+        return major > 1 || (major == 1 && minor >= 20);
+    }
 }

@@ -156,6 +156,13 @@
                                                            VerticalAlignment="Center" />
                                     </Grid>
                                 </Button>
+                                <!-- 下载总进度环：显示所有下载任务的总进度，点开看全部任务 -->
+                                <controls:DownloadProgressRing x:Name="DownloadRing"
+                                                                Width="30" Height="30"
+                                                                VerticalAlignment="Center"
+                                                                Margin="0,0,8,0"
+                                                                IsVisible="False"
+                                                                Clicked="OnDownloadRingClicked" />
                                 <Button x:Name="LaunchButton" Classes="primary" Height="38" MinWidth="168"
                                         Padding="18,0" Click="OnLaunchButtonClick">
                                     <Grid>

@@ -53,4 +53,15 @@
   "Shell.AccountPicker.Manage": "Manage accounts",
   "Shell.AccountPicker.Empty": "No accounts yet",
   "Shell.AccountPicker.EmptyHint": "Sign in with Microsoft or add an offline account on the Account page",
-  "Shell.AccountPicker.GoManage": "Open Account page"}
+  "Shell.AccountPicker.GoManage": "Open Account page",
+  "Shell.Toast.DownloadStarted": "Download started: {0}",
+  "Shell.Download.DialogTitle": "Download tasks",
+  "Shell.Download.Title": "Current download tasks ({0})",
+  "Shell.Download.NoTasks": "There are no download tasks.",
+  "Shell.Download.RingTip": "{0} download tasks, {1:0}% in total (click to view)",
+  "Shell.Download.State.Downloading": "Downloading",
+  "Shell.Download.State.Paused": "Paused",
+  "Shell.Download.State.Done": "Done",
+  "Shell.Download.State.Cancelled": "Cancelled",
+  "Shell.Download.State.Failed": "Failed"
+}

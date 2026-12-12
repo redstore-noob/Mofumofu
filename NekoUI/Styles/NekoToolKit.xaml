@@ -9,6 +9,10 @@
         <!-- Cross-project resource cannot be compile-time merged. -->
         <ResourceInclude Source="avares://NekoUI/Ripple/Theme.axaml" />
 
+        <!-- Neko 令牌画刷：菜单等主题直接用 NekoCardSolidBrush / NekoBorderBrush / NekoFieldHoverBrush，
+             不引这一份的话 NekoUI 单独使用时这些键解析不到，面板会变成透明。宿主应用同名画刷靠后合并，照常接管。 -->
+        <ResourceInclude Source="avares://NekoUI/Themes/NekoTokens.axaml" />
+
         <!-- MD3 形状令牌：必须排在所有控件主题之前合并，否则主题里的 {StaticResource Shape*} 在运行期解析不到 -->
         <MergeResourceInclude Source="avares://NekoUI/Styles/SharedResources.axaml" />
 

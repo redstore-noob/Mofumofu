@@ -15,6 +15,8 @@
   "Account.Toast.Added": "Konto „{0}“ hinzugefügt",
   "Account.Toast.AddOfflineFailed": "Offline-Konto konnte nicht gespeichert werden: {0}",
   "Account.Appearance.Title": "Spielerlook",
+  "Account.Avatar.NoSkin": "Noch keine Skin-Textur – vorerst wird der Anfangsbuchstabe angezeigt",
+  "Account.Avatar.Tip": "Skin-Avatar des aktuellen Kontos",
   "Account.Cape.BadSize": "Das Umhang-Bild muss ein Seitenverhältnis von 2:1 haben (z. B. 64×32 oder 128×64)",
   "Account.Cape.Edit": "Umhang bearbeiten",
   "Account.Cape.FileType": "Umhang-Textur",

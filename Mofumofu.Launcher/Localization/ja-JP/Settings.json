@@ -221,5 +221,6 @@
   "Settings.About.ResetHold": "核発射",
   "Settings.About.ResetHoldHint": "10 秒長押しでリセット · 離すとキャンセル",
   "Settings.About.ResetHoldCountdown": "{0:0.0} 秒",
-  "Settings.About.ResetHoldDone": "承認済み · リセット中…"
+  "Settings.About.ResetHoldDone": "承認済み · リセット中…",
+  "Settings.About.Update.TaskTitle": "ランチャー更新 {0} をダウンロード"
 }

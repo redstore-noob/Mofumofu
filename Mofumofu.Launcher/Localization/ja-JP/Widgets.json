@@ -83,5 +83,18 @@
   "Home.DailySeed.Copy": "シードをコピー",
   "Home.DailySeed.Copied": "今日のシードをコピーしました：{0}",
   "Home.DailySeed.NoClipboard": "クリップボードを利用できません",
-  "Home.DailySeed.CopyFailed": "シードをコピーできませんでした。もう一度お試しください"
+  "Home.DailySeed.CopyFailed": "シードをコピーできませんでした。もう一度お試しください",
+  "Widgets.save-gallery.Title": "セーブサムネイル",
+  "Widgets.save-gallery.Desc": "最近プレイしたワールドのサムネイル。クリックでそのままワールドへ",
+  "Home.SaveGallery.Loading": "スキャン中…",
+  "Home.SaveGallery.Count": "セーブ {0} 件",
+  "Home.SaveGallery.EmptyHint": "まだセーブがありません。ゲームでワールドを作成するとサムネイルが表示されます",
+  "Home.SaveGallery.RefreshTip": "セーブを再スキャン",
+  "Home.SaveGallery.PlayTip": "起動して「{0}」へ",
+  "Home.SaveGallery.Entering": "「{0}」へ移動中",
+  "Home.SaveGallery.Meta": "{0} · {1}",
+  "Home.SaveGallery.Shared": "既定のインスタンス",
+  "Home.SaveGallery.RecentInstances": "最近プレイしたインスタンス",
+  "Home.SaveGallery.InstanceLaunched": "{0} を起動中",
+  "Home.QuickPlay.Unsupported": "「{0}」のバージョンはクイックプレイに対応していません。通常起動しましたので、セーブを手動で選んでください"
 }

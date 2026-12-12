@@ -34,6 +34,7 @@ public class YamlRead
         {
             [Keys.JavaPath] = new List<object?>(),
             [Keys.MinecraftPath] = string.Empty,
+            [Keys.GameDirectories] = new List<object?>(),
             [Keys.DefaultVersionIsolation] = "True",
             [Keys.VerifyFilesBeforeLaunch] = "True",
         },
@@ -406,6 +407,92 @@ public class YamlRead
         return RemoveValue(YamlDomain.Config, Keys.MinecraftPath);
     }
 
+    /// <summary>
+    /// 已登记的所有 Minecraft 文件夹：主游戏目录排在最前面，其余按登记顺序排列。
+    /// 主目录即使没写进列表（例如在设置页里直接改过）也会出现在结果里。
+    /// </summary>
+    public static IReadOnlyList<string> GameDirectories
+    {
+        get
+        {
+            List<string> result = [];
+            string primary = GameDirectory;
+            if (!string.IsNullOrWhiteSpace(primary)) result.Add(primary);
+
+            foreach (string path in ReadGameDirectoryEntries())
+            {
+                if (string.IsNullOrWhiteSpace(path)) continue;
+                if (ContainsDirectory(result, path)) continue;
+                result.Add(path);
+            }
+
+            return result;
+        }
+    }
+
+    /// <summary>把一个 Minecraft 文件夹目录登记进来；已经登记过则返回 false。</summary>
+    public static bool RegisterGameDirectory(string path)
+    {
+        string? normalized = NormalizeDirectoryPath(path);
+        if (normalized is null) return false;
+
+        return Store(YamlDomain.Config).Update(document =>
+        {
+            List<object?> entries = GameDirectoryEntriesOf(document);
+            foreach (object? raw in entries)
+            {
+                if (raw is not Dictionary<string, object?> entry) continue;
+                if (SameDirectory(DirectoryPathOf(entry), normalized)) return false;
+            }
+
+            entries.Add(new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["path"] = normalized,
+            });
+            document[Keys.GameDirectories] = entries;
+            return true;
+        });
+    }
+
+    /// <summary>移除一个已登记的 Minecraft 文件夹；主目录不允许移除。</summary>
+    public static bool UnregisterGameDirectory(string path)
+    {
+        string? normalized = NormalizeDirectoryPath(path);
+        if (normalized is null) return false;
+        if (SameDirectory(normalized, GameDirectory)) return false;
+
+        return Store(YamlDomain.Config).Update(document =>
+        {
+            List<object?> entries = GameDirectoryEntriesOf(document);
+            List<object?> kept = [];
+            bool removed = false;
+            foreach (object? raw in entries)
+            {
+                if (raw is Dictionary<string, object?> entry && SameDirectory(DirectoryPathOf(entry), normalized))
+                {
+                    removed = true;
+                    continue;
+                }
+
+                kept.Add(raw);
+            }
+
+            document[Keys.GameDirectories] = kept;
+            return removed;
+        });
+    }
+
+    /// <summary>把某个已登记的 Minecraft 文件夹设为主游戏目录。</summary>
+    public static bool SetPrimaryGameDirectory(string path)
+    {
+        string? normalized = NormalizeDirectoryPath(path);
+        if (normalized is null) return false;
+
+        bool saved = SaveGameDirectory(normalized);
+        RegisterGameDirectory(normalized);
+        return saved;
+    }
+
     /// <summary>未配置或值损坏时默认开启。</summary>
     public static bool DefaultVersionIsolation => ReadBool(Keys.DefaultVersionIsolation, true);
 
@@ -586,6 +673,7 @@ public class YamlRead
     {
         public const string JavaPath = "javaPath";
         public const string MinecraftPath = "minecraftPath";
+        public const string GameDirectories = "gameDirectories";
         public const string DefaultVersionIsolation = "defaultVersionIsolation";
         public const string VerifyFilesBeforeLaunch = "verifyFilesBeforeLaunch";
         public const string GameWindowWidth = "globalLaunchWindowWidth";
@@ -722,6 +810,76 @@ public class YamlRead
         }
 
         return result;
+    }
+
+    private static List<object?> GameDirectoryEntriesOf(Dictionary<string, object?> document)
+    {
+        if (document.TryGetValue(Keys.GameDirectories, out object? value) && value is List<object?> entries)
+        {
+            return entries;
+        }
+
+        List<object?> created = [];
+        document[Keys.GameDirectories] = created;
+        return created;
+    }
+
+    private static List<string> ReadGameDirectoryEntries()
+    {
+        List<string> result = [];
+        YamlFileStore store = Store(YamlDomain.Config);
+        lock (store.Gate)
+        {
+            if (!store.Document.TryGetValue(Keys.GameDirectories, out object? value) || value is not List<object?> entries)
+            {
+                return result;
+            }
+
+            foreach (object? raw in entries)
+            {
+                if (raw is not Dictionary<string, object?> entry) continue;
+                string path = DirectoryPathOf(entry);
+                if (string.IsNullOrWhiteSpace(path)) continue;
+                result.Add(path);
+            }
+        }
+
+        return result;
+    }
+
+    private static string DirectoryPathOf(Dictionary<string, object?> entry)
+    {
+        return entry.TryGetValue("path", out object? value) && value is string text ? text.Trim() : string.Empty;
+    }
+
+    private static bool ContainsDirectory(List<string> directories, string path)
+    {
+        foreach (string directory in directories)
+        {
+            if (SameDirectory(directory, path)) return true;
+        }
+
+        return false;
+    }
+
+    private static bool SameDirectory(string left, string right)
+    {
+        if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right)) return false;
+        return string.Equals(left.Trim(), right.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>把目录路径规范成绝对路径；路径非法时返回 null。</summary>
+    private static string? NormalizeDirectoryPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        try
+        {
+            return Path.GetFullPath(path.Trim());
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     private static List<object?> JavaEntriesOf(Dictionary<string, object?> document)

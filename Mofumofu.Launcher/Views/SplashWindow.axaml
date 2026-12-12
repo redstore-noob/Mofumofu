@@ -13,7 +13,7 @@
         部件坐标来自 splash-preview/splash-parts.json（1024 画布坐标 × 148/1024），
         白色圆角底板不作为图片，直接用 Border 画。
     -->
-    <Border Name="SplashRoot" CornerRadius="28" ClipToBounds="True">
+    <Border Name="SplashRoot" CornerRadius="{StaticResource ShapeCornerExtraLarge}" ClipToBounds="True">
         <Border.Background>
             <LinearGradientBrush StartPoint="0.305,-0.172" EndPoint="0.695,1.172">
                 <GradientStop Color="#F4F9FF" Offset="0" />
@@ -35,7 +35,7 @@
 
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                 <Canvas Name="Logo" Width="148" Height="148">
-                    <Border Name="Tile" Width="148" Height="148" CornerRadius="29" Background="#FFFFFF" />
+                    <Border Name="Tile" Width="148" Height="148" CornerRadius="{StaticResource ShapeCornerExtraLarge}" Background="#FFFFFF" />
 
                     <Image Name="Cloud" Canvas.Left="10.84" Canvas.Top="73.13" Width="126.5" Height="64"
                            Stretch="Fill" Source="avares://Mofumofu.Launcher/Assets/Splash/cloud.png" />

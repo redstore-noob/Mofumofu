@@ -23,6 +23,9 @@ public partial class OnlineView : UserControl
     private int _providerIndex;
     private string _servicePath = string.Empty;
 
+    /// <summary>实际交给陶瓦联机的可执行文件路径（与服务卡片上显示的路径同源）。</summary>
+    private string _servicePathSource = string.Empty;
+
     public OnlineView()
     {
         InitializeComponent();
@@ -32,7 +35,7 @@ public partial class OnlineView : UserControl
             "房间码由房主提供，以 U/ 开头，例如 U/7F2A-9C31-D40E。");
         LoadProviderData();
         NicknameBox.Text = LocalSettings.Current.SelectedAccountName ?? string.Empty;
-        OnlinePlayersText.Text = L.T("Pages.Online.PlayersOnline", "在线玩家 {0}", 0);
+        OnlinePlayersText.Text = "0";
         ApplyServiceState();
         UpdateProviderDisplay();
         _initialized = true;
@@ -116,9 +119,6 @@ public partial class OnlineView : UserControl
         if (provider is not null)
         {
             ServiceTitle.Text = ProviderName(provider, provider.Name);
-            ModBadge.IsVisible = provider.NeedsMod;
-            ProviderBadgeText.Text = L.T("Pages.Online.Provider.Current", "当前供应商：{0}",
-                ProviderName(provider, provider.Name));
         }
 
         if (!_serviceRunning)
@@ -135,9 +135,9 @@ public partial class OnlineView : UserControl
         var provider = ProviderAt(_providerIndex);
         var providerName = ProviderName(provider, L.T("Pages.Online.Provider.Fallback", "联机"));
 
-        TerracottaIdle.IsVisible = !ready;
         TerracottaReady.IsVisible = ready;
-        CreateRoomButton.IsEnabled = !ready;
+        HostCreateRoomButton.IsVisible = !ready;
+        HostCreateRoomButton.IsEnabled = !ready;
 
         // 房间状态卡片两个标签共用：进房成功就切到「进房」，开房成功留在「开房」
         RoomTitle.Text = joined
@@ -159,42 +159,17 @@ public partial class OnlineView : UserControl
             TerracottaAddress.Text = address;
             TerracottaDetail.Text = detail;
 
-            StatusChip.Classes.Set("accent", true);
-            StatusDot.Background = (IBrush?)FindRes("NekoAccentBrush");
-            StatusText.Text = L.T("Pages.Online.Status.Ready", "房间已就绪");
-            StatusText.Foreground = (IBrush?)FindRes("NekoAccentBrush");
-
-            ProviderBadge.Classes.Set("accent", true);
-            ProviderBadgeText.Text = L.T("Pages.Online.Provider.Current", "当前供应商：{0}", providerName);
-            ProviderBadgeText.Foreground = (IBrush?)FindRes("NekoAccentBrush");
-            ModBadge.IsVisible = provider?.NeedsMod ?? false;
-
             SessionHint.Text = joined
                 ? L.T("Pages.Online.Session.Joined", "房客 · {0} · {1}", providerName, code)
                 : L.T("Pages.Online.Session.Host", "房主 · {0} · 把房间码发给房客", providerName);
 
             AnimateAppear(TerracottaReady);
-            AnimateAppear(StatusChip, 1, 0);
         }
         else
         {
-            StatusChip.Classes.Set("accent", false);
-            StatusDot.Background = (IBrush?)FindRes("NekoDimBrush");
-            StatusText.Text = L.T("Pages.Online.Status.Idle", "空闲");
-            StatusText.Foreground = (IBrush?)FindRes("NekoMutedBrush");
-
-            ProviderBadge.Classes.Set("accent", false);
-            ProviderBadgeText.Text = L.T("Pages.Online.Provider.Current", "当前供应商：{0}", providerName);
-            ProviderBadgeText.Foreground = (IBrush?)FindRes("NekoMutedBrush");
-            ModBadge.IsVisible = provider?.NeedsMod ?? false;
-
             SessionHint.Text = L.T("Pages.Online.Session.None", "尚未创建或加入房间");
         }
 
-        if (ready)
-        {
-            AnimateAppear(ProviderBadge, 1, 0);
-        }
     }
 
     private void ApplyServiceState()
@@ -208,9 +183,12 @@ public partial class OnlineView : UserControl
             : L.T("Pages.Online.Service.NotRunning", "后台服务：未运行");
         ServiceStatusText.Foreground = (IBrush?)FindRes(
             _serviceRunning ? "NekoSuccessBrush" : "NekoMutedBrush");
-        ServicePathText.Text = string.IsNullOrWhiteSpace(_servicePath)
-            ? L.T("Pages.Online.Service.NoBinary", "未检测到，可点「自动下载并安装」")
-            : _servicePath;
+        bool hasPath = !string.IsNullOrWhiteSpace(_servicePath);
+        ServicePathText.Text = hasPath ? _servicePath : string.Empty;
+        ServicePathHint.IsVisible = !hasPath;
+        _servicePathSource = hasPath
+            ? _servicePath
+            : L.T("Pages.Online.Service.NoBinary", "未检测到，可点「自动下载并安装」");
         AutoInstallButton.IsVisible = !_serviceRunning;
     }
 
@@ -223,14 +201,19 @@ public partial class OnlineView : UserControl
 
     private void OnToggleSettingsClick(object? sender, RoutedEventArgs e)
     {
-        SettingsPanel.IsVisible = !SettingsPanel.IsVisible;
+        bool expand = !SettingsBody.IsVisible;
+        SettingsBody.IsVisible = expand;
+        SettingsDivider.IsVisible = expand;
+        SettingsChevron.Kind = expand ? "IconChevronDown" : "IconChevronRight";
 
-        if (SettingsPanel.IsVisible)
+        if (expand)
         {
-            AnimateAppear(SettingsPanel, 0.98, 10);
+            AnimateAppear(SettingsBody, 0.98, 10);
         }
 
-        Shell.Toast(SettingsPanel.IsVisible
+        SettingsPanel.BringIntoView();
+
+        Shell.Toast(expand
             ? L.T("Pages.Online.Toast.SettingsShown", "已展开联机设置")
             : L.T("Pages.Online.Toast.SettingsHidden", "已收起联机设置"));
     }
@@ -249,7 +232,7 @@ public partial class OnlineView : UserControl
     {
         _providerIndex = 0;
         UpdateProviderDisplay();
-        _terracotta.BinaryPath = (ServicePathText.Text ?? string.Empty).Trim();
+        _terracotta.BinaryPath = _servicePathSource.Trim();
         try
         {
             await _terracotta.HostAsync((NicknameBox.Text ?? string.Empty).Trim());
@@ -295,7 +278,7 @@ public partial class OnlineView : UserControl
             return;
         }
 
-        _terracotta.BinaryPath = (ServicePathText.Text ?? string.Empty).Trim();
+        _terracotta.BinaryPath = _servicePathSource.Trim();
         try
         {
             await _terracotta.JoinAsync(input, (NicknameBox.Text ?? string.Empty).Trim());
@@ -309,7 +292,7 @@ public partial class OnlineView : UserControl
 
     private void OnSaveSettingsClick(object? sender, RoutedEventArgs e)
     {
-        _terracotta.BinaryPath = (ServicePathText.Text ?? string.Empty).Trim();
+        _terracotta.BinaryPath = _servicePathSource.Trim();
         LoadProviderData();
         UpdateProviderDisplay();
         Shell.Toast(L.T("Pages.Online.Toast.SettingsSaved", "联机设置已保存"));
@@ -318,7 +301,7 @@ public partial class OnlineView : UserControl
     private void ApplyTerracottaStatus(MofuCore.OnlineGame.TerracottaStatus status)
     {
         TerracottaDetail.Text = string.IsNullOrWhiteSpace(status.Phase) ? status.Tip : status.Phase;
-        OnlinePlayersText.Text = L.T("Pages.Online.PlayersOnline", "在线玩家 {0}", status.Players.Count);
+        OnlinePlayersText.Text = status.Players.Count.ToString();
 
         if (status.State is MofuCore.OnlineGame.Terracotta.StateHosting or MofuCore.OnlineGame.Terracotta.StateJoined)
         {

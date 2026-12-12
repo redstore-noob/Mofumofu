@@ -28,7 +28,7 @@
   "Shell.Page.Account": "账户",
   "Shell.Page.Download": "下载",
   "Shell.Page.Instances": "实例",
-  "Shell.Page.Music": "音乐(Beta)",
+  "Shell.Page.Music": "音乐",
   "Shell.Page.Online": "联机",
   "Shell.Page.Servers": "服务器",
   "Shell.Page.Plugins": "插件",
@@ -53,4 +53,15 @@
   "Shell.AccountPicker.Manage": "管理账号",
   "Shell.AccountPicker.Empty": "还没有登录任何账号",
   "Shell.AccountPicker.EmptyHint": "去账号页登录正版或添加离线账号",
-  "Shell.AccountPicker.GoManage": "前往账号页"}
+  "Shell.AccountPicker.GoManage": "前往账号页",
+  "Shell.Toast.DownloadStarted": "开始下载：{0}",
+  "Shell.Download.DialogTitle": "下载任务",
+  "Shell.Download.Title": "当前下载任务（{0}）",
+  "Shell.Download.NoTasks": "当前没有下载任务。",
+  "Shell.Download.RingTip": "共 {0} 个下载任务，总进度 {1:0}%（点击查看）",
+  "Shell.Download.State.Downloading": "下载中",
+  "Shell.Download.State.Paused": "已暂停",
+  "Shell.Download.State.Done": "已完成",
+  "Shell.Download.State.Cancelled": "已取消",
+  "Shell.Download.State.Failed": "失败"
+}

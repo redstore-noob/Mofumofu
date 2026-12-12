@@ -15,6 +15,8 @@
   "Account.Toast.Added": "アカウント「{0}」を追加しました",
   "Account.Toast.AddOfflineFailed": "オフラインアカウントの保存に失敗しました：{0}",
   "Account.Appearance.Title": "プレイヤーの外見",
+  "Account.Avatar.NoSkin": "スキンテクスチャがまだないため、一時的に頭文字を表示しています",
+  "Account.Avatar.Tip": "現在のアカウントのスキンアバター",
   "Account.Cape.BadSize": "マントのテクスチャはアスペクト比 2:1 である必要があります（例：64×32 や 128×64）",
   "Account.Cape.Edit": "マントを編集",
   "Account.Cape.FileType": "マントテクスチャ",

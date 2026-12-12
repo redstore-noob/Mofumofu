@@ -70,10 +70,18 @@ public sealed class CommandGeneratorPage : UserControl
     {
         _values["__ns"] = "1";
         LoadStore();
+
+        // 恢复上次停留的分类、「历史 / 收藏」标签与选中的命令
+        _category = LauncherUiState.NormalizeCommandCategory(LocalSettings.Current.CreatorCommandCategory);
+        _historyTabFavorites = LocalSettings.Current.CreatorCommandFavoritesTab;
+
         BuildLayout();
         BuildHistoryCard();
         RebuildCategories();
-        SelectSpec(CommandSpecs.All[0], animate: false);
+        CommandSpec spec = CommandSpecs.All.FirstOrDefault(item =>
+                               item.Id == LocalSettings.Current.CreatorCommandSpecId)
+                           ?? CommandSpecs.All[0];
+        SelectSpec(spec, animate: false);
     }
 
     private void BuildLayout()
@@ -289,6 +297,7 @@ public sealed class CommandGeneratorPage : UserControl
             {
                 e.Handled = true;
                 _category = captured;
+                PersistCategory();
                 RebuildCategories();
                 RebuildList();
             };
@@ -403,9 +412,35 @@ public sealed class CommandGeneratorPage : UserControl
         return row;
     }
 
+    /// <summary>记住当前的分类筛选，下次启动回到同一个分类。</summary>
+    private void PersistCategory()
+    {
+        string category = LauncherUiState.NormalizeCommandCategory(_category);
+        if (string.Equals(LocalSettings.Current.CreatorCommandCategory, category, StringComparison.Ordinal)) return;
+        LocalSettings.Current.CreatorCommandCategory = category;
+        LocalSettings.Save();
+    }
+
+    /// <summary>记住当前选中的命令，下次启动回到同一条命令。</summary>
+    private void PersistSpec()
+    {
+        if (string.Equals(LocalSettings.Current.CreatorCommandSpecId, _spec.Id, StringComparison.Ordinal)) return;
+        LocalSettings.Current.CreatorCommandSpecId = _spec.Id;
+        LocalSettings.Save();
+    }
+
+    /// <summary>记住「历史与收藏」当前所在的标签。</summary>
+    private void PersistHistoryTab()
+    {
+        if (LocalSettings.Current.CreatorCommandFavoritesTab == _historyTabFavorites) return;
+        LocalSettings.Current.CreatorCommandFavoritesTab = _historyTabFavorites;
+        LocalSettings.Save();
+    }
+
     private void SelectSpec(CommandSpec spec, bool animate)
     {
         _spec = spec;
+        PersistSpec();
         _selectorBase = spec.DefaultTarget.Length > 0 ? spec.DefaultTarget : "@a";
         _selectorFilters.Clear();
         _values.Clear();
@@ -1343,6 +1378,7 @@ public sealed class CommandGeneratorPage : UserControl
                 e.Handled = true;
                 if (_historyTabFavorites == favorites) return;
                 _historyTabFavorites = favorites;
+                PersistHistoryTab();
                 RenderTabs();
                 RenderHistory();
             };

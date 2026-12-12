@@ -57,7 +57,11 @@ public partial class CreatorView : UserControl
         InitializeComponent();
 
         BuildToolNav();
-        SelectTool(CreatorToolCatalog.Tools[0]);
+
+        // 恢复上次打开的工具；工具已经不在了就回到第一个
+        CreatorTool tool = CreatorToolCatalog.Find(LocalSettings.Current.CreatorToolId)
+                           ?? CreatorToolCatalog.Tools[0];
+        SelectTool(tool);
 
         // 插件运行期注册 / 撤销工具：侧栏跟着重建（页面由启动器缓存，订阅跟随控件生命周期）
         CreatorToolCatalog.Changed += OnToolCatalogChanged;
@@ -129,6 +133,7 @@ public partial class CreatorView : UserControl
     private void SelectTool(CreatorTool tool)
     {
         _currentToolId = tool.Id;
+        PersistToolId(tool.Id);
 
         if (!_toolNavItems.TryGetValue(tool.Id, out var item)) return;
 
@@ -143,6 +148,14 @@ public partial class CreatorView : UserControl
         {
             ToolSide.SelectedItem = item;
         }
+    }
+
+    /// <summary>记住当前打开的工具，下次启动回到同一个工具。</summary>
+    private static void PersistToolId(string toolId)
+    {
+        if (string.Equals(LocalSettings.Current.CreatorToolId, toolId, StringComparison.Ordinal)) return;
+        LocalSettings.Current.CreatorToolId = toolId;
+        LocalSettings.Save();
     }
 
     /// <summary>工具页外壳：标题条（图标 + 名称 + 一句话说明）+ 工具页本体。</summary>
@@ -231,6 +244,10 @@ public partial class CreatorView : UserControl
             case "plugin":
                 BuildPluginPage(content);
                 break;
+            case "replay":
+                return BuildReplayPage();
+            case "packs":
+                return BuildPacksPage();
             default:
                 break;
         }

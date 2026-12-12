@@ -57,6 +57,9 @@ public partial class AccountView : UserControl
     private string? _nativeSkinSource;
     private string? _nativeCapeSource;
 
+    /// <summary>头像控件当前显示的原始皮肤贴图；换账号时置空，避免串到上一位。</summary>
+    private byte[]? _avatarSkinBytes;
+
     public AccountView()
     {
         InitializeComponent();
@@ -88,6 +91,9 @@ public partial class AccountView : UserControl
         if (_selectedRow is { } previous) previous.PropertyChanged -= OnSelectedRowChanged;
         _selectedRow = row;
         if (row is not null) row.PropertyChanged += OnSelectedRowChanged;
+
+        // 换账号：先把上一个账号的皮肤贴图丢掉，别让新账号顶着旧头像。
+        _avatarSkinBytes = null;
         UpdateIdentity();
 
         if (!_ready || row is null) return;
@@ -109,13 +115,9 @@ public partial class AccountView : UserControl
     {
         var row = SelectedRow;
         bool hasAccount = row is not null;
-        bool hasHead = row?.Head is not null;
 
         ChipName.Text = hasAccount ? row!.Name : L.T("Shell.AccountPicker.Title", "账号");
-        ChipInitial.Text = row?.Initial ?? "?";
-        ChipHead.Source = row?.Head;
-        ChipHeadBox.IsVisible = hasHead;
-        ChipFallback.IsVisible = !hasHead;
+        UpdateAvatars(row, _avatarSkinBytes);
 
         PlateName.Text = row?.Name ?? string.Empty;
         PlateType.Text = row?.TypeLabel ?? string.Empty;
@@ -126,6 +128,37 @@ public partial class AccountView : UserControl
         Plate.IsVisible = hasAccount;
         AppearanceCard.IsVisible = hasAccount && _appearanceOpen;
         AppearanceOpenButton.IsVisible = hasAccount && !_appearanceOpen;
+    }
+
+    /// <summary>
+    /// 同步芯片与名称牌上的头像控件：优先用原始皮肤贴图（控件自己叠「底层 + 外层」两层），
+    /// 没有贴图时退回账号缓存的头像，再没有就显示首字母占位。
+    /// </summary>
+    private void UpdateAvatars(AccountRow? row, byte[]? skinBytes)
+    {
+        bool hasSkin = skinBytes is { Length: > 0 } || row?.Head is not null;
+        string initial = row?.Initial ?? "?";
+        string tip = hasSkin
+            ? L.T("Account.Avatar.Tip", "当前账号的皮肤头像")
+            : L.T("Account.Avatar.NoSkin", "还没有皮肤贴图，先用首字母占位");
+
+        // 贴图没换过就别让控件重新加载一次。
+        bool skinChanged = !ReferenceEquals(_avatarSkinBytes, skinBytes);
+        _avatarSkinBytes = skinBytes;
+
+        foreach (SkinAvatar avatar in new[] { ChipAvatar, PlateAvatar })
+        {
+            avatar.FallbackText = initial;
+            avatar.HeadImage = row?.Head;
+            if (skinChanged)
+            {
+                avatar.Source = skinBytes is { Length: > 0 }
+                    ? SkinAvatarSource.FromBytes(skinBytes)
+                    : null;
+            }
+
+            ToolTip.SetTip(avatar, tip);
+        }
     }
 
     // ---------------- 浮层入口 ----------------

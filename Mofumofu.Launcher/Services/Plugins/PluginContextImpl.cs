@@ -16,8 +16,11 @@ using Mofumofu.ExtensionAPI.Data;
 using Mofumofu.ExtensionAPI.Downloads;
 using Mofumofu.ExtensionAPI.Game;
 using Mofumofu.ExtensionAPI.Java;
+using Mofumofu.ExtensionAPI.Sandbox;
 using Mofumofu.ExtensionAPI.Tools;
 using Mofumofu.ExtensionAPI.UI;
+using ApiBreakpoint = Mofumofu.ExtensionAPI.UI.WidgetBreakpoint;
+using HostBreakpoint = Mofumofu.Launcher.Views.Widgets.WidgetBreakpoint;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Views.Widgets;
 using CreatorToolModel = Mofumofu.Launcher.Models.CreatorTool;
@@ -56,6 +59,8 @@ public sealed class PluginContextImpl : IPluginContext
         ServerStatus = new ServerStatusImpl(this);
         LogWrite = new LogWriteImpl(this);
         MemoryInfo = new MemoryInfoImpl();
+        Sandbox = PluginSandboxRegistry.Create(runtime.Manifest.Id);
+        Host = new HostInfoImpl();
     }
 
     internal PluginRuntime Runtime => _runtime;
@@ -88,6 +93,12 @@ public sealed class PluginContextImpl : IPluginContext
     public IServerStatus ServerStatus { get; }
     public ILogWrite LogWrite { get; }
     public IMemoryInfo MemoryInfo { get; }
+
+    /// <summary>本插件的沙箱：独立数据目录 + 插件自己的密钥保险箱。</summary>
+    public IPluginSandbox Sandbox { get; }
+
+    /// <summary>宿主的非敏感概览。</summary>
+    public IHostInfo Host { get; }
 
     public void Log(string message) => PluginLog.Write(_runtime.Manifest.Id, message);
 
@@ -255,6 +266,22 @@ public sealed class PluginContextImpl : IPluginContext
         }
     }
 
+    /// <summary>
+    /// 登记一个界面资源的归属。资源 id 已被别的插件占用时直接拒绝——
+    /// 插件之间因此摸不到彼此的桌面小组件 / 托盘项 / 创作工具。
+    /// </summary>
+    internal static string ClaimResource(PluginContextImpl owner, string id)
+    {
+        string uniqueId = owner.Runtime.Manifest.Id + "." + (id ?? string.Empty);
+        if (PluginSandboxRegistry.TryClaimResource(owner.Runtime.Manifest.Id, uniqueId) == false)
+        {
+            throw new InvalidOperationException(
+                $"界面资源 {uniqueId} 已被其它插件占用，换一个 id 试试。");
+        }
+
+        return uniqueId;
+    }
+
     internal static Action WrapClick(PluginContextImpl owner, Action click) =>
         () =>
         {
@@ -311,7 +338,7 @@ public sealed class PluginContextImpl : IPluginContext
             ArgumentNullException.ThrowIfNull(createPage);
 
             // 统一加插件前缀：不同插件撞 id 会互相顶掉侧栏条目
-            string toolId = $"{owner.Runtime.Manifest.Id}.{id}";
+            string toolId = ClaimResource(owner, id);
             var tool = new CreatorToolModel(
                 toolId,
                 string.IsNullOrWhiteSpace(title) ? toolId : title,
@@ -328,7 +355,7 @@ public sealed class PluginContextImpl : IPluginContext
         public IDisposable WidgetAdd(string id, Control widget)
         {
             owner.Demand(PluginPermissions.Widget);
-            string uniqueId = $"{owner.Runtime.Manifest.Id}.{id}";
+            string uniqueId = ClaimResource(owner, id);
             IDisposable registration = WidgetRegistry.RegisterDynamic(
                 uniqueId,
                 Localization.Localization.T(
@@ -350,6 +377,40 @@ public sealed class PluginContextImpl : IPluginContext
             owner.Demand(PluginPermissions.Widget);
             WidgetRegistry.EditDynamicContent($"{owner.Runtime.Manifest.Id}.{id}", WrapFactory(owner, () => newWidget));
         }
+
+        /// <summary>
+        /// 响应式小组件：玩家调整尺寸时宿主按新断点重建内容。
+        /// 工厂会被反复调用，必须是纯函数。
+        /// </summary>
+        public IDisposable WidgetAddResponsive(string id, Func<WidgetLayoutContext, Control> factory)
+        {
+            owner.Demand(PluginPermissions.Widget);
+            ArgumentNullException.ThrowIfNull(factory);
+
+            string uniqueId = ClaimResource(owner, id);
+
+            // 每次重建都走一遍工厂异常兜底：插件内容炸了不能把桌面带崩。
+            Func<Views.Widgets.WidgetSizeContext, Control> build = size =>
+                WrapFactory(owner, () => factory(
+                    new WidgetLayoutContext(size.Columns, size.Rows, ToApiBreakpoint(size.Breakpoint))))();
+
+            IDisposable registration = WidgetRegistry.RegisterDynamicResponsive(
+                uniqueId,
+                Localization.Localization.T(
+                    $"Widgets.{uniqueId}.Title", owner.Runtime.Manifest.Name),
+                owner.Runtime.Manifest.Description,
+                build,
+                4, 3);
+
+            return owner.Track(registration);
+        }
+
+        private static ApiBreakpoint ToApiBreakpoint(HostBreakpoint breakpoint) => breakpoint switch
+        {
+            HostBreakpoint.Small => ApiBreakpoint.Small,
+            HostBreakpoint.Large => ApiBreakpoint.Large,
+            _ => ApiBreakpoint.Medium,
+        };
     }
 
     private sealed class WallpaperImpl(PluginContextImpl owner) : IWallpaperEdit
@@ -860,6 +921,20 @@ public sealed class PluginContextImpl : IPluginContext
             snapshot.CanPause);
     }
 
+    /// <summary>从插件自己的沙箱里读 CurseForge 密钥；读不到就是没有。</summary>
+    private static string ReadSandboxCurseForgeKey(PluginContextImpl owner)
+    {
+        try
+        {
+            return owner.Sandbox.TryGetSecret("curseforgeApiKey", out string key) ? key : string.Empty;
+        }
+        catch (Exception error)
+        {
+            PluginLog.Write(owner.Runtime.Manifest.Id, "读取沙箱密钥失败：" + error.Message);
+            return string.Empty;
+        }
+    }
+
     private sealed class ResourceDownloadImpl(PluginContextImpl owner) : IResourceDownload
     {
         public async Task<IReadOnlyList<ResourceProject>> SearchAsync(
@@ -918,9 +993,15 @@ public sealed class PluginContextImpl : IPluginContext
             CancellationToken cancellationToken = default)
         {
             owner.Demand(PluginPermissions.Network);
-            string apiKey = LocalSettings.Current.CurseForgeApiKey;
+
+            // 沙箱化：插件不再顺手套用玩家在「设置 → 下载」里填的全局 CurseForge Key。
+            // 插件只能用自己沙箱里存的密钥，拿不到启动器的全局凭据。
+            string apiKey = ReadSandboxCurseForgeKey(owner);
             if (string.IsNullOrWhiteSpace(apiKey))
-                throw new InvalidOperationException("CurseForge API Key 未配置，请到「设置 → 下载」填写。");
+                throw new InvalidOperationException(
+                    "插件尚未配置自己的 CurseForge API Key。请让插件把密钥写进自己的沙箱" +
+                    "（IPluginSandbox.SetSecret(\"curseforgeApiKey\", ...)），" +
+                    "宿主不会再把启动器的全局密钥下发给插件。");
 
             string targetDirectory = ResolveInstanceSubDirectory(owner, instanceId, ResourceKind.Mod);
             string? file = await CurseForgeBundleInstall.DownloadModFileAsync(
@@ -1076,7 +1157,7 @@ public sealed class PluginContextImpl : IPluginContext
         public IDisposable AddWidget(string id, Control icon, Action click)
         {
             owner.Demand(PluginPermissions.Widget);
-            string uniqueId = owner.Runtime.Manifest.Id + "." + id;
+            string uniqueId = ClaimResource(owner, id);
             IDisposable registration = MainWindow.AppendPluginTrayWidget(
                 uniqueId, icon, WrapClick(owner, click));
             return owner.Track(registration);
@@ -1094,7 +1175,7 @@ public sealed class PluginContextImpl : IPluginContext
         public IDisposable AddMenuItem(string label, Action click)
         {
             owner.Demand(PluginPermissions.Widget);
-            string uniqueId = owner.Runtime.Manifest.Id + "." + label;
+            string uniqueId = ClaimResource(owner, label);
             IDisposable registration = MainWindow.AppendPluginTrayMenuItem(
                 uniqueId, label, WrapClick(owner, click));
             return owner.Track(registration);
@@ -1109,12 +1190,15 @@ public sealed class PluginContextImpl : IPluginContext
 
     private sealed class ConfigImpl(PluginContextImpl owner) : IConfig
     {
-        private string ConfigPath => Path.Combine(
-            MofuCore.Config.YamlRead.DataRoot,
-            MofuCore.Config.YamlRead.DataDirectoryName,
-            "plugin",
-            owner.Runtime.Manifest.Id,
-            "config.yaml");
+        // 插件配置写在沙箱目录里（与旧路径一致，已装插件的配置不会丢）。
+        private string ConfigPath => owner.Sandbox is PluginSandbox sandbox
+            ? sandbox.ConfigPath
+            : Path.Combine(
+                MofuCore.Config.YamlRead.DataRoot,
+                MofuCore.Config.YamlRead.DataDirectoryName,
+                "plugin",
+                owner.Runtime.Manifest.Id,
+                PluginSandbox.ConfigFileName);
 
         public Boolean ConfigAdd(string key, string value)
         {
@@ -1132,6 +1216,23 @@ public sealed class PluginContextImpl : IPluginContext
             {
                 PluginLog.Write(owner.Runtime.Manifest.Id, $"ConfigAdd({key}) 失败：{error.Message}");
                 return false;
+            }
+        }
+
+        public string ConfigGet(string key)
+        {
+            owner.Demand(PluginPermissions.Storage);
+            if (string.IsNullOrWhiteSpace(key)) return string.Empty;
+
+            try
+            {
+                Dictionary<string, string> values = PluginManifest.ParseYamlLines(ConfigPath);
+                return values.TryGetValue(key, out string? value) ? value : string.Empty;
+            }
+            catch (Exception error)
+            {
+                PluginLog.Write(owner.Runtime.Manifest.Id, "ConfigGet(" + key + ") 失败：" + error.Message);
+                return string.Empty;
             }
         }
 

@@ -221,5 +221,6 @@
   "Settings.About.ResetHold": "Nuklea lanĉo",
   "Settings.About.ResetHoldHint": "Tenu 10 sekundojn por restarigi · lasu por nuligi",
   "Settings.About.ResetHoldCountdown": "{0:0.0} s",
-  "Settings.About.ResetHoldDone": "Permesita · Restarigante…"
+  "Settings.About.ResetHoldDone": "Permesita · Restarigante…",
+  "Settings.About.Update.TaskTitle": "Alŝutado de launcher-ĝisdatigo {0}"
 }

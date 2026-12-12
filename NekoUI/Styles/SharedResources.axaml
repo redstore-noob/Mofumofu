@@ -38,6 +38,11 @@
   <CornerRadius x:Key="ShapeDialog">28</CornerRadius>
   <!-- 菜单、下拉、浮层 -->
   <CornerRadius x:Key="ShapeMenu">4</CornerRadius>
+  <!-- 菜单面板：只属于菜单家族（Menu / MenuItem / MenuFlyoutPresenter / ContextMenu），
+       不动 ShapeMenu —— 下拉、Flyout、Expander、CommandBar 仍沿用原来的 4。 -->
+  <CornerRadius x:Key="ShapeMenuPanel">16</CornerRadius>
+  <!-- 菜单条目高亮：胶囊 -->
+  <CornerRadius x:Key="ShapeMenuItem">9999</CornerRadius>
   <!-- 文本框 -->
   <CornerRadius x:Key="ShapeTextField">4</CornerRadius>
   <!-- 芯片、标签 -->

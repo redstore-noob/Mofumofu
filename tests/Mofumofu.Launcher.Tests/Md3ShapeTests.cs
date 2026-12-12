@@ -65,6 +65,8 @@ public class Md3ShapeTests
                 ["ShapeChip"] = 8,
                 ["ShapeListItem"] = 8,
                 ["ShapeMenu"] = 4,
+                ["ShapeMenuPanel"] = 16,
+                ["ShapeMenuItem"] = 9999,
                 ["ShapeTextField"] = 4,
                 ["ShapeTooltip"] = 4,
                 ["ShapeSnackbar"] = 4,
@@ -127,7 +129,7 @@ public class Md3ShapeTests
     }
 
     [Fact]
-    public void MenuFlyoutUsesMenuShapeInsidePopup()
+    public void MenuFlyoutUsesMenuPanelShapeInsidePopup()
     {
         HeadlessUi.Run(() =>
         {
@@ -146,7 +148,8 @@ public class Md3ShapeTests
                 .OfType<Border>()
                 .FirstOrDefault(b => b.Name == "PART_RootBorder");
             Assert.NotNull(root);
-            Assert.Equal(4, Radius(root!.CornerRadius));
+            // 菜单面板用菜单家族自己的 16，不动 ShapeMenu（=4，下拉 / Flyout 仍用它）。
+            Assert.Equal(16, Radius(root!.CornerRadius));
 
             flyout.Hide();
             window.Close();
@@ -189,6 +192,8 @@ public class Md3ShapeTests
                 ("ShapePanel", NekoShape.Panel),
                 ("ShapeDialog", NekoShape.Dialog),
                 ("ShapeMenu", NekoShape.Menu),
+                ("ShapeMenuPanel", NekoShape.MenuPanel),
+                ("ShapeMenuItem", NekoShape.MenuItem),
                 ("ShapeTextField", NekoShape.TextField),
                 ("ShapeChip", NekoShape.Chip),
                 ("ShapeBadge", NekoShape.Badge),

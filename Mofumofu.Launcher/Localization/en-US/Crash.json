@@ -27,5 +27,19 @@
   "Crash.Rescue.DoneTitle": "Unbricked — rolled back to the pre-launch state",
   "Crash.Rescue.DoneHint": "The previous state was saved as a safety snapshot, so you can undo anytime. You can relaunch the game now.",
   "Crash.Rescue.Action.Relaunch": "Relaunch game",
-  "Crash.Rescue.Failed": "Unbrick failed: {0}"
+  "Crash.Rescue.Failed": "Unbrick failed: {0}",
+  "Crash.Action.Share": "Upload crash log for a share link",
+  "Crash.Share.Title": "Share crash log",
+  "Crash.Share.ConfirmText": "The crash log will be uploaded to LogShare and produce a public share link so others can help troubleshoot.",
+  "Crash.Share.Eula": "Uploading means you agree to LogShare's terms and privacy policy: log content becomes public, is deleted automatically after 7 days, and must not contain passwords or tokens.",
+  "Crash.Share.Agree": "Agree and upload",
+  "Crash.Share.Uploading": "Uploading and analysing the crash log…",
+  "Crash.Share.Done": "Crash log uploaded. Share link:",
+  "Crash.Share.Copy": "Copy link",
+  "Crash.Share.Copied": "Copied ✓",
+  "Crash.Share.Failed": "Upload failed: {0}",
+  "Crash.Share.Problems": "Detected problems",
+  "Crash.Share.Information": "Additional information",
+  "Crash.Share.NoInsight": "No known issues were recognised.",
+  "Crash.Share.Retention": "Share links expire automatically after 7 days."
 }

@@ -23,7 +23,7 @@ internal static class WidgetBackend
         DateTime LastWrite,
         string Directory);
 
-    internal sealed record WorldInfo(string Name, DateTime LastWrite, long SizeBytes, string Directory);
+    internal sealed record WorldInfo(string Name, DateTime LastWrite, long SizeBytes, string Directory, string? ThumbnailPath);
 
     internal sealed record ScreenshotInfo(
         string Path,
@@ -39,7 +39,18 @@ internal static class WidgetBackend
         public double AspectRatio => Width > 0 && Height > 0 ? Width / (double)Height : 16 / 9d;
     }
 
-    internal sealed record InstanceWorldInfo(WorldInfo World, string? InstanceId);
+    internal sealed record InstanceWorldInfo(WorldInfo World, string? InstanceId, string? InstanceVersion);
+
+    /// <summary>存档预览图的常见文件名，按优先级排列。</summary>
+    private static readonly string[] PreferredThumbnailNames =
+    [
+        "icon.png",
+        "icon.jpg",
+        "icon.jpeg",
+        "preview.png",
+        "thumbnail.png",
+        "screenshot.png",
+    ];
 
     internal static string GameDirectory
     {
@@ -147,7 +158,8 @@ internal static class WidgetBackend
                             Path.GetFileName(directory),
                             lastWrite,
                             DirectorySize(directory),
-                            directory));
+                            directory,
+                            FindWorldThumbnail(directory)));
                     }
                     catch
                     {
@@ -171,7 +183,7 @@ internal static class WidgetBackend
         var shared = await LoadWorldsAsync(cancellationToken).ConfigureAwait(false);
         foreach (var world in shared)
         {
-            result.Add(new InstanceWorldInfo(world, null));
+            result.Add(new InstanceWorldInfo(world, null, null));
         }
 
         try
@@ -199,8 +211,10 @@ internal static class WidgetBackend
                                     Path.GetFileName(directory),
                                     lastWrite,
                                     DirectorySize(directory),
-                                    directory),
-                                instance.Id));
+                                    directory,
+                                    FindWorldThumbnail(directory)),
+                                instance.Id,
+                                instance.DisplayVersion));
                         }
                         catch
                         {
@@ -400,6 +414,37 @@ internal static class WidgetBackend
         if (bytes >= 1L << 20) return $"{bytes / (double)(1L << 20):0.0} MB";
         if (bytes >= 1024) return $"{bytes / 1024d:0} KB";
         return $"{bytes} B";
+    }
+
+    /// <summary>
+    /// 找存档的预览图：优先用 Minecraft 自己写的 icon.png，
+    /// 其次找世界目录根下的其它常见图名，最后兜底取根目录里任意一张 png / jpg。
+    /// 都没有就返回 null，由界面画占位色块。
+    /// </summary>
+    internal static string? FindWorldThumbnail(string worldDirectory)
+    {
+        try
+        {
+            if (!Directory.Exists(worldDirectory)) return null;
+
+            foreach (string name in PreferredThumbnailNames)
+            {
+                string candidate = Path.Combine(worldDirectory, name);
+                if (File.Exists(candidate)) return candidate;
+            }
+
+            foreach (string file in Directory.EnumerateFiles(worldDirectory, "*", SearchOption.TopDirectoryOnly))
+            {
+                string extension = Path.GetExtension(file).ToLowerInvariant();
+                if (extension is not (".png" or ".jpg" or ".jpeg")) continue;
+                return file;
+            }
+        }
+        catch
+        {
+        }
+
+        return null;
     }
 
     /// <summary>递归求目录体积；读不到的文件按 0 计。</summary>

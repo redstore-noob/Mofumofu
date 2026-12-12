@@ -83,7 +83,7 @@
             </controls:PageHeader.Actions>
         </controls:PageHeader>
 
-        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,12">
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="0,0,0,12">
             <neko:NekoTabControl x:Name="SourceTabs" Classes="strip" SelectedIndex="0"
                                  SelectionChanged="OnSourceTabChanged">
                 <TabItem Tag="local">
@@ -103,8 +103,6 @@
                     </TabItem.Header>
                 </TabItem>
             </neko:NekoTabControl>
-            <TextBlock x:Name="SourceHint" Grid.Column="2" Classes="caption"
-                       VerticalAlignment="Center" Margin="12,0,4,0" />
         </Grid>
 
         <Border x:Name="FallbackHint" Grid.Row="2" IsVisible="False"

@@ -28,7 +28,7 @@
   "Shell.Page.Account": "アカウント",
   "Shell.Page.Download": "ダウンロード",
   "Shell.Page.Instances": "インスタンス",
-  "Shell.Page.Music": "音楽 (Beta)",
+  "Shell.Page.Music": "音楽",
   "Shell.Page.Online": "オンライン",
   "Shell.Page.Servers": "サーバー",
   "Shell.Page.Plugins": "プラグイン",
@@ -53,5 +53,15 @@
   "Shell.AccountPicker.Manage": "アカウントを管理",
   "Shell.AccountPicker.Empty": "アカウントがまだありません",
   "Shell.AccountPicker.EmptyHint": "アカウントページで Microsoft ログイン、またはオフラインアカウントを追加できます",
-  "Shell.AccountPicker.GoManage": "アカウントページへ"
+  "Shell.AccountPicker.GoManage": "アカウントページへ",
+  "Shell.Toast.DownloadStarted": "ダウンロードを開始：{0}",
+  "Shell.Download.DialogTitle": "ダウンロードタスク",
+  "Shell.Download.Title": "現在のダウンロードタスク（{0}）",
+  "Shell.Download.NoTasks": "ダウンロードタスクはありません。",
+  "Shell.Download.RingTip": "ダウンロードタスク {0} 件、合計 {1:0}%（クリックで一覧）",
+  "Shell.Download.State.Downloading": "ダウンロード中",
+  "Shell.Download.State.Paused": "一時停止",
+  "Shell.Download.State.Done": "完了",
+  "Shell.Download.State.Cancelled": "キャンセル",
+  "Shell.Download.State.Failed": "失敗"
 }

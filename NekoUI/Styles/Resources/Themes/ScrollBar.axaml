@@ -55,15 +55,6 @@
       </ControlTemplate>
     </Setter>
 
-    <Style Selector="^:not(.no-transitions) /template/ Border#PART_RootBorder">
-      <Setter Property="Transitions">
-        <Transitions>
-          <CornerRadiusTransition Property="CornerRadius" Duration="0:0:0.1" Easing="CircularEaseOut" />
-          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.1" Easing="CircularEaseOut" />
-        </Transitions>
-      </Setter>
-    </Style>
-
     <Style Selector="^ /template/ Border#PART_RootBorder">
       <Setter Property="Opacity" Value="0.32" />
     </Style>
@@ -169,25 +160,9 @@
       <Setter Property="Theme" Value="{StaticResource ModernSimpleScrollArrowButton}" />
     </Style>
 
-    <Style Selector="^:not(.no-transitions) /template/ RepeatButton#PART_LineUpButton">
-      <Setter Property="Transitions">
-        <Transitions>
-          <DoubleTransition Property="Opacity" Easing="CircularEaseOut" Duration="0.1" />
-        </Transitions>
-      </Setter>
-    </Style>
-
     <Style Selector="^ /template/ RepeatButton#PART_LineDownButton">
       <Setter Property="Focusable" Value="False" />
       <Setter Property="Theme" Value="{StaticResource ModernSimpleScrollArrowButton}" />
-    </Style>
-
-    <Style Selector="^:not(.no-transitions) /template/ RepeatButton#PART_LineDownButton">
-      <Setter Property="Transitions">
-        <Transitions>
-          <DoubleTransition Property="Opacity" Easing="CircularEaseOut" Duration="0.1" />
-        </Transitions>
-      </Setter>
     </Style>
 
     <Style Selector="^ /template/ RepeatButton#PART_PageUpButton">
@@ -196,16 +171,6 @@
 
     <Style Selector="^ /template/ RepeatButton#PART_PageDownButton">
       <Setter Property="Focusable" Value="False" />
-    </Style>
-
-    <Style Selector="^:not(.no-transitions) /template/ Track#PART_Track">
-      <Setter Property="Transitions">
-        <Transitions>
-          <DoubleTransition Property="Width" Easing="CircularEaseOut" Duration="0.1" />
-          <DoubleTransition Property="Height" Easing="CircularEaseOut" Duration="0.1" />
-          <TransformOperationsTransition Property="RenderTransform" Duration="0.05" />
-        </Transitions>
-      </Setter>
     </Style>
 
     <Style Selector="^:vertical">
@@ -345,16 +310,11 @@
       </ControlTemplate>
     </Setter>
 
-    <!-- 只过渡颜色和透明度：滑块的尺寸（Margin）绝不能参与动画。
-         尺寸一变，Track 就会按新的滑块长度重算滑块位置，滚动过程中滑块会一直来回跳。 -->
-    <Style Selector="^:not(.no-transitions)">
-      <Setter Property="Transitions">
-        <Transitions>
-          <BrushTransition Property="Background" Duration="0:0:0.16" Easing="CircularEaseOut" />
-          <DoubleTransition Property="Opacity" Duration="0:0:0.16" Easing="CircularEaseOut" />
-        </Transitions>
-      </Setter>
-    </Style>
+    <!-- 滑块不做任何过渡动画：悬停 / 按下直接切到目标状态。
+         淡入淡出会让「按下」和「松手」之间有一段时间对不上，
+         拖动时尤其明显——看起来像滑块自己还在往回缩。
+         尺寸（Margin）本来就不能参与动画：尺寸一变，Track 会按新的滑块长度
+         重算滑块位置，滚动过程中滑块会一直来回跳。 -->
 
     <Style Selector="^:pointerover">
       <Setter Property="Opacity" Value="0.75" />
@@ -409,14 +369,7 @@
       <Setter Property="Opacity" Value="0" />
     </Style>
 
-    <Style Selector="^:not(.no-transitions) /template/ Border#PART_TrackBackground">
-      <Setter Property="Transitions">
-        <Transitions>
-          <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CircularEaseOut" />
-        </Transitions>
-      </Setter>
-    </Style>
-
+    <!-- 轨道底色同样不做淡入淡出：指针移上去立刻出现，移开立刻消失。 -->
     <Style Selector="^:pointerover /template/ Border#PART_TrackBackground">
       <Setter Property="Opacity" Value="1" />
     </Style>
@@ -503,16 +456,6 @@
     <Style Selector="^ /template/ Border#PART_RootBorder">
       <Setter Property="MinHeight" Value="8" />
       <Setter Property="MinWidth" Value="8" />
-    </Style>
-
-    <Style Selector="^:not(.no-transitions) /template/ Border#PART_BackgroundBorder">
-      <Setter Property="Transitions">
-        <Transitions>
-          <DoubleTransition Property="Width" Easing="CircularEaseOut" Duration="0.1" />
-          <DoubleTransition Property="Height" Easing="CircularEaseOut" Duration="0.1" />
-          <TransformOperationsTransition Property="RenderTransform" Duration="0.05" />
-        </Transitions>
-      </Setter>
     </Style>
 
     <Style Selector="^:vertical">

@@ -83,5 +83,18 @@
   "Home.DailySeed.Copy": "複製種子",
   "Home.DailySeed.Copied": "已複製今日種子：{0}",
   "Home.DailySeed.NoClipboard": "剪貼簿不可用",
-  "Home.DailySeed.CopyFailed": "複製種子失敗，請重試"
+  "Home.DailySeed.CopyFailed": "複製種子失敗，請重試",
+  "Widgets.save-gallery.Title": "存檔縮圖",
+  "Widgets.save-gallery.Desc": "最近遊玩的存檔縮圖，點擊直接進入對應世界",
+  "Home.SaveGallery.Loading": "掃描中…",
+  "Home.SaveGallery.Count": "{0} 個存檔",
+  "Home.SaveGallery.EmptyHint": "還沒有存檔；在遊戲裡建立世界後，這裡會顯示縮圖",
+  "Home.SaveGallery.RefreshTip": "重新掃描存檔",
+  "Home.SaveGallery.PlayTip": "啟動並進入「{0}」",
+  "Home.SaveGallery.Entering": "正在進入「{0}」",
+  "Home.SaveGallery.Meta": "{0} · {1}",
+  "Home.SaveGallery.Shared": "預設實例",
+  "Home.SaveGallery.RecentInstances": "最近遊玩的實例",
+  "Home.SaveGallery.InstanceLaunched": "正在啟動 {0}",
+  "Home.QuickPlay.Unsupported": "「{0}」所在版本不支援快速進入世界，已按普通方式啟動，請手動選擇存檔"
 }

@@ -27,5 +27,19 @@
   "Crash.Rescue.DoneTitle": "Savo sukcesis — stato antaŭ starto restarigita",
   "Crash.Rescue.DoneHint": "La antaŭa stato estas konservita kiel sekureca momentkopio, ĉiam malfarebla. Vi nun povas restartigi la ludon.",
   "Crash.Rescue.Action.Relaunch": "Restartigi la ludon",
-  "Crash.Rescue.Failed": "Savo malsukcesis: {0}"
+  "Crash.Rescue.Failed": "Savo malsukcesis: {0}",
+  "Crash.Action.Share": "Alŝuti crash-logon por dividligan ligilon",
+  "Crash.Share.Title": "Dividigi crash-logon",
+  "Crash.Share.ConfirmText": "La crash-logo estos estos sendos al LogShare kaj generas publikan dividligan ligilon, por ke aliaj helpos kontroli.",
+  "Crash.Share.Eula": "Alŝuti signifas konsenton al la uzo- kaj privatec-politikoj de LogShare: la enhavo de la log-ligno fariĝas publika, forigasĝas aŭtomate post 7 tagoj, kaj ne enhavu pasvortojn aŭ tokenojn.",
+  "Crash.Share.Agree": "Konsenti kaj alŝuti",
+  "Crash.Share.Uploading": "Alŝutado kaj analizo de la crash-ligno…",
+  "Crash.Share.Done": "Crash-ligno alŝutita. Dividligan ligilon:",
+  "Crash.Share.Copy": "Kopii la ligilon",
+  "Crash.Share.Copied": "Kopiita ✓",
+  "Crash.Share.Failed": "Alŝuto malsukcesis: {0}",
+  "Crash.Share.Problems": "Detektitaj problemoj",
+  "Crash.Share.Information": "Pliaj informoj",
+  "Crash.Share.NoInsight": "Nenia konataj problemoj detektitaj.",
+  "Crash.Share.Retention": "Dividligaj ligiloj aŭtomatiĝe eksvalidiĝas post 7 tagoj."
 }

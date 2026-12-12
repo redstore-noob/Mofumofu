@@ -721,24 +721,9 @@ internal static class LaunchRequestResolver
         // 实例自己的 java_config.yaml 比全局更具体，必须优先；之前只读全局，实例页设的 Java 完全不生效
         string javaExecutable = ResolveJavaExecutable(instanceConfig.JavaExecutable, settings.JavaExecutable);
 
-        string gameDirectory = minecraftDirectory;
-        if (YamlRead.DefaultVersionIsolation)
-        {
-            // 隔离目录缺失时创建而不是静默退回共根目录，否则存档/mods 会落回公共目录
-            gameDirectory = Path.Combine(minecraftDirectory, "versions", versionLabel);
-            try
-            {
-                Directory.CreateDirectory(gameDirectory);
-                foreach (string sub in (string[])["mods", "saves", "resourcepacks", "config"])
-                {
-                    Directory.CreateDirectory(Path.Combine(gameDirectory, sub));
-                }
-            }
-            catch (Exception)
-            {
-                gameDirectory = minecraftDirectory;
-            }
-        }
+        // 隔离目录缺失时创建而不是静默退回共根目录，否则存档/mods 会落回公共目录。
+        string gameDirectory = MofuCore.Launch.VersionIsolation.ResolveGameDirectory(
+            minecraftDirectory, versionLabel, YamlRead.DefaultVersionIsolation);
 
         int modCount = instance.ModCount;
         try

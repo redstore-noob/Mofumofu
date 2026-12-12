@@ -12,4 +12,13 @@ public interface IConfig
 {
     public Boolean ConfigAdd(string key, string value);
     public Boolean ConfigRemove(string key);
+
+    /// <summary>
+    /// 读取插件自己沙箱里的配置项；键不存在或读失败时返回空串。
+    /// </summary>
+    /// <remarks>
+    /// 带默认实现，保证已编译插件引用本接口时不会因新增成员而二进制不兼容。
+    /// </remarks>
+    public string ConfigGet(string key) => throw new NotSupportedException(
+        "当前宿主未支持读取插件配置。");
 }

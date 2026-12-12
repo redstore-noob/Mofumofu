@@ -65,6 +65,12 @@ public partial class MusicView : UserControl
     private bool _updatingSlider;
     private bool _savePending;
 
+    /// <summary>定时把当前播放位置记下来，重启后可以从上次的位置继续。</summary>
+    private readonly DispatcherTimer _positionSaveTimer = new() { Interval = TimeSpan.FromSeconds(15) };
+
+    /// <summary>启动时恢复了上次播放的曲目：用户第一次点播放时从上次的位置继续。</summary>
+    private bool _resumePending;
+
     public MusicView()
     {
         InitializeComponent();
@@ -74,8 +80,17 @@ public partial class MusicView : UserControl
         UpdateModeUi();
         UpdateMuteUi();
 
+        // 恢复上次停留的来源、排序与曲目（老配置没有这些键时就是默认值）
+        _source = ParseMusicSource(LocalSettings.Current.MusicSource);
+        RestoreSortOrder();
+        RestoreLastTrack();
+
         // 队列增删 / 整表替换：列表跟着服务走
         _service.QueueChanged += OnServiceQueueChanged;
+
+        // 播放进度：播放器每 250ms 推一次位置，这里把进度条和已播时长跟上。
+        // 少了这一句，进度条会永远停在 0。
+        Player.PositionChanged += OnPlayerProgress;
 
         // 已保存的网易云 Cookie 先验一次有效性，失效就直接回退到未登录态并提示重新登录
         _ = ValidateStoredSessionAsync();
@@ -86,6 +101,7 @@ public partial class MusicView : UserControl
             await SearchCloudAsync(SearchBox.Text ?? string.Empty);
         };
         _saveTimer.Tick += (_, _) => FlushSettings();
+        _positionSaveTimer.Tick += (_, _) => SavePlaybackPosition();
 
         AttachedToVisualTree += (_, _) =>
         {
@@ -95,20 +111,32 @@ public partial class MusicView : UserControl
             _service.Status += OnServiceStatus;
             _service.StateChanged += OnServiceStateChanged;
             UpdateNowPlayingUi();
+
+            // 播放中离开这一页时音乐照样在放，回到这一页要继续记播放位置。
+            _positionSaveTimer.Start();
         };
         DetachedFromVisualTree += (_, _) =>
         {
             _service.Status -= OnServiceStatus;
             _service.StateChanged -= OnServiceStateChanged;
             _service.QueueChanged -= OnServiceQueueChanged;
+            // 播放器是单例：页面卸载时必须退订，否则会一直往已卸载的进度条上写值。
+            Player.PositionChanged -= OnPlayerProgress;
             CancelCloud();
             _cloudDebounce.Stop();
             FlushSettings();
+            _positionSaveTimer.Stop();
+            SavePlaybackPosition();
         };
 
         _ready = true;
+
+        // 恢复到歌单页时先把歌单下拉框填好，否则列表会是空的。
+        if (_source == MusicSource.Playlists) RefreshPlaylistCombo();
+
         UpdateSourceUi();
         RefreshView();
+        RefreshSourceContent();
         _ = LoadLocalAsync();
     }
 
@@ -134,25 +162,25 @@ public partial class MusicView : UserControl
             return;
         }
 
-        _source = tag switch
-        {
-            "cloud" => MusicSource.Cloud,
-            "favorites" => MusicSource.Favorites,
-            "roam" => MusicSource.Roam,
-            "playlists" => MusicSource.Playlists,
-            _ => MusicSource.Local,
-        };
+        _source = ParseMusicSource(tag);
 
         if (_source == MusicSource.Playlists) RefreshPlaylistCombo();
 
         UpdateSourceUi();
         RefreshView();
+        RefreshSourceContent();
 
+        PersistSource();
+    }
+
+    /// <summary>按当前来源加载对应内容：云端搜索、漫游推荐、网易云「我喜欢」。</summary>
+    private void RefreshSourceContent()
+    {
         if (_source == MusicSource.Cloud && !string.IsNullOrWhiteSpace(SearchBox.Text))
         {
             _ = SearchCloudAsync(SearchBox.Text ?? string.Empty);
         }
-        else if (_source == MusicSource.Roam)
+        else if (_source == MusicSource.Roam && _client.IsLoggedIn)
         {
             _ = LoadRoamAsync();
         }
@@ -160,6 +188,113 @@ public partial class MusicView : UserControl
         {
             _ = LoadCloudLikedAsync();
         }
+    }
+
+    /// <summary>来源 id 与内部枚举互转：未知 id 一律当作本地音乐。</summary>
+    private static MusicSource ParseMusicSource(string? value) => LauncherUiState.NormalizeMusicSource(value) switch
+    {
+        "cloud" => MusicSource.Cloud,
+        "favorites" => MusicSource.Favorites,
+        "roam" => MusicSource.Roam,
+        "playlists" => MusicSource.Playlists,
+        _ => MusicSource.Local,
+    };
+
+    private static string MusicSourceId(MusicSource source) => source switch
+    {
+        MusicSource.Cloud => "cloud",
+        MusicSource.Favorites => "favorites",
+        MusicSource.Roam => "roam",
+        MusicSource.Playlists => "playlists",
+        _ => "local",
+    };
+
+    /// <summary>记住当前所在的来源，下次启动回到同一个来源。</summary>
+    private void PersistSource()
+    {
+        string id = MusicSourceId(_source);
+        if (string.Equals(LocalSettings.Current.MusicSource, id, StringComparison.Ordinal)) return;
+        LocalSettings.Current.MusicSource = id;
+        LocalSettings.Save();
+    }
+
+    /// <summary>按上次记住的排序方式设置两个排序下拉框（0 按标题 / 1 按时长）。</summary>
+    private void RestoreSortOrder()
+    {
+        int index = LauncherUiState.NormalizeMusicSortOrder(LocalSettings.Current.MusicSortOrder) == "duration" ? 1 : 0;
+        _suppressSort = true;
+        SortCombo.SelectedIndex = index;
+        ListSort.SelectedIndex = index;
+        _suppressSort = false;
+    }
+
+    /// <summary>记住列表的排序方式。</summary>
+    private void PersistSortOrder()
+    {
+        string id = SortCombo.SelectedIndex == 1 ? "duration" : "title";
+        if (string.Equals(LocalSettings.Current.MusicSortOrder, id, StringComparison.Ordinal)) return;
+        LocalSettings.Current.MusicSortOrder = id;
+        LocalSettings.Save();
+    }
+
+    /// <summary>
+    /// 恢复上次播放的曲目：先按存下来的标题 / 作者占位，
+    /// 曲库扫描完成后如果本地还在就换成真正的条目。
+    /// </summary>
+    private void RestoreLastTrack()
+    {
+        var settings = LocalSettings.Current;
+        if (string.IsNullOrWhiteSpace(settings.LastMusicTrackId)) return;
+
+        _current = new MusicItem
+        {
+            Id = settings.LastMusicTrackId,
+            Title = settings.LastMusicTrackTitle,
+            Artist = settings.LastMusicTrackArtist,
+            Source = settings.LastMusicTrackId.StartsWith("netease:", StringComparison.OrdinalIgnoreCase)
+                ? "netease"
+                : "local",
+        };
+        _resumePending = true;
+    }
+
+    /// <summary>记住刚播的这首歌，下次启动可以接着听。</summary>
+    private void SaveLastTrack(MusicItem item)
+    {
+        var settings = LocalSettings.Current;
+        if (string.Equals(settings.LastMusicTrackId, item.Id, StringComparison.Ordinal) &&
+            string.Equals(settings.LastMusicTrackTitle, item.Title, StringComparison.Ordinal) &&
+            string.Equals(settings.LastMusicTrackArtist, item.Artist, StringComparison.Ordinal)) return;
+
+        settings.LastMusicTrackId = item.Id;
+        settings.LastMusicTrackTitle = item.Title;
+        settings.LastMusicTrackArtist = item.Artist;
+        settings.LastMusicPositionSeconds = 0;
+        LocalSettings.Save();
+    }
+
+    /// <summary>定时把当前播放位置记下来，重启后可以从上次的位置继续。</summary>
+    private void SavePlaybackPosition()
+    {
+        if (!_service.IsPlaying) return;
+
+        double position = Player.Position.TotalSeconds;
+        if (position <= 0) return;
+
+        var settings = LocalSettings.Current;
+        if (Math.Abs(settings.LastMusicPositionSeconds - position) < 1) return;
+
+        settings.LastMusicPositionSeconds = position;
+        LocalSettings.Save();
+    }
+
+    /// <summary>记住当前选中的歌单，下次启动回到同一个歌单。</summary>
+    private void PersistActivePlaylist()
+    {
+        string id = _activePlaylist?.Id ?? string.Empty;
+        if (string.Equals(LocalSettings.Current.MusicActivePlaylistId, id, StringComparison.Ordinal)) return;
+        LocalSettings.Current.MusicActivePlaylistId = id;
+        LocalSettings.Save();
     }
 
     private bool UseThreePane => _source == MusicSource.Local;
@@ -355,6 +490,7 @@ public partial class MusicView : UserControl
         _suppressSort = false;
 
         RefreshView();
+        PersistSortOrder();
     }
 
     private async Task SearchCloudAsync(string keyword)
@@ -820,6 +956,19 @@ public partial class MusicView : UserControl
         {
             item.Duration = Player.Duration;
         }
+
+        // 启动时恢复了上次播放的曲目：第一次播放从上次停下的位置继续。
+        double resumePosition = 0;
+        if (_resumePending &&
+            string.Equals(item.Id, LocalSettings.Current.LastMusicTrackId, StringComparison.Ordinal))
+        {
+            resumePosition = LocalSettings.Current.LastMusicPositionSeconds;
+        }
+
+        _resumePending = false;
+        SaveLastTrack(item);
+
+        if (resumePosition > 1) Player.Seek(TimeSpan.FromSeconds(resumePosition));
     }
 
     private void UpdateNowPlayingUi()
@@ -1019,7 +1168,13 @@ public partial class MusicView : UserControl
             PlaylistCombo.Items.Add(new ComboBoxItem { Content = playlist.Name, Tag = playlist.Id });
         }
 
-        _activePlaylist ??= _settings.Playlists.FirstOrDefault();
+        if (_activePlaylist is null)
+        {
+            // 优先回到上次选中的歌单；那个歌单已经被删掉时退回第一个。
+            string remembered = LocalSettings.Current.MusicActivePlaylistId;
+            _activePlaylist = _settings.Playlists.FirstOrDefault(playlist => playlist.Id == remembered)
+                              ?? _settings.Playlists.FirstOrDefault();
+        }
         PlaylistCombo.SelectedItem = _activePlaylist is null
             ? null
             : PlaylistCombo.Items.OfType<ComboBoxItem>()
@@ -1036,6 +1191,7 @@ public partial class MusicView : UserControl
         _activePlaylist = _settings.Playlists.FirstOrDefault(p => p.Id == id);
         PlaylistNameBox.Text = _activePlaylist?.Name ?? string.Empty;
         RefreshView();
+        PersistActivePlaylist();
     }
 
     private void OnPlaylistNewClick(object? sender, RoutedEventArgs e)
@@ -1058,6 +1214,7 @@ public partial class MusicView : UserControl
         FlushSettings();
         RefreshPlaylistCombo();
         RefreshView();
+        PersistActivePlaylist();
         Shell.Toast(L.T("Pages.Music.Playlists.Created", "已创建歌单「{0}」", name));
     }
 
@@ -1102,6 +1259,7 @@ public partial class MusicView : UserControl
         FlushSettings();
         RefreshPlaylistCombo();
         RefreshView();
+        PersistActivePlaylist();
         Shell.Toast(L.T("Pages.Music.Playlists.Deleted", "已删除歌单「{0}」", name));
     }
 

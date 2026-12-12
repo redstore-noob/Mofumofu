@@ -1,7 +1,6 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:ripple="clr-namespace:NekoUI.Ripple;assembly=NekoUI"
-                    xmlns:controls="clr-namespace:NekoUI.Controls"
+                    xmlns:assists="clr-namespace:NekoUI.Assists"
                     xmlns:system="clr-namespace:System;assembly=netstandard">
   <Design.PreviewWith>
     <Border Padding="20">
@@ -13,70 +12,96 @@
     </Border>
   </Design.PreviewWith>
 
+  <!-- 顶栏下拉：面板左缘与条目左缘对齐，顶边落在条目下方 6px -->
+  <x:Double x:Key="MenuTopLevelPopupHorizontalOffset">0</x:Double>
+  <x:Double x:Key="MenuTopLevelPopupVerticalOffset">6</x:Double>
+
   <ControlTheme x:Key="NekoTopLevelMenuItem" TargetType="MenuItem">
-    <Setter Property="Height" Value="48" />
+    <Setter Property="Height" Value="36" />
     <Setter Property="FocusAdorner" Value="{x:Null}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
-    <Setter Property="Padding" Value="16 0" />
+    <Setter Property="Padding" Value="14,0" />
     <Setter Property="Foreground" Value="{Binding $parent[Menu].Foreground}" />
     <Setter Property="Template">
       <ControlTemplate>
-        <Border Name="PART_RootBorder"
-                BorderThickness="{TemplateBinding BorderThickness}">
-          <Panel>
-            <Border Name="PART_MenuItemHighlighter"
-                    Background="{DynamicResource NekoBodyBrush}"
-                    CornerRadius="{DynamicResource ShapeMenu}" />
-            <ripple:RippleEffect Name="PART_Ripple"
-                                 RippleFill="{DynamicResource NekoFlatButtonRippleBrush}">
-              <Panel>
-                <ContentPresenter Name="PART_HeaderPresenter"
-                                  VerticalAlignment="Center"
-                                  Content="{TemplateBinding Header}"
-                                  Margin="{TemplateBinding Padding}">
-                  <ContentPresenter.DataTemplates>
-                    <DataTemplate DataType="system:String">
-                      <AccessText Text="{Binding }" />
-                    </DataTemplate>
-                  </ContentPresenter.DataTemplates>
-                </ContentPresenter>
-                <Popup Name="PART_Popup"
-                       Placement="BottomEdgeAlignedLeft"
-                       MinWidth="{Binding Bounds.Width, RelativeSource={RelativeSource TemplatedParent}}"
-                       IsLightDismissEnabled="True"
-                       OverlayInputPassThroughElement="{Binding $parent[Menu]}"
-                       WindowManagerAddShadowHint="False"
-                       IsOpen="{TemplateBinding IsSubMenuOpen, Mode=TwoWay}">
-                  <controls:Card Padding="0">
-                    <Border Name="PART_MainBorder"
-                            BorderThickness="{TemplateBinding BorderThickness}">
-                      <ScrollViewer>
-                        <ItemsPresenter Name="PART_ItemsPresenter"
-                                        ItemsPanel="{TemplateBinding ItemsPanel}"
-                                        Margin="0 8"
-                                        Grid.IsSharedSizeScope="True" />
-                      </ScrollViewer>
-                    </Border>
-                  </controls:Card>
-                </Popup>
-              </Panel>
-            </ripple:RippleEffect>
-          </Panel>
-        </Border>
+        <Panel>
+          <Border Name="PART_Highlight"
+                  Margin="0,2"
+                  Background="Transparent"
+                  CornerRadius="{StaticResource ShapeMenuItem}">
+            <Border.Transitions>
+              <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.12" />
+              </Transitions>
+            </Border.Transitions>
+          </Border>
+
+          <ContentPresenter Name="PART_HeaderPresenter"
+                            VerticalAlignment="Center"
+                            Content="{TemplateBinding Header}"
+                            Margin="{TemplateBinding Padding}">
+            <ContentPresenter.DataTemplates>
+              <DataTemplate DataType="system:String">
+                <AccessText Text="{Binding }" />
+              </DataTemplate>
+            </ContentPresenter.DataTemplates>
+          </ContentPresenter>
+
+          <Popup Name="PART_Popup"
+                 Placement="BottomEdgeAlignedLeft"
+                 HorizontalOffset="{DynamicResource MenuTopLevelPopupHorizontalOffset}"
+                 VerticalOffset="{DynamicResource MenuTopLevelPopupVerticalOffset}"
+                 MinWidth="{Binding Bounds.Width, RelativeSource={RelativeSource TemplatedParent}}"
+                 IsLightDismissEnabled="True"
+                 OverlayInputPassThroughElement="{Binding $parent[Menu]}"
+                 WindowManagerAddShadowHint="False"
+                 IsOpen="{TemplateBinding IsSubMenuOpen, Mode=TwoWay}">
+            <Border Name="PART_MainBorder"
+                    Padding="6"
+                    Background="{DynamicResource NekoCardSolidBrush}"
+                    BorderBrush="{DynamicResource NekoBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource ShapeMenuPanel}"
+                    assists:ShadowAssist.ShadowDepth="Depth3">
+              <ScrollViewer>
+                <ItemsPresenter Name="PART_ItemsPresenter"
+                                ItemsPanel="{TemplateBinding ItemsPanel}"
+                                Grid.IsSharedSizeScope="True" />
+              </ScrollViewer>
+            </Border>
+          </Popup>
+        </Panel>
       </ControlTemplate>
     </Setter>
 
-    <Style Selector="^ /template/ Border#PART_MenuItemHighlighter">
-      <Setter Property="Opacity" Value="0" />
+    <Style Selector="^ /template/ ContentPresenter#PART_HeaderPresenter">
+      <Setter Property="RecognizesAccessKey" Value="True" />
     </Style>
 
-    <Style Selector="^:not(.Menu):not(:disabled):selected /template/ Border#PART_MenuItemHighlighter">
-      <Setter Property="Opacity" Value="0.13" />
+    <Style Selector="^:not(:disabled):pointerover /template/ Border#PART_Highlight">
+      <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
     </Style>
 
-    <Style Selector="^:not(.Menu):not(:disabled):focus-visible /template/ Border#PART_MenuItemHighlighter">
-      <Setter Property="Opacity" Value="0.07" />
+    <Style Selector="^:not(:disabled):selected /template/ Border#PART_Highlight">
+      <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+    </Style>
+
+    <Style Selector="^:not(:disabled):focus-visible /template/ Border#PART_Highlight">
+      <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+    </Style>
+
+    <!-- 展开中的顶栏条目用强调色底，菜单从哪一项掉下来一眼能看出来 -->
+    <Style Selector="^:not(:disabled):open /template/ Border#PART_Highlight">
+      <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+    </Style>
+
+    <Style Selector="^:not(:disabled):pressed /template/ Border#PART_Highlight">
+      <Setter Property="Background" Value="{DynamicResource NekoPressBrush}" />
+    </Style>
+
+    <Style Selector="^:disabled">
+      <Setter Property="Opacity" Value="0.4" />
     </Style>
   </ControlTheme>
 

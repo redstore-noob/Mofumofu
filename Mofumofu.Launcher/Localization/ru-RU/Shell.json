@@ -28,7 +28,7 @@
   "Shell.Page.Account": "Аккаунт",
   "Shell.Page.Download": "Загрузки",
   "Shell.Page.Instances": "Экземпляры",
-  "Shell.Page.Music": "Музыка (Beta)",
+  "Shell.Page.Music": "Музыка",
   "Shell.Page.Online": "Онлайн",
   "Shell.Page.Servers": "Серверы",
   "Shell.Page.Plugins": "Плагины",
@@ -53,5 +53,15 @@
   "Shell.AccountPicker.Manage": "Управление аккаунтами",
   "Shell.AccountPicker.Empty": "Аккаунтов пока нет",
   "Shell.AccountPicker.EmptyHint": "Войдите через Microsoft или добавьте оффлайн-аккаунт на странице аккаунтов",
-  "Shell.AccountPicker.GoManage": "К аккаунтам"
+  "Shell.AccountPicker.GoManage": "К аккаунтам",
+  "Shell.Toast.DownloadStarted": "Начата загрузка: {0}",
+  "Shell.Download.DialogTitle": "Задачи загрузки",
+  "Shell.Download.Title": "Текущие задачи загрузки ({0})",
+  "Shell.Download.NoTasks": "Задач загрузки нет.",
+  "Shell.Download.RingTip": "Задач: {0}, общий прогресс {1:0}% (нажмите, чтобы открыть)",
+  "Shell.Download.State.Downloading": "Загрузка",
+  "Shell.Download.State.Paused": "Приостановлено",
+  "Shell.Download.State.Done": "Готово",
+  "Shell.Download.State.Cancelled": "Отменено",
+  "Shell.Download.State.Failed": "Ошибка"
 }

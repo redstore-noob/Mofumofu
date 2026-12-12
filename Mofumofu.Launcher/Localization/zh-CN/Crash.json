@@ -27,5 +27,19 @@
   "Crash.Rescue.DoneTitle": "救砖成功，已回档到启动前状态",
   "Crash.Rescue.DoneHint": "回档前的状态已存为安全快照，随时可以反悔。现在可以重新启动游戏了。",
   "Crash.Rescue.Action.Relaunch": "重新启动游戏",
-  "Crash.Rescue.Failed": "救砖失败：{0}"
+  "Crash.Rescue.Failed": "救砖失败：{0}",
+  "Crash.Action.Share": "上传崩溃日志获取分享链接",
+  "Crash.Share.Title": "分享崩溃日志",
+  "Crash.Share.ConfirmText": "崩溃日志会上传到 LogShare 并生成公开的分享链接，便于他人协助排查。",
+  "Crash.Share.Eula": "上传即表示同意 LogShare 的服务协议与隐私政策：日志内容会公开，保留 7 天后自动删除，且请勿包含密码、令牌等敏感信息。",
+  "Crash.Share.Agree": "同意并上传",
+  "Crash.Share.Uploading": "正在上传并分析崩溃日志…",
+  "Crash.Share.Done": "崩溃日志已上传，分享链接：",
+  "Crash.Share.Copy": "复制链接",
+  "Crash.Share.Copied": "已复制 ✓",
+  "Crash.Share.Failed": "上传失败：{0}",
+  "Crash.Share.Problems": "检测到的问题",
+  "Crash.Share.Information": "附加信息",
+  "Crash.Share.NoInsight": "未能识别出已知问题。",
+  "Crash.Share.Retention": "分享链接保留 7 天后自动失效。"
 }

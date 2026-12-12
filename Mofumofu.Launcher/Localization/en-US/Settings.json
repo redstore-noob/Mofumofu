@@ -225,5 +225,6 @@
   "Settings.About.ResetHoldCountdown": "{0:0.0} s",
   "Settings.About.ResetHoldDone": "Authorized · Resetting…",
   "Settings.About.NukeSuperTitle": "Thermonuclear War",
-  "Settings.About.NukeSuperContinue": "Goodbye"
+  "Settings.About.NukeSuperContinue": "Goodbye",
+  "Settings.About.Update.TaskTitle": "Downloading launcher update {0}"
 }

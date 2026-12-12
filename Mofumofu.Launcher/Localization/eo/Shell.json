@@ -28,7 +28,7 @@
   "Shell.Page.Account": "Konto",
   "Shell.Page.Download": "Elŝutoj",
   "Shell.Page.Instances": "Instancoj",
-  "Shell.Page.Music": "Muziko (Beta)",
+  "Shell.Page.Music": "Muziko",
   "Shell.Page.Online": "Rete",
   "Shell.Page.Servers": "Serviloj",
   "Shell.Page.Plugins": "Kromprogramoj",
@@ -53,5 +53,15 @@
   "Shell.AccountPicker.Manage": "Administri kontojn",
   "Shell.AccountPicker.Empty": "Ankoraŭ neniu konto",
   "Shell.AccountPicker.EmptyHint": "Ensalutu per Microsoft aŭ aldonu eksterretan konton en la konta paĝo",
-  "Shell.AccountPicker.GoManage": "Al konta paĝo"
+  "Shell.AccountPicker.GoManage": "Al konta paĝo",
+  "Shell.Toast.DownloadStarted": "Alŝuto komencis: {0}",
+  "Shell.Download.DialogTitle": "Alsutaj taskoj",
+  "Shell.Download.Title": "Nunaj alsutaj taskoj ({0})",
+  "Shell.Download.NoTasks": "Ne estas alsutaj taskoj.",
+  "Shell.Download.RingTip": "{0} alsutaj taskoj, sumo {1:0}% (klaku por vidi)",
+  "Shell.Download.State.Downloading": "Alŝutado",
+  "Shell.Download.State.Paused": "Paŭzita",
+  "Shell.Download.State.Done": "Farita",
+  "Shell.Download.State.Cancelled": "Nuligita",
+  "Shell.Download.State.Failed": "Malsukcesis"
 }

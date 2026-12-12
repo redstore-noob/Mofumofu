@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
+             xmlns:controls="using:Mofumofu.Launcher.Controls"
              xmlns:skin="using:Mofumofu.Skin3D"
              mc:Ignorable="d" d:DesignWidth="1240" d:DesignHeight="720"
              x:Class="Mofumofu.Launcher.Views.AccountView">
@@ -279,20 +280,10 @@
                         Margin="10,0,0,0"
                         Click="OnAccountChipClick">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Grid Width="26" Height="26" VerticalAlignment="Center">
-                            <Border x:Name="ChipFallback" CornerRadius="{StaticResource ShapeCornerFull}"
-                                    Background="{DynamicResource NekoAccentSoftBrush}">
-                                <TextBlock x:Name="ChipInitial" FontSize="12" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource NekoAccentBrush}"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <Border x:Name="ChipHeadBox" CornerRadius="{StaticResource ShapeCornerFull}" ClipToBounds="True"
-                                    IsVisible="False">
-                                <Image x:Name="ChipHead" Width="26" Height="26"
-                                       Stretch="UniformToFill"
-                                       RenderOptions.BitmapInterpolationMode="None" />
-                            </Border>
-                        </Grid>
+                        <!-- 当前账号头像：底层皮肤 + 外层（帽子）两层叠加渲染 -->
+                        <controls:SkinAvatar x:Name="ChipAvatar"
+                                             Width="26" Height="26"
+                                             VerticalAlignment="Center" />
                         <TextBlock x:Name="ChipName" FontSize="12.5" FontWeight="SemiBold"
                                    MaxWidth="200" TextTrimming="CharacterEllipsis"
                                    VerticalAlignment="Center" />
@@ -390,6 +381,10 @@
                         HorizontalAlignment="Center">
                     <Border x:Name="Plate" Classes="nameplate" HorizontalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="8">
+                            <!-- 账号详情头像：与芯片同一个控件，只是尺寸更大 -->
+                            <controls:SkinAvatar x:Name="PlateAvatar"
+                                                 Width="40" Height="40"
+                                                 VerticalAlignment="Center" />
                             <TextBlock x:Name="PlateName" FontSize="12.5" FontWeight="SemiBold"
                                        Foreground="{DynamicResource NekoTextBrush}"
                                        VerticalAlignment="Center" />

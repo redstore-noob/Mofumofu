@@ -27,5 +27,19 @@
   "Crash.Rescue.DoneTitle": "レスキュー成功。起動前の状態にロールバックしました",
   "Crash.Rescue.DoneHint": "ロールバック前の状態は安全スナップショットとして保存されています。いつでも元に戻せます。ゲームを再起動できます。",
   "Crash.Rescue.Action.Relaunch": "ゲームを再起動",
-  "Crash.Rescue.Failed": "レスキュー失敗：{0}"
+  "Crash.Rescue.Failed": "レスキュー失敗：{0}",
+  "Crash.Action.Share": "クラッシュログをアップロードして共有リンクを作成",
+  "Crash.Share.Title": "クラッシュログを共有",
+  "Crash.Share.ConfirmText": "クラッシュログは LogShare にアップロードされ、公開共有リンクが生成されます。他人が排查を手伝えます。",
+  "Crash.Share.Eula": "アップロードにより LogShare の利用規約とプライバシーポリシーに同意したものとみなされます。ログ内容は公開され、7日後に自動削除されます。パスワードやトークンは含めないでください。",
+  "Crash.Share.Agree": "同意してアップロード",
+  "Crash.Share.Uploading": "クラッシュログをアップロード・解析中…",
+  "Crash.Share.Done": "クラッシュログをアップロードしました。共有リンク：",
+  "Crash.Share.Copy": "リンクをコピー",
+  "Crash.Share.Copied": "コピーしました ✓",
+  "Crash.Share.Failed": "アップロードに失敗しました：{0}",
+  "Crash.Share.Problems": "検出された問題",
+  "Crash.Share.Information": "追加情報",
+  "Crash.Share.NoInsight": "既知の問題は検出されませんでした。",
+  "Crash.Share.Retention": "共有リンクは 7 日後に自動失効します。"
 }

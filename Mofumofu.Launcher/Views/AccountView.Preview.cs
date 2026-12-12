@@ -110,16 +110,20 @@ public partial class AccountView
         SkinLog($"resolved {row.Name}: {(texture is null ? "builtin" : texture.Source)} slim={texture?.Slim}");
     }
 
-    /// <summary>更新账号列表中的皮肤大头。</summary>
+    /// <summary>更新账号列表中的皮肤大头，并同步页面上头像控件的贴图。</summary>
     private async Task UpdateFallbackPreviewAsync(AccountRow row, SkinTexture? texture)
     {
         IImage? head = null;
+        byte[]? skinBytes = null;
         try
         {
             // 优先用刚加载的皮肤，避免本地编辑/换肤后仍命中旧 Mojang 头像缓存。
             if (texture?.SkinDataUrl is { Length: > 0 } dataUrl &&
                 SkinTextureService.TryDecodeDataUrl(dataUrl) is { } bytes)
+            {
+                skinBytes = bytes;
                 head = SkinHeadService.ComposeHead(bytes) ?? CreateHeadBitmap(bytes);
+            }
 
             if (head is null)
                 head = await SkinHeadService.LoadHeadAsync(row.Name);
@@ -130,6 +134,9 @@ public partial class AccountView
         }
 
         if (head is not null) row.Head = head;
+
+        // 头像控件拿到原始贴图后自己叠「底层 + 外层」两层；贴图缺失时退回账号缓存头像。
+        UpdateAvatars(row, skinBytes);
     }
 
     /// <summary>只更新账号名/模型/披风开关（不动贴图）：切换账号期间保持上一张皮肤可见。</summary>

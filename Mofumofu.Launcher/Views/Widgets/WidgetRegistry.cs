@@ -20,7 +20,8 @@ public sealed class WidgetDefinition
         int defaultH,
         int minW,
         int minH,
-        Func<Control> build)
+        Func<Control> build,
+        Func<WidgetSizeContext, Control>? buildResponsive = null)
     {
         Id = id;
         _titleFallback = titleFallback;
@@ -31,6 +32,7 @@ public sealed class WidgetDefinition
         MinW = minW;
         MinH = minH;
         Build = build;
+        BuildResponsive = buildResponsive;
     }
 
     public string Id { get; }
@@ -49,7 +51,21 @@ public sealed class WidgetDefinition
 
     public int MinH { get; }
 
+    /// <summary>固定布局的构建入口：只构建一次，与尺寸无关。</summary>
     public Func<Control> Build { get; }
+
+    /// <summary>
+    /// 响应式构建入口：按当前尺寸重建内容。
+    /// 为 null 表示该小组件没有做断点布局，桌面尺寸变化时沿用 <see cref="Build"/> 的结果。
+    /// </summary>
+    public Func<WidgetSizeContext, Control>? BuildResponsive { get; }
+
+    /// <summary>是否支持按尺寸重建。</summary>
+    public bool SupportsResponsiveLayout => BuildResponsive is not null;
+
+    /// <summary>按给定尺寸构建内容：优先走响应式工厂，否则回退到固定布局。</summary>
+    public Control BuildFor(WidgetSizeContext size) =>
+        BuildResponsive is not null ? BuildResponsive(size) : Build();
 }
 
 public sealed record DefaultPlacement(string Id, int X, int Y, int W, int H);
@@ -89,6 +105,18 @@ public static class WidgetRegistry
         return new DynamicWidgetToken(id);
     }
 
+    /// <summary>
+    /// 注册一个响应式的插件小组件：玩家调整尺寸时宿主会按新的断点重新构建内容，
+    /// 而不是把上一套布局硬拉伸。
+    /// </summary>
+    public static IDisposable RegisterDynamicResponsive(
+        string id, string title, string description, Func<WidgetSizeContext, Control> build, int defaultW, int defaultH)
+    {
+        Dynamic[id] = new DynamicWidget(id, title, description, () => build(WidgetSizeContext.Default), defaultW, defaultH, build);
+        Changed?.Invoke();
+        return new DynamicWidgetToken(id);
+    }
+
     public static void EditDynamicTitle(string id, string newTitle)
     {
         if (Dynamic.TryGetValue(id, out DynamicWidget? widget) == false) return;
@@ -114,10 +142,11 @@ public static class WidgetRegistry
         string Description,
         Func<Control> Build,
         int DefaultW,
-        int DefaultH)
+        int DefaultH,
+        Func<WidgetSizeContext, Control>? BuildResponsive = null)
     {
         public WidgetDefinition ToDefinition() => new(
-            Id, Title, Description, "IconPlugin", DefaultW, DefaultH, 2, 2, Build);
+            Id, Title, Description, "IconPlugin", DefaultW, DefaultH, 2, 2, Build, BuildResponsive);
     }
 
     private sealed class DynamicWidgetToken(string id) : IDisposable
@@ -139,7 +168,9 @@ public static class WidgetRegistry
     private static List<WidgetDefinition> Build() => new List<WidgetDefinition>
     {
         new("worlds", "最近存档", "按上次游玩时间列出存档，可直接接着玩",
-            "IconFluentGlobe", 6, 4, 3, 2, WidgetCards.RecentWorlds),
+            "IconFluentGlobe", 6, 4, 3, 2,
+            () => WidgetCards.RecentWorlds(WidgetSizeContext.Default),
+            WidgetCards.RecentWorlds),
         new("hosted-server", "托管服务器", "本机托管的服务器：选择查看状态，可直接启停",
             "IconFluentServer", 5, 3, 3, 3, WidgetCards.HostedServer),
         new("quick-servers", "收藏服务器", "收藏多台外部服务器：实时人数、彩色 MOTD、服务器图标，点击直接进服",
@@ -151,7 +182,9 @@ public static class WidgetRegistry
         new("rss", "RSS 订阅", "订阅任意 RSS / Atom 源，点击条目打开原文",
             "IconFluentRss", 6, 4, 3, 2, WidgetCards.RssFeed),
         new("performance", "性能监控", "CPU / GPU / 内存占用折线图，任务管理器同款",
-            "IconFluentTarget", 7, 4, 4, 3, WidgetCards.Performance),
+            "IconFluentTarget", 7, 4, 4, 3,
+            () => WidgetCards.Performance(WidgetSizeContext.Default),
+            WidgetCards.Performance),
         new("luck", "今日运气", "日期 + 设备码决定的每日运势，每天 0 点重摇",
             "IconFluentSparkle", 4, 3, 3, 2, WidgetCards.DailyLuck),
         new("music", "音乐控制", "当前播放曲目与快捷播放控制",
@@ -163,7 +196,9 @@ public static class WidgetRegistry
         new("java", "Java 环境", "已检测的 Java 版本一览，一键前往 Java 下载页",
             "IconFluentCoffee", 5, 3, 3, 2, WidgetCards.Java),
         new("disk", "磁盘空间", "监控 .minecraft 所在硬盘的剩余空间，快满时变红提醒",
-            "IconFluentBox", 4, 3, 3, 2, WidgetCards.Disk),
+            "IconFluentBox", 4, 3, 3, 2,
+            () => WidgetCards.Disk(WidgetSizeContext.Default),
+            WidgetCards.Disk),
         new("network", "网络状态", "BMCLAPI / 官方源延迟与可用性，点进下载设置",
             "IconFluentGlobe", 4, 3, 3, 2, WidgetCards.Network),
         new("hitokoto", "一言", "Hitokoto 每日一言，可刷新换一条",
@@ -181,12 +216,18 @@ public static class WidgetRegistry
         new("calendar", "日历", "月历视图，节假日红字标记",
             "IconFluentCalendar", 5, 4, 4, 3, WidgetCards.Calendar),
         new("favorites", "常用实例", "手动置顶的实例快捷启动，可收藏当前实例",
-            "IconFluentStar", 6, 3, 3, 2, WidgetCards.Favorites),
+            "IconFluentStar", 6, 3, 3, 2,
+            () => WidgetCards.Favorites(WidgetSizeContext.Default),
+            WidgetCards.Favorites),
         new("goal", "成就目标", "自定义游玩时长目标（累计/本周），进度条跟进",
             "IconFluentTarget", 5, 3, 3, 2, WidgetCards.Goal),
         new("rewind", "时光回溯", "快照总数、存储占用与最近快照时间线，直达实例页管理",
             "IconFluentHistory", 4, 3, 3, 2, WidgetCards.Rewind),
         new("screenshots", "截图墙", "轮播当前实例的截图，点击可打开",
             "IconFluentImage", 6, 4, 3, 2, WidgetCards.Screenshots),
+        new("save-gallery", "存档缩略图", "最近玩的存档缩略图，点击直接进入对应世界",
+            "IconFluentFolder", 6, 4, 3, 2,
+            () => WidgetCards.SaveGallery(WidgetSizeContext.Default),
+            WidgetCards.SaveGallery),
     }.Where(widget => widget.Id is not ("playtime" or "rss" or "network" or "goal")).ToList();
 }

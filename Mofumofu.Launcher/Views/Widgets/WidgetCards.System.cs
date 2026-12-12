@@ -116,7 +116,7 @@ internal static partial class WidgetCards
     private static string FormatMemory(double megabytes) =>
         megabytes >= 1024 ? $"{megabytes / 1024:0.00} GB" : $"{megabytes:0} MB";
 
-    public static Control Performance()
+    public static Control Performance(WidgetSizeContext size)
     {
         const int window = 30;
 
@@ -127,7 +127,7 @@ internal static partial class WidgetCards
         legend.Children.Add(BuildLegend(L.T("Home.Performance.Cpu", "CPU"), cpuValue, "NekoInfoBrush"));
         legend.Children.Add(BuildLegend(L.T("Home.Performance.Memory", "内存"), memoryValue, "NekoAccentBrush"));
 
-        var chart = new Grid { Height = 92, ClipToBounds = true };
+        var chart = new Grid { Height = size.IsLarge ? 124 : 92, ClipToBounds = true };
         for (var tick = 0; tick <= 4; tick++)
         {
             var line = new Border
@@ -147,7 +147,11 @@ internal static partial class WidgetCards
 
         var caption = WidgetChrome.Caption(L.T("Home.Performance.SampleHint", "每 2 秒采样 · 最近 {0} 秒", window * 2));
 
-        var body = new StackPanel { Spacing = 8, Children = { legend, chart, caption } };
+        // 窄尺寸只留 CPU / 内存读数，中等补折线图，宽尺寸再补采样说明。
+        var body = new StackPanel { Spacing = 8 };
+        body.Children.Add(legend);
+        if (!size.IsSmall) body.Children.Add(chart);
+        if (size.IsLarge) body.Children.Add(caption);
         var (card, valueText) = WidgetChrome.CardWithValue(
             "—", WidgetChrome.Pill(L.T("Home.Performance.Live", "实时")), body);
 
@@ -335,7 +339,7 @@ internal static partial class WidgetCards
         return segments.Length <= 2 ? string.Join('\\', segments) : string.Join('\\', segments[^2..]);
     }
 
-    public static Control Disk()
+    public static Control Disk(WidgetSizeContext size)
     {
         var bar = WidgetChrome.Bar(0, "NekoAccentBrush", 6);
         var usedText = WidgetChrome.Caption("—");
@@ -357,10 +361,11 @@ internal static partial class WidgetCards
             Child = noticeText,
         };
 
+        // 窄尺寸只留容量条，中等补已用 / 总量，宽尺寸再补路径。
         var body = new StackPanel { Spacing = 7 };
         body.Children.Add(bar);
-        body.Children.Add(WidgetChrome.Line(usedText, totalText));
-        body.Children.Add(pathText);
+        if (!size.IsSmall) body.Children.Add(WidgetChrome.Line(usedText, totalText));
+        if (size.IsLarge) body.Children.Add(pathText);
         body.Children.Add(notice);
 
         var action = WidgetChrome.IconButton("IconFolder", L.T("Home.Disk.OpenTip", "打开游戏目录"),

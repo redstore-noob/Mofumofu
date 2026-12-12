@@ -83,5 +83,18 @@
   "Home.DailySeed.Copy": "复制种子",
   "Home.DailySeed.Copied": "已复制今日种子：{0}",
   "Home.DailySeed.NoClipboard": "剪贴板不可用",
-  "Home.DailySeed.CopyFailed": "复制种子失败，请重试"
+  "Home.DailySeed.CopyFailed": "复制种子失败，请重试",
+  "Widgets.save-gallery.Title": "存档缩略图",
+  "Widgets.save-gallery.Desc": "最近玩的存档缩略图，点击直接进入对应世界",
+  "Home.SaveGallery.Loading": "扫描中…",
+  "Home.SaveGallery.Count": "{0} 个存档",
+  "Home.SaveGallery.EmptyHint": "还没有存档；在游戏里创建世界后，这里会显示缩略图",
+  "Home.SaveGallery.RefreshTip": "重新扫描存档",
+  "Home.SaveGallery.PlayTip": "启动并进入「{0}」",
+  "Home.SaveGallery.Entering": "正在进入「{0}」",
+  "Home.SaveGallery.Meta": "{0} · {1}",
+  "Home.SaveGallery.Shared": "默认实例",
+  "Home.SaveGallery.RecentInstances": "最近玩的实例",
+  "Home.SaveGallery.InstanceLaunched": "正在启动 {0}",
+  "Home.QuickPlay.Unsupported": "「{0}」所在版本不支持快速进入世界，已按普通方式启动，请手动选择存档"
 }

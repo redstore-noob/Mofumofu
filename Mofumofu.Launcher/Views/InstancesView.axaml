@@ -119,7 +119,8 @@
                                 VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <TextBlock Text="{Binding DisplayName}" FontSize="12.5"
-                                       FontWeight="SemiBold"
+                                       FontWeight="SemiBold" MaxLines="1"
+                                       TextTrimming="CharacterEllipsis"
                                        Foreground="{DynamicResource NekoTextBrush}" />
                             <Border CornerRadius="{StaticResource ShapeChip}" Padding="6,1"
                                     Background="{DynamicResource NekoAccentSoftBrush}"
@@ -141,6 +142,14 @@
     </UserControl.Resources>
 
     <UserControl.Styles>
+        <!-- 详情页标签：主题默认每个标签至少 90px 宽，六个标签在窄窗口下会挤成一团，这里放宽下限并收紧内边距 -->
+        <Style Selector="TabItem">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="36" />
+        </Style>
+        <Style Selector="TabItem /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Margin" Value="14,8" />
+        </Style>
         <Style Selector="TextBlock.field-label">
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
@@ -197,7 +206,8 @@
     <Grid RowDefinitions="Auto,*">
         <controls:PageHeader Grid.Row="0">
             <controls:PageHeader.Actions>
-                <StackPanel Orientation="Horizontal" Spacing="8">
+                <!-- 顶部操作条：改用 WrapPanel，窗口变窄时按钮换行而不是被挤成一团 -->
+                <WrapPanel x:Name="HeaderActionsPanel" Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
                     <Button Classes="ghost" Height="36" Padding="12,0" Click="OnRescanClick">
                         <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                             <neko:IconParkIcon Kind="IconRefresh" Width="14" Height="14" />
@@ -216,36 +226,55 @@
                             <TextBlock Text="{DynamicResource L.Instances.Action.Rewind}" FontSize="12" />
                         </StackPanel>
                     </Button>
-                </StackPanel>
+                </WrapPanel>
             </controls:PageHeader.Actions>
         </controls:PageHeader>
 
-        <Grid Grid.Row="1" ColumnDefinitions="330,*">
+        <Grid x:Name="ContentGrid" Grid.Row="1" ColumnDefinitions="330,*">
             <neko:NekoCard Grid.Column="0" CornerRadius="{StaticResource ShapeCard}" Padding="12" Margin="0,0,12,0"
                             HorizontalContentAlignment="Stretch"
                             VerticalContentAlignment="Stretch">
                 <Grid RowDefinitions="Auto,Auto,*,Auto">
-                    <!-- 游戏目录 + 新建实例：原来独占一行卡片，合并进实例列表卡片 -->
-                    <Grid Grid.Row="0" Margin="2,0,2,10" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+                    <!-- 游戏目录：下拉列出所有已登记的 Minecraft 文件夹，下面的按钮负责新增 / 管理 -->
+                    <StackPanel Grid.Row="0" Spacing="8" Margin="2,0,2,10">
                         <ComboBox x:Name="GameDirCombo" Height="34" HorizontalAlignment="Stretch"
-                                  SelectedIndex="0"
                                   SelectionChanged="OnGameDirChanged">
-                            <ComboBoxItem Content="E:/Mofumofu/.minecraft" />
-                            <ComboBoxItem Content="D:/Games/.minecraft" />
-                            <ComboBoxItem Content="C:/Users/22907/AppData/Roaming/.minecraft" />
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid ToolTip.Tip="{Binding Path}">
+                                        <TextBlock Text="{Binding Display}" FontSize="12"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
                         </ComboBox>
-                        <Button Grid.Column="1" Classes="round" Margin="8,0,0,0"
-                                ToolTip.Tip="{DynamicResource L.Instances.Action.NewInstance}"
-                                Click="OnNewInstanceClick">
-                            <neko:IconParkIcon Kind="IconPlus" Width="15" Height="15" />
-                        </Button>
-                    </Grid>
+                        <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
+                            <Button Classes="ghost" Height="32" Padding="10,0"
+                                    Click="OnAddFolderDirectoryClick"
+                                    ToolTip.Tip="{DynamicResource L.Instances.Folders.PickTitle}">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <neko:IconParkIcon Kind="IconFolder" Width="13" Height="13" />
+                                    <TextBlock Text="{DynamicResource L.Instances.Action.AddFolderDirectory}" FontSize="12" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="ghost" Height="32" Padding="10,0"
+                                    Click="OnManageDirectoriesClick"
+                                    ToolTip.Tip="{DynamicResource L.Instances.Folders.Title}">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <neko:IconParkIcon Kind="IconSettings" Width="13" Height="13" />
+                                    <TextBlock Text="{DynamicResource L.Instances.Action.ManageFolders}" FontSize="12" />
+                                </StackPanel>
+                            </Button>
+                        </WrapPanel>
+                    </StackPanel>
 
-                    <!-- 实例计数 + 搜索 -->
-                    <Grid Grid.Row="1" Margin="2,0,2,10" ColumnDefinitions="Auto,*,Auto">
+                    <!-- 实例计数 + 搜索：计数可截断，搜索框贴着右侧，卡片变窄时不会互相压住 -->
+                    <Grid Grid.Row="1" Margin="2,0,2,10" ColumnDefinitions="Auto,*">
                         <TextBlock x:Name="InstanceCountText" Text="0 / 0" Classes="caption"
-                                   VerticalAlignment="Center" />
-                        <TextBox x:Name="InstanceSearchBox" Grid.Column="2" Width="150"
+                                   VerticalAlignment="Center" MaxLines="1"
+                                   TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                        <TextBox x:Name="InstanceSearchBox" Grid.Column="1" Width="140" MinWidth="100"
+                                 HorizontalAlignment="Right"
                                  Classes="search" FontSize="12" Padding="10,6"
                                  PlaceholderText="{DynamicResource L.Instances.Search.Placeholder}"
                                  TextChanged="OnInstanceSearchChanged" />
@@ -262,20 +291,21 @@
                                    IsVisible="False" IsHitTestVisible="False" />
                     </Grid>
 
-                    <!-- 底部：扫描状态 / 磁盘占用 / 添加文件夹（文件夹添加入口并入实例列表） -->
+                    <!-- 底部：扫描状态 / 磁盘占用 / 导入实例（从别的启动器复制实例到当前目录） -->
                     <Grid Grid.Row="3" Margin="2,10,2,0" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
                         <StackPanel Spacing="2" VerticalAlignment="Center">
                             <TextBlock x:Name="ScanStatusText"
                                        Text="{DynamicResource L.Instances.Scan.Placeholder}"
                                        Classes="caption" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="DiskUsageText" Text="—" Classes="caption" />
+                            <TextBlock x:Name="DiskUsageText" Text="—" Classes="caption"
+                                       MaxLines="1" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <Button Grid.Column="1" Classes="ghost" Height="30" Padding="10,0"
                                 Click="OnImportClick"
                                 ToolTip.Tip="{DynamicResource L.Instances.Import.PickFolder}">
                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                 <neko:IconParkIcon Kind="IconFolder" Width="13" Height="13" />
-                                <TextBlock Text="{DynamicResource L.Instances.Action.AddFolder}" FontSize="12" />
+                                <TextBlock Text="{DynamicResource L.Instances.Action.ImportInstances}" FontSize="12" />
                             </StackPanel>
                         </Button>
                     </Grid>
@@ -285,27 +315,35 @@
             <Border x:Name="DetailPanel" Grid.Column="1" Classes="card" Padding="18">
                 <Grid RowDefinitions="Auto,Auto,*">
                     <Border Grid.Row="0" Classes="card-soft" Padding="14">
-                        <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto">
-                            <Border Width="50" Height="50" CornerRadius="{StaticResource ShapeIconContainer}" Background="{DynamicResource NekoFieldBrush}">
+                        <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*">
+                            <Border Grid.Row="0" Grid.Column="0" Width="50" Height="50"
+                                    VerticalAlignment="Center"
+                                    CornerRadius="{StaticResource ShapeIconContainer}" Background="{DynamicResource NekoFieldBrush}">
                                 <Image x:Name="DetailIcon" Width="36" Height="36" />
                             </Border>
-                            <StackPanel Grid.Column="1" Margin="12,0,10,0" Spacing="3"
+                            <StackPanel Grid.Row="0" Grid.Column="1" Margin="12,0,0,0" Spacing="3"
                                         VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock x:Name="DetailName" Text="—" FontSize="17"
-                                               FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                    <Border CornerRadius="{StaticResource ShapeChip}" Padding="7,2"
+                                <!-- 实例名与「当前实例」徽标分列两格：名字再长也只截断自己，不会把徽标顶出卡片 -->
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock x:Name="DetailName" Grid.Column="0" Text="—" FontSize="17"
+                                               FontWeight="SemiBold" MaxLines="1"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <Border Grid.Column="1" CornerRadius="{StaticResource ShapeChip}" Padding="7,2"
                                             Background="{DynamicResource NekoAccentSoftBrush}"
-                                            VerticalAlignment="Center">
+                                            VerticalAlignment="Center" Margin="8,0,0,0">
                                         <TextBlock Text="{DynamicResource L.Instances.Detail.Current}" FontSize="10"
                                                    Foreground="{DynamicResource NekoAccentBrush}" />
                                     </Border>
-                                </StackPanel>
+                                </Grid>
                                 <TextBlock x:Name="DetailSub" Text="—"
-                                           Classes="caption" TextTrimming="CharacterEllipsis" />
+                                           Classes="caption" MaxLines="1"
+                                           TextTrimming="CharacterEllipsis" />
                             </StackPanel>
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"
-                                        VerticalAlignment="Center">
+
+                            <!-- 操作按钮独占一行并可换行：窗口变窄时按钮折行，不再和实例名挤在一起 -->
+                            <WrapPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+                                       Orientation="Horizontal" ItemSpacing="8" LineSpacing="8"
+                                       Margin="0,12,0,0">
                                 <Button Classes="ghost" Height="34" Padding="10,0" Click="OnAgentInstanceCheck"
                                         ToolTip.Tip="{DynamicResource L.Agent.Task.Instance.Title}">
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -332,10 +370,10 @@
                                                    FontSize="13" FontWeight="SemiBold" />
                                     </StackPanel>
                                 </Button>
-                            </StackPanel>
+                            </WrapPanel>
 
                             <!-- 关键信息：存档数量 / 上次游玩 / 游玩时间（内存与 Java 在各自的标签页里） -->
-                            <Grid Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3"
+                            <Grid Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
                                   ColumnDefinitions="*,*,*" Margin="0,14,0,0">
                                 <StackPanel Spacing="1">
                                     <TextBlock Text="{DynamicResource L.Instances.Detail.Worlds}" Classes="caption" />
@@ -376,41 +414,45 @@
                                   VerticalScrollBarVisibility="Auto">
                         <Grid>
                             <StackPanel x:Name="OverviewPanel" Spacing="12" Margin="0,0,4,8">
-                                <Grid ColumnDefinitions="*,*,*,*">
-                                    <Border Classes="stat-card" Margin="0,0,8,0">
+                                <!-- 四张统计卡改用 WrapPanel：卡片有最小宽度，放不下就换行，数字不会被挤扁 -->
+                                <WrapPanel Orientation="Horizontal" ItemSpacing="0" LineSpacing="0">
+                                    <Border Classes="stat-card" MinWidth="168" Margin="0,0,8,8">
                                         <StackPanel Spacing="3">
                                             <TextBlock Text="{DynamicResource L.Instances.Stat.Playtime}" Classes="caption" />
                                             <TextBlock x:Name="StatPlaytime" Text="—"
-                                                       FontSize="20" FontWeight="Bold"
-                                                       Foreground="{DynamicResource NekoTextBrush}" />
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Grid.Column="1" Classes="stat-card" Margin="0,0,8,0">
-                                        <StackPanel Spacing="3">
-                                            <TextBlock Text="{DynamicResource L.Instances.Stat.Mods}" Classes="caption" />
-                                            <TextBlock x:Name="StatMods" Text="—"
-                                                       FontSize="20" FontWeight="Bold"
-                                                       Foreground="{DynamicResource NekoTextBrush}" />
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Grid.Column="2" Classes="stat-card" Margin="0,0,8,0">
-                                        <StackPanel Spacing="3">
-                                            <TextBlock Text="{DynamicResource L.Instances.Stat.Worlds}" Classes="caption" />
-                                            <TextBlock x:Name="StatWorlds" Text="—"
-                                                       FontSize="20" FontWeight="Bold"
-                                                       Foreground="{DynamicResource NekoTextBrush}" />
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Grid.Column="3" Classes="stat-card">
-                                        <StackPanel Spacing="3">
-                                            <TextBlock Text="{DynamicResource L.Instances.Stat.LastLaunch}" Classes="caption" />
-                                            <TextBlock x:Name="StatLastPlayed" Text="—"
-                                                       FontSize="20" FontWeight="Bold"
+                                                       FontSize="17" FontWeight="Bold" MaxLines="1"
                                                        Foreground="{DynamicResource NekoTextBrush}"
                                                        TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </Border>
-                                </Grid>
+                                    <Border Classes="stat-card" MinWidth="168" Margin="0,0,8,8">
+                                        <StackPanel Spacing="3">
+                                            <TextBlock Text="{DynamicResource L.Instances.Stat.Mods}" Classes="caption" />
+                                            <TextBlock x:Name="StatMods" Text="—"
+                                                       FontSize="17" FontWeight="Bold" MaxLines="1"
+                                                       Foreground="{DynamicResource NekoTextBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Classes="stat-card" MinWidth="168" Margin="0,0,8,8">
+                                        <StackPanel Spacing="3">
+                                            <TextBlock Text="{DynamicResource L.Instances.Stat.Worlds}" Classes="caption" />
+                                            <TextBlock x:Name="StatWorlds" Text="—"
+                                                       FontSize="17" FontWeight="Bold" MaxLines="1"
+                                                       Foreground="{DynamicResource NekoTextBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Classes="stat-card" MinWidth="168" Margin="0,0,8,8">
+                                        <StackPanel Spacing="3">
+                                            <TextBlock Text="{DynamicResource L.Instances.Stat.LastLaunch}" Classes="caption" />
+                                            <TextBlock x:Name="StatLastPlayed" Text="—"
+                                                       FontSize="17" FontWeight="Bold" MaxLines="1"
+                                                       Foreground="{DynamicResource NekoTextBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Border>
+                                </WrapPanel>
 
                                 <Border Classes="card-soft" Padding="14">
                                     <StackPanel Spacing="8">
@@ -520,7 +562,8 @@
                                                           Text="" />
                                             </StackPanel>
                                         </Grid>
-                                        <StackPanel Orientation="Horizontal" Spacing="20">
+                                        <!-- 全屏 / JVM 调优：可换行排列，窄窗口下不会顶出卡片 -->
+                                        <WrapPanel Orientation="Horizontal" ItemSpacing="20" LineSpacing="8">
                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                 <ToggleSwitch x:Name="FullscreenToggle" />
                                                 <TextBlock Text="{DynamicResource L.Instances.Launch.FullscreenLaunch}" FontSize="12.5"
@@ -535,7 +578,7 @@
                                                     <ComboBoxItem Content="{DynamicResource L.Instances.Launch.JvmTuning.Aggressive}" />
                                                 </ComboBox>
                                             </StackPanel>
-                                        </StackPanel>
+                                        </WrapPanel>
                                         <StackPanel Orientation="Horizontal" Spacing="8"
                                                     HorizontalAlignment="Right">
                                             <Button Classes="ghost" Content="{DynamicResource L.Instances.Launch.Reset}"

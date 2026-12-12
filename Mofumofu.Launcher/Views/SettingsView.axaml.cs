@@ -111,6 +111,7 @@ public partial class SettingsView : UserControl
         LoadSettings();
         _loading = false;
         ApplySearch(string.Empty);
+        RestoreActiveTab();
 
         AttachedToVisualTree += (_, _) =>
         {
@@ -254,6 +255,7 @@ public partial class SettingsView : UserControl
         if (_tabPanels.Length == 0) return;
         int previous = _activeTab;
         var direction = index >= previous ? 1 : -1;
+        PersistActiveTab(index);
 
         if (_searchBox is not null && !string.IsNullOrWhiteSpace(_searchBox.Text))
         {
@@ -297,6 +299,26 @@ public partial class SettingsView : UserControl
     {
         if (sender is NekoSideView { SelectedIndex: >= 0 } sideView)
             SelectTab(sideView.SelectedIndex);
+    }
+
+    /// <summary>恢复上次停留的分栏：老配置没有这个键时留在第一个分栏。</summary>
+    private void RestoreActiveTab()
+    {
+        int index = LauncherUiState.NormalizeSettingsTab(LocalSettings.Current.SettingsActiveTab);
+        if (index == _activeTab) return;
+
+        _activeTab = index;
+        for (int i = 0; i < _tabPanels.Length; i++) _tabPanels[i].IsVisible = i == index;
+        SideTabs.SelectedIndex = index;
+    }
+
+    /// <summary>记住当前所在的分栏，下次启动回到同一个分栏。</summary>
+    private static void PersistActiveTab(int index)
+    {
+        int value = LauncherUiState.NormalizeSettingsTab(index);
+        if (LocalSettings.Current.SettingsActiveTab == value) return;
+        LocalSettings.Current.SettingsActiveTab = value;
+        LocalSettings.Save();
     }
 
     private void OnSearchTextChanged(object? sender, TextChangedEventArgs e)
@@ -1802,16 +1824,29 @@ public partial class SettingsView : UserControl
     private async void StartUpdateDownload(GitHubUpdater.ReleaseInfo release)
     {
         AboutUpdateButton.IsEnabled = false;
+
+        // 启动器自身更新也接入下载任务体系：新建任务 → 出现在下载页与开始栏进度环里。
+        DownloadTaskHandle task = DownloadTaskService.Start(
+            L.T("Settings.About.Update.TaskTitle", "下载启动器更新 {0}", release.Tag.TrimStart('v', 'V')),
+            release.AssetName ?? "update.bin",
+            canPause: false);
+
         var progress = new Progress<double>(percent =>
-            AboutUpdateHint.Text = L.T("Settings.About.Update.Downloading", "下载中 {0:0}%", percent));
+        {
+            task.Report(percent, L.T("Settings.About.Update.Downloading", "下载中 {0:0}%", percent));
+            AboutUpdateHint.Text = L.T("Settings.About.Update.Downloading", "下载中 {0:0}%", percent);
+        });
+
         try
         {
             string path = await GitHubUpdater.DownloadAsync(release, progress).ConfigureAwait(true);
+            task.Complete(L.T("Settings.About.Update.Downloaded", "更新包已下载"));
             AboutUpdateHint.Text = L.T("Settings.About.Update.Downloaded", "更新包已下载");
             ShowInstallConfirmDialog(path);
         }
         catch (Exception error)
         {
+            task.Fail(error.Message);
             ResetAboutUpdateHint();
             Shell.Toast(L.T("Settings.About.UpdateFailed", "更新失败：{0}", error.Message));
         }

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -13,6 +15,7 @@ using MofuCore.Tools;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Agent;
+using Mofumofu.Launcher.Services.LogShare;
 using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
@@ -416,6 +419,8 @@ public static class CrashDialogContent
         };
         row.Children.Add(agentButton);
 
+        row.Children.Add(BuildShareButton(result));
+
         if (File.Exists(reportPath))
         {
             row.Children.Add(BuildOpenButton(L.T("Crash.Action.OpenReport", "打开崩溃报告"), reportPath));
@@ -426,6 +431,170 @@ public static class CrashDialogContent
         }
 
         return row;
+    }
+
+    /// <summary>崩溃日志分享：LogShare 分析 + 生成分享链接（原「LogShare 崩溃分析」插件的功能，已整合进本体）。</summary>
+    private static Button BuildShareButton(LogAnalysisResult result)
+    {
+        Button button = new()
+        {
+            Content = L.T("Crash.Action.Share", "上传崩溃日志获取分享链接"),
+            Classes = { "dialog-secondary", "dialog-action" },
+        };
+        button.Click += async (_, _) => await ShareCrashLogAsync(button, result);
+        return button;
+    }
+
+    private static async Task ShareCrashLogAsync(Button button, LogAnalysisResult result)
+    {
+        // 外发前先让玩家确认：日志内容会公开。
+        var confirm = MofuDialog.Stack(520, 12);
+        confirm.Children.Add(MofuDialog.Message(
+            L.T("Crash.Share.ConfirmText", "崩溃日志会上传到 LogShare 并生成公开的分享链接，便于他人协助排查。")));
+        confirm.Children.Add(DimLine(L.T("Crash.Share.Eula", LogShareClient.EulaNotice)));
+
+        Button cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => { });
+        Button agree = MofuDialog.Primary(L.T("Crash.Share.Agree", "同意并上传"), () => { });
+        cancel.Click += (_, _) => MofuDialog.Close(cancel);
+        agree.Click += async (_, _) =>
+        {
+            MofuDialog.Close(agree);
+            await RunShareAsync(result);
+        };
+
+        confirm.Children.Add(MofuDialog.Footer(cancel, agree));
+        Shell.Dialog(confirm, L.T("Crash.Share.Title", "分享崩溃日志"));
+    }
+
+    private static async Task RunShareAsync(LogAnalysisResult result)
+    {
+        Control progress = BuildShareProgress();
+        Shell.Dialog(progress, L.T("Crash.Share.Title", "分享崩溃日志"));
+
+        LogShareShareOutcome outcome;
+        try
+        {
+            outcome = await LogShareService.ShareCrashAsync(result);
+        }
+        catch (Exception error)
+        {
+            outcome = new LogShareShareOutcome { Success = false, Error = error.Message };
+        }
+
+        MofuDialog.Close(progress);
+        Shell.Dialog(BuildShareResult(outcome), L.T("Crash.Share.Title", "分享崩溃日志"));
+    }
+
+    private static Control BuildShareProgress()
+    {
+        var panel = MofuDialog.Stack(420, 10);
+        panel.Children.Add(MofuDialog.Message(
+            L.T("Crash.Share.Uploading", "正在上传并分析崩溃日志…")));
+        panel.Children.Add(DimLine(L.T("Crash.Share.Eula", LogShareClient.EulaNotice)));
+        return panel;
+    }
+
+    private static Control BuildShareResult(LogShareShareOutcome outcome)
+    {
+        var panel = MofuDialog.Stack(560, 12);
+
+        if (!outcome.Success)
+        {
+            panel.Children.Add(MofuDialog.Message(
+                L.T("Crash.Share.Failed", "上传失败：{0}", outcome.Error)));
+            Button close = MofuDialog.Secondary(L.T("Common.Close", "关闭"), () => { });
+            close.Click += (_, _) => MofuDialog.Close(close);
+            panel.Children.Add(MofuDialog.Footer(close));
+            return panel;
+        }
+
+        panel.Children.Add(MofuDialog.Message(
+            L.T("Crash.Share.Done", "崩溃日志已上传，分享链接：")));
+        panel.Children.Add(BuildLinkBox(outcome.Url));
+
+        Button copy = MofuDialog.Primary(L.T("Crash.Share.Copy", "复制链接"), () => { });
+        copy.Click += async (_, _) =>
+        {
+            try
+            {
+                if (TopLevel.GetTopLevel(copy)?.Clipboard is { } clipboard)
+                {
+                    await clipboard.SetTextAsync(outcome.Url);
+                    copy.Content = L.T("Crash.Share.Copied", "已复制 ✓");
+                }
+            }
+            catch
+            {
+            }
+        };
+        panel.Children.Add(MofuDialog.Footer(copy));
+
+        panel.Children.Add(DimLine(L.T("Crash.Share.Retention", "分享链接保留 7 天后自动失效。")));
+
+        LogShareInsights? insights = outcome.Insights;
+        if (insights is null || insights.IsEmpty)
+        {
+            panel.Children.Add(DimLine(L.T("Crash.Share.NoInsight", "未能识别出已知问题。")));
+        }
+        else
+        {
+            AppendInsightMessages(panel, L.T("Crash.Share.Problems", "检测到的问题"), insights.Problems);
+            AppendInsightMessages(panel, L.T("Crash.Share.Information", "附加信息"), insights.Information);
+        }
+
+        return panel;
+    }
+
+    private static Control BuildLinkBox(string url)
+    {
+        var box = new TextBox
+        {
+            Text = url,
+            IsReadOnly = true,
+            FontFamily = MonoFont,
+            FontSize = 12,
+            CornerRadius = NekoShape.TextField,
+        };
+        box.Classes.Add("field");
+        return box;
+    }
+
+    private static void AppendInsightMessages(StackPanel panel, string title, IReadOnlyList<LogShareMessage> messages)
+    {
+        if (messages.Count == 0) return;
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = 13,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = TextBrush,
+        });
+
+        foreach (LogShareMessage message in messages.Take(5))
+        {
+            string text = message.Counter > 1
+                ? "• " + message.Message + "（出现 " + message.Counter + " 次）"
+                : "• " + message.Message;
+            panel.Children.Add(new TextBlock
+            {
+                Text = text,
+                FontSize = 12.5,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = TextBrush,
+            });
+
+            foreach (string solution in message.Solutions.Take(3))
+            {
+                panel.Children.Add(new TextBlock
+                {
+                    Text = "  ↳ " + solution,
+                    FontSize = 12,
+                    Foreground = MutedBrush,
+                    TextWrapping = TextWrapping.Wrap,
+                });
+            }
+        }
     }
 
     private static Button BuildOpenButton(string text, string path)

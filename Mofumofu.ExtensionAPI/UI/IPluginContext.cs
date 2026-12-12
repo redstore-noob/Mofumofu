@@ -3,6 +3,7 @@ using Mofumofu.ExtensionAPI.Actions;
 using Mofumofu.ExtensionAPI.Downloads;
 using Mofumofu.ExtensionAPI.Game;
 using Mofumofu.ExtensionAPI.Java;
+using Mofumofu.ExtensionAPI.Sandbox;
 using Mofumofu.ExtensionAPI.Tools;
 
 namespace Mofumofu.ExtensionAPI.UI;
@@ -78,4 +79,18 @@ public interface IPluginContext
 
     IMemoryInfo MemoryInfo => throw new NotSupportedException(
         "当前宿主未接线 IMemoryInfo。");
+
+    /// <summary>
+    /// 本插件的沙箱：独立数据目录 + 插件自己的密钥保险箱。
+    /// 插件之间互相不可见，也拿不到启动器的全局凭据。
+    /// </summary>
+    IPluginSandbox Sandbox => throw new NotSupportedException(
+        "当前宿主未接线 IPluginSandbox（沙箱能力不可用）。");
+
+    /// <summary>
+    /// 宿主的非敏感概览（版本号、实例数、账号数等聚合数字）。
+    /// 不含账号名、令牌、文件路径等真实数据。
+    /// </summary>
+    IHostInfo Host => throw new NotSupportedException(
+        "当前宿主未接线 IHostInfo。");
 }

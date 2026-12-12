@@ -27,5 +27,19 @@
   "Crash.Rescue.DoneTitle": "Rettung erfolgreich — Stand vor dem Start wiederhergestellt",
   "Crash.Rescue.DoneHint": "Der vorherige Stand wurde als Sicherheits-Snapshot gespeichert und kann jederzeit wiederhergestellt werden. Du kannst das Spiel jetzt neu starten.",
   "Crash.Rescue.Action.Relaunch": "Spiel neu starten",
-  "Crash.Rescue.Failed": "Rettung fehlgeschlagen: {0}"
+  "Crash.Rescue.Failed": "Rettung fehlgeschlagen: {0}",
+  "Crash.Action.Share": "Absturzprotokoll für Freigabelink hochladen",
+  "Crash.Share.Title": "Absturzprotokoll teilen",
+  "Crash.Share.ConfirmText": "Das Absturzprotokoll wird auf LogShare hochgeladen und erzeugt einen öffentlichen Freigabelink, damit andere bei der Fehlersuche helfen können.",
+  "Crash.Share.Eula": "Mit dem Upload stimmst du den Nutzungsbedingungen und der Datenschutzerklärung von LogShare zu: Der Inhalt wird öffentlich, nach 7 Tagen automatisch gelöscht und darf keine Passwörter oder Tokens enthalten.",
+  "Crash.Share.Agree": "Zustimmen und hochladen",
+  "Crash.Share.Uploading": "Absturzprotokoll wird hochgeladen und analysiert…",
+  "Crash.Share.Done": "Absturzprotokoll hochgeladen. Freigabelink:",
+  "Crash.Share.Copy": "Link kopieren",
+  "Crash.Share.Copied": "Kopiert ✓",
+  "Crash.Share.Failed": "Hochladen fehlgeschlagen: {0}",
+  "Crash.Share.Problems": "Erkannte Probleme",
+  "Crash.Share.Information": "Zusatzinformationen",
+  "Crash.Share.NoInsight": "Keine bekannten Probleme erkannt.",
+  "Crash.Share.Retention": "Freigabelinks laufen nach 7 Tagen automatisch ab."
 }

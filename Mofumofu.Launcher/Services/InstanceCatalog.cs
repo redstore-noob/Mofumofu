@@ -22,11 +22,96 @@ public static class InstanceCatalog
 {
     private static readonly Dictionary<string, IImage?> IconCache = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// 扫描所有已登记的 Minecraft 文件夹：主目录在前，实例混在一起列出
+    /// （插件 API 的约定：不同目录的实例会混在一起）。
+    /// </summary>
     public static IReadOnlyList<InstanceSnapshot> Scan()
     {
-        var root = ResolveGameDirectory();
-        var versionsRoot = Path.Combine(root, "versions");
         var result = new List<InstanceSnapshot>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string root in ResolveGameDirectories())
+        {
+            foreach (InstanceSnapshot snapshot in ScanDirectory(root))
+            {
+                if (seen.Add(snapshot.Id))
+                {
+                    result.Add(snapshot);
+                }
+            }
+        }
+
+        // 一个目录都没登记时退回主目录，保证列表不至于空掉。
+        if (result.Count == 0)
+        {
+            return ScanDirectory(ResolveGameDirectory());
+        }
+
+        result.Sort((left, right) =>
+        {
+            var byTime = right.LastPlayed.CompareTo(left.LastPlayed);
+            return byTime != 0 ? byTime : string.Compare(left.Name, right.Name, StringComparison.OrdinalIgnoreCase);
+        });
+
+        return result;
+    }
+
+    /// <summary>已登记的所有 Minecraft 文件夹（主游戏目录 + 额外登记的目录）。</summary>
+    public static IReadOnlyList<string> ResolveGameDirectories()
+    {
+        try
+        {
+            return MofuCore.Config.YamlRead.GameDirectories;
+        }
+        catch (Exception)
+        {
+            return Array.Empty<string>();
+        }
+    }
+
+    /// <summary>统计某个游戏目录里大致有多少个实例：只看 versions 下带版本 JSON 的目录。</summary>
+    public static int CountInstances(string root)
+    {
+        if (string.IsNullOrWhiteSpace(root)) return 0;
+
+        string versionsRoot;
+        try
+        {
+            versionsRoot = Path.Combine(root, "versions");
+            if (!Directory.Exists(versionsRoot)) return 0;
+        }
+        catch (Exception)
+        {
+            return 0;
+        }
+
+        int count = 0;
+        try
+        {
+            foreach (string directory in Directory.GetDirectories(versionsRoot))
+            {
+                string id = Path.GetFileName(directory);
+                if (string.IsNullOrWhiteSpace(id)) continue;
+                if (id.StartsWith(".mofu-update-", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!File.Exists(Path.Combine(directory, id + ".json"))) continue;
+                count++;
+            }
+        }
+        catch (Exception)
+        {
+            return count;
+        }
+
+        return count;
+    }
+
+    /// <summary>扫描指定游戏目录下的实例。</summary>
+    public static IReadOnlyList<InstanceSnapshot> ScanDirectory(string root)
+    {
+        var result = new List<InstanceSnapshot>();
+        if (string.IsNullOrWhiteSpace(root)) return result;
+        var versionsRoot = Path.Combine(root, "versions");
         if (!Directory.Exists(versionsRoot)) return result;
 
         string[] directories;
@@ -110,13 +195,8 @@ public static class InstanceCatalog
     }
 
     private static string ContentDirectoryFor(string root, string id, string name)
-    {
-        var instanceRoot = MofuCore.Config.YamlRead.DefaultVersionIsolation
-            ? Path.Combine(root, "versions", id)
-            : root;
-        var isolated = Path.Combine(instanceRoot, name);
-        return Directory.Exists(isolated) ? isolated : Path.Combine(root, name);
-    }
+        => MofuCore.Launch.VersionIsolation.ResolveContentDirectory(
+            root, id, name, MofuCore.Config.YamlRead.DefaultVersionIsolation);
 
     private static int CountFiles(string directory)
     {

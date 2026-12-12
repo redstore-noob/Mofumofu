@@ -83,5 +83,18 @@
   "Home.DailySeed.Copy": "Copy seed",
   "Home.DailySeed.Copied": "Copied today's seed: {0}",
   "Home.DailySeed.NoClipboard": "Clipboard unavailable",
-  "Home.DailySeed.CopyFailed": "Couldn't copy the seed. Try again"
+  "Home.DailySeed.CopyFailed": "Couldn't copy the seed. Try again",
+  "Widgets.save-gallery.Title": "Save Gallery",
+  "Widgets.save-gallery.Desc": "Thumbnails of recently played saves; click one to jump straight into that world",
+  "Home.SaveGallery.Loading": "Scanning…",
+  "Home.SaveGallery.Count": "{0} saves",
+  "Home.SaveGallery.EmptyHint": "No saves yet — create a world in game and its thumbnail shows up here",
+  "Home.SaveGallery.RefreshTip": "Rescan saves",
+  "Home.SaveGallery.PlayTip": "Launch and enter \"{0}\"",
+  "Home.SaveGallery.Entering": "Entering \"{0}\"",
+  "Home.SaveGallery.Meta": "{0} · {1}",
+  "Home.SaveGallery.Shared": "Default instance",
+  "Home.SaveGallery.RecentInstances": "Recently played instances",
+  "Home.SaveGallery.InstanceLaunched": "Launching {0}",
+  "Home.QuickPlay.Unsupported": "The version of \"{0}\" does not support quick play — it was started normally, pick the save manually"
 }

@@ -177,6 +177,63 @@ public sealed class LocalSettings
     public int ZhongkaoMonth { get; set; }
     public int ZhongkaoDay { get; set; }
 
+    // ---- 各页面「当前选中项 / 当前标签页 / 当前排序」等界面状态 ----
+    // 这些都是用户主动选过、期望下次启动还在的东西，统一挂在本地设置里。
+
+    /// <summary>下载页当前所在的标签（minecraft/mod/modpack/shader/resourcepack/java/extension/tasks）。</summary>
+    public string DownloadActiveTab { get; set; } = "minecraft";
+
+    /// <summary>音乐页当前所在的来源（local/cloud/favorites/roam/playlists）。</summary>
+    public string MusicSource { get; set; } = "local";
+
+    /// <summary>音乐列表的排序方式（title 按标题 / duration 按时长）。</summary>
+    public string MusicSortOrder { get; set; } = "title";
+
+    /// <summary>音乐页当前选中的歌单 ID（对应 MusicSettings.Playlists 里的条目）。</summary>
+    public string MusicActivePlaylistId { get; set; } = string.Empty;
+
+    /// <summary>上次播放的歌曲 ID（local:文件路径 或 netease:数字）。</summary>
+    public string LastMusicTrackId { get; set; } = string.Empty;
+
+    /// <summary>上次播放的歌曲标题：曲目已经不在曲库里时用它兜底提示。</summary>
+    public string LastMusicTrackTitle { get; set; } = string.Empty;
+
+    /// <summary>上次播放的歌曲作者。</summary>
+    public string LastMusicTrackArtist { get; set; } = string.Empty;
+
+    /// <summary>上次播放停下的位置（秒）。</summary>
+    public double LastMusicPositionSeconds { get; set; }
+
+    /// <summary>插件页当前选中的插件 ID。</summary>
+    public string PluginsSelectedId { get; set; } = string.Empty;
+
+    /// <summary>服务器页当前所在的来源标签（local 本地 / remote 远程）。</summary>
+    public string ServersSourceTab { get; set; } = "local";
+
+    /// <summary>服务器详情当前所在的标签（overview/files/backups/properties/actions）。</summary>
+    public string ServersDetailTab { get; set; } = "overview";
+
+    /// <summary>服务器页当前选中的服务器 ID。</summary>
+    public string ServersSelectedId { get; set; } = string.Empty;
+
+    /// <summary>创作中心当前打开的工具 ID。</summary>
+    public string CreatorToolId { get; set; } = string.Empty;
+
+    /// <summary>命令生成器当前的分类筛选（all/player/world/block/entity/message）。</summary>
+    public string CreatorCommandCategory { get; set; } = "all";
+
+    /// <summary>命令生成器当前选中的命令规格 ID。</summary>
+    public string CreatorCommandSpecId { get; set; } = string.Empty;
+
+    /// <summary>命令生成器「历史与收藏」当前所在的标签：true 收藏 / false 最近使用。</summary>
+    public bool CreatorCommandFavoritesTab { get; set; }
+
+    /// <summary>设置页当前所在的分栏索引（0 游戏 / 1 通用 / 2 界面 / 3 网络 / 4 MofuAgent / 5 关于）。</summary>
+    public int SettingsActiveTab { get; set; }
+
+    /// <summary>实例详情页当前停在哪个标签（0 概览 / 1 启动设置 / 2 Java / 3 内容 / 4 游戏设置 / 5 管理）。</summary>
+    public int InstancesActiveTab { get; set; }
+
     public static LocalSettings Current { get; private set; } = new();
 
     private static readonly object Gate = new();
@@ -213,6 +270,7 @@ public sealed class LocalSettings
                     // 兼容反序列化直接命中明文属性的情形：仍带密文前缀时补做解密。
                     if (AgentSecretProtector.LooksEncrypted(parsed.CurseForgeApiKey))
                         parsed.CurseForgeApiKey = AgentSecretProtector.Unprotect(parsed.CurseForgeApiKey);
+                    parsed.Normalize();
                     Current = parsed;
                     decryptFailed = AgentSecretProtector.DecryptFailed;
                 }
@@ -231,6 +289,49 @@ public sealed class LocalSettings
             if (decryptFailed)
                 LogWrite.Write("ERROR", "[LocalSettings] 部分加密凭据无法解密（可能换过账户/机器或主密钥丢失），未改动的值不会被覆盖。");
         }
+    }
+
+    /// <summary>
+    /// 归一化：空值兜底 + 非法值夹回合法范围。
+    /// 老配置文件没有这些键时用默认值兜底，手改坏的键也不会把界面切到不存在的标签。
+    /// </summary>
+    public void Normalize()
+    {
+        DownloadActiveTab = LauncherUiState.NormalizeDownloadTab(DownloadActiveTab);
+        MusicSource = LauncherUiState.NormalizeMusicSource(MusicSource);
+        MusicSortOrder = LauncherUiState.NormalizeMusicSortOrder(MusicSortOrder);
+        MusicActivePlaylistId ??= string.Empty;
+        LastMusicTrackId ??= string.Empty;
+        LastMusicTrackTitle ??= string.Empty;
+        LastMusicTrackArtist ??= string.Empty;
+        if (double.IsNaN(LastMusicPositionSeconds) || double.IsInfinity(LastMusicPositionSeconds) ||
+            LastMusicPositionSeconds < 0)
+        {
+            LastMusicPositionSeconds = 0;
+        }
+
+        PluginsSelectedId ??= string.Empty;
+        ServersSourceTab = LauncherUiState.NormalizeServerSource(ServersSourceTab);
+        ServersDetailTab = LauncherUiState.NormalizeServerDetailTab(ServersDetailTab);
+        ServersSelectedId ??= string.Empty;
+        CreatorToolId ??= string.Empty;
+        CreatorCommandCategory = LauncherUiState.NormalizeCommandCategory(CreatorCommandCategory);
+        CreatorCommandSpecId ??= string.Empty;
+        SettingsActiveTab = LauncherUiState.NormalizeSettingsTab(SettingsActiveTab);
+    }
+
+    /// <summary>把设置序列化成 YAML（与 Save() 落盘用的格式一致）。</summary>
+    public static string SerializeToYaml(LocalSettings settings) => Serializer.Serialize(settings);
+
+    /// <summary>
+    /// 从 YAML 反序列化设置并归一化。
+    /// 老配置文件缺键时用默认值兜底，非法值夹回合法范围。
+    /// </summary>
+    public static LocalSettings DeserializeFromYaml(string yaml)
+    {
+        LocalSettings parsed = Deserializer.Deserialize<LocalSettings>(yaml) ?? new LocalSettings();
+        parsed.Normalize();
+        return parsed;
     }
 
     /// <summary>把损坏的设置文件重命名备份，避免后续 Save 覆盖原始内容。</summary>
@@ -326,4 +427,68 @@ public sealed class QuickServerEntry
 {
     public string Name { get; set; } = string.Empty;
     public string Address { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// 各页面「当前选中项 / 当前标签页」这类界面状态的合法取值与归一化。
+/// <see cref="LocalSettings"/> 里的相关键都由这里兜底：配置文件被手改坏时不会把界面切到不存在的标签。
+/// </summary>
+public static class LauncherUiState
+{
+    /// <summary>下载页的标签页 id（与 DownloadView 侧栏项的 Tag 一致）。</summary>
+    public static readonly string[] DownloadTabs =
+        ["minecraft", "mod", "modpack", "shader", "resourcepack", "java", "extension", "tasks"];
+
+    /// <summary>音乐页的来源 id（与 MusicView 侧栏项的 Tag 一致）。</summary>
+    public static readonly string[] MusicSources = ["local", "cloud", "favorites", "roam", "playlists"];
+
+    /// <summary>音乐列表的排序方式：title 按标题 / duration 按时长。</summary>
+    public static readonly string[] MusicSortOrders = ["title", "duration"];
+
+    /// <summary>服务器页的来源标签。</summary>
+    public static readonly string[] ServerSources = ["local", "remote"];
+
+    /// <summary>服务器详情的标签页 id。</summary>
+    public static readonly string[] ServerDetailTabs =
+        ["overview", "files", "backups", "properties", "actions"];
+
+    /// <summary>命令生成器的分类筛选（all 之外与 CommandSpecs.Categories 一致）。</summary>
+    public static readonly string[] CommandCategories =
+        ["all", "player", "world", "block", "entity", "message"];
+
+    /// <summary>设置页的分栏数量（游戏 / 通用 / 界面 / 网络 / MofuAgent / 关于）。</summary>
+    public const int SettingsTabCount = 6;
+
+    /// <summary>下载页标签：不是已知值就退回第一个标签。</summary>
+    public static string NormalizeDownloadTab(string? value) => Pick(DownloadTabs, value, DownloadTabs[0]);
+
+    /// <summary>音乐页来源：不是已知值就退回本地音乐。</summary>
+    public static string NormalizeMusicSource(string? value) => Pick(MusicSources, value, MusicSources[0]);
+
+    /// <summary>音乐排序：不是已知值就退回按标题。</summary>
+    public static string NormalizeMusicSortOrder(string? value) => Pick(MusicSortOrders, value, MusicSortOrders[0]);
+
+    /// <summary>服务器来源标签：不是已知值就退回本地。</summary>
+    public static string NormalizeServerSource(string? value) => Pick(ServerSources, value, ServerSources[0]);
+
+    /// <summary>服务器详情标签：不是已知值就退回概览。</summary>
+    public static string NormalizeServerDetailTab(string? value) => Pick(ServerDetailTabs, value, ServerDetailTabs[0]);
+
+    /// <summary>命令生成器分类：不是已知值就退回全部。</summary>
+    public static string NormalizeCommandCategory(string? value) => Pick(CommandCategories, value, CommandCategories[0]);
+
+    /// <summary>设置页分栏：夹回 0 .. 分栏数-1。</summary>
+    public static int NormalizeSettingsTab(int value) => Math.Clamp(value, 0, SettingsTabCount - 1);
+
+    private static string Pick(string[] allowed, string? value, string fallback)
+    {
+        string trimmed = (value ?? string.Empty).Trim();
+        if (trimmed.Length == 0) return fallback;
+        foreach (string candidate in allowed)
+        {
+            if (string.Equals(candidate, trimmed, StringComparison.OrdinalIgnoreCase)) return candidate;
+        }
+
+        return fallback;
+    }
 }

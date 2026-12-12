@@ -481,29 +481,8 @@ public class GameLaunch
 
     /// <summary>版本隔离开启时使用 versions/{versionId}（不存在则创建），关闭时用共享根目录。</summary>
     private static string ResolveDefaultGameDirectory(string minecraftDirectory, string versionId)
-    {
-        if (!Config.YamlRead.DefaultVersionIsolation)
-        {
-            return minecraftDirectory;
-        }
-
-        try
-        {
-            string checkedVersionId = VersionLoader.ValidateVersionId(versionId);
-            string isolated = Path.Combine(minecraftDirectory, "versions", checkedVersionId);
-            Directory.CreateDirectory(isolated);
-            foreach (string sub in (string[])["mods", "saves", "resourcepacks", "config"])
-            {
-                Directory.CreateDirectory(Path.Combine(isolated, sub));
-            }
-
-            return isolated;
-        }
-        catch (Exception)
-        {
-            return minecraftDirectory;
-        }
-    }
+        => VersionIsolation.ResolveGameDirectory(
+            minecraftDirectory, versionId, Config.YamlRead.DefaultVersionIsolation);
 
     public static IReadOnlyList<string> BuildServerArguments(string serverHost, int serverPort = 25565)
     {
@@ -530,7 +509,9 @@ public class GameLaunch
 
     public static IReadOnlyList<string> BuildWorldArguments(string worldName)
     {
-        return string.IsNullOrWhiteSpace(worldName) ? [] : ["--quickPlaySingleplayer", worldName];
+        // 原版 1.20+ 的直连世界开关是 --quickPlaySingle；
+        // 旧写法 --quickPlaySingleplayer 是第三方启动器约定，原版不认，碰上会拒绝启动。
+        return string.IsNullOrWhiteSpace(worldName) ? [] : ["--quickPlaySingle", worldName];
     }
 
     public static bool IsValidOfflineUsername(string username)

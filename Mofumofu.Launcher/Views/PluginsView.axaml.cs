@@ -17,6 +17,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Plugins;
+using Mofumofu.Launcher.Services.Rewind;
 using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
@@ -30,6 +31,11 @@ public partial class PluginsView : UserControl
     public PluginsView()
     {
         InitializeComponent();
+
+        // 恢复上次选中的插件；插件已经不在了就当没选过
+        string remembered = LocalSettings.Current.PluginsSelectedId;
+        _selectedId = remembered.Length > 0 && PluginManager.ById(remembered) is not null ? remembered : string.Empty;
+
         PluginManager.PluginsChanged += OnPluginsChanged;
         DetachedFromVisualTree += (_, _) => PluginManager.PluginsChanged -= OnPluginsChanged;
 
@@ -227,10 +233,19 @@ public partial class PluginsView : UserControl
     private void SelectPlugin(string pluginId)
     {
         _selectedId = pluginId;
+        PersistSelectedPlugin();
         RenderList();
         UpdateInfoPanel();
         UiAnimations.Reset(PluginInfoCard);
         UiAnimations.FadeSlideIn(PluginInfoCard, 0.995, 6, 160);
+    }
+
+    /// <summary>记住当前选中的插件，下次启动回到同一个插件。</summary>
+    private void PersistSelectedPlugin()
+    {
+        if (string.Equals(LocalSettings.Current.PluginsSelectedId, _selectedId, StringComparison.Ordinal)) return;
+        LocalSettings.Current.PluginsSelectedId = _selectedId;
+        LocalSettings.Save();
     }
 
     private void UpdateInfoPanel()
@@ -605,6 +620,7 @@ public partial class PluginsView : UserControl
             if (NekoexInstaller.Uninstall(runtime.Manifest.Id))
             {
                 _selectedId = string.Empty;
+                PersistSelectedPlugin();
                 PluginManager.Rescan();
                 Shell.Toast(L.T("Pages.Plugins.Toast.Uninstalled", "已卸载 {0}", runtime.Manifest.Name));
             }
@@ -652,6 +668,104 @@ public partial class PluginsView : UserControl
     {
         Shell.Go("download");
         DownloadView.OpenExtensionTab();
+    }
+
+    /// <summary>回滚启动器：把设置、插件状态与已装插件恢复成快照时的样子（装插件炸了就能退回去）。</summary>
+    private void OnRollbackLauncherClick(object? sender, RoutedEventArgs e)
+    {
+        IReadOnlyList<LauncherRewindSnapshot> snapshots = LauncherRewindService.ListSnapshots();
+        if (snapshots.Count == 0)
+        {
+            Shell.Toast(L.T("Pages.Plugins.Rollback.Empty", "还没有可回滚的快照。"));
+            return;
+        }
+
+        var panel = MofuDialog.Stack(520, 10);
+        panel.Children.Add(MofuDialog.Message(L.T(
+            "Pages.Plugins.Rollback.Hint",
+            "回滚会把设置、插件状态与已装插件恢复成快照时的样子。当前状态会先自动存一份。")));
+
+        foreach (LauncherRewindSnapshot snapshot in snapshots)
+        {
+            Button item = new()
+            {
+                Content = BuildSnapshotRow(snapshot),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Classes = { "dialog-secondary" },
+            };
+            item.Click += (_, _) => ConfirmRollback(snapshot);
+            panel.Children.Add(item);
+        }
+
+        Button close = MofuDialog.Secondary(L.T("Common.Close", "关闭"), () => { });
+        close.Click += (_, _) => MofuDialog.Close(close);
+        panel.Children.Add(MofuDialog.Footer(close));
+
+        Shell.Dialog(panel, L.T("Pages.Plugins.Rollback.Title", "回滚启动器"));
+    }
+
+    private static Control BuildSnapshotRow(LauncherRewindSnapshot snapshot)
+    {
+        var row = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Left };
+        row.Children.Add(new TextBlock
+        {
+            Text = snapshot.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"),
+            FontSize = 12.5,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ThemeTokens.Brush("NekoTextBrush"),
+        });
+        row.Children.Add(new TextBlock
+        {
+            Text = DescribeReason(snapshot.Reason) + " · " + snapshot.FileCount + " 个文件",
+            FontSize = 11,
+            Foreground = ThemeTokens.Brush("NekoMutedBrush"),
+        });
+        return row;
+    }
+
+    private static string DescribeReason(string reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason)) return L.T("Pages.Plugins.Rollback.Snapshot", "手动快照");
+        if (reason.StartsWith("plugin-install:", StringComparison.Ordinal))
+        {
+            return L.T("Pages.Plugins.Rollback.AutoInstall", "安装插件前自动快照") + "（" + reason["plugin-install:".Length..] + "）";
+        }
+
+        if (reason == "before-rollback") return L.T("Pages.Plugins.Rollback.Before", "回滚前自动快照");
+        return reason;
+    }
+
+    private void ConfirmRollback(LauncherRewindSnapshot snapshot)
+    {
+        string stamp = snapshot.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss");
+
+        var content = MofuDialog.Stack(420, 12);
+        content.Children.Add(MofuDialog.Message(
+            L.T("Pages.Plugins.Rollback.Confirm", "回滚到 {0} 的快照？", stamp)));
+
+        Button cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => { });
+        cancel.Click += (_, _) => MofuDialog.Close(cancel);
+
+        Button confirm = MofuDialog.Primary(L.T("Pages.Plugins.Rollback.Action", "回滚"), () => { });
+        confirm.Click += (_, _) =>
+        {
+            MofuDialog.Close(confirm);
+
+            bool succeeded = LauncherRewindService.Rollback(snapshot.Id, out string error);
+            if (succeeded)
+            {
+                Shell.Toast(L.T("Pages.Plugins.Rollback.Done", "已回滚到 {0}。", stamp));
+                PluginManager.Rescan();
+            }
+            else
+            {
+                Shell.Toast(L.T("Pages.Plugins.Rollback.Failed", "回滚失败：{0}", error));
+            }
+        };
+
+        content.Children.Add(MofuDialog.Footer(cancel, confirm));
+        Shell.Dialog(content, L.T("Pages.Plugins.Rollback.Title", "回滚启动器"));
     }
 
     private void OnReloadPluginsClick(object? sender, RoutedEventArgs e)

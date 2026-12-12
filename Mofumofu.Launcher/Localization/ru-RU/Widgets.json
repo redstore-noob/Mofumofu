@@ -83,5 +83,18 @@
   "Home.DailySeed.Copy": "Копировать сид",
   "Home.DailySeed.Copied": "Сид дня скопирован: {0}",
   "Home.DailySeed.NoClipboard": "Буфер обмена недоступен",
-  "Home.DailySeed.CopyFailed": "Не удалось скопировать сид. Повторите попытку"
+  "Home.DailySeed.CopyFailed": "Не удалось скопировать сид. Повторите попытку",
+  "Widgets.save-gallery.Title": "Галерея миров",
+  "Widgets.save-gallery.Desc": "Миниатюры недавно открытых миров; клик сразу запускает выбранный мир",
+  "Home.SaveGallery.Loading": "Сканирование…",
+  "Home.SaveGallery.Count": "Миров: {0}",
+  "Home.SaveGallery.EmptyHint": "Миров пока нет — создайте мир в игре, и его миниатюра появится здесь",
+  "Home.SaveGallery.RefreshTip": "Пересканировать миры",
+  "Home.SaveGallery.PlayTip": "Запустить и войти в «{0}»",
+  "Home.SaveGallery.Entering": "Вход в «{0}»",
+  "Home.SaveGallery.Meta": "{0} · {1}",
+  "Home.SaveGallery.Shared": "Основной экземпляр",
+  "Home.SaveGallery.RecentInstances": "Недавние экземпляры",
+  "Home.SaveGallery.InstanceLaunched": "Запуск {0}",
+  "Home.QuickPlay.Unsupported": "Версия «{0}» не поддерживает быстрый вход — игра запущена обычным способом, выберите мир вручную"
 }

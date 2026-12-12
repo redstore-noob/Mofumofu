@@ -83,5 +83,18 @@
   "Home.DailySeed.Copy": "Kopii semon",
   "Home.DailySeed.Copied": "Kopiis la hodiaŭan semon: {0}",
   "Home.DailySeed.NoClipboard": "Tondejo ne disponeblas",
-  "Home.DailySeed.CopyFailed": "Ne eblis kopii la semon; reprovu"
+  "Home.DailySeed.CopyFailed": "Ne eblis kopii la semon; reprovu",
+  "Widgets.save-gallery.Title": "Galeria de konservajĵoj",
+  "Widgets.save-gallery.Desc": "Antaŭprevoj de lastaj ludaj mondoj; alklaku por eniri la mondon",
+  "Home.SaveGallery.Loading": "Skanado…",
+  "Home.SaveGallery.Count": "{0} konservajĵoj",
+  "Home.SaveGallery.EmptyHint": "Ankoraŭ neniu konservajo — kreu mondon en la ludo kaj ĝia antaŭprevo aperos ĉi tie",
+  "Home.SaveGallery.RefreshTip": "Reskani konservajĵojn",
+  "Home.SaveGallery.PlayTip": "Lanĉi kaj eniri „{0}“",
+  "Home.SaveGallery.Entering": "Enirante „{0}“",
+  "Home.SaveGallery.Meta": "{0} · {1}",
+  "Home.SaveGallery.Shared": "Defaŭlta instalo",
+  "Home.SaveGallery.RecentInstances": "Lastaj ludaj instaloj",
+  "Home.SaveGallery.InstanceLaunched": "Lanĉante {0}",
+  "Home.QuickPlay.Unsupported": "La versio de „{0}“ ne subtenas rapidan eniron — la ludis startis normale, elektu la konservajxon mem"
 }

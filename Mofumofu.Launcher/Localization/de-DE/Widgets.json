@@ -83,5 +83,18 @@
   "Home.DailySeed.Copy": "Seed kopieren",
   "Home.DailySeed.Copied": "Heutigen Seed kopiert: {0}",
   "Home.DailySeed.NoClipboard": "Zwischenablage nicht verfügbar",
-  "Home.DailySeed.CopyFailed": "Seed konnte nicht kopiert werden. Bitte erneut versuchen"
+  "Home.DailySeed.CopyFailed": "Seed konnte nicht kopiert werden. Bitte erneut versuchen",
+  "Widgets.save-gallery.Title": "Speicherstand-Galerie",
+  "Widgets.save-gallery.Desc": "Vorschaubilder zuletzt gespielter Welten; ein Klick startet direkt die Welt",
+  "Home.SaveGallery.Loading": "Wird gesucht…",
+  "Home.SaveGallery.Count": "{0} Speicherstände",
+  "Home.SaveGallery.EmptyHint": "Noch keine Welten — erstelle im Spiel eine Welt, dann erscheint hier das Vorschaubild",
+  "Home.SaveGallery.RefreshTip": "Speicherstände neu suchen",
+  "Home.SaveGallery.PlayTip": "Starten und „{0}“ öffnen",
+  "Home.SaveGallery.Entering": "„{0}“ wird geöffnet",
+  "Home.SaveGallery.Meta": "{0} · {1}",
+  "Home.SaveGallery.Shared": "Standardinstanz",
+  "Home.SaveGallery.RecentInstances": "Zuletzt gespielte Instanzen",
+  "Home.SaveGallery.InstanceLaunched": "{0} wird gestartet",
+  "Home.QuickPlay.Unsupported": "Die Version von „{0}“ unterstützt kein Schnellstarten — der Start erfolgte normal, bitte den Speicherstand manuell wählen"
 }

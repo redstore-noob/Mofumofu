@@ -223,7 +223,38 @@ public partial class DownloadView : UserControl
 
         RefreshVersions();
 
+        RestoreActiveTab();
+
         _ready = true;
+    }
+
+    /// <summary>
+    /// 恢复上次停留的下载标签。老配置没有这个键时留在默认的第一个标签。
+    /// 恢复时不走交叉过渡动画：启动时直接切到目标面板即可。
+    /// </summary>
+    private void RestoreActiveTab()
+    {
+        string tab = LauncherUiState.NormalizeDownloadTab(LocalSettings.Current.DownloadActiveTab);
+
+        int next = -1;
+        for (int i = 0; i < _tabButtons.Count; i++)
+        {
+            if (string.Equals(_tabButtons[i].Tag as string, tab, StringComparison.Ordinal))
+            {
+                next = i;
+                break;
+            }
+        }
+
+        if (next < 0 || next == _activeTabIndex) return;
+
+        for (int i = 0; i < _tabPanels.Count; i++) _tabPanels[i].IsVisible = i == next;
+        _activeTabIndex = next;
+        SideTabs.SelectedItem = _tabButtons[next];
+
+        // 这两个标签的内容是切过去时才懒加载的，恢复路径不走 SelectTab，这里补上。
+        if (string.Equals(tab, "java", StringComparison.Ordinal)) _ = LoadJavaCandidatesAsync();
+        else if (string.Equals(tab, "extension", StringComparison.Ordinal)) _ = RefreshExtensionEntriesAsync();
     }
 
     private bool TryLoadVersionCache(out DateTimeOffset savedAt)
@@ -852,6 +883,8 @@ public partial class DownloadView : UserControl
         var direction = next >= previous ? 1 : -1;
         _activeTabIndex = next;
 
+        PersistActiveTab(tab);
+
         // 旧页不立刻藏：留在原地顺着方向荡出去，和新页的荡入叠在一起（面板都放在 Grid 的同一格）。
         // 新页垫在上面从透明荡入，下面的旧页透出来，形成交叉过渡；旧页荡完再真正藏掉。
         for (var i = 0; i < _tabPanels.Count; i++)
@@ -880,6 +913,14 @@ public partial class DownloadView : UserControl
         {
             _ = RefreshExtensionEntriesAsync();
         }
+    }
+
+    /// <summary>记住当前所在的下载标签，下次启动回到同一个标签。</summary>
+    private static void PersistActiveTab(string tab)
+    {
+        if (string.Equals(LocalSettings.Current.DownloadActiveTab, tab, StringComparison.Ordinal)) return;
+        LocalSettings.Current.DownloadActiveTab = tab;
+        LocalSettings.Save();
     }
 
     private async Task LoadVersionsAsync()

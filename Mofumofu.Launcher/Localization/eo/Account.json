@@ -15,6 +15,8 @@
   "Account.Toast.Added": "Aldonis la konton „{0}“",
   "Account.Toast.AddOfflineFailed": "Malsukcesis konservi la eksterretan konton: {0}",
   "Account.Appearance.Title": "Aspekto de la ludanto",
+  "Account.Avatar.NoSkin": "Ankoraŭ neniu skintexturo, nun monatas la unua litero",
+  "Account.Avatar.Tip": "Skin-avataro de la nuna konto",
   "Account.Cape.BadSize": "La proporcio de la manteksturo devas esti 2:1 (ekz-e 64×32 aŭ 128×64)",
   "Account.Cape.Edit": "Redakti la mantelon",
   "Account.Cape.FileType": "Manteksturo",

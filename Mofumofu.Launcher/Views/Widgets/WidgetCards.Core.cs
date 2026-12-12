@@ -9,7 +9,6 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using MofuCore.Config;
-using MofuCore.Launch;
 using MofuCore.Log;
 using MofuCore.Server;
 using MofuCore.Tools;
@@ -24,7 +23,7 @@ internal static partial class WidgetCards
 {
     private static string SelectedInstanceName => GameState.SelectedVersion;
 
-    public static Control RecentWorlds()
+    public static Control RecentWorlds(WidgetSizeContext size)
     {
         var rowsHost = new StackPanel { Spacing = 4 };
 
@@ -34,6 +33,11 @@ internal static partial class WidgetCards
             L.T("Home.Worlds.Loading", "扫描中…"),
             actions,
             rowsHost);
+
+        // 窄尺寸只留世界名；中尺寸补副标题；宽尺寸再补一行入口。
+        int limit = size.IsSmall ? 3 : size.IsMedium ? 5 : 8;
+        bool showSubtitle = !size.IsSmall;
+        bool showPlay = !size.IsSmall;
 
         async void Refresh()
         {
@@ -52,22 +56,34 @@ internal static partial class WidgetCards
                     return;
                 }
 
-                foreach (var item in worlds.Take(5))
+                foreach (var item in worlds.Take(limit))
                 {
-                    var subtitle = item.InstanceId is { } instanceId
-                        ? L.T("Home.Worlds.SubtitleInstance", "{0} · {1} · {2}",
-                            instanceId, item.World.LastWrite.ToString("MM-dd HH:mm"), WidgetBackend.FormatSize(item.World.SizeBytes))
-                        : L.T("Home.Worlds.Subtitle", "{0} · {1}",
-                            item.World.LastWrite.ToString("MM-dd HH:mm"), WidgetBackend.FormatSize(item.World.SizeBytes));
+                    var subtitle = !showSubtitle
+                        ? string.Empty
+                        : item.InstanceId is { } instanceId
+                            ? L.T("Home.Worlds.SubtitleInstance", "{0} · {1} · {2}",
+                                instanceId, item.World.LastWrite.ToString("MM-dd HH:mm"), WidgetBackend.FormatSize(item.World.SizeBytes))
+                            : L.T("Home.Worlds.Subtitle", "{0} · {1}",
+                                item.World.LastWrite.ToString("MM-dd HH:mm"), WidgetBackend.FormatSize(item.World.SizeBytes));
 
                     var owner = item;
-                    var play = WidgetChrome.IconButton("IconPlay", L.T("Home.Worlds.PlayTip", "启动并进入「{0}」", owner.World.Name),
-                        () => WidgetQuickLaunch.Launch(
-                            owner.InstanceId,
-                            GameLaunch.BuildWorldArguments(owner.World.Name),
-                            L.T("Home.Worlds.Entering", "正在进入「{0}」", owner.World.Name)), 24);
+                    var play = showPlay
+                        ? WidgetChrome.IconButton("IconPlay", L.T("Home.Worlds.PlayTip", "启动并进入「{0}」", owner.World.Name),
+                            () => WidgetQuickLaunch.LaunchWorld(
+                                owner.InstanceId,
+                                owner.World.Name,
+                                owner.InstanceVersion,
+                                L.T("Home.Worlds.Entering", "正在进入「{0}」", owner.World.Name)), 24)
+                        : null;
 
-                    rowsHost.Children.Add(WidgetChrome.ListItem("IconFluentGlobe", owner.World.Name, subtitle, play));
+                    rowsHost.Children.Add(WidgetChrome.ListItem(
+                        "IconFluentGlobe", owner.World.Name, subtitle, play, size.IsSmall ? 22 : 26));
+                }
+
+                if (size.IsLarge)
+                {
+                    rowsHost.Children.Add(WidgetChrome.LinkButton(
+                        L.T("Home.Worlds.OpenFolder", "打开游戏目录"), OpenGameFolder, "IconFluentFolder"));
                 }
             }
             catch
@@ -394,7 +410,7 @@ internal static partial class WidgetCards
         }
     }
 
-    public static Control Favorites()
+    public static Control Favorites(WidgetSizeContext size)
     {
         var rowsHost = new StackPanel { Spacing = 4 };
 
@@ -404,6 +420,9 @@ internal static partial class WidgetCards
             L.T("Home.Favorites.Loading", "扫描中…"),
             actions,
             rowsHost);
+
+        // 窄尺寸只列实例名；中尺寸补加载器与时间；宽尺寸改成双列卡片。
+        int limit = size.IsSmall ? 3 : size.IsMedium ? 5 : 8;
 
         async void Refresh()
         {
@@ -422,42 +441,30 @@ internal static partial class WidgetCards
                     return;
                 }
 
-                foreach (var instance in instances.Take(6))
+                var recent = instances.Take(limit).ToList();
+                if (size.IsLarge)
                 {
-                    var select = WidgetChrome.IconButton("IconPlay", L.T("Home.Favorites.LaunchTip", "选择 {0}", instance.Id),
-                        () =>
-                        {
-                            GameState.SetVersion(instance.Id);
-                            Shell.Toast(L.T("Home.Favorites.Selected", "已选择 {0}（在桌面启动卡启动）", instance.Id));
-                        }, 24);
-
-                    var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
-                    var icon = new Border
+                    for (int index = 0; index < recent.Count; index += 2)
                     {
-                        Width = 26,
-                        Height = 26,
-                        CornerRadius = NekoShape.IconContainer,
-                        Background = ThemeTokens.Brush("NekoFieldBrush"),
-                        Child = WidgetChrome.AssetImage(instance.Icon, 20, "IconFluentCube"),
-                    };
-                    row.Children.Add(icon);
+                        var pair = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 8 };
+                        pair.Children.Add(BuildFavoriteTile(recent[index]));
 
-                    var texts = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
-                    var title = WidgetChrome.Text(instance.Id, WidgetChrome.BodySize, "NekoTextBrush", FontWeight.SemiBold);
-                    title.TextTrimming = TextTrimming.CharacterEllipsis;
-                    title.MaxLines = 1;
-                    texts.Children.Add(title);
-                    texts.Children.Add(WidgetChrome.Caption(L.T("Home.Favorites.Subtitle", "{0} · {1}",
-                        instance.Loader, instance.LastWrite.ToString("yyyy-MM-dd HH:mm"))));
-                    Grid.SetColumn(texts, 1);
-                    texts.Margin = new Thickness(8, 0, 6, 0);
-                    row.Children.Add(texts);
+                        if (index + 1 < recent.Count)
+                        {
+                            var right = BuildFavoriteTile(recent[index + 1]);
+                            Grid.SetColumn(right, 1);
+                            pair.Children.Add(right);
+                        }
 
-                    Grid.SetColumn(select, 2);
-                    select.VerticalAlignment = VerticalAlignment.Center;
-                    row.Children.Add(select);
-
-                    rowsHost.Children.Add(row);
+                        rowsHost.Children.Add(pair);
+                    }
+                }
+                else
+                {
+                    foreach (var instance in recent)
+                    {
+                        rowsHost.Children.Add(BuildFavoriteRow(instance, size.IsSmall ? 22 : 26, !size.IsSmall));
+                    }
                 }
             }
             catch
@@ -478,6 +485,95 @@ internal static partial class WidgetCards
         WidgetChrome.OnBecameVisible(card, Refresh);
         Refresh();
         return card;
+    }
+
+    private static Control BuildFavoriteRow(WidgetBackend.InstanceInfo instance, double iconSize, bool showSubtitle)
+    {
+        var select = WidgetChrome.IconButton("IconPlay", L.T("Home.Favorites.LaunchTip", "选择 {0}", instance.Id),
+            () =>
+            {
+                GameState.SetVersion(instance.Id);
+                Shell.Toast(L.T("Home.Favorites.Selected", "已选择 {0}（在桌面启动卡启动）", instance.Id));
+            }, 24);
+
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+        var icon = new Border
+        {
+            Width = iconSize,
+            Height = iconSize,
+            CornerRadius = NekoShape.IconContainer,
+            Background = ThemeTokens.Brush("NekoFieldBrush"),
+            Child = WidgetChrome.AssetImage(instance.Icon, iconSize * 0.78, "IconFluentCube"),
+        };
+        row.Children.Add(icon);
+
+        var texts = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+        var title = WidgetChrome.Text(instance.Id, WidgetChrome.BodySize, "NekoTextBrush", FontWeight.SemiBold);
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        title.MaxLines = 1;
+        texts.Children.Add(title);
+        if (showSubtitle)
+        {
+            texts.Children.Add(WidgetChrome.Caption(L.T("Home.Favorites.Subtitle", "{0} · {1}",
+                instance.Loader, instance.LastWrite.ToString("yyyy-MM-dd HH:mm"))));
+        }
+
+        Grid.SetColumn(texts, 1);
+        texts.Margin = new Thickness(8, 0, 6, 0);
+        row.Children.Add(texts);
+
+        Grid.SetColumn(select, 2);
+        select.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(select);
+
+        return row;
+    }
+
+    /// <summary>宽尺寸下的实例卡片：图标 + 名称 + 加载器 + 上次游玩。</summary>
+    private static Control BuildFavoriteTile(WidgetBackend.InstanceInfo instance)
+    {
+        var title = WidgetChrome.Text(instance.Id, WidgetChrome.BodySize, "NekoTextBrush", FontWeight.SemiBold);
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        title.MaxLines = 1;
+
+        var select = WidgetChrome.IconButton("IconPlay", L.T("Home.Favorites.LaunchTip", "选择 {0}", instance.Id),
+            () =>
+            {
+                GameState.SetVersion(instance.Id);
+                Shell.Toast(L.T("Home.Favorites.Selected", "已选择 {0}（在桌面启动卡启动）", instance.Id));
+            }, 24);
+        select.VerticalAlignment = VerticalAlignment.Center;
+
+        var icon = new Border
+        {
+            Width = 30,
+            Height = 30,
+            CornerRadius = NekoShape.IconContainer,
+            Background = ThemeTokens.Brush("NekoFieldBrush"),
+            Child = WidgetChrome.AssetImage(instance.Icon, 23, "IconFluentCube"),
+        };
+
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+        header.Children.Add(icon);
+        Grid.SetColumn(title, 1);
+        title.Margin = new Thickness(8, 0, 6, 0);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        header.Children.Add(title);
+        Grid.SetColumn(select, 2);
+        header.Children.Add(select);
+
+        var content = new StackPanel { Spacing = 6 };
+        content.Children.Add(header);
+        content.Children.Add(WidgetChrome.Caption(L.T("Home.Favorites.Subtitle", "{0} · {1}",
+            instance.Loader, instance.LastWrite.ToString("yyyy-MM-dd HH:mm"))));
+
+        return new Border
+        {
+            Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
+            CornerRadius = NekoShape.Chip,
+            Padding = new Thickness(9, 7),
+            Child = content,
+        };
     }
 
     private sealed record RewindPoint(DateTimeOffset? Time, string Color, bool IsLatest);

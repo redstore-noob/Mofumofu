@@ -57,6 +57,12 @@ public static class NekoShape
     /// <summary>菜单、下拉、浮层。</summary>
     public static readonly CornerRadius Menu = ExtraSmall;
 
+    /// <summary>菜单面板（菜单家族专用，不影响下拉 / Flyout）。</summary>
+    public static readonly CornerRadius MenuPanel = Large;
+
+    /// <summary>菜单条目高亮：胶囊。</summary>
+    public static readonly CornerRadius MenuItem = Full;
+
     /// <summary>文本框。</summary>
     public static readonly CornerRadius TextField = ExtraSmall;
 
