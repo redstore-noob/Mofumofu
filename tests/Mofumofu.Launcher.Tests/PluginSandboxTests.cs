@@ -72,7 +72,10 @@ public sealed class PluginSandboxTests : IDisposable
     {
         var sandbox = new PluginSandbox("Alpha");
 
-        Assert.Throws<InvalidOperationException>(() => sandbox.ResolvePath(@"C:\Windows\system32\drivers"));
+        // 必须使用当前平台认识的绝对路径：C:\... 在 Windows 是绝对路径，
+        // 但在 Unix 只是含反斜杠的普通文件名，不能拿来验证“拒绝绝对路径”。
+        Assert.Throws<InvalidOperationException>(() => sandbox.ResolvePath(sandbox.DataDirectory));
+        Assert.Throws<InvalidOperationException>(() => sandbox.ResolvePath(Path.Combine(_root, "outside.txt")));
         Assert.Throws<InvalidOperationException>(() => sandbox.ResolvePath("../escape.txt"));
         Assert.Throws<InvalidOperationException>(() => sandbox.ResolvePath("a/../../escape.txt"));
         Assert.Throws<ArgumentException>(() => sandbox.ResolvePath("   "));
@@ -84,7 +87,7 @@ public sealed class PluginSandboxTests : IDisposable
         var sandbox = new PluginSandbox("Alpha");
 
         Assert.False(sandbox.Contains(Path.Combine(sandbox.DataDirectory, "..", "other", "secret.txt")));
-        Assert.False(sandbox.Contains(@"C:\Windows\system32\config\SAM"));
+        Assert.False(sandbox.Contains(Path.Combine(_root, "outside", "secret.txt")));
         Assert.False(sandbox.Contains(string.Empty));
     }
 

@@ -426,7 +426,22 @@ jobs:
         run: dotnet test tests/MofuCore.Tests/MofuCore.Tests.csproj -c Release
 
       - name: Test launcher backends
-        run: dotnet test tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj -c Release
+        run: >
+          dotnet test tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj -c Release
+          --logger "console;verbosity=normal"
+          --logger "trx;LogFileName=launcher-tests.trx"
+          --results-directory TestResults
+
+      # 失败时也保留报告：GitHub 的 step 日志要仓库 admin 才能下载，
+      # artifact 让维护者能直接拿到失败测试名与堆栈。
+      - name: Upload launcher test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-test-results
+          path: tests/Mofumofu.Launcher.Tests/TestResults/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Test and build NekoProbe
         working-directory: Mofumofu.NekoProbe
