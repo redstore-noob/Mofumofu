@@ -26,11 +26,13 @@ public sealed class LanguageGlobe : Control
     private const double NameGap = 6;
 
     private static readonly Dictionary<string, Bitmap> FlagCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly double[] LatitudeTilts = [-0.55, 0.0, 0.55];
 
     private readonly IReadOnlyList<L.LanguageOption> _options = L.Languages;
     private readonly double _step;
     private readonly DispatcherTimer _timer;
     private readonly List<(Rect Bounds, int Index, double Depth)> _flagHits = new();
+    private readonly List<(int Index, double Depth, Rect Bounds)> _items = new();
     private readonly Random _random = new();
 
     private double _rotation;
@@ -51,6 +53,19 @@ public sealed class LanguageGlobe : Control
     private IBrush _borderBrush = Brushes.White;
     private IBrush _sphereBrush = Brushes.Transparent;
     private IBrush _accentBrush = Brushes.Teal;
+    private SolidColorBrush? _shadowBrush;
+    private Pen? _wirePen;
+    private Pen? _borderPen;
+    private Pen? _appliedPen;
+    private Pen? _hoverPen;
+    private Pen? _checkPen;
+    private ThemeVariant? _lastThemeVariant;
+    private Color _lastAccent;
+    private bool _brushesReady;
+    private FormattedText? _frontText;
+    private string? _frontTextName;
+    private string? _frontTextCulture;
+    private bool _frontTextApplied;
 
     private enum SpinState { Idle, Drag, Inertia, Snap }
 
@@ -112,13 +127,27 @@ public sealed class LanguageGlobe : Control
 
     private void RefreshBrushes()
     {
-        var dark = ActualThemeVariant == ThemeVariant.Dark;
+        var theme = ActualThemeVariant;
         var accent = ThemeTokens.Color("NekoAccentBrush");
+        if (_brushesReady && _lastThemeVariant == theme && _lastAccent == accent) return;
+
+        _brushesReady = true;
+        _lastThemeVariant = theme;
+        _lastAccent = accent;
+        _frontText = null;
+
+        var dark = theme == ThemeVariant.Dark;
         _textBrush = ThemeTokens.Brush("NekoTextBrush");
         _mutedBrush = ThemeTokens.Brush("NekoMutedBrush");
         _borderBrush = ThemeTokens.Brush("NekoBorderBrush");
         _accentBrush = new SolidColorBrush(accent);
         _wireBrush = new SolidColorBrush(dark ? Color.FromArgb(72, 255, 255, 255) : Color.FromArgb(52, 0, 0, 0));
+        _shadowBrush = new SolidColorBrush(Color.FromArgb(45, 0, 0, 0));
+        _wirePen = new Pen(_wireBrush, 1);
+        _borderPen = new Pen(_borderBrush, 1);
+        _appliedPen = new Pen(_accentBrush, 2);
+        _hoverPen = new Pen(_borderBrush, 1.4);
+        _checkPen = new Pen(_accentBrush, 1.8, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
 
         var highlight = ThemeTokens.Blend(accent, Colors.White, dark ? 0.35 : 0.6);
         var shade = ThemeTokens.Blend(accent, Colors.Black, dark ? 0.3 : 0.05);
@@ -142,7 +171,7 @@ public sealed class LanguageGlobe : Control
         var center = new Point(Bounds.Width / 2, 64);
         _flagHits.Clear();
 
-        var items = new List<(int Index, double Depth, Rect Bounds)>();
+        _items.Clear();
         for (var i = 0; i < _options.Count; i++)
         {
             var theta = _rotation + i * _step;
@@ -153,20 +182,27 @@ public sealed class LanguageGlobe : Control
             var x = center.X + OrbitRadius * Math.Sin(theta);
             var y = center.Y + OrbitTilt * depth;
             var bounds = new Rect(x - w / 2, y - h / 2, w, h);
-            items.Add((i, depth, bounds));
+            _items.Add((i, depth, bounds));
             _flagHits.Add((bounds.Inflate(4), i, depth));
         }
 
-        foreach (var item in items.Where(item => item.Depth < 0).OrderBy(item => item.Depth))
+        // 原来两次 OrderBy 会创建排序器和迭代器；地球动画每帧都跑这里，改为复用列表原地排序。
+        _items.Sort(static (left, right) =>
         {
-            DrawFlag(context, item.Index, item.Depth, item.Bounds);
+            int comparison = left.Depth.CompareTo(right.Depth);
+            return comparison != 0 ? comparison : left.Index.CompareTo(right.Index);
+        });
+
+        foreach (var item in _items)
+        {
+            if (item.Depth < 0) DrawFlag(context, item.Index, item.Depth, item.Bounds);
         }
 
         DrawGlobe(context, center);
 
-        foreach (var item in items.Where(item => item.Depth >= 0).OrderBy(item => item.Depth))
+        foreach (var item in _items)
         {
-            DrawFlag(context, item.Index, item.Depth, item.Bounds);
+            if (item.Depth >= 0) DrawFlag(context, item.Index, item.Depth, item.Bounds);
         }
 
         DrawFrontName(context, center);
@@ -174,9 +210,9 @@ public sealed class LanguageGlobe : Control
 
     private void DrawGlobe(DrawingContext context, Point center)
     {
-        context.DrawEllipse(_sphereBrush, new Pen(_borderBrush, 1), center, GlobeRadius, GlobeRadius);
+        context.DrawEllipse(_sphereBrush, _borderPen!, center, GlobeRadius, GlobeRadius);
 
-        var wirePen = new Pen(_wireBrush, 1);
+        var wirePen = _wirePen!;
         for (var k = 0; k < 4; k++)
         {
             var phi = _rotation + k * Math.PI / 4;
@@ -185,7 +221,7 @@ public sealed class LanguageGlobe : Control
             context.DrawEllipse(null, wirePen, center, rx, GlobeRadius);
         }
 
-        foreach (var t in new[] { -0.55, 0.0, 0.55 })
+        foreach (var t in LatitudeTilts)
         {
             var rx = GlobeRadius * Math.Sqrt(1 - t * t);
             context.DrawEllipse(null, wirePen,
@@ -206,19 +242,18 @@ public sealed class LanguageGlobe : Control
             var h = px.Height * scale;
             var dest = new Rect(bounds.X + (bounds.Width - w) / 2, bounds.Y + (bounds.Height - h) / 2, w, h);
 
-            var shadow = new SolidColorBrush(Color.FromArgb(45, 0, 0, 0));
-            context.DrawRectangle(shadow, null, dest.Translate(new Vector(0, 1.5)).Inflate(1), 3, 3);
+            context.DrawRectangle(_shadowBrush!, null, dest.Translate(new Vector(0, 1.5)).Inflate(1), 3, 3);
             context.DrawImage(bitmap, dest);
 
             if (IsApplied(_options[index].Code))
             {
                 // 当前语言：不管转到哪一面都带强调色描边，拨动时也认得出"哪个是已经生效的"。
-                context.DrawRectangle(null, new Pen(_accentBrush, 2), dest.Inflate(3), 4, 4);
+                context.DrawRectangle(null, _appliedPen!, dest.Inflate(3), 4, 4);
             }
             else if (depth > 0.92)
             {
                 // 只是转到了正面、还没生效：用中性描边表示"点它才会切换"。
-                context.DrawRectangle(null, new Pen(_borderBrush, 1.4), dest.Inflate(2.5), 4, 4);
+                context.DrawRectangle(null, _hoverPen!, dest.Inflate(2.5), 4, 4);
             }
         }
     }
@@ -235,9 +270,18 @@ public sealed class LanguageGlobe : Control
             ? $"{L.T("Settings.General.Language.System", option.Name)} · {ResolvedName()}"
             : option.Name;
 
-        var text = new FormattedText(name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold), 13,
-            applied ? _textBrush : _mutedBrush);
+        string cultureName = CultureInfo.CurrentUICulture.Name;
+        if (_frontText is null || _frontTextName != name || _frontTextApplied != applied ||
+            _frontTextCulture != cultureName)
+        {
+            _frontText = new FormattedText(name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold), 13,
+                applied ? _textBrush : _mutedBrush);
+            _frontTextName = name;
+            _frontTextApplied = applied;
+            _frontTextCulture = cultureName;
+        }
+        var text = _frontText;
 
         double y = center.Y + GlobeRadius + 14;
         double total = text.Width + (applied ? CheckSize + NameGap : 0);
@@ -254,7 +298,7 @@ public sealed class LanguageGlobe : Control
 
     private void DrawCheck(DrawingContext context, Point center)
     {
-        var pen = new Pen(_accentBrush, 1.8, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        var pen = _checkPen!;
         var left = new Point(center.X - CheckSize / 2, center.Y + 0.5);
         var bottom = new Point(center.X - CheckSize / 6, center.Y + CheckSize / 3);
         var right = new Point(center.X + CheckSize / 2, center.Y - CheckSize / 3);

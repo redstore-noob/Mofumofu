@@ -22,6 +22,12 @@ public static class NekoGlass
 
     public static double BlurRadius { get; set; } = DefaultBlurRadius;
 
+    /// <summary>
+    /// 背景模糊的保留快照策略：背景只变化时更新对应脏区，而不是每次合成都重新采样整块表面。
+    /// 该对象不可变，可安全复用；不会改变模糊半径、取景范围或最终画面。
+    /// </summary>
+    public static BackdropEffectCache RetainedCache { get; } = BackdropEffectCache.Parse("Retained")!;
+
     public static BlurEffect? CreateEffect() => CreateEffect(BlurRadius);
 
     /// <summary>

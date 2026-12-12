@@ -99,6 +99,7 @@ public partial class InstancesView : UserControl
 
     private InstanceInfo? _current;
     private bool _ready;
+    private bool _initializationStarted;
     private bool _suppressSelection;
     private bool _suppressDirectorySelection;
     private int _activeTabIndex;
@@ -120,25 +121,8 @@ public partial class InstancesView : UserControl
     {
         InitializeComponent();
 
-        _gameDirectory = EnsureGameDirectory();
-        try
-        {
-            InstanceUpdate.RecoverPendingUpdates(_gameDirectory);
-        }
-        catch (Exception ex)
-        {
-            Shell.Toast(L.T("Instances.Update.RecoveryFailed",
-                "检测到未完成的实例更新，自动恢复失败：{0}", ex.Message));
-        }
-        bool local = ScanInstances();
-
-        ScanStatusText.Text = L.T("Instances.Scan.Status", "已检测到 {0} 个实例 · {1} 个账户 · 最后扫描 {2}",
-            _instances.Count, CountAccounts(),
-            local ? L.T("Instances.Scan.JustNow", "刚刚") : L.T("Instances.Scan.NotScanned", "尚未扫描"));
-        DiskUsageText.Text = L.T("Instances.Scan.DiskUsage", "磁盘占用 {0}", FormatSize(GetDirectorySize(_gameDirectory)));
-        JavaListStatus.Text = L.T("Instances.Java.Detecting", "正在检测本机 Java 运行时…");
-        RefreshGameDirectoryItems();
-
+        // 这里只保留廉价的控件本地初始化。目录恢复、实例扫描和详情读取全部延后到
+        // Attached 后的独立渲染阶段，避免首次导航时整页工作与淡入动画挤在同一帧。
         _tabPanels.AddRange(new Control[]
         {
             OverviewPanel, LaunchSettingsPanel, JavaPanel,
@@ -146,8 +130,35 @@ public partial class InstancesView : UserControl
         });
 
         RestoreActiveTab();
-
         WorldsList.ItemsSource = Array.Empty<WorldInfo>();
+    }
+
+    private async void InitializeStaged()
+    {
+        if (_initializationStarted) return;
+        _initializationStarted = true;
+
+        // 先让页面骨架完成一次布局与绘制，再开始数据工作。
+        await YieldToRenderAsync();
+
+        _gameDirectory = EnsureGameDirectory();
+        try
+        {
+            await Task.Run(() => InstanceUpdate.RecoverPendingUpdates(_gameDirectory));
+        }
+        catch (Exception ex)
+        {
+            Shell.Toast(L.T("Instances.Update.RecoveryFailed",
+                "检测到未完成的实例更新，自动恢复失败：{0}", ex.Message));
+        }
+
+        bool local = ScanInstances();
+        ScanStatusText.Text = L.T("Instances.Scan.Status", "已检测到 {0} 个实例 · {1} 个账户 · 最后扫描 {2}",
+            _instances.Count, CountAccounts(),
+            local ? L.T("Instances.Scan.JustNow", "刚刚") : L.T("Instances.Scan.NotScanned", "尚未扫描"));
+        _ = UpdateDiskUsageAsync(_gameDirectory);
+        JavaListStatus.Text = L.T("Instances.Java.Detecting", "正在检测本机 Java 运行时…");
+        RefreshGameDirectoryItems();
 
         InstanceList.ItemsSource = _instances;
         InstanceCountText.Text = $"{_instances.Count} / {_instances.Count}";
@@ -161,16 +172,29 @@ public partial class InstancesView : UserControl
         }
         selected ??= _instances.FirstOrDefault();
 
-        if (selected is not null)
+        if (selected is null)
         {
-            _suppressSelection = true;
-            InstanceList.SelectedItem = selected;
-            _suppressSelection = false;
-            _lastInstanceIndex = IndexOfInstance(selected);
-            ShowInstance(selected);
+            _ready = true;
+            return;
         }
 
+        _suppressSelection = true;
+        InstanceList.SelectedItem = selected;
+        _suppressSelection = false;
+        _lastInstanceIndex = IndexOfInstance(selected);
+
+        // 第二阶段只放标题和选中态；存档、模组、Java、options 等磁盘读取放到下一帧。
+        ShowInstance(selected, loadDetails: false);
+        await YieldToRenderAsync();
+        LoadInstanceDetails(selected);
         _ready = true;
+    }
+
+    private static Task YieldToRenderAsync()
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Dispatcher.UIThread.Post(() => completion.TrySetResult(), DispatcherPriority.Render);
+        return completion.Task;
     }
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
@@ -730,7 +754,10 @@ public partial class InstancesView : UserControl
 
     private void OnCloseModUpdatesClick(object? sender, RoutedEventArgs e) => ModUpdatePanel.IsVisible = false;
 
-    private void ShowInstance(InstanceInfo info)    {
+    private void ShowInstance(InstanceInfo info) => ShowInstance(info, loadDetails: true);
+
+    private void ShowInstance(InstanceInfo info, bool loadDetails)
+    {
         _current = info;
         LocalSettings.Current.SelectedInstanceId = info.Id;
         LocalSettings.Save();
@@ -738,6 +765,15 @@ public partial class InstancesView : UserControl
         DetailIcon.Source = LoadBitmap(info.Icon);
         DetailName.Text = info.Name;
         DetailSub.Text = $"{info.Version} · {info.Loader}";
+        if (!loadDetails) return;
+
+        LoadInstanceDetails(info);
+    }
+
+    private void LoadInstanceDetails(InstanceInfo info)
+    {
+        if (!ReferenceEquals(_current, info)) return;
+
         // 关键信息三件套：存档数量 / 上次游玩 / 游玩时间，都从实例的 saves 目录现读
         InstanceActivityInfo activity = ReadActivity(info);
         string playtime = FormatPlaytime(activity.Playtime);
@@ -930,6 +966,7 @@ public partial class InstancesView : UserControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        InitializeStaged();
         LaunchController.Shared.StateChanged += OnLaunchStateChanged;
         DragImportService.Imported += OnDragImported;
         SyncLaunchState();
@@ -1091,8 +1128,19 @@ public partial class InstancesView : UserControl
         bool local = Directory.Exists(Path.Combine(_gameDirectory, "versions"));
         ScanStatusText.Text = L.T("Instances.Scan.Status", "已检测到 {0} 个实例 · {1} 个账户 · 最后扫描 {2}",
             _instances.Count, CountAccounts(), L.T("Instances.Scan.JustNow", "刚刚"));
-        DiskUsageText.Text = L.T("Instances.Scan.DiskUsage", "磁盘占用 {0}", FormatSize(GetDirectorySize(_gameDirectory)));
+        _ = UpdateDiskUsageAsync(_gameDirectory);
         _ = local;
+    }
+
+    /// <summary>
+    /// 递归统计整个游戏目录可能涉及数万个文件，绝不能放在导航 / 构造函数里同步做。
+    /// 后台统计完成后只更新文本；目录已切换时丢弃旧结果。
+    /// </summary>
+    private async Task UpdateDiskUsageAsync(string directory)
+    {
+        long bytes = await Task.Run(() => GetDirectorySize(directory));
+        if (!string.Equals(directory, _gameDirectory, StringComparison.OrdinalIgnoreCase)) return;
+        DiskUsageText.Text = L.T("Instances.Scan.DiskUsage", "磁盘占用 {0}", FormatSize(bytes));
     }
 
     private static int CountAccounts()

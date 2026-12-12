@@ -37,6 +37,10 @@ public static class GlassEffects
 
     public static bool Enabled { get; private set; } = true;
 
+    // 同一轮 UI 更新里可能有多处请求刷新（页面创建、Loaded、弹层打开）。
+    // 合并成一次，避免为同一棵新子树连续做两遍全量扫描。
+    private static bool _refreshQueued;
+
     /// <summary>当前环境是否值得开背景模糊（壁纸可采样 + 用户开关打开）。</summary>
     public static bool BlurActive => IsActive();
 
@@ -50,23 +54,40 @@ public static class GlassEffects
 
     public static void Refresh()
     {
-        if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
-        {
-            return;
-        }
+        if (_refreshQueued) return;
+        _refreshQueued = true;
 
-        if (desktop.MainWindow is null) return;
-
-        // 覆盖所有打开的 NekoWindow：主窗口、首次启动向导、登录浏览窗口、NekoWindow 示例等，
-        // 否则这些窗口里的卡片 / 底栏不会跟随全局毛玻璃开关。
-        foreach (Window window in desktop.Windows)
-            ApplyToWindow(window);
-
+        // 让导航属性、Loaded 和模板应用先完成，再统一扫描；同一轮的重复请求直接合并。
         Dispatcher.UIThread.Post(() =>
         {
+            _refreshQueued = false;
+            if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
+                return;
+
+            // 覆盖所有打开的 NekoWindow：主窗口、首次启动向导、登录浏览窗口、NekoWindow 示例等。
             foreach (Window window in desktop.Windows)
-                ApplyToWindow(window);
-        }, DispatcherPriority.Loaded);
+                ApplyToTree(window, IsActive());
+
+            // Loaded 之后模板和动态卡片才齐全，补一遍只处理尚未套用的表面。
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime current)
+                    return;
+                foreach (Window window in current.Windows)
+                    ApplyToTree(window, IsActive());
+            }, DispatcherPriority.Loaded);
+        }, DispatcherPriority.Background);
+    }
+
+    /// <summary>
+    /// 新页面只需要给自己套毛玻璃，不应把主窗口其它缓存页面和侧栏全部重扫一遍。
+    /// 两阶段都限定在这棵子树内，视觉结果与全窗口刷新一致。
+    /// </summary>
+    public static void ApplyToPage(Control page)
+    {
+        var active = IsActive();
+        ApplyToTree(page, active);
+        Dispatcher.UIThread.Post(() => ApplyToTree(page, active), DispatcherPriority.Loaded);
     }
 
     private static bool IsActive()
@@ -122,21 +143,23 @@ public static class GlassEffects
         surface.Background = ThemeTokens.Brush(active ? "NekoGlassBrush" : "NekoCardSolidBrush");
     }
 
-    private static void ApplyToWindow(Window window)
+    private static void ApplyToTree(Visual root, bool active)
     {
-        var active = IsActive();
         NekoGlass.Enabled = active;
         NekoGlass.BlurRadius = BlurRadius;
 
-        // 一次遍历同时收集卡片和普通 Border：原先 OfType<NekoCard>() + OfType<Border>()
-        // 要把整棵可视树走两遍。卡片必须先处理，Border 的底色识别才看得到套过玻璃的底色。
+        // 一次遍历同时收集卡片和普通 Border。卡片必须先处理，Border 的底色识别才看得到套过玻璃的底色。
         List<NekoCard> cards = [];
         List<Border> borders = [];
-        foreach (Visual visual in window.GetVisualDescendants())
+        foreach (Visual visual in root.GetVisualDescendants())
         {
             if (visual is NekoCard card) cards.Add(card);
             if (visual is Border border) borders.Add(border);
         }
+
+        // 页面根节点自身也可能是 NekoCard / Border。
+        if (root is NekoCard rootCard) cards.Add(rootCard);
+        if (root is Border rootBorder) borders.Add(rootBorder);
 
         foreach (NekoCard card in cards) ApplyToCard(card, active);
 
@@ -187,6 +210,7 @@ public static class GlassEffects
             return;
         }
 
+        border.BackdropEffectCache = NekoGlass.RetainedCache;
         if (border.BackdropEffect is BlurEffect existing && Math.Abs(existing.Radius - BlurRadius) < 0.01) return;
         border.BackdropEffect = new BlurEffect { Radius = BlurRadius };
     }

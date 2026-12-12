@@ -30,14 +30,20 @@ public static class UiAnimations
 
     private static bool _enabled = true;
 
-    /// <summary>动画总开关。同时镜像到 NekoUI 的荡入 / 荡出引擎（<see cref="NekoSwing"/>）。</summary>
+    /// <summary>动画总开关变化。持续动画控件用它暂停 / 恢复，避免关掉动画后仍在后台空转。</summary>
+    public static event Action? EnabledChanged;
+
+    /// <summary>动画总开关。同时镜像到 NekoUI 的荡入 / 荡出与漂移引擎。</summary>
     public static bool Enabled
     {
         get => _enabled;
         set
         {
+            if (_enabled == value) return;
             _enabled = value;
             NekoSwing.Enabled = value;
+            NekoDrift.Enabled = value;
+            EnabledChanged?.Invoke();
         }
     }
 

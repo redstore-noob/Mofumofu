@@ -562,11 +562,10 @@ public partial class MainWindow : NekoWindow
             host.ZIndex = ++_pageZIndex;
             if (!PageHost.Children.Contains(host)) PageHost.Children.Add(host);
 
-            // 毛玻璃只要在新页面第一次挂上来时套一次；缓存页面切回来效果没变，
-            // 每次都全窗口扫一遍可视树纯属浪费。扫描推迟到本次渲染之后，
-            // 避免页面切换的入场动画还没开始就先卡一整段同步工作。
+            // 毛玻璃只处理新页面自己的子树。此前每次开页都全窗口扫描两遍，
+            // 已有页面和侧栏会被反复设置 Background / Effect，首次打开时尤其昂贵。
             if (created)
-                Dispatcher.UIThread.Post(GlassEffects.Refresh, DispatcherPriority.Background);
+                Dispatcher.UIThread.Post(() => GlassEffects.ApplyToPage(host), DispatcherPriority.Loaded);
 
             if (oldHost is not null)
             {

@@ -1,8 +1,12 @@
 using System;
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Reactive;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Mofumofu.Launcher.Services;
 
 namespace Mofumofu.Launcher.Controls;
@@ -13,6 +17,8 @@ public sealed class GradientSpinner : UserControl
     private readonly DispatcherTimer _timer;
     private readonly RotateTransform _rotation = new();
     private double _angle;
+    private bool _isAttached;
+    private readonly List<IDisposable> _visibilitySubscriptions = new();
 
     public GradientSpinner()
     {
@@ -33,8 +39,7 @@ public sealed class GradientSpinner : UserControl
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
         _timer.Tick += (_, _) =>
         {
-            // UI 动画关闭时加载圈也停下来，避免仍在后台每 16ms 唤醒渲染。
-            if (!UiAnimations.Enabled)
+            if (!ShouldAnimate)
             {
                 _timer.Stop();
                 return;
@@ -43,10 +48,51 @@ public sealed class GradientSpinner : UserControl
         };
         AttachedToVisualTree += (_, _) =>
         {
+            _isAttached = true;
+            UiAnimations.EnabledChanged += OnAnimationsChanged;
             ApplyBrush();
-            if (UiAnimations.Enabled) _timer.Start();
+            TrackVisibility();
         };
-        DetachedFromVisualTree += (_, _) => _timer.Stop();
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _isAttached = false;
+            UiAnimations.EnabledChanged -= OnAnimationsChanged;
+            ClearVisibilitySubscriptions();
+            _timer.Stop();
+        };
+    }
+
+    private bool ShouldAnimate =>
+        _isAttached && IsEffectivelyVisible && IsEffectivelyEnabled && UiAnimations.Enabled;
+
+    private void OnAnimationsChanged() => UpdateTimer();
+
+    private void UpdateTimer()
+    {
+        if (ShouldAnimate) _timer.Start();
+        else _timer.Stop();
+    }
+
+    private void TrackVisibility()
+    {
+        ClearVisibilitySubscriptions();
+
+        // IsEffectivelyVisible 没有可订阅的属性通知：父面板隐藏时，子控件自己的 IsVisible 不会变。
+        // 因此监听自身到 TopLevel 整条祖先链，隐藏页面里的加载圈才能真正停表。
+        for (Visual? visual = this; visual is not null; visual = visual.GetVisualParent())
+        {
+            _visibilitySubscriptions.Add(visual.GetObservable(IsVisibleProperty)
+                .Subscribe(new AnonymousObserver<bool>(_ => UpdateTimer())));
+        }
+        _visibilitySubscriptions.Add(this.GetObservable(InputElement.IsEffectivelyEnabledProperty)
+            .Subscribe(new AnonymousObserver<bool>(_ => UpdateTimer())));
+        UpdateTimer();
+    }
+
+    private void ClearVisibilitySubscriptions()
+    {
+        foreach (IDisposable subscription in _visibilitySubscriptions) subscription.Dispose();
+        _visibilitySubscriptions.Clear();
     }
 
     private void Rotate()

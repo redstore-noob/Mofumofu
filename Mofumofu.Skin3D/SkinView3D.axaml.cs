@@ -11,7 +11,9 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.OpenGL.Controls;
+using Avalonia.Reactive;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace Mofumofu.Skin3D;
 
@@ -91,6 +93,7 @@ public partial class SkinView3D : OpenGlControlBase
     private bool _updatingProgress;
     private bool _dragging;
     private bool _isAttached;
+    private readonly List<IDisposable> _visibilitySubscriptions = new();
     private Point _lastPointer;
 
     public SkinView3D()
@@ -229,7 +232,8 @@ public partial class SkinView3D : OpenGlControlBase
 
     private void UpdateTicker()
     {
-        bool shouldRun = _isAttached && ((!AnimationPaused && Animation != SkinAnimation.None) || AutoRotate);
+        bool shouldRun = _isAttached && IsEffectivelyVisible && IsEffectivelyEnabled &&
+                         ((!AnimationPaused && Animation != SkinAnimation.None) || AutoRotate);
         if (shouldRun && !_ticker.IsEnabled)
         {
             _lastTickSeconds = 0;
@@ -264,6 +268,7 @@ public partial class SkinView3D : OpenGlControlBase
     {
         base.OnAttachedToVisualTree(e);
         _isAttached = true;
+        TrackVisibility();
         UpdateTicker();
     }
 
@@ -271,9 +276,30 @@ public partial class SkinView3D : OpenGlControlBase
     {
         // 离开可视树就停表，避免隐藏页面继续以 60fps 空转。
         _isAttached = false;
+        ClearVisibilitySubscriptions();
         _ticker.Stop();
         _lastTickSeconds = 0;
         base.OnDetachedFromVisualTree(e);
+    }
+
+    private void TrackVisibility()
+    {
+        ClearVisibilitySubscriptions();
+
+        // 父面板 / 标签页隐藏时，SkinView3D 自己的 IsVisible 不一定变化；监听整条祖先链。
+        for (Visual? visual = this; visual is not null; visual = visual.GetVisualParent())
+        {
+            _visibilitySubscriptions.Add(visual.GetObservable(IsVisibleProperty)
+                .Subscribe(new AnonymousObserver<bool>(_ => UpdateTicker())));
+        }
+        _visibilitySubscriptions.Add(this.GetObservable(InputElement.IsEffectivelyEnabledProperty)
+            .Subscribe(new AnonymousObserver<bool>(_ => UpdateTicker())));
+    }
+
+    private void ClearVisibilitySubscriptions()
+    {
+        foreach (IDisposable subscription in _visibilitySubscriptions) subscription.Dispose();
+        _visibilitySubscriptions.Clear();
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)

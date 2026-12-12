@@ -55,6 +55,8 @@ public class NekoCard : ContentControl
             {
                 Name = "PART_BorderCard",
                 Child = presenter,
+                // 卡片内容动画 / 切页时，背景快照只更新实际弄脏的区域，避免整张卡片重新采样。
+                BackdropEffectCache = NekoGlass.RetainedCache,
                 // 这里不再设 ClipToBounds：UpdateCornerClip 已经给整张卡挂了同半径的
                 // Visual.Clip 几何裁剪，内容和 BackdropEffect 都被它裁掉，再叠一层矩形裁剪
                 // 只是多一个 pass。

@@ -42,6 +42,7 @@ public static class NekoDrift
     private readonly record struct Pose(double OffsetY, double Scale, double Opacity);
 
     private static readonly Pose IdentityPose = new(0, 1, 1);
+    private static readonly TransformOperations TransformNone = TransformOperations.Parse("none");
 
     private sealed class State
     {
@@ -153,7 +154,7 @@ public static class NekoDrift
         }
 
         target.Opacity = 1;
-        target.RenderTransform = TransformOperations.Parse("none");
+        target.RenderTransform = TransformNone;
     }
 
     /// <summary>一轮漂移动画。挂一个 TransformGroup（竖向位移 + 缩放），每帧按真实时间改两个子变换。</summary>
@@ -170,6 +171,7 @@ public static class NekoDrift
         private readonly Action? _finished;
         private readonly TranslateTransform _translate = new();
         private readonly ScaleTransform _scale = new();
+        private readonly TransformGroup _transform;
         private FrameLoop? _loop;
         private long _started;
 
@@ -185,6 +187,10 @@ public static class NekoDrift
             _fadeAt = fadeAt;
             _restoreIdentity = restoreIdentity;
             _finished = finished;
+            _transform = new TransformGroup
+            {
+                Children = { _translate, _scale }
+            };
         }
 
         public void Start()
@@ -195,6 +201,8 @@ public static class NekoDrift
 
             _target.Transitions = null;
             _target.RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative);
+            // 整轮动画复用同一个变换组；逐帧只改子变换，避免每帧分配并替换 RenderTransform。
+            _target.RenderTransform = _transform;
             Apply(_from);
 
             if (!Enabled || TopLevel.GetTopLevel(_target) is null)
@@ -248,7 +256,6 @@ public static class NekoDrift
             _scale.ScaleX = pose.Scale;
             _scale.ScaleY = pose.Scale;
             _target.Opacity = pose.Opacity;
-            _target.RenderTransform = new TransformGroup { Children = { _translate, _scale } };
             _state.Pose = pose;
         }
 
@@ -263,7 +270,7 @@ public static class NekoDrift
             {
                 // 动画期间用漂移姿态；结束后一定还原成普通变换。
                 _target.Opacity = 1;
-                _target.RenderTransform = TransformOperations.Parse("none");
+                _target.RenderTransform = TransformNone;
                 _state.Pose = null;
             }
             else

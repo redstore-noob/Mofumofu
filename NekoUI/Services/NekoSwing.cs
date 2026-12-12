@@ -39,6 +39,7 @@ public static class NekoSwing
     private readonly record struct Pose(double OffsetX, double AngleY, double Scale, double Opacity);
 
     private static readonly Pose IdentityPose = new(0, 0, 1, 1);
+    private static readonly TransformOperations TransformNone = TransformOperations.Parse("none");
 
     /// <summary>
     /// 每个控件的动画状态。用弱引用表，页面被回收后不会把整棵可视树留在静态字典里。
@@ -154,7 +155,7 @@ public static class NekoSwing
         }
 
         target.Opacity = 1;
-        target.RenderTransform = TransformOperations.Parse("none");
+        target.RenderTransform = TransformNone;
     }
 
     private static Pose? MidPose(State state) =>
@@ -175,6 +176,7 @@ public static class NekoSwing
         private readonly TranslateTransform _translate = new();
         private readonly Rotate3DTransform _rotate = new();
         private readonly ScaleTransform _scale = new();
+        private readonly TransformGroup _transform;
         private FrameLoop? _loop;
         private long _started;
 
@@ -191,6 +193,11 @@ public static class NekoSwing
             _restoreIdentity = restoreIdentity;
             _finished = finished;
 
+            _transform = new TransformGroup
+            {
+                Children = { _translate, _rotate, _scale }
+            };
+
             // 透视深度按宽度取：太浅会变成鱼眼，太深就没有近大远小
             _rotate.Depth = Math.Max(400, target.Bounds.Width) * 1.6;
         }
@@ -203,6 +210,8 @@ public static class NekoSwing
 
             _target.Transitions = null;
             _target.RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative);
+            // 整轮动画复用同一个变换组；逐帧只改子变换，避免每帧分配并替换 RenderTransform。
+            _target.RenderTransform = _transform;
             Apply(_from);
 
             if (!Enabled || TopLevel.GetTopLevel(_target) is null)
@@ -258,7 +267,6 @@ public static class NekoSwing
             _scale.ScaleX = pose.Scale;
             _scale.ScaleY = pose.Scale;
             _target.Opacity = pose.Opacity;
-            _target.RenderTransform = new TransformGroup { Children = { _translate, _rotate, _scale } };
             _state.Pose = pose;
         }
 
@@ -274,7 +282,7 @@ public static class NekoSwing
                 // 动画期间用"荡"姿态；结束后一定把 RenderTransform 还原成普通变换，
                 // 非仿射变换会让整块内容走纹理路径，文字会糊。
                 _target.Opacity = 1;
-                _target.RenderTransform = TransformOperations.Parse("none");
+                _target.RenderTransform = TransformNone;
                 _state.Pose = null;
             }
             else
