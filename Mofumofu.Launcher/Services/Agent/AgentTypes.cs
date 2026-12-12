@@ -14,6 +14,15 @@ public enum AgentRole
     Tool
 }
 
+/// <summary>
+/// 会话模式。Normal 只有启动器与 MCP 工具；Shell 在此之上再开放工作区文件读写与系统 Shell。
+/// </summary>
+public enum AgentMode
+{
+    Normal,
+    Shell
+}
+
 public sealed class AgentToolCall
 {
     public string Id { get; set; } = string.Empty;
@@ -38,6 +47,9 @@ public sealed class AgentMessage
 
     public string? ToolName { get; set; }
     public bool IsError { get; set; }
+
+    /// <summary>文件工具留下的改动摘要：界面据此显示 +N / -N 与可展开的行级 diff。</summary>
+    public AgentFileChange? Change { get; set; }
     public DateTime Time { get; set; } = DateTime.Now;
 
     public int Tokens { get; set; }
@@ -139,6 +151,9 @@ public sealed class AgentConversation
     public string Digest { get; set; } = string.Empty;
     public int ContextStartIndex { get; set; }
     public AgentTaskAttachment? Task { get; set; }
+
+    /// <summary>当前会话的模式；按会话保存，切回旧会话时保持原样。</summary>
+    public AgentMode Mode { get; set; } = AgentMode.Normal;
 
     public string DisplayTime
     {

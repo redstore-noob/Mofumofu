@@ -163,6 +163,13 @@ internal static class OpenAiClient
             body["top_p"] = request.TopP;
         }
 
+        // 思考强度只发给推理模型；DeepSeek 自己支持 reasoning_effort，不走上面的模型名判断。
+        if (AgentThinking.OpenAi(request.Thinking, request.Provider.BaseUrl) is { } effort &&
+            (reasoningModel || AgentThinking.IsDeepSeek(request.Provider.BaseUrl)))
+        {
+            body["reasoning_effort"] = effort;
+        }
+
         if (request.Streaming && includeUsage)
             body["stream_options"] = new Dictionary<string, object?> { ["include_usage"] = true };
 

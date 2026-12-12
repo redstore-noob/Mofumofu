@@ -33,6 +33,12 @@ public sealed class AgentToolContext
     /// 注册表不会把读取本机信息的工具暴露给模型，也不会允许它们被执行。
     /// </summary>
     public bool TrustEndpoint { get; init; }
+
+    /// <summary>当前会话是否处于 Shell 模式：决定 fs.* 与 shell.* 是否可用。</summary>
+    public bool ShellMode { get; init; }
+
+    /// <summary>文件工具写入成功后上报改动，界面据此显示 +N / -N 与行级 diff。</summary>
+    public Action<AgentFileChange>? ReportFileChange { get; init; }
 }
 
 public sealed class AgentToolDefinition
@@ -47,6 +53,12 @@ public sealed class AgentToolDefinition
     public bool RequiresConfirm { get; init; }
 
     public bool ExposesLocalInfo { get; init; }
+
+    /// <summary>只在 Shell 模式下暴露（系统 Shell 与工作区文件读写）。</summary>
+    public bool ShellOnly { get; init; }
+
+    /// <summary>该工具允许的超时上限（秒）：下载与 Shell 命令比普通工具跑得久。</summary>
+    public int? MaxTimeoutSeconds { get; init; }
 
     public required Func<JsonElement, AgentToolContext, CancellationToken, Task<string>> Handler { get; init; }
 
@@ -104,12 +116,14 @@ public sealed class AgentToolRegistry
     /// 按设置过滤出本轮真正暴露给模型的工具。trustEndpoint 为 false（自定义/本机端点）时，
     /// 额外剔除读取本机信息的工具，避免本地路径 / 账号 / 实例等被带出到不可信端点。
     /// </summary>
-    public IReadOnlyList<AgentToolDefinition> Resolve(AgentToolSettings settings, bool trustEndpoint = true) =>
+    public IReadOnlyList<AgentToolDefinition> Resolve(
+        AgentToolSettings settings, bool trustEndpoint = true, bool shellMode = false) =>
         settings.Enabled
             ? Enumerate()
                 .Where(tool => !settings.DisabledTools.Contains(tool.Name, StringComparer.OrdinalIgnoreCase))
                 .Where(tool => settings.LauncherControl || !tool.Name.StartsWith("launcher.", StringComparison.Ordinal))
                 .Where(tool => trustEndpoint || !tool.ExposesLocalInfo)
+                .Where(tool => shellMode || !tool.ShellOnly)
                 .OrderBy(tool => tool.Name, StringComparer.Ordinal)
                 .ToList()
             : Array.Empty<AgentToolDefinition>();
@@ -121,10 +135,12 @@ public sealed class AgentToolRegistry
         if (tool is null)
             return ($"错误：不存在名为 {call.Name} 的工具。可用工具见系统提示。", true);
 
-        if (!Resolve(context.Settings.Tools, context.TrustEndpoint).Any(active =>
+        if (!Resolve(context.Settings.Tools, context.TrustEndpoint, context.ShellMode).Any(active =>
                 string.Equals(active.Name, call.Name, StringComparison.OrdinalIgnoreCase)))
         {
-            return ($"错误：工具 {call.Name} 已被玩家停用，请改用其它方式回答。", true);
+            return tool.ShellOnly
+                ? ($"错误：工具 {call.Name} 只在 Shell 模式下可用，请让玩家先切换到 Shell 模式。", true)
+                : ($"错误：工具 {call.Name} 已被玩家停用，请改用其它方式回答。", true);
         }
 
         JsonElement arguments;
@@ -139,7 +155,8 @@ public sealed class AgentToolRegistry
             return ($"错误：工具参数不是合法 JSON（{error.Message}）。请重新生成参数。", true);
         }
 
-        if (tool.Risk == AgentToolRisk.Write && tool.RequiresConfirm && context.Settings.Tools.ConfirmWrites)
+        if (tool.Risk == AgentToolRisk.Write && tool.RequiresConfirm && context.Settings.Tools.ConfirmWrites &&
+            AgentApproval.NeedsConfirmation(context.Settings.Tools.Approval))
         {
             bool approved = await context.ConfirmAsync(tool, call.ArgumentsJson, cancellationToken);
             if (!approved) return ("玩家拒绝执行这个操作。请换一种方式，或先和玩家确认需求。", true);
@@ -151,9 +168,16 @@ public sealed class AgentToolRegistry
             return await InvokeHandlerAsync(tool, arguments, context, cancellationToken, cancellationToken, null);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        int seconds = Math.Clamp(context.Settings.Tools.TimeoutSeconds, 3, 120);
+        int seconds = ResolveTimeoutSeconds(tool, context.Settings.Tools);
         timeout.CancelAfter(TimeSpan.FromSeconds(seconds));
         return await InvokeHandlerAsync(tool, arguments, context, timeout.Token, cancellationToken, seconds);
+    }
+
+    /// <summary>单工具超时：默认跟随设置，声明了自己上限的工具（Shell、下载）放宽到那个上限。</summary>
+    private static int ResolveTimeoutSeconds(AgentToolDefinition tool, AgentToolSettings settings)
+    {
+        int configured = Math.Clamp(settings.TimeoutSeconds, 3, 120);
+        return tool.MaxTimeoutSeconds is int extended ? Math.Clamp(extended, 3, 600) : configured;
     }
 
     private static async Task<(string Content, bool IsError)> InvokeHandlerAsync(
@@ -292,6 +316,10 @@ public sealed class AgentToolRegistry
             },
         });
 
+        foreach (AgentToolDefinition tool in AgentFileTools.Create()) registry.Register(tool);
+        registry.Register(AgentShellTools.Create());
+        foreach (AgentToolDefinition tool in AgentDownloadTools.Create()) registry.Register(tool);
+
         return registry;
     }
 }
@@ -309,6 +337,18 @@ internal static class AgentToolArgs
             JsonValueKind.True => "true",
             JsonValueKind.False => "false",
             _ => null,
+        };
+    }
+
+    public static int Int(JsonElement arguments, string name, int fallback)
+    {
+        if (arguments.ValueKind != JsonValueKind.Object) return fallback;
+        if (!arguments.TryGetProperty(name, out JsonElement value)) return fallback;
+        return value.ValueKind switch
+        {
+            JsonValueKind.Number => value.TryGetInt32(out int number) ? number : fallback,
+            JsonValueKind.String => int.TryParse(value.GetString(), out int parsed) ? parsed : fallback,
+            _ => fallback,
         };
     }
 

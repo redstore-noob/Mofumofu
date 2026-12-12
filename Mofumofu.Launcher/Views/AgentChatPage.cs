@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
@@ -66,6 +67,10 @@ public partial class AgentChatPage : UserControl
     private TextBox _input = null!;
     private Button _sendButton = null!;
     private Button _stopButton = null!;
+    private Button _modeButton = null!;
+    private ComboBox _approvalBox = null!;
+    private bool _suppressApprovalEvents;
+    private TextBlock _modeText = null!;
     private TextBlock _stateText = null!;
     private TextBlock _estimateText = null!;
     private Border _taskCard = null!;
@@ -107,6 +112,7 @@ public partial class AgentChatPage : UserControl
         RefreshSessions();
         RefreshProviderBoxes();
         SyncLayout();
+        SyncModeUi();
         SyncInspector();
         UpdateBusy();
 
@@ -355,6 +361,30 @@ public partial class AgentChatPage : UserControl
         left.Children.Add(IconButton("IconFluentDismiss", L.T("Agent.Chat.Clear", "清空当前会话"), ClearConversation));
         left.Children.Add(IconButton("IconFluentArrowClockwise", L.T("Agent.Chat.Regenerate", "重新生成上一条回答"), Regenerate));
         left.Children.Add(IconButton("IconFluentHistory", L.T("Agent.Chat.Compact", "缩减发给模型的上下文"), CompactContext));
+
+        // 模式与权限：跟输入框放在一起，切之前一眼能看到当前是 Normal 还是 Shell。
+        _modeButton = new Button
+        {
+            Classes = { "ag-chip" },
+            Height = 30,
+            Padding = new Thickness(10, 0),
+            Margin = new Thickness(6, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _modeButton.Click += (_, _) => ToggleMode();
+        left.Children.Add(_modeButton);
+
+        _approvalBox = new ComboBox
+        {
+            Classes = { "ag-field" },
+            Width = 132,
+            Height = 30,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _approvalBox.ItemsSource = AgentApproval.All.Select(AgentApproval.Describe).ToList();
+        _approvalBox.SelectionChanged += HandleApprovalPicked;
+        left.Children.Add(_approvalBox);
+
         row.Children.Add(left);
 
         _estimateText = Muted(string.Empty, 10.5);
@@ -423,6 +453,10 @@ public partial class AgentChatPage : UserControl
         stack.Children.Add(Label(L.T("Agent.Chat.Inspector.Provider", "当前模型")));
         _providerText = new TextBlock { Classes = { "ag-mono" }, TextWrapping = TextWrapping.Wrap };
         stack.Children.Add(_providerText);
+
+        stack.Children.Add(Label(L.T("Agent.Chat.Inspector.Mode", "模式与权限")));
+        _modeText = new TextBlock { Classes = { "ag-mono" }, TextWrapping = TextWrapping.Wrap };
+        stack.Children.Add(_modeText);
 
         stack.Children.Add(Label(L.T("Agent.Chat.Inspector.Tools", "本轮可用工具")));
         _toolList = new StackPanel { Spacing = 4 };
@@ -824,15 +858,7 @@ public partial class AgentChatPage : UserControl
         row.ToolKeys.Add(call.Id);
 
         if (!string.IsNullOrWhiteSpace(call.ArgumentsJson) && call.ArgumentsJson != "{}")
-        {
-            stack.Children.Add(Details(L.T("Agent.Tool.Arguments", "参数"),
-                new TextBlock
-                {
-                    Classes = { "ag-mono" },
-                    Text = call.ArgumentsJson,
-                    TextWrapping = TextWrapping.Wrap,
-                }));
-        }
+            stack.Children.Add(Details(L.T("Agent.Tool.Arguments", "参数"), CodeScroll(PrettyJson(call.ArgumentsJson))));
 
         card.Child = stack;
         return card;
@@ -857,27 +883,123 @@ public partial class AgentChatPage : UserControl
         });
         stack.Children.Add(head);
 
+        if (message.Change is { } change)
+        {
+            var summary = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            summary.Children.Add(new TextBlock
+            {
+                Classes = { "ag-mono" },
+                Text = (change.Created ? L.T("Agent.Tool.Created", "新建") : L.T("Agent.Tool.Modified", "修改")) +
+                       " " + change.Path,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            summary.Children.Add(DiffStat("+" + change.Added, "NekoSuccessBrush"));
+            summary.Children.Add(DiffStat("-" + change.Removed, "NekoDangerBrush"));
+            stack.Children.Add(summary);
+
+            if (change.Lines.Count > 0)
+                stack.Children.Add(Details(L.T("Agent.Tool.Diff", "查看改动"), BuildDiffView(change)));
+        }
+
+        // 短结果直接给，长结果折进 expander：执行了什么、输出了什么都要能一眼看完，而不是糊一屏。
         string text = message.Text;
-        bool longText = text.Length > 400;
-        stack.Children.Add(new TextBlock
+        if (text.Length <= 240)
         {
-            Classes = { "ag-mono" },
-            Text = longText ? text[..400] + "…" : text,
-            TextWrapping = TextWrapping.Wrap,
-        });
-        if (longText)
+            stack.Children.Add(new TextBlock
+            {
+                Classes = { "ag-mono" },
+                Text = text,
+                TextWrapping = TextWrapping.Wrap,
+            });
+        }
+        else
         {
-            stack.Children.Add(Details(L.T("Agent.Tool.Full", "展开全部"),
-                new TextBlock
-                {
-                    Classes = { "ag-mono" },
-                    Text = text,
-                    TextWrapping = TextWrapping.Wrap,
-                }));
+            stack.Children.Add(Details(
+                L.T("Agent.Tool.Output", "输出（{0} 字符）", text.Length),
+                CodeScroll(text)));
         }
 
         card.Child = stack;
         return card;
+    }
+
+    /// <summary>等宽代码块 + 自带滚动：参数与工具输出都可能很长，不能靠撑高容器来显示。</summary>
+    private static Control CodeScroll(string text, double maxHeight = 280) => new ScrollViewer
+    {
+        MaxHeight = maxHeight,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        Content = new TextBlock
+        {
+            Classes = { "ag-mono" },
+            Text = text,
+            TextWrapping = TextWrapping.NoWrap,
+        },
+    };
+
+    /// <summary>把工具参数排版成多行 JSON；不是合法 JSON 就原样返回。</summary>
+    private static string PrettyJson(string json)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(json);
+            return JsonSerializer.Serialize(document.RootElement, new JsonSerializerOptions { WriteIndented = true });
+        }
+        catch (JsonException)
+        {
+            return json;
+        }
+    }
+
+    /// <summary>改动统计：绿色 +N、红色 -M，和别的 Agent 改文件时的提示一致。</summary>
+    private static TextBlock DiffStat(string text, string brush) => new()
+    {
+        Classes = { "ag-mono" },
+        Text = text,
+        FontWeight = FontWeight.SemiBold,
+        VerticalAlignment = VerticalAlignment.Center,
+        Foreground = ThemeTokens.Brush(brush),
+    };
+
+    private static Control BuildDiffView(AgentFileChange change)
+    {
+        var list = new StackPanel { Spacing = 0 };
+        foreach (AgentDiffLine line in change.Lines)
+        {
+            bool added = line.Kind == AgentDiffKind.Add;
+            bool removed = line.Kind == AgentDiffKind.Remove;
+            list.Children.Add(new Border
+            {
+                Background = added
+                    ? ThemeTokens.Brush("NekoSuccessSoftBrush")
+                    : removed
+                        ? ThemeTokens.Brush("NekoDangerSoftBrush")
+                        : Brushes.Transparent,
+                Padding = new Thickness(4, 0),
+                Child = new TextBlock
+                {
+                    Classes = { "ag-mono" },
+                    Text = (added ? "+" : removed ? "-" : " ") + line.Text,
+                    TextWrapping = TextWrapping.NoWrap,
+                    Foreground = ThemeTokens.Brush(added
+                        ? "NekoSuccessBrush"
+                        : removed
+                            ? "NekoDangerBrush"
+                            : "NekoMutedBrush"),
+                },
+            });
+        }
+
+        if (change.Truncated)
+            list.Children.Add(Muted(L.T("Agent.Tool.DiffTruncated", "改动太多，只显示前 {0} 行。", AgentDiff.MaxStoredLines), 10.5));
+
+        return new ScrollViewer
+        {
+            Content = list,
+            MaxHeight = 320,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        };
     }
 
     private void SetToolStatus(string id, string text, bool? isError)
@@ -1000,6 +1122,7 @@ public partial class AgentChatPage : UserControl
         if (!_session.TryLoad(conversation)) return;
         RememberConversation();
         RefreshSessions();
+        SyncModeUi();
         SyncInspector();
     }
 
@@ -1016,6 +1139,7 @@ public partial class AgentChatPage : UserControl
         _pendingTask = null;
         RememberConversation();
         RefreshSessions();
+        SyncModeUi();
         SyncInspector();
         _input.Focus();
     }
@@ -1316,7 +1440,65 @@ public partial class AgentChatPage : UserControl
         RefreshProviderBoxes();
         _session.RecalculateContext();
         SyncLayout();
+        SyncModeUi();
         SyncInspector();
+    }
+
+    // ---------- 模式与权限 ----------
+
+    private void ToggleMode()
+    {
+        if (_session.IsBusy)
+        {
+            Shell.Toast(L.T("Agent.Chat.Busy", "正在回复，先停止再切换会话。"));
+            return;
+        }
+
+        _session.Mode = _session.Mode == AgentMode.Shell ? AgentMode.Normal : AgentMode.Shell;
+        AgentStore.Save(_session.Conversation);
+        SyncModeUi();
+        SyncInspector();
+        Shell.Toast(_session.Mode == AgentMode.Shell
+            ? L.T("Agent.Chat.Mode.ShellOn", "Shell 模式：可以读写工作目录文件并执行系统命令。")
+            : L.T("Agent.Chat.Mode.ShellOff", "已回到 Normal 模式。"));
+    }
+
+    private void HandleApprovalPicked(object? sender, SelectionChangedEventArgs args)
+    {
+        if (_suppressApprovalEvents || _approvalBox.SelectedIndex < 0) return;
+
+        AgentApprovalMode mode = AgentApproval.At(_approvalBox.SelectedIndex);
+        if (_settings.Tools.Approval == mode) return;
+
+        _settings.Tools.Approval = mode;
+        // 「始终允许」等价于关掉写入确认，两者保持同一份状态。
+        _settings.Tools.ConfirmWrites = mode != AgentApprovalMode.Always;
+        AgentSettingsStore.Save(_settings);
+        SyncModeUi();
+    }
+
+    private void SyncModeUi()
+    {
+        bool shell = _session.Mode == AgentMode.Shell;
+        _modeButton.Content = shell
+            ? L.T("Agent.Chat.Mode.Shell", "Shell 模式")
+            : L.T("Agent.Chat.Mode.Normal", "Normal 模式");
+        _modeButton.Foreground = ThemeTokens.Brush(shell ? "NekoAccentBrush" : "NekoTextBrush");
+        ToolTip.SetTip(_modeButton, shell
+            ? L.T("Agent.Chat.Mode.ShellHint", "已开放工作目录文件读写与系统 Shell。点一下回到 Normal 模式。")
+            : L.T("Agent.Chat.Mode.NormalHint", "只有启动器与 MCP 工具。点一下切到 Shell 模式。"));
+
+        _suppressApprovalEvents = true;
+        try
+        {
+            _approvalBox.SelectedIndex = AgentApproval.IndexOf(_settings.Tools.Approval);
+        }
+        finally
+        {
+            _suppressApprovalEvents = false;
+        }
+
+        ToolTip.SetTip(_approvalBox, AgentApproval.Hint(_settings.Tools.Approval));
     }
 
     private void OnMcpChanged() => Post(() =>
@@ -1412,6 +1594,12 @@ public partial class AgentChatPage : UserControl
             }
         }
 
+        _modeText.Text = (_session.Mode == AgentMode.Shell
+                             ? L.T("Agent.Chat.Mode.Shell", "Shell 模式")
+                             : L.T("Agent.Chat.Mode.Normal", "Normal 模式")) +
+                         " · " + AgentApproval.Describe(_settings.Tools.Approval) + "\n" +
+                         AgentWorkspace.ResolveRoot(_settings.Tools);
+
         _memoryText.Text = L.T("Agent.Chat.Inspector.MemoryCount", "{0} 条", AgentMemory.All().Count);
         UpdateEstimate();
     }
@@ -1486,22 +1674,28 @@ public partial class AgentChatPage : UserControl
 
         Post(() =>
         {
-            var panel = MofuDialog.Stack(420);
-            panel.Children.Add(MofuDialog.Message(L.T("Agent.Confirm.Message", "MofuAgent 想要执行这个操作：")));
-            panel.Children.Add(new TextBlock
+            var panel = MofuDialog.Stack(480);
+            var body = new StackPanel { Spacing = 8 };
+            body.Children.Add(MofuDialog.Message(L.T("Agent.Confirm.Message", "MofuAgent 想要执行这个操作：")));
+            body.Children.Add(new TextBlock
             {
                 Classes = { "ag-mono" },
                 Text = tool.Name + " · " + RiskText(tool.Risk),
                 TextWrapping = TextWrapping.Wrap,
             });
-            panel.Children.Add(Muted(tool.Description, 11.5));
+            body.Children.Add(Muted(tool.Description, 11.5));
+
+            // 参数可能是一整份文件内容：默认折起来，展开后自己滚动，不再把弹窗撑出屏幕。
             if (!string.IsNullOrWhiteSpace(arguments) && arguments != "{}")
-                panel.Children.Add(new TextBlock
-                {
-                    Classes = { "ag-mono" },
-                    Text = arguments,
-                    TextWrapping = TextWrapping.Wrap,
-                });
+                body.Children.Add(Details(L.T("Agent.Tool.Arguments", "参数"), CodeScroll(PrettyJson(arguments))));
+
+            panel.Children.Add(new ScrollViewer
+            {
+                Content = body,
+                MaxHeight = 440,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            });
 
             var allow = MofuDialog.Confirm(L.T("Agent.Confirm.Allow", "允许执行"), () =>
             {

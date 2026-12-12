@@ -161,4 +161,4 @@
   "Agent.Chat.Q03": "现在启动器是什么状态",
   "Agent.Chat.Q04": "你能做什么",
   "Agent.Chat.Placeholder": "说点什么..."
-}
+,"Agent.Settings.Approval":"权限模式","Agent.Settings.ApprovalHint":"写入类操作怎么放行：每次询问 / 自动审批（先让模型判断，低危直接过）/ 始终允许。聊天输入框旁也能切。","Agent.Settings.Workspace":"工作目录","Agent.Settings.WorkspaceHint":"Shell 模式下文件工具与命令的工作目录；留空 = 启动器所在目录。目录之外的路径一律拒绝。","Agent.Chat.Mode.Shell":"Shell 模式","Agent.Chat.Mode.Normal":"Normal 模式","Agent.Chat.Mode.ShellHint":"已开放工作目录文件读写与系统 Shell。点一下回到 Normal 模式。","Agent.Chat.Mode.NormalHint":"只有启动器与 MCP 工具。点一下切到 Shell 模式。","Agent.Chat.Mode.ShellOn":"Shell 模式：可以读写工作目录文件并执行系统命令。","Agent.Chat.Mode.ShellOff":"已回到 Normal 模式。","Agent.Chat.Inspector.Mode":"模式与权限","Agent.Tool.Created":"新建","Agent.Tool.Modified":"修改","Agent.Tool.Diff":"查看改动","Agent.Tool.DiffTruncated":"改动太多，只显示前 {0} 行。","Agent.Tool.Output":"输出（{0} 字符）","Agent.Settings.Thinking":"思考强度","Agent.Settings.ThinkingHint":"推理模型想多少：默认不干预；调高更准，但更慢更贵。接口不认这个参数时会自动去掉。"}

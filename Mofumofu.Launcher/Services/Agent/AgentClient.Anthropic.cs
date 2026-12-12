@@ -32,6 +32,9 @@ internal static class AnthropicClient
 
         if (request.TopP is > 0 and < 1) body["top_p"] = request.TopP;
 
+        if (AgentThinking.Anthropic(request.Thinking) is { } effort)
+            body["output_config"] = new Dictionary<string, object?> { ["effort"] = effort };
+
         if (request.Tools.Count > 0 && request.Provider.SupportsTools)
         {
             body["tools"] = request.Tools.Select(tool => new Dictionary<string, object?>

@@ -17,6 +17,12 @@ public sealed class AgentToolSettings
 
     public bool ConfirmWrites { get; set; } = true;
 
+    /// <summary>写入类操作的审批方式；与聊天输入框旁的权限开关是同一份设置。</summary>
+    public AgentApprovalMode Approval { get; set; } = AgentApprovalMode.Always;
+
+    /// <summary>文件工具与 Shell 的工作目录；留空表示启动器所在目录。</summary>
+    public string WorkspaceRoot { get; set; } = string.Empty;
+
     public int TimeoutSeconds { get; set; } = 20;
 
     public List<string> DisabledTools { get; set; } = new();
@@ -29,8 +35,11 @@ public sealed class AgentSettings
     public string ActiveProviderId { get; set; } = string.Empty;
     public string ActiveModel { get; set; } = string.Empty;
 
+    /// <summary>思考强度；默认不干预，用模型自己的默认值。</summary>
+    public AgentThinkingEffort Thinking { get; set; } = AgentThinkingEffort.Default;
+
     public double TopP { get; set; } = 1.0;
-    public int MaxOutputTokens { get; set; } = 2048;
+    public int MaxOutputTokens { get; set; } = AgentOutputLimits.Default;
     public bool Streaming { get; set; } = true;
 
     public int ContextWindow { get; set; } = 32768;
@@ -116,6 +125,7 @@ public sealed class AgentSettings
         Providers = source.Providers;
         ActiveProviderId = source.ActiveProviderId;
         ActiveModel = source.ActiveModel;
+        Thinking = source.Thinking;
         TopP = source.TopP;
         MaxOutputTokens = source.MaxOutputTokens;
         Streaming = source.Streaming;
@@ -207,6 +217,10 @@ public static class AgentSettingsStore
             loaded.Mcp ??= new AgentMcpSettings();
             loaded.Mcp.Servers ??= new List<McpServerConfig>();
             loaded.McpServer ??= new AgentMcpServerSettings();
+
+            // 旧默认 2048 对现在的推理模型太小：等于旧默认的设置升级到新默认，手动改过的不动。
+            if (loaded.MaxOutputTokens == AgentOutputLimits.LegacyDefault)
+                loaded.MaxOutputTokens = AgentOutputLimits.Default;
 
             // 旧版默认提示词自动升级：只认「原封不动的旧默认」，用户改写过的一律保留。
             if (string.Equals(loaded.SystemPrompt, AgentSettings.LegacySystemPrompt, StringComparison.Ordinal))

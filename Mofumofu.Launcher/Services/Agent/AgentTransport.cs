@@ -23,8 +23,9 @@ public sealed class AgentRequest
     public required string SystemPrompt { get; init; }
     public required IReadOnlyList<AgentMessage> Messages { get; init; }
     public IReadOnlyList<AgentToolDefinition> Tools { get; init; } = Array.Empty<AgentToolDefinition>();
+    public AgentThinkingEffort Thinking { get; init; } = AgentThinkingEffort.Default;
     public double TopP { get; init; } = 1.0;
-    public int MaxOutputTokens { get; init; } = 2048;
+    public int MaxOutputTokens { get; init; } = AgentOutputLimits.Default;
     public bool Streaming { get; init; } = true;
 }
 

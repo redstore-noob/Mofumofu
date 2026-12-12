@@ -33,6 +33,12 @@ internal static class GeminiClient
             },
         };
 
+        if (body["generationConfig"] is Dictionary<string, object?> generation &&
+            AgentThinking.Gemini(request.Thinking) is { } effort)
+        {
+            generation["thinking_level"] = effort;
+        }
+
         if (request.Tools.Count > 0 && request.Provider.SupportsTools)
         {
             body["tools"] = new[]

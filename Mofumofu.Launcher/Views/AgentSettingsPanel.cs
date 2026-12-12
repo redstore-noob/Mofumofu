@@ -449,7 +449,23 @@ public sealed class AgentSettingsPanel : UserControl
 
         advanced.Children.Add(TextRow(L.T("Agent.Settings.MaxOutput", "单次最大输出 tokens"), null,
             _settings.MaxOutputTokens.ToString(),
-            text => { _settings.MaxOutputTokens = Math.Clamp(ParseInt(text, _settings.MaxOutputTokens), 1, 32768); }));
+            text => { _settings.MaxOutputTokens = Math.Clamp(ParseInt(text, _settings.MaxOutputTokens), 1, AgentOutputLimits.Maximum); }));
+
+        var thinkingBox = new ComboBox
+        {
+            ItemsSource = AgentThinking.All.Select(AgentThinking.Describe).ToList(),
+            SelectedIndex = AgentThinking.IndexOf(_settings.Thinking),
+            Width = 250,
+        };
+        thinkingBox.SelectionChanged += (_, _) =>
+        {
+            if (thinkingBox.SelectedIndex < 0) return;
+            _settings.Thinking = AgentThinking.At(thinkingBox.SelectedIndex);
+            RequestSave();
+        };
+        advanced.Children.Add(SettingRow(L.T("Agent.Settings.Thinking", "思考强度"),
+            L.T("Agent.Settings.ThinkingHint", "推理模型想多少：默认不干预；调高更准，但更慢更贵。接口不认这个参数时会自动去掉。"),
+            thinkingBox));
 
         advanced.Children.Add(SliderRow(L.T("Agent.Settings.TopP", "Top P"), null,
             0.1, 1.0, 0.05, _settings.TopP, value => { _settings.TopP = value; }));
@@ -516,9 +532,28 @@ public sealed class AgentSettingsPanel : UserControl
             L.T("Agent.Settings.ToolsEnabledHint", "关掉后 MofuAgent 只能聊天，不能操作启动器，也不能用 MCP 工具。"),
             _settings.Tools.Enabled, value => { _settings.Tools.Enabled = value; }));
 
-        stack.Children.Add(ToggleRow(L.T("Agent.Settings.ConfirmWrites", "写入前先确认"),
-            L.T("Agent.Settings.ConfirmWritesHint", "启动游戏、跳转页面、发提示以及未开免确认的 MCP 工具，都会先弹窗征求同意。"),
-            _settings.Tools.ConfirmWrites, value => { _settings.Tools.ConfirmWrites = value; }));
+        // 权限三档取代了原来的「写入前先确认」开关：ConfirmWrites 仍然保留在设置里，跟随这里的选项。
+        var approvalBox = new ComboBox
+        {
+            ItemsSource = AgentApproval.All.Select(AgentApproval.Describe).ToList(),
+            SelectedIndex = AgentApproval.IndexOf(_settings.Tools.Approval),
+            Width = 250,
+        };
+        approvalBox.SelectionChanged += (_, _) =>
+        {
+            if (approvalBox.SelectedIndex < 0) return;
+            AgentApprovalMode mode = AgentApproval.At(approvalBox.SelectedIndex);
+            _settings.Tools.Approval = mode;
+            _settings.Tools.ConfirmWrites = mode != AgentApprovalMode.Always;
+            RequestSave();
+        };
+        stack.Children.Add(SettingRow(L.T("Agent.Settings.Approval", "权限模式"),
+            L.T("Agent.Settings.ApprovalHint", "写入类操作怎么放行：每次询问 / 始终允许。聊天输入框旁也能切。"),
+            approvalBox));
+
+        stack.Children.Add(TextRow(L.T("Agent.Settings.Workspace", "工作目录"),
+            L.T("Agent.Settings.WorkspaceHint", "Shell 模式下文件工具与命令的工作目录；留空 = 启动器所在目录。目录之外的路径一律拒绝。"),
+            _settings.Tools.WorkspaceRoot, text => { _settings.Tools.WorkspaceRoot = text.Trim(); }));
 
         var advanced = new StackPanel { IsVisible = _showToolsAdvanced };
 
