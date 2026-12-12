@@ -20,6 +20,14 @@ public static class UiAnimations
     private const int LayoutSettleMs = 16;
     private const int TransitionPaddingMs = 30;
 
+    // 动画里反复用到的固定变换：TransformOperations 不可变，解析一次共用即可，
+    // 不必每次切页 / 每个控件都重新解析一遍字符串。
+    private static readonly TransformOperations TransformNone = TransformOperations.Parse("none");
+    private static readonly TransformOperations Scale1 = TransformOperations.Parse("scale(1)");
+    private static readonly TransformOperations Scale092 = TransformOperations.Parse("scale(0.92)");
+    private static readonly TransformOperations TranslateIdentity = TransformOperations.Parse("translate(0px, 0px) scale(1)");
+    private static readonly TransformOperations TranslateYIdentity = TransformOperations.Parse("translateY(0px) scale(1)");
+
     private static bool _enabled = true;
 
     /// <summary>动画总开关。同时镜像到 NekoUI 的荡入 / 荡出引擎（<see cref="NekoSwing"/>）。</summary>
@@ -124,7 +132,7 @@ public static class UiAnimations
         {
             CancelPending(incoming);
             incoming.Opacity = 1;
-            incoming.RenderTransform = TransformOperations.Parse("none");
+            incoming.RenderTransform = TransformNone;
             finished?.Invoke();
             return;
         }
@@ -151,7 +159,7 @@ public static class UiAnimations
         };
 
         incoming.Opacity = 0;
-        incoming.RenderTransform = TransformOperations.Parse("scale(0.92)");
+        incoming.RenderTransform = Scale092;
 
         Dispatcher.UIThread.Post(() =>
         {
@@ -180,7 +188,7 @@ public static class UiAnimations
                 },
             };
             incoming.Opacity = 1;
-            incoming.RenderTransform = TransformOperations.Parse("scale(1)");
+            incoming.RenderTransform = Scale1;
         }, TimeSpan.FromMilliseconds(outMs));
 
         ScheduleCleanup(outgoing, outgoingGeneration, outMs + inMs + TransitionPaddingMs, () =>
@@ -196,7 +204,7 @@ public static class UiAnimations
         {
             incoming.Transitions = null;
             incoming.Opacity = 1;
-            incoming.RenderTransform = TransformOperations.Parse("none");
+            incoming.RenderTransform = TransformNone;
             finished?.Invoke();
         });
     }
@@ -252,7 +260,7 @@ public static class UiAnimations
         {
             CancelPending(target);
             target.Opacity = 1;
-            target.RenderTransform = TransformOperations.Parse("none");
+            target.RenderTransform = TransformNone;
             return;
         }
 
@@ -291,7 +299,7 @@ public static class UiAnimations
         {
             target.Transitions = null;
             target.Opacity = 1;
-            target.RenderTransform = TransformOperations.Parse("none");
+            target.RenderTransform = TransformNone;
         });
     }
 
@@ -319,7 +327,7 @@ public static class UiAnimations
         {
             CancelPending(target);
             target.Opacity = 1;
-            target.RenderTransform = ParseOrIdentity("none");
+            target.RenderTransform = TransformNone;
             return;
         }
 
@@ -356,7 +364,7 @@ public static class UiAnimations
         {
             target.Transitions = null;
             target.Opacity = 1;
-            target.RenderTransform = ParseOrIdentity("none");
+            target.RenderTransform = TransformNone;
         });
     }
 
@@ -526,7 +534,7 @@ public static class UiAnimations
                 CancelPending(target);
                 target.Transitions = null;
                 target.Opacity = 1;
-                target.RenderTransform = ParseOrIdentity("none");
+                target.RenderTransform = TransformNone;
                 continue;
             }
 
@@ -576,13 +584,13 @@ public static class UiAnimations
                 },
             };
             target.Opacity = 1;
-            target.RenderTransform = ParseOrIdentity("translate(0px, 0px) scale(1)");
+            target.RenderTransform = TranslateIdentity;
 
             ScheduleCleanup(target, generation, milliseconds + TransitionPaddingMs, () =>
             {
                 target.Transitions = null;
                 target.Opacity = 1;
-                target.RenderTransform = ParseOrIdentity("none");
+                target.RenderTransform = TransformNone;
             });
         }, DispatcherPriority.Render);
     }
@@ -602,7 +610,7 @@ public static class UiAnimations
         {
             CancelPending(target);
             target.Opacity = 1;
-            target.RenderTransform = ParseOrIdentity("none");
+            target.RenderTransform = TransformNone;
             return;
         }
 
@@ -633,14 +641,14 @@ public static class UiAnimations
         {
             if (!IsCurrent(target, generation)) return;
             target.Opacity = 1;
-            target.RenderTransform = ParseOrIdentity("translate(0px, 0px) scale(1)");
+            target.RenderTransform = TranslateIdentity;
         }, DispatcherPriority.Render);
 
         ScheduleCleanup(target, generation, duration + TransitionPaddingMs, () =>
         {
             target.Transitions = null;
             target.Opacity = 1;
-            target.RenderTransform = ParseOrIdentity("none");
+            target.RenderTransform = TransformNone;
         });
     }
 
@@ -759,7 +767,7 @@ public static class UiAnimations
         NekoSwing.Reset(target);
         target.Transitions = null;
         target.Opacity = 1;
-        target.RenderTransform = TransformOperations.Parse("none");
+        target.RenderTransform = TransformNone;
     }
 
     public static void FadeSlideOut(Control? target, double toScale = 0.96, double offsetY = 6,
@@ -809,11 +817,11 @@ public static class UiAnimations
         DispatcherTimer.RunOnce(() =>
         {
             if (!IsCurrent(target, generation)) return;
-            target.RenderTransform = ParseOrIdentity("scale(1)");
+            target.RenderTransform = Scale1;
             ScheduleCleanup(target, generation, half + TransitionPaddingMs, () =>
             {
                 target.Transitions = null;
-                target.RenderTransform = ParseOrIdentity("none");
+                target.RenderTransform = TransformNone;
             });
         }, TimeSpan.FromMilliseconds(half));
     }
@@ -864,7 +872,7 @@ public static class UiAnimations
             if (checkAlive && !IsAlive(target)) return;
             target.Transitions = BuildTransitions(milliseconds, new CubicEaseOut());
             target.Opacity = 1;
-            target.RenderTransform = ParseOrIdentity("translateY(0px) scale(1)");
+            target.RenderTransform = TranslateYIdentity;
         }
         catch (Exception exception)
         {
@@ -952,7 +960,7 @@ public static class UiAnimations
         }
         catch
         {
-            return TransformOperations.Parse("translate(0px, 0px) scale(1)");
+            return TranslateIdentity;
         }
     }
 

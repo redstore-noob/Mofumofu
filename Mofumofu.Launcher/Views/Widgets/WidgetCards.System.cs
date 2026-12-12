@@ -270,7 +270,8 @@ internal static partial class WidgetCards
             busy = true;
             try
             {
-                var runtimes = await JavaPathSearch.FindAllJavaAsync();
+                // 候选枚举会扫注册表 / Program Files / PATH，同步段必须离开 UI 线程
+                var runtimes = await Task.Run(() => JavaPathSearch.FindAllJavaAsync());
 
                 rowsHost.Children.Clear();
                 valueText.Text = L.T("Home.Java.Count", "{0} 个 Java", runtimes.Count);

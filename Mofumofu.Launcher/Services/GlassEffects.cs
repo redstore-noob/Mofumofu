@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -97,17 +96,16 @@ public static class GlassEffects
         if (!active || card.BlurRadius <= 0) return null;
 
         // 设计规范：卡片默认用 50 强度的原生 backdrop blur。
-        return new BlurEffect { Radius = card.BlurRadius };
+        return card.BackgroundEffect is BlurEffect existing && Math.Abs(existing.Radius - card.BlurRadius) < 0.01
+            ? existing
+            : new BlurEffect { Radius = card.BlurRadius };
     }
 
     /// <summary>
     /// 给一张已有的半透明表面补上 backdrop blur，不改变它的底色。
     /// 用于普通 Border 卡片、开始菜单 / 拖放浮层、主页抽屉等非 NekoCard 面板。
     /// </summary>
-    public static void ApplyToCardSurface(Border surface)
-    {
-        surface.BackdropEffect = IsActive() ? new BlurEffect { Radius = BlurRadius } : null;
-    }
+    public static void ApplyToCardSurface(Border surface) => SetBlur(surface, IsActive());
 
     /// <summary>
     /// 弹层类表面：模糊开启时换成更透的玻璃底，关闭时回到实色卡片底，
@@ -120,7 +118,7 @@ public static class GlassEffects
         if (!surface.Classes.Contains(GlassSurfaceClass))
             surface.Classes.Add(GlassSurfaceClass);
         var active = IsActive();
-        surface.BackdropEffect = active ? new BlurEffect { Radius = BlurRadius } : null;
+        SetBlur(surface, active);
         surface.Background = ThemeTokens.Brush(active ? "NekoGlassBrush" : "NekoCardSolidBrush");
     }
 
@@ -130,22 +128,35 @@ public static class GlassEffects
         NekoGlass.Enabled = active;
         NekoGlass.BlurRadius = BlurRadius;
 
-        foreach (var card in window.GetVisualDescendants().OfType<NekoCard>())
+        // 一次遍历同时收集卡片和普通 Border：原先 OfType<NekoCard>() + OfType<Border>()
+        // 要把整棵可视树走两遍。卡片必须先处理，Border 的底色识别才看得到套过玻璃的底色。
+        List<NekoCard> cards = [];
+        List<Border> borders = [];
+        foreach (Visual visual in window.GetVisualDescendants())
         {
-            ApplyToCard(card, active);
+            if (visual is NekoCard card) cards.Add(card);
+            if (visual is Border border) borders.Add(border);
         }
+
+        foreach (NekoCard card in cards) ApplyToCard(card, active);
+
+        // 面板底色令牌在一次刷新里是固定的：提到循环外，避免每个 Border 都走 7 次资源树查找。
+        var surfaceBrushes = new object?[SurfaceBrushKeys.Length];
+        for (int i = 0; i < SurfaceBrushKeys.Length; i++) surfaceBrushes[i] = ThemeTokens.Find(SurfaceBrushKeys[i]);
+
+        IBrush glassBrush = ThemeTokens.Brush(active ? "NekoGlassBrush" : "NekoCardSolidBrush");
 
         // ComboBox / TextBox 的字段模糊层 + 已打开的下拉毛玻璃层，全部跟全局开关走。
         // 关掉的下拉不在视觉树里，由 ComboBoxAssist 在弹层打开时再套一次。
-        foreach (var border in window.GetVisualDescendants().OfType<Border>())
+        foreach (Border border in borders)
         {
             if (border.Name is "PART_NekoBlur" or "PART_NekoDropBlur")
             {
-                border.BackdropEffect = active ? new BlurEffect { Radius = BlurRadius } : null;
+                SetBlur(border, active);
                 if (border.Name == "PART_NekoDropBlur")
                 {
                     // 关玻璃时换实色卡片底，别让 72% 透明底直接露壁纸
-                    border.Background = ThemeTokens.Brush(active ? "NekoGlassBrush" : "NekoCardSolidBrush");
+                    border.Background = glassBrush;
                 }
                 continue;
             }
@@ -156,28 +167,38 @@ public static class GlassEffects
             // 标记过的玻璃浮层：模糊开关同时切换底色，避免留半透明底。
             if (border.Classes.Contains(GlassSurfaceClass))
             {
-                border.BackdropEffect = active ? new BlurEffect { Radius = BlurRadius } : null;
-                border.Background = ThemeTokens.Brush(active ? "NekoGlassBrush" : "NekoCardSolidBrush");
+                SetBlur(border, active);
+                border.Background = glassBrush;
                 continue;
             }
 
             // 普通 Border 做的面板：按背景令牌识别，自动补齐毛玻璃。
             // 这些 Border 原来完全没接 NekoUI 的 blur，是本次修复的主要目标。
-            if (IsCardSurface(border))
-            {
-                border.BackdropEffect = active ? new BlurEffect { Radius = BlurRadius } : null;
-            }
+            if (IsCardSurface(border, surfaceBrushes)) SetBlur(border, active);
         }
     }
 
-    private static bool IsCardSurface(Border border)
+    /// <summary>半径没变就不重新赋值：换一个新实例会让整张表面白白重绘一次。</summary>
+    private static void SetBlur(Border border, bool active)
+    {
+        if (!active)
+        {
+            if (border.BackdropEffect is not null) border.BackdropEffect = null;
+            return;
+        }
+
+        if (border.BackdropEffect is BlurEffect existing && Math.Abs(existing.Radius - BlurRadius) < 0.01) return;
+        border.BackdropEffect = new BlurEffect { Radius = BlurRadius };
+    }
+
+    private static bool IsCardSurface(Border border, object?[] surfaceBrushes)
     {
         IBrush? background = border.Background;
         if (background is null) return false;
 
-        foreach (string key in SurfaceBrushKeys)
+        foreach (object? brush in surfaceBrushes)
         {
-            if (ReferenceEquals(background, ThemeTokens.Find(key))) return true;
+            if (brush is not null && ReferenceEquals(background, brush)) return true;
         }
 
         return false;

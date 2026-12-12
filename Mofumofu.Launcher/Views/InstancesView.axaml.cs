@@ -1986,7 +1986,7 @@ public partial class InstancesView : UserControl
             string? runtimeDirectory = gameDirectory.Length == 0
                 ? null
                 : Path.Combine(gameDirectory, "runtime");
-            IReadOnlyList<JavaRuntime> runtimes = await JavaPathSearch.FindAllJavaAsync(runtimeDirectory, token);
+            IReadOnlyList<JavaRuntime> runtimes = await Task.Run(() => JavaPathSearch.FindAllJavaAsync(runtimeDirectory, token), token);
             if (token.IsCancellationRequested) return;
 
             string defaultJava = SafeDefaultJava();

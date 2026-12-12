@@ -1061,7 +1061,7 @@ public partial class OobeWindow : NekoWindow
         JavaStatusText.Text = L.T("Oobe.JavaDetecting", "正在检测本机 Java…");
         try
         {
-            IReadOnlyList<JavaRuntime> runtimes = await JavaPathSearch.FindAllJavaAsync();
+            IReadOnlyList<JavaRuntime> runtimes = await Task.Run(() => JavaPathSearch.FindAllJavaAsync());
             _javaItems.Clear();
             foreach (JavaRuntime runtime in runtimes)
             {

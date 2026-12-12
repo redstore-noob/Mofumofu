@@ -2,7 +2,6 @@ using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
-using Avalonia.Media.Transformation;
 using Avalonia.Threading;
 using Mofumofu.Launcher.Services;
 
@@ -12,6 +11,7 @@ public sealed class GradientSpinner : UserControl
 {
     private readonly Avalonia.Controls.Shapes.Ellipse _ring;
     private readonly DispatcherTimer _timer;
+    private readonly RotateTransform _rotation = new();
     private double _angle;
 
     public GradientSpinner()
@@ -24,7 +24,7 @@ public sealed class GradientSpinner : UserControl
         {
             StrokeThickness = 3,
             RenderTransformOrigin = RelativePoint.Center,
-            RenderTransform = TransformOperations.Parse("rotate(0deg)"),
+            RenderTransform = _rotation,
         };
 
         Content = _ring;
@@ -52,7 +52,7 @@ public sealed class GradientSpinner : UserControl
     private void Rotate()
     {
         _angle = (_angle + 7) % 360;
-        _ring.RenderTransform = TransformOperations.Parse($"rotate({_angle:0.#}deg)");
+        _rotation.Angle = _angle;
     }
 
     private void ApplyBrush()

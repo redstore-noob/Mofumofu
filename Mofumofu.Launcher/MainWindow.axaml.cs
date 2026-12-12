@@ -74,6 +74,10 @@ public partial class MainWindow : NekoWindow
     private readonly Dictionary<string, Control> _hostCache = new();
     private readonly Dictionary<string, Button> _navButtons = new();
 
+    /// <summary>下载环提示文案的上一次取值：-1 保证首次刷新一定写一遍 ToolTip。</summary>
+    private int _lastRingCount = -1;
+    private int _lastRingPercent = -1;
+
     public MainWindow()
     {
         // 主窗口创建前先把全局开关同步给 NekoWindow；base 构造已经注册了当前窗口实例。
@@ -2873,18 +2877,31 @@ public partial class MainWindow : NekoWindow
     {
         if (DownloadRing is null) return;
 
-        List<DownloadTaskSnapshot> active = DownloadTaskService.Snapshots
-            .Where(item => item.State is DownloadTaskState.Downloading or DownloadTaskState.Paused)
-            .ToList();
+        int count = 0;
+        double sum = 0;
+        foreach (DownloadTaskSnapshot item in DownloadTaskService.Snapshots)
+        {
+            if (item.State is not (DownloadTaskState.Downloading or DownloadTaskState.Paused)) continue;
+            count++;
+            sum += item.Percent;
+        }
 
-        DownloadRing.ActiveCount = active.Count;
-        DownloadRing.Percent = active.Count == 0 ? 0 : active.Average(item => item.Percent);
-        DownloadRing.IsVisible = active.Count > 0;
+        double percent = count == 0 ? 0 : sum / count;
+        DownloadRing.ActiveCount = count;
+        DownloadRing.Percent = percent;
+        DownloadRing.IsVisible = count > 0;
 
-        if (active.Count > 0)
+        // 进度每次上报都会走到这里：提示文案只在「任务数 / 整数百分比」真的变了才重建，
+        // 否则每个下载刻度都白白格式化一次字符串并让 ToolTip 失效重绘。
+        int rounded = (int)Math.Round(percent);
+        if (count == _lastRingCount && rounded == _lastRingPercent) return;
+        _lastRingCount = count;
+        _lastRingPercent = rounded;
+
+        if (count > 0)
         {
             string tip = L.T("Shell.Download.RingTip",
-                "共 {0} 个下载任务，总进度 {1:0}%（点击查看）", active.Count, DownloadRing.Percent);
+                "共 {0} 个下载任务，总进度 {1:0}%（点击查看）", count, percent);
             ToolTip.SetTip(DownloadRing, tip);
         }
         else
