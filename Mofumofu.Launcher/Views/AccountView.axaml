@@ -179,7 +179,11 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
         </Style>
-        <Style Selector="ComboBox#SkinAnimationCombo">
+        <!-- 外观卡里的两个下拉框统一外观：实色底 + 细边框 + 32 高。
+             皮肤模型那个原本用的是全局默认样式（48 高、带下划线），
+             和旁边的动作下拉框放在一起显得不是一套。
+             只调尺寸和配色，不换模板：模板里带 Popup，自定义会丢掉下拉行为。 -->
+        <Style Selector="ComboBox#SkinAnimationCombo, ComboBox#SkinModelCombo">
             <Setter Property="Background" Value="{DynamicResource NekoCardSolidBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
@@ -222,11 +226,16 @@
             <!-- 3D 舞台 -->
             <Border Grid.RowSpan="3" Classes="stage" ClipToBounds="True">
                 <Grid>
+                    <!-- 模型脚下要给名称牌和工具坞留位置：
+                         以前 3D 视图铺满整页，角色的腿被名称牌压在身上。
+                         下边距把视口收到名称牌之上，模型因此整体上移。 -->
                     <skin:SkinView3D x:Name="NativeSkinViewer"
                                      Animation="Idle"
+                                     Zoom="0.85"
+                                     Margin="0,0,0,140"
                                      Background="Transparent" />
 
-                    <Grid IsHitTestVisible="False">
+                    <Grid Grid.RowSpan="3" IsHitTestVisible="False">
                         <Border Background="{DynamicResource NekoHeroGlowBrush}"
                                 Opacity="0.45" />
                         <Border Width="3" Height="3" CornerRadius="{StaticResource ShapeCornerFull}"
@@ -240,7 +249,7 @@
                     </Grid>
 
                     <!-- 空状态：一个账号都没有时引导添加 -->
-                    <StackPanel x:Name="EmptyHint" IsVisible="False"
+                    <StackPanel x:Name="EmptyHint" Grid.RowSpan="3" IsVisible="False"
                                 MaxWidth="320"
                                 HorizontalAlignment="Center" VerticalAlignment="Center"
                                 Spacing="10">
@@ -303,9 +312,15 @@
             </Grid>
 
             <!-- 右侧外观卡：垂直居中靠右，可折叠成一个小圆钮 -->
+            <!-- 外层 Grid 撑满整行，卡片上限就等于这一行的可用高度：
+                 窗口矮时卡片不会超出舞台，内容超出则在卡内滚动。 -->
             <Grid Grid.Row="1" Margin="0,0,16,0"
-                  HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Border x:Name="AppearanceCard" Classes="appearance" Width="232">
+                  HorizontalAlignment="Right" VerticalAlignment="Stretch">
+                <Border x:Name="AppearanceCard" Classes="appearance" Width="232"
+                        VerticalAlignment="Center"
+                        MaxHeight="{Binding $parent[Grid].Bounds.Height}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="10">
                         <Grid ColumnDefinitions="Auto,*,Auto">
                             <neko:IconParkIcon Kind="IconFluentWrench" Width="15" Height="15"
@@ -349,9 +364,9 @@
                         </Border>
 
                         <Border Classes="option-card">
-                            <StackPanel Spacing="6">
+                            <StackPanel Spacing="8">
                                 <TextBlock Text="{DynamicResource L.Account.Skin.Animation.Title}"
-                                           Classes="caption" />
+                                           Classes="option-title" />
                                 <ComboBox x:Name="SkinAnimationCombo" HorizontalAlignment="Stretch"
                                           SelectedIndex="1" SelectionChanged="OnSkinAnimationChanged">
                                     <ComboBoxItem Content="{DynamicResource L.Account.Skin.Animation.None}" Tag="{x:Static skin:SkinAnimation.None}" />
@@ -367,9 +382,11 @@
                             </StackPanel>
                         </Border>
                     </StackPanel>
+                    </ScrollViewer>
                 </Border>
 
                 <Button x:Name="AppearanceOpenButton" Classes="floating" IsVisible="False"
+                        VerticalAlignment="Center"
                         ToolTip.Tip="{DynamicResource L.Account.Appearance.Title}"
                         Click="OnToggleAppearanceClick">
                     <neko:IconParkIcon Kind="IconFluentWrench" Width="15" Height="15" />
