@@ -20,7 +20,7 @@ namespace Mofumofu.Launcher.Tests;
 /// </summary>
 public class ViewSmokeTests
 {
-    private static void Prepare()
+    internal static void Prepare()
     {
         string root = Path.Combine(AppContext.BaseDirectory, "test-data", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -31,7 +31,7 @@ public class ViewSmokeTests
         Localization.Localization.SetLanguage("zh-CN");
     }
 
-    private static Window Host(Control content)
+    internal static Window Host(Control content)
     {
         var window = new Window { Width = 1400, Height = 900, Content = content };
         window.Show();
@@ -39,7 +39,7 @@ public class ViewSmokeTests
         return window;
     }
 
-    private static void Relayout(Window window)
+    internal static void Relayout(Window window)
     {
         Dispatcher.UIThread.RunJobs();
         window.Measure(new Size(1400, 900));
