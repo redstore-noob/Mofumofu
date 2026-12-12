@@ -25,7 +25,12 @@ namespace Mofumofu.Launcher.Views;
 
 public static class RewindDialogContent
 {
-    private sealed record SnapshotEntry(
+    /// <summary>
+    /// 一条快照在时间轴上的展示数据。
+    /// 正式路径由 <see cref="RewindSystem"/> 的真实快照转换而来；
+    /// 调试页的 UI 演示可以直接塞几条假数据，不必真去建快照。
+    /// </summary>
+    public sealed record SnapshotEntry(
         string Id,
         DateTime CreatedAt,
         string Label,
@@ -36,15 +41,21 @@ public static class RewindDialogContent
         bool IsSafetySnapshot,
         bool IsReal);
 
-    private const double DialogWidth = 980;
+    private const double EmptyStateHeight = 132;
+    /// <summary>时间轴左右留白：半个最大卡片宽，保证滚动时首尾卡片不被切。</summary>
+    private const double CardEdgePadding = 76;
     private const double CardAreaHeight = 120;
+    /// <summary>快照卡片高度：固定值，保证时间轴上每张卡片一样高。</summary>
+    private const double CardHeight = 76;
     private const double AxisRowHeight = 48;
     private const double TimelineHeight = CardAreaHeight * 2 + AxisRowHeight;
     private const double AxisCenterY = CardAreaHeight + AxisRowHeight / 2.0;
-    private const double DayMarkerWidth = 78;
-    private const double MinimumSlotWidth = 180;
-    private const double MaximumSlotWidth = 300;
-    private const double MinimumCardWidth = 152;
+    private const double DayMarkerWidth = 68;
+    // 槽位宽度：收窄后一屏能放下更多快照，横向滚动条尽量不出现。
+    // 出现滚动条本身不是问题，问题是滚动后左边缘会露出半张卡片。
+    private const double MinimumSlotWidth = 148;
+    private const double MaximumSlotWidth = 220;
+    private const double MinimumCardWidth = 128;
 
     private static readonly int[] IntervalMinutes = [1, 5, 15, 30];
 
@@ -111,7 +122,24 @@ public static class RewindDialogContent
         _ => (AccentSoftBrush, AccentBrush),
     };
 
-    public static Control Build(string targetName, Action? onRestored = null, string? explicitDirectory = null, RewindKind? explicitKind = null)
+    /// <summary>
+    /// 构建 Rewind 弹窗内容。
+    /// </summary>
+    /// <param name="targetName">目标实例 / 存档名。</param>
+    /// <param name="onRestored">回滚成功后的回调。</param>
+    /// <param name="explicitDirectory">显式指定目标目录。</param>
+    /// <param name="explicitKind">显式指定目标类型。</param>
+    /// <param name="demoEntries">
+    /// 调试页 UI 演示专用：直接指定要展示的快照列表。
+    /// 传了它就不去读真实快照，界面上的路径、份数、占用也都按演示数据走。
+    /// 正式入口不要传这个参数。
+    /// </param>
+    public static Control Build(
+        string targetName,
+        Action? onRestored = null,
+        string? explicitDirectory = null,
+        RewindKind? explicitKind = null,
+        IReadOnlyList<SnapshotEntry>? demoEntries = null)
     {
         targetName = string.IsNullOrWhiteSpace(targetName) ? L.T("Rewind.Target.Default", "当前实例") : targetName.Trim();
         (string Directory, RewindKind Kind)? target =
@@ -120,14 +148,17 @@ public static class RewindDialogContent
                 : FindTargetDirectory(targetName);
         bool isReal = target is not null;
 
-        List<SnapshotEntry> entries = [];
+        bool demo = demoEntries is not null;
+        List<SnapshotEntry> entries = demo ? [.. demoEntries] : [];
         string? selectedId = entries.Count > 0 ? entries[^1].Id : null;
         string hintText = target is null
             ? (string.IsNullOrWhiteSpace(SafeGameDirectory())
                 ? L.T("Rewind.Mock.NoGameDirectory", "未找到游戏目录")
                 : L.T("Rewind.Mock.NoInstanceDirectory", "未找到 {0} 的游戏目录", targetName))
             : string.Empty;
-        string statusText = isReal ? target!.Value.Directory : hintText;
+        string statusText = demo
+            ? L.T("Rewind.Demo.Path", "C:/Users/demo/AppData/.minecraft/saves/{0}", targetName)
+            : isReal ? target!.Value.Directory : hintText;
 
         RewindScheduler? scheduler = null;
         bool initializingAuto = true;
@@ -141,24 +172,65 @@ public static class RewindDialogContent
             Height = TimelineHeight,
             Spacing = 0,
             VerticalAlignment = VerticalAlignment.Center,
+            // 左右留白：时间轴滚到最右时，最左边那张卡片会被视口边界切掉一半。
+            // 留白挂在内容上（而不是 ScrollViewer.Padding），
+            // ScrollViewer 加 Padding 会把被裁剪的卡片画到错误的位置。
+            Margin = new Thickness(CardEdgePadding, 0, CardEdgePadding, 0),
         };
 
         var timelineScroll = new ScrollViewer
         {
-            Height = TimelineHeight + 26,
+            // 高度交给外层 Grid 的星号行决定：窗口矮时时间轴自己收缩，
+            // 弹窗底部不会被裁掉。上下滚动交给内部处理。
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
             HorizontalContentAlignment = HorizontalAlignment.Left,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            // 必须显式裁剪：滚出视口的卡片会继续画到卡片底板上，
+            // 表现为弹窗左侧多出一块无内容的白色方块（看着像界面坏掉）。
+            ClipToBounds = true,
+            // 左边缘渐隐：横向滚动时左边界总会切到上一张卡片，
+            // 硬切会留下一块突兀的半截卡片，渐隐后看起来就是"内容还没到"。
+            OpacityMask = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
+                GradientStops =
+                {
+                    new GradientStop(Colors.Transparent, 0),
+                    new GradientStop(Colors.White, 0.05),
+                    new GradientStop(Colors.White, 1),
+                },
+            },
             Content = timeline,
             Margin = new Thickness(0, 4, 0, 0),
         };
 
+        // 路径可能很长（C:\Users\...\saves\世界名），整行展示会把卡片撑破，
+        // 必须限宽 + 省略号，完整路径放进 ToolTip。
         var status = new TextBlock
         {
             Text = statusText,
             FontSize = 10.5,
             Foreground = isReal ? DimBrush : WarningBrush,
-            TextWrapping = TextWrapping.Wrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        ToolTip.SetTip(status, statusText);
+
+        // 统计信息单独一行：以前是「路径 · 共 N 份 · 占用 X」拼在一起，
+        // 路径一长就把统计挤到屏幕外，也没法单独截断。
+        var statusTooltip = new TextBlock
+        {
+            Text = demo
+                ? L.T("Rewind.Demo.Count", "共 {0} 份快照 · 占用 {1}", entries.Count, "演示数据")
+                : string.Empty,
+            FontSize = 10.5,
+            Foreground = DimBrush,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
         };
 
         var noteInput = new TextBox
@@ -176,8 +248,28 @@ public static class RewindDialogContent
         {
             void Apply()
             {
-                double maximum = Math.Max(0, timelineScroll.Extent.Width - timelineScroll.Viewport.Width);
-                timelineScroll.Offset = new Vector(maximum, 0);
+                // 视口还没量出来时（内容被嵌进别的滚动容器、或尚未布局）不能写 Offset：
+                // 视口宽度为 0 时算出的偏移是脏值，写进去会让 Avalonia 的滚动条
+                // 在原生层崩掉。这个内容也会被调试页内嵌预览，所以这里必须挡住。
+                double viewport = timelineScroll.Viewport.Width;
+                if (viewport <= 0)
+                {
+                    return;
+                }
+
+                // 滚到"最新一张卡片完整可见"的位置，而不是一路滚到最右。
+                // 滚到最右时，左侧总会露出半张被切掉的卡片（只剩空白底板，很难看）。
+                double maximum = Math.Max(0, timelineScroll.Extent.Width - viewport);
+                double latestRight = timeline.Children.Count > 0
+                    ? timeline.Children[^1].Bounds.X + timeline.Children[^1].Bounds.Width
+                    : maximum;
+                // timeline 自身带左右留白（Margin），卡片坐标不含这段留白，
+                // 所以要把留白加回去，算出来的才是真实的内容右边缘。
+                double target = Math.Clamp(
+                    latestRight + CardEdgePadding * 2 - viewport,
+                    0,
+                    maximum);
+                timelineScroll.Offset = new Vector(target, 0);
             }
 
             Dispatcher.UIThread.Post(Apply, DispatcherPriority.Loaded);
@@ -190,17 +282,50 @@ public static class RewindDialogContent
             timeline.Children.Clear();
             if (entries.Count == 0)
             {
+                // 空态：空态不该占掉整条时间轴的高度（旧版用 Margin=130 把文字顶到
+                // 三百多像素的空白中间，看起来像界面坏掉了）。改成一块紧凑的居中提示。
+                // 注意时间轴容器本身也要收起高度，否则 288px 的固定高度会把内容顶出可视区。
+                timeline.Height = EmptyStateHeight;
                 timeline.HorizontalAlignment = HorizontalAlignment.Center;
+                timeline.VerticalAlignment = VerticalAlignment.Center;
                 timelineScroll.HorizontalContentAlignment = HorizontalAlignment.Center;
-                timeline.Children.Add(new TextBlock
+                timelineScroll.VerticalContentAlignment = VerticalAlignment.Center;
+                timeline.Children.Add(new StackPanel
                 {
-                    Text = L.T("Rewind.Empty", "暂无快照"),
-                    Margin = new Thickness(0, 130, 0, 0),
-                    Foreground = MutedBrush,
-                    FontSize = 12.5,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Spacing = 6,
+                    Children =
+                    {
+                        new IconParkIcon
+                        {
+                            Kind = "IconClock",
+                            Width = 20,
+                            Height = 20,
+                            Opacity = 0.5,
+                        },
+                        new TextBlock
+                        {
+                            Text = L.T("Rewind.Empty", "暂无快照"),
+                            Foreground = MutedBrush,
+                            FontSize = 12.5,
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                        },
+                        new TextBlock
+                        {
+                            Text = L.T("Home.Rewind.EmptyHint", "在实例页的 Rewind 弹窗里新建快照"),
+                            Foreground = DimBrush,
+                            FontSize = 11,
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                        },
+                    },
                 });
                 return;
             }
+
+            timeline.Height = TimelineHeight;
+            timeline.VerticalAlignment = VerticalAlignment.Center;
+            timelineScroll.VerticalContentAlignment = VerticalAlignment.Center;
 
             bool single = entries.Count == 1;
             timeline.HorizontalAlignment = single ? HorizontalAlignment.Center : HorizontalAlignment.Left;
@@ -253,6 +378,12 @@ public static class RewindDialogContent
 
         async Task ReloadAsync()
         {
+            // 演示模式不碰真实快照
+            if (demo)
+            {
+                return;
+            }
+
             if (target is null)
             {
                 Dispatcher.UIThread.Post(Render);
@@ -270,7 +401,12 @@ public static class RewindDialogContent
                         selectedId = entries.Count > 0 ? entries[^1].Id : null;
                     }
 
-                    status.Text = StatusTextForReal(target.Value.Directory, snapshotTimeline);
+                    status.Text = target.Value.Directory;
+                    statusTooltip.Text = L.T(
+                        "Rewind.Status.Count",
+                        "共 {0} 份快照 · 占用 {1}",
+                        snapshotTimeline.SnapshotCount,
+                        MemoryRead.FormatBytes(snapshotTimeline.TotalSize));
                     Render();
                     ScrollToLatest();
                 });
@@ -286,6 +422,29 @@ public static class RewindDialogContent
             string label = (noteInput.Text ?? string.Empty).Trim();
             try
             {
+                // 演示模式：直接往时间轴追加一条假快照，不碰磁盘
+                if (demo)
+                {
+                    entries.Add(new SnapshotEntry(
+                        $"demo-{entries.Count + 1}",
+                        DateTime.Now,
+                        label.Length > 0 ? label : L.T("Rewind.Demo.Label", "演示快照"),
+                        L.T("Rewind.Reason.Manual", "手动"),
+                        "primary",
+                        "1.2 MB",
+                        string.Empty,
+                        IsSafetySnapshot: false,
+                        IsReal: false));
+                    selectedId = entries[^1].Id;
+                    noteInput.Text = string.Empty;
+                    animatePending = true;
+                    scrollToLatestPending = true;
+                    Render();
+                    ScrollToLatest();
+                    Shell.Toast(L.T("Rewind.Demo.Created", "演示：已追加一条快照"));
+                    return;
+                }
+
                 if (target is null)
                 {
                     Shell.Toast(hintText);
@@ -638,7 +797,7 @@ public static class RewindDialogContent
 
         Control BuildCard(SnapshotEntry entry, double slotWidth, bool isLatest, bool isSelected)
         {
-            double cardWidth = Math.Max(MinimumCardWidth, slotWidth - 28);
+            double cardWidth = Math.Max(MinimumCardWidth, slotWidth - 20);
 
             var colorDot = new Button
             {
@@ -800,6 +959,9 @@ public static class RewindDialogContent
             var card = new Border
             {
                 Width = cardWidth,
+                // 固定高度：以前高度随内容变（44~75 不等），卡片大小参差、
+                // 贴着轴线的位置也高低不一。统一高度后整条时间轴才整齐。
+                Height = CardHeight,
                 Background = isSelected ? AccentSoftBrush : FieldSoftBrush,
                 BorderBrush = isSelected ? AccentBrush : BorderBrush,
                 BorderThickness = new Thickness(isSelected ? 2 : 1),
@@ -881,78 +1043,96 @@ public static class RewindDialogContent
         {
             FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center,
-            IsEnabled = isReal,
+            // 演示模式下开关可用，方便实际点开 / 关掉看效果
+            IsEnabled = isReal || demo,
         };
         var interval = new ComboBox
         {
-            Width = 122,
+            // 宽度贴合内容："每 15 分钟" 几个字就够，
+            // 之前写死 122 会让下拉框右侧空出一大片，箭头孤零零地杵在最右。
+            Width = 104,
             Height = 32,
             ItemsSource = IntervalMinutes.Select(IntervalLabel).ToArray(),
             SelectedIndex = 1,
             FontSize = 11.5,
-            IsEnabled = isReal,
+            IsEnabled = isReal || demo,
         };
 
         int SelectedIntervalMinutes() =>
             IntervalMinutes[Math.Clamp(interval.SelectedIndex, 0, IntervalMinutes.Length - 1)];
 
-        var autoRow = new StackPanel
+        // 三列：标签 | 开关 | 间隔与间隔下拉。列宽固定为自动，
+        // 不会像以前的 StackPanel 那样把整行撑宽。
+        var autoRow = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,Auto"),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        autoRow.Children.Add(new TextBlock
+        {
+            Text = L.T("Rewind.Auto.Label", "定时创建快照"),
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = TextBrush,
+        });
+        autoRow.Children.Add(autoSwitch);
+        Grid.SetColumn(autoSwitch, 1);
+
+        var everyLabel = new TextBlock
+        {
+            Text = L.T("Rewind.Auto.Every", "每"),
+            FontSize = 11.5,
+            Margin = new Thickness(9, 0, 7, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = DimBrush,
+        };
+        autoRow.Children.Add(everyLabel);
+        Grid.SetColumn(everyLabel, 2);
+
+        var intervalHolder = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 9,
             VerticalAlignment = VerticalAlignment.Center,
-            Children =
-            {
-                new TextBlock
-                {
-                    Text = L.T("Rewind.Auto.Label", "定时创建快照"),
-                    FontSize = 12,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = TextBrush,
-                },
-                autoSwitch,
-                new TextBlock
-                {
-                    Text = L.T("Rewind.Auto.Every", "每"),
-                    FontSize = 11.5,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = DimBrush,
-                },
-                interval,
-            },
+            Children = { interval },
         };
+        autoRow.Children.Add(intervalHolder);
+        Grid.SetColumn(intervalHolder, 3);
 
         var rescueSwitch = new ToggleSwitch
         {
             FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center,
-            IsEnabled = isReal,
+            IsEnabled = isReal || demo,
         };
         bool initializingRescue = true;
-        var rescueRow = new StackPanel
+        // 同样是两列：标签 | 开关，说明文字跟在开关右边并自己截断。
+        var rescueRow = new Grid
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 9,
+            ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"),
             VerticalAlignment = VerticalAlignment.Center,
-            Children =
-            {
-                new TextBlock
-                {
-                    Text = L.T("Rewind.Rescue.Label", "救砖模式"),
-                    FontSize = 12,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = TextBrush,
-                },
-                rescueSwitch,
-                new TextBlock
-                {
-                    Text = L.T("Rewind.Rescue.Hint", "启动前自动快照，崩溃时询问是否回档"),
-                    FontSize = 11.5,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = DimBrush,
-                },
-            },
         };
+        rescueRow.Children.Add(new TextBlock
+        {
+            Text = L.T("Rewind.Rescue.Label", "救砖模式"),
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = TextBrush,
+        });
+        rescueRow.Children.Add(rescueSwitch);
+        Grid.SetColumn(rescueSwitch, 1);
+
+        var rescueHint = new TextBlock
+        {
+            Text = L.T("Rewind.Rescue.Hint", "启动前自动快照，崩溃时询问是否回档"),
+            FontSize = 11.5,
+            Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = DimBrush,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
+        };
+        rescueRow.Children.Add(rescueHint);
+        Grid.SetColumn(rescueHint, 2);
         rescueSwitch.IsCheckedChanged += (_, _) =>
         {
             if (initializingRescue) return;
@@ -973,7 +1153,8 @@ public static class RewindDialogContent
 
         void StartScheduler()
         {
-            if (target is null)
+            // 演示模式不启动真实定时任务
+            if (demo || target is null)
             {
                 return;
             }
@@ -1062,7 +1243,7 @@ public static class RewindDialogContent
             }
         };
 
-        if (target is not null)
+        if (target is not null && !demo)
         {
             try
             {
@@ -1085,39 +1266,80 @@ public static class RewindDialogContent
             }
         }
 
-        var root = new StackPanel
+        var titleText = new TextBlock
         {
-            Width = DialogWidth,
-            Spacing = 8,
+            Text = L.T("Rewind.Title", "实例快照时间线 · {0}", targetName),
+            FontSize = 12,
+            Foreground = MutedBrush,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+
+        var separator = new Border
+        {
+            Height = 1,
+            Background = BorderBrush,
+            Margin = new Thickness(0, 2),
+        };
+
+        var footerText = new TextBlock
+        {
+            Text = L.T("Rewind.Footer", "横向时间轴：旧 → 新（最右为最新）。每次快照只保存与上一份不同的文件，回滚前会自动创建安全快照。"),
+            FontSize = 10.5,
+            Foreground = DimBrush,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 2, 0, 0),
+        };
+
+        var root = new Grid
+        {
+            // 宽度跟着弹窗卡片走，不写死。
+            // 旧版写死 Width=980，而卡片上限只有 880，内容直接溢出卡片，
+            // 加上负边距后整块内容被推到屏幕左侧之外（标题和路径被裁掉）。
+            // 给出 720 的下限：内容全是自适应宽度时不锁下限，弹窗会缩成一条窄缝。
+            MinWidth = 720,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            // 顶部若干行固定高度，时间轴那一行占剩余空间（*）。
+            // 窗口矮时（系统缩放 200%）时间轴自己收缩，弹窗底部不会被裁掉。
+            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,Auto,Auto,Auto,*,Auto"),
             Children =
             {
-                new TextBlock
-                {
-                    Text = L.T("Rewind.Title", "实例快照时间线 · {0}", targetName),
-                    FontSize = 12,
-                    Foreground = MutedBrush,
-                    TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(0, 0, 0, 2),
-                },
+                titleText,
                 status,
+                statusTooltip,
                 createRow,
                 autoRow,
                 rescueRow,
-                new Border { Height = 1, Background = BorderBrush, Margin = new Thickness(0, 2) },
+                separator,
                 timelineScroll,
-                new TextBlock
-                {
-                    Text = L.T("Rewind.Footer", "横向时间轴：旧 → 新（最右为最新）。每次快照只保存与上一份不同的文件，回滚前会自动创建安全快照。"),
-                    FontSize = 10.5,
-                    Foreground = DimBrush,
-                    TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(0, 2, 0, 0),
-                },
+                footerText,
             },
         };
 
+        // 逐行落位：0 标题 / 1 路径 / 2 统计 / 3 新建 / 4 定时 / 5 救砖 / 6 分隔线 / 7 时间轴(*) / 8 页脚
+        Grid.SetRow(titleText, 0);
+        Grid.SetRow(status, 1);
+        Grid.SetRow(statusTooltip, 2);
+        Grid.SetRow(createRow, 3);
+        Grid.SetRow(autoRow, 4);
+        Grid.SetRow(rescueRow, 5);
+        Grid.SetRow(separator, 6);
+        Grid.SetRow(timelineScroll, 7);
+        Grid.SetRow(footerText, 8);
+
+        // 行高：0 标题 / 1 路径 / 2 统计 / 3 新建 / 4 定时 / 5 救砖 / 6 分隔线 / 7 时间轴(*) / 8 页脚
+        root.RowDefinitions[0].Height = new GridLength(20);
+        root.RowDefinitions[1].Height = new GridLength(18);
+        root.RowDefinitions[2].Height = new GridLength(18);
+        root.RowDefinitions[3].Height = new GridLength(36);
+        root.RowDefinitions[4].Height = new GridLength(30);
+        root.RowDefinitions[5].Height = new GridLength(30);
+        root.RowDefinitions[6].Height = GridLength.Auto;
+        root.RowDefinitions[7].Height = new GridLength(1, GridUnitType.Star);
+
         Render();
-        if (target is not null)
+        if (target is not null && !demo)
         {
             _ = ReloadAsync();
         }
@@ -1126,9 +1348,10 @@ public static class RewindDialogContent
         {
             Background = ThemeTokens.Brush("NekoDialogSolidBrush"),
             CornerRadius = NekoShape.Dialog,
-            // 用负外边距把底板铺到弹窗卡片的内边距上，避免边缘透出下层页面
-            Margin = new Thickness(-18, -14, -18, -14),
+            // 不再用负外边距：负边距会把内容推出卡片边界（内容 x 变成负数，
+            // 左侧标题和路径直接被裁掉）。底板改由弹窗卡片自己提供。
             Padding = new Thickness(20, 16, 20, 14),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             Child = root,
         };
     }
@@ -1302,4 +1525,5 @@ public static class RewindDialogContent
             timeline.SnapshotCount,
             MemoryRead.FormatBytes(timeline.TotalSize));
     }
+
 }

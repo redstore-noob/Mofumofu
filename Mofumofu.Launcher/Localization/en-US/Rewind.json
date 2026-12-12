@@ -1,6 +1,11 @@
 ﻿{
   "Rewind.Title": "Snapshot timeline · {0}",
   "Rewind.Target.Default": "Current instance",
+  "Rewind.Demo.Path": "C:/Users/demo/AppData/.minecraft/saves/{0}",
+  "Rewind.Demo.Count": "{0} snapshots · demo data",
+  "Rewind.Demo.Label": "Demo snapshot",
+  "Rewind.Demo.Created": "Demo: appended a snapshot",
+  "Rewind.Status.Count": "{0} snapshots · {1} used",
   "Rewind.Status.Summary": "{0} · {1} snapshots · {2} used",
   "Rewind.Mock.NoGameDirectory": "Game folder not found",
   "Rewind.Mock.NoInstanceDirectory": "Game folder for {0} not found",

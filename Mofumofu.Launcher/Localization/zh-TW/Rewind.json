@@ -1,6 +1,11 @@
 ﻿{
   "Rewind.Title": "實例快照時间線 · {0}",
   "Rewind.Target.Default": "當前實例",
+  "Rewind.Demo.Path": "C:/Users/demo/AppData/.minecraft/saves/{0}",
+  "Rewind.Demo.Count": "共 {0} 份快照 · 演示資料",
+  "Rewind.Demo.Label": "演示快照",
+  "Rewind.Demo.Created": "演示：已追加一條快照",
+  "Rewind.Status.Count": "共 {0} 份快照 · 占用 {1}",
   "Rewind.Status.Summary": "{0} · 共 {1} 份快照 · 占用 {2}",
   "Rewind.Mock.NoGameDirectory": "未找到遊戲目錄",
   "Rewind.Mock.NoInstanceDirectory": "未找到 {0} 的遊戲目錄",

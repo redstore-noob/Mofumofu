@@ -1,6 +1,11 @@
 ﻿{
   "Rewind.Title": "Instanz-Snapshot-Zeitstrahl · {0}",
   "Rewind.Target.Default": "Aktuelle Instanz",
+  "Rewind.Demo.Path": "C:/Users/demo/AppData/.minecraft/saves/{0}",
+  "Rewind.Demo.Count": "{0} Snapshots insgesamt · Demodaten",
+  "Rewind.Demo.Label": "Demo-Snapshot",
+  "Rewind.Demo.Created": "Demo: Ein Snapshot wurde hinzugefügt",
+  "Rewind.Status.Count": "{0} Snapshots insgesamt · belegt {1}",
   "Rewind.Status.Summary": "{0} · {1} Snapshots insgesamt · belegt {2}",
   "Rewind.Mock.NoGameDirectory": "Spielverzeichnis nicht gefunden",
   "Rewind.Mock.NoInstanceDirectory": "Spielverzeichnis von {0} nicht gefunden",

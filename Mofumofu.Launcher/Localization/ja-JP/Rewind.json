@@ -1,6 +1,11 @@
 ﻿{
   "Rewind.Title": "インスタンススナップショットのタイムライン · {0}",
   "Rewind.Target.Default": "現在のインスタンス",
+  "Rewind.Demo.Path": "C:/Users/demo/AppData/.minecraft/saves/{0}",
+  "Rewind.Demo.Count": "全 {0} 件のスナップショット · デモデータ",
+  "Rewind.Demo.Label": "デモのスナップショット",
+  "Rewind.Demo.Created": "デモ: スナップショットを追加しました",
+  "Rewind.Status.Count": "全 {0} 件のスナップショット · 使用量 {1}",
   "Rewind.Status.Summary": "{0} · 全 {1} 件のスナップショット · 使用量 {2}",
   "Rewind.Mock.NoGameDirectory": "ゲームフォルダが見つかりません",
   "Rewind.Mock.NoInstanceDirectory": "{0} のゲームフォルダが見つかりません",

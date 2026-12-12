@@ -1,6 +1,11 @@
 ﻿{
   "Rewind.Title": "Хронология снимков · {0}",
   "Rewind.Target.Default": "Текущий экземпляр",
+  "Rewind.Demo.Path": "C:/Users/demo/AppData/.minecraft/saves/{0}",
+  "Rewind.Demo.Count": "всего снимков: {0} · демо-данные",
+  "Rewind.Demo.Label": "Демо-снимок",
+  "Rewind.Demo.Created": "Демо: снимок добавлен",
+  "Rewind.Status.Count": "всего снимков: {0} · занято {1}",
   "Rewind.Status.Summary": "{0} · всего снимков: {1} · занято {2}",
   "Rewind.Mock.NoGameDirectory": "Игровая папка не найдена",
   "Rewind.Mock.NoInstanceDirectory": "Игровая папка экземпляра {0} не найдена",

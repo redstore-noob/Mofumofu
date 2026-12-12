@@ -1,6 +1,11 @@
 ﻿{
   "Rewind.Title": "Tempolinio de momentokopioj · {0}",
   "Rewind.Target.Default": "Nuna instanco",
+  "Rewind.Demo.Path": "C:/Users/demo/AppData/.minecraft/saves/{0}",
+  "Rewind.Demo.Count": "entute {0} momentokopioj · datumoj de demo",
+  "Rewind.Demo.Label": "Demo-momentokopio",
+  "Rewind.Demo.Created": "Demo: aldonita momentokopio",
+  "Rewind.Status.Count": "entute {0} momentokopioj · okupas {1}",
   "Rewind.Status.Summary": "{0} · entute {1} momentokopioj · okupas {2}",
   "Rewind.Mock.NoGameDirectory": "Luda dosierujo ne trovita",
   "Rewind.Mock.NoInstanceDirectory": "Luda dosierujo de {0} ne trovita",
