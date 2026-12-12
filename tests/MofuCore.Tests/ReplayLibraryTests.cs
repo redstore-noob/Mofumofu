@@ -222,7 +222,8 @@ public sealed class ReplayLibraryTests : IDisposable
         Assert.StartsWith(Path.GetFullPath(root), inside, StringComparison.OrdinalIgnoreCase);
 
         Assert.False(GameContentCommon.TryResolveInside(root, "../other/clip.mp4", out _));
-        Assert.False(GameContentCommon.TryResolveInside(root, "..\\other\\clip.mp4", out _));
+        // 用当前平台的分隔符再试一次：Unix 上 "\" 不是分隔符，写死反斜杠等于在根目录里找文件名
+        Assert.False(GameContentCommon.TryResolveInside(root, Path.Combine("..", "other", "clip.mp4"), out _));
         Assert.False(GameContentCommon.TryResolveInside(root, Path.Combine(root, "..", "escape.mp4"), out _));
         Assert.False(GameContentCommon.TryResolveInside(root, Path.GetFullPath(Path.Combine(root, "..", "escape.mp4")), out _));
         Assert.False(GameContentCommon.TryResolveInside(root, null, out _));
