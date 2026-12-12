@@ -27,27 +27,15 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         </Style>
-        <Style Selector="Border.stat-sep">
-            <Setter Property="Width" Value="1" />
-            <Setter Property="Height" Value="30" />
-            <Setter Property="Background" Value="{DynamicResource NekoBorderBrush}" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Opacity" Value="0.6" />
-        </Style>
         <Style Selector="Border.tile-icon">
             <Setter Property="Width" Value="40" />
             <Setter Property="Height" Value="40" />
             <Setter Property="CornerRadius" Value="{StaticResource ShapeIconContainer}" />
             <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
         </Style>
-        <Style Selector="TextBlock.stat-value">
-            <Setter Property="FontSize" Value="19" />
-            <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
-        </Style>
     </UserControl.Styles>
 
-    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
+    <Grid RowDefinitions="Auto,Auto,Auto,*">
         <controls:PageHeader Grid.Row="0">
             <controls:PageHeader.Actions>
                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -116,63 +104,7 @@
             </StackPanel>
         </Border>
 
-        <Border Grid.Row="3" Classes="card" Padding="16,12" Margin="0,0,0,12">
-            <Grid ColumnDefinitions="*,Auto,*,Auto,*,Auto,*">
-                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <Border Width="34" Height="34" CornerRadius="{StaticResource ShapeIconContainer}"
-                            Background="{DynamicResource NekoSuccessSoftBrush}">
-                        <neko:IconParkIcon Kind="IconPlay" Width="15" Height="15"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <StackPanel Spacing="1" VerticalAlignment="Center">
-                        <TextBlock Text="{DynamicResource L.Servers.Stat.Running}" Classes="caption" />
-                        <TextBlock x:Name="RunningChipText" Text="0" Classes="stat-value" />
-                    </StackPanel>
-                </StackPanel>
-                <Border Grid.Column="1" Classes="stat-sep" />
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10"
-                            Margin="16,0,0,0" VerticalAlignment="Center">
-                    <Border Width="34" Height="34" CornerRadius="{StaticResource ShapeIconContainer}"
-                            Background="{DynamicResource NekoAccentSoftBrush}">
-                        <neko:IconParkIcon Kind="IconServer" Width="15" Height="15"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <StackPanel Spacing="1" VerticalAlignment="Center">
-                        <TextBlock Text="{DynamicResource L.Servers.Stat.Total}" Classes="caption" />
-                        <TextBlock x:Name="TotalChipText" Text="0" Classes="stat-value" />
-                    </StackPanel>
-                </StackPanel>
-                <Border Grid.Column="3" Classes="stat-sep" />
-                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="10"
-                            Margin="16,0,0,0" VerticalAlignment="Center">
-                    <Border Width="34" Height="34" CornerRadius="{StaticResource ShapeIconContainer}"
-                            Background="{DynamicResource NekoFieldSoftBrush}">
-                        <neko:IconParkIcon Kind="IconStop" Width="15" Height="15"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <StackPanel Spacing="1" VerticalAlignment="Center">
-                        <TextBlock Text="{DynamicResource L.Servers.Stat.Stopped}" Classes="caption" />
-                        <TextBlock x:Name="StoppedChipText" Text="0" Classes="stat-value" />
-                    </StackPanel>
-                </StackPanel>
-                <Border Grid.Column="5" Classes="stat-sep" />
-                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="10"
-                            Margin="16,0,0,0" VerticalAlignment="Center">
-                    <Border Width="34" Height="34" CornerRadius="{StaticResource ShapeIconContainer}"
-                            Background="{DynamicResource NekoInfoSoftBrush}">
-                        <neko:IconParkIcon Kind="IconAccount" Width="15" Height="15"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <StackPanel Spacing="1" VerticalAlignment="Center">
-                        <TextBlock Text="{DynamicResource L.Servers.Stat.Players}" Classes="caption" />
-                        <TextBlock x:Name="PlayersChipText" Text="0" Classes="stat-value"
-                                   Foreground="{DynamicResource NekoInfoBrush}" />
-                    </StackPanel>
-                </StackPanel>
-            </Grid>
-        </Border>
-
-        <Grid Grid.Row="4" ColumnDefinitions="300,*">
+        <Grid Grid.Row="3" ColumnDefinitions="300,*">
             <Border Grid.Column="0" Classes="card" Padding="12">
                 <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10">
                     <Grid ColumnDefinitions="*,Auto">

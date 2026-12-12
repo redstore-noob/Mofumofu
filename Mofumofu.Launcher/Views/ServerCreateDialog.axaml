@@ -11,6 +11,8 @@
         <Style Selector="Button.core-card">
             <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            <!-- 卡片不是按钮主题里的"强调色实心块"：文字必须用正文色，否则白底上白字看不见 -->
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
             <Setter Property="Padding" Value="9" />
@@ -30,6 +32,7 @@
         <Style Selector="Button.core-card.active">
             <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
         </Style>
         <Style Selector="Button.core-card.active /template/ ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
@@ -64,7 +67,7 @@
                    Text="{DynamicResource L.Servers.Create.Subtitle}"
                    Classes="muted" TextWrapping="Wrap" />
 
-        <Grid Grid.Row="1" ColumnDefinitions="300,*" ColumnSpacing="16">
+        <Grid Grid.Row="1" ColumnDefinitions="320,*" ColumnSpacing="16">
             <StackPanel Grid.Column="0" Spacing="12">
                 <StackPanel Spacing="6">
                     <TextBlock Text="{DynamicResource L.Servers.Create.Name}" Classes="field-label" />
@@ -85,68 +88,68 @@
                         <Button x:Name="CoreVanillaButton" Classes="core-card" Tag="Vanilla"
                                 Click="OnCoreClick">
                             <Grid ColumnDefinitions="Auto,*">
-                                <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}"
+                                <Border Width="28" Height="28" CornerRadius="{StaticResource ShapeIconContainer}"
                                         Background="{DynamicResource NekoFieldBrush}">
                                     <neko:IconParkIcon Kind="IconServer" Width="15" Height="15"
                                                            HorizontalAlignment="Center"
                                                            VerticalAlignment="Center" />
                                 </Border>
-                                <StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="1"
+                                <StackPanel Grid.Column="1" Margin="7,0,0,0" Spacing="1"
                                             VerticalAlignment="Center">
                                     <TextBlock Text="Vanilla" FontSize="12.5" FontWeight="SemiBold" />
                                     <TextBlock Text="{DynamicResource L.Servers.Core.Vanilla.Desc}"
-                                               Classes="caption" TextTrimming="CharacterEllipsis" />
+                                               Classes="caption" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Grid>
                         </Button>
                         <Button x:Name="CorePaperButton" Grid.Column="1" Classes="core-card" Tag="Paper"
                                 Click="OnCoreClick">
                             <Grid ColumnDefinitions="Auto,*">
-                                <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}"
+                                <Border Width="28" Height="28" CornerRadius="{StaticResource ShapeIconContainer}"
                                         Background="{DynamicResource NekoFieldBrush}">
                                     <neko:IconParkIcon Kind="IconFluentFlash" Width="15" Height="15"
                                                            HorizontalAlignment="Center"
                                                            VerticalAlignment="Center" />
                                 </Border>
-                                <StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="1"
+                                <StackPanel Grid.Column="1" Margin="7,0,0,0" Spacing="1"
                                             VerticalAlignment="Center">
                                     <TextBlock Text="Paper" FontSize="12.5" FontWeight="SemiBold" />
                                     <TextBlock Text="{DynamicResource L.Servers.Core.Paper.Desc}"
-                                               Classes="caption" TextTrimming="CharacterEllipsis" />
+                                               Classes="caption" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Grid>
                         </Button>
                         <Button x:Name="CoreFabricButton" Grid.Row="1" Classes="core-card" Tag="Fabric"
                                 Click="OnCoreClick">
                             <Grid ColumnDefinitions="Auto,*">
-                                <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}"
+                                <Border Width="28" Height="28" CornerRadius="{StaticResource ShapeIconContainer}"
                                         Background="{DynamicResource NekoFieldBrush}">
                                     <neko:IconParkIcon Kind="IconFluentPuzzle" Width="15" Height="15"
                                                            HorizontalAlignment="Center"
                                                            VerticalAlignment="Center" />
                                 </Border>
-                                <StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="1"
+                                <StackPanel Grid.Column="1" Margin="7,0,0,0" Spacing="1"
                                             VerticalAlignment="Center">
                                     <TextBlock Text="Fabric" FontSize="12.5" FontWeight="SemiBold" />
                                     <TextBlock Text="{DynamicResource L.Servers.Core.Fabric.Desc}"
-                                               Classes="caption" TextTrimming="CharacterEllipsis" />
+                                               Classes="caption" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Grid>
                         </Button>
                         <Button x:Name="CoreNeoForgeButton" Grid.Row="1" Grid.Column="1"
                                 Classes="core-card" Tag="NeoForge" Click="OnCoreClick">
                             <Grid ColumnDefinitions="Auto,*">
-                                <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}"
+                                <Border Width="28" Height="28" CornerRadius="{StaticResource ShapeIconContainer}"
                                         Background="{DynamicResource NekoFieldBrush}">
                                     <neko:IconParkIcon Kind="IconFluentWrench" Width="15" Height="15"
                                                            HorizontalAlignment="Center"
                                                            VerticalAlignment="Center" />
                                 </Border>
-                                <StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="1"
+                                <StackPanel Grid.Column="1" Margin="7,0,0,0" Spacing="1"
                                             VerticalAlignment="Center">
                                     <TextBlock Text="NeoForge" FontSize="12.5" FontWeight="SemiBold" />
                                     <TextBlock Text="{DynamicResource L.Servers.Core.NeoForge.Desc}"
-                                               Classes="caption" TextTrimming="CharacterEllipsis" />
+                                               Classes="caption" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Grid>
                         </Button>

@@ -129,7 +129,6 @@ public partial class ServersView : UserControl
         }
 
         _ready = true;
-        UpdateChips();
 
         if (ServerList.SelectedItem is ServerRow selected)
         {
@@ -270,7 +269,6 @@ public partial class ServersView : UserControl
         PersistSourceTab();
         UpdateSourceVisuals();
         RefreshServerList();
-        UpdateChips();
         if (ServerList.SelectedItem is ServerRow row) LoadDetail(row);
         else ShowEmptyDetail();
     }
@@ -322,19 +320,6 @@ public partial class ServersView : UserControl
             : L.T("Servers.Action.NewServer", "新建服务器");
         DetailEmptyActionButton.Content = ListEmptyActionButton.Content;
         int count = SourceServers.Count;
-    }
-
-    private void UpdateChips()
-    {
-        List<ServerRow> servers = SourceServers;
-        var running = servers.Count(s => s.Online);
-        var stopped = servers.Count - running;
-        var players = servers.Where(s => s.Online).Sum(s => s.Players);
-
-        RunningChipText.Text = running.ToString();
-        TotalChipText.Text = servers.Count.ToString();
-        StoppedChipText.Text = stopped.ToString();
-        PlayersChipText.Text = players.ToString();
     }
 
     private void ShowEmptyDetail()
@@ -998,7 +983,6 @@ public partial class ServersView : UserControl
                 UpdateToggleVisual(row);
                 DetailPlayers.Text = L.T("Servers.Detail.PlayersCount", "{0} / {1} 名玩家",
                     row.Players, row.MaxPlayers);
-                UpdateChips();
             }
 
             _refreshTick++;
@@ -1045,7 +1029,6 @@ public partial class ServersView : UserControl
             row.Status = (await row.Backend.GetStatusAsync(long.MaxValue)).Status;
             ApplyStatusVisuals(row);
             UpdateToggleVisual(row);
-            UpdateChips();
             RefreshOnlinePlayers(row);
             RefreshBackups(row);
         }
@@ -1125,7 +1108,6 @@ public partial class ServersView : UserControl
         UpdateSourceVisuals();
         RefreshServerList();
         ServerList.SelectedIndex = _visibleServers.Count > 0 ? 0 : -1;
-        UpdateChips();
         if (ServerList.SelectedItem is ServerRow row) LoadDetail(row);
         else ShowEmptyDetail();
 
@@ -1172,7 +1154,6 @@ public partial class ServersView : UserControl
             RefreshServerList();
             int index = IndexOfVisibleServer(id);
             ServerList.SelectedIndex = index >= 0 ? index : (_visibleServers.Count > 0 ? 0 : -1);
-            UpdateChips();
             if (ServerList.SelectedItem is ServerRow imported) LoadDetail(imported);
             Shell.Toast(L.T("Servers.Import.Done", "已导入服务器包：{0}", id));
         }
@@ -1204,7 +1185,6 @@ public partial class ServersView : UserControl
             int index = _visibleServers.ToList().FindIndex(server =>
                 server.Backend.BackendKey == connection.BackendKey);
             ServerList.SelectedIndex = index >= 0 ? index : (_visibleServers.Count > 0 ? 0 : -1);
-            UpdateChips();
             if (ServerList.SelectedItem is ServerRow paired) LoadDetail(paired);
             Shell.Toast(L.T("Servers.Remote.PairDone", "配对完成：{0}", connection.Name));
         };
@@ -1224,7 +1204,6 @@ public partial class ServersView : UserControl
             ServerList.SelectedIndex = index >= 0
                 ? index
                 : (_visibleServers.Count > 0 ? 0 : -1);
-            UpdateChips();
             if (ServerList.SelectedItem is ServerRow created) LoadDetail(created);
             Shell.Toast(L.T("Servers.Create.Done", "服务器创建完成"));
         };
@@ -2447,7 +2426,6 @@ public partial class ServersView : UserControl
                 row.Backend.Dispose();
                 await LoadServersAsync();
                 RefreshServerList();
-                UpdateChips();
                 ServerList.SelectedIndex = _visibleServers.Count > 0 ? 0 : -1;
                 if (ServerList.SelectedItem is ServerRow remaining) LoadDetail(remaining);
                 else ShowEmptyDetail();
@@ -2489,7 +2467,6 @@ public partial class ServersView : UserControl
                 CoreServer.DeleteServer(id);
                 await LoadServersAsync();
                 RefreshServerList();
-                UpdateChips();
                 ServerList.SelectedIndex = _visibleServers.Count > 0 ? 0 : -1;
                 if (ServerList.SelectedItem is ServerRow remaining) LoadDetail(remaining);
                 else ShowEmptyDetail();
