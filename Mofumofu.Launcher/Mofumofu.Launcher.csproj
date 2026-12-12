@@ -45,6 +45,11 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- 整合包导出 ↔ Rust 安装器的格式契约测试需要访问 internal 的 SoloPackageBuilder -->
+        <InternalsVisibleTo Include="Mofumofu.Launcher.Tests" />
+    </ItemGroup>
+
+    <ItemGroup>
         <AvaloniaResource Include="Assets\**" />
         <!-- 语言包：Localization/<lang>/<area>.json（按键值对，动态资源前缀 L.） -->
         <AvaloniaResource Include="Localization\**\*.json" />

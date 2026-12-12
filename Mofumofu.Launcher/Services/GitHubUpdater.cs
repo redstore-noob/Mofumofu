@@ -41,7 +41,7 @@ public static class GitHubUpdater
     /// <summary>便携版更新用的单文件资产名</summary>
     private const string PortableAssetName = "Mofumofu-win-x64.exe";
 
-    /// <summary>安装器装完会在安装目录写这个标记（见 Installer/src-tauri/src/installer.rs）</summary>
+    /// <summary>安装器装完会在安装目录写这个标记（见 Installer/src-shell/src/installer.rs）</summary>
     private const string InstallMarkerName = "mofumofu.install.json";
 
     private static readonly HttpClient ApiClient = CreateClient(TimeSpan.FromSeconds(30));

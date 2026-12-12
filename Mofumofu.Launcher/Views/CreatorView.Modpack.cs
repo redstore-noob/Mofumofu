@@ -52,6 +52,9 @@ public partial class CreatorView
         ToggleSwitch includeMods = ToolUi.Switch(isChecked: true);
         ToggleSwitch includeJava = ToolUi.Switch(isChecked: true);
         ToggleSwitch silent = ToolUi.Switch();
+        ToggleSwitch simpleMode = ToolUi.Switch();
+        TextBox updateLinkBox = ToolUi.Input(string.Empty, L.T("Creator.Solo.UpdateLinkPlaceholder", "https://…（可选，安装完成页的更新入口）"));
+        updateLinkBox.Width = 300;
         TextBox outputBox = ToolUi.Input(solo ? SoloOutputRoot : ModpackOutputRoot);
         outputBox.Width = 300;
         ProgressBar progress = new ProgressBar
@@ -60,7 +63,7 @@ public partial class CreatorView
             Maximum = 100.0,
             Height = 6.0
         };
-        TextBlock status = ToolUi.Caption(solo ? L.T("Creator.Solo.Status.Init", "把启动器、Java 与整合包打进单个 exe，仅支持 Windows。") : L.T("Creator.Modpack.Status.Init", "导出后可分享给朋友或上传到整合包平台。"));
+        TextBlock status = ToolUi.Caption(solo ? L.T("Creator.Solo.Status.Init", "生成含 manifest.json、icon.png 与 files/、minecraft/、jre/ 的 NekoSolo 载荷 zip（不含安装器 exe）。") : L.T("Creator.Modpack.Status.Init", "导出后可分享给朋友或上传到整合包平台。"));
         SelectableTextBlock manifest = ToolUi.Code(string.Empty);
         ScrollViewer manifestScroll = new()
         {
@@ -93,6 +96,14 @@ public partial class CreatorView
             RefreshManifest();
         };
         silent.Click += (object? _, RoutedEventArgs _) =>
+        {
+            RefreshManifest();
+        };
+        simpleMode.Click += (object? _, RoutedEventArgs _) =>
+        {
+            RefreshManifest();
+        };
+        updateLinkBox.TextChanged += (object? _, TextChangedEventArgs _) =>
         {
             RefreshManifest();
         };
@@ -164,7 +175,9 @@ public partial class CreatorView
                                 }
                                 else
                                 {
-                                    (bool Ok, string Path, int Files, long Size, string Message) result = await CreateSoloPackageAsync(instance, version, file.Path.LocalPath, includeJava.IsChecked == true, silent.IsChecked == true, progress, status);
+                                    (bool Ok, string Path, int Files, long Size, string Message) result = await CreateSoloPackageAsync(
+                                        instance, version, file.Path.LocalPath, includeJava.IsChecked == true, silent.IsChecked == true,
+                                        simpleMode.IsChecked == true, updateLinkBox.Text ?? string.Empty, progress, status);
                                     stopwatch.Stop();
                                     if (!result.Ok)
                                     {
@@ -362,8 +375,10 @@ public partial class CreatorView
         else
         {
             rows.Add(ToolUi.Row(L.T("Creator.Solo.IncludeJava", "内嵌 Java 运行时"), includeJava));
+            rows.Add(ToolUi.Row(L.T("Creator.Solo.Silent", "静默安装：装完不进安装器界面，直接启动游戏"), silent));
+            rows.Add(ToolUi.Row(L.T("Creator.Solo.SimpleMode", "简单模式：安装器收起可改项，一键安装"), simpleMode));
+            rows.Add(ToolUi.Row(L.T("Creator.Solo.UpdateLink", "更新链接"), updateLinkBox));
         }
-        rows.Add(ToolUi.Row(L.T("Creator.Solo.Silent", "玩家双击后静默启动"), silent));
 
         // 输出目录那一行（路径框 + 选择按钮）半宽放不下，整行给设置卡
         var settingsGroup = ToolUi.FullWidth(ToolUi.Group(
@@ -390,10 +405,9 @@ public partial class CreatorView
 
         progress.Margin = new Thickness(0, 6, 0, 0);
         var actionChildren = new List<Control> { progress, status };
-        if (!solo)
-        {
-            actionChildren.Add(ToolUi.Caption(L.T("Creator.Modpack.Install.Hint", "安装 .mrpack：选择本地整合包，会在 versions/ 下新建一个同名实例并解压进去。")));
-        }
+        actionChildren.Add(ToolUi.Caption(solo
+            ? L.T("Creator.Solo.Install.Hint", "安装：打开 Mofumofu 安装器，在「整合包文件」里选择这个 zip；命令行也可用 --solo-package 指定。")
+            : L.T("Creator.Modpack.Install.Hint", "安装 .mrpack：选择本地整合包，会在 versions/ 下新建一个同名实例并解压进去。")));
         actionChildren.Add(actionRow);
 
         var actionGroup = ToolUi.FullWidth(ToolUi.Group("IconDownload",
@@ -415,7 +429,13 @@ public partial class CreatorView
                 string text = (string.IsNullOrWhiteSpace(versionBox.Text) ? "1.0.0" : versionBox.Text.Trim());
                 if (solo)
                 {
-                    string text2 = JsonSerializer.Serialize(BuildSoloManifest(instanceInfo, text, silent.IsChecked == true, includeJava.IsChecked == true), new JsonSerializerOptions
+                    // 预览要和导出写进包里的内容一致：versionId 用真实版本目录名，不是实例显示名
+                    Dictionary<string, object?> preview = BuildSoloManifest(instanceInfo, text, silent.IsChecked == true,
+                        includeJava.IsChecked == true, simpleMode.IsChecked == true, updateLinkBox.Text ?? string.Empty);
+                    string? previewDirectory = FindInstanceContentDirectory(instanceInfo);
+                    if (previewDirectory is not null)
+                        preview["versionId"] = Path.GetFileName(Path.TrimEndingDirectorySeparator(previewDirectory));
+                    string text2 = JsonSerializer.Serialize(preview, new JsonSerializerOptions
                     {
                         WriteIndented = true
                     });
@@ -574,26 +594,16 @@ public partial class CreatorView
         }
     }
 
-    private static Dictionary<string, object?> BuildSoloManifest(InstanceInfo instance, string version, bool silent, bool hasJava)
+    private static Dictionary<string, object?> BuildSoloManifest(InstanceInfo instance, string version, bool silent,
+        bool hasJava, bool simpleMode, string updateLink)
     {
-        string value = SlugOf(instance.Name);
         string selectedAccountName = LocalSettings.Current.SelectedAccountName;
-        Dictionary<string, object> dictionary = new Dictionary<string, object>();
-        dictionary["format"] = 2;
-        dictionary["packId"] = value;
-        dictionary["packName"] = instance.Name;
-        dictionary["packVersion"] = version;
-        dictionary["author"] = (string.IsNullOrWhiteSpace(selectedAccountName) ? "Mofumofu" : selectedAccountName);
-        dictionary["description"] = L.T("Creator.Solo.PackDescription", "{0} · NekoSolo 整合包", instance.Name);
-        dictionary["mcVersion"] = instance.Version;
-        dictionary["loaderName"] = instance.Loader;
-        dictionary["loaderVersion"] = string.Empty;
-        dictionary["versionId"] = instance.Name;
-        dictionary["silent"] = silent;
-        dictionary["hasJava"] = hasJava;
-        dictionary["iconPath"] = "icon.png";
-        dictionary["updateLink"] = string.Empty;
-        return dictionary;
+        // 清单字段由打包器统一生成，保证预览、导出与安装器解析的是同一份契约
+        return SoloPackageBuilder.CreateManifest(
+            SlugOf(instance.Name), instance.Name, version,
+            string.IsNullOrWhiteSpace(selectedAccountName) ? "Mofumofu" : selectedAccountName,
+            L.T("Creator.Solo.PackDescription", "{0} · NekoSolo 整合包", instance.Name),
+            instance.Version, instance.Loader, instance.Name, silent, hasJava, simpleMode, updateLink);
     }
 
     private static string SlugOf(string value)
@@ -619,11 +629,18 @@ public partial class CreatorView
         return (text2.Length == 0) ? "mofumofu-pack" : text2;
     }
 
-    private async Task<(bool Ok, string Path, int Files, long Size, string Message)> CreateSoloPackageAsync(InstanceInfo instance, string version, string targetZipPath, bool hasJava, bool silent, ProgressBar progressBar, TextBlock status)
+    private async Task<(bool Ok, string Path, int Files, long Size, string Message)> CreateSoloPackageAsync(
+        InstanceInfo instance, string version, string targetZipPath, bool hasJava, bool silent,
+        bool simpleMode, string updateLink, ProgressBar progressBar, TextBlock status)
     {
         string? contentDirectory = FindInstanceContentDirectory(instance);
         if (contentDirectory is null)
             return (false, string.Empty, 0, 0, L.T("Creator.Solo.Status.NoInstanceDir", "找不到实例目录，无法生成 NekoSolo 包"));
+        // 安装器只把 http/https 当成更新入口，别的写法写进包里也不会有按钮，不如当场拦下
+        string link = updateLink.Trim();
+        if (link.Length > 0 && !link.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+            !link.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            return (false, string.Empty, 0, 0, L.T("Creator.Solo.Status.BadUpdateLink", "更新链接必须以 http:// 或 https:// 开头"));
         try
         {
             if (!OperatingSystem.IsWindows()) throw new InvalidOperationException("NekoSolo 安装包需要在 Windows 启动器中导出。");
@@ -639,7 +656,7 @@ public partial class CreatorView
                 if (java is null) throw new InvalidOperationException("未找到可内嵌的 Java，请先安装 Java 或取消内嵌选项。");
                 javaHome = Path.GetDirectoryName(Path.GetDirectoryName(java));
             }
-            var manifest = BuildSoloManifest(instance, version, silent, javaHome is not null);
+            var manifest = BuildSoloManifest(instance, version, silent, javaHome is not null, simpleMode, link);
             manifest["versionId"] = versionId;
             string manifestJson = JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true });
             byte[] icon;

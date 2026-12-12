@@ -11,6 +11,36 @@ namespace Mofumofu.Launcher.Services;
 
 internal static class SoloPackageBuilder
 {
+    /// <summary>
+    /// 生成整合包清单。字段名与 Installer/src-shell/src/solo.rs 的 SoloManifest::parse 一一对应
+    /// （camelCase 主名，安装器另外兼容 PascalCase），必填字段缺失或含非法字符会被安装器直接拒绝。
+    /// 格式说明见 docs/SOLO_FORMAT.md，契约回归见 tests/Mofumofu.Launcher.Tests/SoloPackageContractTests.cs。
+    /// </summary>
+    internal static Dictionary<string, object?> CreateManifest(string packId, string packName, string packVersion,
+        string author, string description, string mcVersion, string loaderName, string versionId,
+        bool silent, bool hasJava, bool simpleMode = false, string updateLink = "")
+    {
+        return new Dictionary<string, object?>
+        {
+            ["format"] = 2,
+            ["packId"] = packId,
+            ["packName"] = packName,
+            ["packVersion"] = packVersion,
+            ["author"] = author,
+            ["description"] = description,
+            ["mcVersion"] = mcVersion,
+            ["loaderName"] = loaderName,
+            ["loaderVersion"] = string.Empty,
+            ["versionId"] = versionId,
+            ["silent"] = silent,
+            ["hasJava"] = hasJava,
+            ["iconPath"] = "icon.png",
+            // 简单模式：安装器收起可改项一键安装；更新链接：安装完成页给一个浏览器入口
+            ["simpleMode"] = simpleMode,
+            ["updateLink"] = updateLink.Trim(),
+        };
+    }
+
     public static (int Files, long Size) Build(string outputPath, string launcherPath, string gameDirectory,
         string versionId, string manifestJson, byte[] icon, string? javaHome,
         IProgress<(int Done, int Total)>? progress = null, CancellationToken cancellationToken = default)

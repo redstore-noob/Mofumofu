@@ -93,7 +93,7 @@ public static class CreatorToolCatalog
         Register(new CreatorTool("gradient", "渐变文字", "生成 Minecraft 渐变文字与彩色文本。", "IconFluentFont", "#F2AE49"));
         Register(new CreatorTool("modversion", "模组版本修改", "改写模组 jar 里声明的 Minecraft 版本范围，仅作字符串修改。", "IconFluentBox", "#F2994A"));
         Register(new CreatorTool("modpack", "整合包导出", "把当前实例导出为 Modrinth 整合包。", "IconFluentBox", "#5A9CF8"));
-        Register(new CreatorTool("solo", "NekoSolo 制作", "打包单文件整合包，分发即开即玩。", "IconFluentDocument", "#3FC6C1"));
+        Register(new CreatorTool("solo", "NekoSolo 制作", "导出整合包载荷 zip，用 Mofumofu 安装器装上即开即玩。", "IconFluentDocument", "#3FC6C1"));
         Register(new CreatorTool("plugin", "插件清单生成", "生成 plugin.yaml 清单与权限声明。", "IconFluentPuzzle", "#A855F7"));
         Register(new CreatorTool("replay", "Replay 管理", "浏览各实例与共享目录下的游戏录像，可复制或删除。", "IconFluentPlay", "#5A9CF8"));
         Register(new CreatorTool("packs", "投影文件管理", "管理本机已有的资源包与光影文件。", "IconFluentPaint", "#3FC6C1"));

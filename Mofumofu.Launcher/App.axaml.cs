@@ -1,5 +1,6 @@
 using NekoUI.Controls;
 using System;
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using Avalonia;
@@ -26,6 +27,13 @@ public partial class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         LocalSettings.Load();
+
+        // 整合包默认实例：Program.Main 里选过一次，但上面这次 Load 会从磁盘重读并替换 Current，
+        // 没有已选实例时要把 solo.json 的 VersionId 补回来，否则自动启动会挑到别的版本目录。
+        if (SoloInstallation.IsSoloPack &&
+            string.IsNullOrWhiteSpace(LocalSettings.Current.SelectedInstanceId) &&
+            SoloInstallation.VersionId is { Length: > 0 } soloVersion)
+            LocalSettings.Current.SelectedInstanceId = soloVersion;
 
         // 启动器自己作为 MCP 服务器：按上次保存的设置把本机端点拉起来。
         try
@@ -72,8 +80,15 @@ public partial class App : Application
             {
                 // --splash-shot：渲染完启动页自己退出，不建主窗口。
             }
-            else if (LocalSettings.Current.OobeCompleted)
+            else if (LocalSettings.Current.OobeCompleted || SoloAutoStartRequested)
             {
+                // 静默整合包＝即开即玩：首次向导等同于用户点「跳过」，
+                // 游戏目录与随包 Java 已经由 solo.json 绑定好了。
+                if (!LocalSettings.Current.OobeCompleted)
+                {
+                    LocalSettings.Current.OobeCompleted = true;
+                    LocalSettings.Save();
+                }
                 StartMainWindow(desktop);
             }
             else
@@ -135,6 +150,33 @@ public partial class App : Application
         WallpaperService.AttachToMainWindow(window);
         window.Show();
         ScheduleAutoUpdateCheck();
+        if (SoloAutoStartRequested) ScheduleSoloAutoStart();
+    }
+
+    /// <summary>
+    /// 整合包静默安装后的「即开即玩」：安装器装完带 --solo-autostart 拉起启动器。
+    /// 三个条件缺一不可——是整合包安装、包声明了 silent、命令行确实带了这个参数，
+    /// 玩家自己双击启动器不会自动进游戏。
+    /// </summary>
+    private static bool SoloAutoStartRequested =>
+        SoloInstallation.IsSoloPack && SoloInstallation.Silent &&
+        Program.LaunchArguments.Any(argument =>
+            string.Equals(argument, "--solo-autostart", StringComparison.OrdinalIgnoreCase));
+
+    private static bool _soloAutoStarted;
+
+    /// <summary>主窗口就绪后自动启动一次选中的实例；失败原因由启动协调层弹窗说明。</summary>
+    private static void ScheduleSoloAutoStart()
+    {
+        if (_soloAutoStarted) return;
+        _soloAutoStarted = true;
+        Dispatcher.UIThread.Post(async () =>
+        {
+            // 等主窗口先把界面画出来，再走和启动按钮完全相同的入口
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            if (LaunchController.Shared.State == LaunchUiState.Idle)
+                LaunchController.Shared.StartInteractive();
+        }, DispatcherPriority.Background);
     }
 
     private static void ScheduleAutoUpdateCheck()
