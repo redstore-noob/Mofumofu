@@ -72,6 +72,7 @@ public partial class DebugView : UserControl
         BuildRuntimeInfo();
         BuildIconGallery();
         BuildNukeDemo();
+        BuildRewindDemo();
 
         DebugColorPicker.ColorChanged += color => DebugColorWheel.Color = color;
         DebugColorWheel.ColorChanged += color => DebugColorPicker.Color = color;

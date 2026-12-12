@@ -553,6 +553,50 @@
                             </StackPanel>
                         </neko:NekoCard>
 
+                        <!-- Rewind 弹窗 UI 演示 -->
+                        <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="18,16">
+                            <StackPanel Spacing="14">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Border Classes="debug-icon-tile">
+                                        <neko:IconParkIcon Kind="IconClock" Width="15" Height="15"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center" Spacing="1">
+                                        <TextBlock Text="Rewind 弹窗 · UI 演示" Classes="debug-section-title" />
+                                        <TextBlock Text="用假快照预览快照时间线的排版；不读磁盘、不建快照、不起定时器"
+                                                   Classes="debug-section-desc" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <Border Classes="debug-preview">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="内嵌预览（点开完整弹窗看遮罩与入场动画）"
+                                                   Classes="debug-label" />
+                                        <ContentControl x:Name="RewindDemoHost" />
+                                        <TextBlock Text="演示数据可回滚 / 删除 / 新建，改动只在内存里，不会动真实存档。"
+                                                   Classes="debug-section-desc" />
+                                    </StackPanel>
+                                </Border>
+
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button Classes="ghost" Height="32" Padding="12,0" Margin="0,0,10,0"
+                                            Click="OnOpenRewindDemoClick">
+                                        <StackPanel Orientation="Horizontal" Spacing="7">
+                                            <neko:IconParkIcon Kind="IconClock" Width="13" Height="13" />
+                                            <TextBlock Text="打开完整弹窗" FontSize="12" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Classes="ghost" Height="32" Padding="12,0"
+                                            Click="OnOpenRewindEmptyDemoClick">
+                                        <StackPanel Orientation="Horizontal" Spacing="7">
+                                            <neko:IconParkIcon Kind="IconFluentBox" Width="13" Height="13" />
+                                            <TextBlock Text="打开空态弹窗" FontSize="12" />
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
+                            </StackPanel>
+                        </neko:NekoCard>
+
                         <!-- 核弹按钮与重置演示 -->
                         <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="18,16">
                             <StackPanel Spacing="14">
