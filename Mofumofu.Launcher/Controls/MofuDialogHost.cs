@@ -50,13 +50,40 @@ public class MofuDialogHost : Panel
         card.VerticalAlignment = VerticalAlignment.Center;
         card.Margin = new Thickness(25);
 
+        // 卡片高度不能超过窗口可用高度：系统缩放 200% 时窗口逻辑高度只有六百多像素，
+        // 而卡片默认上限是 760，底部就会被窗口裁掉（弹窗下半部分看不见）。
+        // 这里按窗口客户区高度重新压一次上限，内容自己滚动。
+        double availableHeight = 0;
+        if (TopLevel.GetTopLevel(this) is Window window)
+        {
+            availableHeight = window.ClientSize.Height;
+        }
+        else if (Bounds.Height > 0)
+        {
+            availableHeight = Bounds.Height;
+        }
+
+        if (availableHeight > 0)
+        {
+            double limit = Math.Max(200, availableHeight - 50);
+            if (card.MaxHeight <= 0 || card.MaxHeight > limit)
+            {
+                card.MaxHeight = limit;
+            }
+        }
+
+        // 关键：先把卡片挂进可视树，再测量。
+        // 脱离可视树时控件拿不到 Application 里的主题，Avalonia 会给 ToggleSwitch 这类
+        // 控件套上内置的兜底模板；而 12.2 的 ToggleSwitch.OnApplyTemplate 用 NameScope.Get
+        // 强取 PART_MovingKnobs，兜底模板里没有这个部件就会抛 KeyNotFoundException，
+        // 直接把整个应用带崩（弹窗一开即崩）。
+        Children.Add(scrim);
+        Children.Add(card);
+        IsVisible = true;
+
         _origin = ResolvePopOrigin(anchor, card);
         UiAnimations.PopFrom(card, _origin, 0.86, 220);
 
-        Children.Add(scrim);
-        Children.Add(card);
-
-        IsVisible = true;
         Manager.RaiseShown();
 
         // 先以 0 透明度入树，下一帧再赋值，Transition 才会真的跑起来
@@ -358,7 +385,9 @@ public class DialogBuilder
 
         var selfChrome = _showCloseButton && !hasTitle;
 
-        if (hasTitle || _showCloseButton)
+        // 自绘标题的弹窗（标题留空、内容自带标题）不该再画一条只剩关闭按钮的空标题栏：
+        // 那条空栏会白占 40 多像素高，还把内容的标题挤到下面一层，看起来像两层标题叠在一起。
+        if (hasTitle)
         {
             var header = new Grid
             {
@@ -366,19 +395,16 @@ public class DialogBuilder
                 Margin = new Thickness(24, 16, 14, 14),
             };
 
-            if (hasTitle)
+            header.Children.Add(new TextBlock
             {
-                header.Children.Add(new TextBlock
-                {
-                    Text = _title,
-                    FontSize = 16,
-                    FontWeight = FontWeight.SemiBold,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                    MaxLines = 1,
-                    Foreground = MofuDialogHost.Res("NekoTextBrush", Colors.White),
-                });
-            }
+                Text = _title,
+                FontSize = 16,
+                FontWeight = FontWeight.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxLines = 1,
+                Foreground = MofuDialogHost.Res("NekoTextBrush", Colors.White),
+            });
 
             if (_showCloseButton)
             {
@@ -389,14 +415,19 @@ public class DialogBuilder
 
             body.Children.Add(header);
 
-            if (hasTitle)
+            body.Children.Add(new Border
             {
-                body.Children.Add(new Border
-                {
-                    Height = 1,
-                    Background = MofuDialogHost.Res("NekoBorderBrush", Color.FromArgb(0xFF, 0x26, 0x30, 0x3D)),
-                });
-            }
+                Height = 1,
+                Background = MofuDialogHost.Res("NekoBorderBrush", Color.FromArgb(0xFF, 0x26, 0x30, 0x3D)),
+            });
+        }
+        else if (_showCloseButton)
+        {
+            // 没有标题文字时，关闭按钮单独浮在内容右上角，不占整行高度
+            var close = MofuDialog.Cancel(L.T("Common.Close", "关闭"), () => _host.Dismiss());
+            close.HorizontalAlignment = HorizontalAlignment.Right;
+            close.Margin = new Thickness(0, 8, 10, 0);
+            body.Children.Add(close);
         }
 
         switch (_content)
