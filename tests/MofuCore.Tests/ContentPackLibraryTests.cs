@@ -221,9 +221,11 @@ public sealed class ContentPackLibraryTests : IDisposable
         string root = Path.Combine(_root, "versions", "root");
         Directory.CreateDirectory(root);
 
-        // 目标目录必须落在根目录之内，越界的相对路径一律拒绝
-        Assert.False(GameContentCommon.TryResolveInside(root, "..\\escaped\\replays", out _));
-        Assert.False(GameContentCommon.TryResolveInside(root, "..\\escaped\\resourcepacks", out _));
+        // 目标目录必须落在根目录之内，越界的相对路径一律拒绝。
+        // 用 Path.Combine 而不是写死 "..\\escaped\\replays"：Unix 上反斜杠不是分隔符，
+        // 字面量会变成根目录里一个合法文件名，测试就变成在断言错误的东西。
+        Assert.False(GameContentCommon.TryResolveInside(root, Path.Combine("..", "escaped", "replays"), out _));
+        Assert.False(GameContentCommon.TryResolveInside(root, Path.Combine("..", "escaped", "resourcepacks"), out _));
         Assert.True(GameContentCommon.TryResolveInside(root, "replays", out _));
         Assert.True(GameContentCommon.TryResolveInside(root, "resourcepacks", out _));
         Assert.True(GameContentCommon.TryResolveInside(root, "shaderpacks", out _));
