@@ -16,13 +16,14 @@ internal static class OpenAiClient
     {
         var turn = new AgentTurn();
         string url = AgentClient.TrimBase(request.Provider.BaseUrl) + "/chat/completions";
+        AgentToolNameMap names = AgentToolNameMap.Create(request.Tools.Select(tool => tool.Name));
 
-        using HttpResponseMessage response = await SendWithFallbackAsync(request, url, cancellationToken);
+        using HttpResponseMessage response = await SendWithFallbackAsync(request, url, names, cancellationToken);
 
         if (!request.Streaming)
         {
             string json = await response.Content.ReadAsStringAsync(cancellationToken);
-            ParseComplete(json, turn, sink);
+            ParseComplete(json, turn, sink, names);
             return turn;
         }
 
@@ -98,7 +99,7 @@ internal static class OpenAiClient
             var call = new AgentToolCall
             {
                 Id = string.IsNullOrWhiteSpace(buffer.Id) ? $"call_{index}_{Guid.NewGuid():n}"[..16] : buffer.Id,
-                Name = buffer.Name,
+                Name = names.ToReal(buffer.Name),
                 ArgumentsJson = buffer.Args.Length == 0 ? "{}" : buffer.Args.ToString(),
             };
             turn.ToolCalls.Add(call);
@@ -109,9 +110,9 @@ internal static class OpenAiClient
     }
 
     private static async Task<HttpResponseMessage> SendWithFallbackAsync(
-        AgentRequest request, string url, CancellationToken ct)
+        AgentRequest request, string url, AgentToolNameMap names, CancellationToken ct)
     {
-        HttpResponseMessage response = await SendOnceAsync(request, url, true, ct);
+        HttpResponseMessage response = await SendOnceAsync(request, url, names, true, ct);
         if (response.IsSuccessStatusCode || !request.Streaming) return response;
 
         string detail = await AgentClient.ReadErrorAsync(response, ct);
@@ -120,7 +121,7 @@ internal static class OpenAiClient
         response.Dispose();
         if (!unsupported) throw new AgentRequestException(detail);
 
-        response = await SendOnceAsync(request, url, false, ct);
+        response = await SendOnceAsync(request, url, names, false, ct);
         if (!response.IsSuccessStatusCode)
         {
             string second = await AgentClient.ReadErrorAsync(response, ct);
@@ -132,7 +133,7 @@ internal static class OpenAiClient
     }
 
     private static async Task<HttpResponseMessage> SendOnceAsync(
-        AgentRequest request, string url, bool includeUsage, CancellationToken ct)
+        AgentRequest request, string url, AgentToolNameMap names, bool includeUsage, CancellationToken ct)
     {
         using HttpRequestMessage http = AgentClient.Build(HttpMethod.Post, url, request.Provider);
         if (AgentProviderPresets.IsOfficialEndpoint(request.Provider.BaseUrl) &&
@@ -142,17 +143,17 @@ internal static class OpenAiClient
                 "Bearer", request.Provider.ApiKey.Trim());
         }
 
-        http.Content = AgentClient.JsonBody(BuildBody(request, includeUsage));
+        http.Content = AgentClient.JsonBody(BuildBody(request, names, includeUsage));
         return await AgentClient.Http.SendAsync(http, HttpCompletionOption.ResponseHeadersRead, ct);
     }
 
-    private static Dictionary<string, object?> BuildBody(AgentRequest request, bool includeUsage)
+    private static Dictionary<string, object?> BuildBody(AgentRequest request, AgentToolNameMap names, bool includeUsage)
     {
         bool reasoningModel = RequiresCompletionTokens(request.Model);
         var body = new Dictionary<string, object?>
         {
             ["model"] = request.Model,
-            ["messages"] = BuildMessages(request),
+            ["messages"] = BuildMessages(request, names),
             [reasoningModel ? "max_completion_tokens" : "max_tokens"] = request.MaxOutputTokens,
             ["stream"] = request.Streaming,
         };
@@ -166,7 +167,7 @@ internal static class OpenAiClient
             body["stream_options"] = new Dictionary<string, object?> { ["include_usage"] = true };
 
         if (request.Tools.Count > 0 && request.Provider.SupportsTools)
-            body["tools"] = BuildTools(request.Tools);
+            body["tools"] = BuildTools(request.Tools, names);
 
         return body;
     }
@@ -184,7 +185,7 @@ internal static class OpenAiClient
                id.StartsWith("o4", StringComparison.Ordinal);
     }
 
-    private static List<object> BuildMessages(AgentRequest request)
+    private static List<object> BuildMessages(AgentRequest request, AgentToolNameMap names)
     {
         var messages = new List<object>
         {
@@ -213,7 +214,7 @@ internal static class OpenAiClient
                             ["type"] = "function",
                             ["function"] = new Dictionary<string, object?>
                             {
-                                ["name"] = call.Name,
+                                ["name"] = names.ToWire(call.Name),
                                 ["arguments"] = string.IsNullOrWhiteSpace(call.ArgumentsJson) ? "{}" : call.ArgumentsJson,
                             },
                         }).ToList();
@@ -236,19 +237,19 @@ internal static class OpenAiClient
         return messages;
     }
 
-    private static List<object> BuildTools(IReadOnlyList<AgentToolDefinition> tools) =>
+    private static List<object> BuildTools(IReadOnlyList<AgentToolDefinition> tools, AgentToolNameMap names) =>
         tools.Select(tool => (object)new Dictionary<string, object?>
         {
             ["type"] = "function",
             ["function"] = new Dictionary<string, object?>
             {
-                ["name"] = tool.Name,
+                ["name"] = names.ToWire(tool.Name),
                 ["description"] = tool.Description,
                 ["parameters"] = tool.ParametersNode(),
             },
         }).ToList();
 
-    private static void ParseComplete(string json, AgentTurn turn, IAgentStreamSink? sink)
+    private static void ParseComplete(string json, AgentTurn turn, IAgentStreamSink? sink, AgentToolNameMap names)
     {
         using JsonDocument document = JsonDocument.Parse(json);
         JsonElement root = document.RootElement;
@@ -292,7 +293,7 @@ internal static class OpenAiClient
                 var parsed = new AgentToolCall
                 {
                     Id = call.TryGetProperty("id", out JsonElement id) ? id.GetString() ?? string.Empty : string.Empty,
-                    Name = function.TryGetProperty("name", out JsonElement name) ? name.GetString() ?? string.Empty : string.Empty,
+                    Name = names.ToReal(function.TryGetProperty("name", out JsonElement name) ? name.GetString() : null),
                     ArgumentsJson = function.TryGetProperty("arguments", out JsonElement args)
                         ? args.GetString() ?? "{}"
                         : "{}",

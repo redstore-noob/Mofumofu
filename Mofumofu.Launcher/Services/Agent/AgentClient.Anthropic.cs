@@ -19,13 +19,14 @@ internal static class AnthropicClient
     {
         var turn = new AgentTurn();
         string url = AgentClient.TrimVersionedBase(request.Provider.BaseUrl) + "/v1/messages";
+        AgentToolNameMap names = AgentToolNameMap.Create(request.Tools.Select(tool => tool.Name));
 
         var body = new Dictionary<string, object?>
         {
             ["model"] = request.Model,
             ["max_tokens"] = request.MaxOutputTokens,
             ["system"] = request.SystemPrompt,
-            ["messages"] = BuildMessages(request.Messages),
+            ["messages"] = BuildMessages(request.Messages, names),
             ["stream"] = request.Streaming,
         };
 
@@ -35,7 +36,7 @@ internal static class AnthropicClient
         {
             body["tools"] = request.Tools.Select(tool => new Dictionary<string, object?>
             {
-                ["name"] = tool.Name,
+                ["name"] = names.ToWire(tool.Name),
                 ["description"] = tool.Description,
                 ["input_schema"] = tool.ParametersNode(),
             }).ToList();
@@ -58,7 +59,7 @@ internal static class AnthropicClient
 
         if (!request.Streaming)
         {
-            ParseComplete(await response.Content.ReadAsStringAsync(cancellationToken), turn, sink);
+            ParseComplete(await response.Content.ReadAsStringAsync(cancellationToken), turn, sink, names);
             return turn;
         }
 
@@ -159,7 +160,7 @@ internal static class AnthropicClient
             var call = new AgentToolCall
             {
                 Id = buffer.Id,
-                Name = buffer.Name,
+                Name = names.ToReal(buffer.Name),
                 ArgumentsJson = buffer.Json.Length == 0 ? "{}" : buffer.Json.ToString(),
             };
             turn.ToolCalls.Add(call);
@@ -169,7 +170,7 @@ internal static class AnthropicClient
         return turn;
     }
 
-    private static List<object> BuildMessages(IReadOnlyList<AgentMessage> messages)
+    private static List<object> BuildMessages(IReadOnlyList<AgentMessage> messages, AgentToolNameMap names)
     {
         var result = new List<(string Role, List<object> Blocks)>();
 
@@ -212,7 +213,7 @@ internal static class AnthropicClient
                         {
                             ["type"] = "tool_use",
                             ["id"] = call.Id,
-                            ["name"] = call.Name,
+                            ["name"] = names.ToWire(call.Name),
                             ["input"] = input,
                         });
                     }
@@ -238,7 +239,7 @@ internal static class AnthropicClient
         }).ToList();
     }
 
-    private static void ParseComplete(string json, AgentTurn turn, IAgentStreamSink? sink)
+    private static void ParseComplete(string json, AgentTurn turn, IAgentStreamSink? sink, AgentToolNameMap names)
     {
         using JsonDocument document = JsonDocument.Parse(json);
         JsonElement root = document.RootElement;
@@ -275,7 +276,7 @@ internal static class AnthropicClient
                 var call = new AgentToolCall
                 {
                     Id = block.TryGetProperty("id", out JsonElement id) ? id.GetString() ?? "" : "",
-                    Name = block.TryGetProperty("name", out JsonElement name) ? name.GetString() ?? "" : "",
+                    Name = names.ToReal(block.TryGetProperty("name", out JsonElement name) ? name.GetString() : null),
                     ArgumentsJson = block.TryGetProperty("input", out JsonElement inputNode)
                         ? inputNode.GetRawText()
                         : "{}",

@@ -335,11 +335,15 @@ public partial class AgentChatPage : UserControl
         _input = new TextBox
         {
             Classes = { "ag-field", "ag-composer-input" },
-            AcceptsReturn = true,
+            // AcceptsReturn 必须保持 false：TextBox 对回车的处理是类处理，
+            // 一旦 AcceptsReturn=true，基类会先插入换行并把事件标记成 Handled，
+            // 下面挂的 KeyDown 处理器就再也收不到回车（Enter 永远发不出去）。
+            // Shift+Enter 的换行由 OnInputKeyDown 自己插。
+            AcceptsReturn = false,
             TextWrapping = TextWrapping.Wrap,
             MinHeight = 46,
             MaxHeight = 170,
-            PlaceholderText = L.T("Agent.Chat.Placeholder", "输入消息；Enter 发送，Shift+Enter 换行"),
+            PlaceholderText = L.T("Agent.Chat.Placeholder", "说点什么..."),
         };
         _input.KeyDown += OnInputKeyDown;
         _input.TextChanged += (_, _) => UpdateEstimate();
@@ -1071,12 +1075,37 @@ public partial class AgentChatPage : UserControl
 
     // ---------- 发送与控制 ----------
 
+    /// <summary>
+    /// 回车发送；Shift+回车换行。
+    /// 依赖输入框的 AcceptsReturn = false —— 见输入框创建处的注释。
+    /// </summary>
     private void OnInputKeyDown(object? sender, KeyEventArgs args)
     {
         if (args.Key != Key.Enter) return;
-        if (args.KeyModifiers.HasFlag(KeyModifiers.Shift)) return;
+
+        if (args.KeyModifiers.HasFlag(KeyModifiers.Shift))
+        {
+            // AcceptsReturn=false 时基类不插换行，这里自己按光标位置插一个。
+            args.Handled = true;
+            InsertNewLine();
+            return;
+        }
+
         args.Handled = true;
         Send();
+    }
+
+    /// <summary>在光标处插入一个换行，并把光标挪到换行之后。</summary>
+    private void InsertNewLine()
+    {
+        string text = _input.Text ?? string.Empty;
+        int caret = Math.Clamp(_input.SelectionEnd, 0, text.Length);
+
+        _input.Text = text.Insert(caret, "\n");
+
+        // 设置 Text 会把光标弹到末尾，这里再挪回插入点后面。
+        _input.SelectionStart = caret + 1;
+        _input.SelectionEnd = caret + 1;
     }
 
     private async void Send()

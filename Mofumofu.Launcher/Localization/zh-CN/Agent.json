@@ -159,5 +159,6 @@
   "Agent.Chat.Q01": "帮我看看有哪些实例",
   "Agent.Chat.Q02": "启动当前选中的实例",
   "Agent.Chat.Q03": "现在启动器是什么状态",
-  "Agent.Chat.Q04": "你能做什么"
+  "Agent.Chat.Q04": "你能做什么",
+  "Agent.Chat.Placeholder": "说点什么..."
 }

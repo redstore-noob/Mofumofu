@@ -15,6 +15,7 @@ internal static class GeminiClient
         AgentRequest request, IAgentStreamSink? sink, CancellationToken cancellationToken)
     {
         var turn = new AgentTurn();
+        AgentToolNameMap names = AgentToolNameMap.Create(request.Tools.Select(tool => tool.Name));
         string action = request.Streaming ? ":streamGenerateContent?alt=sse" : ":generateContent";
         string url = $"{AgentClient.TrimBase(request.Provider.BaseUrl)}/models/{Uri.EscapeDataString(request.Model.Trim())}{action}";
 
@@ -24,7 +25,7 @@ internal static class GeminiClient
             {
                 ["parts"] = new[] { new Dictionary<string, object?> { ["text"] = request.SystemPrompt } },
             },
-            ["contents"] = BuildContents(request.Messages),
+            ["contents"] = BuildContents(request.Messages, names),
             ["generationConfig"] = new Dictionary<string, object?>
             {
                 ["topP"] = request.TopP,
@@ -40,7 +41,7 @@ internal static class GeminiClient
                 {
                     ["functionDeclarations"] = request.Tools.Select(tool => new Dictionary<string, object?>
                     {
-                        ["name"] = tool.Name,
+                        ["name"] = names.ToWire(tool.Name),
                         ["description"] = tool.Description,
                         ["parameters"] = tool.ParametersNode(),
                     }).ToList(),
@@ -62,7 +63,7 @@ internal static class GeminiClient
 
         if (!request.Streaming)
         {
-            ParseChunk(await response.Content.ReadAsStringAsync(cancellationToken), turn, sink, false);
+            ParseChunk(await response.Content.ReadAsStringAsync(cancellationToken), turn, sink, false, names);
             return turn;
         }
 
@@ -70,13 +71,13 @@ internal static class GeminiClient
         while (await reader.ReadAsync(cancellationToken) is { } evt)
         {
             if (string.IsNullOrWhiteSpace(evt.Data)) continue;
-            ParseChunk(evt.Data, turn, sink, true);
+            ParseChunk(evt.Data, turn, sink, true, names);
         }
 
         return turn;
     }
 
-    private static List<object> BuildContents(IReadOnlyList<AgentMessage> messages)
+    private static List<object> BuildContents(IReadOnlyList<AgentMessage> messages, AgentToolNameMap names)
     {
         var contents = new List<(string Role, List<object> Parts)>();
 
@@ -113,7 +114,7 @@ internal static class GeminiClient
                         {
                             ["functionCall"] = new Dictionary<string, object?>
                             {
-                                ["name"] = call.Name,
+                                ["name"] = names.ToWire(call.Name),
                                 ["args"] = args,
                             },
                         });
@@ -126,7 +127,7 @@ internal static class GeminiClient
                     {
                         ["functionResponse"] = new Dictionary<string, object?>
                         {
-                            ["name"] = message.ToolName ?? "tool",
+                            ["name"] = names.ToWire(message.ToolName),
                             ["response"] = new Dictionary<string, object?>
                             {
                                 ["result"] = message.Text,
@@ -145,7 +146,7 @@ internal static class GeminiClient
         }).ToList();
     }
 
-    private static void ParseChunk(string json, AgentTurn turn, IAgentStreamSink? sink, bool streaming)
+    private static void ParseChunk(string json, AgentTurn turn, IAgentStreamSink? sink, bool streaming, AgentToolNameMap names)
     {
         using JsonDocument document = JsonDocument.Parse(json);
         JsonElement root = document.RootElement;
@@ -199,7 +200,7 @@ internal static class GeminiClient
                 var parsed = new AgentToolCall
                 {
                     Id = "call_" + Guid.NewGuid().ToString("n")[..12],
-                    Name = call.TryGetProperty("name", out JsonElement name) ? name.GetString() ?? "" : "",
+                    Name = names.ToReal(call.TryGetProperty("name", out JsonElement name) ? name.GetString() : null),
                     ArgumentsJson = call.TryGetProperty("args", out JsonElement args) ? args.GetRawText() : "{}",
                 };
                 if (string.IsNullOrWhiteSpace(parsed.Name)) continue;

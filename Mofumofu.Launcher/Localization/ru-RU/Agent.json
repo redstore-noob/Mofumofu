@@ -127,5 +127,6 @@
   "Agent.Chat.Q01": "Show me the instances",
   "Agent.Chat.Q02": "Launch the selected instance",
   "Agent.Chat.Q03": "What's the launcher status now",
-  "Agent.Chat.Q04": "What can you do"
+  "Agent.Chat.Q04": "What can you do",
+  "Agent.Chat.Placeholder": "Напишите что-нибудь..."
 }
