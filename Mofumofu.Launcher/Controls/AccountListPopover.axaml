@@ -12,6 +12,9 @@
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Padding" Value="10,9" />
+            <!-- 按钮默认前景是"强调色上的白字"，这里底色是浅灰字段底，
+                 不改前景色就会出现浅色底上的白字（浅色主题下几乎看不见）。 -->
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
             <Setter Property="Transitions">
                 <Transitions>
                     <BrushTransition Property="Background" Duration="0:0:0.14" />
@@ -67,19 +70,11 @@
             Padding="10"
             Width="296">
         <Grid RowDefinitions="Auto,Auto">
-            <Grid ColumnDefinitions="*,Auto" Margin="2,0,2,8">
-                <TextBlock Text="{DynamicResource L.Shell.AccountPicker.Title}"
-                           Classes="section-title" VerticalAlignment="Center" />
-                <Button Grid.Column="1" Classes="ghost" Height="28" Padding="10,0" FontSize="11.5"
-                        CornerRadius="{StaticResource ShapeButton}" Click="OnAddClick">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <neko:IconParkIcon Kind="IconPlus" Width="12" Height="12" VerticalAlignment="Center" />
-                        <TextBlock Text="{DynamicResource L.Account.Add.Title}" FontSize="11.5"
-                                   Foreground="{DynamicResource NekoTextBrush}"
-                                   VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-            </Grid>
+            <!-- 标题行只留标题：页面右上角已经有「添加账号」，
+                 这里再放一个就是重复入口。 -->
+            <TextBlock Text="{DynamicResource L.Shell.AccountPicker.Title}"
+                       Classes="section-title" VerticalAlignment="Center"
+                       Margin="2,0,2,8" />
 
             <ScrollViewer Grid.Row="1" MaxHeight="336"
                           VerticalScrollBarVisibility="Auto"

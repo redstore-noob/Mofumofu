@@ -197,6 +197,8 @@
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="CornerRadius" Value="{StaticResource ShapeButton}" />
             <Setter Property="Padding" Value="10,8" />
+            <!-- 浅色字段底配正文色：按钮默认前景是"强调色上的白字"，浅色主题下看不见 -->
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
         </Style>
         <Style Selector="Button.detail-version:pointerover">
             <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />

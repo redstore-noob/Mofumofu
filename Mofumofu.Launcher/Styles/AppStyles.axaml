@@ -456,6 +456,9 @@
         <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
         <Setter Property="Padding" Value="12,10" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <!-- 底色是浅色字段底，前景色必须换成正文色：
+             按钮默认前景是"强调色上的白字"，浅色主题下会看不见。 -->
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
     </Style>
     <Style Selector="Button.tile:pointerover /template/ ContentPresenter">
         <Setter Property="Background" Value="Transparent" />

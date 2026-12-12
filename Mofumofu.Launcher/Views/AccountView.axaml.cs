@@ -184,11 +184,6 @@ public partial class AccountView : UserControl
         };
         popover.SetDefaultRequested += (_, row) => SetDefault(row);
         popover.DeleteRequested += (_, row) => DeleteAccount(row);
-        popover.AddRequested += (_, _) =>
-        {
-            MofuPopover.Close(popover);
-            ShowAddAccountDialog(AccountChip);
-        };
         MofuPopover.Show(AccountChip, popover, true);
     }
 

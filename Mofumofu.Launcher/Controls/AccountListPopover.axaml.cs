@@ -7,9 +7,11 @@ using Mofumofu.Launcher.Models;
 namespace Mofumofu.Launcher.Controls;
 
 /// <summary>
-/// 账户页账号芯片展开后的浮层：账号列表 + 添加入口。
+/// 账户页账号芯片展开后的浮层：账号列表。
 /// 点击整行切换账号；行内的星标 / 删除只操作对应账号。所有动作都以事件抛给页面处理，
 /// 浮层本身不碰凭据存储，也不负责关闭自己。
+///
+/// 浮层里不放「添加账号」：页面右上角已经有同一个入口，两处重复反而让人不知道该点哪个。
 /// </summary>
 public partial class AccountListPopover : UserControl
 {
@@ -21,9 +23,6 @@ public partial class AccountListPopover : UserControl
 
     /// <summary>用户点了行内删除。</summary>
     public event EventHandler<AccountRow>? DeleteRequested;
-
-    /// <summary>用户点了「添加账号」。</summary>
-    public event EventHandler? AddRequested;
 
     /// <summary>无参构造：供 XAML 运行时加载器使用，列表为空。</summary>
     public AccountListPopover()
@@ -51,6 +50,4 @@ public partial class AccountListPopover : UserControl
     {
         if (sender is Button { DataContext: AccountRow row }) DeleteRequested?.Invoke(this, row);
     }
-
-    private void OnAddClick(object? sender, RoutedEventArgs e) => AddRequested?.Invoke(this, EventArgs.Empty);
 }

@@ -89,6 +89,8 @@
             <Setter Property="CornerRadius" Value="{StaticResource ShapeIconButton}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
+            <!-- 浅色底配正文色：默认的"强调色上的白字"在这里看不见 -->
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
         </Style>
     </UserControl.Styles>
 
