@@ -31,6 +31,18 @@ pub struct CliOptions {
     pub owner: Option<String>,
     /// 外部整合包 ZIP 路径：不给就用安装器自身尾部的内嵌载荷
     pub solo_package: Option<String>,
+    /// 不申请提权。由整合包清单的 silent 推出（落点用户可写时不弹 UAC），不是命令行开关。
+    pub no_elevate: bool,
+}
+
+/// --solo-package 的值：空串按「没给」处理
+pub fn solo_package_path(options: &CliOptions) -> Option<PathBuf> {
+    options
+        .solo_package
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
 }
 
 /// 解析命令行，支持 --key value 与 --key=value 两种写法
@@ -67,7 +79,8 @@ pub fn parse_cli<I: IntoIterator<Item = String>>(args: I) -> CliOptions {
 /// 返回 Some(退出码) 表示本进程只是「提权跳板」，应当立刻退出；
 /// 返回 None 表示本进程已经是管理员（或被要求跳过提权），继续往下跑。
 pub fn ensure_elevated(raw_args: &[String], options: &CliOptions) -> Option<i32> {
-    if installer::is_elevated() || options.elevated || installer::skip_elevation() {
+    if installer::is_elevated() || options.elevated || options.no_elevate || installer::skip_elevation()
+    {
         return None;
     }
 
@@ -121,6 +134,13 @@ pub fn run_headless(options: &CliOptions) -> Option<i32> {
     }
     if !options.silent {
         return None;
+    }
+
+    // 带整合包载荷就走整合包落地：包是自包含的（files/ 里就有启动器），
+    // 不再顺带装一份软件，装完按 --launch 拉起包内启动器。
+    let package = solo_package_path(options);
+    if crate::solo::detect_payload(package.as_deref()).is_some() {
+        return Some(run_solo_headless(options, package));
     }
 
     // 启动器要先退出，否则覆盖正在运行的 exe 会失败
@@ -230,6 +250,34 @@ pub fn run_headless(options: &CliOptions) -> Option<i32> {
         }
     }
     Some(0)
+}
+
+/// 无窗口安装整合包：清单里的 silent 会走到这里（也可以 --silent --solo-package 手动触发）。
+/// 落点由 --dir 决定，缺省用清单展示名推出的用户目录；失败按阶段清单回滚，退出码非 0。
+fn run_solo_headless(options: &CliOptions, package: Option<PathBuf>) -> i32 {
+    if let Some(pid) = options.wait_pid {
+        installer::wait_for_process(pid);
+    }
+
+    let target = crate::solo::headless_target_dir(package.as_deref(), options.dir.as_deref());
+    let install_options = crate::solo::SoloInstallOptions {
+        target_dir: target,
+        package_path: package,
+        create_shortcut: !options.no_shortcuts,
+        launch_after: options.launch,
+        portable: false,
+    };
+
+    let report = crate::solo::install(&install_options, &mut |_| {});
+    if !report.success {
+        eprintln!("[installer] {}", report.message);
+        return 1;
+    }
+    // 快捷方式没写上之类的问题不算失败，但要留痕
+    if let Some(warning) = &report.warning {
+        eprintln!("[installer] {warning}");
+    }
+    0
 }
 
 /// 只补写卸载注册项与快捷方式。机器级（HKLM + 公共快捷方式）必须提权，用户级直接写。
@@ -351,5 +399,27 @@ mod tests {
     fn parse_cli_understands_elevated_marker() {
         let options = parse_cli(vec!["--elevated".to_string()]);
         assert!(options.elevated);
+    }
+
+    #[test]
+    fn no_elevate_skips_the_uac_round_trip() {
+        // 静默整合包落在用户可写目录时不该弹 UAC：这里必须直接放行，不能去拉提权子进程
+        let options = CliOptions {
+            no_elevate: true,
+            ..CliOptions::default()
+        };
+        assert!(ensure_elevated(&[], &options).is_none());
+    }
+
+    #[test]
+    fn solo_package_path_ignores_blank_values() {
+        let options = parse_cli(vec!["--solo-package".to_string(), "   ".to_string()]);
+        assert!(solo_package_path(&options).is_none());
+
+        let options = parse_cli(vec!["--solo-package=C:\\packs\\demo.zip".to_string()]);
+        assert_eq!(
+            solo_package_path(&options),
+            Some(PathBuf::from("C:\\packs\\demo.zip"))
+        );
     }
 }

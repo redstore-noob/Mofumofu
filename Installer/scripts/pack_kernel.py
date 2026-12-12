@@ -6,7 +6,7 @@
 
     [壳 exe][内核 exe][索引 JSON][40 字节尾部]
 
-尾部布局与 pack_payload.py 相同（小端）：
+尾部布局（小端）：
 
     magic          8 字节  b"MOFUPKG1"
     payload_offset u64     内核数据块在文件中的起始偏移

@@ -816,6 +816,74 @@ pub fn launch_app(root: &Path) -> Result<(), String> {
         .map_err(|e| format!("启动失败：{}", e))
 }
 
+/// 启动指定程序并带上命令行参数（整合包安装完拉起启动器用）。
+///
+/// 提权进程直接 spawn 会让启动器、乃至它拉起的游戏都变成管理员进程，
+/// 所以借 explorer.exe 用普通用户令牌启动。explorer.exe 不转发命令行参数
+/// （实测会整段丢掉），参数只能写进一个临时快捷方式，由 shell 按 .lnk 的 Arguments 启动。
+pub fn launch_program(exe: &Path, working_dir: &Path, arguments: &[String]) -> Result<(), String> {
+    if !exe.is_file() {
+        return Err(format!("找不到 {}", exe.display()));
+    }
+
+    #[cfg(windows)]
+    if is_elevated() && !skip_elevation() {
+        match launch_deelevated(exe, working_dir, arguments) {
+            Ok(()) => return Ok(()),
+            Err(e) => eprintln!("[installer] 降权启动失败（{e}），改为直接启动（将以管理员身份运行）"),
+        }
+    }
+
+    std::process::Command::new(exe)
+        .args(arguments)
+        .current_dir(working_dir)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("启动失败：{}", e))
+}
+
+/// 提权进程里的降权启动：临时 .lnk + explorer.exe。
+#[cfg(windows)]
+fn launch_deelevated(exe: &Path, working_dir: &Path, arguments: &[String]) -> Result<(), String> {
+    let link = std::env::temp_dir().join(format!("mofumofu-launch-{}.lnk", std::process::id()));
+    let joined = arguments
+        .iter()
+        .map(|arg| quote_arg(arg))
+        .collect::<Vec<_>>()
+        .join(" ");
+    write_shortcut(&link, exe, working_dir, &joined, CONFIG.name)?;
+
+    let result = std::process::Command::new("explorer.exe")
+        .arg(&link)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("explorer.exe 启动失败：{}", e));
+
+    // shell 读 .lnk 是异步的，立刻删会让它找不到目标：过几秒再清理这个临时文件
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(5));
+        let _ = std::fs::remove_file(&link);
+    });
+    result
+}
+
+/// 用系统默认浏览器打开链接（整合包更新地址）。只接受 http/https，
+/// 免得清单里的任意字符串被当成命令或本地路径执行。
+pub fn open_url(url: &str) -> Result<(), String> {
+    let trimmed = url.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    if !(lower.starts_with("http://") || lower.starts_with("https://")) {
+        return Err("更新链接必须是 http/https 地址".to_string());
+    }
+
+    // explorer.exe 会按当前登录用户的令牌打开默认浏览器，提权进程也不会把浏览器带成管理员
+    std::process::Command::new("explorer.exe")
+        .arg(trimmed)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("打开链接失败：{}", e))
+}
+
 /// 等待指定进程退出。
 ///
 /// 静默升级时启动器把自身 pid 传过来：必须等它退出才能覆盖正在运行的 exe。
@@ -1277,12 +1345,7 @@ pub fn create_user_desktop_shortcut(
     target_exe: &Path,
     working_dir: &Path,
 ) -> Result<(), String> {
-    use windows::core::Interface;
-    use windows::Win32::System::Com::{
-        CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED,
-        IPersistFile,
-    };
-    use windows::Win32::UI::Shell::{FOLDERID_Desktop, IShellLinkW, ShellLink};
+    use windows::Win32::UI::Shell::FOLDERID_Desktop;
 
     if !target_exe.is_file() {
         return Err(format!("找不到 {}", target_exe.display()));
@@ -1291,6 +1354,24 @@ pub fn create_user_desktop_shortcut(
     let desktop = known_folder_path(&FOLDERID_Desktop)
         .map_err(|e| format!("无法定位桌面目录：{e}"))?;
     let link_path = desktop.join(format!("{}.lnk", sanitize_file_name(name)));
+    write_shortcut(&link_path, target_exe, working_dir, "", name)
+}
+
+/// 写一个 .lnk：目标、工作目录、命令行参数与描述。参数按 MSVC 规则加引号。
+#[cfg(windows)]
+fn write_shortcut(
+    link_path: &Path,
+    target_exe: &Path,
+    working_dir: &Path,
+    arguments: &str,
+    description: &str,
+) -> Result<(), String> {
+    use windows::core::Interface;
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED,
+        IPersistFile,
+    };
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
 
     unsafe {
         // CoInitializeEx 成功才配对 CoUninitialize；失败时不能调，否则会破坏线程已有的 COM 状态
@@ -1302,7 +1383,11 @@ pub fn create_user_desktop_shortcut(
             // 工作目录指向整合包目录，启动器按 CWD 找资源时才不会落到桌面
             let dir_w = to_wide(&working_dir.to_string_lossy());
             link.SetWorkingDirectory(windows::core::PCWSTR(dir_w.as_ptr()))?;
-            let desc_w = to_wide(name);
+            if !arguments.is_empty() {
+                let args_w = to_wide(arguments);
+                link.SetArguments(windows::core::PCWSTR(args_w.as_ptr()))?;
+            }
+            let desc_w = to_wide(description);
             link.SetDescription(windows::core::PCWSTR(desc_w.as_ptr()))?;
             let persist: IPersistFile = link.cast()?;
             let path_w = to_wide(&link_path.to_string_lossy());

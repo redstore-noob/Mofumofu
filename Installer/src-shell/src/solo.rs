@@ -1,6 +1,6 @@
 //! Mofumofu 安装器 —— 整合包（NekoSolo 格式）安装模块
 //!
-//! 载荷有两种形态（格式见 NekoSolo/FORMAT.md）：
+//! 载荷有两种形态（格式见 docs/SOLO_FORMAT.md）：
 //!   ① 单文件安装包：安装器 exe + ZIP + 32 字节尾标（魔数 `NKSOLO1\x01` + offset/len/CRC32 小端）
 //!   ② 外部 ZIP：命令行或界面指定的整合包文件
 //!
@@ -42,7 +42,7 @@ const TRAILER_MAGIC: &[u8; 8] = b"NKSOLO1\x01";
 /// 尾标长度：魔数 8 + offset 8 + length 8 + crc32 4 + 保留 4
 const TRAILER_SIZE: u64 = 32;
 
-/// 体积上限（与 NekoSolo 保持一致，避免各处硬编码不同上限形成旁路）
+/// 体积上限（与 docs/SOLO_FORMAT.md 的约定保持一致，避免各处硬编码不同上限形成旁路）
 const MANIFEST_MAX_BYTES: u64 = 1024 * 1024;
 const ARCHIVE_MAX_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 const ENTRY_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
@@ -217,6 +217,8 @@ pub struct SoloManifestSummary {
     pub icon_path: String,
     pub has_java: bool,
     pub simple_mode: bool,
+    pub silent: bool,
+    pub update_link: String,
     pub display_name: String,
 }
 
@@ -236,6 +238,8 @@ impl From<&SoloManifest> for SoloManifestSummary {
             icon_path: manifest.icon_path.clone(),
             has_java: manifest.has_java,
             simple_mode: manifest.simple_mode,
+            silent: manifest.silent,
+            update_link: manifest.update_link.clone(),
             display_name: manifest.display_name(),
         }
     }
@@ -664,6 +668,30 @@ fn read_manifest(
 
 // ---- 状态查询 ----
 
+/// 读出载荷里的清单：没有载荷、载荷打不开或清单不合法都返回 None。
+fn payload_manifest(explicit: Option<&Path>) -> Option<SoloManifest> {
+    let kind = detect_payload(explicit)?;
+    let reader = open_payload_reader(&kind).ok()?;
+    let mut archive = zip::ZipArchive::new(reader).ok()?;
+    read_manifest(&mut archive).ok()
+}
+
+/// 清单是否要求静默安装（不开界面，装完直接进游戏）。读不到清单一律按 false 处理。
+pub fn manifest_silent(explicit: Option<&Path>) -> bool {
+    payload_manifest(explicit).is_some_and(|manifest| manifest.silent)
+}
+
+/// 无窗口安装的落点：--dir 优先，否则按清单展示名推默认目录。
+pub fn headless_target_dir(explicit: Option<&Path>, dir: Option<&str>) -> PathBuf {
+    if let Some(dir) = dir.map(str::trim).filter(|dir| !dir.is_empty()) {
+        return PathBuf::from(dir);
+    }
+    match payload_manifest(explicit) {
+        Some(manifest) => PathBuf::from(default_pack_dir(&manifest.display_name())),
+        None => PathBuf::from(default_pack_dir("NekoSolo")),
+    }
+}
+
 /// 查询整合包状态
 pub fn status(explicit: Option<&Path>) -> SoloStatus {
     let payload = detect_payload(explicit);
@@ -683,15 +711,9 @@ pub fn status(explicit: Option<&Path>) -> SoloStatus {
         software_path: None,
     };
 
-    if let Some(kind) = payload {
-        if let Ok(reader) = open_payload_reader(&kind) {
-            if let Ok(mut archive) = zip::ZipArchive::new(reader) {
-                if let Ok(manifest) = read_manifest(&mut archive) {
-                    result.default_pack_dir = default_pack_dir(&manifest.display_name());
-                    result.manifest = Some(SoloManifestSummary::from(&manifest));
-                }
-            }
-        }
+    if let Some(manifest) = payload_manifest(explicit) {
+        result.default_pack_dir = default_pack_dir(&manifest.display_name());
+        result.manifest = Some(SoloManifestSummary::from(&manifest));
     }
     result
 }
@@ -986,11 +1008,9 @@ fn install_steps(
 
     if options.launch_after {
         let launcher = target.join(LAUNCHER_FILE_NAME);
-        match std::process::Command::new(&launcher)
-            .current_dir(target)
-            .spawn()
-        {
-            Ok(_) => log_lines.push(format!("launch: {}", launcher.display())),
+        let arguments = launcher_arguments(&manifest);
+        match crate::installer::launch_program(&launcher, target, &arguments) {
+            Ok(()) => log_lines.push(format!("launch: {}", launcher.display())),
             Err(e) => {
                 let text = format!("未能启动启动器：{e}");
                 log_lines.push(text.clone());
@@ -1268,6 +1288,18 @@ fn safe_combine(root: &Path, relative: &str) -> Result<PathBuf, String> {
 }
 
 // ---- 配置与标记 ----
+
+/// 安装完拉起启动器时带的参数。
+///
+/// 静默包＝即开即玩：让启动器跳过首次向导，并在主窗口就绪后自动启动一次选中的实例。
+/// 这个参数只由安装器在安装成功后给出，玩家自己双击启动器不会自动进游戏。
+fn launcher_arguments(manifest: &SoloManifest) -> Vec<String> {
+    if manifest.silent {
+        vec!["--solo-autostart".to_string()]
+    } else {
+        Vec::new()
+    }
+}
 
 /// 写入 solo.json（字段名必须与启动器读取的一致；非 ASCII 不转义）
 fn write_solo_json(
@@ -2151,16 +2183,16 @@ mod tests {
         assert!(validate_download_url("https://evil.com/x.zip", false).is_err());
     }
 
-    /// 前端（Installer/dist/app.js）按固定字段名读命令返回值与事件负载。
-    /// 这些名字一旦在 Rust 侧被改掉，整合包流程会静默失效（读不到值也不报错），
-    /// 所以用测试把契约钉住。
+    /// 整合包结构的字段名是对外契约的一部分（docs/SOLO_FORMAT.md 与旧版前端都按这些名字读）。
+    /// 一旦在 Rust 侧改掉，跨版本的包与外部脚本会静默失效（读不到值也不报错），
+    /// 所以用测试把字段钉住。
     #[test]
     fn wire_contract_matches_frontend() {
         fn require_keys(value: &serde_json::Value, keys: &[&str], what: &str) {
             for key in keys {
                 assert!(
                     value.get(*key).is_some(),
-                    "{what} 缺少前端读取的字段 {key}（实际：{value}）"
+                    "{what} 缺少契约字段 {key}（实际：{value}）"
                 );
             }
         }
@@ -2245,6 +2277,92 @@ mod tests {
             &["percent", "detail"],
             "solo://download-progress",
         );
+    }
+
+    #[test]
+    fn silent_flag_is_read_from_the_payload() {
+        let dir = temp_dir("silent-yes");
+        let json = MANIFEST.replace("\"silent\":false", "\"silent\":true");
+        let package = write_package(&dir, &[("manifest.json", json.as_bytes())]);
+        assert!(manifest_silent(Some(&package)), "清单声明 silent 时必须走静默安装");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let dir = temp_dir("silent-no");
+        let package = write_package(&dir, &[("manifest.json", MANIFEST.as_bytes())]);
+        assert!(!manifest_silent(Some(&package)), "没声明 silent 就不能悄悄装");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        // 读不到清单一律按非静默：宁可开界面，也不能跳过用户确认
+        let dir = temp_dir("silent-broken");
+        let package = write_package(&dir, &[("manifest.json", b"{not json")]);
+        assert!(!manifest_silent(Some(&package)));
+        assert!(!manifest_silent(Some(&dir.join("missing.zip"))));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn headless_target_dir_prefers_explicit_dir() {
+        let dir = temp_dir("silent-target");
+        let package = write_package(&dir, &[("manifest.json", MANIFEST.as_bytes())]);
+        assert_eq!(
+            headless_target_dir(Some(&package), Some("  D:\\Games\\Pack  ")),
+            PathBuf::from("D:\\Games\\Pack"),
+            "--dir 优先，且要去掉首尾空白"
+        );
+        let fallback = headless_target_dir(Some(&package), None);
+        assert!(
+            fallback.ends_with("示例整合包"),
+            "没给 --dir 就按清单展示名推默认目录：{}",
+            fallback.display()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn silent_pack_asks_the_launcher_to_autostart() {
+        let mut manifest = SoloManifest::parse(MANIFEST).expect("解析清单失败");
+        assert!(launcher_arguments(&manifest).is_empty(), "非静默包不该自动进游戏");
+        manifest.silent = true;
+        assert_eq!(launcher_arguments(&manifest), vec!["--solo-autostart".to_string()]);
+    }
+
+    #[test]
+    fn summary_carries_the_switches_the_ui_consumes() {
+        let json = MANIFEST
+            .replace("\"silent\":false", "\"silent\":true")
+            .replace("\"simpleMode\":false", "\"simpleMode\":true")
+            .replace("\"updateLink\":\"\"", "\"updateLink\":\"https://example.com/pack\"");
+        let manifest = SoloManifest::parse(&json).expect("解析清单失败");
+        let summary = SoloManifestSummary::from(&manifest);
+        assert!(summary.silent);
+        assert!(summary.simple_mode);
+        assert_eq!(summary.update_link, "https://example.com/pack");
+    }
+
+    #[test]
+    fn install_persists_the_switches_for_the_launcher() {
+        let dir = temp_dir("switches");
+        let json = MANIFEST
+            .replace("\"silent\":false", "\"silent\":true")
+            .replace("\"updateLink\":\"\"", "\"updateLink\":\"https://example.com/pack\"");
+        let package = write_package(
+            &dir,
+            &[
+                ("manifest.json", json.as_bytes()),
+                ("files/Mofumofu.Launcher.exe", b"launcher"),
+            ],
+        );
+        let target = dir.join("install");
+        let report = install(&options(&target, &package), &mut |_| {});
+        assert!(report.success, "安装应当成功：{}", report.message);
+
+        // 启动器 SoloInstallation.cs 读的是 PascalCase 的 Silent
+        let text = std::fs::read_to_string(target.join("solo.json")).expect("读取 solo.json 失败");
+        let value: serde_json::Value = serde_json::from_str(&text).expect("solo.json 不是合法 JSON");
+        assert_eq!(value["Silent"], serde_json::json!(true));
+        assert_eq!(value["SimpleMode"], serde_json::json!(false));
+        assert_eq!(value["UpdateLink"], serde_json::json!("https://example.com/pack"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

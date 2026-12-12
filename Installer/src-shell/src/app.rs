@@ -337,6 +337,8 @@ impl Shell {
         }
         let software_installed = pack.software_installed;
         let pack_path = pack.default_pack_dir.clone();
+        // 简单模式＝作者替玩家选好设置：装完直接启动，界面上不再给这些开关
+        let simple_mode = pack.manifest.as_ref().is_some_and(|manifest| manifest.simple_mode);
 
         let owner = options.owner.clone().or_else(installer::current_user_account);
 
@@ -383,7 +385,7 @@ impl Shell {
             software_installed,
             pack_shortcut: true,
             pack_portable: false,
-            pack_launch: false,
+            pack_launch: simple_mode,
             pending_solo: false,
             solo_active: false,
             solo_step: 0,
@@ -453,6 +455,13 @@ impl Shell {
         self.mode = Mode::Pack;
     }
 
+    /// 自检用：塞一份演示清单，才能看到简单模式与更新入口长什么样
+    pub fn set_pack_manifest_for_snapshot(&mut self, manifest: solo::SoloManifestSummary) {
+        self.pack.has_payload = true;
+        self.pack.payload_kind = "embedded".to_string();
+        self.pack.manifest = Some(manifest);
+    }
+
     fn t(&self, key: &str) -> String {
         tr(self.lang, key)
     }
@@ -517,8 +526,8 @@ impl Shell {
         if let Some(error) = path_error(&self.pack_path) {
             return Some(error);
         }
-        // 本机已经装过 Mofumofu 时不再询问软件安装位置
-        if !self.software_installed {
+        // 本机已经装过 Mofumofu、或简单模式只装整合包时，不再询问软件安装位置
+        if !self.software_installed && !self.simple_mode() {
             if let Some(error) = path_error(&self.path) {
                 return Some(error);
             }
@@ -536,6 +545,32 @@ impl Shell {
             return self.t("pack.embedded");
         }
         self.t("pack.external")
+    }
+
+    /// 清单里的简单模式：作者要求一键安装，界面收起可改项，也不顺带装软件
+    fn simple_mode(&self) -> bool {
+        self.mode == Mode::Pack
+            && self.pack.manifest.as_ref().is_some_and(|manifest| manifest.simple_mode)
+    }
+
+    /// 换了整合包文件就重读载荷状态：清单（简单模式 / 更新链接）与默认目录都跟着变
+    fn refresh_pack(&mut self) {
+        let package = self.package_path.trim().to_string();
+        let package = if package.is_empty() {
+            None
+        } else {
+            Some(PathBuf::from(package))
+        };
+        let previous_default = self.pack.default_pack_dir.clone();
+        let mut pack = solo::status(package.as_deref());
+        pack.software_installed = self.software_installed;
+        pack.software_path = self.pack.software_path.clone();
+        // 目录还是上一个包的默认值就跟着新包走；用户自己改过则保留他的选择
+        if self.pack_path.trim() == previous_default.trim() {
+            self.pack_path = pack.default_pack_dir.clone();
+        }
+        self.pack = pack;
+        self.disk_known = false;
     }
 
     /// 路径变了才重新查磁盘空间
@@ -620,6 +655,7 @@ impl Shell {
             if report.success {
                 if let Some(path) = report.path {
                     self.package_path = path;
+                    self.refresh_pack();
                 }
                 self.download_note = self.t("pack.downloadOk");
             } else {
@@ -728,12 +764,12 @@ impl Shell {
         });
     }
 
-    /// 开始整合包安装：没装过 Mofumofu 时先装启动器
+    /// 开始整合包安装：没装过 Mofumofu 时先装启动器（简单模式除外——包是自包含的）
     fn start_pack_install(&mut self) {
         if self.busy {
             return;
         }
-        if self.software_installed {
+        if self.software_installed || self.simple_mode() {
             self.busy = true;
             self.step = 3;
             self.failed = false;
@@ -1086,9 +1122,13 @@ impl Shell {
         self.refresh_disk();
 
         let is_pack = self.mode == Mode::Pack;
+        let simple_mode = self.simple_mode();
         let title = self.t("path.title");
         let lead = if !is_pack {
             self.t("path.lead")
+        } else if simple_mode {
+            // 简单模式只装整合包，不再说「先装启动器」
+            self.t("pack.simpleHint")
         } else if self.software_installed {
             self.t("pack.installed")
         } else {
@@ -1132,7 +1172,7 @@ impl Shell {
             None
         };
         let pack_error_text = pack_error.map(|key| self.t(key)).unwrap_or_default();
-        let software_error = if is_pack && self.software_installed {
+        let software_error = if is_pack && (self.software_installed || simple_mode) {
             None
         } else {
             path_error(&self.path).filter(|_| !self.path.trim().is_empty())
@@ -1143,7 +1183,7 @@ impl Shell {
         let downloading = self.downloading;
         let download_percent = self.download_percent;
         let download_note = self.download_note.clone();
-        let show_software = !(is_pack && self.software_installed);
+        let show_software = !(is_pack && (self.software_installed || simple_mode));
         let space_label = self.t("path.spaceLabel");
         let danger = ui.theme().danger;
 
@@ -1151,56 +1191,62 @@ impl Shell {
         ui.text(lead).muted().text_sm();
 
         if is_pack {
-            ui.text(pack_path_label).muted().text_sm();
-            ui.container(Style::row().w_fill().gap(8).items_center())
-                .children(|ui| {
-                    ui.text_input(&mut self.pack_path).w_fill();
-                    if ui.button(browse.clone()).outline().clicked() {
-                        ui.show_file_dialog(
-                            "pack-dir",
-                            FileDialog::open_folder().title(browse.clone()),
-                        );
-                    }
-                });
-            if !pack_error_text.is_empty() {
-                ui.text(pack_error_text).text_color(danger).text_sm();
-            }
-
-            ui.text(package_label).muted().text_sm();
-            ui.container(Style::row().w_fill().gap(8).items_center())
-                .children(|ui| {
-                    ui.text(package_display).text_sm().truncate().w_fill();
-                    if ui.button(choose.clone()).outline().clicked() {
-                        ui.show_file_dialog(
-                            "pack-file",
-                            FileDialog::open_file()
-                                .title(choose)
-                                .filter("整合包", &["zip"]),
-                        );
-                    }
-                    if ui
-                        .button(download)
-                        .outline()
-                        .disabled(downloading)
-                        .clicked()
-                    {
-                        self.start_download();
-                    }
-                });
-            if downloading {
-                ui.progress(download_percent as f64 / 100.0);
-            }
-            if !download_note.is_empty() {
-                ui.text(download_note).muted().text_sm();
+            if simple_mode {
+                // 简单模式：落点与设置都由作者定好了，这里只告知，不给可改项
+                ui.text(pack_path_label).muted().text_sm();
+                ui.text(self.pack_path.trim()).text_sm().truncate();
             } else {
-                ui.text(package_hint).muted().text_sm();
-            }
+                ui.text(pack_path_label).muted().text_sm();
+                ui.container(Style::row().w_fill().gap(8).items_center())
+                    .children(|ui| {
+                        ui.text_input(&mut self.pack_path).w_fill();
+                        if ui.button(browse.clone()).outline().clicked() {
+                            ui.show_file_dialog(
+                                "pack-dir",
+                                FileDialog::open_folder().title(browse.clone()),
+                            );
+                        }
+                    });
+                if !pack_error_text.is_empty() {
+                    ui.text(pack_error_text).text_color(danger).text_sm();
+                }
 
-            ui.container(Style::column().w_fill().gap(6)).children(|ui| {
-                ui.checkbox(&mut self.pack_shortcut, shortcut_label);
-                ui.checkbox(&mut self.pack_portable, portable_label);
-                ui.checkbox(&mut self.pack_launch, pack_launch_label);
-            });
+                ui.text(package_label).muted().text_sm();
+                ui.container(Style::row().w_fill().gap(8).items_center())
+                    .children(|ui| {
+                        ui.text(package_display).text_sm().truncate().w_fill();
+                        if ui.button(choose.clone()).outline().clicked() {
+                            ui.show_file_dialog(
+                                "pack-file",
+                                FileDialog::open_file()
+                                    .title(choose)
+                                    .filter("整合包", &["zip"]),
+                            );
+                        }
+                        if ui
+                            .button(download)
+                            .outline()
+                            .disabled(downloading)
+                            .clicked()
+                        {
+                            self.start_download();
+                        }
+                    });
+                if downloading {
+                    ui.progress(download_percent as f64 / 100.0);
+                }
+                if !download_note.is_empty() {
+                    ui.text(download_note).muted().text_sm();
+                } else {
+                    ui.text(package_hint).muted().text_sm();
+                }
+
+                ui.container(Style::column().w_fill().gap(6)).children(|ui| {
+                    ui.checkbox(&mut self.pack_shortcut, shortcut_label);
+                    ui.checkbox(&mut self.pack_portable, portable_label);
+                    ui.checkbox(&mut self.pack_launch, pack_launch_label);
+                });
+            }
         }
 
         if show_software {
@@ -1254,6 +1300,7 @@ impl Shell {
         if let Some([chosen]) = ui.file_dialog_result("pack-file") {
             let chosen = chosen.to_string_lossy().to_string();
             self.package_path = chosen;
+            self.refresh_pack();
         }
     }
 
@@ -1364,6 +1411,18 @@ impl Shell {
         let pack = self.done_pack.clone();
         let warning = self.done_warning.clone();
         let show_launch = self.mode == Mode::Launcher;
+        // 清单里的更新地址：只在整合包模式、且确实是 http/https 时才给入口
+        let update_link = self
+            .pack
+            .manifest
+            .as_ref()
+            .map(|manifest| manifest.update_link.trim().to_string())
+            .filter(|link| {
+                let lower = link.to_ascii_lowercase();
+                lower.starts_with("http://") || lower.starts_with("https://")
+            })
+            .unwrap_or_default();
+        let update_label = self.t("done.updateLink");
         let danger = ui.theme().danger;
 
         ui.heading(title);
@@ -1397,6 +1456,14 @@ impl Shell {
                     ui.icon(IconName::Warning).text_color(danger);
                     ui.text(warning).text_color(danger).w_fill();
                 });
+        }
+
+        if self.mode == Mode::Pack && !update_link.is_empty() {
+            if ui.button(update_label).outline().clicked() {
+                if let Err(error) = installer::open_url(&update_link) {
+                    self.done_warning = error;
+                }
+            }
         }
 
         if show_launch {

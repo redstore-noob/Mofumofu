@@ -77,13 +77,11 @@ dist/
 payload.zip
 artifacts/
 
-# Tauri 安装器的零构建前端必须入库：tauri.conf.json 的 frontendDist 指向 Installer/dist，
-# 缺失会让 release.yml 的 Windows 安装器构建直接失败（上面的 dist/ 规则要在这里放行）
+# 安装器外壳用 include_bytes! 把 Installer/dist/assets/appicon.png 编进 exe，
+# 缺图会直接构建失败（上面的 dist/ 规则要在这里放行）
 !Installer/dist/
-# 游离的 cargo target（Installer/.gitignore 只忽略 src-tauri/target/）
+# 游离的 cargo target（src-shell 的产物在 Installer/src-shell/target/）
 Installer/target/
-# 安装器界面的本地单文件预览页，不参与任何构建
-/installer-preview.html
 
 # 本地打包中间目录（与 .github/workflows/release.yml 的 stage 路径保持一致）
 pkgroot/

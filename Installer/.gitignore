@@ -1,18 +1,6 @@
 node_modules/
-src-tauri/target/
-src-tauri/payload/
 *.lnk
 
 # NSIS 内核的构建产物与构建期生成的清单（由 gen_nsis_files.py / makensis 产出）
 nsis/gen/
 nsis/Mofumofu-Kernel.exe
-
-# build_installer.ps1 / release.yml 传 --config 时临时写的版本覆盖文件
-tauri.version.json
-
-# tauri-build 每次构建都会按 capabilities/ 重新生成这些权限 schema，
-# 入库只会带来无意义的 diff
-src-tauri/gen/schemas/
-
-# CI 用 npm ci（package-lock.json）；保留两个 lock 容易走错包管理器
-pnpm-lock.yaml

@@ -11,7 +11,7 @@
 各平台版本格式约束不同，所以一次解析出多种写法：
 
     number     纯数字三段（1.2.3），macOS CFBundleVersion / rpm Version 用
-    semver     1.2.3 或 1.2.3-preview.1，Tauri 与安装器 DisplayVersion 用（必须是合法 semver）
+    semver     1.2.3 或 1.2.3-preview.1，安装器版本与 DisplayVersion 用（必须是合法 semver）
     deb        1.2.3 或 1.2.3~preview.1（dpkg 里 ~ 排在空之前，预览版才不会盖过正式版）
     rpm_release 1 或 0.preview.1（rpm 的 Version 不允许带 -，预览版用更小的 Release）
     pacman     1.2.3 或 1.2.3preview.1（pkgver 不允许 - 与 ~）
@@ -70,7 +70,7 @@ def parse(tag: str) -> dict[str, str]:
     preview = match.group("preview")
     preview_number = int(preview) if preview is not None else None
 
-    # 补齐到三段：Tauri / semver 只接受 x.y.z
+    # 补齐到三段：semver 只接受 x.y.z
     padded = (parts + [0, 0, 0])[:3]
     number = ".".join(str(value) for value in padded)
     # 第 4 段（若存在且非 0）放进 semver 的 build metadata，semver 允许且不参与排序

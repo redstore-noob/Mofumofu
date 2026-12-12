@@ -9,6 +9,7 @@ use cpui::{Color, Context, Offscreen, Snapshot, Theme};
 
 use crate::app::{self, Shell};
 use crate::cli::CliOptions;
+use crate::solo;
 
 const WIDTH: f32 = 980.0;
 const HEIGHT: f32 = 660.0;
@@ -36,8 +37,19 @@ pub fn run(out_dir: &str) -> Result<(), String> {
         shell.prepare_pack_snapshot(step);
         render(&mut shell, theme, dir, &format!("step{step}-pack.png"))?;
     }
+
+    // 清单开关生效后的两页：简单模式收起可改项，完成页多出更新入口
+    let manifest = solo::SoloManifest::parse(SIMPLE_MANIFEST).map_err(|e| format!("演示清单解析失败：{e}"))?;
+    shell.set_pack_manifest_for_snapshot(solo::SoloManifestSummary::from(&manifest));
+    for step in [2usize, 4] {
+        shell.prepare_pack_snapshot(step);
+        render(&mut shell, theme, dir, &format!("step{step}-pack-simple.png"))?;
+    }
     Ok(())
 }
+
+/// 离屏自检用的演示清单：开着简单模式与更新链接
+const SIMPLE_MANIFEST: &str = r#"{"format":2,"packId":"demo","packName":"示例整合包","packVersion":"1.0.0","author":"tester","description":"d","mcVersion":"1.21.1","loaderName":"Fabric","loaderVersion":"0.16.9","versionId":"demo-1.21.1","simpleMode":true,"hasJava":true,"iconPath":"icon.png","silent":false,"updateLink":"https://example.com/pack"}"#;
 
 /// 渲染当前状态并写成 `dir/name`
 fn render(shell: &mut Shell, theme: Theme, dir: &Path, name: &str) -> Result<(), String> {
