@@ -1,5 +1,6 @@
 using NekoUI.Controls;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -136,10 +137,11 @@ public partial class App : Application
         // 启动页只负责播放动画：实例扫描和它并行跑，动画结束时快照通常已经好了，
         // 主窗口构造就不用再同步读游戏目录。
         _ = Services.InstanceCatalog.ScanAsync();
+        var accountPreload = Services.StartBarAccountSnapshot.ReadAsync();
 
         if (!Views.SplashWindow.ShouldShow())
         {
-            CreateMainWindow(desktop);
+            CreateMainWindow(desktop, accountPreload);
             return;
         }
 
@@ -150,15 +152,16 @@ public partial class App : Application
         PerfTrace.Mark("splash-shown");
         splash.Play(UiAnimations.Enabled, () =>
         {
-            CreateMainWindow(desktop);
+            CreateMainWindow(desktop, accountPreload);
             splash.Close();
         });
     }
 
-    private static void CreateMainWindow(IClassicDesktopStyleApplicationLifetime desktop)
+    private static void CreateMainWindow(IClassicDesktopStyleApplicationLifetime desktop,
+        Task<IReadOnlyList<string>>? accountPreload = null)
     {
         PerfTrace.Mark("splash-finished");
-        var window = new MainWindow();
+        var window = new MainWindow(accountPreload);
         desktop.MainWindow = window;
         WallpaperService.AttachToMainWindow(window);
         window.Show();

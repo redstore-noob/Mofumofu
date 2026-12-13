@@ -37,6 +37,8 @@ public sealed class AgentSettingsPanel : UserControl
     private AgentProviderConfig? _editing;
     private McpServerConfig? _editingServer;
     private bool _mcpDirty;
+    private bool _panelActive;
+    private bool _wasActive;
     private bool _showProviderAdvanced;
     private bool _showServerAdvanced;
     private bool _showGenerationAdvanced;
@@ -72,15 +74,27 @@ public sealed class AgentSettingsPanel : UserControl
 
         BuildUi();
 
-        AgentMcp.Changed += OnMcpChanged;
-        DetachedFromVisualTree += (_, _) =>
-        {
-            AgentMcp.Changed -= OnMcpChanged;
-            _saveTimer.Stop();
-            Commit();
-        };
+        AttachedToVisualTree += (_, _) => ActivatePanel();
+        DetachedFromVisualTree += (_, _) => DeactivatePanel();
+    }
 
-        if (_settings.Mcp.Servers.Count > 0 && AgentMcp.Status.Count == 0) _ = RefreshMcpAsync();
+    internal void ActivatePanel()
+    {
+        if (_panelActive) return;
+        _panelActive = true;
+        AgentMcp.Changed += OnMcpChanged;
+        if (_wasActive) OnMcpChanged();
+        else if (_settings.Mcp.Servers.Count > 0 && AgentMcp.Status.Count == 0) _ = RefreshMcpAsync();
+        _wasActive = true;
+    }
+
+    internal void DeactivatePanel()
+    {
+        if (!_panelActive) return;
+        _panelActive = false;
+        AgentMcp.Changed -= OnMcpChanged;
+        _saveTimer.Stop();
+        Commit();
     }
 
     // ---------- 骨架 ----------
@@ -887,7 +901,7 @@ public sealed class AgentSettingsPanel : UserControl
 
     private void OnMcpChanged() => Dispatcher.UIThread.Post(() =>
     {
-        if (_toolListHost is null) return;
+        if (!_panelActive || _toolListHost is null) return;
         FillToolList();
         UpdateMcpStatus();
     });

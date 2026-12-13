@@ -29,22 +29,29 @@ public partial class WallpaperPicker : UserControl
 
     private readonly List<WallpaperTile> _tiles = [];
     private bool _loading;
+    private bool _panelActive;
+    private int _galleryVersion;
 
     public WallpaperPicker()
     {
         InitializeComponent();
-        AttachedToVisualTree += OnAttached;
-        DetachedFromVisualTree += OnDetached;
+        AttachedToVisualTree += (_, _) => ActivatePanel();
+        DetachedFromVisualTree += (_, _) => DeactivatePanel();
     }
 
-    private void OnAttached(object? sender, VisualTreeAttachmentEventArgs e)
+    internal void ActivatePanel()
     {
+        if (_panelActive) return;
+        _panelActive = true;
         WallpaperService.Instance.Changed += OnServiceChanged;
         _ = RefreshAsync();
     }
 
-    private void OnDetached(object? sender, VisualTreeAttachmentEventArgs e)
+    internal void DeactivatePanel()
     {
+        if (!_panelActive) return;
+        _panelActive = false;
+        _galleryVersion++;
         WallpaperService.Instance.Changed -= OnServiceChanged;
     }
 
@@ -61,6 +68,7 @@ public partial class WallpaperPicker : UserControl
 
     private async Task RefreshAsync()
     {
+        if (!_panelActive) return;
         WallpaperService service = WallpaperService.Instance;
         WallpaperSettings settings = service.Settings;
 
@@ -117,6 +125,7 @@ public partial class WallpaperPicker : UserControl
         IReadOnlyList<string> images = service.Images;
         string current = service.CurrentImagePath;
 
+        int version = ++_galleryVersion;
         var tiles = new List<WallpaperTile>(images.Count);
         foreach (string path in images)
         {
@@ -126,6 +135,7 @@ public partial class WallpaperPicker : UserControl
                 Thumbnail = await WallpaperThumbnails.LoadAsync(path),
                 IsCurrent = string.Equals(path, current, StringComparison.OrdinalIgnoreCase),
             });
+            if (version != _galleryVersion) return;
         }
 
         _tiles.Clear();

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Threading.Tasks;
 using System.Linq;
 using Avalonia;
 using Avalonia.Animation;
@@ -82,7 +83,9 @@ public partial class MainWindow : NekoWindow
     private int _lastRingCount = -1;
     private int _lastRingPercent = -1;
 
-    public MainWindow()
+    public MainWindow() : this(null) { }
+
+    internal MainWindow(Task<IReadOnlyList<string>>? accountPreload)
     {
         PerfTrace.Mark("main-window-ctor-start");
         // 主窗口创建前先把全局开关同步给 NekoWindow；base 构造已经注册了当前窗口实例。
@@ -135,7 +138,7 @@ public partial class MainWindow : NekoWindow
 
         PerfTrace.Mark("main-window-chrome");
         BuildStartMenu();
-        ReloadStartBarChoices();
+        ReloadStartBarChoices(accountPreload);
         SyncLaunchState();
         Navigate("home");
         PerfTrace.Mark("main-window-home");
@@ -529,6 +532,7 @@ public partial class MainWindow : NekoWindow
 
     private string _currentPage = "home";
     private Control? _currentHost;
+    private bool _navigationClosed;
     private int _pageZIndex;
 
     private bool OpenAgentTask(AgentTaskDraft task)
@@ -546,6 +550,7 @@ public partial class MainWindow : NekoWindow
 
     internal void Navigate(string pageId)
     {
+        if (_navigationClosed) return;
         // 旧的独立 MofuAgent 设置页已并入「设置」页：旧页面 id 一律重定向到设置页的 MofuAgent 分栏。
         if (pageId == "mofuagent-settings")
         {
@@ -577,6 +582,7 @@ public partial class MainWindow : NekoWindow
         // AttachedToVisualTree / Loaded 全部重跑，看起来就是"点一下卡一下"。
         bool switched = !ReferenceEquals(_currentHost, host);
         var oldHost = _currentHost;
+        string oldPageId = _currentPage;
 
         _currentPage = pageId;
         _pageLru.Touch(pageId);
@@ -584,13 +590,16 @@ public partial class MainWindow : NekoWindow
         {
             _currentHost = host;
 
-            // 新旧页面都留在同一个 Panel 里做交叉淡入淡出：不把旧页面挪到另一个宿主，
-            // 避免整棵子树摘挂载、Loaded/Attached 重跑（设置页会重新扫描 Java，
-            // Agent 页会重读设置）。之前那次重挂载才是切页动画卡顿的主要来源。
+            // 缓存命中不一定仍在树上：首次挂载、插件页和未声明可停用的页面走真实 Attach。
             host.IsHitTestVisible = true;
             host.Opacity = 1;
             host.ZIndex = ++_pageZIndex;
             if (!PageHost.Children.Contains(host)) PageHost.Children.Add(host);
+            else if (!host.IsVisible && page is IRetainedPage retained)
+            {
+                host.IsVisible = true;
+                retained.ActivatePage();
+            }
 
             // 毛玻璃只处理新页面自己的子树。此前每次开页都全窗口扫描两遍，
             // 已有页面和侧栏会被反复设置 Background / Effect，首次打开时尤其昂贵。
@@ -603,11 +612,11 @@ public partial class MainWindow : NekoWindow
                 if (UiAnimations.Enabled)
                 {
                     // MD3 fade through：旧页 90ms 淡出，新页 210ms 从 92% 放大淡入。
-                    UiAnimations.FadeThrough(oldHost, host, () => RemoveTransitionHost(oldHost));
+                    UiAnimations.FadeThrough(oldHost, host, () => FinishPageExit(oldPageId, oldHost));
                 }
                 else
                 {
-                    RemoveTransitionHost(oldHost);
+                    FinishPageExit(oldPageId, oldHost);
                     UiAnimations.FadeThroughIn(host);
                 }
             }
@@ -667,7 +676,7 @@ public partial class MainWindow : NekoWindow
     {
         if (string.Equals(id, _currentPage, StringComparison.Ordinal)) return true;
         if (string.Equals(id, "mofuagent", StringComparison.Ordinal)) return true;
-        return _hostCache.TryGetValue(id, out Control? host) && PageHost.Children.Contains(host);
+        return _hostCache.TryGetValue(id, out Control? host) && host.IsVisible && PageHost.Children.Contains(host);
     }
 
     /// <summary>释放单个页面的缓存与视觉树引用。</summary>
@@ -698,14 +707,26 @@ public partial class MainWindow : NekoWindow
         _pageLru.Forget(pageId);
     }
 
-    /// <summary>交叉淡出结束后把旧页面从 PageHost 里摘掉；如果它又被导航回来则保留。</summary>
-    private void RemoveTransitionHost(Control host)
+    private void FinishPageExit(string id, Control host)
     {
-        host.IsHitTestVisible = true;
-        if (!ReferenceEquals(host, _currentHost) && PageHost.Children.Contains(host))
+        // FadeThrough 的出场、入场两端都可能回调；快速切回、语言重建、淘汰后不再处理。
+        if (_navigationClosed || ReferenceEquals(host, _currentHost) || !host.IsVisible || !PageHost.Children.Contains(host)) return;
+
+        // PageComposer 的额外子项是插件横幅、页脚或覆盖层，仍需物理 Detach 以保留其生命周期。
+        if (!id.StartsWith("ext:", StringComparison.Ordinal) &&
+            host is Grid { Children.Count: 1 } grid && grid.Children[0] is IRetainedPage page)
         {
+            host.IsVisible = false;
+            page.DeactivatePage();
+        }
+        else
+        {
+            host.IsHitTestVisible = true;
             PageHost.Children.Remove(host);
         }
+
+        // 连续切页时之前可能没有可淘汰项；过渡完成即重新检查，而非等待下次新建页面。
+        TrimPageCache();
     }
 
     private void OnPluginContentChanged() => Dispatcher.UIThread.Post(RefreshCurrentPageHost);
@@ -1506,14 +1527,15 @@ public partial class MainWindow : NekoWindow
 
     private List<AccountChoice> _accountChoices = [];
     private AccountChoice? _selectedAccount;
+    private long _accountRefreshGeneration;
     private IReadOnlyList<InstanceSnapshot> _instanceSnapshots = Array.Empty<InstanceSnapshot>();
 
-    private void ReloadStartBarChoices()
+    private void ReloadStartBarChoices(Task<IReadOnlyList<string>>? accountPreload = null)
     {
         // 先用共享快照把开始栏画出来（首次启动时是空列表，几毫秒内会被后台扫描结果替换），
         // 扫描在后台线程进行，UI 线程不再同步读游戏目录。
         ApplyInstanceSnapshots(InstanceCatalog.Cached());
-        ReloadAccountChoices();
+        ReloadAccountChoices(accountPreload);
         _ = RefreshInstanceSnapshotsAsync(force: false);
     }
 
@@ -1521,10 +1543,34 @@ public partial class MainWindow : NekoWindow
     /// 只刷新账号芯片：账号集合变化（新增 / 删除 / 改默认）时调用，
     /// 不再顺带触发游戏目录扫描。
     /// </summary>
-    private void ReloadAccountChoices()
+    private void ReloadAccountChoices(Task<IReadOnlyList<string>>? accountPreload = null)
     {
-        var accounts = BuildAccountChoices();
-        var desiredAccount = accounts.FirstOrDefault(a => a.Name == GameState.SelectedAccount)
+        if (_navigationClosed) return;
+        UpdateAccountChip(_selectedAccount);
+        _ = RefreshAccountChoicesAsync(accountPreload ?? StartBarAccountSnapshot.ReadAsync(), ++_accountRefreshGeneration);
+    }
+
+    private async Task RefreshAccountChoicesAsync(Task<IReadOnlyList<string>> read, long generation)
+    {
+        IReadOnlyList<string> names;
+        try { names = await read.ConfigureAwait(false); }
+        catch (Exception) { return; } // 读盘失败时保留已有选择，不挡启动。
+
+        if (Dispatcher.UIThread.CheckAccess()) ApplyAccountChoices(names, generation);
+        else await Dispatcher.UIThread.InvokeAsync(() => ApplyAccountChoices(names, generation));
+    }
+
+    private void ApplyAccountChoices(IReadOnlyList<string> names, long generation)
+    {
+        if (_navigationClosed || generation != _accountRefreshGeneration) return;
+
+        // 应用时读取当前选择，不让 Splash 期间的快照覆盖后来选中的账号。
+        string selected = GameState.SelectedAccount;
+        var accounts = names.Select(name => new AccountChoice { Name = name }).ToList();
+        if (GameState.HasSelectedAccount && !names.Contains(selected, StringComparer.OrdinalIgnoreCase))
+            accounts.Add(new AccountChoice { Name = selected });
+
+        var desiredAccount = accounts.FirstOrDefault(a => a.Name == selected)
                              ?? accounts.FirstOrDefault();
 
         _accountChoices = accounts;
@@ -1537,6 +1583,7 @@ public partial class MainWindow : NekoWindow
 
         UpdateAccountChip(_selectedAccount);
         RefreshTrayMenu();
+        foreach (var account in accounts) _ = Task.Run(() => FillSkinHeadAsync(account));
     }
 
     /// <summary>
@@ -1709,49 +1756,6 @@ public partial class MainWindow : NekoWindow
             .ToList();
     }
 
-    private List<AccountChoice> BuildAccountChoices()
-    {
-        var names = new List<string>();
-
-        try
-        {
-            var handle = new MofuCore.Account.MinecraftTokenHandle();
-            foreach (var account in handle.LoadMicrosoftAccounts())
-            {
-                if (!string.IsNullOrWhiteSpace(account.Username)) names.Add(account.Username);
-            }
-
-            foreach (var credential in handle.LoadAuthlibCredentials())
-            {
-                var name = string.IsNullOrWhiteSpace(credential.ProfileName)
-                    ? credential.Username
-                    : credential.ProfileName;
-                if (!string.IsNullOrWhiteSpace(name)) names.Add(name);
-            }
-
-            foreach (var name in handle.LoadOfflineAccounts())
-            {
-                if (!string.IsNullOrWhiteSpace(name)) names.Add(name);
-            }
-        }
-        catch
-        {
-        }
-
-        // 没选账号时 GameState.SelectedAccount 返回的是「未选择账号」占位文案，不能当成账号名并进列表
-        if (GameState.HasSelectedAccount) names.Add(GameState.SelectedAccount);
-
-        var choices = new List<AccountChoice>();
-        foreach (var name in names.Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            var choice = new AccountChoice { Name = name };
-            choices.Add(choice);
-            _ = FillSkinHeadAsync(choice);
-        }
-
-        return choices;
-    }
-
     private async System.Threading.Tasks.Task FillSkinHeadAsync(AccountChoice choice)
     {
         try
@@ -1761,6 +1765,7 @@ public partial class MainWindow : NekoWindow
 
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
+                if (_navigationClosed || !_accountChoices.Contains(choice)) return;
                 choice.Head = head;
                 if (ReferenceEquals(choice, _selectedAccount)) UpdateAccountChip(choice);
             });
@@ -2927,6 +2932,12 @@ public partial class MainWindow : NekoWindow
 
     private void OnLaunchBarRefreshRequested()
     {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(OnLaunchBarRefreshRequested);
+            return;
+        }
+        if (_navigationClosed) return;
         ReloadInstanceChoices();
         SyncLaunchState();
     }
@@ -3188,6 +3199,8 @@ public partial class MainWindow : NekoWindow
 
     protected override void OnClosed(EventArgs e)
     {
+        _navigationClosed = true;
+        if (ReferenceEquals(_mainInstance, this)) _mainInstance = null;
         Shell.PageRequested -= Navigate;
         Shell.AgentTaskRequested -= OpenAgentTask;
         Shell.ToastRequested -= ShowToast;
@@ -3206,6 +3219,9 @@ public partial class MainWindow : NekoWindow
         ThemeManager.ThemeChanged -= OnThemeChanged;
         L.LanguageChanged -= OnLanguageChanged;
         WallpaperService.Instance.Changed -= OnWallpaperChanged;
+        _currentHost = null;
+        foreach (string id in _pageCache.Keys.ToArray()) ReleasePage(id);
+        PageHost.Children.Clear();
         base.OnClosed(e);
     }
 }

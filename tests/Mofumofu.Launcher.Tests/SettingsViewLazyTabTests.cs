@@ -1,0 +1,103 @@
+using System;
+using System.IO;
+using MofuCore.Config;
+using System.Linq;
+using Avalonia.Controls;
+using Avalonia.LogicalTree;
+using Avalonia.Threading;
+using Mofumofu.Launcher.Services;
+using Mofumofu.Launcher.Views;
+using NekoUI.Controls;
+using Xunit;
+
+namespace Mofumofu.Launcher.Tests;
+
+[Collection("AgentSettings")]
+public sealed class SettingsViewLazyTabTests
+{
+    [Fact]
+    public void Restores_only_selected_tab_then_builds_once_in_navigation_order_and_searches_all()
+    {
+        HeadlessUi.Run(() =>
+        {
+            var root = Path.Combine(AppContext.BaseDirectory, "test-data", Guid.NewGuid().ToString("N"));
+            var previousRoot = YamlRead.DataRoot;
+            var previous = LocalSettings.Current.SettingsActiveTab;
+            int parallel = LocalSettings.Current.ParallelDownloads;
+            bool singleInstance = LocalSettings.Current.SingleInstance;
+            var suppress = LocalSettings.SuppressPersistence;
+            var animations = UiAnimations.Enabled;
+            var window = new Window { Width = 1200, Height = 800 };
+            try
+            {
+                Directory.CreateDirectory(root);
+                YamlRead.DataRoot = root;
+                LocalSettings.SuppressPersistence = true;
+                LocalSettings.Current.SettingsActiveTab = 1;
+                UiAnimations.Enabled = false;
+                var before = LocalSettings.SerializeToYaml(LocalSettings.Current);
+                var view = new SettingsView();
+                var host = view.FindControl<StackPanel>("TabsHost")!;
+                var tabs = view.FindControl<NekoSideView>("SideTabs")!;
+                var search = view.FindControl<TextBox>("SearchBox")!;
+                StackPanel[] Panels() => host.Children.Skip(1).Cast<StackPanel>().ToArray();
+                var general = Assert.Single(Panels());
+                Assert.Equal("GeneralPanel", general.Name);
+                window.Content = view;
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                Assert.Same(general, Assert.Single(Panels()));
+                search.Text = "  ";
+                Dispatcher.UIThread.RunJobs();
+                Assert.Same(general, Assert.Single(Panels()));
+                Assert.Equal(before, LocalSettings.SerializeToYaml(LocalSettings.Current));
+                var toggle = general.FindControl<ToggleSwitch>("SingleInstanceToggle")!;
+                Assert.Equal(singleInstance, toggle.IsChecked);
+                toggle.IsChecked = !singleInstance;
+                Assert.Equal(!singleInstance, LocalSettings.Current.SingleInstance);
+                view.ShowAboutTab();
+                Assert.Equal("AboutPanel", Assert.Single(Panels(), p => p.IsVisible).Name);
+                Assert.Equal(5, LocalSettings.Current.SettingsActiveTab);
+                tabs.SelectedIndex = 0;
+                Assert.Equal("GamePanel", Assert.Single(Panels(), p => p.IsVisible).Name);
+                view.ShowGeneralTab();
+                Assert.Same(general, Assert.Single(Panels(), p => p.IsVisible));
+                Assert.Equal(3, Panels().Length);
+                Assert.Equal(!singleInstance, toggle.IsChecked);
+
+                // 其他入口可能在设置页打开后、网络分栏首次构建前更新配置。
+                LocalSettings.Current.ParallelDownloads = parallel == 17 ? 18 : 17;
+                var beforeSearch = LocalSettings.SerializeToYaml(LocalSettings.Current);
+                search.Text = "curseforge";
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(new[] { "GamePanel", "GeneralPanel", "AppearancePanel", "NetworkPanel", "AgentPanel", "AboutPanel" },
+                    Panels().Select(p => p.Name));
+                Assert.True(Panels()[3].IsVisible);
+                Assert.Equal(LocalSettings.Current.ParallelDownloads, Panels()[3].FindControl<Slider>("ParallelSlider")!.Value);
+                Assert.Equal(beforeSearch, LocalSettings.SerializeToYaml(LocalSettings.Current));
+                search.Text = string.Empty;
+                Dispatcher.UIThread.RunJobs();
+                Assert.Same(general, Assert.Single(Panels(), p => p.IsVisible));
+                view.ShowAgentTab();
+                Assert.True(Panels()[4].IsVisible);
+                Assert.Single(view.GetLogicalDescendants().OfType<AgentSettingsPanel>());
+                view.DeactivatePage();
+                view.DeactivatePage();
+                view.ActivatePage();
+                view.ActivatePage();
+                Assert.Equal(6, Panels().Length);
+            }
+            finally
+            {
+                window.Close();
+                LocalSettings.Current.SettingsActiveTab = previous;
+                LocalSettings.Current.SingleInstance = singleInstance;
+                LocalSettings.Current.ParallelDownloads = parallel;
+                LocalSettings.SuppressPersistence = suppress;
+                UiAnimations.Enabled = animations;
+                YamlRead.DataRoot = previousRoot;
+                if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            }
+        });
+    }
+}

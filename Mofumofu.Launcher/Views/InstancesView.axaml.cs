@@ -87,8 +87,9 @@ public sealed class GameDirectoryEntry
     public override string ToString() => Display;
 }
 
-public partial class InstancesView : UserControl
+public partial class InstancesView : UserControl, IRetainedPage
 {
+    private bool _pageActive;
     private const int MaxVisibleContentRows = 80;
     private const int MaxVersionCandidates = 200;
 
@@ -930,6 +931,13 @@ public partial class InstancesView : UserControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        ((IRetainedPage)this).ActivatePage();
+    }
+
+    void IRetainedPage.ActivatePage()
+    {
+        if (_pageActive) return;
+        _pageActive = true;
         InitializeStaged();
         LaunchController.Shared.StateChanged += OnLaunchStateChanged;
         DragImportService.Imported += OnDragImported;
@@ -939,10 +947,17 @@ public partial class InstancesView : UserControl
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        ((IRetainedPage)this).DeactivatePage();
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    void IRetainedPage.DeactivatePage()
+    {
+        if (!_pageActive) return;
+        _pageActive = false;
         LaunchController.Shared.StateChanged -= OnLaunchStateChanged;
         DragImportService.Imported -= OnDragImported;
         CancelCts(ref _javaCts);
-        base.OnDetachedFromVisualTree(e);
     }
 
     private static void CancelCts(ref CancellationTokenSource? source)

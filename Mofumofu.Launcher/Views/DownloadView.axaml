@@ -114,6 +114,26 @@
             </ripple:RippleEffect>
         </DataTemplate>
 
+        <ControlTemplate x:Key="ResourcePanelTemplate" TargetType="UserControl">
+            <Grid RowDefinitions="Auto,Auto,*,Auto">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+                    <TextBox x:Name="Search" Classes="search" Height="40" FontSize="12.5"
+                             Margin="0,0,14,0" />
+                    <TextBlock x:Name="Count" Grid.Column="1" Classes="caption" VerticalAlignment="Center" />
+                </Grid>
+                <TextBlock x:Name="OfflineHint" Grid.Row="1" IsVisible="False" Classes="caption"
+                           Margin="2,0,0,8" Foreground="{DynamicResource NekoWarningBrush}" />
+                <Border Grid.Row="2" Classes="card" Padding="8,4">
+                    <ScrollViewer x:Name="ListScroll" HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="ResourceList" Margin="0,0,10,0"
+                                      ItemTemplate="{StaticResource ResourceRowTemplate}" />
+                    </ScrollViewer>
+                </Border>
+                <controls:MofuPager Grid.Row="3" x:Name="Pager" Margin="0,10,0,0" />
+            </Grid>
+        </ControlTemplate>
+
         <DataTemplate x:Key="JavaRowTemplate">
             <ripple:RippleEffect Classes="row" RaiseOnPointerOver="True" RippleDuration="0.3" FadeOutDuration="0.05" RippleFill="{DynamicResource NekoControlHoverBrush}" RippleOpacity="0.5" Padding="10,8" Margin="0,1">
                 <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,2">
@@ -355,97 +375,11 @@
                         </Grid>
                     </Grid>
 
-                    <Grid x:Name="ModPanel" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto">
-                        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
-                            <TextBox x:Name="ModSearchBox" Classes="search" Height="40"
-                                     FontSize="12.5"
-                                     PlaceholderText="{DynamicResource L.Download.Resource.SearchMod}"
-                                     Margin="0,0,14,0" TextChanged="OnResourceSearchChanged" />
-                            <TextBlock x:Name="ModCountText" Grid.Column="1" Classes="caption"
-                                       VerticalAlignment="Center" />
-                        </Grid>
-                        <TextBlock x:Name="ModOfflineHint" Grid.Row="1" IsVisible="False"
-                                   Classes="caption" Margin="2,0,0,8"
-                                   Foreground="{DynamicResource NekoWarningBrush}" />
-                        <Border Grid.Row="2" Classes="card" Padding="8,4">
-                            <ScrollViewer x:Name="ModListScroll"
-                                          HorizontalScrollBarVisibility="Disabled"
-                                          VerticalScrollBarVisibility="Auto">
-                                <ItemsControl x:Name="ModList" Margin="0,0,10,0"
-                                              ItemTemplate="{StaticResource ResourceRowTemplate}" />
-                            </ScrollViewer>
-                        </Border>
-                        <controls:MofuPager Grid.Row="3" x:Name="ModPager" Margin="0,10,0,0" />
-                    </Grid>
-
-                    <Grid x:Name="ModpackPanel" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto">
-                        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
-                            <TextBox x:Name="ModpackSearchBox" Classes="search" Height="40"
-                                     FontSize="12.5"
-                                     PlaceholderText="{DynamicResource L.Download.Resource.SearchModpack}"
-                                     Margin="0,0,14,0" TextChanged="OnResourceSearchChanged" />
-                            <TextBlock x:Name="ModpackCountText" Grid.Column="1" Classes="caption"
-                                       VerticalAlignment="Center" />
-                        </Grid>
-                        <TextBlock x:Name="ModpackOfflineHint" Grid.Row="1" IsVisible="False"
-                                   Classes="caption" Margin="2,0,0,8"
-                                   Foreground="{DynamicResource NekoWarningBrush}" />
-                        <Border Grid.Row="2" Classes="card" Padding="8,4">
-                            <ScrollViewer x:Name="ModpackListScroll"
-                                          HorizontalScrollBarVisibility="Disabled"
-                                          VerticalScrollBarVisibility="Auto">
-                                <ItemsControl x:Name="ModpackList" Margin="0,0,10,0"
-                                              ItemTemplate="{StaticResource ResourceRowTemplate}" />
-                            </ScrollViewer>
-                        </Border>
-                        <controls:MofuPager Grid.Row="3" x:Name="ModpackPager" Margin="0,10,0,0" />
-                    </Grid>
-
-                    <Grid x:Name="ShaderPanel" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto">
-                        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
-                            <TextBox x:Name="ShaderSearchBox" Classes="search" Height="40"
-                                     FontSize="12.5"
-                                     PlaceholderText="{DynamicResource L.Download.Resource.SearchShader}"
-                                     Margin="0,0,14,0" TextChanged="OnResourceSearchChanged" />
-                            <TextBlock x:Name="ShaderCountText" Grid.Column="1" Classes="caption"
-                                       VerticalAlignment="Center" />
-                        </Grid>
-                        <TextBlock x:Name="ShaderOfflineHint" Grid.Row="1" IsVisible="False"
-                                   Classes="caption" Margin="2,0,0,8"
-                                   Foreground="{DynamicResource NekoWarningBrush}" />
-                        <Border Grid.Row="2" Classes="card" Padding="8,4">
-                            <ScrollViewer x:Name="ShaderListScroll"
-                                          HorizontalScrollBarVisibility="Disabled"
-                                          VerticalScrollBarVisibility="Auto">
-                                <ItemsControl x:Name="ShaderList" Margin="0,0,10,0"
-                                              ItemTemplate="{StaticResource ResourceRowTemplate}" />
-                            </ScrollViewer>
-                        </Border>
-                        <controls:MofuPager Grid.Row="3" x:Name="ShaderPager" Margin="0,10,0,0" />
-                    </Grid>
-
-                    <Grid x:Name="ResourcePackPanel" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto">
-                        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
-                            <TextBox x:Name="ResourcePackSearchBox" Classes="search" Height="40"
-                                     FontSize="12.5"
-                                     PlaceholderText="{DynamicResource L.Download.Resource.SearchResourcePack}"
-                                     Margin="0,0,14,0" TextChanged="OnResourceSearchChanged" />
-                            <TextBlock x:Name="ResourcePackCountText" Grid.Column="1"
-                                       Classes="caption" VerticalAlignment="Center" />
-                        </Grid>
-                        <TextBlock x:Name="ResourcePackOfflineHint" Grid.Row="1" IsVisible="False"
-                                   Classes="caption" Margin="2,0,0,8"
-                                   Foreground="{DynamicResource NekoWarningBrush}" />
-                        <Border Grid.Row="2" Classes="card" Padding="8,4">
-                            <ScrollViewer x:Name="ResourcePackListScroll"
-                                          HorizontalScrollBarVisibility="Disabled"
-                                          VerticalScrollBarVisibility="Auto">
-                                <ItemsControl x:Name="ResourcePackList" Margin="0,0,10,0"
-                                              ItemTemplate="{StaticResource ResourceRowTemplate}" />
-                            </ScrollViewer>
-                        </Border>
-                        <controls:MofuPager Grid.Row="3" x:Name="ResourcePackPager" Margin="0,10,0,0" />
-                    </Grid>
+                    <!-- 只保留切页动画所需的宿主，搜索栏、列表和分页器在首次选择时才实例化。 -->
+                    <Grid x:Name="ModPanel" IsVisible="False" />
+                    <Grid x:Name="ModpackPanel" IsVisible="False" />
+                    <Grid x:Name="ShaderPanel" IsVisible="False" />
+                    <Grid x:Name="ResourcePackPanel" IsVisible="False" />
 
                     <Grid x:Name="JavaPanel" IsVisible="False" RowDefinitions="Auto,*,Auto">
 

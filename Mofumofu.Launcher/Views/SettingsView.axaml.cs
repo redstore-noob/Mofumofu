@@ -1,4 +1,4 @@
-﻿using NekoUI.Controls;
+using NekoUI.Controls;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -50,14 +50,16 @@ public sealed class SettingsJavaRow
     public bool CanSetDefault => !IsDefault;
 }
 
-public partial class SettingsView : UserControl
+public partial class SettingsView : UserControl, IRetainedPage
 {
     private static readonly string[] CloseActions = ["tray", "exit", "ask"];
 
     private bool _loading = true;
     private int _activeTab;
     private TextBox? _searchBox;
-    private StackPanel[] _tabPanels = Array.Empty<StackPanel>();
+    private enum Tab { Game, General, Appearance, Network, Agent, About }
+    private readonly StackPanel?[] _tabPanels = new StackPanel?[6];
+    private bool _pageActive;
     private NekoSideViewItem[] _tabButtons = Array.Empty<NekoSideViewItem>();
     private readonly List<Border> _accentSwatches = new();
 
@@ -102,40 +104,121 @@ public partial class SettingsView : UserControl
         InitializeComponent();
 
         _searchBox = SearchBox;
-        _tabPanels = new[] { GamePanel, GeneralPanel, AppearancePanel, NetworkPanel, AgentPanel, AboutPanel };
-        _tabButtons = new[] { TabGame, TabGeneral, TabAppearance, TabNetwork, TabAgent, TabAbout };
+        _tabButtons = [TabGame, TabGeneral, TabAppearance, TabNetwork, TabAgent, TabAbout];
         _current = new WeakReference<SettingsView>(this);
 
-        LanguageGlobeControl.LanguageSelected += OnGlobeLanguageSelected;
-
-        LoadSettings();
-        _loading = false;
-        ApplySearch(string.Empty);
+        // 下载服务的全局设置不依赖网络分栏是否已打开。
+        DownloadSourceSettings.Apply(LocalSettings.Current);
+        DownloadSettings.ParallelDownloads = Math.Clamp(LocalSettings.Current.ParallelDownloads, 1, 128);
         RestoreActiveTab();
+        _loading = false;
 
-        AttachedToVisualTree += (_, _) =>
-        {
-            if (_agentTabRequested) ShowAgentTab();
-            RefreshGameDirectory();
-            RefreshJavaList();
-            Dispatcher.UIThread.Post(async () =>
-            {
-                RequestAppearanceApply();
-                if (LocalSettings.Current.AccentFollowBackground)
-                {
-                    await ApplyAccentFromWallpaperAsync(silent: true);
-                    UpdateAccentSelection();
-                }
-            });
-        };
-
-        DetachedFromVisualTree += (_, _) => LocalSettings.Save();
+        AttachedToVisualTree += (_, _) => ActivatePage();
+        DetachedFromVisualTree += (_, _) => DeactivatePage();
     }
 
-    private void LoadSettings()
+    public void ActivatePage()
+    {
+        if (_pageActive) return;
+        _pageActive = true;
+        if (HasTab(Tab.Agent)) AgentSettingsControl.ActivatePanel();
+        if (HasTab(Tab.Appearance)) WallpaperPickerControl.ActivatePanel();
+        if (_agentTabRequested) ShowAgentTab();
+        if (HasTab(Tab.Game) && (_activeTab == (int)Tab.Game || SearchHeader.IsVisible))
+        {
+            RefreshGameDirectory();
+            RefreshJavaList();
+        }
+        // 外观变更由各设置项实时应用；重复激活无需刷新所有窗口的玻璃效果。
+        if (!LocalSettings.Current.AccentFollowBackground) return;
+        Dispatcher.UIThread.Post(async () =>
+        {
+            if (!_pageActive || !LocalSettings.Current.AccentFollowBackground) return;
+            await ApplyAccentFromWallpaperAsync(silent: true);
+            if (_pageActive && HasTab(Tab.Appearance)) UpdateAccentSelection();
+        });
+    }
+
+    public void DeactivatePage()
+    {
+        if (!_pageActive) return;
+        _pageActive = false;
+        if (HasTab(Tab.General)) LanguageGlobeControl.SetLanguage(LocalSettings.Current.Language);
+        if (HasTab(Tab.Agent)) AgentSettingsControl.DeactivatePanel();
+        if (HasTab(Tab.Appearance)) WallpaperPickerControl.DeactivatePanel();
+        LocalSettings.Save();
+    }
+
+    private bool HasTab(Tab tab) => _tabPanels[(int)tab] is not null;
+
+    // 模板只在首次访问时构造。插入时保持分栏顺序，避免搜索结果随访问顺序变化。
+    private void EnsureTab(int index)
+    {
+        if (_tabPanels[index] is not null) return;
+        var tab = (Tab)index;
+        var template = (Avalonia.Controls.Templates.IControlTemplate)TabsHost.Resources[$"{tab}Panel"]!;
+        bool wasLoading = _loading;
+        _loading = true;
+        try
+        {
+            var result = template.Build(this)!;
+            var panel = (StackPanel)result.Result;
+            NameScope.SetNameScope(panel, result.NameScope);
+            _tabPanels[index] = panel;
+            panel.IsVisible = index == _activeTab;
+            switch (tab)
+            {
+                case Tab.Game: LoadGame(); break;
+                case Tab.General: LoadGeneral(); break;
+                case Tab.Appearance: LoadAppearance(); break;
+                case Tab.Network: LoadNetwork(); break;
+                case Tab.About: RefreshAboutVersions(); break;
+            }
+            int position = 1; // SearchHeader
+            for (int i = 0; i < index; i++)
+                if (_tabPanels[i] is not null) position++;
+            TabsHost.Children.Insert(position, panel);
+            if (_pageActive) GlassEffects.ApplyToPage(panel);
+        }
+        finally
+        {
+            _loading = wasLoading;
+        }
+    }
+
+    private void LoadGame()
+    {
+        var memorySettings = YamlRead.LoadGlobalLaunchSettings();
+        var memory = MemoryAllocation.Resolve(memorySettings);
+        MaxMemorySlider.Maximum = MemoryAllocation.SliderMaximum(memory.TotalMb, memorySettings.MaximumMemoryMb);
+        MaxMemorySlider.Value = memorySettings.MaximumMemoryMb;
+        AutomaticMemoryToggle.IsChecked = memorySettings.AutomaticMemory;
+        TrustVersionJvmToggle.IsChecked = memorySettings.AllowUnsafeVersionJvmArguments;
+        MaxMemorySlider.IsEnabled = !memorySettings.AutomaticMemory;
+        MaxMemoryValue.Text = $"{memory.MaximumMb} MiB";
+        MemoryPreviewText.Text = MemoryPresentation.Describe(memory);
+        if (_pageActive)
+        {
+            RefreshGameDirectory();
+            RefreshJavaList();
+        }
+    }
+
+    private void LoadGeneral()
     {
         var settings = LocalSettings.Current;
+        LanguageGlobeControl.LanguageSelected += OnGlobeLanguageSelected;
+        CloseActionCombo.SelectedIndex = Math.Max(0, Array.IndexOf(CloseActions, settings.CloseAction));
+        SingleInstanceToggle.IsChecked = settings.SingleInstance;
+        PerformanceModeToggle.IsChecked = settings.PerformanceMode;
+        PerformanceProfileCombo.SelectedIndex = (int)PerformancePolicy.Parse(settings.PerformanceProfile);
 
+        LanguageGlobeControl.SetLanguage(settings.Language);
+    }
+
+    private void LoadAppearance()
+    {
+        var settings = LocalSettings.Current;
         UpdateThemeButtons();
 
         BuildAccentSwatches();
@@ -164,13 +247,6 @@ public partial class SettingsView : UserControl
         HomeGridRowsValue.Text = $"{(int)HomeGridRowsSlider.Value}";
         HomeFreeScrollToggle.IsChecked = settings.HomeFreeScroll;
 
-        CloseActionCombo.SelectedIndex = Math.Max(0, Array.IndexOf(CloseActions, settings.CloseAction));
-        SingleInstanceToggle.IsChecked = settings.SingleInstance;
-        PerformanceModeToggle.IsChecked = settings.PerformanceMode;
-        PerformanceProfileCombo.SelectedIndex = (int)PerformancePolicy.Parse(settings.PerformanceProfile);
-
-        LanguageGlobeControl.SetLanguage(settings.Language);
-
         StartBarPlacementCombo.SelectedIndex = settings.StartBarPlacement switch
         {
             "left" => 1,
@@ -184,34 +260,23 @@ public partial class SettingsView : UserControl
         StartBarStyleCombo.SelectedIndex = settings.StartBarStyle?.Trim().ToLowerInvariant() == "island" ? 1 : 0;
         StartBarIslandFillToggle.IsChecked = settings.StartBarIslandFill;
         UpdateStartBarControlsEnabled();
+    }
 
-        var memorySettings = YamlRead.LoadGlobalLaunchSettings();
-        var memory = MemoryAllocation.Resolve(memorySettings);
-        MaxMemorySlider.Maximum = MemoryAllocation.SliderMaximum(memory.TotalMb, memorySettings.MaximumMemoryMb);
-        MaxMemorySlider.Value = memorySettings.MaximumMemoryMb;
-        AutomaticMemoryToggle.IsChecked = memorySettings.AutomaticMemory;
-        TrustVersionJvmToggle.IsChecked = memorySettings.AllowUnsafeVersionJvmArguments;
-        UpdateMemoryPreview();
-
-        RefreshJavaList();
-
+    private void LoadNetwork()
+    {
+        var settings = LocalSettings.Current;
         DownloadSourceCombo.SelectedIndex = SourceIndex(settings.DownloadSource);
         DownloadFallbackCombo.SelectedIndex = FallbackIndex(settings.DownloadFallbackSource);
         CustomSourceNameBox.Text = settings.CustomDownloadSourceName;
         CustomSourceUrlBox.Text = settings.CustomDownloadSourceUrl;
-        CustomSourceRow.IsVisible = DownloadSourceSettings.IsCustom(settings.DownloadSource) ||
-                                    DownloadSourceSettings.IsCustom(settings.DownloadFallbackSource);
-        DownloadSourceSettings.Apply(settings);
+        UpdateCustomSourceRowVisibility();
 
         var parallel = Math.Clamp(settings.ParallelDownloads, 1, 128);
         ParallelSlider.Value = parallel;
         ParallelValue.Text = L.T("Settings.Network.Download.ParallelValue", "{0} 线程", parallel);
-        DownloadSettings.ParallelDownloads = parallel;
 
         CurseForgeKeyBox.Text = settings.CurseForgeApiKey;
         AutoDependenciesToggle.IsChecked = settings.AutoInstallDependencies;
-
-        RefreshAboutVersions();
     }
 
     internal static string AccentKey(string key) =>
@@ -253,7 +318,9 @@ public partial class SettingsView : UserControl
 
     private void SelectTab(int index)
     {
-        if (_tabPanels.Length == 0) return;
+        if (_loading || index < 0 || index >= _tabPanels.Length) return;
+        bool refreshGame = index == (int)Tab.Game && HasTab(Tab.Game);
+        EnsureTab(index);
         int previous = _activeTab;
         var direction = index >= previous ? 1 : -1;
         PersistActiveTab(index);
@@ -267,8 +334,9 @@ public partial class SettingsView : UserControl
             ApplySearch(string.Empty);
         }
 
-        if (index == 0 && !_loading)
+        if (refreshGame)
         {
+            RefreshGameDirectory();
             RefreshJavaList();
         }
 
@@ -276,7 +344,7 @@ public partial class SettingsView : UserControl
         // 而且各面板是竖着排的 StackPanel，没法叠在一起。旧内容先顺着方向荡出去，送完再换页荡进来。
         bool animateOut = UiAnimations.Enabled && previous != index
                           && previous >= 0 && previous < _tabPanels.Length
-                          && _tabPanels[previous].IsVisible;
+                          && _tabPanels[previous]?.IsVisible == true;
         if (animateOut)
         {
             UiAnimations.SwingOut(ContentScroll, direction, () =>
@@ -305,11 +373,15 @@ public partial class SettingsView : UserControl
     /// <summary>恢复上次停留的分栏：老配置没有这个键时留在第一个分栏。</summary>
     private void RestoreActiveTab()
     {
-        int index = LauncherUiState.NormalizeSettingsTab(LocalSettings.Current.SettingsActiveTab);
-        if (index == _activeTab) return;
-
+        int index = _agentTabRequested ? (int)Tab.Agent
+            : LauncherUiState.NormalizeSettingsTab(LocalSettings.Current.SettingsActiveTab);
+        if (_agentTabRequested)
+        {
+            _agentTabRequested = false;
+            PersistActiveTab(index);
+        }
         _activeTab = index;
-        for (int i = 0; i < _tabPanels.Length; i++) _tabPanels[i].IsVisible = i == index;
+        EnsureTab(index);
         SideTabs.SelectedIndex = index;
     }
 
@@ -337,7 +409,13 @@ public partial class SettingsView : UserControl
 
         for (var i = 0; i < _tabPanels.Length; i++)
         {
-            var panel = _tabPanels[i];
+            if (searching) EnsureTab(i);
+            if (_tabPanels[i] is not { } panel) continue;
+            if (!searching && !SearchHeader.IsVisible)
+            {
+                panel.IsVisible = i == _activeTab;
+                continue;
+            }
             var tabVisible = false;
 
             var groups = panel.GetLogicalDescendants()
@@ -390,13 +468,15 @@ public partial class SettingsView : UserControl
                 UiAnimations.FadeSlideIn(SearchHeader, 0.99, 4, 140);
                 foreach (var panel in _tabPanels)
                 {
-                    if (panel.IsVisible) UiAnimations.FadeSwap(panel, 160);
+                    if (panel?.IsVisible == true) UiAnimations.FadeSwap(panel, 160);
                 }
             }
         }
 
         // 搜索会把所有行重新设为可见，壁纸面板里按模式隐藏的行要拉回来。
-        WallpaperPickerControl.SyncModeVisibility();
+        if (HasTab(Tab.Appearance)) WallpaperPickerControl.SyncModeVisibility();
+        if (!searching && HasTab(Tab.Network)) UpdateCustomSourceRowVisibility();
+        if (!searching && HasTab(Tab.Appearance)) UpdateStartBarControlsEnabled();
 
         ContentScroll.Offset = new Avalonia.Vector(0, 0);
     }
@@ -737,7 +817,7 @@ public partial class SettingsView : UserControl
 
     private void UpdateMemoryPreview()
     {
-        if (MaxMemoryValue is null || MemoryPreviewText is null || AutomaticMemoryToggle is null) return;
+        if (!HasTab(Tab.Game)) return;
         bool automatic = AutomaticMemoryToggle.IsChecked == true;
         MaxMemorySlider.IsEnabled = !automatic;
         int mb = (int)Math.Round(MaxMemorySlider.Value);
@@ -1655,13 +1735,11 @@ public partial class SettingsView : UserControl
         AboutUpdateHint.Text = isSnapshot
             ? L.T("Settings.About.AutoCheckHint", "自编译版不适用喵！")
             : UpdateSummary();
-        _loading = true;
         AutoCheckUpdateToggle.IsChecked = LocalSettings.Current.AutoCheckUpdates;
         // 自编译版没有 CI 注入的发布 tag，自动更新不适用
         AutoCheckUpdateToggle.IsEnabled = !isSnapshot;
         UpdateChannelCombo.SelectedIndex =
             UpdateChannels.Parse(LocalSettings.Current.UpdateChannel) == UpdateChannel.Preview ? 1 : 0;
-        _loading = false;
     }
 
     private void OnAutoCheckUpdatesChanged(object? sender, RoutedEventArgs e)
@@ -2029,4 +2107,90 @@ public partial class SettingsView : UserControl
             },
         }, "提示", sender as Control);
     }
+
+    // ControlTemplate 使用独立名称域，不在外层 UserControl 生成 x:Name 字段。
+    private T Part<T>(Tab tab, [System.Runtime.CompilerServices.CallerMemberName] string name = "") where T : Control =>
+        _tabPanels[(int)tab]?.FindControl<T>(name) ?? throw new InvalidOperationException($"{tab}: {name}");
+
+    private TextBlock GameDirPathText => Part<TextBlock>(Tab.Game);
+    private TextBlock GameDirStatusText => Part<TextBlock>(Tab.Game);
+    private ToggleSwitch VersionIsolationToggle => Part<ToggleSwitch>(Tab.Game);
+    private ToggleSwitch AutomaticMemoryToggle => Part<ToggleSwitch>(Tab.Game);
+    private TextBlock MaxMemoryValue => Part<TextBlock>(Tab.Game);
+    private Slider MaxMemorySlider => Part<Slider>(Tab.Game);
+    private ToggleSwitch TrustVersionJvmToggle => Part<ToggleSwitch>(Tab.Game);
+    private TextBlock MemoryPreviewText => Part<TextBlock>(Tab.Game);
+    private TextBlock JavaDefaultNameText => Part<TextBlock>(Tab.Game);
+    private Border JavaDefaultTag => Part<Border>(Tab.Game);
+    private TextBlock JavaDefaultPathText => Part<TextBlock>(Tab.Game);
+    private Button JavaDetectButton => Part<Button>(Tab.Game);
+    private TextBlock JavaStatusText => Part<TextBlock>(Tab.Game);
+    private TextBlock JavaInstalledCountText => Part<TextBlock>(Tab.Game);
+    private ItemsControl JavaList => Part<ItemsControl>(Tab.Game);
+
+    private ComboBox CloseActionCombo => Part<ComboBox>(Tab.General);
+    private ToggleSwitch SingleInstanceToggle => Part<ToggleSwitch>(Tab.General);
+    private ComboBox PerformanceProfileCombo => Part<ComboBox>(Tab.General);
+    private ToggleSwitch PerformanceModeToggle => Part<ToggleSwitch>(Tab.General);
+    private LanguageGlobe LanguageGlobeControl => Part<LanguageGlobe>(Tab.General);
+
+    private ToggleButton ThemeDarkButton => Part<ToggleButton>(Tab.Appearance);
+    private ToggleButton ThemeLightButton => Part<ToggleButton>(Tab.Appearance);
+    private ToggleButton ThemeSystemButton => Part<ToggleButton>(Tab.Appearance);
+    private ComboBox IconPaletteCombo => Part<ComboBox>(Tab.Appearance);
+    private StackPanel AccentSwatchHost => Part<StackPanel>(Tab.Appearance);
+    private Button CustomAccentButton => Part<Button>(Tab.Appearance);
+    private Border CustomAccentDot => Part<Border>(Tab.Appearance);
+    private ToggleSwitch AccentFollowToggle => Part<ToggleSwitch>(Tab.Appearance);
+    private WallpaperPicker WallpaperPickerControl => Part<WallpaperPicker>(Tab.Appearance);
+    private ToggleSwitch PanelBlurToggle => Part<ToggleSwitch>(Tab.Appearance);
+    private TextBlock PanelOpacityValue => Part<TextBlock>(Tab.Appearance);
+    private Slider PanelOpacitySlider => Part<Slider>(Tab.Appearance);
+    private TextBlock BackgroundOpacityValue => Part<TextBlock>(Tab.Appearance);
+    private Slider BackgroundOpacitySlider => Part<Slider>(Tab.Appearance);
+    private ToggleSwitch GlowToggle => Part<ToggleSwitch>(Tab.Appearance);
+    private ToggleSwitch UiAnimationsToggle => Part<ToggleSwitch>(Tab.Appearance);
+    private ToggleSwitch WindowAnimationsToggle => Part<ToggleSwitch>(Tab.Appearance);
+    private ToggleSwitch SkipSplashToggle => Part<ToggleSwitch>(Tab.Appearance);
+    private ToggleSwitch CustomChromeToggle => Part<ToggleSwitch>(Tab.Appearance);
+    private TextBlock HomeGridColumnsValue => Part<TextBlock>(Tab.Appearance);
+    private Slider HomeGridColumnsSlider => Part<Slider>(Tab.Appearance);
+    private TextBlock HomeGridRowsValue => Part<TextBlock>(Tab.Appearance);
+    private Slider HomeGridRowsSlider => Part<Slider>(Tab.Appearance);
+    private ToggleSwitch HomeFreeScrollToggle => Part<ToggleSwitch>(Tab.Appearance);
+    private ToggleSwitch StartBarMergedToggle => Part<ToggleSwitch>(Tab.Appearance);
+    private ComboBox StartBarStyleCombo => Part<ComboBox>(Tab.Appearance);
+    private Border StartBarIslandFillRow => Part<Border>(Tab.Appearance);
+    private ToggleSwitch StartBarIslandFillToggle => Part<ToggleSwitch>(Tab.Appearance);
+    private ComboBox StartBarPlacementCombo => Part<ComboBox>(Tab.Appearance);
+    private ToggleSwitch StartBarAutoHideToggle => Part<ToggleSwitch>(Tab.Appearance);
+
+    private ComboBox DownloadSourceCombo => Part<ComboBox>(Tab.Network);
+    private ComboBox DownloadFallbackCombo => Part<ComboBox>(Tab.Network);
+    private Border CustomSourceRow => Part<Border>(Tab.Network);
+    private TextBox CustomSourceNameBox => Part<TextBox>(Tab.Network);
+    private TextBox CustomSourceUrlBox => Part<TextBox>(Tab.Network);
+    private TextBlock SourceLatencyText => Part<TextBlock>(Tab.Network);
+    private Button SourceTestButton => Part<Button>(Tab.Network);
+    private TextBlock ParallelValue => Part<TextBlock>(Tab.Network);
+    private Slider ParallelSlider => Part<Slider>(Tab.Network);
+    private TextBox CurseForgeKeyBox => Part<TextBox>(Tab.Network);
+    private ToggleSwitch AutoDependenciesToggle => Part<ToggleSwitch>(Tab.Network);
+
+    private AgentSettingsPanel AgentSettingsControl => Part<AgentSettingsPanel>(Tab.Agent);
+
+    private Image AboutMascotImage => Part<Image>(Tab.About);
+    private TextBlock AboutVersionText => Part<TextBlock>(Tab.About);
+    private TextBlock AboutUpdateHint => Part<TextBlock>(Tab.About);
+    private Button AboutUpdateButton => Part<Button>(Tab.About);
+    private TextBlock AboutLabelFramework => Part<TextBlock>(Tab.About);
+    private TextBlock AboutFrameworkValue => Part<TextBlock>(Tab.About);
+    private TextBlock AboutLabelRuntime => Part<TextBlock>(Tab.About);
+    private TextBlock AboutRuntimeValue => Part<TextBlock>(Tab.About);
+    private TextBlock AboutLabelFileVersion => Part<TextBlock>(Tab.About);
+    private TextBlock AboutFileVersionValue => Part<TextBlock>(Tab.About);
+    private TextBlock AboutLabelOs => Part<TextBlock>(Tab.About);
+    private TextBlock AboutOsValue => Part<TextBlock>(Tab.About);
+    private ToggleSwitch AutoCheckUpdateToggle => Part<ToggleSwitch>(Tab.About);
+    private ComboBox UpdateChannelCombo => Part<ComboBox>(Tab.About);
 }

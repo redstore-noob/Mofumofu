@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using NekoUI.Controls;
 using Mofumofu.Launcher.Controls;
 using System;
@@ -23,8 +23,9 @@ using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
 
-public partial class MusicView : UserControl
+public partial class MusicView : UserControl, IRetainedPage
 {
+    private bool _pageActive;
     private enum MusicSource
     {
         Local,
@@ -85,13 +86,6 @@ public partial class MusicView : UserControl
         RestoreSortOrder();
         RestoreLastTrack();
 
-        // 队列增删 / 整表替换：列表跟着服务走
-        _service.QueueChanged += OnServiceQueueChanged;
-
-        // 播放进度：播放器每 250ms 推一次位置，这里把进度条和已播时长跟上。
-        // 少了这一句，进度条会永远停在 0。
-        Player.PositionChanged += OnPlayerProgress;
-
         // 已保存的网易云 Cookie 先验一次有效性，失效就直接回退到未登录态并提示重新登录
         _ = ValidateStoredSessionAsync();
 
@@ -103,31 +97,8 @@ public partial class MusicView : UserControl
         _saveTimer.Tick += (_, _) => FlushSettings();
         _positionSaveTimer.Tick += (_, _) => SavePlaybackPosition();
 
-        AttachedToVisualTree += (_, _) =>
-        {
-            UiAnimations.Reset(TrackListCard);
-            UiAnimations.FadeSlideIn(TrackListCard, 0.995, 8, 190);
-
-            _service.Status += OnServiceStatus;
-            _service.StateChanged += OnServiceStateChanged;
-            UpdateNowPlayingUi();
-
-            // 播放中离开这一页时音乐照样在放，回到这一页要继续记播放位置。
-            _positionSaveTimer.Start();
-        };
-        DetachedFromVisualTree += (_, _) =>
-        {
-            _service.Status -= OnServiceStatus;
-            _service.StateChanged -= OnServiceStateChanged;
-            _service.QueueChanged -= OnServiceQueueChanged;
-            // 播放器是单例：页面卸载时必须退订，否则会一直往已卸载的进度条上写值。
-            Player.PositionChanged -= OnPlayerProgress;
-            CancelCloud();
-            _cloudDebounce.Stop();
-            FlushSettings();
-            _positionSaveTimer.Stop();
-            SavePlaybackPosition();
-        };
+        AttachedToVisualTree += (_, _) => ((IRetainedPage)this).ActivatePage();
+        DetachedFromVisualTree += (_, _) => ((IRetainedPage)this).DeactivatePage();
 
         _ready = true;
 
@@ -138,6 +109,36 @@ public partial class MusicView : UserControl
         RefreshView();
         RefreshSourceContent();
         _ = LoadLocalAsync();
+    }
+
+    void IRetainedPage.ActivatePage()
+    {
+        if (_pageActive) return;
+        _pageActive = true;
+        UiAnimations.Reset(TrackListCard);
+        UiAnimations.FadeSlideIn(TrackListCard, 0.995, 8, 190);
+        _service.Status += OnServiceStatus;
+        _service.StateChanged += OnServiceStateChanged;
+        _service.QueueChanged += OnServiceQueueChanged;
+        Player.PositionChanged += OnPlayerProgress;
+        UpdateNowPlayingUi();
+        if (!_view.SequenceEqual(_service.Queue)) OnServiceQueueChanged();
+        _positionSaveTimer.Start();
+    }
+
+    void IRetainedPage.DeactivatePage()
+    {
+        if (!_pageActive) return;
+        _pageActive = false;
+        _service.Status -= OnServiceStatus;
+        _service.StateChanged -= OnServiceStateChanged;
+        _service.QueueChanged -= OnServiceQueueChanged;
+        Player.PositionChanged -= OnPlayerProgress;
+        CancelCloud();
+        _cloudDebounce.Stop();
+        FlushSettings();
+        _positionSaveTimer.Stop();
+        SavePlaybackPosition();
     }
 
     private void OnServiceStatus(string message) => Shell.Toast(message);

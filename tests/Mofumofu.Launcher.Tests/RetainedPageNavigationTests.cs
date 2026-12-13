@@ -1,0 +1,135 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using MofuCore.Config;
+using Mofumofu.ExtensionAPI.Data;
+using Mofumofu.Launcher.Services;
+using Mofumofu.Launcher.Views;
+using Xunit;
+
+namespace Mofumofu.Launcher.Tests;
+
+[Collection("AgentSettings")]
+public sealed class RetainedPageNavigationTests
+{
+    private sealed class Probe : UserControl, IRetainedPage
+    {
+        public int Attached, Detached, Activated, Paused;
+
+        public Probe()
+        {
+            AttachedToVisualTree += (_, _) => Attached++;
+            DetachedFromVisualTree += (_, _) => Detached++;
+        }
+
+        public void ActivatePage() => Activated++;
+        public void DeactivatePage() => Paused++;
+    }
+
+    [Fact]
+    public void Retention_is_opt_in_resumes_once_and_still_allows_physical_eviction()
+    {
+        HeadlessUi.Run(() =>
+        {
+            string oldRoot = YamlRead.DataRoot;
+            var previousProfile = PerformancePolicy.Profile;
+            bool? pressure = PerformancePolicy.MemoryPressureOverride;
+            bool suspended = UiAnimations.Suspended;
+            bool windowActive = UiAnimations.WindowActive;
+            var closeAction = LocalSettings.Current.CloseAction;
+            var root = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "test-data", "retained-" + Guid.NewGuid().ToString("N")));
+            MainWindow? window = null;
+            // Enabled 是用户开关与 !Suspended 的组合值，先解除挂起才读得到原开关。
+            UiAnimations.Suspended = false;
+            bool animations = UiAnimations.Enabled;
+            try
+            {
+                YamlRead.DataRoot = root.FullName;
+                YamlRead.SetPrimaryGameDirectory(root.CreateSubdirectory("game").FullName);
+                PerformancePolicy.MemoryPressureOverride = false;
+                PerformancePolicy.SetProfile(PerformanceProfile.Game, persist: false);
+                using var plugin = PageComposer.Current.Add("wrapped", PageSlot.Footer, () => new Border());
+                LocalSettings.Current.CloseAction = "exit";
+                window = new MainWindow { AnimationsEnabled = false };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                UiAnimations.Enabled = false;
+                // 只注入测试页，沿用真实 Wrap、转场收尾和 LRU；不替换产品中的页面工厂。
+                var pages = (Dictionary<string, Control>)typeof(MainWindow)
+                    .GetField("_pageCache", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+                var home = pages["home"];
+                int homeDetached = 0;
+                home.DetachedFromVisualTree += (_, _) => homeDetached++;
+                var a = new Probe();
+                pages.Add("a", a);
+                window.Navigate("a");
+                Assert.Equal(1, homeDetached);
+                var b = new Probe();
+                pages.Add("b", b);
+                window.Navigate("b");
+                Assert.Equal(1, a.Paused);
+                Assert.Equal(0, a.Detached);
+                Assert.False(a.IsEffectivelyVisible);
+                Assert.Equal(2, pages.Count);
+                window.Navigate("a");
+                window.Navigate("a");
+                Assert.Equal(1, a.Attached);
+                Assert.Equal(1, a.Activated);
+                Assert.True(a.IsEffectivelyVisible);
+                var wrapped = new Probe();
+                pages.Add("wrapped", wrapped);
+                window.Navigate("wrapped");
+                Assert.Equal(1, b.Detached);
+                Assert.False(pages.ContainsKey("b"));
+                window.Navigate("a");
+                Assert.Equal(1, wrapped.Detached);
+                Assert.Equal(0, wrapped.Paused);
+                Assert.Equal(2, pages.Count);
+
+                UiAnimations.Enabled = true;
+                var c = new Probe();
+                var d = new Probe();
+                pages.Add("c", c);
+                window.Navigate("c");
+                window.Navigate("a");
+                pages.Add("d", d);
+                window.Navigate("d");
+                window.Navigate("a");
+                Assert.True(pages.Count > 2);
+                var wait = System.Diagnostics.Stopwatch.StartNew();
+                while ((pages.Count > 2 || c.Paused == 0 || d.Paused == 0) && wait.Elapsed < TimeSpan.FromSeconds(5))
+                {
+                    System.Threading.Thread.Sleep(10);
+                    Dispatcher.UIThread.RunJobs();
+                }
+                Assert.Equal(2, pages.Count);
+                Assert.True(a.IsEffectivelyVisible);
+                Assert.Equal(1, a.Attached);
+                Assert.Equal(1, c.Paused);
+                Assert.Equal(1, d.Paused);
+                window.Close();
+                window.Navigate("home");
+                Assert.Empty(pages);
+                Assert.Equal(1, a.Detached);
+                window = null;
+            }
+            finally
+            {
+                window?.Close();
+                LocalSettings.Current.CloseAction = closeAction;
+                UiAnimations.WindowActive = windowActive;
+                UiAnimations.Enabled = animations;
+                UiAnimations.Suspended = suspended;
+                PerformancePolicy.MemoryPressureOverride = pressure;
+                PerformancePolicy.SetProfile(previousProfile, persist: false);
+                YamlRead.DataRoot = oldRoot;
+                try { root.Delete(recursive: true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        });
+    }
+}
