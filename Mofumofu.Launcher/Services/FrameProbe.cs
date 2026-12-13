@@ -10,6 +10,8 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 
@@ -358,7 +360,9 @@ public static class FrameProbeRunner
             sampler.MarkActive(FrameSampler.NowMs, FrameSampler.NowMs + 2000);
             await Task.Delay(2000);
             sampler.Stop();
-            results.Add(sampler.Summarize("idle"));
+            var idleResult = sampler.Summarize("idle");
+            idleResult.Timeline = sampler.BuildTimeline();
+            results.Add(idleResult);
         }
 
         // 页面数控制在缓存预算（默认 8 页）以内，热切页才是真的「热」。
@@ -468,6 +472,41 @@ public static class FrameProbeRunner
             }
         }
 
+        // 7) 缩放微基准：只缩放一个小控件，隔离「缩放导致整棵子树重新栅格化」的成本。
+        //    empty=空容器，text=带文字，blur=带毛玻璃。用来判断重新栅格化到底贵在哪。
+        if (await ShouldRun("scale-bench"))
+        {
+            foreach (string kind in new[] { "empty", "text", "blur" })
+            {
+                Control bench = BuildScaleBench(kind);
+                ((Panel)root).Children.Add(bench);
+                await Task.Delay(300);
+
+                var sampler = new FrameSampler();
+                sampler.Start(top);
+                sampler.MarkActive(FrameSampler.NowMs, FrameSampler.NowMs + 2000);
+
+                var scale = new ScaleTransform(0.92, 0.92);
+                bench.RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative);
+                bench.RenderTransform = scale;
+                for (int i = 0; i < 120 && sampler.IsRunning; i++)
+                {
+                    double phase = (i % 40) / 40.0;
+                    double value = 0.92 + 0.08 * (phase < 0.5 ? phase * 2 : 2 - phase * 2);
+                    scale.ScaleX = value;
+                    scale.ScaleY = value;
+                    await Task.Delay(16);
+                }
+
+                sampler.Stop();
+                ((Panel)root).Children.Remove(bench);
+                var result = sampler.Summarize("scale-bench-" + kind);
+                result.Timeline = sampler.BuildTimeline();
+                results.Add(result);
+                await Task.Delay(300);
+            }
+        }
+
         // 6) 收尾的静止段：此时多个页面已经停用并留在树上，
         //    这一段能看出「停用页面留在树上」本身有没有额外渲染开销。
         if (await ShouldRun("idle-after"))
@@ -496,6 +535,41 @@ public static class FrameProbeRunner
         }
 
         return results;
+    }
+
+    /// <summary>缩放微基准用的小控件。</summary>
+    private static Control BuildScaleBench(string kind)
+    {
+        var grid = new Grid
+        {
+            Width = 320,
+            Height = 200,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Background = new SolidColorBrush(Color.FromArgb(120, 30, 30, 40)),
+        };
+
+        if (kind == "text")
+        {
+            grid.Children.Add(new TextBlock
+            {
+                Text = "Mofumofu 启动器 · 60 FPS 缩放微基准",
+                Foreground = Brushes.White,
+                FontSize = 18,
+            });
+        }
+        else if (kind == "blur")
+        {
+            grid.Children.Add(new Border
+            {
+                Width = 220,
+                Height = 120,
+                Background = new SolidColorBrush(Color.FromArgb(110, 255, 255, 255)),
+                Effect = new BlurEffect { Radius = 24 },
+            });
+        }
+
+        return grid;
     }
 
     /// <summary>在视觉树里找可滚动高度最大的容器（只看内容高度，不看视口）。</summary>
