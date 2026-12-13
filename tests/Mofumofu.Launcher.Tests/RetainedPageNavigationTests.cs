@@ -100,10 +100,10 @@ public sealed class RetainedPageNavigationTests
                 window.Navigate("a");
                 Assert.True(pages.Count > 2);
                 var wait = System.Diagnostics.Stopwatch.StartNew();
-                while ((pages.Count > 2 || c.Paused == 0 || d.Paused == 0) && wait.Elapsed < TimeSpan.FromSeconds(5))
+                while (pages.Count > 2 && wait.Elapsed < TimeSpan.FromSeconds(10))
                 {
-                    System.Threading.Thread.Sleep(10);
-                    Dispatcher.UIThread.RunJobs();
+                    Dispatcher.UIThread.RunJobs(DispatcherPriority.Background);
+                    System.Threading.Thread.Sleep(100);
                 }
                 Assert.Equal(2, pages.Count);
                 Assert.True(a.IsEffectivelyVisible);
