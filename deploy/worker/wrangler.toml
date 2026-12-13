@@ -1,0 +1,14 @@
+# Cloudflare Worker: Mofumofu 更新代理
+# 部署：npx wrangler deploy
+name = "update-proxy"
+main = "worker.js"
+compatibility_date = "2025-09-01"
+
+# 自定义域名（首次部署后由 Cloudflare 自动创建 DNS 记录并签发证书）
+routes = [{ pattern = "update.project-mofumofu.online", custom_domain = true }]
+
+[observability]
+enabled = true
+
+# 可选：带 token 把 GitHub API 限额从 60/h 提到 5000/h
+# npx wrangler secret put GITHUB_TOKEN
