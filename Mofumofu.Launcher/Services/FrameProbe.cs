@@ -440,15 +440,30 @@ public static class FrameProbeRunner
         //    第二遍把页面也放进位图缓存：滚动只改偏移不改内容，缓存应当命中。
         if (await ShouldRun("scroll"))
         {
-            navigate("settings");
-            await Task.Delay(600);
+            string[] probePages = (Environment.GetEnvironmentVariable("MOFU_PROBE_SCROLL_PAGES") ?? "settings,creator,music,instances,download")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            string[] probeVariants = (Environment.GetEnvironmentVariable("MOFU_PROBE_SCROLL_VARIANTS") ?? "plain")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+            foreach (string page in probePages)
+            {
+            navigate(page);
+            await Task.Delay(700);
 
             ScrollViewer? viewer = FindScrollViewer(root);
             if (viewer is not null)
             {
-                foreach (string variant in new[] { "plain" })
+                foreach (string variant in probeVariants)
                 {
                     Control? host = currentHost?.Invoke();
+                    ApplyEffectMode(root, variant);
+
+                    Control? wallpaper = FindByName(root, "InAppWallpaper");
+                    if (variant.StartsWith("wallcache", StringComparison.Ordinal) && wallpaper is not null)
+                        wallpaper.CacheMode = FrameProbe.BitmapCacheMode;
+                    if (variant == "wallcache-noglass")
+                        ApplyEffectMode(root, "dropbackdrop");
+
                     await Task.Delay(300);
 
                     var sampler = new FrameSampler();
@@ -482,12 +497,15 @@ public static class FrameProbeRunner
 
                     sampler.Stop();
                     if (host is not null) host.CacheMode = null;
-                    var result = sampler.Summarize("scroll");
+                    if (wallpaper is not null) wallpaper.CacheMode = null;
+                    RestoreEffects(root);
+                    var result = sampler.Summarize("scroll-" + page + "-" + variant);
                     result.ScrollExtent = viewer.Extent.Height;
                     result.ScrollTravel = travel;
                     results.Add(result);
                     await Task.Delay(300);
                 }
+            }
             }
         }
 
@@ -621,6 +639,47 @@ public static class FrameProbeRunner
         }
 
         return results;
+    }
+
+    /// <summary>按名字找控件。</summary>
+    private static Control? FindByName(Control root, string name)
+    {
+        try
+        {
+            return root.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => c.Name == name);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>诊断用：临时去掉某类毛玻璃效果，看哪一类在花钱。</summary>
+    private static void ApplyEffectMode(Control root, string mode)
+    {
+        try
+        {
+            foreach (Visual visual in root.GetVisualDescendants())
+            {
+                if (mode is "dropbackdrop" or "dropboth")
+                    visual.BackdropEffect = null;
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    /// <summary>把被诊断改动的效果还原（走产品自己的刷新逻辑，避免猜错半径）。</summary>
+    private static void RestoreEffects(Control root)
+    {
+        try
+        {
+            GlassEffects.Refresh();
+        }
+        catch
+        {
+        }
     }
 
     /// <summary>把所有带 backdrop 效果的视觉改用子树包围盒采样。</summary>
