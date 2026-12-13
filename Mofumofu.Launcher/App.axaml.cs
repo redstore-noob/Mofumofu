@@ -26,10 +26,12 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
-        LocalSettings.Load();
+        // Program.Main 已经读过一次磁盘；这里再解析同一份 YAML 只是白费时间。
+        LocalSettings.LoadOnce();
+        PerfTrace.Mark("settings-ready");
 
-        // 整合包默认实例：Program.Main 里选过一次，但上面这次 Load 会从磁盘重读并替换 Current，
-        // 没有已选实例时要把 solo.json 的 VersionId 补回来，否则自动启动会挑到别的版本目录。
+        // 整合包默认实例：Program.Main 里选过一次，没有已选实例时要把 solo.json 的 VersionId 补回来，
+        // 否则自动启动会挑到别的版本目录。
         if (SoloInstallation.IsSoloPack &&
             string.IsNullOrWhiteSpace(LocalSettings.Current.SelectedInstanceId) &&
             SoloInstallation.VersionId is { Length: > 0 } soloVersion)
@@ -73,6 +75,10 @@ public partial class App : Application
 
         ThemeManager.Apply(LocalSettings.Current.Theme, LocalSettings.Current.AccentColor);
         IconParkIcon.PaletteMode = LocalSettings.Current.IconPalette;
+        PerfTrace.Mark("localization-theme");
+
+        // 性能档位必须在建任何窗口前套用：页面缓存预算、图片缓存预算都按它算。
+        PerformancePolicy.Load();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
@@ -127,15 +133,21 @@ public partial class App : Application
     /// </summary>
     private static void StartMainWindow(IClassicDesktopStyleApplicationLifetime desktop)
     {
+        // 启动页只负责播放动画：实例扫描和它并行跑，动画结束时快照通常已经好了，
+        // 主窗口构造就不用再同步读游戏目录。
+        _ = Services.InstanceCatalog.ScanAsync();
+
         if (!Views.SplashWindow.ShouldShow())
         {
             CreateMainWindow(desktop);
             return;
         }
 
+        PerfTrace.Mark("splash-created");
         var splash = new Views.SplashWindow();
         desktop.MainWindow = splash;
         splash.Show();
+        PerfTrace.Mark("splash-shown");
         splash.Play(UiAnimations.Enabled, () =>
         {
             CreateMainWindow(desktop);
@@ -145,10 +157,12 @@ public partial class App : Application
 
     private static void CreateMainWindow(IClassicDesktopStyleApplicationLifetime desktop)
     {
+        PerfTrace.Mark("splash-finished");
         var window = new MainWindow();
         desktop.MainWindow = window;
         WallpaperService.AttachToMainWindow(window);
         window.Show();
+        PerfTrace.Mark("main-window-shown");
         ScheduleAutoUpdateCheck();
         if (SoloAutoStartRequested) ScheduleSoloAutoStart();
     }

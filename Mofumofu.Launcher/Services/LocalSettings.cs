@@ -95,6 +95,15 @@ public sealed class LocalSettings
     /// <summary>向系统申请高性能调度（Windows 高优先级 / 关闭 EcoQoS，macOS 高 QoS）。</summary>
     public bool PerformanceMode { get; set; } = true;
 
+    /// <summary>
+    /// 性能策略档位：Beautiful / Balanced / Lightweight / Game。
+    /// 旧配置没有这个键时按「精美」处理，外观与动画和以前完全一致。
+    /// </summary>
+    public string PerformanceProfile { get; set; } = "Beautiful";
+
+    /// <summary>在日志里记录启动阶段耗时与内存快照（一次启动一行，开销可忽略）。</summary>
+    public bool PerfDiagnostics { get; set; }
+
     public int BackgroundOpacity { get; set; } = 80;
     public bool AccentFollowBackground { get; set; }
     public string AccentColor { get; set; } = "klein";
@@ -238,10 +247,28 @@ public sealed class LocalSettings
 
     private static readonly object Gate = new();
 
+    private static bool _loadedOnce;
+
+    /// <summary>
+    /// 进程内只读一次磁盘：Program 与 App 都会走到这里，重复解析同一份 YAML 没有意义。
+    /// 需要强制重读时用 <see cref="Load"/>。
+    /// </summary>
+    public static void LoadOnce()
+    {
+        lock (Gate)
+        {
+            if (_loadedOnce) return;
+            _loadedOnce = true;
+        }
+
+        Load();
+    }
+
     public static void Load()
     {
         lock (Gate)
         {
+            _loadedOnce = true;
             if (!File.Exists(SettingsPath)) return;
             bool decryptFailed = false;
             try
@@ -318,6 +345,7 @@ public sealed class LocalSettings
         CreatorCommandCategory = LauncherUiState.NormalizeCommandCategory(CreatorCommandCategory);
         CreatorCommandSpecId ??= string.Empty;
         SettingsActiveTab = LauncherUiState.NormalizeSettingsTab(SettingsActiveTab);
+        if (string.IsNullOrWhiteSpace(PerformanceProfile)) PerformanceProfile = "Beautiful";
     }
 
     /// <summary>把设置序列化成 YAML（与 Save() 落盘用的格式一致）。</summary>
@@ -353,8 +381,13 @@ public sealed class LocalSettings
         }
     }
 
+    /// <summary>性能探针模式下不写盘：避免测量进程改动真实用户配置。</summary>
+    internal static bool SuppressPersistence { get; set; }
+
     public static void Save()
     {
+        if (SuppressPersistence) return;
+
         lock (Gate)
         {
             SaveCore();

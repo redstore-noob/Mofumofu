@@ -103,6 +103,42 @@ public static class PluginManager
         Rescan();
     }
 
+    /// <summary>
+    /// 启动扫描的异步版本：解包与清单读取（纯文件 IO）放到线程池，
+    /// 只有插件激活（可能碰 Avalonia / 需要在 UI 线程初始化）留在调用线程。
+    /// 插件加载顺序、权限检查与生命周期和 <see cref="Rescan"/> 完全一致。
+    /// </summary>
+    public static async Task InitializeAsync()
+    {
+        lock (Gate)
+        {
+            if (_initialized) return;
+            _initialized = true;
+        }
+
+        HookDownloadEvents();
+        HookLaunchSessionEvents();
+
+        List<PluginManifest> manifests;
+        try
+        {
+            manifests = await Task.Run(() =>
+            {
+                ExtractLoosePackages();
+                return ScanManifests();
+            }).ConfigureAwait(true);
+        }
+        catch (Exception error)
+        {
+            PluginLog.Host("插件扫描失败：" + error.Message);
+            return;
+        }
+
+        UnloadAll();
+        ApplyManifests(manifests);
+        PluginsChanged?.Invoke();
+    }
+
     private static string _sessionInstanceId = string.Empty;
     private static string _sessionVersionId = string.Empty;
     private static DateTime? _sessionStartedAt;
@@ -388,6 +424,14 @@ public static class PluginManager
 
     public static void Rescan()
     {
+        UnloadAll();
+        ExtractLoosePackages();
+        ApplyManifests(ScanManifests());
+        PluginsChanged?.Invoke();
+    }
+
+    private static void UnloadAll()
+    {
         lock (Gate)
         {
             foreach (var runtime in Plugins.Where(p => p.State == PluginRuntimeState.Loaded).ToList())
@@ -397,30 +441,39 @@ public static class PluginManager
 
             Plugins.Clear();
         }
+    }
 
-        ExtractLoosePackages();
+    /// <summary>读取插件根目录下的全部清单（纯 IO，可在后台线程调用）。</summary>
+    private static List<PluginManifest> ScanManifests()
+    {
+        var manifests = new List<PluginManifest>();
+        if (!Directory.Exists(PluginsRoot)) return manifests;
 
-        if (Directory.Exists(PluginsRoot))
+        foreach (string directory in Directory.GetDirectories(PluginsRoot))
         {
-            foreach (string directory in Directory.GetDirectories(PluginsRoot))
-            {
-                PluginManifest? manifest = PluginManifest.TryLoad(directory);
-                if (manifest is null) continue;
-
-                var runtime = new PluginRuntime { Manifest = manifest };
-                lock (Gate) Plugins.Add(runtime);
-
-                if (IsEnabled(manifest.Id) == false)
-                {
-                    runtime.State = PluginRuntimeState.Disabled;
-                    continue;
-                }
-
-                TryActivate(runtime);
-            }
+            PluginManifest? manifest = PluginManifest.TryLoad(directory);
+            if (manifest is not null) manifests.Add(manifest);
         }
 
-        PluginsChanged?.Invoke();
+        return manifests;
+    }
+
+    /// <summary>按清单顺序激活插件：需要在 UI 线程执行。</summary>
+    private static void ApplyManifests(List<PluginManifest> manifests)
+    {
+        foreach (PluginManifest manifest in manifests)
+        {
+            var runtime = new PluginRuntime { Manifest = manifest };
+            lock (Gate) Plugins.Add(runtime);
+
+            if (IsEnabled(manifest.Id) == false)
+            {
+                runtime.State = PluginRuntimeState.Disabled;
+                continue;
+            }
+
+            TryActivate(runtime);
+        }
     }
 
     public static PluginRuntime? LoadPlugin(string directory, string? sourcePackagePath = null)

@@ -1,5 +1,6 @@
 using Avalonia;
 using MofuCore.Log;
+using Mofumofu.Launcher.Services;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -27,12 +28,18 @@ class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        PerfTrace.Mark("main-enter");
+
         // 外部工具把启动器当 MCP 服务器拉起来：不起界面、不抢单实例锁，只做 stdio 转发。
         if (args.Any(a => string.Equals(a, "--mcp", StringComparison.OrdinalIgnoreCase)))
         {
             Environment.ExitCode = Services.Agent.Mcp.McpBridge.Run();
             return;
         }
+
+        // 性能探针：跳过单实例锁（否则会去激活已有窗口）、不写设置，测完写报告退出。
+        bool probe = PerfTrace.ParseProbeArguments(args);
+        if (probe) LocalSettings.SuppressPersistence = true;
 
         LaunchArguments = args;
         EnableHighResolutionTimer();
@@ -45,12 +52,14 @@ class Program
 
         // 单实例开关来自本地设置（设置页可改，重启后生效）
         string? soloVersion = Services.SoloInstallation.Initialize();
-        LocalSettings.Load();
+        PerfTrace.Mark("solo-installation");
+        LocalSettings.LoadOnce();
+        PerfTrace.Mark("settings-loaded");
         if (soloVersion is not null && string.IsNullOrWhiteSpace(LocalSettings.Current.SelectedInstanceId))
             LocalSettings.Current.SelectedInstanceId = soloVersion;
 
         Mutex? mutex = null;
-        if (LocalSettings.Current.SingleInstance)
+        if (!probe && LocalSettings.Current.SingleInstance)
         {
             string mutexName = SingleInstanceMutexName;
             if (System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "solo.json")))
@@ -89,15 +98,23 @@ class Program
         {
             // 在进入 Avalonia 消息循环前申请系统调度资源；失败只写日志，不阻塞启动。
             Services.PerformanceTuning.Apply();
+            PerfTrace.Mark("performance-tuning");
 
-            // 历史日志只保留最近一个月；当前运行中的日志文件由 CleanupOldLogs 自动跳过。
-            int removedLogs = LogWrite.CleanupOldLogs();
-            if (removedLogs > 0)
+            // 历史日志清理纯属维护工作：放到后台线程，别占启动路径上的同步 IO。
+            if (!probe)
             {
-                LogWrite.Write("INFO",
-                    $"已自动清理 {removedLogs} 个超过 {LogWrite.DefaultRetentionDays} 天的日志文件");
+                _ = Task.Run(() =>
+                {
+                    int removedLogs = LogWrite.CleanupOldLogs();
+                    if (removedLogs > 0)
+                    {
+                        LogWrite.Write("INFO",
+                            $"已自动清理 {removedLogs} 个超过 {LogWrite.DefaultRetentionDays} 天的日志文件");
+                    }
+                });
             }
 
+            PerfTrace.Mark("avalonia-start");
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
         finally
