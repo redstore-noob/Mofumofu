@@ -842,6 +842,10 @@ public partial class MainWindow : NekoWindow
         // 无头测试 / 设计器里没有桌面生命周期：预热只会拖慢测试并干扰页面缓存断言。
         if (Application.Current?.ApplicationLifetime is not Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)
             return;
+        // 预算太小（内存压力 / 轻量档 / 游戏模式）时预热没有意义：
+        // 预热好的页面下一次导航就会被挤掉，白花一次挂树的时间。
+        int budget = PerformancePolicy.PageCacheBudget;
+        if (budget < 6) return;
         _prewarmStarted = true;
 
         // 顺序按打开概率排；都是已实现保留停用的页面，预热后才能真正「热」起来。
@@ -853,8 +857,8 @@ public partial class MainWindow : NekoWindow
             // 游戏跑起来之后不再抢 UI 线程。
             if (PerformancePolicy.GameSessionActive) return;
             if (_pageCache.ContainsKey(id) || _hostCache.ContainsKey(id)) continue;
-            // 不越过页面缓存预算，避免预热把用户真正用着的页面挤掉。
-            if (_pageCache.Count >= Math.Max(2, PerformancePolicy.PageCacheBudget)) return;
+            // 给真实导航留一个空位：预热填满预算的话，用户一开新页就会把预热好的页面挤掉。
+            if (_pageCache.Count >= budget - 1) return;
 
             // 用户随时可能开始点击：页与页之间留出空隙，让输入和动画先走。
             await System.Threading.Tasks.Task.Delay(200);
