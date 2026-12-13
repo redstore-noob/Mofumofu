@@ -152,7 +152,8 @@ public partial class InstancesView : UserControl
                 "检测到未完成的实例更新，自动恢复失败：{0}", ex.Message));
         }
 
-        bool local = ScanInstances();
+        // 目录枚举 / 版本 JSON 读取都在后台线程完成，UI 线程只负责把结果装进列表。
+        bool local = await Task.Run(ScanInstances);
         ScanStatusText.Text = L.T("Instances.Scan.Status", "已检测到 {0} 个实例 · {1} 个账户 · 最后扫描 {2}",
             _instances.Count, CountAccounts(),
             local ? L.T("Instances.Scan.JustNow", "刚刚") : L.T("Instances.Scan.NotScanned", "尚未扫描"));
@@ -281,39 +282,33 @@ public partial class InstancesView : UserControl
                 return false;
             }
 
-            VersionLoader versionLoader = new();
+            string unknown = L.T("Instances.Detail.Unknown", "未记录");
             foreach (string directory in directories)
             {
                 string id = Path.GetFileName(directory);
                 if (id.StartsWith(".mofu-update-", StringComparison.OrdinalIgnoreCase)) continue;
-                string jsonPath = Path.Combine(directory, id + ".json");
-                if (!File.Exists(jsonPath)) continue;
 
                 try
                 {
-                    // TryLoad：继承链断裂/JSON 损坏时降级为部分档案，实例仍进列表而不是消失
-                    LaunchProfile? profile = versionLoader.TryLoad(_gameDirectory, id);
-                    if (profile is null) continue;
-                    string version = string.IsNullOrWhiteSpace(profile.SourceId) ? id : profile.SourceId;
-                    string? inherits = string.IsNullOrWhiteSpace(profile.InheritsFrom) ? null : profile.InheritsFrom;
-                    string type = string.IsNullOrWhiteSpace(profile.VersionType) ? "release" : profile.VersionType;
+                    // 版本名 / 加载器 / mod 数量与底栏共用 InstanceCatalog 的解析缓存，
+                    // 同一份版本 JSON 不会被两处各解析一遍。
+                    InstanceFacts? facts = InstanceCatalog.ReadInstanceFacts(_gameDirectory, id);
+                    if (facts is null) continue;
 
-                    string loader = DetectLoader(profile);
-                    string displayVersion = string.IsNullOrWhiteSpace(inherits) ? version : inherits!;
-                    string icon = InstanceIconFor(loader, displayVersion, type);
-                    string lastPlayed = File.GetLastWriteTime(jsonPath).ToString("yyyy-MM-dd HH:mm");
+                    string icon = InstanceIconFor(facts.Loader, facts.Version, facts.Type);
+                    string lastPlayed = facts.LastPlayed.ToString("yyyy-MM-dd HH:mm");
 
                     _instances.Add(new InstanceInfo(
                         id,
                         id,
-                        displayVersion,
-                        loader,
+                        facts.Version,
+                        facts.Loader,
                         icon,
                         lastPlayed,
-                        L.T("Instances.Detail.Unknown", "未记录"),
+                        unknown,
                         string.IsNullOrWhiteSpace(defaultJava) ? string.Empty : defaultJava,
                         launch.MaximumMemoryMb,
-                        CountFiles(ContentDirectoryFor(id, "mods")),
+                        facts.ModCount,
                         CountDirectories(Path.Combine(InstanceRoot(id), "saves")) + CountDirectories(Path.Combine(_gameDirectory, "saves"))));
                 }
                 catch (Exception)
@@ -339,39 +334,8 @@ public partial class InstancesView : UserControl
         return Path.Combine(_gameDirectory, name);
     }
 
-    private static string DetectLoader(LaunchProfile profile)
-    {
-        string probe = profile.MainClass + " " + string.Join(' ',
-            profile.Libraries.Select(library => library.GetRawText()));
-        if (probe.Contains("org.quiltmc.loader", StringComparison.OrdinalIgnoreCase) ||
-            probe.Contains("quilt-loader", StringComparison.OrdinalIgnoreCase)) return "Quilt";
-        if (probe.Contains("net.fabricmc.loader", StringComparison.OrdinalIgnoreCase) ||
-            probe.Contains("fabric-loader", StringComparison.OrdinalIgnoreCase)) return "Fabric";
-        if (probe.Contains("net.neoforged", StringComparison.OrdinalIgnoreCase) ||
-            probe.Contains("neoforge-", StringComparison.OrdinalIgnoreCase)) return "NeoForge";
-        if (probe.Contains("optifine", StringComparison.OrdinalIgnoreCase)) return "OptiFine";
-        if (probe.Contains("net.minecraftforge", StringComparison.OrdinalIgnoreCase) ||
-            probe.Contains("minecraftforge", StringComparison.OrdinalIgnoreCase)) return "Forge";
-        if (probe.Contains("liteloader", StringComparison.OrdinalIgnoreCase)) return "LiteLoader";
-        return "Vanilla";
-    }
-
     private static string InstanceIconFor(string loader, string version, string type) =>
         InstanceIcons.ForLoader(loader, version, type);
-
-    private static int CountFiles(string directory)
-    {
-        try
-        {
-            return Directory.Exists(directory)
-                ? Directory.GetFiles(directory, "*", SearchOption.TopDirectoryOnly).Length
-                : 0;
-        }
-        catch (Exception)
-        {
-            return 0;
-        }
-    }
 
     private static int CountDirectories(string directory)
     {
@@ -1274,6 +1238,8 @@ public partial class InstancesView : UserControl
     {
         _gameDirectory = path;
         YamlRead.SetPrimaryGameDirectory(path);
+        // 游戏目录变了：共享快照必须失效，否则开始栏 / 插件还会拿旧目录的实例列表。
+        InstanceCatalog.Invalidate();
         RefreshGameDirectoryItems();
         RefreshInstanceList();
         if (notify)
@@ -1485,6 +1451,7 @@ public partial class InstancesView : UserControl
             }
 
             Shell.Toast(L.T("Instances.Folders.Removed", "已移除 Minecraft 文件夹：{0}", path));
+            InstanceCatalog.Invalidate();
             rebuild();
         };
         actions.Children.Add(removeButton);
