@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -63,7 +63,7 @@ public sealed class AgentSettingsPanel : UserControl
         _editing = _settings.ActiveProvider;
         _editingServer = _settings.Mcp.Servers.FirstOrDefault();
 
-        _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        _saveTimer = AmbientTimers.Create(TimeSpan.FromMilliseconds(400));
         _saveTimer.Tick += (_, _) =>
         {
             _saveTimer.Stop();

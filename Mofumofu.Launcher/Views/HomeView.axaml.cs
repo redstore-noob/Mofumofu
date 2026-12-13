@@ -1189,7 +1189,7 @@ public partial class HomeView : UserControl
         PlayMotion(HoldRing, Transform(0, 0, 1), Transform(0, 0, 1), 120, new CubicEaseOut(), 0, 1);
 
         _holdStartedAt = Environment.TickCount64;
-        _holdProgressTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _holdProgressTimer = AmbientTimers.Create(TimeSpan.FromMilliseconds(16));
         _holdProgressTimer.Tick += (_, _) => TickHoldProgress();
         _holdProgressTimer.Start();
     }

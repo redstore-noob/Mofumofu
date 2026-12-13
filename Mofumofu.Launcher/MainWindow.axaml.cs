@@ -72,6 +72,10 @@ public partial class MainWindow : NekoWindow
 
     private readonly Dictionary<string, Control> _pageCache = new();
     private readonly Dictionary<string, Control> _hostCache = new();
+
+    /// <summary>页面最近使用顺序：超出档位预算时按它做 LRU 回收。</summary>
+    private readonly PageCacheLru _pageLru = new();
+
     private readonly Dictionary<string, Button> _navButtons = new();
 
     /// <summary>下载环提示文案的上一次取值：-1 保证首次刷新一定写一遍 ToolTip。</summary>
@@ -80,6 +84,7 @@ public partial class MainWindow : NekoWindow
 
     public MainWindow()
     {
+        PerfTrace.Mark("main-window-ctor-start");
         // 主窗口创建前先把全局开关同步给 NekoWindow；base 构造已经注册了当前窗口实例。
         UiAnimations.Enabled = LocalSettings.Current.UiAnimations;
         NekoWindow.GlobalAnimationsEnabled = LocalSettings.Current.WindowAnimations;
@@ -121,20 +126,24 @@ public partial class MainWindow : NekoWindow
         LaunchController.Shared.StateChanged += OnLaunchStateChanged;
         LaunchController.Shared.ProgressChanged += OnLaunchProgressChanged;
         LaunchBarRefresh.Requested += OnLaunchBarRefreshRequested;
+        PerformancePolicy.Changed += OnPerformancePolicyChanged;
 
         _mainInstance = this;
+        PerfTrace.PageCacheProbe = () => _mainInstance?._pageCache.Count ?? 0;
 
         RebuildTaskbar();
 
+        PerfTrace.Mark("main-window-chrome");
         BuildStartMenu();
         ReloadStartBarChoices();
         SyncLaunchState();
         Navigate("home");
+        PerfTrace.Mark("main-window-home");
 #if !MOFU_CI
         HandleDebugLaunchArguments();
 #endif
-        // 插件系统启动扫描：后台优先级跑在首帧之后，不挡窗口出现
-        Dispatcher.UIThread.Post(() => Services.Plugins.PluginManager.Initialize(),
+        // 插件系统启动扫描：解包与清单读取放线程池，激活留在 UI 线程，跑在首帧之后不挡窗口出现
+        Dispatcher.UIThread.Post(() => _ = Services.Plugins.PluginManager.InitializeAsync(),
             DispatcherPriority.Background);
         InitializeTrayIcon();
         ApplyAppearanceSettings();
@@ -145,9 +154,16 @@ public partial class MainWindow : NekoWindow
         // 否则任务栏里只剩一条 157×25 的“棍子”。
         Opened += (_, _) =>
         {
+            PerfTrace.Mark("main-window-opened");
             if (WindowState == WindowState.Minimized)
                 WindowState = WindowState.Normal;
             ApplyWallpaperBackdrop();
+            Dispatcher.UIThread.Post(() =>
+            {
+                PerfTrace.Mark("main-window-first-frame");
+                PerfTrace.ReportStartupOnce();
+                RunPerformanceProbeIfRequested();
+            }, DispatcherPriority.Background);
         };
 
         ThemeManager.ThemeChanged += OnThemeChanged;
@@ -159,6 +175,13 @@ public partial class MainWindow : NekoWindow
         ApplyWallpaperBackdrop();
 
         KeyDown += OnWindowKeyDown;
+
+        // 最小化 / 收进托盘时挂起装饰动画：窗口不可见时没必要每 16ms 转一次加载圈。
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == WindowStateProperty || e.Property == IsVisibleProperty)
+                UpdateAmbientSuspension();
+        };
 
         // 自动隐藏：指针靠近栏所在那条边就唤出，离开就收起。
         // 「指针是否在栏上」按几何位置实时算（见 OnShellPointerMoved），不订阅栏的 PointerEntered / Exited：
@@ -182,7 +205,13 @@ public partial class MainWindow : NekoWindow
         AddHandler(DragDrop.DragOverEvent, OnFileDragOver, RoutingStrategies.Bubble, true);
         AddHandler(DragDrop.DropEvent, OnFileDrop, RoutingStrategies.Bubble, true);
         AddHandler(DragDrop.DragLeaveEvent, OnFileDragLeave, RoutingStrategies.Bubble, true);
-        Deactivated += (_, _) => HideFileDropOverlay();
+        Deactivated += (_, _) =>
+        {
+            HideFileDropOverlay();
+            // 失焦时装饰性动画降帧（约 30fps）；页面 / 侧栏等交互动画不受影响。
+            UiAnimations.WindowActive = false;
+        };
+        Activated += (_, _) => UiAnimations.WindowActive = true;
     }
 
     private string _dropPreviewKey = string.Empty;
@@ -515,7 +544,7 @@ public partial class MainWindow : NekoWindow
         return true;
     }
 
-    private void Navigate(string pageId)
+    internal void Navigate(string pageId)
     {
         // 旧的独立 MofuAgent 设置页已并入「设置」页：旧页面 id 一律重定向到设置页的 MofuAgent 分栏。
         if (pageId == "mofuagent-settings")
@@ -550,6 +579,7 @@ public partial class MainWindow : NekoWindow
         var oldHost = _currentHost;
 
         _currentPage = pageId;
+        _pageLru.Touch(pageId);
         if (switched)
         {
             _currentHost = host;
@@ -602,6 +632,70 @@ public partial class MainWindow : NekoWindow
             MofuCore.Log.LogWrite.Write("WARN",
                 $"页面切换 {pageId} 同步耗时 {elapsedMs:F1} ms（新建页面={created}）");
         }
+
+        // 超出档位预算时回收最久没打开的页面，避免访问过的页面永久占着整棵控件树。
+        // 过渡动画中的旧页面还挂在 PageHost 上，TrimPageCache 会跳过它们。
+        if (created) TrimPageCache();
+    }
+
+    /// <summary>策略切换 / 进出游戏模式时重新评估页面缓存预算。</summary>
+    private void OnPerformancePolicyChanged()
+    {
+        TrimPageCache();
+        PerformancePolicy.TrimCaches();
+        ApplyWallpaperBackdrop();
+    }
+
+    /// <summary>
+    /// 按 LRU 把页面缓存压回当前档位预算：
+    /// 当前页、Agent 页面（持有进行中的会话）和仍在过渡动画里的宿主都不回收。
+    /// </summary>
+    private void TrimPageCache()
+    {
+        int budget = Math.Max(2, PerformancePolicy.PageCacheBudget);
+        int guard = 0;
+        while (_pageCache.Count > budget && guard++ < 64)
+        {
+            string? victim = _pageLru.SelectVictim(_pageCache.Keys, IsPageProtected);
+            if (victim is null) break;
+            ReleasePage(victim);
+        }
+    }
+
+    /// <summary>当前页、Agent 页面（持有进行中的会话）和仍在过渡动画里的宿主都不回收。</summary>
+    private bool IsPageProtected(string id)
+    {
+        if (string.Equals(id, _currentPage, StringComparison.Ordinal)) return true;
+        if (string.Equals(id, "mofuagent", StringComparison.Ordinal)) return true;
+        return _hostCache.TryGetValue(id, out Control? host) && PageHost.Children.Contains(host);
+    }
+
+    /// <summary>释放单个页面的缓存与视觉树引用。</summary>
+    private void ReleasePage(string pageId)
+    {
+        if (_hostCache.Remove(pageId, out Control? host))
+        {
+            if (PageHost.Children.Contains(host)) PageHost.Children.Remove(host);
+        }
+
+        if (_pageCache.Remove(pageId, out Control? page))
+        {
+            // 账号页的皮肤编辑器持有 WebView2 子窗口，必须显式释放。
+            if (page is AccountView accountView) accountView.ReleaseWebResources();
+            if (page is IDisposable disposable)
+            {
+                try
+                {
+                    disposable.Dispose();
+                }
+                catch
+                {
+                    // 页面自身的释放异常不能拖垮窗口。
+                }
+            }
+        }
+
+        _pageLru.Forget(pageId);
     }
 
     /// <summary>交叉淡出结束后把旧页面从 PageHost 里摘掉；如果它又被导航回来则保留。</summary>
@@ -615,6 +709,47 @@ public partial class MainWindow : NekoWindow
     }
 
     private void OnPluginContentChanged() => Dispatcher.UIThread.Post(RefreshCurrentPageHost);
+
+    /// <summary>当前页面缓存条目数（诊断页与性能探针用）。</summary>
+    public static int PageCacheCount => _mainInstance?._pageCache.Count ?? 0;
+
+#if !MOFU_CI
+    /// <summary>
+    /// 性能探针（<c>--perf-report</c>）：先冷启动各页面，再按同样顺序走一遍热的，
+    /// 记录同步切换耗时后写报告退出。用来对照优化前后的页面切换开销。
+    /// </summary>
+    private void RunPerformanceProbeIfRequested()
+    {
+        if (!PerfTrace.ProbeMode) return;
+
+        DispatcherTimer.RunOnce(() =>
+        {
+            var measurements = new List<(string Name, double Milliseconds)>();
+            string[] pages = PerfTrace.ProbePages.Length > 0
+                ? PerfTrace.ProbePages
+                : ["download", "instances", "music", "settings", "creator", "home"];
+
+            foreach (string page in pages)
+                measurements.Add(("cold:" + page, MeasureSwitch(page)));
+            foreach (string page in pages)
+                measurements.Add(("warm:" + page, MeasureSwitch(page)));
+
+            PerfTrace.WriteProbeReport(measurements);
+            Environment.Exit(0);
+        }, TimeSpan.FromMilliseconds(900));
+    }
+
+    private double MeasureSwitch(string pageId)
+    {
+        long startedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        Navigate(pageId);
+        return System.Diagnostics.Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
+    }
+#else
+    private void RunPerformanceProbeIfRequested()
+    {
+    }
+#endif
 
     private void RefreshCurrentPageHost()
     {
@@ -661,6 +796,8 @@ public partial class MainWindow : NekoWindow
             if (agent is not null) _pageCache.Add("mofuagent", agent);
             _hostCache.Clear();
             if (agentHost is not null) _hostCache.Add("mofuagent", agentHost);
+            _pageLru.Clear();
+            if (agent is not null) _pageLru.Touch("mofuagent");
             PageHost.Children.Clear();
             _currentHost = null;
             await YieldFrame();
@@ -713,6 +850,8 @@ public partial class MainWindow : NekoWindow
             int blurPercent = WallpaperService.Instance.BlurPercent;
             int dimPercent = WallpaperService.Instance.DimPercent;
             InAppWallpaper.SetBlurPercent(inApp ? blurPercent : 0);
+            // 游戏运行 / 轻量档：暂停轮播换图，当前这张保持显示。
+            InAppWallpaper.SetAmbientPaused(inApp && !PerformancePolicy.AmbientMotionEnabled);
             WallpaperDimLayer.IsVisible = on && dimPercent > 0;
             WallpaperDimLayer.Opacity = Math.Clamp(dimPercent, 0, 100) / 100.0;
             BackdropLayer.IsVisible = !on;
@@ -1371,16 +1510,19 @@ public partial class MainWindow : NekoWindow
 
     private void ReloadStartBarChoices()
     {
-        _instanceSnapshots = InstanceCatalog.Scan();
+        // 先用共享快照把开始栏画出来（首次启动时是空列表，几毫秒内会被后台扫描结果替换），
+        // 扫描在后台线程进行，UI 线程不再同步读游戏目录。
+        ApplyInstanceSnapshots(InstanceCatalog.Cached());
+        ReloadAccountChoices();
+        _ = RefreshInstanceSnapshotsAsync(force: false);
+    }
 
-        var desired = FindSelectedInstance() ?? _instanceSnapshots.FirstOrDefault();
-        if (desired is not null && !string.Equals(desired.Id, GameState.SelectedVersion, StringComparison.Ordinal))
-        {
-            GameState.SetVersion(desired.Id);
-        }
-
-        UpdateInstanceChip(desired);
-
+    /// <summary>
+    /// 只刷新账号芯片：账号集合变化（新增 / 删除 / 改默认）时调用，
+    /// 不再顺带触发游戏目录扫描。
+    /// </summary>
+    private void ReloadAccountChoices()
+    {
         var accounts = BuildAccountChoices();
         var desiredAccount = accounts.FirstOrDefault(a => a.Name == GameState.SelectedAccount)
                              ?? accounts.FirstOrDefault();
@@ -1395,6 +1537,48 @@ public partial class MainWindow : NekoWindow
 
         UpdateAccountChip(_selectedAccount);
         RefreshTrayMenu();
+    }
+
+    /// <summary>
+    /// 只刷新实例芯片：实例增删 / 导入 / 下载完成后调用，
+    /// 不再重读账号存储（那是三次账号文件的枚举）。
+    /// </summary>
+    private void ReloadInstanceChoices()
+    {
+        ApplyInstanceSnapshots(InstanceCatalog.Cached());
+        RefreshTrayMenu();
+        _ = RefreshInstanceSnapshotsAsync(force: false);
+    }
+
+    /// <summary>后台取实例列表；拿到新快照后只更新实例相关控件，不重建账号列表。</summary>
+    private async System.Threading.Tasks.Task RefreshInstanceSnapshotsAsync(bool force)
+    {
+        try
+        {
+            IReadOnlyList<InstanceSnapshot> snapshots =
+                await InstanceCatalog.ScanAsync(force).ConfigureAwait(true);
+            if (ReferenceEquals(snapshots, _instanceSnapshots)) return;
+
+            ApplyInstanceSnapshots(snapshots);
+            RefreshTrayMenu();
+        }
+        catch
+        {
+            // 扫描失败时开始栏保留上一次的列表，不影响启动。
+        }
+    }
+
+    private void ApplyInstanceSnapshots(IReadOnlyList<InstanceSnapshot> snapshots)
+    {
+        _instanceSnapshots = snapshots;
+
+        var desired = FindSelectedInstance() ?? snapshots.FirstOrDefault();
+        if (desired is not null && !string.Equals(desired.Id, GameState.SelectedVersion, StringComparison.Ordinal))
+        {
+            GameState.SetVersion(desired.Id);
+        }
+
+        UpdateInstanceChip(desired);
     }
 
     private InstanceSnapshot? FindSelectedInstance()
@@ -2503,6 +2687,17 @@ public partial class MainWindow : NekoWindow
         }
     }
 
+    /// <summary>窗口最小化 / 收进托盘：挂起装饰动画与壁纸轮播，恢复时按用户设置继续。</summary>
+    private void UpdateAmbientSuspension()
+    {
+        bool idle = WindowState == WindowState.Minimized || !IsVisible;
+        UiAnimations.Suspended = idle;
+        WallpaperSurface.SetAmbientPaused(idle || !PerformancePolicy.AmbientMotionEnabled);
+
+        // 最小化 / 托盘是回收内存的好时机：把图片缓存压回当前预算，用户看不见但立刻省内存。
+        if (idle) PerformancePolicy.TrimCaches();
+    }
+
     private void HideToTray()
     {
         if (!HasTray)
@@ -2732,12 +2927,12 @@ public partial class MainWindow : NekoWindow
 
     private void OnLaunchBarRefreshRequested()
     {
-        ReloadStartBarChoices();
+        ReloadInstanceChoices();
         SyncLaunchState();
     }
 
-    /// <summary>账号集合变了（任意入口新增 / 删除 / 改默认）：开始栏重读存储，列表不再停留在旧快照。</summary>
-    private void OnAccountsChanged() => ReloadStartBarChoices();
+    /// <summary>账号集合变了（任意入口新增 / 删除 / 改默认）：只重读账号，不碰实例目录。</summary>
+    private void OnAccountsChanged() => ReloadAccountChoices();
 
     private void SyncLaunchState()
     {
@@ -3007,6 +3202,7 @@ public partial class MainWindow : NekoWindow
         LaunchController.Shared.ProgressChanged -= OnLaunchProgressChanged;
         DownloadTaskService.Flush();
         LaunchBarRefresh.Requested -= OnLaunchBarRefreshRequested;
+        PerformancePolicy.Changed -= OnPerformancePolicyChanged;
         ThemeManager.ThemeChanged -= OnThemeChanged;
         L.LanguageChanged -= OnLanguageChanged;
         WallpaperService.Instance.Changed -= OnWallpaperChanged;

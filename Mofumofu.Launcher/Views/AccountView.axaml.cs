@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
@@ -40,7 +40,7 @@ public partial class AccountView : UserControl
     private static readonly TimeSpan SkinResolveTimeout = TimeSpan.FromSeconds(4);
 
     private readonly ObservableCollection<AccountRow> _accounts = new();
-    private readonly DispatcherTimer _skinEditorTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly DispatcherTimer _skinEditorTimer = AmbientTimers.Create(TimeSpan.FromMilliseconds(250));
     private WebRegionHost? _skinEditorHost;
     private AccountRow? _skinEditorRow;
     private int _skinEditorTicks;

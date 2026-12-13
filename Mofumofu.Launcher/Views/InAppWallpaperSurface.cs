@@ -146,6 +146,21 @@ public sealed class InAppWallpaperSurface : Panel
         _slideIndex = 0;
     }
 
+    /// <summary>
+    /// 暂停 / 恢复轮播：游戏运行或进入轻量档时停掉定时换图，
+    /// 当前这张仍然留在屏幕上，不会变成空白。
+    /// </summary>
+    public void SetAmbientPaused(bool paused)
+    {
+        if (paused)
+        {
+            _slideTimer.Stop();
+            return;
+        }
+
+        if (!_slideTimer.IsEnabled && _slides.Count > 0) _slideTimer.Start();
+    }
+
     private async Task LoadAndShowAsync(string path)
     {
         if (_loading) return;

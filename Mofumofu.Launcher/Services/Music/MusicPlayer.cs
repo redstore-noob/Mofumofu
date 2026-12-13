@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -17,7 +17,7 @@ public sealed class MusicPlayer : IDisposable
     // 单个在线音频的体积上限，防止恶意/异常响应把缓存文件无限写盘。
     private const int MaxAudioBytes = 256 * 1024 * 1024;
 
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly DispatcherTimer _timer = AmbientTimers.Create(TimeSpan.FromMilliseconds(250));
     private WaveOutEvent? _output;
     private WaveStream? _reader;
     private bool _disposed;

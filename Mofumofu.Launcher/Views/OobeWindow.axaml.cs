@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -222,7 +222,7 @@ public partial class OobeWindow : NekoWindow
     {
         if (_persistTimer is null)
         {
-            _persistTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            _persistTimer = AmbientTimers.Create(TimeSpan.FromMilliseconds(400));
             _persistTimer.Tick += (_, _) =>
             {
                 _persistTimer.Stop();
@@ -525,7 +525,7 @@ public partial class OobeWindow : NekoWindow
 
         if (_accentPreviewTimer is null)
         {
-            _accentPreviewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(90) };
+            _accentPreviewTimer = AmbientTimers.Create(TimeSpan.FromMilliseconds(90));
             _accentPreviewTimer.Tick += (_, _) =>
             {
                 _accentPreviewTimer.Stop();

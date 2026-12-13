@@ -96,7 +96,7 @@ public partial class ServersView : UserControl
         FileEditor.TextArea.Caret.PositionChanged += (_, _) => UpdateEditorCaret();
         ConfigureEditor();
 
-        _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _refreshTimer = AmbientTimers.Create(TimeSpan.FromSeconds(1));
         _refreshTimer.Tick += OnRefreshTick;
         _refreshTimer.Start();
 

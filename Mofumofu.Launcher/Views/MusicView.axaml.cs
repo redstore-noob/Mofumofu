@@ -42,8 +42,8 @@ public partial class MusicView : UserControl
 
     private MusicSettings _settings => _service.Settings;
 
-    private readonly DispatcherTimer _cloudDebounce = new() { Interval = TimeSpan.FromMilliseconds(500) };
-    private readonly DispatcherTimer _saveTimer = new() { Interval = TimeSpan.FromMilliseconds(700) };
+    private readonly DispatcherTimer _cloudDebounce = AmbientTimers.Create(TimeSpan.FromMilliseconds(500));
+    private readonly DispatcherTimer _saveTimer = AmbientTimers.Create(TimeSpan.FromMilliseconds(700));
 
     private List<MusicItem> _local = [];
     private List<MusicItem> _cloud = [];
@@ -66,7 +66,7 @@ public partial class MusicView : UserControl
     private bool _savePending;
 
     /// <summary>定时把当前播放位置记下来，重启后可以从上次的位置继续。</summary>
-    private readonly DispatcherTimer _positionSaveTimer = new() { Interval = TimeSpan.FromSeconds(15) };
+    private readonly DispatcherTimer _positionSaveTimer = AmbientTimers.Create(TimeSpan.FromSeconds(15));
 
     /// <summary>启动时恢复了上次播放的曲目：用户第一次点播放时从上次的位置继续。</summary>
     private bool _resumePending;

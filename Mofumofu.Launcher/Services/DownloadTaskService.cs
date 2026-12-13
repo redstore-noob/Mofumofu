@@ -238,8 +238,67 @@ internal sealed class DownloadTaskCore
             snapshot = entry.Snapshot();
         }
 
-        Post(() => DownloadTaskService.Changed?.Invoke(snapshot));
+        NotifyProgress(snapshot);
         MaybePersist();
+    }
+
+    /// <summary>进度通知的最小间隔：下载按块回调时同一窗口内只投递最后一次，避免 Dispatcher 队列被刷爆。</summary>
+    private const int NotifyCoalesceMs = 100;
+
+    private readonly object _notifySync = new();
+    private DownloadTaskSnapshot? _pendingNotify;
+    private long _lastNotifyTick;
+    private bool _notifyScheduled;
+
+    /// <summary>合并高频进度通知；<see cref="Finish"/> 等终态永远立即投递，不会丢。</summary>
+    private void NotifyProgress(DownloadTaskSnapshot snapshot)
+    {
+        long now = Environment.TickCount64;
+        lock (_notifySync)
+        {
+            long elapsed = _lastNotifyTick == 0 ? NotifyCoalesceMs : now - _lastNotifyTick;
+            if (elapsed >= NotifyCoalesceMs)
+            {
+                _lastNotifyTick = now;
+                _pendingNotify = null;
+            }
+            else
+            {
+                _pendingNotify = snapshot;
+                if (_notifyScheduled) return;
+
+                _notifyScheduled = true;
+                Avalonia.Threading.DispatcherTimer.RunOnce(FlushPendingNotify,
+                    TimeSpan.FromMilliseconds(Math.Max(1, NotifyCoalesceMs - elapsed)));
+                return;
+            }
+        }
+
+        Post(() => DownloadTaskService.Changed?.Invoke(snapshot));
+    }
+
+    private void FlushPendingNotify()
+    {
+        DownloadTaskSnapshot? pending;
+        lock (_notifySync)
+        {
+            pending = _pendingNotify;
+            _pendingNotify = null;
+            _notifyScheduled = false;
+            _lastNotifyTick = Environment.TickCount64;
+        }
+
+        if (pending is not null) Post(() => DownloadTaskService.Changed?.Invoke(pending));
+    }
+
+    /// <summary>终态投递前丢掉还没发出去的中间进度，避免旧快照盖住新状态。</summary>
+    private void DropPendingNotify()
+    {
+        lock (_notifySync)
+        {
+            _pendingNotify = null;
+            _lastNotifyTick = Environment.TickCount64;
+        }
     }
 
     public void Finish(string id, DownloadTaskState state, string? detail)
@@ -282,6 +341,7 @@ internal sealed class DownloadTaskCore
 
         if (state == DownloadTaskState.Cancelled) RunCleanup(entry);
         Persist();
+        DropPendingNotify();
         Post(() => DownloadTaskService.Changed?.Invoke(snapshot));
     }
 

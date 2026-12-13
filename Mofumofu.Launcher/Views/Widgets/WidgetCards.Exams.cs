@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -91,7 +91,7 @@ internal static partial class WidgetCards
         card.LayoutUpdated += (_, _) => MaybeAskForDate();
         card.AttachedToVisualTree += (_, _) => MaybeAskForDate();
 
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        var timer = AmbientTimers.Create(TimeSpan.FromMinutes(1));
         timer.Tick += (_, _) =>
         {
             if (card.IsEffectivelyVisible) Render();

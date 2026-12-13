@@ -29,6 +29,25 @@ public static class UiAnimations
     private static readonly TransformOperations TranslateYIdentity = TransformOperations.Parse("translateY(0px) scale(1)");
 
     private static bool _enabled = true;
+    private static bool _suspended;
+    private static bool _windowActive = true;
+
+    /// <summary>
+    /// 主窗口当前是否处于激活状态。失焦时装饰性动画降到约 30fps，
+    /// 页面 / 侧栏等交互动画不受影响（它们由 <see cref="Enabled"/> 控制）。
+    /// </summary>
+    public static bool WindowActive
+    {
+        get => _windowActive;
+        set => _windowActive = value;
+    }
+
+    /// <summary>
+    /// 装饰性动画的帧间隔（毫秒）：窗口失焦、轻量档、游戏模式下降到 33ms（约 30fps），
+    /// 其余情况保持 16ms。持续旋转类控件按这个间隔跳帧即可，不必改计时器本身。
+    /// </summary>
+    public static int DecorativeFrameMilliseconds =>
+        !_windowActive || PerformancePolicy.AmbientMotionEnabled == false ? 33 : 16;
 
     /// <summary>动画总开关变化。持续动画控件用它暂停 / 恢复，避免关掉动画后仍在后台空转。</summary>
     public static event Action? EnabledChanged;
@@ -36,15 +55,37 @@ public static class UiAnimations
     /// <summary>动画总开关。同时镜像到 NekoUI 的荡入 / 荡出与漂移引擎。</summary>
     public static bool Enabled
     {
-        get => _enabled;
+        get => _enabled && !_suspended;
         set
         {
             if (_enabled == value) return;
             _enabled = value;
-            NekoSwing.Enabled = value;
-            NekoDrift.Enabled = value;
+            SyncEngines();
             EnabledChanged?.Invoke();
         }
+    }
+
+    /// <summary>
+    /// 窗口最小化 / 收进托盘时的临时挂起：不改用户设置，恢复后按原设置继续。
+    /// 持续动画控件订阅 <see cref="EnabledChanged"/> 就会跟着停表。
+    /// </summary>
+    public static bool Suspended
+    {
+        get => _suspended;
+        set
+        {
+            if (_suspended == value) return;
+            _suspended = value;
+            SyncEngines();
+            EnabledChanged?.Invoke();
+        }
+    }
+
+    private static void SyncEngines()
+    {
+        bool on = _enabled && !_suspended;
+        NekoSwing.Enabled = on;
+        NekoDrift.Enabled = on;
     }
 
     /// <summary>
@@ -999,6 +1040,8 @@ public static class UiAnimations
     {
         if (!States.TryGetValue(target, out AnimationState? state)) return;
 
+        // 动画收尾计时器每次动画都会新建一个、跑完即弃：不登记到诊断表里，
+        // 否则高频动画会把登记表变成热点（这里只需要保证动画本身不被拖慢）。
         var timer = new DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(Math.Max(1, delayMilliseconds)),

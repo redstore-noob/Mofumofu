@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
@@ -94,7 +94,7 @@ public partial class AgentChatPage : UserControl
             ConfirmHandler = ApproveToolAsync,
         };
 
-        _streamTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(70) };
+        _streamTimer = AmbientTimers.Create(TimeSpan.FromMilliseconds(70));
         _streamTimer.Tick += (_, _) => FlushStreaming();
 
         BuildUi();

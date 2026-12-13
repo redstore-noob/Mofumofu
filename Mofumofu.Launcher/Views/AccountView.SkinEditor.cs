@@ -84,6 +84,26 @@ public partial class AccountView
 
     private void OnCloseSkinEditorClick(object? sender, RoutedEventArgs e) => CloseSkinEditor();
 
+    /// <summary>账户页被页面缓存回收时调用：把 WebView2 子窗口彻底释放，避免静态宿主列表把整页一起留住。</summary>
+    internal void ReleaseWebResources()
+    {
+        _skinEditorTimer.Stop();
+        if (_skinEditorHost is null) return;
+
+        try
+        {
+            _skinEditorHost.MessageReceived -= OnSkinEditorMessage;
+            _skinEditorHost.Dispose();
+        }
+        catch
+        {
+            // 释放失败不影响页面被回收。
+        }
+
+        _skinEditorHost = null;
+        _skinEditorRow = null;
+    }
+
     private async void CloseSkinEditor()
     {
         _skinEditorTimer.Stop();

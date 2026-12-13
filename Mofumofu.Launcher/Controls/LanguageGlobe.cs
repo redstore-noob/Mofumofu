@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -77,7 +77,7 @@ public sealed class LanguageGlobe : Control
         Focusable = true;
         Cursor = new Cursor(StandardCursorType.Hand);
 
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _timer = AmbientTimers.Create(TimeSpan.FromMilliseconds(16));
         _timer.Tick += (_, _) => Tick();
         DetachedFromVisualTree += (_, _) =>
         {

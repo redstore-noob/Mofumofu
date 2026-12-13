@@ -1,4 +1,4 @@
-using NekoUI.Controls;
+﻿using NekoUI.Controls;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -398,7 +398,7 @@ internal static partial class WidgetCards
         var dateText = WidgetChrome.Caption(L.T("Home.Clock.Date", "{0} 月 {1} 日 {2}",
             DateTime.Now.Month, DateTime.Now.Day, WeekdayName(DateTime.Now.DayOfWeek)));
 
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        var timer = AmbientTimers.Create(TimeSpan.FromSeconds(1));
         timer.Tick += (_, _) =>
         {
             var now = DateTime.Now;
@@ -738,7 +738,7 @@ internal static partial class WidgetCards
         controls.Children.Add(WidgetChrome.IconButton("IconMediaNext",
             L.T("Home.Pomodoro.SkipTip", "跳到下一阶段"), () => AdvancePhase(false)));
 
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        var timer = AmbientTimers.Create(TimeSpan.FromMilliseconds(250));
         timer.Tick += (_, _) =>
         {
             if (!running) return;
@@ -805,7 +805,7 @@ internal static partial class WidgetCards
         valueText.FontFamily = ThemeTokens.MonoFont;
         valueText.FontSize = 18;
 
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        var timer = AmbientTimers.Create(TimeSpan.FromMinutes(1));
         timer.Tick += (_, _) =>
         {
             if (card.IsEffectivelyVisible) Refresh();

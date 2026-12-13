@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Globalization;
 using Avalonia;
@@ -45,7 +45,7 @@ public sealed class LanguageTransitionOverlay : Control
     public LanguageTransitionOverlay()
     {
         IsHitTestVisible = true;
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _timer = AmbientTimers.Create(TimeSpan.FromMilliseconds(16));
         _timer.Tick += (_, _) => Tick();
         DetachedFromVisualTree += (_, _) => _timer.Stop();
     }

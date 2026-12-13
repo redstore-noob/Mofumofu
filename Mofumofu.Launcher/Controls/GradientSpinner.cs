@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
@@ -17,6 +17,7 @@ public sealed class GradientSpinner : UserControl
     private readonly DispatcherTimer _timer;
     private readonly RotateTransform _rotation = new();
     private double _angle;
+    private long _lastFrameAt;
     private bool _isAttached;
     private readonly List<IDisposable> _visibilitySubscriptions = new();
 
@@ -36,7 +37,7 @@ public sealed class GradientSpinner : UserControl
         Content = _ring;
         ApplyBrush();
 
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _timer = AmbientTimers.Create(TimeSpan.FromMilliseconds(16));
         _timer.Tick += (_, _) =>
         {
             if (!ShouldAnimate)
@@ -44,6 +45,11 @@ public sealed class GradientSpinner : UserControl
                 _timer.Stop();
                 return;
             }
+
+            // 失焦 / 轻量档 / 游戏模式下装饰动画降帧：按策略间隔跳帧，计时器本身不动。
+            long now = Environment.TickCount64;
+            if (now - _lastFrameAt < UiAnimations.DecorativeFrameMilliseconds) return;
+            _lastFrameAt = now;
             Rotate();
         };
         AttachedToVisualTree += (_, _) =>

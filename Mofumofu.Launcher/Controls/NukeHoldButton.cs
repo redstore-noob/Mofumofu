@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
@@ -101,7 +101,7 @@ public sealed class NukeHoldButton : Border
         track.Children.Add(new TnoFrame { IsHitTestVisible = false });
         Child = track;
 
-        _holdTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _holdTimer = AmbientTimers.Create(TimeSpan.FromMilliseconds(16));
         _holdTimer.Tick += OnHoldTick;
 
         PointerPressed += OnPointerPressed;
@@ -329,7 +329,7 @@ public sealed class NukeHoldButton : Border
 
         var clock = Stopwatch.StartNew();
         _drainTimer?.Stop();
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        var timer = AmbientTimers.Create(TimeSpan.FromMilliseconds(16));
         _drainTimer = timer;
         timer.Tick += (_, _) =>
         {
