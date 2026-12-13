@@ -82,6 +82,20 @@ public static class FrameProbe
         public bool Attached { get; set; }
     }
 
+    /// <summary>一块毛玻璃面的身份（顺序按绘制先后）。</summary>
+    public sealed class GlassItem
+    {
+        public int Index { get; set; }
+        public string Type { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Classes { get; set; } = "";
+        public double X { get; set; }
+        public double Y { get; set; }
+        public double Width { get; set; }
+        public double Height { get; set; }
+        public double AreaDevicePx { get; set; }
+    }
+
     /// <summary>一次切页的细节。</summary>
     public sealed class NavInfo
     {
@@ -121,6 +135,27 @@ public static class FrameProbe
         /// <summary>滚动场景：内容高度与实际滚动的距离。</summary>
         public double ScrollExtent { get; set; }
         public double ScrollTravel { get; set; }
+
+        /// <summary>滚动场景：实际执行的滚动步数。步数固定后 A/B 的滚动距离才可比。</summary>
+        public int ScrollSteps { get; set; }
+
+        /// <summary>滚动场景：视口内可见的毛玻璃面数量。成本是否随面数增长，靠这个判定。</summary>
+        public int GlassSurfaces { get; set; }
+
+        /// <summary>滚动场景：视口内可见毛玻璃面的设备像素面积（已乘渲染缩放平方）。</summary>
+        public double GlassAreaDevicePx { get; set; }
+
+        /// <summary>滚动场景：每个滚动帧消耗的进程 CPU 时间（含渲染线程）。绕开 vsync 量化看真实成本。</summary>
+        public double CpuMsPerFrame { get; set; }
+
+        /// <summary>滚动场景：本段滚动总共消耗的进程 CPU 时间。</summary>
+        public double CpuMs { get; set; }
+
+        /// <summary>滚动场景：视口内每块毛玻璃面的身份与位置，用来做逐块成本归因。</summary>
+        public List<GlassItem> GlassItems { get; set; } = [];
+
+        /// <summary>诊断或跳过原因（例如该页没有可滚内容）。</summary>
+        public string Note { get; set; } = "";
     }
 
     /// <summary>把结果写成 JSON 报告。</summary>
@@ -447,18 +482,39 @@ public static class FrameProbeRunner
 
             foreach (string page in probePages)
             {
-            navigate(page);
-            await Task.Delay(700);
+                navigate(page);
+                await Task.Delay(700);
 
-            // 只在当前页面宿主里找滚动容器：整棵树里还挂着已停用页面（保留挂载），
-            // 它们的滚动容器根本不在屏幕上，测到的帧率没有意义。
-            Control? host = currentHost?.Invoke();
-            ScrollViewer? viewer = FindScrollViewer(host ?? root);
-            if (viewer is not null && viewer.Extent.Height > viewer.Viewport.Height)
-            {
+                // 只在当前页面宿主里找滚动容器：整棵树里还挂着已停用页面（保留挂载），
+                // 它们的滚动容器根本不在屏幕上，测到的帧率没有意义。
+                Control? host = currentHost?.Invoke();
+                Control scope = host ?? root;
+                ScrollViewer? viewer = FindScrollViewer(scope);
+                if (viewer is null || viewer.Extent.Height <= viewer.Viewport.Height + 1)
+                {
+                    // 明确留一条「这页没有可滚内容」，别让缺失的页面在报告里凭空消失。
+                    results.Add(new FrameProbe.ScenarioResult
+                    {
+                        Name = "scroll-" + page + "-skipped",
+                        Note = viewer is null ? "当前页面没有 ScrollViewer" : "内容未超出视口，没有可滚距离",
+                        ScrollExtent = viewer?.Extent.Height ?? 0,
+                    });
+                    continue;
+                }
+
+                // 视口内有多少块毛玻璃面（以及它们的设备像素面积）决定了这一页滚动的下限成本。
+                // 只在产品默认状态下量一次，诊断变体改动的面数不参与统计。
+                Rect viewportRect = RectIn(top, viewer);
+                (List<FrameProbe.GlassItem> glassItems, double glassArea) =
+                    CollectGlass(top, scope, viewportRect, top.RenderScaling);
+
                 foreach (string variant in probeVariants)
                 {
                     ApplyEffectMode(root, variant);
+                    ApplyGlassLimit(top, scope, viewportRect, variant);
+                    Border? sharedLayer = InstallSharedGlass(top, host, scope, viewportRect, variant);
+                    (Action Update, Action Cleanup)? imageGlass =
+                        top is Control window ? InstallImageGlass(top, window, scope, viewportRect, variant, top.RenderScaling) : null;
 
                     Control? wallpaper = FindByName(root, "InAppWallpaper");
                     if (variant.StartsWith("wallcache", StringComparison.Ordinal) && wallpaper is not null)
@@ -469,45 +525,52 @@ public static class FrameProbeRunner
                     await Task.Delay(300);
 
                     var sampler = new FrameSampler();
+                    double startMs = FrameSampler.NowMs;
                     sampler.Start(top);
-                    sampler.MarkActive(FrameSampler.NowMs, FrameSampler.NowMs + 2400);
 
-                    double direction = 1;
+                    // 固定步数 + 逐帧推进：步数一致，滚动距离才一致；由渲染帧驱动，
+                    // 才不会被定时器 15.6ms 精度限住（120Hz 屏上那是致命的）。
+                    int steps = ScrollSteps;
                     double travel = 0;
-                    double lastOffset = viewer.Offset.Y;
-                    for (int i = 0; i < 120 && sampler.IsRunning; i++)
+                    TimeSpan cpuBefore = Process.GetCurrentProcess().TotalProcessorTime;
+                    await ScrollByFrames(top, viewer, steps, (_, moved) =>
                     {
-                        double extent = Math.Max(0, viewer.Extent.Height - viewer.Viewport.Height);
-                        double offset = viewer.Offset.Y + direction * 24d;
-                        if (offset <= 0 || offset >= extent)
-                        {
-                            direction = -direction;
-                            offset = Math.Clamp(offset, 0, extent);
-                        }
-
-                        viewer.Offset = new Vector(viewer.Offset.X, offset);
-                        travel += Math.Abs(viewer.Offset.Y - lastOffset);
-                        lastOffset = viewer.Offset.Y;
-                        if (i == 60)
-                        {
-                            string shotName = "scroll-" + variant + "-mid.png";
-                            string? shotDir = Path.GetDirectoryName(Path.GetFullPath(FrameProbe.ReportPath ?? "perf-frames.json"));
-                            FrameProbeRunner.Capture(root, Path.Combine(shotDir ?? ".", Path.GetFileNameWithoutExtension(FrameProbe.ReportPath ?? "perf-frames.json") + "." + shotName));
-                        }
-                        await Task.Delay(16);
-                    }
+                        travel = moved;
+                        imageGlass?.Update();
+                    });
+                    TimeSpan cpuAfter = Process.GetCurrentProcess().TotalProcessorTime;
 
                     sampler.Stop();
+                    // 活跃区间按实际滚动时长补记：慢变体的窗口更长，不能沿用固定窗口。
+                    sampler.MarkActive(startMs, FrameSampler.NowMs);
+
+                    // 抓帧放到采样结束之后：抓帧本身要花几十毫秒，夹在滚动中间会污染统计。
+                    if (variant is "plain" or "shared" or "image" or "imagefixed" or "imagets")
+                    {
+                        double middle = Math.Max(0, (viewer.Extent.Height - viewer.Viewport.Height) / 2);
+                        viewer.Offset = new Vector(viewer.Offset.X, middle);
+                        await Task.Delay(250);
+                        string shotName = "scroll-" + page + "-" + variant + "-mid.png";
+                        string? shotDir = Path.GetDirectoryName(Path.GetFullPath(FrameProbe.ReportPath ?? "perf-frames.json"));
+                        FrameProbeRunner.Capture(root, Path.Combine(shotDir ?? ".", Path.GetFileNameWithoutExtension(FrameProbe.ReportPath ?? "perf-frames.json") + "." + shotName));
+                    }
                     if (host is not null) host.CacheMode = null;
                     if (wallpaper is not null) wallpaper.CacheMode = null;
+                    if (sharedLayer?.Parent is Panel owner) owner.Children.Remove(sharedLayer);
+                    imageGlass?.Cleanup();
                     RestoreEffects(root);
                     var result = sampler.Summarize("scroll-" + page + "-" + variant);
                     result.ScrollExtent = viewer.Extent.Height;
                     result.ScrollTravel = travel;
+                    result.ScrollSteps = steps;
+                    result.CpuMs = (cpuAfter - cpuBefore).TotalMilliseconds;
+                    result.CpuMsPerFrame = steps > 0 ? result.CpuMs / steps : 0;
+                    result.GlassSurfaces = glassItems.Count;
+                    result.GlassAreaDevicePx = glassArea;
+                    result.GlassItems = glassItems;
                     results.Add(result);
                     await Task.Delay(300);
                 }
-            }
             }
         }
 
@@ -749,6 +812,359 @@ public static class FrameProbeRunner
         catch
         {
             return null;
+        }
+    }
+
+    /// <summary>滚动场景的步数：固定下来 A/B 才能对齐滚动距离。</summary>
+    private const int ScrollSteps = 240;
+
+    /// <summary>
+    /// 按帧驱动滚动：每来一帧推进一次偏移。用计时器驱动会被 15.6ms 的定时器精度限住，
+    /// 量到的不是界面出帧能力，而是定时器的分辨率。
+    /// </summary>
+    private static Task ScrollByFrames(TopLevel top, ScrollViewer viewer, int steps, Action<int, double> onStep)
+    {
+        var done = new TaskCompletionSource();
+        int step = 0;
+        double direction = 1;
+        double travel = 0;
+
+        void Next(TimeSpan _)
+        {
+            double extent = Math.Max(0, viewer.Extent.Height - viewer.Viewport.Height);
+            double offset = viewer.Offset.Y + direction * 24d;
+            if (offset <= 0 || offset >= extent)
+            {
+                direction = -direction;
+                offset = Math.Clamp(offset, 0, extent);
+            }
+
+            travel += Math.Abs(offset - viewer.Offset.Y);
+            viewer.Offset = new Vector(viewer.Offset.X, offset);
+            onStep(step, travel);
+            step++;
+            if (step >= steps)
+            {
+                done.SetResult();
+                return;
+            }
+
+            top.RequestAnimationFrame(Next);
+        }
+
+        top.RequestAnimationFrame(Next);
+        return done.Task;
+    }
+
+    /// <summary>把视觉元素换算成窗口坐标系里的矩形。</summary>
+    private static Rect RectIn(Visual top, Visual visual)
+    {
+        try
+        {
+            Matrix? matrix = visual.TransformToVisual(top);
+            return matrix is null ? default : new Rect(visual.Bounds.Size).TransformToAABB(matrix.Value);
+        }
+        catch
+        {
+            return default;
+        }
+    }
+
+    /// <summary>收集视口内可见的毛玻璃面（按绘制先后），并算好各自的设备像素面积。</summary>
+    private static (List<FrameProbe.GlassItem> Items, double AreaDevicePx) CollectGlass(
+        Visual top, Control scope, Rect viewport, double scaling)
+    {
+        List<FrameProbe.GlassItem> items = [];
+        double area = 0;
+        try
+        {
+            foreach (Visual visual in scope.GetVisualDescendants())
+            {
+                if (visual.BackdropEffect is null) continue;
+                Rect bounds = RectIn(top, visual);
+                Rect visible = bounds.Intersect(viewport);
+                if (visible.Width <= 0 || visible.Height <= 0) continue;
+
+                double itemArea = visible.Width * visible.Height * scaling * scaling;
+                area += itemArea;
+                items.Add(new FrameProbe.GlassItem
+                {
+                    Index = items.Count,
+                    Type = visual.GetType().Name,
+                    Name = visual.Name ?? "",
+                    Classes = visual is Control control ? string.Join(' ', control.Classes) : "",
+                    X = Math.Round(bounds.X),
+                    Y = Math.Round(bounds.Y),
+                    Width = Math.Round(bounds.Width),
+                    Height = Math.Round(bounds.Height),
+                    AreaDevicePx = Math.Round(itemArea),
+                });
+            }
+        }
+        catch
+        {
+        }
+
+        return (items, area);
+    }
+
+    /// <summary>
+    /// 诊断变体：capN 只保留前 N 块毛玻璃面，onlyN 只保留第 N 块（其余临时摘掉效果）。
+    /// 用来判断成本是随面数增长还是某些面特别贵。
+    /// </summary>
+    private static void ApplyGlassLimit(Visual top, Control scope, Rect viewport, string variant)
+    {
+        bool keepFirst = variant.StartsWith("cap", StringComparison.Ordinal);
+        bool keepOnly = variant.StartsWith("only", StringComparison.Ordinal);
+        if (!keepFirst && !keepOnly) return;
+
+        int offset = keepFirst ? 3 : 4;
+        if (!int.TryParse(variant.AsSpan(offset), NumberStyles.Integer, CultureInfo.InvariantCulture, out int limit)) return;
+
+        int seen = 0;
+        try
+        {
+            foreach (Visual visual in scope.GetVisualDescendants())
+            {
+                if (visual.BackdropEffect is null) continue;
+                Rect visible = RectIn(top, visual).Intersect(viewport);
+                if (visible.Width <= 0 || visible.Height <= 0) continue;
+
+                bool keep = keepFirst ? seen < limit : seen == limit;
+                seen++;
+                if (keep) continue;
+                visual.BackdropEffect = null;
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    /// <summary>
+    /// 诊断变体 shared / sharedfull：把页面里所有卡片的毛玻璃合并到「一块」页面级玻璃层上。
+    /// shared 用卡片轮廓裁剪（只在卡片底下模糊），sharedfull 整页模糊（对照组）。
+    /// 用来验证「毛玻璃成本随面数超线性增长」这个假设。
+    /// </summary>
+    private static Border? InstallSharedGlass(Visual top, Control host, Control scope, Rect viewport, string variant)
+    {
+        if (variant is not ("shared" or "sharedfull")) return null;
+        if (top is not Control window || FindByName(window, "PageHost") is not Panel panel) return null;
+
+        try
+        {
+            var layer = new Border
+            {
+                IsHitTestVisible = false,
+                BackdropEffect = new BlurEffect { Radius = GlassEffects.BlurRadius },
+                BackdropEffectCache = NekoUI.Controls.NekoGlass.RetainedCache,
+            };
+
+            if (variant == "shared")
+            {
+                Rect layerRect = RectIn(top, panel);
+                var group = new GeometryGroup { FillRule = FillRule.NonZero };
+                foreach (Visual visual in scope.GetVisualDescendants())
+                {
+                    if (visual.BackdropEffect is null) continue;
+                    Rect visible = RectIn(top, visual).Intersect(viewport);
+                    if (visible.Width <= 0 || visible.Height <= 0) continue;
+
+                    var local = new Rect(
+                        visible.X - layerRect.X, visible.Y - layerRect.Y, visible.Width, visible.Height);
+                    group.Children.Add(new RectangleGeometry(local, 18, 18));
+                }
+
+                layer.Clip = group;
+            }
+
+            panel.Children.Insert(0, layer);
+
+            // 页面里的卡片自己不再各截一张 backdrop
+            foreach (Visual visual in scope.GetVisualDescendants())
+            {
+                if (visual.BackdropEffect is not null) visual.BackdropEffect = null;
+            }
+
+            return layer;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 诊断变体 image：把静态背景预模糊成一张位图，每张卡片前面放一层按自身位置采样这张图的表面。
+    /// 滚动期间既不截背景也不做模糊，成本应当接近「无玻璃」。
+    /// </summary>
+    private static (Action Update, Action Cleanup)? InstallImageGlass(
+        Visual top, Control window, Control scope, Rect viewport, string variant, double scaling)
+    {
+        if (variant is not ("image" or "imagefixed" or "imagets")) return null;
+        bool byTransform = variant == "imagets";
+        if (FindByName(window, "PageHost") is not Panel pageHost) return null;
+
+        try
+        {
+            List<Visual> cards = [];
+            foreach (Visual visual in scope.GetVisualDescendants())
+            {
+                if (visual.BackdropEffect is null) continue;
+                Rect visible = RectIn(top, visual).Intersect(viewport);
+                if (visible.Width <= 0 || visible.Height <= 0) continue;
+                cards.Add(visual);
+                visual.BackdropEffect = null;
+            }
+
+            RenderTargetBitmap? blurred = BuildBlurredBackdrop(window, scaling);
+            if (blurred is null) return null;
+
+            List<(Border Layer, Visual Card, ImageBrush Brush)> layers = [];
+            foreach (Visual card in cards)
+            {
+                var brush = new ImageBrush(blurred)
+                {
+                    Stretch = Stretch.Fill,
+                    TileMode = TileMode.None,
+                    SourceRect = new RelativeRect(0, 0, 1, 1, RelativeUnit.Relative),
+                    DestinationRect = new RelativeRect(0, 0, 1, 1, RelativeUnit.Relative),
+                };
+
+                Border layer;
+                if (byTransform)
+                {
+                    // 整张预模糊图铺满窗口，靠变换把它挪到卡片位置：每帧只写变换，不动纹理。
+                    var image = new Border
+                    {
+                        Width = window.Bounds.Width,
+                        Height = window.Bounds.Height,
+                        Background = brush,
+                        RenderTransform = new TranslateTransform(),
+                    };
+                    layer = new Border
+                    {
+                        IsHitTestVisible = false,
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                        VerticalAlignment = VerticalAlignment.Top,
+                        ClipToBounds = true,
+                        RenderTransform = new TranslateTransform(),
+                        Child = image,
+                    };
+                }
+                else
+                {
+                    layer = new Border
+                    {
+                        IsHitTestVisible = false,
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                        VerticalAlignment = VerticalAlignment.Top,
+                        Background = brush,
+                        ClipToBounds = true,
+                    };
+                }
+
+                pageHost.Children.Insert(0, layer);
+                layers.Add((layer, card, brush));
+            }
+
+            void Update()
+            {
+                Rect hostRect = RectIn(top, pageHost);
+                foreach ((Border layer, Visual card, ImageBrush brush) in layers)
+                {
+                    Rect rect = RectIn(top, card);
+                    if (byTransform)
+                    {
+                        if (layer.RenderTransform is TranslateTransform move)
+                        {
+                            move.X = rect.X - hostRect.X;
+                            move.Y = rect.Y - hostRect.Y;
+                        }
+
+                        if (layer.Child is Border image && image.RenderTransform is TranslateTransform inverse)
+                        {
+                            inverse.X = -rect.X;
+                            inverse.Y = -rect.Y;
+                        }
+
+                        layer.Width = Math.Max(1, rect.Width);
+                        layer.Height = Math.Max(1, rect.Height);
+                        continue;
+                    }
+
+                    layer.Margin = new Thickness(rect.X - hostRect.X, rect.Y - hostRect.Y, 0, 0);
+                    layer.Width = Math.Max(1, rect.Width);
+                    layer.Height = Math.Max(1, rect.Height);
+                    brush.SourceRect = new RelativeRect(rect, RelativeUnit.Absolute);
+                }
+            }
+
+            Update();
+
+            // imagefixed：装好就不动，用来隔离「每帧改采样矩形」的成本
+            Action perFrame = variant is "image" or "imagets" ? Update : () => { };
+            return (perFrame, () =>
+            {
+                foreach ((Border layer, _, _) in layers) pageHost.Children.Remove(layer);
+                blurred.Dispose();
+            });
+        }
+        catch (Exception error)
+        {
+            MofuCore.Log.LogWrite.Write("ERROR", "[FrameProbe] 预模糊玻璃安装失败：" + error.Message);
+            return null;
+        }
+    }
+
+    /// <summary>把窗口背景层（壁纸 + 渐变 + 光斑）渲染成一张模糊后的位图。</summary>
+    private static RenderTargetBitmap? BuildBlurredBackdrop(Control window, double scaling)
+    {
+        double width = window.Bounds.Width;
+        double height = window.Bounds.Height;
+        if (width <= 1 || height <= 1) return null;
+
+        var pixelSize = new PixelSize((int)Math.Ceiling(width * scaling), (int)Math.Ceiling(height * scaling));
+        var dpi = new Vector(96 * scaling, 96 * scaling);
+
+        List<Control> hidden = [];
+        if (FindByName(window, "PageHost") is Panel pageHost)
+        {
+            foreach (Control child in pageHost.Children.OfType<Control>())
+            {
+                if (child.Opacity <= 0) continue;
+                hidden.Add(child);
+                child.Opacity = 0;
+            }
+        }
+
+        try
+        {
+            using var raw = new RenderTargetBitmap(pixelSize, dpi);
+            raw.Render(window);
+
+            var stage = new Border
+            {
+                Width = width,
+                Height = height,
+                Background = new ImageBrush(raw) { Stretch = Stretch.Fill },
+                Effect = new BlurEffect { Radius = GlassEffects.BlurRadius },
+            };
+            stage.Measure(new Size(width, height));
+            stage.Arrange(new Rect(0, 0, width, height));
+
+            var blurred = new RenderTargetBitmap(pixelSize, dpi);
+            blurred.Render(stage);
+            return blurred;
+        }
+        catch (Exception error)
+        {
+            MofuCore.Log.LogWrite.Write("ERROR", "[FrameProbe] 背景预模糊失败：" + error.Message);
+            return null;
+        }
+        finally
+        {
+            foreach (Control child in hidden) child.Opacity = 1;
         }
     }
 
