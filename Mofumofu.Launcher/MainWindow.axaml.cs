@@ -39,6 +39,10 @@ public partial class MainWindow : NekoWindow
 {
     private const int ToastExitAnimationMs = 260;
 
+    // 已声明可停用的页面用「保留挂载 + 透明度归零」隐藏：
+    // 页面留在树上，布局结果继续有效，切回来不必把整棵子树重新测量一遍。
+    // 未声明可停用的页面仍走物理摘挂（它们依赖 Detach 清理子控件资源）。
+
     /// <summary>页面切换同步耗时超过这个值才写日志：正常切页不该占日志，只有明显卡顿才留痕。</summary>
     private const double SeverePageSwitchMs = 500;
     private const int StartMenuAnimationMs = 180;
@@ -166,6 +170,7 @@ public partial class MainWindow : NekoWindow
                 PerfTrace.Mark("main-window-first-frame");
                 PerfTrace.ReportStartupOnce();
                 RunPerformanceProbeIfRequested();
+                RunFrameProbeIfRequested();
             }, DispatcherPriority.Background);
         };
 
@@ -535,6 +540,13 @@ public partial class MainWindow : NekoWindow
     private bool _navigationClosed;
     private int _pageZIndex;
 
+    /// <summary>
+    /// 已停用的页面宿主：留在视觉树上但不可见，布局结果继续有效，
+    /// 切回来时不必把整棵子树重新测量。用显式集合记录，
+    /// 不用 Opacity / IsVisible 判断——转场动画期间这两个值本身就在变。
+    /// </summary>
+    private readonly HashSet<Control> _parkedHosts = new();
+
     private bool OpenAgentTask(AgentTaskDraft task)
     {
         const string pageId = "mofuagent";
@@ -592,14 +604,47 @@ public partial class MainWindow : NekoWindow
 
             // 缓存命中不一定仍在树上：首次挂载、插件页和未声明可停用的页面走真实 Attach。
             host.IsHitTestVisible = true;
-            host.Opacity = 1;
             host.ZIndex = ++_pageZIndex;
-            if (!PageHost.Children.Contains(host)) PageHost.Children.Add(host);
-            else if (!host.IsVisible && page is IRetainedPage retained)
+
+            // 已停用的页面仍挂在树上：靠停用集合判断它是不是处于隐藏状态。
+            bool wasParked = _parkedHosts.Remove(host);
+
+            // 挂回视觉树与重新置为可见是两笔不同的开销：前者带样式与逻辑树附加，
+            // 后者会让整棵子树重新测量。分开计时，探针才能定位到底是哪一笔在拖帧。
+            double attachMs = 0;
+            double showMs = 0;
+            bool attached = false;
+            if (!PageHost.Children.Contains(host))
             {
-                host.IsVisible = true;
-                retained.ActivatePage();
+                long attachStart = System.Diagnostics.Stopwatch.GetTimestamp();
+                PageHost.Children.Add(host);
+                attachMs = System.Diagnostics.Stopwatch.GetElapsedTime(attachStart).TotalMilliseconds;
+                attached = true;
+                // 上一次转场结束时旧页被置为全透明，重新挂回来要恢复不透明。
+                host.Opacity = 1;
             }
+            else if (wasParked)
+            {
+                long showStart = System.Diagnostics.Stopwatch.GetTimestamp();
+                host.IsVisible = true;
+                host.Opacity = 1;
+                host.IsHitTestVisible = true;
+                Control? content = PageContentOf(host);
+                if (content is not null) content.Opacity = 1;
+                if (page is IRetainedPage retained) retained.ActivatePage();
+                showMs = System.Diagnostics.Stopwatch.GetElapsedTime(showStart).TotalMilliseconds;
+            }
+            else
+            {
+                host.Opacity = 1;
+            }
+
+            LastNavigationTiming = new FrameProbe.NavigationTiming
+            {
+                AttachMs = attachMs,
+                ShowMs = showMs,
+                Attached = attached,
+            };
 
             // 毛玻璃只处理新页面自己的子树。此前每次开页都全窗口扫描两遍，
             // 已有页面和侧栏会被反复设置 Background / Effect，首次打开时尤其昂贵。
@@ -676,7 +721,39 @@ public partial class MainWindow : NekoWindow
     {
         if (string.Equals(id, _currentPage, StringComparison.Ordinal)) return true;
         if (string.Equals(id, "mofuagent", StringComparison.Ordinal)) return true;
-        return _hostCache.TryGetValue(id, out Control? host) && host.IsVisible && PageHost.Children.Contains(host);
+        if (!_hostCache.TryGetValue(id, out Control? host)) return false;
+
+        // 已停用的页面不参与保护：它留在树上只是为了保住布局，超预算时照样该淘汰。
+        if (_parkedHosts.Contains(host)) return false;
+        return host.IsVisible && PageHost.Children.Contains(host);
+    }
+
+    /// <summary>宿主的页面本体（宿主是一个只装页面的 Grid）。</summary>
+    private static Control? PageContentOf(Control host) =>
+        host is Grid { Children.Count: 1 } grid ? grid.Children[0] as Control : null;
+
+    /// <summary>
+    /// 页面被隐藏时，若焦点还在里面，键盘输入会落到看不见的控件上。
+    /// 这里把焦点清掉，行为与「整个页面不可见」时一致。
+    /// </summary>
+    private static void ClearFocusInside(Control? content)
+    {
+        if (content is null) return;
+
+        var top = TopLevel.GetTopLevel(content);
+        var focused = top?.FocusManager?.GetFocusedElement();
+        if (top is null || focused is null) return;
+
+        for (Visual? node = focused as Visual; node is not null; node = node.GetVisualParent())
+        {
+            if (ReferenceEquals(node, content))
+            {
+                // 焦点落在即将隐藏的页面里：交还给窗口，
+                // 键盘输入不会打到看不见的控件上。
+                top.Focus();
+                return;
+            }
+        }
     }
 
     /// <summary>释放单个页面的缓存与视觉树引用。</summary>
@@ -684,6 +761,7 @@ public partial class MainWindow : NekoWindow
     {
         if (_hostCache.Remove(pageId, out Control? host))
         {
+            _parkedHosts.Remove(host);
             if (PageHost.Children.Contains(host)) PageHost.Children.Remove(host);
         }
 
@@ -716,11 +794,20 @@ public partial class MainWindow : NekoWindow
         if (!id.StartsWith("ext:", StringComparison.Ordinal) &&
             host is Grid { Children.Count: 1 } grid && grid.Children[0] is IRetainedPage page)
         {
-            host.IsVisible = false;
-            page.DeactivatePage();
+            // 保留页：页面继续挂在树上，只是不可见也不接收输入。
+            // 布局结果保持有效，下次切回来不用重新测量整棵子树。
+            if (_parkedHosts.Add(host))
+            {
+                Control? content = PageContentOf(host);
+                if (content is not null) content.Opacity = 0;
+                host.IsHitTestVisible = false;
+                ClearFocusInside(content);
+                page.DeactivatePage();
+            }
         }
         else
         {
+            _parkedHosts.Remove(host);
             host.IsHitTestVisible = true;
             PageHost.Children.Remove(host);
         }
@@ -733,6 +820,9 @@ public partial class MainWindow : NekoWindow
 
     /// <summary>当前页面缓存条目数（诊断页与性能探针用）。</summary>
     public static int PageCacheCount => _mainInstance?._pageCache.Count ?? 0;
+
+    /// <summary>最近一次切页的同步耗时拆分（性能探针用）。</summary>
+    internal static FrameProbe.NavigationTiming? LastNavigationTiming { get; private set; }
 
 #if !MOFU_CI
     /// <summary>
@@ -766,8 +856,57 @@ public partial class MainWindow : NekoWindow
         Navigate(pageId);
         return System.Diagnostics.Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
     }
+
+    /// <summary>
+    /// 帧率探针（<c>--perf-frames</c>）：按固定脚本切页 / 滚动 / 静止，
+    /// 用渲染时钟采集真实帧间隔，写完 JSON 报告与对照截图后退出。
+    /// 与 <c>--perf-report</c> 互斥：前者量帧，后者量切页同步耗时。
+    /// </summary>
+    private async void RunFrameProbeIfRequested()
+    {
+        if (!FrameProbe.ProbeMode) return;
+
+        try
+        {
+            // 开场画面先存一份：视觉回归对照要的是同一块屏幕的同一时刻。
+            string reportPath = FrameProbe.ReportPath ?? "perf-frames.json";
+            FrameProbeRunner.Capture(RootPanel, Path.Combine(
+                Path.GetDirectoryName(Path.GetFullPath(reportPath)) ?? ".",
+                Path.GetFileNameWithoutExtension(reportPath) + ".opening.png"));
+
+            var results = await FrameProbeRunner.RunAsync(
+                navigate: id =>
+                {
+                    long startedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+                    Navigate(id);
+                    FrameProbe.NavigationTiming timing = LastNavigationTiming ?? new FrameProbe.NavigationTiming();
+                    timing.SyncMs = System.Diagnostics.Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
+                    return timing;
+                },
+                root: RootPanel,
+                top: this,
+                isCached: id => _pageCache.ContainsKey(id),
+                only: FrameProbe.Scenarios.Length > 0 ? FrameProbe.Scenarios : null);
+
+            string path = FrameProbe.ReportPath ?? "perf-frames.json";
+            FrameProbe.WriteReport(results, path, RenderScaling);
+            FrameProbeRunner.Capture(RootPanel, Path.ChangeExtension(path, ".png"));
+        }
+        catch (Exception error)
+        {
+            LogWrite.Write("ERROR", "[FrameProbe] 采集失败：" + error);
+        }
+        finally
+        {
+            Environment.Exit(0);
+        }
+    }
 #else
     private void RunPerformanceProbeIfRequested()
+    {
+    }
+
+    private void RunFrameProbeIfRequested()
     {
     }
 #endif

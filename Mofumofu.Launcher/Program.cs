@@ -39,7 +39,9 @@ class Program
 
         // 性能探针：跳过单实例锁（否则会去激活已有窗口）、不写设置，测完写报告退出。
         bool probe = PerfTrace.ParseProbeArguments(args);
-        if (probe) LocalSettings.SuppressPersistence = true;
+        // 帧率探针：同样是探针模式（不抢单实例、不写设置），跑完写帧报告退出。
+        bool frameProbe = FrameProbe.ParseArguments(args);
+        if (probe || frameProbe) LocalSettings.SuppressPersistence = true;
 
         LaunchArguments = args;
         EnableHighResolutionTimer();
@@ -59,7 +61,7 @@ class Program
             LocalSettings.Current.SelectedInstanceId = soloVersion;
 
         Mutex? mutex = null;
-        if (!probe && LocalSettings.Current.SingleInstance)
+        if (!probe && !frameProbe && LocalSettings.Current.SingleInstance)
         {
             string mutexName = SingleInstanceMutexName;
             if (System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "solo.json")))

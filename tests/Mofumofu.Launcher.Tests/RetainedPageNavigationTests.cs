@@ -72,13 +72,17 @@ public sealed class RetainedPageNavigationTests
                 window.Navigate("b");
                 Assert.Equal(1, a.Paused);
                 Assert.Equal(0, a.Detached);
-                Assert.False(a.IsEffectivelyVisible);
+                // 停用的页面留在树上保持布局，但整体透明、不再接收输入，
+                // 这样切回来时不必把整棵子树重新测量一遍。
+                Assert.Equal(0, a.Opacity);
+                Assert.True(a.IsEffectivelyVisible);
                 Assert.Equal(2, pages.Count);
                 window.Navigate("a");
                 window.Navigate("a");
                 Assert.Equal(1, a.Attached);
                 Assert.Equal(1, a.Activated);
                 Assert.True(a.IsEffectivelyVisible);
+                Assert.Equal(1, a.Opacity);
                 var wrapped = new Probe();
                 pages.Add("wrapped", wrapped);
                 window.Navigate("wrapped");
