@@ -450,12 +450,14 @@ public static class FrameProbeRunner
             navigate(page);
             await Task.Delay(700);
 
-            ScrollViewer? viewer = FindScrollViewer(root);
-            if (viewer is not null)
+            // 只在当前页面宿主里找滚动容器：整棵树里还挂着已停用页面（保留挂载），
+            // 它们的滚动容器根本不在屏幕上，测到的帧率没有意义。
+            Control? host = currentHost?.Invoke();
+            ScrollViewer? viewer = FindScrollViewer(host ?? root);
+            if (viewer is not null && viewer.Extent.Height > viewer.Viewport.Height)
             {
                 foreach (string variant in probeVariants)
                 {
-                    Control? host = currentHost?.Invoke();
                     ApplyEffectMode(root, variant);
 
                     Control? wallpaper = FindByName(root, "InAppWallpaper");
@@ -740,7 +742,8 @@ public static class FrameProbeRunner
         {
             return root.GetVisualDescendants()
                 .OfType<ScrollViewer>()
-                .OrderByDescending(viewer => viewer.Extent.Height)
+                .Where(viewer => viewer.IsVisible)
+                .OrderByDescending(viewer => viewer.Extent.Height - viewer.Viewport.Height)
                 .FirstOrDefault();
         }
         catch
