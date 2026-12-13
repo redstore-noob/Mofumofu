@@ -245,6 +245,80 @@ public sealed class LocalSettingsPersistenceTests : IDisposable
     }
 
     [Fact]
+    public void LoadOnce_does_not_reparse_the_settings_file_again()
+    {
+        Directory.CreateDirectory(YamlRead.ConfigDirectory);
+        string path = Path.Combine(YamlRead.ConfigDirectory, "settings.yaml");
+        File.WriteAllText(path, "Theme: dark\n");
+
+        // 先强制读一次，保证进程内「已加载」标记就位，测试不受执行顺序影响。
+        LocalSettings.Load();
+        Assert.Equal("dark", LocalSettings.Current.Theme);
+
+        // 磁盘内容变了，但 LoadOnce 在进程内只读一次：不应覆盖内存里的当前值。
+        File.WriteAllText(path, "Theme: light\n");
+        LocalSettings.Current.Theme = "midnight";
+        LocalSettings.LoadOnce();
+        Assert.Equal("midnight", LocalSettings.Current.Theme);
+
+        // 需要强制重读时 Load() 仍然可用。
+        LocalSettings.Load();
+        Assert.Equal("light", LocalSettings.Current.Theme);
+    }
+
+    [Fact]
+    public void Second_startup_load_is_skipped_so_the_yaml_is_parsed_once()
+    {
+        Directory.CreateDirectory(YamlRead.ConfigDirectory);
+        string path = Path.Combine(YamlRead.ConfigDirectory, "settings.yaml");
+        File.WriteAllText(path, """
+            Theme: dark
+            Language: zh-CN
+            SelectedInstanceId: Mofu
+            StartBarPlacement: bottom
+            PanelBlur: true
+            AccentColor: klein
+            TaskbarPages:
+              - home
+              - download
+              - instances
+              - settings
+            PluginStates:
+              - Id: sample
+                Enabled: true
+                Permissions:
+                  network: true
+                  files: false
+            DesktopWidgets:
+              - Id: clock
+                X: 0
+                Y: 0
+                W: 4
+                H: 2
+            """);
+
+        // 预热一次：YamlDotNet 的类型映射是惰性构建的，不能算进「重复解析」的成本。
+        LocalSettings.Load();
+
+        // 旧行为：Program 与 App 各读一次磁盘。
+        long startedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        LocalSettings.Load();
+        LocalSettings.Load();
+        double doubleParse = System.Diagnostics.Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
+
+        // 新行为：进程内只读一次，第二次是纯空操作。
+        startedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        LocalSettings.LoadOnce();
+        double skipped = System.Diagnostics.Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
+
+        System.Console.WriteLine($"[perf] settings doubleLoad={doubleParse:F3}ms loadOnce={skipped:F3}ms");
+
+        Assert.Equal("Mofu", LocalSettings.Current.SelectedInstanceId);
+        Assert.True(skipped <= doubleParse,
+            $"第二次启动加载应当是空操作：loadOnce={skipped:F3}ms doubleLoad={doubleParse:F3}ms");
+    }
+
+    [Fact]
     public void Normalize_repairs_a_hand_edited_settings_file()
     {
         LocalSettings broken = new()

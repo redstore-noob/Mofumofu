@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.IO;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using Avalonia;
@@ -40,8 +41,34 @@ public static class HeadlessUi
     private static readonly ManualResetEventSlim Ready = new(false);
     private static bool _started;
 
+    // 诊断用：设置 MOFU_HEADLESS_TRACE=1 会把每次排队 / 开始 / 结束写进日志，
+    // 测试卡死时能直接看出是哪个测试体没有返回。
+    private static readonly bool Tracing = Environment.GetEnvironmentVariable("MOFU_HEADLESS_TRACE") == "1";
+    private static readonly string TracePath = Path.Combine(AppContext.BaseDirectory, "headless-trace.log");
+
+    /// <summary>
+    /// 单个测试体的等待上限。界面快照用例会走 Skia 软件渲染，机器内存紧张时单个用例可能从 2s 涨到一两分钟，
+    /// 因此这里只用来兜住真正的死锁，不承担「测太快」的职责。
+    /// </summary>
+    private const int TestTimeoutSeconds = 240;
+
+    private static string Describe(Action work) =>
+        (work.Method.DeclaringType?.Name ?? "?") + "." + work.Method.Name;
+
+    private static void TraceLine(string message)
+    {
+        if (!Tracing) return;
+        try
+        {
+            File.AppendAllText(TracePath, $"{DateTime.Now:HH:mm:ss.fff} {message}{Environment.NewLine}");
+        }
+        catch
+        {
+        }
+    }
+
     /// <summary>在 UI 线程上执行测试体；抛出的异常会带原堆栈重新抛到调用线程。</summary>
-    public static void Run(Action action)
+    public static void Run(Action action, [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
     {
         EnsureStarted();
 
@@ -50,6 +77,7 @@ public static class HeadlessUi
 
         Queue.Add(() =>
         {
+            TraceLine("begin " + caller);
             try
             {
                 action();
@@ -64,9 +92,10 @@ public static class HeadlessUi
             }
         });
 
-        if (!done.Wait(TimeSpan.FromSeconds(120)))
+        if (!done.Wait(TimeSpan.FromSeconds(TestTimeoutSeconds)))
         {
-            throw new TimeoutException("无头 UI 线程在 120 秒内没有执行完测试体。");
+            TraceLine("timeout " + caller);
+            throw new TimeoutException($"无头 UI 线程在 {TestTimeoutSeconds} 秒内没有执行完测试体。");
         }
 
         if (error is not null)
@@ -116,8 +145,19 @@ public static class HeadlessUi
 
         foreach (Action work in Queue.GetConsumingEnumerable())
         {
-            work();
+            TraceLine("begin " + Describe(work));
+            try
+            {
+                work();
+            }
+            catch (Exception ex)
+            {
+                TraceLine("action failed " + Describe(work) + " :: " + ex);
+            }
+
+            TraceLine("run jobs " + Describe(work));
             Dispatcher.UIThread.RunJobs();
+            TraceLine("done " + Describe(work));
         }
     }
 }

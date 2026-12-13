@@ -108,6 +108,30 @@ public class ViewSmokeTests
         });
     }
 
+    /// <summary>
+    /// 首次向导是独立窗口，之前没有任何测试覆盖；这里只验证它能构造、能布局、能关闭，
+    /// 覆盖本轮在 OobeWindow 里改动的计时器登记与设置读写路径。
+    /// </summary>
+    [Fact]
+    public void FirstRunWizardBuildsLaysOutAndCloses()
+    {
+        HeadlessUi.Run(() =>
+        {
+            Prepare();
+
+            var wizard = new OobeWindow { Width = 1100, Height = 760 };
+            wizard.Show();
+            Dispatcher.UIThread.RunJobs();
+            wizard.Measure(new Size(1100, 760));
+            wizard.Arrange(new Rect(0, 0, 1100, 760));
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.NotEmpty(wizard.GetVisualDescendants().OfType<Control>());
+            wizard.Close();
+            Dispatcher.UIThread.RunJobs();
+        });
+    }
+
     [Fact]
     public void InstancesViewShowsWorldCountLastPlayedAndPlaytime()
     {
@@ -119,8 +143,7 @@ public class ViewSmokeTests
             Window window = Host(view);
 
             string text = AllText(view);
-            Assert.Contains("存档数量", text);
-            Assert.Contains("上次游玩", text);
+            Assert.Contains("存档数量", text);            Assert.Contains("上次游玩", text);
             Assert.Contains("游玩时间", text);
 
             window.Close();
