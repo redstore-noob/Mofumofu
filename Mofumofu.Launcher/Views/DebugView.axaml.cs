@@ -1,12 +1,14 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
@@ -83,6 +85,7 @@ public partial class DebugView : UserControl
         DebugBlurToggle.IsChecked = GlassEffects.Enabled;
         PerformanceModeToggle.IsChecked = LocalSettings.Current.PerformanceMode;
         SkipSplashToggle.IsChecked = LocalSettings.Current.SkipSplash;
+        PerfDiagnosticsToggle.IsChecked = LocalSettings.Current.PerfDiagnostics;
         _loading = false;
         UpdateBlurStatus();
         UpdatePerformanceStatus();
@@ -93,7 +96,7 @@ public partial class DebugView : UserControl
         LoadLogFiles();
         ReloadLog();
 
-        _logTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+        _logTimer = AmbientTimers.Create(TimeSpan.FromSeconds(1.5));
         _logTimer.Tick += OnLogTimerTick;
         AttachedToVisualTree += (_, _) =>
         {
@@ -103,11 +106,13 @@ public partial class DebugView : UserControl
             GlassEffects.Refresh();
             UpdatePerformanceStatus();
             if (FpsOverlayToggle.IsChecked == true) StartFpsSampling();
+            if (PerfDiagnosticsToggle.IsChecked == true) StartPerfDiagnostics();
         };
         DetachedFromVisualTree += (_, _) =>
         {
             _logTimer?.Stop();
             StopFpsSampling(turnOffOverlay: true);
+            StopPerfDiagnostics();
         };
     }
 
@@ -346,6 +351,95 @@ public partial class DebugView : UserControl
         // 启动页只在启动时出现，改完要下次启动才看得到。
         LocalSettings.Current.SkipSplash = SkipSplashToggle.IsChecked == true;
         LocalSettings.Save();
+    }
+
+    // ---------------------------------------------------------------- 性能诊断
+
+    private DispatcherTimer? _perfTimer;
+
+    private void OnPerfDiagnosticsChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+
+        bool enabled = PerfDiagnosticsToggle.IsChecked == true;
+        LocalSettings.Current.PerfDiagnostics = enabled;
+        LocalSettings.Save();
+
+        if (enabled) StartPerfDiagnostics();
+        else StopPerfDiagnostics();
+    }
+
+    private void StartPerfDiagnostics()
+    {
+        if (_perfTimer is null)
+        {
+            // 2 秒一次已经足够看趋势；采样本身只读计数器，不开计时器之外的任何工作。
+            _perfTimer = AmbientTimers.Create(TimeSpan.FromSeconds(2));
+            _perfTimer.Tick += (_, _) => UpdatePerfDiagnostics();
+        }
+
+        UpdatePerfDiagnostics();
+        _perfTimer.Start();
+    }
+
+    private void StopPerfDiagnostics()
+    {
+        _perfTimer?.Stop();
+        if (PerfDiagnosticsText is not null) PerfDiagnosticsText.Text = "诊断已关闭";
+    }
+
+    private void UpdatePerfDiagnostics()
+    {
+        if (PerfDiagnosticsText is null) return;
+
+        var builder = new StringBuilder();
+        builder.Append("性能档位 ").Append(PerformancePolicy.Profile.ToString());
+        if (PerformancePolicy.GameSessionActive) builder.Append("（游戏运行中：让出资源）");
+        builder.Append(" · 页面缓存预算 ").Append(PerformancePolicy.PageCacheBudget);
+        builder.AppendLine();
+
+        using (var process = Process.GetCurrentProcess())
+        {
+            process.Refresh();
+            builder.Append("内存 工作集 ").Append((process.WorkingSet64 / 1024d / 1024d).ToString("F1", CultureInfo.InvariantCulture))
+                .Append(" MiB · 私有 ").Append((process.PrivateMemorySize64 / 1024d / 1024d).ToString("F1", CultureInfo.InvariantCulture))
+                .Append(" MiB · 托管堆 ").Append((GC.GetTotalMemory(false) / 1024d / 1024d).ToString("F1", CultureInfo.InvariantCulture))
+                .Append(" MiB · 线程 ").Append(process.Threads.Count);
+            builder.AppendLine();
+        }
+
+        builder.Append("GC Gen0/1/2 ").Append(GC.CollectionCount(0)).Append('/')
+            .Append(GC.CollectionCount(1)).Append('/').Append(GC.CollectionCount(2))
+            .Append(" · 线程池 ").Append(ThreadPool.ThreadCount)
+            .Append(" · 累计分配 ").Append((GC.GetTotalAllocatedBytes(false) / 1024d / 1024d).ToString("F0", CultureInfo.InvariantCulture))
+            .Append(" MiB");
+        builder.AppendLine();
+
+        builder.Append("活跃计时器 ").Append(AmbientTimers.ActiveCount)
+            .Append(" / 登记 ").Append(AmbientTimers.TrackedCount)
+            .Append(" · 内存压力 ").Append(PerformancePolicy.UnderMemoryPressure ? "吃紧（缓存预算减半）" : "正常");
+        builder.AppendLine();
+
+        builder.Append("缓存 页面 ").Append(MainWindow.PageCacheCount)
+            .Append(" · 实例快照 ").Append(InstanceCatalog.CachedCount)
+            .Append(" · 图标 ").Append(ResourceIconCache.CachedCount)
+            .Append(" · 封面 ").Append(Services.Music.CoverCache.CachedCount)
+            .Append(" · 皮肤头 ").Append(SkinHeadService.CachedCount)
+            .Append(" · 壁纸缩略图 ").Append(Services.Wallpaper.WallpaperThumbnails.CachedCount);
+        builder.AppendLine();
+        builder.Append("启动阶段 共 ").Append(PerfTrace.MarkCount).Append(" 个时间点");
+
+        foreach (var (name, milliseconds) in PerfTrace.Snapshot())
+        {
+            builder.AppendLine();
+            builder.Append("  ").Append(name).Append(' ')
+                .Append(milliseconds.ToString("F1", CultureInfo.InvariantCulture)).Append(" ms");
+        }
+
+        builder.AppendLine();
+        builder.Append("本次运行 ").Append(PerfTrace.ElapsedMs.ToString("F0", CultureInfo.InvariantCulture)).Append(" ms");
+
+        PerfDiagnosticsText.Text = builder.ToString();
     }
 
     private async void OnOpenNekoWindowClick(object? sender, RoutedEventArgs e)
@@ -643,9 +737,10 @@ public partial class DebugView : UserControl
         {
             string text = ReadTail(_currentLogPath, LogTailBytes);
             _allLogLines.Clear();
+            LogPalette palette = ReadLogPalette();
             foreach (string line in text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
             {
-                _allLogLines.Add(ParseLogLine(line));
+                _allLogLines.Add(ParseLogLine(line, palette));
             }
 
             _lastLoadedAt = DateTime.Now;
@@ -690,7 +785,24 @@ public partial class DebugView : UserControl
         ReloadLog();
     }
 
-    private static DebugLogLine ParseLogLine(string raw)
+    /// <summary>
+    /// 日志行用到的画笔一次性取好：之前每行要查 5 次资源字典，一次刷新 1000 行就是 5000 次查找。
+    /// 每次重读日志时重新取一遍，主题切换后自然跟着更新。
+    /// </summary>
+    private readonly record struct LogPalette(
+        IBrush Error, IBrush ErrorBackground,
+        IBrush Warning, IBrush WarningBackground,
+        IBrush Info, IBrush InfoBackground,
+        IBrush Dim, IBrush FieldSoft, IBrush Text);
+
+    private static LogPalette ReadLogPalette() => new(
+        ThemeTokens.Brush("NekoDangerBrush"), ThemeTokens.Brush("NekoDangerSoftBrush"),
+        ThemeTokens.Brush("NekoWarningBrush"), ThemeTokens.Brush("NekoWarningSoftBrush"),
+        ThemeTokens.Brush("NekoInfoBrush"), ThemeTokens.Brush("NekoInfoSoftBrush"),
+        ThemeTokens.Brush("NekoDimBrush"), ThemeTokens.Brush("NekoFieldSoftBrush"),
+        ThemeTokens.Brush("NekoTextBrush"));
+
+    private static DebugLogLine ParseLogLine(string raw, LogPalette palette)
     {
         Match match = LogLinePattern.Match(raw);
         string time;
@@ -711,10 +823,10 @@ public partial class DebugView : UserControl
 
         var (levelBrush, levelBackground) = level switch
         {
-            "ERROR" => (ThemeTokens.Brush("NekoDangerBrush"), ThemeTokens.Brush("NekoDangerSoftBrush")),
-            "WARN" or "WARNING" => (ThemeTokens.Brush("NekoWarningBrush"), ThemeTokens.Brush("NekoWarningSoftBrush")),
-            "INFO" => (ThemeTokens.Brush("NekoInfoBrush"), ThemeTokens.Brush("NekoInfoSoftBrush")),
-            _ => (ThemeTokens.Brush("NekoDimBrush"), ThemeTokens.Brush("NekoFieldSoftBrush")),
+            "ERROR" => (palette.Error, palette.ErrorBackground),
+            "WARN" or "WARNING" => (palette.Warning, palette.WarningBackground),
+            "INFO" => (palette.Info, palette.InfoBackground),
+            _ => (palette.Dim, palette.FieldSoft),
         };
 
         return new DebugLogLine
@@ -724,7 +836,7 @@ public partial class DebugView : UserControl
             Text = text,
             LevelBrush = levelBrush,
             LevelBackground = levelBackground,
-            TextBrush = ThemeTokens.Brush("NekoTextBrush"),
+            TextBrush = palette.Text,
         };
     }
 
@@ -769,7 +881,8 @@ public partial class DebugView : UserControl
     {
         Dispatcher.UIThread.Post(() =>
         {
-            LogScroll.Offset = new Vector(0, Math.Max(0, LogScroll.Extent.Height - LogScroll.Viewport.Height));
+            // 虚拟化列表只滚动到最后一行的容器，不再依赖外层 ScrollViewer 的 Extent。
+            if (_visibleLogLines.Count > 0) LogLineList.ScrollIntoView(_visibleLogLines[^1]);
         }, DispatcherPriority.Background);
     }
 

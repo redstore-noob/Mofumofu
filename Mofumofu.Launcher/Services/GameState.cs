@@ -80,6 +80,9 @@ public static class GameState
             if (_isRunning) return;
             _isRunning = true;
         }
+
+        // 游戏真的跑起来了：启动器进入低资源模式，把 CPU / GPU / 内存让给 Minecraft。
+        PerformancePolicy.EnterGameSession();
         RaiseChanged();
     }
 
@@ -90,6 +93,9 @@ public static class GameState
             if (!_isRunning) return;
             _isRunning = false;
         }
+
+        // 最后一个游戏进程退出：回到用户选择的档位。
+        PerformancePolicy.LeaveGameSession();
         RaiseChanged();
     }
 

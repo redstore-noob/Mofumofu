@@ -28,6 +28,15 @@ public static class SkinHeadService
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Mofumofu.Launcher", "skins");
 
+    /// <summary>当前内存缓存条目数（诊断页显示用）。</summary>
+    public static int CachedCount
+    {
+        get
+        {
+            lock (Gate) return MemoryCache.Count;
+        }
+    }
+
     internal static string ProfileCachePath(string accountName) =>
         Path.Combine(SkinRoot, "profiles", Sanitize(accountName) + ".json");
 

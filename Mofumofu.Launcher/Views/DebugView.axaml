@@ -10,7 +10,8 @@
              Background="Transparent">
 
     <UserControl.Resources>
-        <DataTemplate x:Key="DebugLogLineTemplate">
+        <DataTemplate x:Key="DebugLogLineTemplate" x:DataType="views:DebugLogLine"
+                      x:CompileBindings="True">
             <Grid ColumnDefinitions="Auto,Auto,*" Margin="0,1">
                 <TextBlock Text="{Binding Time}" FontSize="11"
                            FontFamily="{DynamicResource NekoMonoFontFamily}"
@@ -244,6 +245,22 @@
                                                   VerticalAlignment="Center"
                                                   IsCheckedChanged="OnSkipSplashChanged" />
                                 </Grid>
+
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                                        <TextBlock Text="性能诊断" FontSize="12.5"
+                                                   Foreground="{DynamicResource NekoTextBrush}" />
+                                        <TextBlock Text="按需采样启动阶段耗时、内存、GC、页面与图片缓存占用；关闭后不产生任何采样开销。"
+                                                   Classes="debug-section-desc" />
+                                    </StackPanel>
+                                    <ToggleSwitch Grid.Column="2" x:Name="PerfDiagnosticsToggle" Width="54"
+                                                  VerticalAlignment="Center"
+                                                  IsCheckedChanged="OnPerfDiagnosticsChanged" />
+                                </Grid>
+
+                                <TextBlock x:Name="PerfDiagnosticsText" Classes="debug-section-desc"
+                                           FontFamily="{DynamicResource NekoMonoFontFamily}"
+                                           Text="诊断已关闭" TextWrapping="Wrap" />
 
                                 <Grid ColumnDefinitions="Auto,*,Auto">
                                     <StackPanel Spacing="2" VerticalAlignment="Center">
@@ -714,12 +731,27 @@
                                                VerticalAlignment="Center" />
                                 </Grid>
                             </Border>
-                            <ScrollViewer x:Name="LogScroll" Grid.Row="1" Padding="14,10"
-                                          HorizontalScrollBarVisibility="Disabled"
-                                          VerticalScrollBarVisibility="Auto">
-                                <ItemsControl x:Name="LogLineList"
-                                              ItemTemplate="{StaticResource DebugLogLineTemplate}" />
-                            </ScrollViewer>
+                            <ListBox x:Name="LogLineList" Grid.Row="1"
+                                     ItemTemplate="{StaticResource DebugLogLineTemplate}"
+                                     Background="Transparent" BorderThickness="0" Padding="14,10"
+                                     SelectionMode="Single"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <ListBox.Styles>
+                                    <!-- 只要虚拟化带来的容器复用，不要 ListBox 自带的选中高亮与内边距。 -->
+                                    <Style Selector="ListBoxItem">
+                                        <Setter Property="Padding" Value="0" />
+                                        <Setter Property="MinHeight" Value="0" />
+                                        <Setter Property="Background" Value="Transparent" />
+                                        <Setter Property="Template">
+                                            <ControlTemplate>
+                                                <ContentPresenter Content="{TemplateBinding Content}"
+                                                                  ContentTemplate="{TemplateBinding ContentTemplate}" />
+                                            </ControlTemplate>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.Styles>
+                            </ListBox>
                         </Grid>
                     </Border>
 

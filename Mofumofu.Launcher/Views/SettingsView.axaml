@@ -627,6 +627,21 @@
                                                       IsCheckedChanged="OnSingleInstanceChanged" />
                                     </Grid>
                                 </Border>
+                                <Border Classes="setting-row" Tag="性能 performance 策略 profile 精美 均衡 轻量 游戏 缓存 cache 动画 animation 省电 power">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.General.Window.PerformanceProfile}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.General.Window.PerformanceProfileHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" x:Name="PerformanceProfileCombo" MinWidth="132"
+                                                  SelectionChanged="OnPerformanceProfileChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.PerformanceProfile.Beautiful}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.PerformanceProfile.Balanced}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.PerformanceProfile.Lightweight}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.PerformanceProfile.Game}" />
+                                        </ComboBox>
+                                    </Grid>
+                                </Border>
                                 <Border Classes="setting-row" Tag="性能 performance 优先级 priority cpu 算力 ecoqos 节流 throttle high">
                                     <Grid ColumnDefinitions="*,Auto">
                                         <StackPanel Spacing="2" Margin="0,0,16,0">

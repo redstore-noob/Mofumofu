@@ -22,7 +22,6 @@ public static class ResourceIconCache
 {
     private const int StreamCopyBufferSize = 81920;
 
-    private const int MemoryCapacity = 256;
     private const long MaxDownloadBytes = SizeLimits.IconDownloadMaximumBytes;
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
@@ -44,6 +43,29 @@ public static class ResourceIconCache
     private static int _generation;
 
     private sealed record CacheEntry(string Key, Bitmap Bitmap);
+
+    /// <summary>把内存缓存压回当前档位预算（切换档位 / 进入游戏 / 内存吃紧时调用）。</summary>
+    public static void TrimToBudget()
+    {
+        int capacity = PerformancePolicy.IconCacheBudget;
+        lock (Gate)
+        {
+            while (Memory.Count > capacity && Lru.Last is { } last)
+            {
+                Lru.RemoveLast();
+                Memory.Remove(last.Value.Key);
+            }
+        }
+    }
+
+    /// <summary>当前内存缓存条目数（诊断页显示用）。</summary>
+    public static int CachedCount
+    {
+        get
+        {
+            lock (Gate) return Memory.Count;
+        }
+    }
 
     /// <summary>
     /// 取图标：<paramref name="source"/> 可为 https 图标地址或本地图片路径，
@@ -306,7 +328,9 @@ public static class ResourceIconCache
             var node = Lru.AddFirst(new CacheEntry(key, bitmap));
             Memory[key] = node;
 
-            while (Memory.Count > MemoryCapacity && Lru.Last is { } last)
+            // 容量随性能档位变化：轻量 / 游戏档会明显回收图标缓存。
+            int capacity = PerformancePolicy.IconCacheBudget;
+            while (Memory.Count > capacity && Lru.Last is { } last)
             {
                 Lru.RemoveLast();
                 Memory.Remove(last.Value.Key);

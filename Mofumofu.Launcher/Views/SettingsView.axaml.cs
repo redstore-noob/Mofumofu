@@ -1,4 +1,4 @@
-using NekoUI.Controls;
+﻿using NekoUI.Controls;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -167,6 +167,7 @@ public partial class SettingsView : UserControl
         CloseActionCombo.SelectedIndex = Math.Max(0, Array.IndexOf(CloseActions, settings.CloseAction));
         SingleInstanceToggle.IsChecked = settings.SingleInstance;
         PerformanceModeToggle.IsChecked = settings.PerformanceMode;
+        PerformanceProfileCombo.SelectedIndex = (int)PerformancePolicy.Parse(settings.PerformanceProfile);
 
         LanguageGlobeControl.SetLanguage(settings.Language);
 
@@ -800,6 +801,21 @@ public partial class SettingsView : UserControl
         LocalSettings.Current.SingleInstance = SingleInstanceToggle.IsChecked == true;
     }
 
+    private void OnPerformanceProfileChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+
+        var profile = PerformanceProfileCombo.SelectedIndex switch
+        {
+            1 => PerformanceProfile.Balanced,
+            2 => PerformanceProfile.Lightweight,
+            3 => PerformanceProfile.Game,
+            _ => PerformanceProfile.Beautiful,
+        };
+
+        PerformancePolicy.SetProfile(profile);
+    }
+
     private void OnPerformanceModeChanged(object? sender, RoutedEventArgs e)
     {
         if (_loading) return;
@@ -1068,7 +1084,7 @@ public partial class SettingsView : UserControl
         // 实时预览：拖动时只换画刷（不广播 ThemeChanged，避免各页面高频重建），并做节流。
         // 无论以哪种方式关掉弹窗（取消 / Esc / 点遮罩 / 右上角叉），没点「应用」就还原主题色。
         var manager = apply.FindAncestorOfType<MofuDialogHost>(true)?.Manager;
-        var previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(90) };
+        var previewTimer = AmbientTimers.Create(TimeSpan.FromMilliseconds(90));
         previewTimer.Tick += (_, _) =>
         {
             previewTimer.Stop();

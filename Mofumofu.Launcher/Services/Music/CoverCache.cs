@@ -16,8 +16,8 @@ public static class CoverCache
     // 单张封面（远程或内嵌）的体积上限，防止超大/伪造长度响应打满内存。
     private const int MaxCoverBytes = 8 * 1024 * 1024;
 
-    // 有界 LRU：超过上限时按最后访问序号淘汰最久未用的条目，避免缓存无限增长。
-    private const int MaxCacheEntries = 128;
+    /// <summary>封面解码宽度上限：界面里最大显示尺寸约 56 DIP，256px 足以覆盖 3x 屏。</summary>
+    private const int MaxDecodedWidth = 256;
 
     private sealed class CacheEntry
     {
@@ -27,6 +27,9 @@ public static class CoverCache
 
     private static long _accessCounter;
     private static readonly ConcurrentDictionary<string, CacheEntry> Cache = new(StringComparer.Ordinal);
+
+    /// <summary>当前缓存条目数（诊断页显示用）。</summary>
+    public static int CachedCount => Cache.Count;
 
     public static Task<Bitmap?> GetAsync(MusicItem item)
     {
@@ -60,12 +63,17 @@ public static class CoverCache
         return bitmap;
     }
 
+    /// <summary>把缓存压回当前档位预算（切换档位 / 进入游戏 / 内存吃紧时调用）。</summary>
+    public static void TrimToBudget() => TrimToLimit();
+
     private static void TrimToLimit()
     {
-        if (Cache.Count <= MaxCacheEntries) return;
+        // 容量预算跟随性能档位：进入游戏模式后会明显回收封面缓存。
+        int limit = PerformancePolicy.CoverCacheBudget;
+        if (Cache.Count <= limit) return;
         foreach (var pair in Cache
                      .OrderBy(pair => pair.Value.LastAccess)
-                     .Take(Cache.Count - MaxCacheEntries))
+                     .Take(Cache.Count - limit))
         {
             Cache.TryRemove(pair.Key, out _);
         }
@@ -82,7 +90,9 @@ public static class CoverCache
             if (data is { Length: > 0 } && data.Length <= MaxCoverBytes)
             {
                 using var stream = new MemoryStream(data);
-                return new Bitmap(stream);
+                // 按显示尺寸解码：列表里最大也就 56 DIP，按 256px 解码足够覆盖 2x/3x 屏，
+                // 免得为一屏封面各留一张 1024px 的位图。
+                return Bitmap.DecodeToWidth(stream, MaxDecodedWidth);
             }
         }
         catch (Exception)
