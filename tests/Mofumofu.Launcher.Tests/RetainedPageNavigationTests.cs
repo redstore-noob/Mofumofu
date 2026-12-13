@@ -30,6 +30,85 @@ public sealed class RetainedPageNavigationTests
     }
 
     /// <summary>
+    /// 转场期间新页会进位图缓存（缩放变成位图变换），转场结束后必须撤掉：
+    /// 缓存不撤的话页面会被冻在缓存里，之后不再刷新。
+    /// </summary>
+    [Fact]
+    public void Transition_uses_bitmap_cache_and_releases_it_afterwards()
+    {
+        HeadlessUi.Run(() =>
+        {
+            string oldRoot = YamlRead.DataRoot;
+            var previousProfile = PerformancePolicy.Profile;
+            bool? pressure = PerformancePolicy.MemoryPressureOverride;
+            bool suspended = UiAnimations.Suspended;
+            bool windowActive = UiAnimations.WindowActive;
+            var closeAction = LocalSettings.Current.CloseAction;
+            var root = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "test-data", "retained-cache-" + Guid.NewGuid().ToString("N")));
+            MainWindow? window = null;
+            UiAnimations.Suspended = false;
+            bool animations = UiAnimations.Enabled;
+            try
+            {
+                YamlRead.DataRoot = root.FullName;
+                YamlRead.SetPrimaryGameDirectory(root.CreateSubdirectory("game").FullName);
+                PerformancePolicy.MemoryPressureOverride = false;
+                PerformancePolicy.SetProfile(PerformanceProfile.Game, persist: false);
+                LocalSettings.Current.CloseAction = "exit";
+                window = new MainWindow();
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                UiAnimations.Enabled = true;
+
+                var pages = (Dictionary<string, Control>)typeof(MainWindow)
+                    .GetField("_pageCache", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+                var hosts = (Dictionary<string, Control>)typeof(MainWindow)
+                    .GetField("_hostCache", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+
+                var probe = new Probe();
+                pages.Add("cached", probe);
+                window.Navigate("cached");
+
+                // 转场进行中：新页宿主应处于位图缓存模式。
+                Assert.NotNull(hosts["cached"].CacheMode);
+
+                // 等转场跑完（淡出 90ms + 淡入 210ms + 收尾余量）。
+                using var wait = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(5));
+                var completion = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+                completion.Tick += (_, _) =>
+                {
+                    if (hosts["cached"].CacheMode is null)
+                        wait.Cancel();
+                };
+                completion.Start();
+                try { Dispatcher.UIThread.MainLoop(wait.Token); }
+                finally { completion.Stop(); }
+
+                // 转场结束后必须撤掉缓存，否则页面会冻在缓存里。
+                Assert.Null(hosts["cached"].CacheMode);
+                Assert.True(probe.IsEffectivelyVisible);
+
+                window.Close();
+                window = null;
+            }
+            finally
+            {
+                window?.Close();
+                LocalSettings.Current.CloseAction = closeAction;
+                UiAnimations.WindowActive = windowActive;
+                UiAnimations.Enabled = animations;
+                UiAnimations.Suspended = suspended;
+                PerformancePolicy.MemoryPressureOverride = pressure;
+                PerformancePolicy.SetProfile(previousProfile, persist: false);
+                YamlRead.DataRoot = oldRoot;
+                try { root.Delete(recursive: true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        });
+    }
+
+    /// <summary>
     /// 停用的页面只是「留在树上 + 透明」，不会真的从视觉树摘掉。
     /// 如果焦点还留在页面里的输入框上，键盘就会打到看不见的控件上，
     /// 因此停用时必须把焦点交还窗口。

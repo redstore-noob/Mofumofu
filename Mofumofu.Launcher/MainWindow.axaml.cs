@@ -887,6 +887,7 @@ public partial class MainWindow : NekoWindow
                 root: RootPanel,
                 top: this,
                 isCached: id => _pageCache.ContainsKey(id),
+                currentHost: () => _currentHost,
                 only: FrameProbe.Scenarios.Length > 0 ? FrameProbe.Scenarios : null);
 
             string path = FrameProbe.ReportPath ?? "perf-frames.json";

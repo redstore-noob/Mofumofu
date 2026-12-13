@@ -27,6 +27,9 @@ namespace Mofumofu.Launcher.Services;
 /// </summary>
 public static class FrameProbe
 {
+    /// <summary>转场 / 滚动期间用的位图缓存模式（Avalonia 12 的 Visual.CacheMode）。</summary>
+    public static readonly CacheMode? BitmapCacheMode = CacheMode.Parse("BitmapCache");
+
     /// <summary>探针模式：跳过单实例锁、不写设置。</summary>
     public static bool ProbeMode { get; private set; }
 
@@ -343,6 +346,7 @@ public static class FrameProbeRunner
         Control root,
         TopLevel top,
         Func<string, bool>? isCached = null,
+        Func<Control?>? currentHost = null,
         IReadOnlyList<string>? only = null)
     {
         var results = new List<FrameProbe.ScenarioResult>();
@@ -433,6 +437,7 @@ public static class FrameProbeRunner
         }
 
         // 4) 滚动：在有可滚内容的页面来回滚，制造持续的重绘与合成压力。
+        //    第二遍把页面也放进位图缓存：滚动只改偏移不改内容，缓存应当命中。
         if (await ShouldRun("scroll"))
         {
             navigate("settings");
@@ -441,35 +446,116 @@ public static class FrameProbeRunner
             ScrollViewer? viewer = FindScrollViewer(root);
             if (viewer is not null)
             {
-                var sampler = new FrameSampler();
-                sampler.Start(top);
-                sampler.MarkActive(FrameSampler.NowMs, FrameSampler.NowMs + 2400);
-
-                double direction = 1;
-                double travel = 0;
-                double lastOffset = viewer.Offset.Y;
-                for (int i = 0; i < 120 && sampler.IsRunning; i++)
+                foreach (string variant in new[] { "plain" })
                 {
-                    double extent = Math.Max(0, viewer.Extent.Height - viewer.Viewport.Height);
-                    double offset = viewer.Offset.Y + direction * 24d;
-                    if (offset <= 0 || offset >= extent)
+                    Control? host = currentHost?.Invoke();
+                    await Task.Delay(300);
+
+                    var sampler = new FrameSampler();
+                    sampler.Start(top);
+                    sampler.MarkActive(FrameSampler.NowMs, FrameSampler.NowMs + 2400);
+
+                    double direction = 1;
+                    double travel = 0;
+                    double lastOffset = viewer.Offset.Y;
+                    for (int i = 0; i < 120 && sampler.IsRunning; i++)
                     {
-                        direction = -direction;
-                        offset = Math.Clamp(offset, 0, extent);
+                        double extent = Math.Max(0, viewer.Extent.Height - viewer.Viewport.Height);
+                        double offset = viewer.Offset.Y + direction * 24d;
+                        if (offset <= 0 || offset >= extent)
+                        {
+                            direction = -direction;
+                            offset = Math.Clamp(offset, 0, extent);
+                        }
+
+                        viewer.Offset = new Vector(viewer.Offset.X, offset);
+                        travel += Math.Abs(viewer.Offset.Y - lastOffset);
+                        lastOffset = viewer.Offset.Y;
+                        if (i == 60)
+                        {
+                            string shotName = "scroll-" + variant + "-mid.png";
+                            string? shotDir = Path.GetDirectoryName(Path.GetFullPath(FrameProbe.ReportPath ?? "perf-frames.json"));
+                            FrameProbeRunner.Capture(root, Path.Combine(shotDir ?? ".", Path.GetFileNameWithoutExtension(FrameProbe.ReportPath ?? "perf-frames.json") + "." + shotName));
+                        }
+                        await Task.Delay(16);
                     }
 
-                    viewer.Offset = new Vector(viewer.Offset.X, offset);
-                    travel += Math.Abs(viewer.Offset.Y - lastOffset);
-                    lastOffset = viewer.Offset.Y;
+                    sampler.Stop();
+                    if (host is not null) host.CacheMode = null;
+                    var result = sampler.Summarize("scroll");
+                    result.ScrollExtent = viewer.Extent.Height;
+                    result.ScrollTravel = travel;
+                    results.Add(result);
+                    await Task.Delay(300);
+                }
+            }
+        }
+
+        // 9) 整页缩放微基准：直接缩放当前页面宿主，量出「缩放 × 页面内容」的成本；
+        //    再关一次玻璃模糊重复，隔离毛玻璃在缩放过程中的占比。
+        if (await ShouldRun("page-scale-bench") && currentHost is not null)
+        {
+            foreach (bool glass in new[] { true, false })
+            {
+                GlassEffects.SetEnabled(glass);
+                await Task.Delay(500);
+
+                Control? host = currentHost();
+                if (host is null) continue;
+
+                var scale = new ScaleTransform(1, 1);
+                host.RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative);
+                host.RenderTransform = scale;
+
+                var sampler = new FrameSampler();
+                sampler.Start(top);
+                sampler.MarkActive(FrameSampler.NowMs, FrameSampler.NowMs + 2000);
+                for (int i = 0; i < 120 && sampler.IsRunning; i++)
+                {
+                    double phase = (i % 40) / 40.0;
+                    double value = 0.92 + 0.08 * (phase < 0.5 ? phase * 2 : 2 - phase * 2);
+                    scale.ScaleX = value;
+                    scale.ScaleY = value;
                     await Task.Delay(16);
                 }
 
                 sampler.Stop();
-                var result = sampler.Summarize("scroll");
-                result.ScrollExtent = viewer.Extent.Height;
-                result.ScrollTravel = travel;
+                host.RenderTransform = null;
+                var result = sampler.Summarize("page-scale-bench-" + (glass ? "glass" : "noglass"));
+                result.Timeline = sampler.BuildTimeline();
                 results.Add(result);
+                await Task.Delay(400);
             }
+
+            GlassEffects.SetEnabled(LocalSettings.Current.PanelBlur);
+        }
+
+        // 8) 转场瞬间取证：在淡入淡出进行到一半时抓帧，
+        //    用来确认转场视觉（交叉淡入 + 缩放）没有被优化改动影响。
+        if (await ShouldRun("transition-shot"))
+        {
+            string? directory = Path.GetDirectoryName(Path.GetFullPath(FrameProbe.ReportPath ?? "perf-frames.json"));
+            string baseName = Path.GetFileNameWithoutExtension(FrameProbe.ReportPath ?? "perf-frames.json");
+
+            navigate("settings");
+            await Task.Delay(700);
+            navigate("home");
+            await Task.Delay(45);
+            FrameProbeRunner.Capture(root, Path.Combine(directory ?? ".", baseName + ".transition-45ms.png"));
+            await Task.Delay(75);
+            FrameProbeRunner.Capture(root, Path.Combine(directory ?? ".", baseName + ".transition-120ms.png"));
+            await Task.Delay(500);
+
+            // 账号页里有 WebView2 与 3D 皮肤预览：位图缓存能否正确捕获原生控件？
+            navigate("home");
+            await Task.Delay(700);
+            navigate("account");
+            await Task.Delay(60);
+            FrameProbeRunner.Capture(root, Path.Combine(directory ?? ".", baseName + ".account-60ms.png"));
+            await Task.Delay(80);
+            FrameProbeRunner.Capture(root, Path.Combine(directory ?? ".", baseName + ".account-140ms.png"));
+            await Task.Delay(600);
+            FrameProbeRunner.Capture(root, Path.Combine(directory ?? ".", baseName + ".account-settled.png"));
         }
 
         // 7) 缩放微基准：只缩放一个小控件，隔离「缩放导致整棵子树重新栅格化」的成本。
@@ -535,6 +621,22 @@ public static class FrameProbeRunner
         }
 
         return results;
+    }
+
+    /// <summary>把所有带 backdrop 效果的视觉改用子树包围盒采样。</summary>
+    private static void SetBackdropBoundsSubtree(Control root)
+    {
+        try
+        {
+            foreach (Visual visual in root.GetVisualDescendants())
+            {
+                if (visual.BackdropEffect is not null)
+                    visual.BackdropEffectBoundsSource = BackdropEffectBoundsSource.Subtree;
+            }
+        }
+        catch
+        {
+        }
     }
 
     /// <summary>缩放微基准用的小控件。</summary>

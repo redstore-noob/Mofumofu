@@ -22,6 +22,10 @@ public static class UiAnimations
 
     // 动画里反复用到的固定变换：TransformOperations 不可变，解析一次共用即可，
     // 不必每次切页 / 每个控件都重新解析一遍字符串。
+    // 转场期间把页面缓存成位图：缩放与淡入变成位图变换，
+    // 不必每帧把整棵页面树重新栅格化（卡片毛玻璃的 backdrop 模糊也随之只算一次）。
+    private static readonly CacheMode? BitmapCacheMode = CacheMode.Parse("BitmapCache");
+
     private static readonly TransformOperations TransformNone = TransformOperations.Parse("none");
     private static readonly TransformOperations Scale1 = TransformOperations.Parse("scale(1)");
     private static readonly TransformOperations Scale092 = TransformOperations.Parse("scale(0.92)");
@@ -208,6 +212,9 @@ public static class UiAnimations
         incoming.Opacity = 0;
         incoming.RenderTransform = Scale092;
 
+        // 转场期间用位图缓存：新页只栅格化一次，缩放/淡入走位图变换。
+        incoming.CacheMode = BitmapCacheMode;
+
         Dispatcher.UIThread.Post(() =>
         {
             if (!IsCurrent(outgoing, outgoingGeneration)) return;
@@ -252,6 +259,8 @@ public static class UiAnimations
             incoming.Transitions = null;
             incoming.Opacity = 1;
             incoming.RenderTransform = TransformNone;
+            // 转场结束，撤掉位图缓存，页面回到正常渲染路径。
+            incoming.CacheMode = null;
             finished?.Invoke();
         });
     }
