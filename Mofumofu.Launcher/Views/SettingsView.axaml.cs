@@ -1740,6 +1740,8 @@ public partial class SettingsView : UserControl, IRetainedPage
         AutoCheckUpdateToggle.IsEnabled = !isSnapshot;
         UpdateChannelCombo.SelectedIndex =
             UpdateChannels.Parse(LocalSettings.Current.UpdateChannel) == UpdateChannel.Preview ? 1 : 0;
+        UpdateSourceCombo.SelectedIndex =
+            UpdateSources.Parse(LocalSettings.Current.UpdateSource) == UpdateSource.GitHub ? 1 : 0;
     }
 
     private void OnAutoCheckUpdatesChanged(object? sender, RoutedEventArgs e)
@@ -1754,6 +1756,16 @@ public partial class SettingsView : UserControl, IRetainedPage
 
         LocalSettings.Current.UpdateChannel = UpdateChannels.ToStorage(
             UpdateChannelCombo.SelectedIndex == 1 ? UpdateChannel.Preview : UpdateChannel.Stable);
+        LocalSettings.Save();
+        ResetAboutUpdateHint();
+    }
+
+    private void OnUpdateSourceChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+
+        LocalSettings.Current.UpdateSource = UpdateSources.ToStorage(
+            UpdateSourceCombo.SelectedIndex == 1 ? UpdateSource.GitHub : UpdateSource.Proxy);
         LocalSettings.Save();
         ResetAboutUpdateHint();
     }
@@ -2193,4 +2205,5 @@ public partial class SettingsView : UserControl, IRetainedPage
     private TextBlock AboutOsValue => Part<TextBlock>(Tab.About);
     private ToggleSwitch AutoCheckUpdateToggle => Part<ToggleSwitch>(Tab.About);
     private ComboBox UpdateChannelCombo => Part<ComboBox>(Tab.About);
+    private ComboBox UpdateSourceCombo => Part<ComboBox>(Tab.About);
 }

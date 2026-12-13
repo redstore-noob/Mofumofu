@@ -1401,6 +1401,21 @@
 
                                     <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,0">
                                         <StackPanel Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.UpdateSource}"
+                                                       FontSize="12.5" Foreground="{DynamicResource NekoTextBrush}" />
+                                            <TextBlock Text="{DynamicResource L.Settings.About.UpdateSourceHint}"
+                                                       Classes="caption" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" x:Name="UpdateSourceCombo"
+                                                  VerticalAlignment="Center" Margin="12,0,0,0"
+                                                  SelectionChanged="OnUpdateSourceChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateSource.Proxy}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateSource.GitHub}" />
+                                        </ComboBox>
+                                    </Grid>
+
+                                    <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,0">
+                                        <StackPanel Spacing="2" VerticalAlignment="Center">
                                             <TextBlock Text="{DynamicResource L.Settings.About.UpdateChannel}"
                                                        FontSize="12.5" Foreground="{DynamicResource NekoTextBrush}" />
                                             <TextBlock Text="{DynamicResource L.Settings.About.UpdateChannelHint}"

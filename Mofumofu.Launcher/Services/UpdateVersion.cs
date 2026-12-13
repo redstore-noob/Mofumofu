@@ -91,3 +91,24 @@ public static class UpdateChannels
     public static bool Matches(UpdateVersion version, UpdateChannel channel) =>
         channel == UpdateChannel.Preview ? version.IsPreview : !version.IsPreview;
 }
+
+/// <summary>
+/// 更新来源：Proxy 走本项目的 Cloudflare Worker 代理（国内更快），GitHub 直连官方接口。
+/// </summary>
+public enum UpdateSource
+{
+    Proxy,
+    GitHub,
+}
+
+public static class UpdateSources
+{
+    /// <summary>存储值解析：只有明确写成 github 才是直连，其余（含空、乱写）都按默认的代理处理。</summary>
+    public static UpdateSource Parse(string? value) =>
+        string.Equals(value?.Trim(), "github", StringComparison.OrdinalIgnoreCase)
+            ? UpdateSource.GitHub
+            : UpdateSource.Proxy;
+
+    public static string ToStorage(UpdateSource source) =>
+        source == UpdateSource.GitHub ? "github" : "proxy";
+}

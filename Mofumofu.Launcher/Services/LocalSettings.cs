@@ -164,6 +164,9 @@ public sealed class LocalSettings
     /// <summary>更新通道：stable（正式版）/ preview（预览版）。</summary>
     public string UpdateChannel { get; set; } = "stable";
 
+    /// <summary>更新来源：proxy（Cloudflare 代理，默认）/ github（直连）。</summary>
+    public string UpdateSource { get; set; } = "proxy";
+
     public bool OobeCompleted { get; set; }
 
     /// <summary>首次运行已按硬件配置预设过毛玻璃 / 控件辉光；之后不再自动改写用户的选择。</summary>
@@ -291,6 +294,7 @@ public sealed class LocalSettings
                     parsed.TaskbarPages ??= new() { "home", "download", "instances", "settings" };
                     parsed.IconPalette ??= "colorful";
                     parsed.UpdateChannel ??= "stable";
+                    parsed.UpdateSource ??= "proxy";
                     parsed.DownloadFallbackSource ??= "official";
                     parsed.CustomDownloadSourceName ??= "自定义源";
                     parsed.CustomDownloadSourceUrl ??= "";

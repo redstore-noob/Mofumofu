@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using MofuCore.Log;
 
 namespace Mofumofu.Launcher.Services;
 
@@ -16,11 +17,14 @@ public static class GitHubUpdater
 
     public const string Repo = "redstore-noob/Mofumofu";
 
-    /// <summary>
-    /// 用列表接口而不是 /releases/latest：latest 只返回最新的非预发布 release，
-    /// 预览版通道拿不到带 preview 后缀的版本。
-    /// </summary>
-    private const string ApiReleases = "https://api.github.com/repos/" + Repo + "/releases";
+    /// <summary>本项目 Cloudflare Worker 代理基址（源码见仓库 deploy/worker，国内直连 GitHub 慢时走这里）。</summary>
+    public const string ProxyBase = "https://update.project-mofumofu.online";
+
+    /// <summary>GitHub 官方 API 基址（直连）。</summary>
+    private const string GitHubBase = "https://api.github.com";
+
+    /// <summary>代理域名：Worker 会把 Release 资产链接改写成这个域，下载校验必须放行。</summary>
+    private static readonly string ProxyHost = new Uri(ProxyBase).Host;
 
     /// <summary>每页拉多少条 release（GitHub 上限 100）。</summary>
     private const int ReleasesPerPage = 100;
@@ -32,8 +36,12 @@ public static class GitHubUpdater
     /// </summary>
     private const int MaxReleasePages = 3;
 
-    private static string ReleasesPageUrl(int page) =>
-        $"{ApiReleases}?per_page={ReleasesPerPage}&page={page}";
+    /// <summary>
+    /// 用列表接口而不是 /releases/latest：latest 只返回最新的非预发布 release，
+    /// 预览版通道拿不到带 preview 后缀的版本。
+    /// </summary>
+    private static string ReleasesUrl(string apiBase, int page) =>
+        $"{apiBase}/repos/{Repo}/releases?per_page={ReleasesPerPage}&page={page}";
 
     /// <summary>安装版更新用的单文件安装器资产名</summary>
     private const string InstallerAssetName = "Mofumofu-Setup-win-x64.exe";
@@ -79,19 +87,50 @@ public static class GitHubUpdater
     /// <summary>
     /// 取指定通道里版本号最高的已发布 release；通道里一个都没有时返回 null。
     /// 通道归属只看 tag 的版本号形态（纯数字=正式版，带 preview.x=预览版），不依赖 GitHub 的 prerelease 标记。
-    /// 列表会翻页拉取（最多 MaxReleasePages 页），因为接口按创建时间排序、与 tag 版本号顺序无关，
-    /// 只看第一页可能把目标通道的新版本漏在后面几页里。
+    /// 线路按「设置 → 关于 → 更新来源」选择：默认走 Cloudflare 代理，代理不可用时回退 GitHub 直连；
+    /// 明确选 GitHub 直连时不经过代理。
     /// </summary>
     public static async Task<ReleaseInfo?> GetLatestAsync(
         UpdateChannel channel,
         CancellationToken cancellationToken = default)
+    {
+        if (UpdateSources.Parse(LocalSettings.Current.UpdateSource) == UpdateSource.GitHub)
+        {
+            return await GetLatestFromAsync(GitHubBase, channel, cancellationToken).ConfigureAwait(false);
+        }
+
+        try
+        {
+            return await GetLatestFromAsync(ProxyBase, channel, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            // 代理线路被墙 / 边缘异常 / 返回了非预期内容：回退直连，别让一次更新检查整体失败。
+            // 两路都失败时下面的调用会把异常抛给调用方。
+            LogWrite.Write("WARN", "[Updater] 代理线路不可用，回退 GitHub 直连：" + ex.Message);
+            return await GetLatestFromAsync(GitHubBase, channel, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// 从指定基址翻页拉取（最多 MaxReleasePages 页）。接口按创建时间排序、与 tag 版本号顺序无关，
+    /// 只看第一页可能把目标通道的新版本漏在后面几页里。
+    /// </summary>
+    private static async Task<ReleaseInfo?> GetLatestFromAsync(
+        string apiBase,
+        UpdateChannel channel,
+        CancellationToken cancellationToken)
     {
         bool installed = IsInstalled();
         ReleaseInfo? best = null;
 
         for (int page = 1; page <= MaxReleasePages; page++)
         {
-            using var response = await ApiClient.GetAsync(ReleasesPageUrl(page), cancellationToken).ConfigureAwait(false);
+            using var response = await ApiClient.GetAsync(ReleasesUrl(apiBase, page), cancellationToken).ConfigureAwait(false);
             // 任何一页失败都直接抛出：宁可让「检查更新」报错，也不能只看前几页就告诉用户「已是最新」。
             response.EnsureSuccessStatusCode();
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
@@ -197,6 +236,10 @@ public static class GitHubUpdater
         return true;
     }
 
+    /// <summary>代理域名（update.…）：走代理时资产链接指向这里，必须与 GitHub 自有域同等信任。</summary>
+    private static bool IsProxyHost(string host) =>
+        host.Equals(ProxyHost, StringComparison.OrdinalIgnoreCase);
+
     private static bool IsGitHubHost(string host)
     {
         return host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
@@ -254,10 +297,10 @@ public static class GitHubUpdater
             throw new InvalidOperationException("该 release 没有可下载的更新包。");
         }
 
-        // 下载地址必须 https 且落在 GitHub 自有域：防止 release JSON 被篡改后把更新包指向外站
+        // 下载地址必须 https 且落在 GitHub 自有域或本项目代理域：防止 release JSON 被篡改后把更新包指向外站
         if (!Uri.TryCreate(release.AssetUrl, UriKind.Absolute, out Uri? assetUri) ||
             assetUri.Scheme != Uri.UriSchemeHttps ||
-            !IsGitHubHost(assetUri.Host))
+            (!IsGitHubHost(assetUri.Host) && !IsProxyHost(assetUri.Host)))
         {
             throw new InvalidOperationException("更新包下载地址非法（非 GitHub HTTPS 源），已中止下载。");
         }
