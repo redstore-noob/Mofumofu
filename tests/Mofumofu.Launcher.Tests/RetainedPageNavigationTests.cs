@@ -29,6 +29,77 @@ public sealed class RetainedPageNavigationTests
         public void DeactivatePage() => Paused++;
     }
 
+    /// <summary>
+    /// 停用的页面只是「留在树上 + 透明」，不会真的从视觉树摘掉。
+    /// 如果焦点还留在页面里的输入框上，键盘就会打到看不见的控件上，
+    /// 因此停用时必须把焦点交还窗口。
+    /// </summary>
+    [Fact]
+    public void Parking_moves_keyboard_focus_out_of_the_hidden_page()
+    {
+        HeadlessUi.Run(() =>
+        {
+            string oldRoot = YamlRead.DataRoot;
+            var previousProfile = PerformancePolicy.Profile;
+            bool? pressure = PerformancePolicy.MemoryPressureOverride;
+            bool suspended = UiAnimations.Suspended;
+            bool windowActive = UiAnimations.WindowActive;
+            var closeAction = LocalSettings.Current.CloseAction;
+            var root = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "test-data", "retained-focus-" + Guid.NewGuid().ToString("N")));
+            MainWindow? window = null;
+            UiAnimations.Suspended = false;
+            bool animations = UiAnimations.Enabled;
+            try
+            {
+                YamlRead.DataRoot = root.FullName;
+                YamlRead.SetPrimaryGameDirectory(root.CreateSubdirectory("game").FullName);
+                PerformancePolicy.MemoryPressureOverride = false;
+                PerformancePolicy.SetProfile(PerformanceProfile.Game, persist: false);
+                LocalSettings.Current.CloseAction = "exit";
+                window = new MainWindow { AnimationsEnabled = false };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                UiAnimations.Enabled = false;
+                var pages = (Dictionary<string, Control>)typeof(MainWindow)
+                    .GetField("_pageCache", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+
+                var probe = new Probe();
+                var button = new Button { Content = "focus me" };
+                probe.Content = button;
+                pages.Add("focus", probe);
+                window.Navigate("focus");
+                Dispatcher.UIThread.RunJobs();
+
+                button.Focus();
+                Assert.Same(button, window.FocusManager?.GetFocusedElement());
+
+                window.Navigate("home");
+                Dispatcher.UIThread.RunJobs();
+
+                var focused = window.FocusManager?.GetFocusedElement();
+                Assert.NotSame(button, focused);
+                Assert.Equal(0, probe.Opacity);
+
+                window.Close();
+                window = null;
+            }
+            finally
+            {
+                window?.Close();
+                LocalSettings.Current.CloseAction = closeAction;
+                UiAnimations.WindowActive = windowActive;
+                UiAnimations.Enabled = animations;
+                UiAnimations.Suspended = suspended;
+                PerformancePolicy.MemoryPressureOverride = pressure;
+                PerformancePolicy.SetProfile(previousProfile, persist: false);
+                YamlRead.DataRoot = oldRoot;
+                try { root.Delete(recursive: true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        });
+    }
+
     [Fact]
     public void Retention_is_opt_in_resumes_once_and_still_allows_physical_eviction()
     {

@@ -550,7 +550,8 @@ dotnet-counters monitor --process-id (Get-Process Mofumofu.Launcher).Id `
 
 - 停用中的页面继续挂在树上，布局结果保持有效：切回来时不必把整棵子树重新测量一遍。
 - 页面本体 `Opacity = 0`（不透明即不参与绘制），宿主 `IsHitTestVisible = false`。
-- 停用时若焦点还在该页面内，焦点交还窗口，避免键盘输入打到看不见的控件上。
+- 停用时若焦点还在该页面内，清掉焦点（Avalonia 的 `Focus(null)` 语义即「清除焦点」），
+  避免键盘输入打到看不见的控件上；对应回归测试 `Parking_moves_keyboard_focus_out_of_the_hidden_page`。
 - 用**显式的停用集合**（`MainWindow._parkedHosts`）记录停用状态：
   转场动画期间 `Opacity` / `IsVisible` 本身就在变，不能拿它们当生命周期标记。
 - 停用页不再受 LRU 保护：超出页面缓存预算时照样淘汰，避免停用页把缓存撑爆。

@@ -748,9 +748,10 @@ public partial class MainWindow : NekoWindow
         {
             if (ReferenceEquals(node, content))
             {
-                // 焦点落在即将隐藏的页面里：交还给窗口，
+                // 焦点落在即将隐藏的页面里：清掉焦点，
                 // 键盘输入不会打到看不见的控件上。
-                top.Focus();
+                //（Avalonia 的 Focus(null) 语义就是「清除焦点」）
+                top.FocusManager?.Focus(null, NavigationMethod.Unspecified, KeyModifiers.None);
                 return;
             }
         }
