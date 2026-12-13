@@ -99,12 +99,18 @@ public sealed class RetainedPageNavigationTests
                 window.Navigate("d");
                 window.Navigate("a");
                 Assert.True(pages.Count > 2);
-                var wait = System.Diagnostics.Stopwatch.StartNew();
-                while (pages.Count > 2 && wait.Elapsed < TimeSpan.FromSeconds(10))
+                // 转场收尾由 DispatcherTimer 驱动；RunJobs 只排空现有作业，
+                // 无头宿主没有常驻消息循环，必须在这里让 Dispatcher 处理定时器。
+                using var wait = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(5));
+                var completion = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+                completion.Tick += (_, _) =>
                 {
-                    Dispatcher.UIThread.RunJobs(DispatcherPriority.Background);
-                    System.Threading.Thread.Sleep(100);
-                }
+                    if (pages.Count == 2 && c.Paused == 1 && d.Paused == 1)
+                        wait.Cancel();
+                };
+                completion.Start();
+                try { Dispatcher.UIThread.MainLoop(wait.Token); }
+                finally { completion.Stop(); }
                 Assert.Equal(2, pages.Count);
                 Assert.True(a.IsEffectivelyVisible);
                 Assert.Equal(1, a.Attached);
