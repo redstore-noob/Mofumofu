@@ -102,6 +102,12 @@ public static class UiAnimations
     {
         public int Generation;
         public DispatcherTimer? Cleanup;
+
+        /// <summary>本次动画是否给控件挂了位图缓存（转场缩放用）。</summary>
+        public bool BitmapCached;
+
+        /// <summary>挂缓存之前的原值，收尾时还原。</summary>
+        public CacheMode? PreviousCache;
     }
 
     private static readonly Easing Md3EmphasizedDecelerate =
@@ -213,6 +219,9 @@ public static class UiAnimations
         incoming.RenderTransform = Scale092;
 
         // 转场期间用位图缓存：新页只栅格化一次，缩放/淡入走位图变换。
+        // 记录原值：收尾或被打断时还原，避免把别人的缓存清掉、也避免留下冻住的页面。
+        state.PreviousCache = incoming.CacheMode;
+        state.BitmapCached = true;
         incoming.CacheMode = BitmapCacheMode;
 
         Dispatcher.UIThread.Post(() =>
@@ -260,7 +269,7 @@ public static class UiAnimations
             incoming.Opacity = 1;
             incoming.RenderTransform = TransformNone;
             // 转场结束，撤掉位图缓存，页面回到正常渲染路径。
-            incoming.CacheMode = null;
+            RestoreCache(incoming, state);
             finished?.Invoke();
         });
     }
@@ -1033,7 +1042,19 @@ public static class UiAnimations
         state.Generation++;
         state.Cleanup?.Stop();
         state.Cleanup = null;
+
+        // 收尾被作废时位图缓存也必须还原：否则页面会永远停在缓存里，不再刷新内容。
+        RestoreCache(target, state);
         return state.Generation;
+    }
+
+    /// <summary>把位图缓存还原成动画开始前的原值。</summary>
+    private static void RestoreCache(Control target, AnimationState state)
+    {
+        if (!state.BitmapCached) return;
+        state.BitmapCached = false;
+        target.CacheMode = state.PreviousCache;
+        state.PreviousCache = null;
     }
 
     private static AnimationState BeginAnimation(Control target)

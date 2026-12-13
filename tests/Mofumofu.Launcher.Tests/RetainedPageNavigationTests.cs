@@ -88,6 +88,8 @@ public sealed class RetainedPageNavigationTests
                 Assert.Null(hosts["cached"].CacheMode);
                 Assert.True(probe.IsEffectivelyVisible);
 
+                DrainPendingTransitions();
+
                 window.Close();
                 window = null;
             }
@@ -106,6 +108,95 @@ public sealed class RetainedPageNavigationTests
                 catch (UnauthorizedAccessException) { }
             }
         });
+    }
+
+    /// <summary>
+    /// 连续快速切页会让上一轮转场的收尾被作废；
+    /// 位图缓存必须随之还原，否则页面会永远停在缓存里不再刷新。
+    /// </summary>
+    [Fact]
+    public void Rapid_navigation_releases_the_transition_bitmap_cache()
+    {
+        HeadlessUi.Run(() =>
+        {
+            string oldRoot = YamlRead.DataRoot;
+            var previousProfile = PerformancePolicy.Profile;
+            bool? pressure = PerformancePolicy.MemoryPressureOverride;
+            bool suspended = UiAnimations.Suspended;
+            bool windowActive = UiAnimations.WindowActive;
+            var closeAction = LocalSettings.Current.CloseAction;
+            var root = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "test-data", "retained-rapid-" + Guid.NewGuid().ToString("N")));
+            MainWindow? window = null;
+            UiAnimations.Suspended = false;
+            bool animations = UiAnimations.Enabled;
+            try
+            {
+                YamlRead.DataRoot = root.FullName;
+                YamlRead.SetPrimaryGameDirectory(root.CreateSubdirectory("game").FullName);
+                PerformancePolicy.MemoryPressureOverride = false;
+                PerformancePolicy.SetProfile(PerformanceProfile.Game, persist: false);
+                LocalSettings.Current.CloseAction = "exit";
+                window = new MainWindow();
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                UiAnimations.Enabled = true;
+
+                var pages = (Dictionary<string, Control>)typeof(MainWindow)
+                    .GetField("_pageCache", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+                var hosts = (Dictionary<string, Control>)typeof(MainWindow)
+                    .GetField("_hostCache", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+
+                pages.Add("a", new Probe());
+                pages.Add("b", new Probe());
+                window.Navigate("a");
+                window.Navigate("b");
+                window.Navigate("a");
+
+                using var wait = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(5));
+                var completion = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+                completion.Tick += (_, _) =>
+                {
+                    if (hosts["a"].CacheMode is null && hosts["b"].CacheMode is null)
+                        wait.Cancel();
+                };
+                completion.Start();
+                try { Dispatcher.UIThread.MainLoop(wait.Token); }
+                finally { completion.Stop(); }
+
+                Assert.Null(hosts["a"].CacheMode);
+                Assert.Null(hosts["b"].CacheMode);
+
+                DrainPendingTransitions();
+
+                window.Close();
+                window = null;
+            }
+            finally
+            {
+                window?.Close();
+                LocalSettings.Current.CloseAction = closeAction;
+                UiAnimations.WindowActive = windowActive;
+                UiAnimations.Enabled = animations;
+                UiAnimations.Suspended = suspended;
+                PerformancePolicy.MemoryPressureOverride = pressure;
+                PerformancePolicy.SetProfile(previousProfile, persist: false);
+                YamlRead.DataRoot = oldRoot;
+                try { root.Delete(recursive: true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        });
+    }
+
+    /// <summary>
+    /// 转场的收尾由 DispatcherTimer 驱动；测试结束前把残留的计时器跑完，
+    /// 否则它们会在下一个用例里触发，影响页面缓存的淘汰时机。
+    /// </summary>
+    private static void DrainPendingTransitions()
+    {
+        using var drain = new System.Threading.CancellationTokenSource(TimeSpan.FromMilliseconds(600));
+        try { Dispatcher.UIThread.MainLoop(drain.Token); }
+        catch (OperationCanceledException) { }
     }
 
     /// <summary>
@@ -243,6 +334,11 @@ public sealed class RetainedPageNavigationTests
                 Assert.Equal(0, wrapped.Paused);
                 Assert.Equal(2, pages.Count);
 
+                // 转场收尾由 330 ms 的定时器驱动，测试跑到这一步时收尾是否已经发生取决于墙钟，
+                // 「页面是否还在转场中」因此是竞态：转场中的页面受保护不会被淘汰，
+                // 已经收尾的停用页可以被淘汰。为了让断言确定，先把缓存预算放宽，
+                // 让这几个页面都能活到各自的转场收尾，最后再切回紧预算验证淘汰。
+                PerformancePolicy.SetProfile(PerformanceProfile.Beautiful, persist: false);
                 UiAnimations.Enabled = true;
                 var c = new Probe();
                 var d = new Probe();
@@ -265,6 +361,8 @@ public sealed class RetainedPageNavigationTests
                 completion.Start();
                 try { Dispatcher.UIThread.MainLoop(wait.Token); }
                 finally { completion.Stop(); }
+                // 切回紧预算：超出预算的页面按 LRU 物理淘汰。
+                PerformancePolicy.SetProfile(PerformanceProfile.Game, persist: false);
                 Assert.Equal(2, pages.Count);
                 Assert.True(a.IsEffectivelyVisible);
                 Assert.Equal(1, a.Attached);
