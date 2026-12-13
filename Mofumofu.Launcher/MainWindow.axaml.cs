@@ -171,6 +171,7 @@ public partial class MainWindow : NekoWindow
                 PerfTrace.ReportStartupOnce();
                 RunPerformanceProbeIfRequested();
                 RunFrameProbeIfRequested();
+                StartPagePrewarm();
             }, DispatcherPriority.Background);
         };
 
@@ -791,6 +792,19 @@ public partial class MainWindow : NekoWindow
         // FadeThrough 的出场、入场两端都可能回调；快速切回、语言重建、淘汰后不再处理。
         if (_navigationClosed || ReferenceEquals(host, _currentHost) || !host.IsVisible || !PageHost.Children.Contains(host)) return;
 
+        ParkHost(id, host);
+
+        // 连续切页时之前可能没有可淘汰项；过渡完成即重新检查，而非等待下次新建页面。
+        TrimPageCache();
+    }
+
+    /// <summary>
+    /// 把宿主置为「停用」：保留页继续挂在树上（布局结果有效），只隐藏、不接收输入；
+    /// 其它页面走物理摘挂以保留控件 Detach 清理。
+    /// 转场收尾与页面预热共用这一份语义。
+    /// </summary>
+    private void ParkHost(string id, Control host)
+    {
         // PageComposer 的额外子项是插件横幅、页脚或覆盖层，仍需物理 Detach 以保留其生命周期。
         if (!id.StartsWith("ext:", StringComparison.Ordinal) &&
             host is Grid { Children.Count: 1 } grid && grid.Children[0] is IRetainedPage page)
@@ -812,10 +826,72 @@ public partial class MainWindow : NekoWindow
             host.IsHitTestVisible = true;
             PageHost.Children.Remove(host);
         }
-
-        // 连续切页时之前可能没有可淘汰项；过渡完成即重新检查，而非等待下次新建页面。
-        TrimPageCache();
     }
+
+    /// <summary>
+    /// 首帧之后利用空闲时间预热最常用的页面：创建、挂一次视觉树、立刻按停用状态收起来。
+    /// 用户真正点开时走的就是保留页路径（同步耗时从数十毫秒降到 1ms 级），转场也不会被挂树卡住。
+    /// 探针模式不预热，否则量不到真实的首次打开开销。
+    /// </summary>
+    private async void StartPagePrewarm()
+    {
+        // 任何一个探针在跑都不预热：否则冷打开的数据会变成「热」的，量不出真实开销。
+        // 诊断时可用 MOFU_PROBE_ALLOW_PREWARM=1 显式打开，用来量预热之后的首次打开耗时。
+        bool probeAllowed = Environment.GetEnvironmentVariable("MOFU_PROBE_ALLOW_PREWARM") == "1";
+        if (_prewarmStarted || (!probeAllowed && (PerfTrace.ProbeMode || FrameProbe.ProbeMode))) return;
+        // 无头测试 / 设计器里没有桌面生命周期：预热只会拖慢测试并干扰页面缓存断言。
+        if (Application.Current?.ApplicationLifetime is not Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)
+            return;
+        _prewarmStarted = true;
+
+        // 顺序按打开概率排；都是已实现保留停用的页面，预热后才能真正「热」起来。
+        // 音乐页不预热：它的启用会扫描本地曲库并启动播放位置计时应答，放后台做反而抢 I/O。
+        string[] order = ["instances", "settings", "download", "creator"];
+        foreach (string id in order)
+        {
+            if (_navigationClosed) return;
+            // 游戏跑起来之后不再抢 UI 线程。
+            if (PerformancePolicy.GameSessionActive) return;
+            if (_pageCache.ContainsKey(id) || _hostCache.ContainsKey(id)) continue;
+            // 不越过页面缓存预算，避免预热把用户真正用着的页面挤掉。
+            if (_pageCache.Count >= Math.Max(2, PerformancePolicy.PageCacheBudget)) return;
+
+            // 用户随时可能开始点击：页与页之间留出空隙，让输入和动画先走。
+            await System.Threading.Tasks.Task.Delay(200);
+            if (_navigationClosed || _pageCache.ContainsKey(id)) continue;
+
+            PrewarmPage(id);
+            // 挂树之后总要让出一帧，模板应用和布局落到下一帧再继续。
+            await YieldFrame();
+        }
+    }
+
+    /// <summary>预热单个页面：构造 + 挂树 + 套毛玻璃，然后按停用状态收起来。</summary>
+    private void PrewarmPage(string pageId)
+    {
+        try
+        {
+            Control page = CreatePage(pageId);
+            Control host = PageComposer.Current.Wrap(pageId, page);
+            _pageCache[pageId] = page;
+            _hostCache[pageId] = host;
+
+            // 从未显示过：直接以停用状态挂上去，不参与绘制也不接收输入。
+            host.Opacity = 0;
+            host.IsHitTestVisible = false;
+            PageHost.Children.Add(host);
+            GlassEffects.ApplyToPage(host);
+            ParkHost(pageId, host);
+        }
+        catch (Exception error)
+        {
+            _hostCache.Remove(pageId);
+            _pageCache.Remove(pageId);
+            MofuCore.Log.LogWrite.Write("WARN", $"预热页面 {pageId} 失败：{error.Message}");
+        }
+    }
+
+    private bool _prewarmStarted;
 
     private void OnPluginContentChanged() => Dispatcher.UIThread.Post(RefreshCurrentPageHost);
 

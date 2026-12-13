@@ -25,7 +25,7 @@ using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
 
-public partial class HomeView : UserControl
+public partial class HomeView : UserControl, IRetainedPage
 {
     private const int HintPulseDelayMs = 110;
     private const int GridLinesHideDelayMs = 240;
@@ -137,19 +137,25 @@ public partial class HomeView : UserControl
         };
 
         _themeVersion = ThemeManager.Version;
-        AttachedToVisualTree += (_, _) =>
+        // 真实挂载 / 摘挂与导航宿主的停用 / 启用走同一对方法，
+        // 页面被保留在树上时（停用）也能拿到一样的收尾语义。
+        AttachedToVisualTree += (_, _) => ((IRetainedPage)this).ActivatePage();
+        DetachedFromVisualTree += (_, _) => ((IRetainedPage)this).DeactivatePage();
+    }
+
+    void IRetainedPage.ActivatePage()
+    {
+        ThemeManager.ThemeChanged -= OnThemeChanged;
+        ThemeManager.ThemeChanged += OnThemeChanged;
+        if (_themeVersion != ThemeManager.Version)
         {
-            ThemeManager.ThemeChanged -= OnThemeChanged;
-            ThemeManager.ThemeChanged += OnThemeChanged;
-            if (_themeVersion != ThemeManager.Version)
-            {
-                OnThemeChanged();
-            }
-        };
-        DetachedFromVisualTree += (_, _) =>
-        {
-            ThemeManager.ThemeChanged -= OnThemeChanged;
-        };
+            OnThemeChanged();
+        }
+    }
+
+    void IRetainedPage.DeactivatePage()
+    {
+        ThemeManager.ThemeChanged -= OnThemeChanged;
     }
 
     private int _themeVersion = -1;

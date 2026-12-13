@@ -307,10 +307,15 @@ public sealed class RetainedPageNavigationTests
                 var a = new Probe();
                 pages.Add("a", a);
                 window.Navigate("a");
-                Assert.Equal(1, homeDetached);
+                // 主页也是保留页了：切走只是停用（still on tree、不可见），不物理摘挂。
+                Assert.Equal(0, homeDetached);
+                Assert.True(home.IsEffectivelyVisible);
                 var b = new Probe();
                 pages.Add("b", b);
                 window.Navigate("b");
+                // 这时候缓存预算（Game 档 = 2）已经超了，停用中的主页会被淘汰，才真正摘挂。
+                Assert.Equal(1, homeDetached);
+                Assert.False(pages.ContainsKey("home"));
                 Assert.Equal(1, a.Paused);
                 Assert.Equal(0, a.Detached);
                 // 停用的页面留在树上保持布局，但整体透明、不再接收输入，

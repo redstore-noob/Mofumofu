@@ -41,7 +41,7 @@ namespace Mofumofu.Launcher.Views;
 /// 工具元数据来自 <see cref="CreatorToolCatalog"/>，各工具页面在 CreatorView.*.cs 里按 id 构建；
 /// 插件注册的工具自带页面工厂。页面在首次选中时才构建并缓存。
 /// </summary>
-public partial class CreatorView : UserControl
+public partial class CreatorView : UserControl, IRetainedPage
 {
     private const int MaxErrorMessages = 3;
 
@@ -51,6 +51,16 @@ public partial class CreatorView : UserControl
 
     /// <summary>侧栏正在重建：期间的 SelectionChanged 是清空 / 重填引起的，不算用户切换。</summary>
     private bool _rebuilding;
+
+    // 创作页没有跟着视觉树生命周期走的计时器 / 订阅：工具页构建一次后一直缓存，
+    // 所以停用只是「看不见」，不需要重新挂树。这样切回来不用重跑样式与模板。
+    void IRetainedPage.ActivatePage()
+    {
+    }
+
+    void IRetainedPage.DeactivatePage()
+    {
+    }
 
     public CreatorView()
     {
