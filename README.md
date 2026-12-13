@@ -3,30 +3,24 @@
 > **为自由而生。**<br>
 > [![Stars](https://img.shields.io/github/stars/redstore-noob/Mofumofu?style=flat&logo=github)](https://github.com/redstore-noob/Mofumofu/stargazers)[![Issues](https://img.shields.io/github/issues/redstore-noob/Mofumofu?style=flat&logo=github)](https://github.com/redstore-noob/Mofumofu/issues)[![Forks](https://img.shields.io/github/forks/redstore-noob/Mofumofu?style=flat&logo=github)](https://github.com/redstore-noob/Mofumofu/forks)![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)![C#](https://img.shields.io/badge/C%23-13-239120?logo=csharp&logoColor=white)![Avalonia](https://img.shields.io/badge/Avalonia-UI-9037A8?logo=avaloniaui&logoColor=white)[![License](https://img.shields.io/badge/license-Apache--2.0-blue?logo=apache)](LICENSE)
 
-## 项目相关
+![关于界面](img/application_screenshot/about.png)
 
-**项目不是一个纯粹的Minecraft启动器或是其他工具，它更像是一整套关于Minecraft的实用工具，以Mofumofu Launcher为中心。**
-目前项目已有的组成部分有:
+![1](img/application_screenshot/program.png)
 
-- `MofuCore` -> 一个基于`.NET 10`的Minecraft启动器类库，可以快速构建一套好用的Minecraft启动器
-- **`Mofumofu.Launcher`** -> 基于`MofuCore`+`Avalonia`构建，支持插件系统，桌面自定义小组件等特色功能。
+![](img/application_screenshot/download.png)
 
-## Mofumofu Launcher
+![](img/application_screenshot/agent.png)
 
-![main.png](img/main.png)
+![](img/application_screenshot/account.png)
 
-
-
+![](img/application_screenshot/hyw.png)
+*演示图片截取自v0.5.1-preview1版本，与当前版本前端可能有出入。
 ### 特色功能
 
-- 开服面板集成：以服务器插件+启动器的新架构管理服务器，支持VPS和面板服
-
-- 插件系统：让你的启动器更多彩！
-
-- 桌面小组件系统：随便摆，配上插件系统带来无限可能。
-
-
-
+- 开服功能特化：同时支持管理VPS服务器（一个使用go编写，可直接嵌入Windows/MacOS/Linux）的开服工具，并可与启动器本体链接
+- 插件功能：可以使用现代C#进行插件的创作，并将其集成在Mofumofu Launcher中
+- AI：不是乱蹭，她能真的读懂你的崩溃问题和安装模组，同时启动器支持接入MCP和作为MCP
+- NekoSolo：适用于创作者，可以将整合包打包为一个打开就装好启动器+Java+游戏的exe。
 ### 项目结构
 
 项目目前跨的技术栈十分的多，代码量相对庞大，所以贡献者与参阅者可能会面对同时看到.NET与Java代码的问题。
@@ -38,11 +32,10 @@
 | `Mofumofu.ExtensionAPI`              | `net10.0`         | .NET 10 SDK  | 插件 API，开发插件只需引用它                                   |
 | `Mofumofu.RemoteProtocol`            | `net10.0`         | .NET 10 SDK  | 启动器与 Agent 的通信协议                                      |
 | `Mofumofu.ServerAgent/`              | Go 1.24+          | Go SDK       | VPS 服务端 Agent（单二进制，兼容 Launcher 协议，内置 TUI）     |
-| `Mofumofu.Extension.LogshareService` | `net10.0`         | .NET 10 SDK  | 官方插件示例：崩溃日志分析                                     |
+| `Mofumofu.Extension.MofuPulse`       | `net10.0`         | .NET 10 SDK  | 官方插件示例：沙箱 + 响应式小组件                       |
 | `NekoSolo`                           | `net10.0-windows` | .NET 10 SDK  | 自解压安装器，**仅 Windows 可构建**                            |
 | `Mofumofu.NekoProbe`                 | Java 21           | **Java 21+** | Paper 服务端插件，用仓库自带的 `gradlew` 构建                  |
 | `tests/*`                            | `net10.0`         | .NET 10 SDK  | xUnit 测试（Launcher / RemoteProtocol 两个项目） |
-
 
 
 ### 项目构建
@@ -58,14 +51,36 @@ cd Mofumofu.NekoProbe #当你需要构建服务器插件时
 ```
 
 
+## 开源相关
 
+项目是一个**真正的**开源项目，所使用的所有开源许可证全部为OSI协会认证的开源许可证，不存在假开源问题。当前的开源协议为`Apache-2.0`，如果后续某个模块使用了``GPL3.0``的开源协议库可能会局部使用``GPL3.0``。
+
+主要使用到的开源库（这名单可能不全）：
+
+- **Mofumofu Launcher**
+  - `Avalonia`前端使用的UI界面库
+  - `Silk.NET`3D皮肤渲染所用
+  - `QuickSand`使用的英文字体
+  - `Jetbrains Mono`使用的英文等宽字体
+  - `Material.Avalonia`部分修改后源码在NekoUI中被使用
+
+
+点链接查看[开源许可](LICENSE)
 ## 贡献者名单
 
 > 项目初起步，贡献者数量较少，后续可能会有单开的md文件写上这些名字。
+>
+> 下列名字不分先后，无固定顺序。
 
 [hacker1232345](https://github.com/hacker1232345)
 
 ## 项目相关链接💥
 
+🟢线路1：[Cloudflare托管](https://project-mofumofu.online/)
+
+🟢线路2：[Github Pages](https://redstore-noob.github.io/)
+
+🟢线路3：[官方QQ群](https://qm.qq.com/q/D3AIX6xZdK)
+
 ![点击前往地狱♿️](img/qrcode.png)
-[项目官网(目前)](https://redstore-noob.github.io)
+
