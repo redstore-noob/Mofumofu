@@ -1,23 +1,52 @@
 name: CI
 
-# 日常门禁：每次 push / PR 都跑，让 Go 侧的平台差异在提交当天暴露，
-# 而不是攒到打 tag 发版时才发现。release.yml 只负责打包与发布。
-
+# 日常 push / PR 提前验证；发版直接复用同一套检查，不单独触发 tag CI。
 on:
   push:
     branches: ['**']
-    tags: ['**']
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: validation-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  dotnet:
+    name: .NET ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: core
+            project: tests/MofuCore.Tests/MofuCore.Tests.csproj
+          - suite: launcher
+            project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run tests
+        run: >
+          dotnet test "${{ matrix.project }}" -c Release
+          --logger "console;verbosity=normal"
+          --logger "trx;LogFileName=${{ matrix.suite }}-tests.trx"
+          --results-directory "${{ github.workspace }}/TestResults/${{ matrix.suite }}"
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.suite }}-test-results
+          path: TestResults/${{ matrix.suite }}/*.trx
+          if-no-files-found: warn
+          retention-days: 7
+
   go:
     name: Go ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -54,6 +83,7 @@ jobs:
         run: go vet ./...
 
       - name: go test
+        id: go-test
         working-directory: Mofumofu.ServerAgent
         shell: bash
         run: |
@@ -63,12 +93,14 @@ jobs:
       # 失败时把包名和用例名写进 annotation，这样不用登录也能在
       # check run 里看到是哪条挂了，而不是只有一句 exit code 1。
       - name: Report test failures
-        if: failure()
+        if: failure() && steps.go-test.outcome == 'failure'
         working-directory: Mofumofu.ServerAgent
         shell: bash
         run: |
-          echo "::error title=go test 失败::$(grep -E '^(FAIL|--- FAIL)' gotest.log | head -8 | tr '\n' ' ')"
-          grep -E -A4 '^(--- FAIL|FAIL)' gotest.log | head -40
+          if [ -f gotest.log ]; then
+            summary=$(awk '/^(FAIL|--- FAIL)/ && ++n <= 8 { printf "%s ", $0 }' gotest.log)
+            echo "::error title=go test 失败::${summary:-详见 go test 步骤日志}"
+          fi
 
   go-race:
     name: Go race detector

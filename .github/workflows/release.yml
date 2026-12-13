@@ -21,6 +21,12 @@ env:
   PROJECT: 'Mofumofu.Launcher/Mofumofu.Launcher.csproj'
 
 jobs:
+  verify:
+    name: Verify release commit
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   # ------------------------------------------------------------------
   # Windows：只出两个产物
   #   1. Mofumofu-Setup-win-x64.exe —— Installer/（CPUI）外壳 + 追加在尾部的 NSIS 内核，
@@ -31,6 +37,7 @@ jobs:
   # 反射式 XAML 绑定（100+ 处）不可行，已放弃。
   # ------------------------------------------------------------------
   windows:
+    needs: verify
     name: Windows 安装器 + 便携版
     runs-on: windows-latest
     steps:
@@ -135,6 +142,7 @@ jobs:
   # macOS：dmg
   # ------------------------------------------------------------------
   macos:
+    needs: verify
     name: macOS dmg
     runs-on: macos-latest
     steps:
@@ -241,6 +249,7 @@ jobs:
   # Linux：deb / rpm / pkg.tar.zst
   # ------------------------------------------------------------------
   linux:
+    needs: verify
     name: Linux deb/rpm/aur
     runs-on: ubuntu-latest
     steps:
@@ -389,15 +398,11 @@ jobs:
   # 远程管服：Go Agent 测试与 Linux 制品 + Probe jar + 部署脚本
   # ------------------------------------------------------------------
   remote:
+    needs: verify
     name: Remote Agent/Probe
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Setup Java 21
         uses: actions/setup-java@v4
@@ -411,36 +416,6 @@ jobs:
         with:
           go-version-file: Mofumofu.ServerAgent/go.mod
           cache-dependency-path: Mofumofu.ServerAgent/go.sum
-
-      # 发版前的快速门禁，只保留确定性强、几十秒内能出结果的检查。
-      # 完整的跨平台测试与 -race 由 ci.yml 在每次 push 时跑，避免一个慢测试
-      # 拖垮整条发版链（曾经 race 失败导致三个平台产物白打、Release 被跳过）。
-      - name: Verify Go Agent
-        working-directory: Mofumofu.ServerAgent
-        run: |
-          test -z "$(gofmt -l .)"
-          go vet ./...
-          go test ./...
-
-      - name: Test core
-        run: dotnet test tests/MofuCore.Tests/MofuCore.Tests.csproj -c Release
-
-      - name: Test launcher backends
-        run: >
-          dotnet test tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj -c Release
-          --logger "console;verbosity=normal"
-          --logger "trx;LogFileName=launcher-tests.trx"
-          --results-directory "${{ github.workspace }}/TestResults/launcher"
-
-      # 即使测试失败，也上传同一个目录里的 TRX；找不到报告时输出警告。
-      - name: Upload launcher test results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: launcher-test-results
-          path: ${{ github.workspace }}/TestResults/launcher/*.trx
-          if-no-files-found: warn
-          retention-days: 7
 
       - name: Test and build NekoProbe
         working-directory: Mofumofu.NekoProbe
@@ -512,6 +487,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: artifacts
+          pattern: '*-artifacts'
 
       # 通道归属只看 tag 形态：带 preview.N 的 tag 发成 GitHub 预发布，
       # 启动器仍按版本号形态识别通道（列表接口会返回预发布），两者不冲突。
