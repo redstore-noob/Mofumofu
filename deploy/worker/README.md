@@ -16,7 +16,8 @@
 | `GET /repos/<owner>/<repo>/...` | 同上（省略 `/api` 的简写） |
 | `GET /dl/<owner>/<repo>/...` | `https://github.com/<owner>/<repo>/...`（跟随 302 到对象存储） |
 
-只放行 Release 相关接口；其他 GitHub API 路径一律 403，避免变成公开的 GitHub 通用代理
+只放行 Release 相关路径（`/releases`、`/releases/latest`、`/releases/tags/…`、`/releases/assets/…`）；
+同一仓库的其他接口（contents / issues 等）与别的仓库一律 403，避免变成公开的 GitHub 通用代理
 （尤其是加上 `GITHUB_TOKEN` 之后）。
 
 Release JSON 里的 `browser_download_url` 等 github.com 链接会被改写成 `/dl/...`，
@@ -83,11 +84,11 @@ PUT /accounts/{account_id}/workers/domains
 
 ## 客户端接入
 
-启动器的更新检查目前直连 `https://api.github.com/repos/redstore-noob/Mofumofu/releases`，
-把基址换成代理即走边缘缓存：
+启动器已内置双线路（`Mofumofu.Launcher/Services/GitHubUpdater.cs`）：
 
-```csharp
-// Mofumofu.Launcher/Services/GitHubUpdater.cs
-private const string ApiBase = "https://update.project-mofumofu.online";
-private const string ApiReleases = ApiBase + "/repos/" + Repo + "/releases";
-```
+- 设置 → 关于 → **更新来源**：`Cloudflare 代理（推荐）` / `GitHub 直连`，存储值 `proxy` / `github`，默认 `proxy`
+- 默认走代理；代理线路被墙、超时或返回异常内容时，自动回退 GitHub 直连并写一条 WARN 日志
+- 明确选 `GitHub 直连` 时完全不经过代理
+
+启动器实际请求的就是 `{ProxyBase}/repos/{Repo}/releases?per_page=100&page=1`，
+Release JSON 里的下载链接会被 Worker 改写成 `/dl/...`，所以下载也走边缘缓存。

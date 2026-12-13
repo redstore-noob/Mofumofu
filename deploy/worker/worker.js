@@ -141,6 +141,16 @@ async function handleApi(request, env, url, rest) {
   }
   if (!repoAllowed(segments[1], segments[2])) return forbidden(segments[1], segments[2]);
 
+  // 只放行 Release 相关路径（/releases、/releases/latest、/releases/tags/…、/releases/assets/…）：
+  // 即使以后给 Worker 加了 GITHUB_TOKEN，也没有别的接口能用它去读。
+  if (segments[3] !== "releases") {
+    return jsonResponse(403, {
+      error: "只代理 Release 相关接口",
+      path: "/" + segments.slice(3).join("/"),
+      hint: "形如 /api/repos/{owner}/{repo}/releases 或 /releases/latest",
+    });
+  }
+
   const target = new URL("https://api.github.com/" + rest);
   const search = new URLSearchParams(url.search);
   const bypass = search.has("nocache");
