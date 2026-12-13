@@ -25,6 +25,9 @@ public static class WallpaperDefaults
         ("Wallpapers/default-mofu-10.png", "default-mofu-10.png"),
         ("Wallpapers/default-mofu-11.png", "default-mofu-11.png"),
         ("Wallpapers/default-mofu-12.png", "default-mofu-12.png"),
+        ("Wallpapers/default-mofu-13.png", "default-mofu-13.png"),
+        ("Wallpapers/default-mofu-14.png", "default-mofu-14.png"),
+        ("Wallpapers/default-mofu-15.png", "default-mofu-15.png"),
     ];
 
     public static string WallpaperDirectory => Path.Combine(
