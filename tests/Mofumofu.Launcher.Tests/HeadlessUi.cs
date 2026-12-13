@@ -88,7 +88,19 @@ public static class HeadlessUi
             }
             finally
             {
-                done.Set();
+                try
+                {
+                    TraceLine("run jobs " + caller);
+                    Dispatcher.UIThread.RunJobs();
+                }
+                catch (Exception ex)
+                {
+                    error ??= ex;
+                }
+                finally
+                {
+                    done.Set();
+                }
             }
         });
 
@@ -155,8 +167,6 @@ public static class HeadlessUi
                 TraceLine("action failed " + Describe(work) + " :: " + ex);
             }
 
-            TraceLine("run jobs " + Describe(work));
-            Dispatcher.UIThread.RunJobs();
             TraceLine("done " + Describe(work));
         }
     }

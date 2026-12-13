@@ -430,17 +430,16 @@ jobs:
           dotnet test tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj -c Release
           --logger "console;verbosity=normal"
           --logger "trx;LogFileName=launcher-tests.trx"
-          --results-directory TestResults
+          --results-directory "${{ github.workspace }}/TestResults/launcher"
 
-      # 失败时也保留报告：GitHub 的 step 日志要仓库 admin 才能下载，
-      # artifact 让维护者能直接拿到失败测试名与堆栈。
+      # 即使测试失败，也上传同一个目录里的 TRX；找不到报告时输出警告。
       - name: Upload launcher test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: launcher-test-results
-          path: tests/Mofumofu.Launcher.Tests/TestResults/
-          if-no-files-found: ignore
+          path: ${{ github.workspace }}/TestResults/launcher/*.trx
+          if-no-files-found: warn
           retention-days: 7
 
       - name: Test and build NekoProbe

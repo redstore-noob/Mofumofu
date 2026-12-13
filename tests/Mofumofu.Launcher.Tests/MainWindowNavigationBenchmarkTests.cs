@@ -27,9 +27,18 @@ public sealed class MainWindowNavigationBenchmarkTests
             string root = Path.Combine(AppContext.BaseDirectory, "test-data", "nav-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
             string previousRoot = YamlRead.DataRoot;
-            YamlRead.DataRoot = root;
+            string closeAction = LocalSettings.Current.CloseAction;
+            bool suppressPersistence = LocalSettings.SuppressPersistence;
+            bool suspended = UiAnimations.Suspended;
+            bool windowActive = UiAnimations.WindowActive;
+            UiAnimations.Suspended = false;
+            bool animations = UiAnimations.Enabled;
+            MainWindow? window = null;
             try
             {
+                YamlRead.DataRoot = root;
+                LocalSettings.SuppressPersistence = true;
+                LocalSettings.Current.CloseAction = "exit";
                 string gameDirectory = Path.Combine(root, ".minecraft");
                 Directory.CreateDirectory(Path.Combine(gameDirectory, "versions", "1.20.1"));
                 File.WriteAllText(
@@ -40,7 +49,7 @@ public sealed class MainWindowNavigationBenchmarkTests
                 string[] pages = ["download", "instances", "music", "settings", "creator", "home"];
 
                 long startedAt = Stopwatch.GetTimestamp();
-                var window = new MainWindow();
+                window = new MainWindow();
                 double ctorMs = Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
 
                 window.Show();
@@ -96,11 +105,15 @@ public sealed class MainWindowNavigationBenchmarkTests
                 // 真实 GPU 渲染下的绝对值要小得多。这里只挡住「某个页面退化成秒级」这类问题。
                 Assert.True(warmMax < 600, $"已缓存页面切换应在 600ms 内：{warmMax:F1}ms");
                 Assert.True(coldMax < 1500, $"首次打开页面应在 1500ms 内：{coldMax:F1}ms");
-
-                window.Close();
             }
             finally
             {
+                window?.Close();
+                LocalSettings.Current.CloseAction = closeAction;
+                LocalSettings.SuppressPersistence = suppressPersistence;
+                UiAnimations.WindowActive = windowActive;
+                UiAnimations.Enabled = animations;
+                UiAnimations.Suspended = suspended;
                 YamlRead.DataRoot = previousRoot;
                 try
                 {
