@@ -184,8 +184,8 @@ public static class GlassEffects
                 continue;
             }
 
-            // NekoCard 模板自己的背景 Border 由卡片属性管理，不能重复覆盖。
-            if (border.Name == "PART_BorderCard") continue;
+            // NekoCard 模板自己的背景 / 玻璃层由卡片属性管理，不能重复覆盖。
+            if (border.Name is "PART_BorderCard" or "PART_GlassBackdrop") continue;
 
             // 标记过的玻璃浮层：模糊开关同时切换底色，避免留半透明底。
             if (border.Classes.Contains(GlassSurfaceClass))
@@ -199,6 +199,10 @@ public static class GlassEffects
             // 这些 Border 原来完全没接 NekoUI 的 blur，是本次修复的主要目标。
             if (IsCardSurface(border, surfaceBrushes)) SetBlur(border, active);
         }
+
+        // 最后统一决定「哪些卡片改用预模糊底图」：它要覆盖上面刚套好的原生 backdrop，
+        // 所以必须排在套毛玻璃之后，两边才不会互相打架。
+        PreBlurGlass.EvaluateTree(root);
     }
 
     /// <summary>半径没变就不重新赋值：换一个新实例会让整张表面白白重绘一次。</summary>

@@ -1,3 +1,4 @@
+using System;
 using Avalonia.Media;
 
 namespace NekoUI.Controls;
@@ -27,6 +28,18 @@ public static class NekoGlass
     /// 该对象不可变，可安全复用；不会改变模糊半径、取景范围或最终画面。
     /// </summary>
     public static BackdropEffectCache RetainedCache { get; } = BackdropEffectCache.Parse("Retained")!;
+
+    /// <summary>
+    /// 卡片挂进 / 摘下视觉树。宿主（启动器）据此决定这张卡要不要走预模糊底图，
+    /// 而不是每次翻页都全量扫一遍整棵树。
+    /// </summary>
+    public static event Action<NekoCard>? CardAttached;
+
+    public static event Action<NekoCard>? CardDetached;
+
+    public static void NotifyCardAttached(NekoCard card) => CardAttached?.Invoke(card);
+
+    public static void NotifyCardDetached(NekoCard card) => CardDetached?.Invoke(card);
 
     public static BlurEffect? CreateEffect() => CreateEffect(BlurRadius);
 

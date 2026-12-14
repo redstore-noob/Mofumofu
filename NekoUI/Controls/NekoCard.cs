@@ -10,6 +10,15 @@ namespace NekoUI.Controls;
 
 public class NekoCard : ContentControl
 {
+    private Border? _glassBackdrop;
+
+    /// <summary>
+    /// 模板里的玻璃层（<c>PART_GlassBackdrop</c>）。宿主启用「预模糊底图」时，
+    /// 用一张按卡片位置采样的预模糊壁纸笔刷填它，替代每帧重算的 <see cref="BackgroundEffect"/>。
+    /// 没启用时这层 <c>IsVisible = false</c>，不参与绘制。
+    /// </summary>
+    public Border? GlassBackdropLayer => _glassBackdrop;
+
     public static readonly StyledProperty<double> BlurRadiusProperty =
         AvaloniaProperty.Register<NekoCard, double>(nameof(BlurRadius), NekoGlass.DefaultBlurRadius);
 
@@ -51,6 +60,17 @@ public class NekoCard : ContentControl
                 card.GetObservable(VerticalContentAlignmentProperty));
             scope.Register("PART_ContentPresenter", presenter);
 
+            // 玻璃层：宿主启用「预模糊底图」时，用它按自身位置采样一张预模糊好的壁纸
+            // （每帧只改采样矩形），替代每帧重算的 BackdropEffect。没启用时不画任何东西。
+            var glass = new Border
+            {
+                Name = "PART_GlassBackdrop",
+                IsHitTestVisible = false,
+                IsVisible = false,
+            };
+            glass.Bind(Visual.ClipProperty, card.GetObservable(ClipProperty));
+            card._glassBackdrop = glass;
+
             var border = new Border
             {
                 Name = "PART_BorderCard",
@@ -68,7 +88,10 @@ public class NekoCard : ContentControl
             border.Bind(Border.PaddingProperty, card.GetObservable(PaddingProperty));
             border.Bind(BackdropEffectProperty, card.GetObservable(BackgroundEffectProperty));
             border.Bind(Visual.ClipProperty, card.GetObservable(Visual.ClipProperty));
-            return border;
+
+            // 玻璃层放在整张卡片底下（含描边）：卡片自己那层 95% 底色与 1px 描边照旧压在它上面，
+            // 所以启用预模糊底图前后，描边的合成结果也逐像素一致。
+            return new Panel { Children = { glass, border } };
         });
     }
 
@@ -83,6 +106,18 @@ public class NekoCard : ContentControl
         {
             UpdateCornerClip();
         }
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        NekoGlass.NotifyCardAttached(this);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        NekoGlass.NotifyCardDetached(this);
     }
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)

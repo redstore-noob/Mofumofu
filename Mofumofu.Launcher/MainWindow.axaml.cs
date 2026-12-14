@@ -171,6 +171,7 @@ public partial class MainWindow : NekoWindow
                 PerfTrace.ReportStartupOnce();
                 RunPerformanceProbeIfRequested();
                 RunFrameProbeIfRequested();
+                PreBlurGlass.Prewarm(this);
                 StartPagePrewarm();
             }, DispatcherPriority.Background);
         };
