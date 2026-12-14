@@ -515,6 +515,8 @@ public static class FrameProbeRunner
                     Border? sharedLayer = InstallSharedGlass(top, host, scope, viewportRect, variant);
                     (Action Update, Action Cleanup)? imageGlass =
                         top is Control window ? InstallImageGlass(top, window, scope, viewportRect, variant, top.RenderScaling) : null;
+                    (Action Update, Action Cleanup)? brushGlass =
+                        top is Control brushWindow ? InstallBrushGlass(top, brushWindow, scope, viewportRect, variant, top.RenderScaling) : null;
 
                     Control? wallpaper = FindByName(root, "InAppWallpaper");
                     if (variant.StartsWith("wallcache", StringComparison.Ordinal) && wallpaper is not null)
@@ -537,6 +539,7 @@ public static class FrameProbeRunner
                     {
                         travel = moved;
                         imageGlass?.Update();
+                        brushGlass?.Update();
                     });
                     TimeSpan cpuAfter = Process.GetCurrentProcess().TotalProcessorTime;
 
@@ -558,6 +561,7 @@ public static class FrameProbeRunner
                     if (wallpaper is not null) wallpaper.CacheMode = null;
                     if (sharedLayer?.Parent is Panel owner) owner.Children.Remove(sharedLayer);
                     imageGlass?.Cleanup();
+                    brushGlass?.Cleanup();
                     RestoreEffects(root);
                     var result = sampler.Summarize("scroll-" + page + "-" + variant);
                     result.ScrollExtent = viewer.Extent.Height;
@@ -570,6 +574,65 @@ public static class FrameProbeRunner
                     result.GlassItems = glassItems;
                     results.Add(result);
                     await Task.Delay(300);
+                }
+            }
+        }
+
+        // 5) 分栏扫描：逐个切换页面内的 NekoSideView 分栏，量切栏动画的帧时间，并把每一栏抓一张图。
+        if (await ShouldRun("tabs"))
+        {
+            string tabPage = Environment.GetEnvironmentVariable("MOFU_PROBE_TAB_PAGE") ?? "settings";
+            navigate(tabPage);
+            await Task.Delay(900);
+
+            Control? host = currentHost?.Invoke();
+            Control scope = host ?? root;
+            NekoUI.Controls.NekoSideView? side = null;
+            try
+            {
+                side = scope.GetVisualDescendants().OfType<NekoUI.Controls.NekoSideView>().FirstOrDefault();
+            }
+            catch
+            {
+            }
+
+            if (side is null || side.ItemCount < 2)
+            {
+                results.Add(new FrameProbe.ScenarioResult
+                {
+                    Name = "tabs-skipped",
+                    Note = side is null ? "当前页面没有分栏控件" : "分栏数量不足",
+                });
+            }
+            else
+            {
+                string? dir = Path.GetDirectoryName(Path.GetFullPath(FrameProbe.ReportPath ?? "perf-frames.json"));
+                string baseName = Path.GetFileNameWithoutExtension(FrameProbe.ReportPath ?? "perf-frames.json");
+
+                // 先抓当前（默认）那一栏做对照，后面每切一次再抓一张。
+                FrameProbeRunner.Capture(root, Path.Combine(dir ?? ".", baseName + ".tab-0.png"), top.RenderScaling);
+
+                for (int index = 1; index < side.ItemCount; index++)
+                {
+                    var sampler = new FrameSampler();
+                    double startMs = FrameSampler.NowMs;
+                    sampler.Start(top);
+
+                    // 换栏的同步耗时（构造分栏内容 + 套毛玻璃）与动画帧分开记：
+                    // 只有同步耗时才会把动画卡在那不动。
+                    var switchWatch = System.Diagnostics.Stopwatch.StartNew();
+                    side.SelectedIndex = index;
+                    double syncMs = switchWatch.Elapsed.TotalMilliseconds;
+                    await Task.Delay(700);
+
+                    sampler.Stop();
+                    sampler.MarkActive(startMs, FrameSampler.NowMs);
+                    var tabResult = sampler.Summarize("tab-switch-" + index);
+                    tabResult.SwitchMs = [syncMs];
+                    results.Add(tabResult);
+
+                    FrameProbeRunner.Capture(root, Path.Combine(dir ?? ".", baseName + ".tab-" + index + ".png"), top.RenderScaling);
+                    await Task.Delay(250);
                 }
             }
         }
@@ -998,6 +1061,66 @@ public static class FrameProbeRunner
     /// 诊断变体 image：把静态背景预模糊成一张位图，每张卡片前面放一层按自身位置采样这张图的表面。
     /// 滚动期间既不截背景也不做模糊，成本应当接近「无玻璃」。
     /// </summary>
+    /// <summary>
+    /// 诊断变体 brush / brushfixed：直接把卡片底色换成「预模糊壁纸」位图笔刷，
+    /// 每帧只改 DestinationRect（笔刷采样矩形），不改布局。用来隔离
+    /// 「每帧重写一次笔刷」本身是否便宜——这是把该方案落到 NekoCard 模板里的前提。
+    /// </summary>
+    private static (Action Update, Action Cleanup)? InstallBrushGlass(
+        Visual top, Control window, Control scope, Rect viewport, string variant, double scaling)
+    {
+        if (variant is not ("brush" or "brushfixed")) return null;
+        if (FindByName(window, "PageHost") is not Panel) return null;
+
+        try
+        {
+            RenderTargetBitmap? blurred = BuildBlurredBackdrop(window, scaling);
+            if (blurred is null) return null;
+
+            double width = blurred.Size.Width;
+            double height = blurred.Size.Height;
+
+            List<(Border Border, IBrush? Original)> restore = [];
+            List<(Visual Card, ImageBrush Brush)> layers = [];
+            foreach (Visual visual in scope.GetVisualDescendants())
+            {
+                if (visual.BackdropEffect is null) continue;
+                Rect visible = RectIn(top, visual).Intersect(viewport);
+                if (visible.Width <= 0 || visible.Height <= 0) continue;
+                if (visual is not Border border) continue;
+
+                var brush = new ImageBrush(blurred) { Stretch = Stretch.None, TileMode = TileMode.None };
+                restore.Add((border, border.Background));
+                border.BackdropEffect = null;
+                border.Background = brush;
+                layers.Add((visual, brush));
+            }
+
+            void Update()
+            {
+                foreach ((Visual card, ImageBrush brush) in layers)
+                {
+                    Rect rect = RectIn(top, card);
+                    brush.DestinationRect = new RelativeRect(-rect.X, -rect.Y, width, height, RelativeUnit.Absolute);
+                }
+            }
+
+            Update();
+
+            Action perFrame = variant is "brush" ? Update : () => { };
+            return (perFrame, () =>
+            {
+                foreach ((Border border, IBrush? original) in restore) border.Background = original;
+                blurred.Dispose();
+            });
+        }
+        catch (Exception error)
+        {
+            MofuCore.Log.LogWrite.Write("ERROR", "[FrameProbe] 笔刷玻璃安装失败：" + error.Message);
+            return null;
+        }
+    }
+
     private static (Action Update, Action Cleanup)? InstallImageGlass(
         Visual top, Control window, Control scope, Rect viewport, string variant, double scaling)
     {
@@ -1169,13 +1292,15 @@ public static class FrameProbeRunner
     }
 
     /// <summary>把当前界面渲染成 PNG，用于视觉回归对照。</summary>
-    public static void Capture(Control root, string path)
+    public static void Capture(Control root, string path, double scaling = 1)
     {
         try
         {
-            int width = Math.Max(1, (int)Math.Ceiling(root.Bounds.Width));
-            int height = Math.Max(1, (int)Math.Ceiling(root.Bounds.Height));
-            using var bitmap = new RenderTargetBitmap(new PixelSize(width, height), new Vector(96, 96));
+            // 按真实缩放抓帧：1x 抓帧看不到 ClearType 这类只在设备像素上出现的差异。
+            scaling = scaling <= 0 ? 1 : scaling;
+            int width = Math.Max(1, (int)Math.Ceiling(root.Bounds.Width * scaling));
+            int height = Math.Max(1, (int)Math.Ceiling(root.Bounds.Height * scaling));
+            using var bitmap = new RenderTargetBitmap(new PixelSize(width, height), new Vector(96 * scaling, 96 * scaling));
             bitmap.Render(root);
 
             string full = Path.GetFullPath(path);
