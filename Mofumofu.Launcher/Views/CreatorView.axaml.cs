@@ -258,6 +258,8 @@ public partial class CreatorView : UserControl, IRetainedPage
                 return BuildReplayPage();
             case "packs":
                 return BuildPacksPage();
+            case "seedmap":
+                return new SeedMapPage();
             default:
                 break;
         }
