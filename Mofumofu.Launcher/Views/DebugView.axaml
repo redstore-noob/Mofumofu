@@ -434,7 +434,9 @@
 
                                 <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
                                     <Border Classes="debug-preview" Padding="0">
-                                        <neko:NekoSideView Height="236" SelectedIndex="2">
+                                        <neko:NekoSideView Height="236" SelectedIndex="2"
+                                                           CollapseHint="{DynamicResource L.Shell.SideView.Collapse}"
+                                                           ExpandHint="{DynamicResource L.Shell.SideView.Expand}">
                                             <neko:NekoSideView.Footer>
                                                 <TextBlock Text="NekoSideView" Classes="debug-label"
                                                            Margin="8,10,0,2" />

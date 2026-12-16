@@ -1,5 +1,7 @@
 ﻿{
   "Shell.AppTitle": "Mofumofu Launcher",
+  "Shell.SideView.Collapse": "サイドバーを折りたたむ",
+  "Shell.SideView.Expand": "サイドバーを展開",
   "Shell.StartMenu.Desktop": "デスクトップ",
   "Shell.StartMenu.Pages": "ページ",
   "Shell.StartBar.NoVersion": "バージョン未選択",

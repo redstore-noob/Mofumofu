@@ -1,5 +1,7 @@
 ﻿{
   "Shell.AppTitle": "Mofumofu Launcher",
+  "Shell.SideView.Collapse": "Collapse sidebar",
+  "Shell.SideView.Expand": "Expand sidebar",
   "Shell.StartMenu.Desktop": "Desktop",
   "Shell.StartMenu.Pages": "Pages",
   "Shell.StartBar.NoVersion": "No version",

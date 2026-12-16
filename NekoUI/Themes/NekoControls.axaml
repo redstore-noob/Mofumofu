@@ -110,9 +110,21 @@
                     <ControlTemplate>
                         <Grid Name="PART_RootGrid" ColumnDefinitions="236,*">
                             <Border CornerRadius="{StaticResource ShapePanel}" Background="{DynamicResource NekoSidebarBrush}"
-                                    BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1" Padding="{StaticResource PadPanel}">
-                                <Grid RowDefinitions="*,Auto">
-                                    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                    BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1" Padding="{StaticResource PadPanel}"
+                                    ClipToBounds="True">
+                                <Grid RowDefinitions="Auto,*,Auto">
+                                    <!-- Fluent 风格的面板开关：展开时在左上角，收起后仍留在图标轨道顶部，随时可再打开 -->
+                                    <ToggleButton Name="PART_PaneToggle" Grid.Row="0"
+                                                  Theme="{StaticResource NekoFlatToggleButton}"
+                                                  IsChecked="{TemplateBinding IsPaneOpen, Mode=TwoWay}"
+                                                  Width="32" Height="32" Padding="0" Margin="0,0,0,6"
+                                                  HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                  Background="Transparent"
+                                                  ToolTip.Tip="{TemplateBinding CollapseHint}"
+                                                  AutomationProperties.Name="{TemplateBinding CollapseHint}">
+                                        <neko:IconParkIcon Kind="IconFluentList" Width="16" Height="16" />
+                                    </ToggleButton>
+                                    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                                         <!-- 选中指示条和导航项放在同一个格子里：指示条跟着滚动内容一起走，
                                              位置由 NekoSideView 按选中项的实时位置驱动（就地点亮，不滑动），不再靠 :selected 瞬切背景 -->
                                         <Grid Name="PART_NavHost">
@@ -133,7 +145,7 @@
                                             <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
                                         </Grid>
                                     </ScrollViewer>
-                                    <ContentPresenter Name="PART_Footer" Grid.Row="1" Content="{TemplateBinding Footer}" />
+                                    <ContentPresenter Name="PART_Footer" Grid.Row="2" Content="{TemplateBinding Footer}" />
                                 </Grid>
                             </Border>
                             <!-- 内容区：两层 ContentPresenter 交叉漂移（旧页漂出垫底、新页漂入在上），
@@ -145,6 +157,10 @@
                         </Grid>
                     </ControlTemplate>
                 </Setter>
+                <!-- 紧凑轨道里没有文字，底部自定义区（登录按钮 / 品牌文案）跟着收起，展开后原样回来 -->
+                <Style Selector="^:pane-collapsed /template/ ContentPresenter#PART_Footer">
+                    <Setter Property="IsVisible" Value="False" />
+                </Style>
             </ControlTheme>
 
             <ControlTheme x:Key="{x:Type neko:NekoSideViewItem}" TargetType="neko:NekoSideViewItem">
@@ -171,7 +187,7 @@
                                     </TransformOperationsTransition>
                                 </Transitions>
                             </Border.Transitions>
-                            <StackPanel Orientation="Horizontal" Spacing="10">
+                            <StackPanel Name="PART_Layout" Orientation="Horizontal" Spacing="10">
                                 <!-- 图标宿主：固定 16x16，NekoSideViewItem 会按文字基线给它一个竖直偏移，
                                      让图标中心落在文字的光学中线上（不参与布局，不会撑高导航项） -->
                                 <Grid Name="PART_IconHost" Width="16" Height="16" VerticalAlignment="Center">
@@ -189,13 +205,23 @@
                                     </neko:IconParkIcon.Transitions>
                                 </neko:IconParkIcon>
                                 </Grid>
-                                <ContentPresenter Content="{TemplateBinding Header}"
+                                <ContentPresenter Name="PART_HeaderText" Content="{TemplateBinding Header}"
                                                   ContentTemplate="{TemplateBinding HeaderTemplate}"
                                                   VerticalAlignment="Center" />
                             </StackPanel>
                         </Border>
                     </ControlTemplate>
                 </Setter>
+                <Style Selector="^.compact /template/ Border#PART_Root">
+                    <Setter Property="Padding" Value="0,10" />
+                </Style>
+                <Style Selector="^.compact /template/ StackPanel#PART_Layout">
+                    <Setter Property="HorizontalAlignment" Value="Center" />
+                    <Setter Property="Spacing" Value="0" />
+                </Style>
+                <Style Selector="^.compact /template/ ContentPresenter#PART_HeaderText">
+                    <Setter Property="IsVisible" Value="False" />
+                </Style>
                 <Style Selector="^:pointerover /template/ Border#PART_Root">
                     <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
                 </Style>
@@ -233,7 +259,7 @@
                                     </TransformOperationsTransition>
                                 </Transitions>
                             </Border.Transitions>
-                            <StackPanel Orientation="Horizontal" Spacing="10">
+                            <StackPanel Name="PART_Layout" Orientation="Horizontal" Spacing="10">
                                 <Grid Name="PART_IconHost" Width="{TemplateBinding IconSize}" Height="{TemplateBinding IconSize}"
                                       VerticalAlignment="Center">
                                     <Image Name="PART_Icon" Source="{TemplateBinding IconSource}"
@@ -252,7 +278,7 @@
                                         </Image.Transitions>
                                     </Image>
                                 </Grid>
-                                <ContentPresenter Content="{TemplateBinding Header}"
+                                <ContentPresenter Name="PART_HeaderText" Content="{TemplateBinding Header}"
                                                   ContentTemplate="{TemplateBinding HeaderTemplate}"
                                                   VerticalAlignment="Center" />
                             </StackPanel>

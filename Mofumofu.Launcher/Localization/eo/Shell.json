@@ -1,5 +1,7 @@
 ﻿{
   "Shell.AppTitle": "Mofumofu Launcher",
+  "Shell.SideView.Collapse": "Kunfaldi flankpanelon",
+  "Shell.SideView.Expand": "Malfaldi flankpanelon",
   "Shell.StartMenu.Desktop": "Labortablo",
   "Shell.StartMenu.Pages": "Paĝoj",
   "Shell.StartBar.NoVersion": "Neniu versio elektita",

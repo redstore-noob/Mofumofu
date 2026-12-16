@@ -197,9 +197,11 @@
     <Grid RowDefinitions="Auto,*">
         <controls:PageHeader />
 
-        <Grid Grid.Row="1" ColumnDefinitions="236,*,332" Margin="0,2,0,0">
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,332" Margin="0,2,0,0">
         <neko:NekoSideView x:Name="MusicNav" Grid.Column="0" ShowContent="False"
                            Margin="0,0,16,0" SelectedIndex="0"
+                           CollapseHint="{DynamicResource L.Shell.SideView.Collapse}"
+                           ExpandHint="{DynamicResource L.Shell.SideView.Expand}"
                            SelectionChanged="OnMusicNavSelectionChanged">
             <neko:NekoSideView.Footer>
                 <Button x:Name="LoginButton" Classes="ghost" Height="32" Margin="0,10,0,0"

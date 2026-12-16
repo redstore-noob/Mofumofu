@@ -2,9 +2,12 @@ using System;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Metadata;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
+using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Media.Transformation;
 using Avalonia.Threading;
@@ -13,6 +16,7 @@ using NekoUI.Services;
 
 namespace NekoUI.Controls;
 
+[PseudoClasses(":pane-open", ":pane-collapsed")]
 public class NekoSideView : TabControl
 {
     public static readonly StyledProperty<bool> ShowContentProperty =
@@ -22,6 +26,69 @@ public class NekoSideView : TabControl
     {
         get => GetValue(ShowContentProperty);
         set => SetValue(ShowContentProperty, value);
+    }
+
+    public static readonly StyledProperty<bool> IsPaneOpenProperty =
+        AvaloniaProperty.Register<NekoSideView, bool>(
+            nameof(IsPaneOpen), true, defaultBindingMode: BindingMode.TwoWay);
+
+    /// <summary>侧栏是展开成带文字的完整导航，还是收成只留图标的紧凑轨道。</summary>
+    public bool IsPaneOpen
+    {
+        get => GetValue(IsPaneOpenProperty);
+        set => SetValue(IsPaneOpenProperty, value);
+    }
+
+    public static readonly StyledProperty<double> ExpandedWidthProperty =
+        AvaloniaProperty.Register<NekoSideView, double>(nameof(ExpandedWidth), 236d);
+
+    /// <summary>展开时导航栏的宽度。</summary>
+    public double ExpandedWidth
+    {
+        get => GetValue(ExpandedWidthProperty);
+        set => SetValue(ExpandedWidthProperty, value);
+    }
+
+    public static readonly StyledProperty<double> CollapsedWidthProperty =
+        AvaloniaProperty.Register<NekoSideView, double>(nameof(CollapsedWidth), 56d);
+
+    /// <summary>收起时导航栏的宽度；56 刚好容纳展开按钮与居中图标。</summary>
+    public double CollapsedWidth
+    {
+        get => GetValue(CollapsedWidthProperty);
+        set => SetValue(CollapsedWidthProperty, value);
+    }
+
+    public static readonly StyledProperty<string> CollapseHintProperty =
+        AvaloniaProperty.Register<NekoSideView, string>(
+            nameof(CollapseHint), "Collapse sidebar");
+
+    /// <summary>展开状态下收起按钮的提示文字，宿主可绑定到本地化资源。</summary>
+    public string CollapseHint
+    {
+        get => GetValue(CollapseHintProperty);
+        set => SetValue(CollapseHintProperty, value);
+    }
+
+    public static readonly StyledProperty<string> ExpandHintProperty =
+        AvaloniaProperty.Register<NekoSideView, string>(
+            nameof(ExpandHint), "Expand sidebar");
+
+    /// <summary>收起状态下展开按钮的提示文字，宿主可绑定到本地化资源。</summary>
+    public string ExpandHint
+    {
+        get => GetValue(ExpandHintProperty);
+        set => SetValue(ExpandHintProperty, value);
+    }
+
+    private static readonly StyledProperty<double> PaneWidthProperty =
+        AvaloniaProperty.Register<NekoSideView, double>(nameof(PaneWidth), 236d);
+
+    /// <summary>当前侧栏宽度。列宽跟着它走，动画也挂在这个双精度属性上。</summary>
+    private double PaneWidth
+    {
+        get => GetValue(PaneWidthProperty);
+        set => SetValue(PaneWidthProperty, value);
     }
 
     public static readonly StyledProperty<object?> FooterProperty =
@@ -40,6 +107,10 @@ public class NekoSideView : TabControl
     private ContentPresenter? _activePresenter;
     private ContentPresenter? _inactivePresenter;
     private Control? _navHost;
+    private ToggleButton? _paneToggle;
+
+    /// <summary>只包含侧栏宽度这一项的过渡；收起 / 展开时由它逐帧推进列宽。</summary>
+    private Transitions? _paneTransitions;
 
     /// <summary>切页动画的代次：模板重建或新一次切页都会让它前进，旧回调据此作废。</summary>
     private int _contentGeneration;
@@ -62,6 +133,18 @@ public class NekoSideView : TabControl
     /// <summary>指示条高度，必须和模板里 PART_SelectionIndicator 的 Height 一致。</summary>
     private const double IndicatorHeight = 18;
 
+    /// <summary>选中项是不是刚换过。只有换过才值得播「就地点亮」那套过渡；纯几何变化只挪位置。</summary>
+    private bool _indicatorNeedsLightUp;
+
+    /// <summary>上一次应用的布局形态。形态没变就不重设列定义，省下一轮白跑的测量。</summary>
+    private bool? _layoutShowsContent;
+
+    // 落位 / 点亮用的变换都是定值，解析一次复用，不在每帧的路径上反复分配。
+    private static readonly TransformOperations RingResting = TransformOperations.Parse("scale(1)");
+    private static readonly TransformOperations RingEnter = TransformOperations.Parse("scale(0.97)");
+    private static readonly TransformOperations BarResting = TransformOperations.Parse("scaleY(1)");
+    private static readonly TransformOperations BarEnter = TransformOperations.Parse("scaleY(0.35)");
+
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
         base.OnApplyTemplate(e);
@@ -72,6 +155,24 @@ public class NekoSideView : TabControl
         _navHost = e.NameScope.Find<Control>("PART_NavHost");
         _selectionIndicator = e.NameScope.Find<Border>("PART_SelectionIndicator");
         _selectionRing = e.NameScope.Find<Border>("PART_SelectionRing");
+        _paneToggle = e.NameScope.Find<ToggleButton>("PART_PaneToggle");
+
+        // 模板重建后先把宽度直接摆到终态，再重建过渡，避免新模板从旧宽度动画过来。
+        _paneTransitions = new Transitions
+        {
+            new DoubleTransition
+            {
+                Property = PaneWidthProperty,
+                Duration = TimeSpan.FromMilliseconds(200),
+                Easing = new CubicEaseOut(),
+            },
+        };
+        UpdatePaneState();
+        SetPaneWidth(animate: false);
+
+        // 模板重建换了一批部件，布局形态与点灯状态都要重新来一次。
+        _layoutShowsContent = null;
+        _indicatorNeedsLightUp = false;
         ApplyLayout();
 
         // 模板可能因换主题重建，先退订再订阅，避免重复挂同一个 handler
@@ -129,11 +230,32 @@ public class NekoSideView : TabControl
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == IsPaneOpenProperty)
+        {
+            UpdatePaneState();
+            SetPaneWidth(animate: true);
+        }
+        else if (change.Property == PaneWidthProperty)
+        {
+            SyncPaneColumn();
+        }
+        else if (change.Property == ExpandedWidthProperty || change.Property == CollapsedWidthProperty)
+        {
+            SetPaneWidth(animate: false);
+        }
+        else if (change.Property == CollapseHintProperty || change.Property == ExpandHintProperty)
+        {
+            UpdatePaneState();
+        }
+
         if (change.Property == ShowContentProperty) ApplyLayout();
         if (change.Property == SelectedIndexProperty)
         {
+            // 选中项换了才值一次「就地点亮」；后面布局跟进时只挪位置，不再重复播。
+            _indicatorNeedsLightUp = true;
             UpdateSelectionIndicator();
-            if (_contentReady)
+            // 导航模式下内容区本来就不可见，不为它挂内容、也不播交叉漂移。
+            if (_contentReady && ShowContent)
             {
                 int generation = ++_contentGeneration;
                 int direction = SelectedIndex >= _previousIndex ? 1 : -1;
@@ -147,14 +269,15 @@ public class NekoSideView : TabControl
                 _previousIndex = SelectedIndex;
             }
         }
-        else if (change.Property == SelectedContentProperty && _contentReady)
+        else if (change.Property == SelectedContentProperty && _contentReady && ShowContent)
         {
             // 选中项没变但内容被外部换掉了（比如页面是选中之后才懒构建的）：
             // 同样走一次交叉漂移，内容没变时 BeginContentTransition 自己会短路。
             int generation = ++_contentGeneration;
             Dispatcher.UIThread.Post(() => BeginContentTransition(generation, 1), DispatcherPriority.Loaded);
         }
-        else if (change.Property == SelectedContentTemplateProperty && _contentReady && _activePresenter is not null)
+        else if (change.Property == SelectedContentTemplateProperty && _contentReady && ShowContent &&
+                 _activePresenter is not null)
         {
             _activePresenter.ContentTemplate = SelectedContentTemplate;
         }
@@ -163,14 +286,86 @@ public class NekoSideView : TabControl
     private void ApplyLayout()
     {
         if (_rootGrid is null || _contentHost is null) return;
-        // 导航模式列宽跟随宿主插槽（固定 236 会在宿主留 margin 时溢出被裁）
-        _rootGrid.ColumnDefinitions = new ColumnDefinitions(ShowContent ? "236,*" : "*");
         _contentHost.IsVisible = ShowContent;
+
+        // 形态没变就不重铺内容：整体替换 ColumnDefinitions 会让整块面板重新测量一次。
+        if (_layoutShowsContent == ShowContent) return;
+        _layoutShowsContent = ShowContent;
+
+        // 导航模式只保留侧栏这一列；直接改第二列的宽度，避免重建整个 ColumnDefinitions。
+        if (_rootGrid.ColumnDefinitions.Count > 1)
+        {
+            _rootGrid.ColumnDefinitions[1].Width = ShowContent
+                ? new GridLength(1, GridUnitType.Star)
+                : new GridLength(0);
+        }
+
+        if (!ShowContent)
+        {
+            // 导航模式的内容区永远看不见：把那棵内容树摘掉，省下建树与后续的交叉漂移。
+            HideAllContent();
+        }
+        else if (_contentReady)
+        {
+            InitializeContent();
+        }
+    }
+
+    /// <summary>
+    /// 更新侧栏状态类与按钮提示。状态类由主题里的紧凑项样式消费，
+    /// 按钮提示在展开 / 收起之间切换。
+    /// </summary>
+    private void UpdatePaneState()
+    {
+        bool open = IsPaneOpen;
+        PseudoClasses.Set(":pane-open", open);
+        PseudoClasses.Set(":pane-collapsed", !open);
+
+        if (_paneToggle is null) return;
+
+        string hint = open ? CollapseHint : ExpandHint;
+        ToolTip.SetTip(_paneToggle, hint);
+        AutomationProperties.SetName(_paneToggle, hint);
+    }
+
+    /// <summary>
+    /// 设置侧栏目标宽度。动画开启时通过挂在本控件上的 PaneWidth 过渡逐帧推进列宽；
+    /// 关闭动画或由模板 / 属性强制改宽时直接落位。
+    /// </summary>
+    private void SetPaneWidth(bool animate)
+    {
+        if (_rootGrid is null) return;
+
+        Transitions = animate && NekoSwing.Enabled ? _paneTransitions : null;
+        PaneWidth = TargetPaneWidth();
+        SyncPaneColumn();
+    }
+
+    private double TargetPaneWidth()
+    {
+        double width = IsPaneOpen ? ExpandedWidth : CollapsedWidth;
+        return double.IsFinite(width) ? Math.Max(0, width) : 0;
+    }
+
+    private void SyncPaneColumn()
+    {
+        if (_rootGrid is null || _rootGrid.ColumnDefinitions.Count == 0) return;
+        _rootGrid.ColumnDefinitions[0].Width = new GridLength(PaneWidth);
     }
 
     private void InitializeContent()
     {
         if (_contentA is null || _contentB is null) return;
+
+        _contentReady = true;
+        _previousIndex = SelectedIndex;
+
+        if (!ShowContent)
+        {
+            // 导航模式：内容区不可见，不铺设内容，自然也没有切页动画可播。
+            HideAllContent();
+            return;
+        }
 
         NekoDrift.Reset(_contentA);
         NekoDrift.Reset(_contentB);
@@ -185,8 +380,6 @@ public class NekoSideView : TabControl
 
         _activePresenter = _contentA;
         _inactivePresenter = _contentB;
-        _previousIndex = SelectedIndex;
-        _contentReady = true;
     }
 
     /// <summary>
@@ -294,11 +487,17 @@ public class NekoSideView : TabControl
         _inactivePresenter = null;
     }
 
-    private void OnLayoutUpdated(object? sender, EventArgs e) => UpdateSelectionIndicator();
+    private void OnLayoutUpdated(object? sender, EventArgs e)
+    {
+        // 多页常驻时隐藏页面里的侧栏也会收到整窗的布局通知，看不见就不必算位置。
+        if (!IsEffectivelyVisible) return;
+        UpdateSelectionIndicator();
+    }
 
     /// <summary>
-    /// 把选中边框圈和左缘指示条挪到当前选中项上：位置 / 尺寸都走过渡，所以点击切换时两者一起在导航项之间滑动，
-    /// 而不是靠 :selected 样式瞬切。首次落位不播动画。
+    /// 把选中边框圈和左缘指示条就位到当前选中项上。位置 / 尺寸直接落位（过渡只覆盖透明度与变换），
+    /// 所以点击切换时两者是在原地淡入点亮，而不是沿着导航滑过去；首次落位与纯几何变化都不播动画。
+    /// 每轮布局都会调用，因此这里按「几何变了才写、选中项变了才点亮」分成两档，避免无谓的失效与回调。
     /// </summary>
     private void UpdateSelectionIndicator()
     {
@@ -331,72 +530,99 @@ public class NekoSideView : TabControl
 
         if (!_indicatorPlaced)
         {
-            // 第一次落位：先关过渡直接摆好，再在下一轮布局后把过渡挂回去。
-            _indicatorPlaced = true;
-            _selectionIndicator.Transitions = null;
-            _selectionRing.Transitions = null;
-
-            _selectionRing.Width = width;
-            _selectionRing.Height = height;
-            _selectionRing.Margin = ringMargin;
-            _selectionRing.Opacity = 1;
-            _selectionRing.RenderTransform = TransformOperations.Parse("scale(1)");
-            _selectionIndicator.Margin = barMargin;
-            _selectionIndicator.Opacity = 1;
-            _selectionIndicator.RenderTransform = TransformOperations.Parse("scaleY(1)");
-
-            Border indicator = _selectionIndicator;
-            Border ring = _selectionRing;
-            Transitions? indicatorTransitions = _indicatorTransitions;
-            Transitions? ringTransitions = _ringTransitions;
-            Dispatcher.UIThread.Post(() =>
-            {
-                indicator.Transitions = indicatorTransitions;
-                ring.Transitions = ringTransitions;
-            }, DispatcherPriority.Loaded);
+            PlaceIndicator(ringMargin, width, height, barMargin);
             return;
         }
 
-        // 选中项换了：位置一步到位（不走 Margin 过渡），再用淡入 + 放大点亮。
         bool moved = !CloseEnough(_selectionRing.Margin, ringMargin)
             || Math.Abs(_selectionRing.Width - width) > 0.5
             || Math.Abs(_selectionRing.Height - height) > 0.5
             || !CloseEnough(_selectionIndicator.Margin, barMargin);
 
-        if (moved)
+        // 只有「选中项真的换了」才点亮一次：拆挂过渡 + 发一个 Dispatcher 回调都很贵，
+        // 而窗口缩放、导航项改尺寸这类纯几何变化每帧都会进来，只该挪位置。
+        if (_indicatorNeedsLightUp && moved)
         {
-            _selectionRing.Transitions = null;
-            _selectionIndicator.Transitions = null;
-
-            _selectionRing.Width = width;
-            _selectionRing.Height = height;
-            _selectionRing.Margin = ringMargin;
-            _selectionIndicator.Margin = barMargin;
-
-            _selectionRing.RenderTransform = TransformOperations.Parse("scale(0.97)");
-            _selectionIndicator.RenderTransform = TransformOperations.Parse("scaleY(0.35)");
-            _selectionRing.Opacity = 0;
-            _selectionIndicator.Opacity = 0;
-
-            Border indicator = _selectionIndicator;
-            Border ring = _selectionRing;
-            Transitions? indicatorTransitions = _indicatorTransitions;
-            Transitions? ringTransitions = _ringTransitions;
-            Dispatcher.UIThread.Post(() =>
-            {
-                indicator.Transitions = indicatorTransitions;
-                ring.Transitions = ringTransitions;
-                ring.RenderTransform = TransformOperations.Parse("scale(1)");
-                indicator.RenderTransform = TransformOperations.Parse("scaleY(1)");
-                ring.Opacity = 1;
-                indicator.Opacity = 1;
-            }, DispatcherPriority.Loaded);
+            _indicatorNeedsLightUp = false;
+            MoveIndicator(ringMargin, width, height, barMargin);
+            LightUpIndicator();
             return;
         }
+        _indicatorNeedsLightUp = false;
+
+        if (moved) MoveIndicator(ringMargin, width, height, barMargin);
 
         // 位置没变：只保证亮度是满的。
         if (_selectionRing.Opacity != 1) _selectionRing.Opacity = 1;
         if (_selectionIndicator.Opacity != 1) _selectionIndicator.Opacity = 1;
+    }
+
+    /// <summary>
+    /// 把指示条与边框圈的尺寸 / 位置一步挪到位。过渡只覆盖透明度与变换，
+    /// 所以位置和尺寸永远是直接落位，不会在两个导航项之间滑动。
+    /// </summary>
+    private void MoveIndicator(Thickness ringMargin, double width, double height, Thickness barMargin)
+    {
+        if (_selectionIndicator is null || _selectionRing is null) return;
+
+        _selectionRing.Width = width;
+        _selectionRing.Height = height;
+        _selectionRing.Margin = ringMargin;
+        _selectionIndicator.Margin = barMargin;
+    }
+
+    /// <summary>首次落位：先摘掉过渡直接摆好，再在下一轮布局后把过渡挂回去。</summary>
+    private void PlaceIndicator(Thickness ringMargin, double width, double height, Thickness barMargin)
+    {
+        if (_selectionIndicator is null || _selectionRing is null) return;
+
+        _indicatorPlaced = true;
+        _selectionIndicator.Transitions = null;
+        _selectionRing.Transitions = null;
+
+        MoveIndicator(ringMargin, width, height, barMargin);
+        _selectionRing.Opacity = 1;
+        _selectionRing.RenderTransform = RingResting;
+        _selectionIndicator.Opacity = 1;
+        _selectionIndicator.RenderTransform = BarResting;
+
+        Border indicator = _selectionIndicator;
+        Border ring = _selectionRing;
+        Transitions? indicatorTransitions = _indicatorTransitions;
+        Transitions? ringTransitions = _ringTransitions;
+        Dispatcher.UIThread.Post(() =>
+        {
+            indicator.Transitions = indicatorTransitions;
+            ring.Transitions = ringTransitions;
+        }, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>就地点亮：姿态瞬间打回起点（暂时摘掉过渡），下一轮布局再挂回过渡放大到满。</summary>
+    private void LightUpIndicator()
+    {
+        if (_selectionIndicator is null || _selectionRing is null) return;
+
+        _selectionRing.Transitions = null;
+        _selectionIndicator.Transitions = null;
+
+        _selectionRing.RenderTransform = RingEnter;
+        _selectionIndicator.RenderTransform = BarEnter;
+        _selectionRing.Opacity = 0;
+        _selectionIndicator.Opacity = 0;
+
+        Border indicator = _selectionIndicator;
+        Border ring = _selectionRing;
+        Transitions? indicatorTransitions = _indicatorTransitions;
+        Transitions? ringTransitions = _ringTransitions;
+        Dispatcher.UIThread.Post(() =>
+        {
+            indicator.Transitions = indicatorTransitions;
+            ring.Transitions = ringTransitions;
+            ring.RenderTransform = RingResting;
+            indicator.RenderTransform = BarResting;
+            ring.Opacity = 1;
+            indicator.Opacity = 1;
+        }, DispatcherPriority.Loaded);
     }
 
     private static bool CloseEnough(Thickness current, Thickness target) =>
@@ -425,7 +651,76 @@ public class NekoSideViewItem : TabItem
 
     private Border? _root;
     private Control? _iconHost;
+    private TextBlock? _text;
     private double _iconOffset;
+    private NekoSideView? _sideView;
+
+    /// <summary>侧栏收起时只留图标，且文字隐藏后不再做图标对轴。</summary>
+    private bool IsCompact => _sideView is { IsPaneOpen: false };
+
+    /// <summary>上一轮参与计算的那几个实测值。全部相同说明算出来的偏移也一定相同。</summary>
+    private AlignMetrics _metrics;
+    private bool _hasMetrics;
+
+    // 按压两端都是定值，解析一次复用。
+    private static readonly TransformOperations PressedTransform = TransformOperations.Parse("scale(0.96)");
+    private static readonly TransformOperations RestingTransform = TransformOperations.Parse("scale(1)");
+
+    /// <summary>决定图标竖直偏移的全部输入。</summary>
+    private readonly record struct AlignMetrics(
+        double StackHeight,
+        double IconHeight,
+        double TextHeight,
+        double FontSize,
+        double Baseline,
+        double PaddingTop);
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        FollowSideView(this.FindAncestorOfType<NekoSideView>());
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        FollowSideView(null);
+    }
+
+    /// <summary>
+    /// 跟随所属 NekoSideView 的展开状态。只挂一个属性变更订阅，收起时 O(1) 切类，
+    /// 不需要每轮布局去查祖先。
+    /// </summary>
+    private void FollowSideView(NekoSideView? sideView)
+    {
+        if (ReferenceEquals(_sideView, sideView))
+        {
+            UpdateCompact();
+            return;
+        }
+
+        if (_sideView is not null) _sideView.PropertyChanged -= OnSideViewPropertyChanged;
+        _sideView = sideView;
+        if (_sideView is not null) _sideView.PropertyChanged += OnSideViewPropertyChanged;
+        UpdateCompact();
+    }
+
+    private void OnSideViewPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == NekoSideView.IsPaneOpenProperty) UpdateCompact();
+    }
+
+    private void UpdateCompact()
+    {
+        bool compact = IsCompact;
+        if (Classes.Contains("compact") == compact) return;
+
+        Classes.Set("compact", compact);
+        // 收起 / 展开都会改变文字是否参与布局，旧的对轴实测值必须作废。
+        _hasMetrics = false;
+        if (compact) ApplyIconOffset(0);
+        else AlignIcon();
+    }
 
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
@@ -433,6 +728,9 @@ public class NekoSideViewItem : TabItem
         _root = e.NameScope.Find<Border>("PART_Root");
         _iconHost = e.NameScope.Find<Control>("PART_IconHost");
         _iconOffset = 0;
+        // 模板重建会换掉整棵子树，缓存的文字块与实测值都作废。
+        _text = null;
+        _hasMetrics = false;
 
         // 模板可能因换主题重建，先退订再订阅，避免重复挂同一个 handler
         LayoutUpdated -= OnLayoutUpdated;
@@ -449,16 +747,21 @@ public class NekoSideViewItem : TabItem
     /// </summary>
     private void AlignIcon()
     {
-        if (_root?.Child is not StackPanel stack || _iconHost is null) return;
-
-        TextBlock? text = null;
-        foreach (Visual descendant in _root.GetVisualDescendants())
+        if (IsCompact)
         {
-            if (descendant is TextBlock block)
-            {
-                text = block;
-                break;
-            }
+            ApplyIconOffset(0);
+            return;
+        }
+        if (_root?.Child is not StackPanel stack || _iconHost is null) return;
+        // 看不见的时候量出来的尺寸没有意义，等重新可见的那轮布局再算。
+        if (!IsEffectivelyVisible) return;
+
+        // 文字块在模板结构里是固定的：缓存住，别每次布局都把整棵子树翻一遍。
+        TextBlock? text = _text;
+        if (text is null || text.GetVisualParent() is null)
+        {
+            text = FindText(_root);
+            _text = text;
         }
 
         double iconHeight = _iconHost.Bounds.Height;
@@ -473,10 +776,17 @@ public class NekoSideViewItem : TabItem
         if (double.IsNaN(baseline) || baseline <= 0) baseline = TextBlock.GetBaselineOffset(text);
         // 基线拿不到或不可信（0 / NaN / 越界）就退回几何居中，不做偏移。
         if (double.IsNaN(baseline) || baseline <= 0 || baseline >= textHeight) return;
-        baseline += text.Padding.Top;
+        double paddingTop = text.Padding.Top;
+        baseline += paddingTop;
 
         double stackHeight = stack.Bounds.Height;
         if (stackHeight <= 0) return;
+
+        // 每轮布局都会进来：这些实测值一个都没变，算出来的偏移也一定没变，直接跳过。
+        var metrics = new AlignMetrics(stackHeight, iconHeight, textHeight, fontSize, baseline, paddingTop);
+        if (_hasMetrics && metrics == _metrics) return;
+        _metrics = metrics;
+        _hasMetrics = true;
 
         // StackPanel 横向排列：两个子项都 VerticalAlignment=Center，位置可以直接算出来。
         double iconTop = (stackHeight - iconHeight) / 2;
@@ -487,6 +797,20 @@ public class NekoSideViewItem : TabItem
 
         double offset = Math.Clamp(textOpticalCenter - iconCenter, -MaxIconOffset, MaxIconOffset);
         ApplyIconOffset(offset);
+    }
+
+    /// <summary>
+    /// 在模板子树里找第一个 TextBlock。只在缓存失效时才会走到这里（模板重建 / 标题换掉），
+    /// 不在每轮布局的路径上，所以这里用现成的遍历就够。
+    /// </summary>
+    private static TextBlock? FindText(Visual root)
+    {
+        foreach (Visual descendant in root.GetVisualDescendants())
+        {
+            if (descendant is TextBlock block) return block;
+        }
+
+        return null;
     }
 
     private void ApplyIconOffset(double offset)
@@ -522,6 +846,6 @@ public class NekoSideViewItem : TabItem
     {
         if (_root is null) return;
         // 起点和终点结构一致（都是 scale），TransformOperationsTransition 才能插值。
-        _root.RenderTransform = TransformOperations.Parse(down ? "scale(0.96)" : "scale(1)");
+        _root.RenderTransform = down ? PressedTransform : RestingTransform;
     }
 }

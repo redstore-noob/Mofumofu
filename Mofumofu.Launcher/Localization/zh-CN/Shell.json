@@ -1,5 +1,7 @@
 ﻿{
   "Shell.AppTitle": "Mofumofu Launcher",
+  "Shell.SideView.Collapse": "收起侧栏",
+  "Shell.SideView.Expand": "展开侧栏",
   "Shell.StartMenu.Desktop": "桌面",
   "Shell.StartMenu.Pages": "页面",
   "Shell.StartBar.NoVersion": "未选择版本",

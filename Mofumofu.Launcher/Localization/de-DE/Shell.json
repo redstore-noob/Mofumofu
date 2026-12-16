@@ -1,5 +1,7 @@
 ﻿{
   "Shell.AppTitle": "Mofumofu Launcher",
+  "Shell.SideView.Collapse": "Seitenleiste einklappen",
+  "Shell.SideView.Expand": "Seitenleiste ausklappen",
   "Shell.StartMenu.Desktop": "Desktop",
   "Shell.StartMenu.Pages": "Seiten",
   "Shell.StartBar.NoVersion": "Keine Version gewählt",

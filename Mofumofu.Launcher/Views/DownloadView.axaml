@@ -288,9 +288,11 @@
                 </StackPanel>
             </neko:NekoInfoBar>
         </Border>
-        <Grid Grid.Row="2" ColumnDefinitions="236,*" Margin="0,6,0,0">
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*" Margin="0,6,0,0">
             <neko:NekoSideView x:Name="SideTabs" Grid.Column="0" ShowContent="False"
                                Margin="0,0,16,0" SelectedIndex="0"
+                               CollapseHint="{DynamicResource L.Shell.SideView.Collapse}"
+                               ExpandHint="{DynamicResource L.Shell.SideView.Expand}"
                                SelectionChanged="OnSideTabSelectionChanged">
                 <neko:NekoSideViewItem x:Name="TabMinecraft" IconKind="IconCube" Tag="minecraft"
                                        Header="{DynamicResource L.Download.Tab.Minecraft}" />
@@ -606,7 +608,7 @@
                                 BorderBrush="{DynamicResource NekoBorderBrush}"
                                 BorderThickness="1">
                             <Grid RowDefinitions="*,Auto,Auto" RowSpacing="14">
-                                <Grid ColumnDefinitions="240,*" ColumnSpacing="18"
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="18"
                                       VerticalAlignment="Stretch">
                                     <Grid RowDefinitions="Auto,*" RowSpacing="6"
                                           VerticalAlignment="Stretch">
@@ -615,7 +617,10 @@
                                         <neko:NekoImageSideView Grid.Row="1" x:Name="MinecraftLoaderSide"
                                                                 ShowContent="False"
                                                                 VerticalAlignment="Stretch"
+                                                                ExpandedWidth="240"
                                                                 SelectedIndex="0"
+                                                                CollapseHint="{DynamicResource L.Shell.SideView.Collapse}"
+                                                                ExpandHint="{DynamicResource L.Shell.SideView.Expand}"
                                                                 SelectionChanged="OnMinecraftLoaderChanged">
                                             <neko:NekoImageSideViewItem Tag="Vanilla" IconSize="20"
                                                                         Header="{DynamicResource L.Download.Minecraft.Vanilla}">

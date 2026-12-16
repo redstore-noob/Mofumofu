@@ -1,5 +1,7 @@
 ﻿{
   "Shell.AppTitle": "Mofumofu Launcher",
+  "Shell.SideView.Collapse": "Свернуть боковую панель",
+  "Shell.SideView.Expand": "Развернуть боковую панель",
   "Shell.StartMenu.Desktop": "Рабочий стол",
   "Shell.StartMenu.Pages": "Страницы",
   "Shell.StartBar.NoVersion": "Версия не выбрана",
