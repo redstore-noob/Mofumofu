@@ -230,4 +230,95 @@ public class OreUiThemeTests
             }
         });
     }
+
+    [Fact]
+    public void OreUiStyleSkinsNekoCustomCard()
+    {
+        HeadlessUi.Run(() =>
+        {
+            var settings = LocalSettings.Current;
+            string originalStyle = settings.UiStyle;
+            string originalTheme = settings.Theme;
+            try
+            {
+                settings.Theme = "dark";
+                settings.UiStyle = "oreui";
+                ThemeManager.Apply("dark", "klein");
+
+                var card = new NekoCard { Content = new TextBlock { Text = "Card" } };
+                var window = new Window { Width = 260, Height = 140, Content = card };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.Equal(new CornerRadius(0), card.CornerRadius);
+                Assert.Equal(new Thickness(2), card.BorderThickness);
+                var expectedPanel = Assert.IsType<SolidColorBrush>(Application.Current!.FindResource("OrePanelBrush"));
+                Assert.Equal(expectedPanel.Color, Assert.IsType<SolidColorBrush>(card.Background).Color);
+                window.Close();
+            }
+            finally
+            {
+                settings.Theme = originalTheme;
+                settings.UiStyle = originalStyle;
+                ThemeManager.Apply(originalTheme, LocalSettings.Current.AccentColor);
+            }
+        });
+    }
+
+    [Fact]
+    public void OreUiStyleRendersSkinnedNekoControls()
+    {
+        HeadlessUi.Run(() =>
+        {
+            var settings = LocalSettings.Current;
+            string originalStyle = settings.UiStyle;
+            string originalTheme = settings.Theme;
+            try
+            {
+                settings.Theme = "dark";
+                settings.UiStyle = "oreui";
+                ThemeManager.Apply("dark", "klein");
+
+                var root = new StackPanel { Margin = new Thickness(16), Spacing = 10 };
+                root.Children.Add(new NekoSideViewItem
+                {
+                    Header = "下载",
+                    IconKind = "IconFluentDownload",
+                    IsSelected = true,
+                });
+                root.Children.Add(new NekoCard { Padding = new Thickness(12, 10), Content = new TextBlock { Text = "卡片内容" } });
+                root.Children.Add(new NekoCapsule { Text = "Avalonia", IconKind = "IconFluentCode" });
+                root.Children.Add(new NekoExpander
+                {
+                    Header = "展开查看隐藏内容",
+                    IsExpanded = true,
+                    Content = new TextBlock { Text = "OreUI 直角方边展开内容" },
+                });
+
+                var window = new NekoWindow
+                {
+                    Width = 420,
+                    Height = 460,
+                    Background = new SolidColorBrush(Color.Parse("#1E1E1F")),
+                    Content = root,
+                };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+
+                var frame = window.CaptureRenderedFrame();
+                Assert.NotNull(frame);
+                string outPath = Path.Combine(AppContext.BaseDirectory, "oreui-custom-sample.png");
+                frame!.Save(outPath);
+                Assert.True(File.Exists(outPath));
+
+                window.Close();
+            }
+            finally
+            {
+                settings.Theme = originalTheme;
+                settings.UiStyle = originalStyle;
+                ThemeManager.Apply(originalTheme, LocalSettings.Current.AccentColor);
+            }
+        });
+    }
 }

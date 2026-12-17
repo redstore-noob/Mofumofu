@@ -1079,6 +1079,26 @@ public partial class MainWindow : NekoWindow
     {
         try
         {
+            // OreUI 界面风格还原官方：纯色深色底板，不显示壁纸、不透视桌面、不留毛玻璃。
+            if (ThemeManager.IsOreUI)
+            {
+                var oreSurface = (IBrush?)FindRes("OreBackdropBrush") ?? (IBrush?)FindRes("NekoSurfaceBrush");
+                InAppWallpaper.IsVisible = false;
+                InAppWallpaper.Opacity = 0;
+                InAppWallpaper.SetBlurPercent(0);
+                InAppWallpaper.SetAmbientPaused(true);
+                WallpaperDimLayer.IsVisible = false;
+                BackdropLayer.IsVisible = false;
+                BackdropLayer.Opacity = 0;
+                HeroGlowLayer.IsVisible = false;
+                HeroGlowLayer.Opacity = 0;
+                RootPanel.Background = oreSurface;
+                Background = oreSurface;
+                TransparencyLevelHint = [WindowTransparencyLevel.None];
+                GlassEffects.Refresh();
+                return;
+            }
+
             var on = WallpaperService.Instance.IsEnabled;
             var inApp = on && WallpaperService.Instance.UsesInAppSurface;
             var surface = (IBrush?)FindRes("NekoSurfaceBrush");

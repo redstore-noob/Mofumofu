@@ -27,8 +27,9 @@ public static class ThemeManager
     /// <summary>本次主题应用时各画刷的基础颜色（未乘面板不透明度），用于重算 alpha 时避免叠加。</summary>
     private static readonly Dictionary<string, Color> BaseBrushColors = new();
 
-    /// <summary>OreUI 界面风格下挂到 Application.Styles 末尾的窗口外壳覆盖（换掉 NekoWindow 的模板）；NekoUI 下为 null。</summary>
+    /// <summary>OreUI 界面风格下挂到 Application.Styles 末尾的启动器侧覆盖（窗口外壳 + Neko 自定义控件换皮）；NekoUI 下为 null。</summary>
     private static StyleInclude? _oreWindowChrome;
+    private static StyleInclude? _oreCustomControls;
 
     public static bool IsLight { get; private set; }
 
@@ -62,12 +63,12 @@ public static class ThemeManager
             if (oreUI)
             {
                 OreTheme.Attach(app);
-                SetOreWindowChrome(app, true);
+                SetOreLauncherOverrides(app, true);
                 app.RequestedThemeVariant = ThemeVariant.Dark;
             }
             else
             {
-                SetOreWindowChrome(app, false);
+                SetOreLauncherOverrides(app, false);
                 OreTheme.Detach(app);
                 app.RequestedThemeVariant = theme switch
                 {
@@ -101,25 +102,44 @@ public static class ThemeManager
     }
 
     /// <summary>
-    /// 挂上 / 摘掉 OreUI 的 NekoWindow 外壳覆盖。
+    /// 挂上 / 摘掉 OreUI 模式下启动器侧的覆盖样式（NekoWindow 外壳 + Neko 自定义控件换皮）。
     /// 必须在 <see cref="OreTheme.Attach"/> 之后挂：模板里用的 Ore* 资源只有在 Ore 主题已在应用资源里时才解析得到，
-    /// 而且后加的 StyleInclude 优先级更高，才能压过 NekoControls 里的 NekoWindow ControlTheme。
+    /// 而且后加的 StyleInclude 优先级更高，才能压过 NekoControls 里的同名 ControlTheme。
+    /// 每个文件作为独立的 StyleInclude 直接挂到 Application.Styles 上，这样它们自己的 Styles.Resources 才能被查找。
     /// </summary>
-    private static void SetOreWindowChrome(Application app, bool on)
+    private static void SetOreLauncherOverrides(Application app, bool on)
     {
         if (on)
         {
-            if (_oreWindowChrome is not null) return;
-            _oreWindowChrome = new StyleInclude(new Uri("avares://Mofumofu.Launcher/"))
+            if (_oreWindowChrome is null)
             {
-                Source = new Uri("avares://Mofumofu.Launcher/Styles/OreWindowChrome.axaml")
-            };
-            app.Styles.Add(_oreWindowChrome);
+                _oreWindowChrome = new StyleInclude(new Uri("avares://Mofumofu.Launcher/"))
+                {
+                    Source = new Uri("avares://Mofumofu.Launcher/Styles/OreWindowChrome.axaml")
+                };
+                app.Styles.Add(_oreWindowChrome);
+            }
+            if (_oreCustomControls is null)
+            {
+                _oreCustomControls = new StyleInclude(new Uri("avares://Mofumofu.Launcher/"))
+                {
+                    Source = new Uri("avares://Mofumofu.Launcher/Styles/OreCustomControls.axaml")
+                };
+                app.Styles.Add(_oreCustomControls);
+            }
         }
-        else if (_oreWindowChrome is not null)
+        else
         {
-            app.Styles.Remove(_oreWindowChrome);
-            _oreWindowChrome = null;
+            if (_oreWindowChrome is not null)
+            {
+                app.Styles.Remove(_oreWindowChrome);
+                _oreWindowChrome = null;
+            }
+            if (_oreCustomControls is not null)
+            {
+                app.Styles.Remove(_oreCustomControls);
+                _oreCustomControls = null;
+            }
         }
     }
 

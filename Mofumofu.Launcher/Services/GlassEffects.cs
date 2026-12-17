@@ -92,6 +92,9 @@ public static class GlassEffects
 
     private static bool IsActive()
     {
+        // OreUI 界面风格是纯色深色平面，官方没有毛玻璃/壁纸透出，全部关掉。
+        if (ThemeManager.IsOreUI) return false;
+
         // 视频壁纸走独立窗口，主窗口内容采样不到，开玻璃只是白耗性能
         var hasBackdrop = !WallpaperService.Instance.IsEnabled
                           || WallpaperService.Instance.UsesInAppSurface;

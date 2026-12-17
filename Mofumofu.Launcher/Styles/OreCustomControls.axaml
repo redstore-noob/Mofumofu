@@ -1,0 +1,245 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI">
+    <!--
+        OreUI 模式下把启动器用到的 Neko 自定义控件换成 OreUI 外观。
+        模板保留 Neko 代码后置依赖的全部部件名（指示器、推页、折叠、展开动画照常工作），
+        只改视觉：全部直角、2px 描边、官方深灰色板。仅在 OreUI 界面风格下随 OreWindowChrome.axaml 一起挂载。
+    -->
+    <Styles.Resources>
+        <!-- Card：去掉毛玻璃和圆角，换成深灰实色板 -->
+        <ControlTheme x:Key="{x:Type neko:NekoCard}" TargetType="neko:NekoCard">
+            <Setter Property="Background" Value="{DynamicResource OrePanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="14" />
+            <Setter Property="BlurRadius" Value="0" />
+        </ControlTheme>
+
+        <!-- 侧边导航外壳 -->
+        <ControlTheme x:Key="{x:Type neko:NekoSideView}" TargetType="neko:NekoSideView">
+            <Setter Property="ItemsPanel">
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Vertical" Spacing="2" />
+                </ItemsPanelTemplate>
+            </Setter>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid Name="PART_RootGrid" ColumnDefinitions="208,*">
+                        <Border CornerRadius="0" Background="{DynamicResource OrePanelDeepBrush}"
+                                BorderBrush="{DynamicResource OreButtonBorderBrush}" BorderThickness="0,0,2,0"
+                                Padding="10">
+                            <Grid RowDefinitions="Auto,*,Auto">
+                                <ToggleButton Name="PART_PaneToggle" Grid.Row="0"
+                                              IsChecked="{TemplateBinding IsPaneOpen, Mode=TwoWay}"
+                                              Width="32" Height="32" Padding="0" Margin="0,0,0,6"
+                                              HorizontalAlignment="Left" VerticalAlignment="Center"
+                                              Background="Transparent" BorderThickness="0"
+                                              CornerRadius="0"
+                                              ToolTip.Tip="{TemplateBinding CollapseHint}"
+                                              AutomationProperties.Name="{TemplateBinding CollapseHint}">
+                                    <neko:IconParkIcon Kind="IconFluentList" Width="16" Height="16" />
+                                </ToggleButton>
+                                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                    <Grid Name="PART_NavHost">
+                                        <Border Name="PART_SelectionRing" CornerRadius="0" Opacity="0"
+                                                Background="Transparent"
+                                                BorderBrush="{DynamicResource OreAccentBrush}" BorderThickness="2"
+                                                HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                IsHitTestVisible="False" />
+                                        <Border Name="PART_SelectionIndicator" CornerRadius="0" Opacity="0"
+                                                Width="4" Height="18"
+                                                Background="{DynamicResource OreAccentBrush}"
+                                                HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                IsHitTestVisible="False" />
+                                        <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                                    </Grid>
+                                </ScrollViewer>
+                                <ContentPresenter Name="PART_Footer" Grid.Row="2" Content="{TemplateBinding Footer}" />
+                            </Grid>
+                        </Border>
+                        <Grid Name="PART_ContentHost" Grid.Column="1" Margin="14,0,0,0">
+                            <ContentPresenter Name="PART_SelectedContentPresenter" />
+                            <ContentPresenter Name="PART_OldContentPresenter" IsVisible="False" />
+                        </Grid>
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pane-collapsed /template/ ContentPresenter#PART_Footer">
+                <Setter Property="IsVisible" Value="False" />
+            </Style>
+        </ControlTheme>
+
+        <!-- 侧边导航项 -->
+        <ControlTheme x:Key="{x:Type neko:NekoSideViewItem}" TargetType="neko:NekoSideViewItem">
+            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Foreground" Duration="0:0:0.1" />
+                </Transitions>
+            </Setter>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="PART_Root" CornerRadius="0" Padding="10,8"
+                            Background="Transparent" BorderThickness="0" BorderBrush="Transparent"
+                            RenderTransformOrigin="0.5,0.5" RenderTransform="scale(1)">
+                        <StackPanel Name="PART_Layout" Orientation="Horizontal" Spacing="8">
+                            <Grid Name="PART_IconHost" Width="16" Height="16" VerticalAlignment="Center">
+                                <neko:IconParkIcon Name="PART_Icon" Kind="{TemplateBinding IconKind}" Width="16" Height="16"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Grid>
+                            <ContentPresenter Name="PART_HeaderText" Content="{TemplateBinding Header}"
+                                              ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                              VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^.compact /template/ Border#PART_Root">
+                <Setter Property="Padding" Value="0,10" />
+            </Style>
+            <Style Selector="^.compact /template/ StackPanel#PART_Layout">
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="Spacing" Value="0" />
+            </Style>
+            <Style Selector="^.compact /template/ ContentPresenter#PART_HeaderText">
+                <Setter Property="IsVisible" Value="False" />
+            </Style>
+            <Style Selector="^:pointerover /template/ Border#PART_Root">
+                <Setter Property="Background" Value="{DynamicResource OreListHoverBrush}" />
+            </Style>
+            <Style Selector="^:selected /template/ Border#PART_Root">
+                <Setter Property="Background" Value="{DynamicResource OreListSelectedBrush}" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+            </Style>
+            <Style Selector="^:selected">
+                <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+        </ControlTheme>
+
+        <!-- 图片图标版侧边导航项 -->
+        <ControlTheme x:Key="{x:Type neko:NekoImageSideViewItem}" TargetType="neko:NekoImageSideViewItem"
+                      BasedOn="{StaticResource {x:Type neko:NekoSideViewItem}}">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="PART_Root" CornerRadius="0" Padding="10,8"
+                            Background="Transparent" BorderThickness="0" BorderBrush="Transparent"
+                            RenderTransformOrigin="0.5,0.5" RenderTransform="scale(1)">
+                        <StackPanel Name="PART_Layout" Orientation="Horizontal" Spacing="8">
+                            <Grid Name="PART_IconHost" Width="{TemplateBinding IconSize}" Height="{TemplateBinding IconSize}"
+                                  VerticalAlignment="Center">
+                                <Image Name="PART_Icon" Source="{TemplateBinding IconSource}"
+                                       Width="{TemplateBinding IconSize}" Height="{TemplateBinding IconSize}"
+                                       Stretch="Uniform"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Grid>
+                            <ContentPresenter Name="PART_HeaderText" Content="{TemplateBinding Header}"
+                                              ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                              VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+
+        <!-- TabControl：方形条 + 实色指示器 -->
+        <ControlTheme x:Key="{x:Type neko:NekoTabControl}" TargetType="neko:NekoTabControl">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid RowDefinitions="Auto,*">
+                        <Border CornerRadius="0" Background="{DynamicResource OrePanelDeepBrush}"
+                                BorderBrush="{DynamicResource OreButtonBorderBrush}" BorderThickness="2"
+                                Padding="2" HorizontalAlignment="Left">
+                            <Panel Name="PART_StripPanel">
+                                <Border Name="PART_Indicator" CornerRadius="0" Width="0"
+                                        Background="{DynamicResource OreAccentBrush}"
+                                        HorizontalAlignment="Left" VerticalAlignment="Stretch" />
+                                <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                            </Panel>
+                        </Border>
+                        <Grid Name="PART_ContentHost" Grid.Row="1" Margin="0,10,0,0" ClipToBounds="True">
+                            <ContentPresenter Name="PART_SelectedContentPresenter"
+                                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            <ContentPresenter Name="PART_OldContentPresenter"
+                                              IsVisible="False"
+                                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Grid>
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+
+        <!-- Expander -->
+        <ControlTheme x:Key="{x:Type neko:NekoExpander}" TargetType="neko:NekoExpander">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <StackPanel>
+                        <ToggleButton Name="PART_Header"
+                                      IsChecked="{TemplateBinding IsExpanded, Mode=TwoWay}"
+                                      Content="{TemplateBinding Header}"
+                                      ContentTemplate="{TemplateBinding HeaderTemplate}">
+                            <ToggleButton.Template>
+                                <ControlTemplate>
+                                    <Border Background="{TemplateBinding Background}" CornerRadius="0" Padding="10,8">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <ContentPresenter Content="{TemplateBinding Content}"
+                                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                              VerticalAlignment="Center" />
+                                            <neko:IconParkIcon Name="PART_Chevron" Grid.Column="1" Kind="IconChevronDown"
+                                                               Width="14" Height="14" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
+                        <Border Name="PART_ContentBorder" ClipToBounds="True" Height="0" IsVisible="False">
+                            <ContentPresenter Name="PART_ContentPresenter"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}" />
+                        </Border>
+                    </StackPanel>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+
+        <!-- Capsule -->
+        <ControlTheme x:Key="{x:Type neko:NekoCapsule}" TargetType="neko:NekoCapsule">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border CornerRadius="0" Background="{DynamicResource OreFieldBrush}"
+                            BorderBrush="{DynamicResource OreFieldBorderBrush}" BorderThickness="2" Padding="8,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <neko:IconParkIcon Kind="{TemplateBinding IconKind}" Width="12" Height="12"
+                                               VerticalAlignment="Center" />
+                            <TextBlock Text="{TemplateBinding Text}" FontSize="11.5"
+                                       Foreground="{DynamicResource OreInkMutedBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+    </Styles.Resources>
+
+    <!-- 启动器页面的卡片 / 分组 / 细节圆角统一压成直角 -->
+    <Style Selector="Border.card, Border.card-soft, Border.setting-group">
+        <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="Button.dialog-round, Button.dialog-action, Button.dialog-secondary, Button.instance-chip, Button.instance-row, Button.language-card, Button.side-nav, Button.side-nav-icon">
+        <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="Border.side-nav-icon, Border.beta-badge, Border.mc-card, Border.mc-chip">
+        <Setter Property="CornerRadius" Value="0" />
+    </Style>
+
+    <!-- AppStyles 里 neko|NekoCard 这条 Style 会盖过 ControlTheme 的 Background/BorderBrush（Style 优先级高于 Theme），
+         这里用同权重的 Ore 版样式压回来。 -->
+    <Style Selector="neko|NekoCard">
+        <Setter Property="Background" Value="{DynamicResource OrePanelBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+    </Style>
+</Styles>
