@@ -1,0 +1,9 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Styles.Resources>
+        <FontFamily x:Key="OreFontFamily">Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC</FontFamily>
+        <FontFamily x:Key="OreDisplayFontFamily">Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC</FontFamily>
+        <FontFamily x:Key="OreMonoFontFamily">Cascadia Mono, Consolas, Courier New, Microsoft YaHei UI, Microsoft YaHei</FontFamily>
+    </Styles.Resources>
+    <StyleInclude Source="avares://OreUI/Themes/OreControls.axaml"/>
+</Styles>

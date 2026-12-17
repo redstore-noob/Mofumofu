@@ -4,6 +4,7 @@
   <Project Path="Mofumofu.Extension.MofuPulse/Mofumofu.Extension.MofuPulse.csproj" />
   <Project Path="Mofumofu.Launcher/Mofumofu.Launcher.csproj" />
   <Project Path="NekoUI/NekoUI.csproj" />
+  <Project Path="OreUI/OreUI.csproj" />
   <Project Path="Mofumofu.RemoteProtocol/Mofumofu.RemoteProtocol.csproj" />
   <Project Path="Mofumofu.Skin3D/Mofumofu.Skin3D.csproj" />
   <Project Path="tests/MofuCore.Tests/MofuCore.Tests.csproj" />

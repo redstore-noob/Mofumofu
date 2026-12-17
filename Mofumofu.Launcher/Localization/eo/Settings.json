@@ -1,4 +1,4 @@
-﻿{
+{
   "Settings.Search.Placeholder": "Serĉi agordojn…",
   "Settings.Search.Results": "Serĉrezultoj",
   "Settings.Search.Summary": "Trovis {0} agordojn rilatajn al „{1}“",
@@ -69,6 +69,7 @@
   "Settings.Appearance.Theme.Dark": "Malhela",
   "Settings.Appearance.Theme.Light": "Hela",
   "Settings.Appearance.Theme.System": "Laŭ la sistemo",
+  "Settings.Appearance.UiStyle.Title": "Interfaca stilo",
   "Settings.Appearance.Accent.Title": "Temokoloro",
   "Settings.Appearance.Accent.Hint": "Emfazkoloro de la lanĉilo; influas la butonojn kaj la emfazojn.",
   "Settings.Appearance.Accent.Teal": "Cejana",

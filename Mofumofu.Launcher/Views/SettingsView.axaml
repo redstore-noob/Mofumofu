@@ -725,6 +725,23 @@
                                         </Border>
                                     </Grid>
                                 </Border>
+                                <Border Classes="setting-row" Tag="界面风格 ui style 皮肤 skin oreui neko">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.UiStyle.Title}" Classes="row-label" />
+                                        </StackPanel>
+                                        <Border Grid.Column="1" CornerRadius="{StaticResource ShapeButton}" Padding="3"
+                                                Background="{DynamicResource NekoFieldSoftBrush}"
+                                                VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                                <ToggleButton x:Name="UiStyleNekoButton" Classes="seg" Tag="neko"
+                                                              Content="NekoUI" Click="OnUiStyleChoiceClick" />
+                                                <ToggleButton x:Name="UiStyleOreUIButton" Classes="seg" Tag="oreui"
+                                                              Content="OreUI" Click="OnUiStyleChoiceClick" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </Border>
                                 <Border Classes="setting-row"
                                         Tag="图标 icon 配色 palette 主题色 theme 多彩 colorful">
                                     <Grid ColumnDefinitions="*,Auto">

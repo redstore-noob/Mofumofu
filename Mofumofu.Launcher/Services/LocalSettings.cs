@@ -51,6 +51,10 @@ public sealed class LocalSettings
 
 
     public string Theme { get; set; } = "dark";
+
+    /// <summary>界面风格：neko（NekoUI，默认）/ oreui（Minecraft 官方风格，由 OreUI 类库提供）。</summary>
+    public string UiStyle { get; set; } = "neko";
+
     public string Language { get; set; } = "zh-CN";
     public string SelectedInstanceId { get; set; } = string.Empty;
     public string SelectedAccountName { get; set; } = string.Empty;

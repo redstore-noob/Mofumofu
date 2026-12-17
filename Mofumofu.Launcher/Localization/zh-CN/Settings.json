@@ -1,4 +1,4 @@
-﻿{
+{
   "Settings.Search.Placeholder": "搜索设置…",
   "Settings.Search.Results": "搜索结果",
   "Settings.Search.Summary": "在全部设置中找到 {0} 项与「{1}」相关的选项",
@@ -71,6 +71,7 @@
   "Settings.Appearance.Theme.Dark": "深色",
   "Settings.Appearance.Theme.Light": "浅色",
   "Settings.Appearance.Theme.System": "跟随系统",
+  "Settings.Appearance.UiStyle.Title": "界面风格",
   "Settings.Appearance.Accent.Title": "主题色",
   "Settings.Appearance.Accent.Hint": "启动器强调色，影响按钮与高亮。",
   "Settings.Appearance.Accent.Teal": "青绿",

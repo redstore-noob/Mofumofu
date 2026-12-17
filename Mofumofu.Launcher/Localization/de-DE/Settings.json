@@ -1,4 +1,4 @@
-﻿{
+{
   "Settings.Search.Placeholder": "Einstellungen durchsuchen…",
   "Settings.Search.Results": "Suchergebnisse",
   "Settings.Search.Summary": "{0} Einstellungen zu „{1}“ gefunden",
@@ -69,6 +69,7 @@
   "Settings.Appearance.Theme.Dark": "Dunkel",
   "Settings.Appearance.Theme.Light": "Hell",
   "Settings.Appearance.Theme.System": "System folgen",
+  "Settings.Appearance.UiStyle.Title": "UI-Stil",
   "Settings.Appearance.Accent.Title": "Akzentfarbe",
   "Settings.Appearance.Accent.Hint": "Die Akzentfarbe des Launchers; beeinflusst Schaltflächen und Hervorhebungen.",
   "Settings.Appearance.Accent.Teal": "Blaugrün",

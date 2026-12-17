@@ -1,4 +1,4 @@
-﻿{
+{
   "Settings.Search.Placeholder": "設定を検索…",
   "Settings.Search.Results": "検索結果",
   "Settings.Search.Summary": "すべての設定から「{1}」に関連する {0} 件の項目が見つかりました",
@@ -69,6 +69,7 @@
   "Settings.Appearance.Theme.Dark": "ダーク",
   "Settings.Appearance.Theme.Light": "ライト",
   "Settings.Appearance.Theme.System": "システムに従う",
+  "Settings.Appearance.UiStyle.Title": "UI スタイル",
   "Settings.Appearance.Accent.Title": "テーマカラー",
   "Settings.Appearance.Accent.Hint": "ランチャーのアクセントカラー。ボタンとハイライトに反映されます。",
   "Settings.Appearance.Accent.Teal": "青緑",

@@ -1,0 +1,960 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:conv="clr-namespace:Avalonia.Data.Converters;assembly=Avalonia.Base">
+
+    <Styles.Resources>
+        <!-- ============================== Button ============================== -->
+        <ControlTheme x:Key="{x:Type Button}" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource OreButtonBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusAdorner" Value="{x:Null}"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.05"/>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.05"/>
+                    <BrushTransition Property="Foreground" Duration="0:0:0.05"/>
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.06" Easing="CubicEaseOut"/>
+                </Transitions>
+            </Setter>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Panel>
+                        <Border x:Name="PART_Shadow" Height="2" VerticalAlignment="Bottom"
+                                Background="{DynamicResource OreButtonBorderBrush}"/>
+                        <Border x:Name="PART_Chrome" Margin="0,0,0,2"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="0">
+                            <Panel>
+                                <Border x:Name="PART_Highlight" Height="2" VerticalAlignment="Top" Margin="2,2,2,0"
+                                        Background="{DynamicResource OreButtonHighlightBrush}"/>
+                                <ContentPresenter x:Name="PART_ContentPresenter"
+                                                  Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                  Padding="{TemplateBinding Padding}"
+                                                  Foreground="{TemplateBinding Foreground}"
+                                                  FontFamily="{TemplateBinding FontFamily}"
+                                                  FontSize="{TemplateBinding FontSize}"
+                                                  FontWeight="{TemplateBinding FontWeight}"
+                                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                  RecognizesAccessKey="True"/>
+                            </Panel>
+                        </Border>
+                    </Panel>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+
+        <ControlTheme x:Key="{x:Type ToggleButton}" TargetType="ToggleButton"
+                      BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Cursor" Value="Hand"/>
+        </ControlTheme>
+
+        <!-- ============================== TextBox ============================== -->
+        <ControlTheme x:Key="{x:Type TextBox}" TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource OreFieldBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource OreFieldBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource OreInkBrush}"/>
+            <Setter Property="SelectionBrush" Value="{DynamicResource OreAccentHoverBrush}"/>
+            <Setter Property="SelectionForegroundBrush" Value="{DynamicResource OreInkBrush}"/>
+            <Setter Property="PlaceholderForeground" Value="{DynamicResource OreInkDimBrush}"/>
+            <Setter Property="FocusAdorner" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border x:Name="PART_BorderElement"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="0">
+                        <Panel Margin="{TemplateBinding Padding}">
+                            <TextBlock x:Name="PART_Placeholder"
+                                       Text="{TemplateBinding PlaceholderText}"
+                                       Foreground="{TemplateBinding PlaceholderForeground}"
+                                       VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                       IsVisible="{Binding Text, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static conv:StringConverters.IsNullOrEmpty}}"/>
+                            <ScrollViewer x:Name="PART_ScrollViewer"
+                                          HorizontalScrollBarVisibility="Hidden"
+                                          VerticalScrollBarVisibility="Hidden">
+                                <TextPresenter x:Name="PART_TextPresenter"
+                                               Text="{TemplateBinding Text, Mode=TwoWay}"
+                                               CaretIndex="{TemplateBinding CaretIndex, Mode=TwoWay}"
+                                               SelectionStart="{TemplateBinding SelectionStart}"
+                                               SelectionEnd="{TemplateBinding SelectionEnd}"
+                                               PasswordChar="{TemplateBinding PasswordChar}"
+                                               RevealPassword="{TemplateBinding RevealPassword}"
+                                               SelectionBrush="{TemplateBinding SelectionBrush}"
+                                               SelectionForegroundBrush="{TemplateBinding SelectionForegroundBrush}"
+                                               CaretBrush="{TemplateBinding CaretBrush}"
+                                               TextAlignment="{TemplateBinding TextAlignment}"
+                                               TextWrapping="{TemplateBinding TextWrapping}"
+                                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                            </ScrollViewer>
+                        </Panel>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+
+        <!-- ============================== CheckBox ============================== -->
+        <ControlTheme x:Key="{x:Type CheckBox}" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}"/>
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusAdorner" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid ColumnDefinitions="Auto,*">
+                        <Border x:Name="PART_Border" Grid.Column="0" Width="18" Height="18" CornerRadius="0"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource OreFieldBrush}"
+                                BorderBrush="{DynamicResource OreGrayMidBrush}"
+                                BorderThickness="2">
+                            <Panel>
+                                <Path x:Name="PART_Check" Width="14" Height="14"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      Data="M 1,6 L 5,10 L 12,2" Stroke="{DynamicResource OreAccentOnBrush}"
+                                      StrokeThickness="2" StrokeJoin="Miter"/>
+                            </Panel>
+                        </Border>
+                        <ContentPresenter x:Name="PART_ContentPresenter" Grid.Column="1" Margin="8,0,0,0"
+                                          VerticalAlignment="Center"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          FontFamily="{TemplateBinding FontFamily}"
+                                          FontSize="{TemplateBinding FontSize}"
+                                          FontWeight="{TemplateBinding FontWeight}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+
+        <!-- ============================== ToggleSwitch ============================== -->
+        <ControlTheme x:Key="{x:Type ToggleSwitch}" TargetType="ToggleSwitch">
+            <Setter Property="Background" Value="{DynamicResource OreToggleOffBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+                        <Border x:Name="SwitchKnobBounds" Grid.Row="0" Grid.Column="0" Width="44" Height="24"
+                                CornerRadius="0"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}">
+                            <Panel x:Name="PART_MovingKnobs" ClipToBounds="True">
+                                <Border x:Name="SwitchKnob" Width="14" Height="14" CornerRadius="0"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center" Margin="6,0,0,0"
+                                        Background="{DynamicResource OreToggleKnobBrush}"
+                                        RenderTransform="translate(0px, 0px)">
+                                    <Border.Transitions>
+                                        <Transitions>
+                                            <TransformOperationsTransition Property="RenderTransform"
+                                                                           Duration="0:0:0.12" Easing="CubicEaseOut"/>
+                                        </Transitions>
+                                    </Border.Transitions>
+                                </Border>
+                            </Panel>
+                        </Border>
+                        <ContentPresenter x:Name="PART_OnContentPresenter" Grid.Row="0" Grid.Column="1"
+                                          Margin="8,0,0,0" VerticalAlignment="Center"
+                                          Content="{TemplateBinding OnContent}"
+                                          ContentTemplate="{TemplateBinding OnContentTemplate}"
+                                          IsVisible="{TemplateBinding IsChecked}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          FontFamily="{TemplateBinding FontFamily}"
+                                          FontSize="{TemplateBinding FontSize}"
+                                          FontWeight="{TemplateBinding FontWeight}"/>
+                        <ContentPresenter x:Name="PART_OffContentPresenter" Grid.Row="0" Grid.Column="1"
+                                          Margin="8,0,0,0" VerticalAlignment="Center"
+                                          Content="{TemplateBinding OffContent}"
+                                          ContentTemplate="{TemplateBinding OffContentTemplate}"
+                                          IsVisible="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static conv:BoolConverters.Not}}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          FontFamily="{TemplateBinding FontFamily}"
+                                          FontSize="{TemplateBinding FontSize}"
+                                          FontWeight="{TemplateBinding FontWeight}"/>
+                        <ContentPresenter x:Name="PART_ContentPresenter" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+                                          Margin="0,6,0,0"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          FontFamily="{TemplateBinding FontFamily}"
+                                          FontSize="{TemplateBinding FontSize}"
+                                          FontWeight="{TemplateBinding FontWeight}"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+
+        <!-- ============================== ListBoxItem ============================== -->
+        <ControlTheme x:Key="{x:Type ListBoxItem}" TargetType="ListBoxItem">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusAdorner" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border x:Name="PART_Root"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="0"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter x:Name="PART_ContentPresenter"
+                                          Background="Transparent"
+                                          BorderBrush="Transparent"
+                                          BorderThickness="0"
+                                          CornerRadius="0"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+
+        <!-- ============================== ComboBox ============================== -->
+        <ControlTheme x:Key="{x:Type ComboBox}" TargetType="ComboBox">
+            <Setter Property="Background" Value="{DynamicResource OreButtonBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusAdorner" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Panel>
+                        <Border x:Name="PART_Border"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="0">
+                            <Grid ColumnDefinitions="*,Auto" Margin="{TemplateBinding Padding}">
+                                <ContentPresenter x:Name="PART_ContentPresenter"
+                                                  Grid.Column="0"
+                                                  Content="{TemplateBinding SelectionBoxItem}"
+                                                  ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                                  Foreground="{TemplateBinding Foreground}"
+                                                  FontFamily="{TemplateBinding FontFamily}"
+                                                  FontSize="{TemplateBinding FontSize}"
+                                                  VerticalAlignment="Center"
+                                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                                <Path x:Name="DropDownGlyph"
+                                      Grid.Column="1"
+                                      Margin="8,0,0,0"
+                                      VerticalAlignment="Center"
+                                      Data="M 0,0 L 4,4 L 8,0"
+                                      Stroke="{TemplateBinding Foreground}"
+                                      StrokeThickness="2"
+                                      StrokeJoin="Miter"/>
+                            </Grid>
+                        </Border>
+                        <Popup x:Name="PART_Popup"
+                               IsOpen="{TemplateBinding IsDropDownOpen, Mode=TwoWay}"
+                               IsLightDismissEnabled="True"
+                               InheritsTransform="True"
+                               PlacementTarget="{Binding $parent[ComboBox]}"
+                               Placement="BottomEdgeAlignedLeft"
+                               VerticalOffset="2"
+                               MinWidth="{Binding Bounds.Width, RelativeSource={RelativeSource TemplatedParent}}"
+                               MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                            <Border x:Name="PopupBorder"
+                                    Background="{DynamicResource OrePanelDeepBrush}"
+                                    BorderBrush="{DynamicResource OreButtonBorderBrush}"
+                                    BorderThickness="2"
+                                    CornerRadius="0"
+                                    Padding="2">
+                                <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                                              VerticalScrollBarVisibility="Auto">
+                                    <ItemsPresenter x:Name="PART_ItemsPresenter"
+                                                    ItemsPanel="{TemplateBinding ItemsPanel}"/>
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Panel>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+
+        <!-- ============================== ComboBoxItem ============================== -->
+        <ControlTheme x:Key="{x:Type ComboBoxItem}" TargetType="ComboBoxItem">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="MinHeight" Value="30"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusAdorner" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border x:Name="PART_Root"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="0"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter x:Name="PART_ContentPresenter"
+                                          Background="Transparent"
+                                          BorderBrush="Transparent"
+                                          BorderThickness="0"
+                                          CornerRadius="0"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+
+        <!-- ============================== Slider ============================== -->
+        <ControlTheme x:Key="{x:Type Slider}" TargetType="Slider">
+            <Setter Property="Background" Value="{DynamicResource OreAccentBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource OreGrayDarkBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}"/>
+            <Setter Property="Padding" Value="0,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusAdorner" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid Margin="{TemplateBinding Padding}" Height="20" VerticalAlignment="Center">
+                        <Track x:Name="PART_Track"
+                               Height="18"
+                               VerticalAlignment="Center"
+                               Orientation="Horizontal"
+                               Minimum="{TemplateBinding Minimum}"
+                               Maximum="{TemplateBinding Maximum}"
+                               Value="{TemplateBinding Value, Mode=TwoWay}"
+                               IsDirectionReversed="{TemplateBinding IsDirectionReversed}">
+                            <Track.DecreaseButton>
+                                <RepeatButton x:Name="PART_DecreaseButton"
+                                              Background="{DynamicResource OreAccentBrush}"
+                                              BorderThickness="0"
+                                              Padding="0"
+                                              MinHeight="0"
+                                              MinWidth="0"
+                                              Height="6"
+                                              HorizontalAlignment="Stretch"
+                                              VerticalAlignment="Center"
+                                              Focusable="False">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate>
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="0"/>
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.DecreaseButton>
+                            <Track.IncreaseButton>
+                                <RepeatButton x:Name="PART_IncreaseButton"
+                                              Background="{DynamicResource OreGrayDarkBrush}"
+                                              BorderThickness="0"
+                                              Padding="0"
+                                              MinHeight="0"
+                                              MinWidth="0"
+                                              Height="6"
+                                              HorizontalAlignment="Stretch"
+                                              VerticalAlignment="Center"
+                                              Focusable="False">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate>
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="0"/>
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.IncreaseButton>
+                            <Thumb x:Name="PART_Thumb"
+                                   Width="14"
+                                   Height="18"
+                                   Background="{DynamicResource OreInkBrush}">
+                                <Thumb.Template>
+                                    <ControlTemplate>
+                                        <Border Background="{TemplateBinding Background}"
+                                                BorderBrush="{DynamicResource OreButtonBorderBrush}"
+                                                BorderThickness="2"
+                                                CornerRadius="0"/>
+                                    </ControlTemplate>
+                                </Thumb.Template>
+                            </Thumb>
+                        </Track>
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+
+        <!-- ============================== ToolTip ============================== -->
+        <ControlTheme x:Key="{x:Type ToolTip}" TargetType="ToolTip">
+            <Setter Property="Background" Value="{DynamicResource OrePanelDeepBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border x:Name="PART_Border"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="0"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter x:Name="PART_ContentPresenter"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Foreground="{TemplateBinding Foreground}"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+        <!-- ============================== RadioButton ============================== -->
+        <ControlTheme x:Key="{x:Type RadioButton}" TargetType="RadioButton">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}"/>
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusAdorner" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid ColumnDefinitions="Auto,*" Background="Transparent">
+                        <Border x:Name="PART_Root"
+                                Width="18" Height="18" Margin="0,2,8,0"
+                                VerticalAlignment="Top"
+                                Background="{DynamicResource OreFieldBrush}"
+                                BorderBrush="{DynamicResource OreGrayMidBrush}"
+                                BorderThickness="2" CornerRadius="0">
+                            <Border x:Name="PART_Check"
+                                    Width="8" Height="8"
+                                    Background="{DynamicResource OreAccentOnBrush}"
+                                    IsVisible="False"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ContentPresenter x:Name="PART_ContentPresenter"
+                                          Grid.Column="1"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          VerticalAlignment="Center"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+
+        <!-- ============================== ProgressBar ============================== -->
+        <ControlTheme x:Key="{x:Type ProgressBar}" TargetType="ProgressBar">
+            <Setter Property="Background" Value="{DynamicResource OreGrayDarkBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource OreAccentBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="MinHeight" Value="14"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border x:Name="ProgressBarRoot"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="0"
+                            ClipToBounds="True">
+                        <Panel>
+                            <Panel x:Name="DeterminateRoot">
+                                <Border x:Name="PART_Indicator"
+                                        Margin="{TemplateBinding Padding}"
+                                        Background="{TemplateBinding Foreground}"
+                                        CornerRadius="0"/>
+                            </Panel>
+                            <Panel x:Name="IndeterminateRoot" Opacity="0">
+                                <Border x:Name="IndeterminateProgressBarIndicator"
+                                        Margin="{TemplateBinding Padding}"
+                                        Background="{TemplateBinding Foreground}"
+                                        CornerRadius="0"/>
+                                <Border x:Name="IndeterminateProgressBarIndicator2"
+                                        Margin="{TemplateBinding Padding}"
+                                        Background="{TemplateBinding Foreground}"
+                                        CornerRadius="0"/>
+                            </Panel>
+                        </Panel>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:horizontal /template/ Border#PART_Indicator">
+                <Setter Property="HorizontalAlignment" Value="Left"/>
+                <Setter Property="VerticalAlignment" Value="Stretch"/>
+            </Style>
+            <Style Selector="^:vertical /template/ Border#PART_Indicator">
+                <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                <Setter Property="VerticalAlignment" Value="Bottom"/>
+            </Style>
+            <Style Selector="^:horizontal">
+                <Setter Property="MinWidth" Value="100"/>
+            </Style>
+            <Style Selector="^:vertical">
+                <Setter Property="MinHeight" Value="100"/>
+            </Style>
+            <Style Selector="^:indeterminate /template/ Panel#DeterminateRoot">
+                <Setter Property="Opacity" Value="0"/>
+            </Style>
+            <Style Selector="^:indeterminate /template/ Panel#IndeterminateRoot">
+                <Setter Property="Opacity" Value="1"/>
+            </Style>
+            <Style Selector="^:horizontal:indeterminate /template/ Border#IndeterminateProgressBarIndicator">
+                <Style.Animations>
+                    <Animation IterationCount="Infinite" Duration="0:0:2">
+                        <KeyFrame KeySpline="0.4,0,0.6,1" KeyTime="0:0:0">
+                            <Setter Property="TranslateTransform.X" Value="{Binding $parent[ProgressBar].TemplateSettings.ContainerAnimationStartPosition}"/>
+                        </KeyFrame>
+                        <KeyFrame KeySpline="0.4,0,0.6,1" KeyTime="0:0:1.5">
+                            <Setter Property="TranslateTransform.X" Value="{Binding $parent[ProgressBar].TemplateSettings.ContainerAnimationEndPosition}"/>
+                        </KeyFrame>
+                        <KeyFrame KeySpline="0.4,0,0.6,1" KeyTime="0:0:2">
+                            <Setter Property="TranslateTransform.X" Value="{Binding $parent[ProgressBar].TemplateSettings.ContainerAnimationEndPosition}"/>
+                        </KeyFrame>
+                    </Animation>
+                </Style.Animations>
+            </Style>
+            <Style Selector="^:horizontal:indeterminate /template/ Border#IndeterminateProgressBarIndicator2">
+                <Style.Animations>
+                    <Animation IterationCount="Infinite" Duration="0:0:2">
+                        <KeyFrame KeySpline="0.4,0,0.6,1" KeyTime="0:0:0">
+                            <Setter Property="TranslateTransform.X" Value="{Binding $parent[ProgressBar].TemplateSettings.Container2AnimationStartPosition}"/>
+                        </KeyFrame>
+                        <KeyFrame KeySpline="0.4,0,0.6,1" KeyTime="0:0:0.75">
+                            <Setter Property="TranslateTransform.X" Value="{Binding $parent[ProgressBar].TemplateSettings.Container2AnimationStartPosition}"/>
+                        </KeyFrame>
+                        <KeyFrame KeySpline="0.4,0,0.6,1" KeyTime="0:0:2">
+                            <Setter Property="TranslateTransform.X" Value="{Binding $parent[ProgressBar].TemplateSettings.Container2AnimationEndPosition}"/>
+                        </KeyFrame>
+                    </Animation>
+                </Style.Animations>
+            </Style>
+            <Style Selector="^:horizontal /template/ Border#IndeterminateProgressBarIndicator">
+                <Setter Property="Width" Value="{Binding $parent[ProgressBar].TemplateSettings.ContainerWidth}"/>
+            </Style>
+            <Style Selector="^:horizontal /template/ Border#IndeterminateProgressBarIndicator2">
+                <Setter Property="Width" Value="{Binding $parent[ProgressBar].TemplateSettings.Container2Width}"/>
+            </Style>
+            <Style Selector="^:vertical:indeterminate /template/ Border#IndeterminateProgressBarIndicator">
+                <Style.Animations>
+                    <Animation IterationCount="Infinite" Duration="0:0:2">
+                        <KeyFrame KeySpline="0.4,0,0.6,1" KeyTime="0:0:0">
+                            <Setter Property="TranslateTransform.Y" Value="{Binding $parent[ProgressBar].TemplateSettings.ContainerAnimationStartPosition}"/>
+                        </KeyFrame>
+                        <KeyFrame KeySpline="0.4,0,0.6,1" KeyTime="0:0:1.5">
+                            <Setter Property="TranslateTransform.Y" Value="{Binding $parent[ProgressBar].TemplateSettings.ContainerAnimationEndPosition}"/>
+                        </KeyFrame>
+                        <KeyFrame KeySpline="0.4,0,0.6,1" KeyTime="0:0:2">
+                            <Setter Property="TranslateTransform.Y" Value="{Binding $parent[ProgressBar].TemplateSettings.ContainerAnimationEndPosition}"/>
+                        </KeyFrame>
+                    </Animation>
+                </Style.Animations>
+            </Style>
+            <Style Selector="^:vertical:indeterminate /template/ Border#IndeterminateProgressBarIndicator2">
+                <Style.Animations>
+                    <Animation IterationCount="Infinite" Duration="0:0:2">
+                        <KeyFrame KeySpline="0.4,0,0.6,1" KeyTime="0:0:0">
+                            <Setter Property="TranslateTransform.Y" Value="{Binding $parent[ProgressBar].TemplateSettings.Container2AnimationStartPosition}"/>
+                        </KeyFrame>
+                        <KeyFrame KeySpline="0.4,0,0.6,1" KeyTime="0:0:0.75">
+                            <Setter Property="TranslateTransform.Y" Value="{Binding $parent[ProgressBar].TemplateSettings.Container2AnimationStartPosition}"/>
+                        </KeyFrame>
+                        <KeyFrame KeySpline="0.4,0,0.6,1" KeyTime="0:0:2">
+                            <Setter Property="TranslateTransform.Y" Value="{Binding $parent[ProgressBar].TemplateSettings.Container2AnimationEndPosition}"/>
+                        </KeyFrame>
+                    </Animation>
+                </Style.Animations>
+            </Style>
+            <Style Selector="^:vertical /template/ Border#IndeterminateProgressBarIndicator">
+                <Setter Property="Height" Value="{Binding $parent[ProgressBar].TemplateSettings.ContainerWidth}"/>
+            </Style>
+            <Style Selector="^:vertical /template/ Border#IndeterminateProgressBarIndicator2">
+                <Setter Property="Height" Value="{Binding $parent[ProgressBar].TemplateSettings.Container2Width}"/>
+            </Style>
+        </ControlTheme>
+
+        <!-- ============================== ScrollBar ============================== -->
+        <ControlTheme x:Key="{x:Type ScrollBar}" TargetType="ScrollBar">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="MinWidth" Value="12"/>
+            <Setter Property="MinHeight" Value="12"/>
+            <Style Selector="^:vertical">
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Panel Background="Transparent">
+                            <Track x:Name="PART_Track"
+                                   Orientation="Vertical"
+                                   IsDirectionReversed="True"
+                                   Minimum="{TemplateBinding Minimum}"
+                                   Maximum="{TemplateBinding Maximum}"
+                                   Value="{TemplateBinding Value, Mode=TwoWay}"
+                                   ViewportSize="{TemplateBinding ViewportSize}"
+                                   DeferThumbDrag="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}">
+                                <Track.DecreaseButton>
+                                    <RepeatButton Name="PART_PageUpButton" Focusable="False" IsVisible="False" Background="Transparent"/>
+                                </Track.DecreaseButton>
+                                <Track.IncreaseButton>
+                                    <RepeatButton Name="PART_PageDownButton" Focusable="False" IsVisible="False" Background="Transparent"/>
+                                </Track.IncreaseButton>
+                                <Thumb x:Name="PART_Thumb" Margin="2" MinWidth="6" MinHeight="6"
+                                       Background="{DynamicResource OreGrayDarkBrush}">
+                                    <Thumb.Template>
+                                        <ControlTemplate>
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="0"
+                                                    BorderBrush="{DynamicResource OreButtonBorderBrush}" BorderThickness="1"/>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track>
+                            <RepeatButton Name="PART_LineUpButton" Focusable="False" IsVisible="False" Background="Transparent"/>
+                            <RepeatButton Name="PART_LineDownButton" Focusable="False" IsVisible="False" Background="Transparent"/>
+                        </Panel>
+                    </ControlTemplate>
+                </Setter>
+            </Style>
+            <Style Selector="^:horizontal">
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Panel Background="Transparent">
+                            <Track x:Name="PART_Track"
+                                   Orientation="Horizontal"
+                                   Minimum="{TemplateBinding Minimum}"
+                                   Maximum="{TemplateBinding Maximum}"
+                                   Value="{TemplateBinding Value, Mode=TwoWay}"
+                                   ViewportSize="{TemplateBinding ViewportSize}"
+                                   DeferThumbDrag="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}">
+                                <Track.DecreaseButton>
+                                    <RepeatButton Name="PART_PageUpButton" Focusable="False" IsVisible="False" Background="Transparent"/>
+                                </Track.DecreaseButton>
+                                <Track.IncreaseButton>
+                                    <RepeatButton Name="PART_PageDownButton" Focusable="False" IsVisible="False" Background="Transparent"/>
+                                </Track.IncreaseButton>
+                                <Thumb x:Name="PART_Thumb" Margin="2" MinWidth="6" MinHeight="6"
+                                       Background="{DynamicResource OreGrayDarkBrush}">
+                                    <Thumb.Template>
+                                        <ControlTemplate>
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="0"
+                                                    BorderBrush="{DynamicResource OreButtonBorderBrush}" BorderThickness="1"/>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track>
+                            <RepeatButton Name="PART_LineUpButton" Focusable="False" IsVisible="False" Background="Transparent"/>
+                            <RepeatButton Name="PART_LineDownButton" Focusable="False" IsVisible="False" Background="Transparent"/>
+                        </Panel>
+                    </ControlTemplate>
+                </Setter>
+            </Style>
+        </ControlTheme>
+    </Styles.Resources>
+
+    <!-- ============================== Button 状态与变体 ============================== -->
+    <Style Selector="Button">
+        <Setter Property="CornerRadius" Value="0"/>
+        <Setter Property="RenderTransform" Value="scale(1)"/>
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.05"/>
+                <BrushTransition Property="BorderBrush" Duration="0:0:0.05"/>
+                <BrushTransition Property="Foreground" Duration="0:0:0.05"/>
+                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.06" Easing="CubicEaseOut"/>
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Button:pointerover">
+        <Setter Property="Background" Value="{DynamicResource OreButtonHoverBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}"/>
+        <Setter Property="RenderTransform" Value="scale(1)"/>
+        <Setter Property="Opacity" Value="1"/>
+    </Style>
+    <Style Selector="Button:pressed">
+        <Setter Property="Background" Value="{DynamicResource OreButtonPressedBrush}"/>
+        <Setter Property="RenderTransform" Value="translate(0px, 2px)"/>
+        <Setter Property="Opacity" Value="1"/>
+    </Style>
+    <Style Selector="Button:disabled">
+        <Setter Property="Background" Value="{DynamicResource OreButtonDisabledBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OreInkDimBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}"/>
+    </Style>
+    <Style Selector="Button.primary">
+        <Setter Property="Background" Value="{DynamicResource OreAccentBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OreAccentOnBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OreAccentDeepBrush}"/>
+    </Style>
+    <Style Selector="Button.primary:pointerover">
+        <Setter Property="Background" Value="{DynamicResource OreAccentHoverBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OreAccentOnBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OreAccentDeepBrush}"/>
+    </Style>
+    <Style Selector="Button.primary:pressed">
+        <Setter Property="Background" Value="{DynamicResource OreAccentPressedBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OreAccentOnBrush}"/>
+    </Style>
+    <Style Selector="Button.Danger">
+        <Setter Property="Background" Value="{DynamicResource OreDangerBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OreAccentOnBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OreDangerPressedBrush}"/>
+    </Style>
+    <Style Selector="Button.Danger:pointerover">
+        <Setter Property="Background" Value="{DynamicResource OreDangerHoverBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OreAccentOnBrush}"/>
+    </Style>
+    <Style Selector="Button.Danger:pressed">
+        <Setter Property="Background" Value="{DynamicResource OreDangerPressedBrush}"/>
+    </Style>
+    <Style Selector="Button.ghost, Button.icon, Button.nav, Button.side-nav, Button.pill, Button.round, Button.tile">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="CornerRadius" Value="0"/>
+    </Style>
+    <Style Selector="Button.ghost:pointerover, Button.icon:pointerover, Button.nav:pointerover, Button.side-nav:pointerover">
+        <Setter Property="Background" Value="{DynamicResource OreListHoverBrush}"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.ghost:pressed, Button.icon:pressed, Button.nav:pressed, Button.side-nav:pressed">
+        <Setter Property="Background" Value="{DynamicResource OreButtonPressedBrush}"/>
+    </Style>
+    <Style Selector="Button.small, Button.primary, Button.language-card, Button.pill, Button.round">
+        <Setter Property="CornerRadius" Value="0"/>
+    </Style>
+    <Style Selector="Button /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="CornerRadius" Value="0"/>
+    </Style>
+    <Style Selector="Button:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.primary:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.Danger:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.Danger:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.ghost:pointerover /template/ ContentPresenter, Button.ghost:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.icon:pointerover /template/ ContentPresenter, Button.icon:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.nav:pointerover /template/ ContentPresenter, Button.nav:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.round:pointerover /template/ ContentPresenter, Button.round:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.pill:pointerover /template/ ContentPresenter, Button.pill:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.language-card:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+
+    <!-- ============================== ToggleButton ============================== -->
+    <Style Selector="ToggleButton">
+        <Setter Property="CornerRadius" Value="0"/>
+        <Setter Property="RenderTransform" Value="scale(1)"/>
+    </Style>
+    <Style Selector="ToggleButton:pointerover">
+        <Setter Property="Background" Value="{DynamicResource OreButtonHoverBrush}"/>
+        <Setter Property="RenderTransform" Value="scale(1)"/>
+    </Style>
+    <Style Selector="ToggleButton:pressed">
+        <Setter Property="Background" Value="{DynamicResource OreButtonPressedBrush}"/>
+        <Setter Property="Opacity" Value="1"/>
+        <Setter Property="RenderTransform" Value="translate(0px, 2px)"/>
+    </Style>
+    <Style Selector="ToggleButton:checked">
+        <Setter Property="Background" Value="{DynamicResource OreAccentBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OreAccentOnBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton:checked:pointerover">
+        <Setter Property="Background" Value="{DynamicResource OreAccentHoverBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton:checked:pressed">
+        <Setter Property="Background" Value="{DynamicResource OreAccentPressedBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="ToggleButton:pointerover /template/ ContentPresenter, ToggleButton:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="ToggleButton.pill, ToggleButton.round, ToggleButton.tile, ToggleButton.rail, ToggleButton.icon">
+        <Setter Property="CornerRadius" Value="0"/>
+    </Style>
+    <Style Selector="ToggleButton.pill:pointerover /template/ ContentPresenter, ToggleButton.pill:pressed /template/ ContentPresenter,
+                     ToggleButton.pill:checked:pointerover /template/ ContentPresenter, ToggleButton.pill:checked:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="ToggleButton.rail:pointerover /template/ ContentPresenter, ToggleButton.rail:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+
+    <!-- ============================== TextBox 状态 ============================== -->
+    <Style Selector="TextBox">
+        <Setter Property="CornerRadius" Value="0"/>
+        <Setter Property="Background" Value="{DynamicResource OreFieldBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OreFieldBorderBrush}"/>
+    </Style>
+    <Style Selector="TextBox:pointerover">
+        <Setter Property="Background" Value="{DynamicResource OreFieldHoverBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OreGrayMidBrush}"/>
+    </Style>
+    <Style Selector="TextBox:focus">
+        <Setter Property="Background" Value="{DynamicResource OreFieldHoverBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OreAccentHoverBrush}"/>
+    </Style>
+    <Style Selector="TextBox:disabled">
+        <Setter Property="Background" Value="{DynamicResource OreButtonDisabledBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OreInkDimBrush}"/>
+    </Style>
+
+    <!-- ============================== CheckBox 状态 ============================== -->
+    <Style Selector="CheckBox /template/ Path#PART_Check">
+        <Setter Property="IsVisible" Value="False"/>
+    </Style>
+    <Style Selector="CheckBox:checked /template/ Path#PART_Check">
+        <Setter Property="IsVisible" Value="True"/>
+    </Style>
+    <Style Selector="CheckBox:checked /template/ Border#PART_Border">
+        <Setter Property="Background" Value="{DynamicResource OreAccentBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OreAccentDeepBrush}"/>
+    </Style>
+    <Style Selector="CheckBox:pointerover /template/ Border#PART_Border">
+        <Setter Property="BorderBrush" Value="{DynamicResource OreAccentHoverBrush}"/>
+    </Style>
+
+    <!-- ============================== ToggleSwitch 状态 ============================== -->
+    <Style Selector="ToggleSwitch:checked">
+        <Setter Property="Background" Value="{DynamicResource OreAccentBrush}"/>
+    </Style>
+    <Style Selector="ToggleSwitch:checked /template/ Border#SwitchKnob">
+        <Setter Property="RenderTransform" Value="translate(18px, 0px)"/>
+    </Style>
+    <Style Selector="ToggleSwitch:pointerover /template/ Border#SwitchKnobBounds">
+        <Setter Property="BorderBrush" Value="{DynamicResource OreGrayMidBrush}"/>
+    </Style>
+
+    <!-- ============================== ListBoxItem 状态 ============================== -->
+    <Style Selector="ListBoxItem:pointerover">
+        <Setter Property="Background" Value="{DynamicResource OreListHoverBrush}"/>
+    </Style>
+    <Style Selector="ListBoxItem:selected">
+        <Setter Property="Background" Value="{DynamicResource OreListSelectedBrush}"/>
+    </Style>
+    <Style Selector="ListBoxItem:selected:pointerover">
+        <Setter Property="Background" Value="{DynamicResource OreAccentDeepBrush}"/>
+    </Style>
+
+    <!-- ============================== ComboBox 状态 ============================== -->
+    <Style Selector="ComboBox:pointerover /template/ Border#PART_Border">
+        <Setter Property="Background" Value="{DynamicResource OreButtonHoverBrush}"/>
+    </Style>
+    <Style Selector="ComboBox:pressed /template/ Border#PART_Border, ComboBox:dropdownopen /template/ Border#PART_Border">
+        <Setter Property="Background" Value="{DynamicResource OreButtonPressedBrush}"/>
+    </Style>
+    <Style Selector="ComboBox:disabled">
+        <Setter Property="Opacity" Value="0.55"/>
+    </Style>
+
+    <!-- ComboBoxItem 状态 -->
+    <Style Selector="ComboBoxItem:pointerover">
+        <Setter Property="Background" Value="{DynamicResource OreListHoverBrush}"/>
+    </Style>
+    <Style Selector="ComboBoxItem:selected">
+        <Setter Property="Background" Value="{DynamicResource OreListSelectedBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}"/>
+    </Style>
+    <Style Selector="ComboBoxItem:selected:pointerover">
+        <Setter Property="Background" Value="{DynamicResource OreAccentDeepBrush}"/>
+    </Style>
+
+    <!-- ============================== Slider 状态 ============================== -->
+    <Style Selector="Slider:pointerover /template/ Thumb#PART_Thumb">
+        <Setter Property="Background" Value="{DynamicResource OreAccentOnBrush}"/>
+    </Style>
+    <Style Selector="Slider:pressed /template/ Thumb#PART_Thumb">
+        <Setter Property="Background" Value="{DynamicResource OreAccentHoverBrush}"/>
+    </Style>
+    <Style Selector="Slider:disabled">
+        <Setter Property="Opacity" Value="0.5"/>
+    </Style>
+
+    <!-- ============================== RadioButton 状态 ============================== -->
+    <Style Selector="RadioButton /template/ Border#PART_Check">
+        <Setter Property="IsVisible" Value="False"/>
+    </Style>
+    <Style Selector="RadioButton:checked /template/ Border#PART_Check">
+        <Setter Property="IsVisible" Value="True"/>
+    </Style>
+    <Style Selector="RadioButton:checked /template/ Border#PART_Root">
+        <Setter Property="Background" Value="{DynamicResource OreAccentBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OreAccentDeepBrush}"/>
+    </Style>
+    <Style Selector="RadioButton:pointerover /template/ Border#PART_Root">
+        <Setter Property="BorderBrush" Value="{DynamicResource OreAccentHoverBrush}"/>
+    </Style>
+    <Style Selector="RadioButton:disabled">
+        <Setter Property="Opacity" Value="0.5"/>
+    </Style>
+
+    <!-- ============================== ScrollBar 状态 ============================== -->
+    <Style Selector="ScrollBar:pointerover /template/ Thumb#PART_Thumb">
+        <Setter Property="Background" Value="{DynamicResource OreGrayMidBrush}"/>
+    </Style>
+    <Style Selector="ScrollBar:disabled">
+        <Setter Property="Opacity" Value="0.4"/>
+    </Style>
+</Styles>

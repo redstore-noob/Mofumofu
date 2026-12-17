@@ -220,6 +220,7 @@ public partial class SettingsView : UserControl, IRetainedPage
     {
         var settings = LocalSettings.Current;
         UpdateThemeButtons();
+        UpdateUiStyleButtons();
 
         BuildAccentSwatches();
         UpdateAccentSelection();
@@ -949,6 +950,24 @@ public partial class SettingsView : UserControl, IRetainedPage
         LocalSettings.Current.Theme = theme;
         ThemeManager.Apply(theme, LocalSettings.Current.AccentColor);
         UpdateThemeButtons();
+    }
+
+    private void UpdateUiStyleButtons()
+    {
+        bool oreUI = ThemeManager.IsOreUI;
+        UiStyleNekoButton.IsChecked = !oreUI;
+        UiStyleOreUIButton.IsChecked = oreUI;
+    }
+
+    private void OnUiStyleChoiceClick(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        if (sender is not ToggleButton { Tag: string style }) return;
+
+        LocalSettings.Current.UiStyle = style;
+        LocalSettings.Save();
+        ThemeManager.Apply(LocalSettings.Current.Theme, LocalSettings.Current.AccentColor);
+        UpdateUiStyleButtons();
     }
 
     private void BuildAccentSwatches()
@@ -2149,6 +2168,8 @@ public partial class SettingsView : UserControl, IRetainedPage
     private ToggleButton ThemeDarkButton => Part<ToggleButton>(Tab.Appearance);
     private ToggleButton ThemeLightButton => Part<ToggleButton>(Tab.Appearance);
     private ToggleButton ThemeSystemButton => Part<ToggleButton>(Tab.Appearance);
+    private ToggleButton UiStyleNekoButton => Part<ToggleButton>(Tab.Appearance);
+    private ToggleButton UiStyleOreUIButton => Part<ToggleButton>(Tab.Appearance);
     private ComboBox IconPaletteCombo => Part<ComboBox>(Tab.Appearance);
     private StackPanel AccentSwatchHost => Part<StackPanel>(Tab.Appearance);
     private Button CustomAccentButton => Part<Button>(Tab.Appearance);

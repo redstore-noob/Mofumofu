@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Styling;
 using NekoUI.Assists;
+using OreUI.Services;
 
 namespace Mofumofu.Launcher.Services;
 
@@ -26,6 +27,9 @@ public static class ThemeManager
     private static readonly Dictionary<string, Color> BaseBrushColors = new();
 
     public static bool IsLight { get; private set; }
+
+    /// <summary>当前是否使用 OreUI 界面风格（OreUI 固定官方深色配色，不受深/浅色与自定义强调色影响）。</summary>
+    public static bool IsOreUI => string.Equals(LocalSettings.Current.UiStyle, "oreui", StringComparison.OrdinalIgnoreCase);
 
     public static string CurrentTheme { get; private set; } = "dark";
 
@@ -47,26 +51,44 @@ public static class ThemeManager
     public static void Apply(string theme, string? accentKey, bool notify = true)
     {
         CurrentTheme = theme;
+        bool oreUI = IsOreUI;
 
         if (Application.Current is { } app)
         {
-            app.RequestedThemeVariant = theme switch
+            if (oreUI)
             {
-                "light" => ThemeVariant.Light,
-                "system" => ThemeVariant.Default,
-                _ => ThemeVariant.Dark,
-            };
+                OreTheme.Attach(app);
+                app.RequestedThemeVariant = ThemeVariant.Dark;
+            }
+            else
+            {
+                OreTheme.Detach(app);
+                app.RequestedThemeVariant = theme switch
+                {
+                    "light" => ThemeVariant.Light,
+                    "system" => ThemeVariant.Default,
+                    _ => ThemeVariant.Dark,
+                };
+            }
         }
 
-        IsLight = ResolveIsLight(theme);
+        IsLight = !oreUI && ResolveIsLight(theme);
         ShadowProvider.ApplyTheme(IsLight);
 
         string key = NormalizeAccentKey(accentKey);
         CurrentAccent = key;
 
-        ThemePalette palette = ThemePalette.Build(IsLight, ThemeAccents.Resolve(key, IsLight));
-        ApplyFluentAccent(palette.Accent);
-        ApplyPalette(palette);
+        if (oreUI)
+        {
+            ApplyFluentAccent(new AccentColors(OrePalette.AccentPrimary, OrePalette.AccentHover, OrePalette.AccentPressed));
+            ApplyPalette(OrePalette.Tokens);
+        }
+        else
+        {
+            ThemePalette palette = ThemePalette.Build(IsLight, ThemeAccents.Resolve(key, IsLight));
+            ApplyFluentAccent(palette.Accent);
+            ApplyPalette(palette.Tokens);
+        }
 
         Version++;
         if (notify) ThemeChanged?.Invoke();
@@ -167,11 +189,11 @@ public static class ThemeManager
         app.Resources["NekoSelectionBrush"] = new SolidColorBrush(ThemeAccents.Blend(accent, Colors.Black, 0.55));
     }
 
-    private static void ApplyPalette(ThemePalette palette)
+    private static void ApplyPalette(IReadOnlyDictionary<string, string[]> tokens)
     {
         if (Application.Current is null) return;
 
-        foreach (var (key, colors) in palette.Tokens)
+        foreach (var (key, colors) in tokens)
         {
             foreach (var resource in FindResources(key))
             {
@@ -248,7 +270,8 @@ public static class ThemeManager
     {
         if (Application.Current is null) return;
 
-        var factor = Math.Clamp(LocalSettings.Current.PanelOpacity, 0, 100) / 100.0;
+        // OreUI 固定使用不透明面板，不应用毛玻璃/透明度设置。
+        var factor = IsOreUI ? 1.0 : Math.Clamp(LocalSettings.Current.PanelOpacity, 0, 100) / 100.0;
         foreach (var key in PanelOpacityBrushKeys)
         {
             if (!BaseBrushColors.TryGetValue(key, out var baseColor)) continue;

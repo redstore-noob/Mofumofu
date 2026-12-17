@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
@@ -12,6 +12,7 @@ using Avalonia.Media.Transformation;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using NekoUI.Services;
+using OreUI.Motion;
 
 namespace Mofumofu.Launcher.Services;
 
@@ -90,6 +91,7 @@ public static class UiAnimations
         bool on = _enabled && !_suspended;
         NekoSwing.Enabled = on;
         NekoDrift.Enabled = on;
+        OreMotion.Enabled = on;
     }
 
     /// <summary>
@@ -160,11 +162,13 @@ public static class UiAnimations
 
     public static void FadeSlideIn(Control? target, double fromScale = 0.985, double offsetY = 8, int milliseconds = 190)
     {
+        if (ThemeManager.IsOreUI) { OreMotion.PlayIn(target, offsetY, milliseconds); return; }
         PlayIn(target, 0, offsetY, fromScale, milliseconds, new CubicEaseOut());
     }
 
     public static void SlideInFromRight(Control? target, double offsetX = 56, int milliseconds = 260)
     {
+        if (ThemeManager.IsOreUI) { OreMotion.PushIn(target, true, milliseconds); return; }
         PlayIn(target, offsetX, 0, 1, milliseconds, new SplineEasing(new KeySpline(0.16, 1, 0.3, 1)));
     }
 
@@ -176,6 +180,7 @@ public static class UiAnimations
     /// </summary>
     public static void FadeThrough(Control? outgoing, Control? incoming, Action? finished = null)
     {
+        if (ThemeManager.IsOreUI) { OreMotion.FadeThrough(outgoing, incoming, finished); return; }
         if (incoming is null)
         {
             finished?.Invoke();
@@ -280,6 +285,7 @@ public static class UiAnimations
     /// </summary>
     public static void FadeThroughIn(Control? target)
     {
+        if (ThemeManager.IsOreUI) { OreMotion.FadeThroughIn(target); return; }
         if (target is null) return;
         target.RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative);
         PlayIn(target, 0, 0, 0.92, 210, Md3EmphasizedDecelerate, fullFade: true);
@@ -293,24 +299,33 @@ public static class UiAnimations
     /// 切页荡入：内容带透视地从侧面荡进来转向正面，前 45% 完成淡入，所以能看清"荡"的过程。320ms。
     /// 控件正在荡出时（荡出到一半被切回来）从当前姿态接力折返，不会先闪回正面再荡入。
     /// </summary>
-    public static void SwingIn(Control? target, int direction = 1, int milliseconds = 320) =>
+    public static void SwingIn(Control? target, int direction = 1, int milliseconds = 320)
+    {
+        if (ThemeManager.IsOreUI) { OreMotion.SwingIn(target, direction >= 0, milliseconds); return; }
         NekoSwing.In(target, direction, milliseconds);
+    }
 
     /// <summary>
     /// 切页荡出：内容顺着切页方向带透视地荡出去并淡出，180ms，位移和透明度同步走完。
     /// 正在荡入时被切走则从当前姿态接力。结束后保持隐藏姿态，
     /// <paramref name="finished"/> 用来把控件真正藏起来（IsVisible=false）。
     /// </summary>
-    public static void SwingOut(Control? target, int direction = 1, Action? finished = null, int milliseconds = 180) =>
+    public static void SwingOut(Control? target, int direction = 1, Action? finished = null, int milliseconds = 180)
+    {
+        if (ThemeManager.IsOreUI) { OreMotion.SwingOut(target, direction >= 0, milliseconds, finished); return; }
         NekoSwing.Out(target, direction, finished, milliseconds);
+    }
 
     /// <summary>
     /// 叠放在同一格的两个标签面板交叉切换：旧页顺着方向荡出淡出，新页从另一侧荡入淡入，两页叠在一起。
     /// 用于实例详情 / 服务器详情这类把所有面板放在同一个 Grid 格子里的标签页。
     /// 其它面板的隐藏与 ZIndex 归零由调用方负责。
     /// </summary>
-    public static void SwingSwap(Control? outgoing, Control? incoming, int direction, int milliseconds = 320) =>
+    public static void SwingSwap(Control? outgoing, Control? incoming, int direction, int milliseconds = 320)
+    {
+        if (ThemeManager.IsOreUI) { OreMotion.SwingSwap(outgoing, incoming, direction >= 0); return; }
         NekoSwing.Swap(outgoing, incoming, direction, milliseconds);
+    }
 
     private static void PlayIn(Control? target, double offsetX, double offsetY, double fromScale,
         int milliseconds, Easing easing, bool fullFade = false)
@@ -374,6 +389,7 @@ public static class UiAnimations
 
     public static void PopIn(Control? target, double fromScale = 0.86, double offsetY = 18, int milliseconds = 220)
     {
+        if (ThemeManager.IsOreUI) { OreMotion.PlayIn(target, offsetY, milliseconds); return; }
         PlayIn(target, 0, offsetY, fromScale, milliseconds, new CubicEaseOut());
     }
 
@@ -383,6 +399,7 @@ public static class UiAnimations
     /// </summary>
     public static void PopInSpring(Control? target, double fromScale = 0.78, double offsetY = 30, int milliseconds = 460)
     {
+        if (ThemeManager.IsOreUI) { OreMotion.PlayIn(target, offsetY, milliseconds); return; }
         if (target is null) return;
 
         int duration = Math.Max(160, milliseconds);
@@ -436,6 +453,7 @@ public static class UiAnimations
     /// <summary>只淡入透明度（遮罩 / 辉光层用），结束后停在完全不透明。</summary>
     public static void FadeIn(Control? target, int milliseconds = 180)
     {
+        if (ThemeManager.IsOreUI) { OreMotion.FadeIn(target, milliseconds); return; }
         if (target is null) return;
 
         int duration = Math.Max(60, milliseconds);
@@ -478,6 +496,7 @@ public static class UiAnimations
     /// <summary>只淡出透明度，结束后保持 0（控件真正隐藏由调用方负责）。</summary>
     public static void FadeOut(Control? target, int milliseconds = 140)
     {
+        if (ThemeManager.IsOreUI) { OreMotion.FadeOut(target, milliseconds); return; }
         if (target is null) return;
 
         int duration = Math.Max(60, milliseconds);
@@ -589,6 +608,7 @@ public static class UiAnimations
             if (target is not null) items.Add(target);
         }
 
+        if (ThemeManager.IsOreUI) { OreMotion.StaggerFromLeft(items, step); return; }
         if (items.Count > 1) step = Math.Min(step, Math.Max(6, 420 / (items.Count - 1)));
 
         var delay = Math.Max(0, initialDelay);
@@ -666,6 +686,7 @@ public static class UiAnimations
     /// </summary>
     public static void DrawerPopIn(Control? target, double offsetX = 380, int milliseconds = 460)
     {
+        if (ThemeManager.IsOreUI) { OreMotion.DrawerPopIn(target); return; }
         if (target is null) return;
 
         int duration = Math.Max(160, milliseconds);
@@ -720,6 +741,7 @@ public static class UiAnimations
     /// <summary>抽屉缩回：往右退出并略微缩小、淡出。</summary>
     public static void DrawerPopOut(Control? target, double offsetX = 380, int milliseconds = 240)
     {
+        if (ThemeManager.IsOreUI) { OreMotion.DrawerPopOut(target); return; }
         if (!Enabled || target is null) return;
 
         int duration = Math.Max(60, milliseconds);
@@ -751,6 +773,7 @@ public static class UiAnimations
 
     public static void PopOut(Control? target, double toScale = 0.9, double offsetY = 14, int milliseconds = 150)
     {
+        if (ThemeManager.IsOreUI) { OreMotion.PlayOut(target, offsetY, milliseconds); return; }
         if (!Enabled || target is null) return;
 
         int duration = Math.Max(60, milliseconds);
@@ -781,6 +804,7 @@ public static class UiAnimations
 
     public static void PopFrom(Control? target, RelativePoint origin, double fromScale = 0.82, int milliseconds = 220)
     {
+        if (ThemeManager.IsOreUI) { OreMotion.PlayIn(target, 0, milliseconds); return; }
         if (target is null || !Enabled) return;
 
         target.RenderTransformOrigin = origin;
@@ -789,6 +813,7 @@ public static class UiAnimations
 
     public static void PopOutFrom(Control? target, RelativePoint origin, double toScale = 0.88, int milliseconds = 150)
     {
+        if (ThemeManager.IsOreUI) { OreMotion.PlayOut(target, 0, milliseconds); return; }
         if (!Enabled || target is null) return;
 
         target.RenderTransformOrigin = origin;
@@ -821,6 +846,7 @@ public static class UiAnimations
 
     public static void FadeSwap(Control? target, int milliseconds = 150)
     {
+        if (ThemeManager.IsOreUI) { OreMotion.FadeIn(target, milliseconds); return; }
         PlayIn(target, 0, 0, 1, milliseconds, new CubicEaseOut());
     }
 
@@ -830,6 +856,7 @@ public static class UiAnimations
         CancelPending(target);
         // 进行中的荡入 / 荡出也要一起作废，否则它会继续往同一个控件上写姿态。
         NekoSwing.Reset(target);
+        OreMotion.Reset(target);
         target.Transitions = null;
         target.Opacity = 1;
         target.RenderTransform = TransformNone;
@@ -838,6 +865,7 @@ public static class UiAnimations
     public static void FadeSlideOut(Control? target, double toScale = 0.96, double offsetY = 6,
         int milliseconds = 150)
     {
+        if (ThemeManager.IsOreUI) { OreMotion.PlayOut(target, offsetY, milliseconds); return; }
         if (target is null) return;
 
         if (!Enabled)
@@ -900,6 +928,7 @@ public static class UiAnimations
             if (target is not null) items.Add(target);
         }
 
+        if (ThemeManager.IsOreUI) { OreMotion.Stagger(items, step); return; }
         if (items.Count > 1) step = Math.Min(step, Math.Max(6, 400 / (items.Count - 1)));
 
         var delay = 0;

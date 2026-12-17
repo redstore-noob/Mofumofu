@@ -1,4 +1,4 @@
-﻿{
+{
   "Settings.Search.Placeholder": "Search settings…",
   "Settings.Search.Results": "Search results",
   "Settings.Search.Summary": "Found {0} setting(s) matching “{1}”",
@@ -71,6 +71,7 @@
   "Settings.Appearance.Theme.Dark": "Dark",
   "Settings.Appearance.Theme.Light": "Light",
   "Settings.Appearance.Theme.System": "Follow system",
+  "Settings.Appearance.UiStyle.Title": "Interface style",
   "Settings.Appearance.Accent.Title": "Accent color",
   "Settings.Appearance.Accent.Hint": "Accent used for buttons and highlights.",
   "Settings.Appearance.Accent.Teal": "Teal",

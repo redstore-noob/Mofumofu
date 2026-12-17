@@ -1,4 +1,4 @@
-﻿{
+{
   "Settings.Search.Placeholder": "Поиск по настройкам…",
   "Settings.Search.Results": "Результаты поиска",
   "Settings.Search.Summary": "Найдено параметров по запросу «{1}»: {0}",
@@ -69,6 +69,7 @@
   "Settings.Appearance.Theme.Dark": "Тёмная",
   "Settings.Appearance.Theme.Light": "Светлая",
   "Settings.Appearance.Theme.System": "Как в системе",
+  "Settings.Appearance.UiStyle.Title": "Стиль интерфейса",
   "Settings.Appearance.Accent.Title": "Акцентный цвет",
   "Settings.Appearance.Accent.Hint": "Акцентный цвет лаунчера — влияет на кнопки и подсветку.",
   "Settings.Appearance.Accent.Teal": "Бирюзовый",

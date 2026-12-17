@@ -43,6 +43,7 @@
         <ProjectReference Include="..\Mofumofu.Skin3D\Mofumofu.Skin3D.csproj" />
         <ProjectReference Include="..\Mofumofu.ExtensionAPI\Mofumofu.ExtensionAPI.csproj" />
         <ProjectReference Include="..\NekoUI\NekoUI.csproj" />
+        <ProjectReference Include="..\OreUI\OreUI.csproj" />
     </ItemGroup>
 
     <ItemGroup>
