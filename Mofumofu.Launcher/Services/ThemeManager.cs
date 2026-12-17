@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Styling;
@@ -25,6 +26,9 @@ public static class ThemeManager
 
     /// <summary>本次主题应用时各画刷的基础颜色（未乘面板不透明度），用于重算 alpha 时避免叠加。</summary>
     private static readonly Dictionary<string, Color> BaseBrushColors = new();
+
+    /// <summary>OreUI 界面风格下挂到 Application.Styles 末尾的窗口外壳覆盖（换掉 NekoWindow 的模板）；NekoUI 下为 null。</summary>
+    private static StyleInclude? _oreWindowChrome;
 
     public static bool IsLight { get; private set; }
 
@@ -58,10 +62,12 @@ public static class ThemeManager
             if (oreUI)
             {
                 OreTheme.Attach(app);
+                SetOreWindowChrome(app, true);
                 app.RequestedThemeVariant = ThemeVariant.Dark;
             }
             else
             {
+                SetOreWindowChrome(app, false);
                 OreTheme.Detach(app);
                 app.RequestedThemeVariant = theme switch
                 {
@@ -92,6 +98,29 @@ public static class ThemeManager
 
         Version++;
         if (notify) ThemeChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// 挂上 / 摘掉 OreUI 的 NekoWindow 外壳覆盖。
+    /// 必须在 <see cref="OreTheme.Attach"/> 之后挂：模板里用的 Ore* 资源只有在 Ore 主题已在应用资源里时才解析得到，
+    /// 而且后加的 StyleInclude 优先级更高，才能压过 NekoControls 里的 NekoWindow ControlTheme。
+    /// </summary>
+    private static void SetOreWindowChrome(Application app, bool on)
+    {
+        if (on)
+        {
+            if (_oreWindowChrome is not null) return;
+            _oreWindowChrome = new StyleInclude(new Uri("avares://Mofumofu.Launcher/"))
+            {
+                Source = new Uri("avares://Mofumofu.Launcher/Styles/OreWindowChrome.axaml")
+            };
+            app.Styles.Add(_oreWindowChrome);
+        }
+        else if (_oreWindowChrome is not null)
+        {
+            app.Styles.Remove(_oreWindowChrome);
+            _oreWindowChrome = null;
+        }
     }
 
     public static bool IsCustomAccent(string? key) => ThemeAccents.IsCustom(key);

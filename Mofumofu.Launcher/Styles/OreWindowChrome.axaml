@@ -1,0 +1,129 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI">
+    <!--
+        OreUI 模式的窗口外壳。NekoWindow 是启动器的窗口基类（行为、拖拽、缩放、按钮都留在 NekoWindow.cs 里），
+        这里只把它的模板换成 OreUI 的方形深色像素风：直角、2px 分隔线、官方深灰标题栏、方形标题按钮。
+        仅在 OreUI 界面风格下由 ThemeManager 挂到 Application.Styles 末尾，切回 NekoUI 时移除。
+        OreUI 库本身不依赖 NekoUI，所以这一层桥接放在启动器里。
+    -->
+    <Styles.Resources>
+        <ControlTheme x:Key="OreCaptionButtonTheme" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+            <Setter Property="Width" Value="38" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="PART_Chrome" Background="{TemplateBinding Background}" CornerRadius="0">
+                        <ContentPresenter Name="PART_ContentPresenter"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource OrePanelLightBrush}" />
+            </Style>
+            <Style Selector="^:pressed">
+                <Setter Property="Background" Value="{DynamicResource OrePanelBrush}" />
+            </Style>
+            <Style Selector="^:disabled">
+                <Setter Property="Opacity" Value="0.4" />
+            </Style>
+        </ControlTheme>
+
+        <ControlTheme x:Key="OreCloseCaptionButtonTheme" TargetType="Button" BasedOn="{StaticResource OreCaptionButtonTheme}">
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource OreDangerBrush}" />
+            </Style>
+            <Style Selector="^:pressed">
+                <Setter Property="Background" Value="{DynamicResource OreDangerPressedBrush}" />
+            </Style>
+        </ControlTheme>
+
+        <ControlTheme x:Key="{x:Type neko:NekoWindow}" TargetType="neko:NekoWindow">
+            <Setter Property="Background" Value="{DynamicResource OreBackdropBrush}" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Panel Name="PART_Root">
+                        <!-- VisualLayerManager 必须包住整扇窗口（含标题栏），弹层坐标才对；部件名 PART_VisualLayerManager 是 TopLevel 约定的名字。 -->
+                        <VisualLayerManager Name="PART_VisualLayerManager">
+                            <Grid RowDefinitions="Auto,*">
+                                <Border Name="PART_TitleBar" Grid.Row="0" Height="{TemplateBinding TitleBarHeight}"
+                                        IsVisible="{TemplateBinding CustomChrome}"
+                                        Background="{DynamicResource OrePanelDeepBrush}"
+                                        BorderBrush="{DynamicResource OreButtonBorderBrush}"
+                                        BorderThickness="0,0,0,2">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" Margin="14,0,8,0">
+                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
+                                                    MaxWidth="{TemplateBinding TitleBarLeadMaxWidth}">
+                                            <Image Source="{TemplateBinding TitleIcon}" Width="18" Height="18"
+                                                   IsVisible="{Binding TitleIcon, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                            <TextBlock Text="{TemplateBinding Title}" FontSize="13.5" FontWeight="SemiBold"
+                                                       FontFamily="{DynamicResource OreFontFamily}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center" Foreground="{DynamicResource OreInkBrush}" />
+                                            <ContentControl Content="{TemplateBinding TitleBarExtra}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <!-- 二合一槽位：宿主把工具栏并进标题栏时占满中段 -->
+                                        <ContentControl Grid.Column="1" Content="{TemplateBinding TitleBarContent}"
+                                                        Margin="12,0,10,0"
+                                                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center">
+                                            <Button Name="PART_MinimizeButton" Theme="{StaticResource OreCaptionButtonTheme}">
+                                                <neko:CaptionIcon Kind="Minimize" Width="10" Height="10" />
+                                            </Button>
+                                            <Button Name="PART_MaximizeButton" Theme="{StaticResource OreCaptionButtonTheme}"
+                                                    IsVisible="{TemplateBinding CanMaximize}">
+                                                <neko:CaptionIcon Name="PART_MaximizeIcon" Kind="Maximize" Width="10" Height="10" />
+                                            </Button>
+                                            <Button Name="PART_CloseButton" Theme="{StaticResource OreCloseCaptionButtonTheme}">
+                                                <neko:CaptionIcon Kind="Close" Width="10" Height="10" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <ContentPresenter Name="PART_ContentPresenter" Grid.Row="1"
+                                                  Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                  Padding="{TemplateBinding Padding}"
+                                                  Background="{TemplateBinding Background}" />
+                            </Grid>
+                        </VisualLayerManager>
+                        <Panel IsVisible="{TemplateBinding CustomChrome}">
+                            <Border Name="PART_ResizeTop" Tag="North" Height="4" VerticalAlignment="Top"
+                                    IsVisible="{TemplateBinding CanResize}"
+                                    HorizontalAlignment="Stretch" Background="Transparent" Cursor="SizeNorthSouth" />
+                            <Border Name="PART_ResizeBottom" Tag="South" Height="4" VerticalAlignment="Bottom"
+                                    IsVisible="{TemplateBinding CanResize}"
+                                    HorizontalAlignment="Stretch" Background="Transparent" Cursor="SizeNorthSouth" />
+                            <Border Name="PART_ResizeLeft" Tag="West" Width="4" HorizontalAlignment="Left"
+                                    IsVisible="{TemplateBinding CanResize}"
+                                    VerticalAlignment="Stretch" Background="Transparent" Cursor="SizeWestEast" />
+                            <Border Name="PART_ResizeRight" Tag="East" Width="4" HorizontalAlignment="Right"
+                                    IsVisible="{TemplateBinding CanResize}"
+                                    VerticalAlignment="Stretch" Background="Transparent" Cursor="SizeWestEast" />
+                            <Border Name="PART_ResizeTopLeft" Tag="NorthWest" Width="8" Height="8"
+                                    IsVisible="{TemplateBinding CanResize}"
+                                    HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" Cursor="TopLeftCorner" />
+                            <Border Name="PART_ResizeTopRight" Tag="NorthEast" Width="8" Height="8"
+                                    IsVisible="{TemplateBinding CanResize}"
+                                    HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" Cursor="TopRightCorner" />
+                            <Border Name="PART_ResizeBottomLeft" Tag="SouthWest" Width="8" Height="8"
+                                    IsVisible="{TemplateBinding CanResize}"
+                                    HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomLeftCorner" />
+                            <Border Name="PART_ResizeBottomRight" Tag="SouthEast" Width="8" Height="8"
+                                    IsVisible="{TemplateBinding CanResize}"
+                                    HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomRightCorner" />
+                        </Panel>
+                    </Panel>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+    </Styles.Resources>
+</Styles>

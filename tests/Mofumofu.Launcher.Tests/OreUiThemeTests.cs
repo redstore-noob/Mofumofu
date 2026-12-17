@@ -9,6 +9,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Mofumofu.Launcher.Services;
+using NekoUI.Controls;
 using OreUI.Services;
 using Xunit;
 
@@ -162,6 +163,64 @@ public class OreUiThemeTests
 
                 var accent = Assert.IsType<SolidColorBrush>(Application.Current!.FindResource("NekoAccentBrush"));
                 Assert.NotEqual(Color.Parse(OreGreen), accent.Color);
+            }
+            finally
+            {
+                settings.Theme = originalTheme;
+                settings.UiStyle = originalStyle;
+                ThemeManager.Apply(originalTheme, LocalSettings.Current.AccentColor);
+            }
+        });
+    }
+
+    [Fact]
+    public void OreUiStyleReplacesWindowChromeAndSwitchesBack()
+    {
+        HeadlessUi.Run(() =>
+        {
+            var settings = LocalSettings.Current;
+            string originalStyle = settings.UiStyle;
+            string originalTheme = settings.Theme;
+            try
+            {
+                settings.Theme = "dark";
+                settings.UiStyle = "oreui";
+                ThemeManager.Apply("dark", "klein");
+
+                var oreWindow = new NekoWindow
+                {
+                    Width = 400,
+                    Height = 260,
+                    Content = new TextBlock { Text = "Ore window" },
+                };
+                oreWindow.Show();
+                Dispatcher.UIThread.RunJobs();
+
+                var oreBar = oreWindow.GetVisualDescendants().OfType<Border>()
+                    .FirstOrDefault(border => border.Name == "PART_TitleBar");
+                Assert.NotNull(oreBar);
+                Assert.Equal(new Thickness(0, 0, 0, 2), oreBar!.BorderThickness);
+                Assert.Equal(Color.Parse("#242425"), Assert.IsType<SolidColorBrush>(oreBar.Background).Color);
+                oreWindow.Close();
+
+                settings.UiStyle = "neko";
+                ThemeManager.Apply("dark", "klein");
+
+                var nekoWindow = new NekoWindow
+                {
+                    Width = 400,
+                    Height = 260,
+                    Content = new TextBlock { Text = "Neko window" },
+                };
+                nekoWindow.Show();
+                Dispatcher.UIThread.RunJobs();
+
+                var nekoBar = nekoWindow.GetVisualDescendants().OfType<Border>()
+                    .FirstOrDefault(border => border.Name == "PART_TitleBar");
+                Assert.NotNull(nekoBar);
+                Assert.Equal(new Thickness(0, 0, 0, 1), nekoBar!.BorderThickness);
+                Assert.NotEqual(Color.Parse("#242425"), Assert.IsType<SolidColorBrush>(nekoBar.Background).Color);
+                nekoWindow.Close();
             }
             finally
             {
