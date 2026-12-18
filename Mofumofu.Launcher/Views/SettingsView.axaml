@@ -342,6 +342,251 @@
             <Setter Property="Background" Value="{DynamicResource NekoDangerSoftBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource NekoDangerBrush}" />
         </Style>
+        <!-- ===================== OreUI 设置页设计（仅 OreDesignRoot 内生效） ===================== -->
+        <Style Selector="Grid.ore-settings Border.ore-tabs-tray">
+            <Setter Property="Background" Value="{DynamicResource OrePanelDeepBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="6" />
+        </Style>
+        <Style Selector="Grid.ore-settings ToggleButton.ore-tab">
+            <Setter Property="Background" Value="{DynamicResource OrePanelBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="14,8" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+        </Style>
+        <Style Selector="Grid.ore-settings ToggleButton.ore-tab:pointerover">
+            <Setter Property="Background" Value="{DynamicResource OreButtonHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings ToggleButton.ore-tab:checked">
+            <Setter Property="Background" Value="{DynamicResource OreAccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreAccentOnBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings ToggleButton.ore-tab:checked:pointerover">
+            <Setter Property="Background" Value="{DynamicResource OreAccentHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreAccentOnBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings ToggleButton.ore-tab.dim">
+            <Setter Property="Opacity" Value="0.45" />
+        </Style>
+
+        <Style Selector="Grid.ore-settings Border.ore-card">
+            <Setter Property="Background" Value="{DynamicResource OrePanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="Grid.ore-settings Border.ore-group">
+            <Setter Property="Padding" Value="14,10" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+        <Style Selector="Grid.ore-settings Border.setting-row.ore-row">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="Padding" Value="0,10" />
+            <Setter Property="MinHeight" Value="42" />
+        </Style>
+
+        <Style Selector="Grid.ore-settings TextBlock.group-title">
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings TextBlock.row-label">
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings TextBlock.row-hint">
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkDimBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings TextBlock.value-text">
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreAccentBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings TextBlock.section-heading">
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings TextBlock.section-desc">
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
+        </Style>
+
+        <Style Selector="Grid.ore-settings ToggleButton.seg">
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
+        </Style>
+        <Style Selector="Grid.ore-settings ToggleButton.seg:not(:checked):pointerover">
+            <Setter Property="Background" Value="{DynamicResource OreButtonHoverBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings ToggleButton.seg:checked">
+            <Setter Property="Background" Value="{DynamicResource OreAccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreAccentOnBrush}" />
+        </Style>
+
+        <Style Selector="Grid.ore-settings Button.small">
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
+        </Style>
+        <Style Selector="Grid.ore-settings Button.ghost">
+            <Setter Property="Background" Value="{DynamicResource OreButtonBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="Grid.ore-settings Button.ghost:pointerover">
+            <Setter Property="Background" Value="{DynamicResource OreButtonHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings Button.ghost:pressed">
+            <Setter Property="Background" Value="{DynamicResource OreButtonPressedBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings Button.primary">
+            <Setter Property="Background" Value="{DynamicResource OreAccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreAccentOnBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Grid.ore-settings Button.primary:pointerover">
+            <Setter Property="Background" Value="{DynamicResource OreAccentHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreAccentOnBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings Button.primary:pressed">
+            <Setter Property="Background" Value="{DynamicResource OreAccentPressedBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings Button.danger-text">
+            <Setter Property="Foreground" Value="{DynamicResource OreDangerBrush}" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
+        </Style>
+        <Style Selector="Grid.ore-settings Button.danger-text:pointerover">
+            <Setter Property="Background" Value="{DynamicResource OreDangerSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OreDangerBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreDangerBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings Button.danger-text:pressed">
+            <Setter Property="Background" Value="{DynamicResource OreDangerPressedBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreAccentOnBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings Button.accent-custom">
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource OreButtonBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
+        </Style>
+        <Style Selector="Grid.ore-settings Button.about-link-row">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="Grid.ore-settings Button.about-link-row:pointerover">
+            <Setter Property="Background" Value="{DynamicResource OreListHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings Button.about-link-row:pressed">
+            <Setter Property="Background" Value="{DynamicResource OreButtonPressedBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings Button.about-ghost-link">
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
+        </Style>
+        <Style Selector="Grid.ore-settings Button.about-ghost-link:pointerover">
+            <Setter Property="Background" Value="{DynamicResource OreListHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings Button.about-ghost-link.danger">
+            <Setter Property="Foreground" Value="{DynamicResource OreDangerBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings Button.about-ghost-link.danger:pointerover">
+            <Setter Property="Background" Value="{DynamicResource OreDangerSoftBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreDangerBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings Border.about-hero">
+            <Setter Property="Background" Value="{DynamicResource OrePanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="Grid.ore-settings Border.about-chip">
+            <Setter Property="Background" Value="{DynamicResource OreFieldBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="Grid.ore-settings Border.about-link-icon">
+            <Setter Property="Background" Value="{DynamicResource OreFieldBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="Grid.ore-settings TextBlock.about-wordmark">
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings TextBlock.about-wordmark-light">
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings TextBlock.about-project-mark">
+            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings TextBlock.about-version">
+            <Setter Property="Foreground" Value="{DynamicResource OreAccentBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings TextBlock.about-hint">
+            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings TextBlock.about-tagline">
+            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings Border.about-stat-icon">
+            <Setter Property="Background" Value="{DynamicResource OreFieldBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="Grid.ore-settings TextBlock.about-stat-label">
+            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings TextBlock.about-stat-value">
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings TextBlock.about-section-title">
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings TextBlock.about-section-desc">
+            <Setter Property="Foreground" Value="{DynamicResource OreInkDimBrush}" />
+        </Style>
+        <Style Selector="Grid.ore-settings TextBlock.about-chip-text">
+            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
+        </Style>
     </UserControl.Styles>
 
     <Grid RowDefinitions="Auto,*">
@@ -353,7 +598,7 @@
             </controls:PageHeader.Actions>
         </controls:PageHeader>
 
-        <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="0,2,0,0">
+        <Grid x:Name="NekoDesignRoot" Grid.Row="1" ColumnDefinitions="Auto,*" Margin="0,2,0,0">
 
 <neko:NekoSideView x:Name="SideTabs" Grid.Column="0" ShowContent="False"
                     Margin="0,0,16,0" SelectedIndex="0"
@@ -1505,5 +1750,1173 @@
                 </StackPanel>
             </ScrollViewer>
         </Grid>
+
+            <Grid x:Name="OreDesignRoot" Grid.Row="1" IsVisible="False"
+                  RowDefinitions="Auto,*" Margin="0,2,0,0" Classes="ore-settings">
+                <Border Grid.Row="0" Classes="ore-tabs-tray" HorizontalAlignment="Left"
+                        Margin="2,0,0,12">
+                    <WrapPanel Orientation="Horizontal">
+                        <ToggleButton x:Name="OreTabGame" Classes="ore-tab" Tag="0" Click="OnOreTabClick">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <neko:IconParkIcon Kind="IconFluentCube" Width="14" Height="14" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.Settings.Nav.Game}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton x:Name="OreTabGeneral" Classes="ore-tab" Tag="1" Click="OnOreTabClick">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <neko:IconParkIcon Kind="IconFluentSettings" Width="14" Height="14" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.Settings.Nav.General}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton x:Name="OreTabAppearance" Classes="ore-tab" Tag="2" Click="OnOreTabClick">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <neko:IconParkIcon Kind="IconFluentPaint" Width="14" Height="14" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.Settings.Nav.Appearance}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton x:Name="OreTabNetwork" Classes="ore-tab" Tag="3" Click="OnOreTabClick">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <neko:IconParkIcon Kind="IconFluentDownload" Width="14" Height="14" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.Settings.Nav.Network}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton x:Name="OreTabAgent" Classes="ore-tab" Tag="4" Click="OnOreTabClick">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <neko:IconParkIcon Kind="IconRobot" Width="14" Height="14" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.Settings.Nav.Agent}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton x:Name="OreTabAbout" Classes="ore-tab" Tag="5" Click="OnOreTabClick">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <neko:IconParkIcon Kind="IconFluentInfo" Width="14" Height="14" VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.Settings.Nav.About}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+                    </WrapPanel>
+                </Border>
+
+                <ScrollViewer Grid.Row="1" x:Name="OreContentScroll"
+                              HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="OreTabsHost" Margin="2,0,10,24" MaxWidth="1000"
+                                HorizontalAlignment="Stretch">
+                        <StackPanel.Resources>
+                    <ControlTemplate x:Key="GamePanel">
+                    <StackPanel x:Name="GamePanel" Tag="游戏 game java 运行时 runtime jdk jre 目录 folder directory 内存 memory 启动 launch 版本 version 默认 default 路径 path">
+
+                        <Border Tag="游戏目录 game directory folder 目录 minecraft 路径 path 更改 change 打开 open 恢复默认 reset 文件夹 folder" Margin="0,0,0,12" Padding="18,14" Classes="setting-group ore-group ore-card">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
+                                    <Border Width="30" Height="30" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                            Background="{DynamicResource NekoAccentSoftBrush}">
+                                        <neko:IconParkIcon Kind="IconFluentFolder" Width="15" Height="15"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Margin="10,0,0,0"
+                                               Text="{DynamicResource L.Settings.Game.Directory.Title}" Classes="group-title"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <Border Classes="setting-row ore-row">
+                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                        <Border Width="30" Height="30" CornerRadius="{DynamicResource ShapeIconContainer}" Background="{DynamicResource NekoFieldBrush}"
+                                                VerticalAlignment="Center">
+                                            <neko:IconParkIcon Kind="IconFolder" Width="15" Height="15" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="10,0,12,0" Spacing="1"
+                                                    VerticalAlignment="Center">
+                                            <TextBlock x:Name="GameDirPathText" FontSize="12.5"
+                                                       FontFamily="{DynamicResource NekoMonoFontFamily}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock x:Name="GameDirStatusText" Classes="row-hint" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4"
+                                                    VerticalAlignment="Center">
+                                            <Button Classes="ghost small" Content="{DynamicResource L.Settings.Game.Directory.Change}" Click="OnChangeGameDirClick" />
+                                            <Button Classes="ghost small" Content="{DynamicResource L.Common.Open}" Click="OnOpenGameDirClick" />
+                                            <Button Classes="ghost small" Content="{DynamicResource L.Settings.Game.Directory.Reset}" Click="OnResetGameDirClick" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="版本隔离 version isolation 实例 instance mods 存档 saves 独立 separate">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Game.Isolation}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Game.IsolationHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="VersionIsolationToggle"
+                                                      IsCheckedChanged="OnVersionIsolationChanged" />
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Tag="内存 memory 最大 max 分配 allocate 2048 16384" Classes="setting-group ore-group ore-card" Padding="18,14" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
+                                    <Border Width="30" Height="30" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                            Background="{DynamicResource NekoAccentSoftBrush}">
+                                        <neko:IconParkIcon Kind="IconMemory" Width="15" Height="15"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Margin="10,0,0,0"
+                                               Text="{DynamicResource L.Settings.Game.Memory.Title}" Classes="group-title"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <Border Classes="setting-row ore-row" Tag="自动 automatic 内存 memory">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="{DynamicResource L.Memory.Automatic}" Classes="row-label" VerticalAlignment="Center" />
+                                        <ToggleSwitch x:Name="AutomaticMemoryToggle" Grid.Column="1" IsCheckedChanged="OnAutomaticMemoryChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="最大内存 max memory 分配 allocate MB 内存 memory">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Game.Memory.Max}" Classes="row-label" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
+                                                    VerticalAlignment="Center">
+                                            <TextBlock x:Name="MaxMemoryValue" Text="4096 MiB" Classes="value-text" />
+                                            <Slider x:Name="MaxMemorySlider" Classes="ctl"
+                                                    Minimum="1024" Maximum="16384" Value="4096"
+                                                    TickFrequency="256" IsSnapToTickEnabled="True"
+                                                    ValueChanged="OnMaxMemoryChanged" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="JVM 参数 白名单 信任 trust 高级 advanced">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Game.TrustVersionJvm}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Game.TrustVersionJvm.Desc}"
+                                                       Classes="caption" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <ToggleSwitch x:Name="TrustVersionJvmToggle" Grid.Column="1" />
+                                    </Grid>
+                                </Border>
+                                <TextBlock x:Name="MemoryPreviewText" Classes="caption" TextWrapping="Wrap" Margin="0,8,0,8" />
+                                <Button Classes="primary" Content="{DynamicResource L.Memory.Save}" HorizontalAlignment="Right" Click="OnSaveMemoryClick" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Classes="setting-group ore-group ore-card" Padding="18,14" Margin="0,0,0,12"
+                                        Tag="全局默认 global default java 运行时 runtime 重新检测 detect 检索 auto-detect 添加 add 打开目录 open folder 路径 path 版本 version">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
+                                    <Border Width="30" Height="30" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                            Background="{DynamicResource NekoAccentSoftBrush}">
+                                        <neko:IconParkIcon Kind="IconFluentCode" Width="15" Height="15"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Margin="10,0,0,0"
+                                               Text="{DynamicResource L.Settings.Java.Default.Title}" Classes="group-title"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <Border Classes="setting-row ore-row">
+                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                        <Border Width="34" Height="34" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                                Background="{DynamicResource NekoFieldBrush}"
+                                                VerticalAlignment="Center">
+                                            <neko:IconParkIcon Kind="IconFluentCoffee" Width="16" Height="16"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="10,0,12,0" Spacing="1"
+                                                    VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBlock x:Name="JavaDefaultNameText" Text="—" FontSize="12.5"
+                                                           FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                <Border x:Name="JavaDefaultTag" Classes="tag accent"
+                                                        IsVisible="False" VerticalAlignment="Center">
+                                                    <TextBlock Text="{DynamicResource L.Settings.Game.Java.DefaultTag}"
+                                                               Classes="tag-text"
+                                                               Foreground="{DynamicResource NekoAccentBrush}" />
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock x:Name="JavaDefaultPathText" Text="—" Classes="row-hint"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4"
+                                                    VerticalAlignment="Center">
+                                            <Button x:Name="JavaDetectButton" Classes="ghost small"
+                                                    Content="{DynamicResource L.Download.Java.Redetect}"
+                                                    Click="OnAutoDetectJavaClick" />
+                                            <Button Classes="ghost small" Content="{DynamicResource L.Common.Add}"
+                                                    Click="OnAddJavaClick" />
+                                            <Button Classes="ghost small" Content="{DynamicResource L.Settings.Java.OpenDir}"
+                                                    Click="OnOpenJavaDirClick" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <TextBlock x:Name="JavaStatusText" Classes="row-hint" Margin="2,8,0,0"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Classes="setting-group ore-group ore-card" Padding="18,14" Margin="0,0,0,12"
+                                        Tag="已安装 installed 运行时 runtime 列表 list 版本 version 默认 default 使用 use 移除 remove 删除 delete">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,8">
+                                    <Border Width="30" Height="30" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                            Background="{DynamicResource NekoAccentSoftBrush}">
+                                        <neko:IconParkIcon Kind="IconMemory" Width="15" Height="15"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Margin="10,0,0,0"
+                                               Text="{DynamicResource L.Settings.Java.Installed.Title}" Classes="group-title"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock x:Name="JavaInstalledCountText" Grid.Column="2" Classes="row-hint"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+
+                                <ItemsControl x:Name="JavaList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Classes="setting-row ore-row">
+                                                <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                                                    <StackPanel Spacing="1" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Path}" FontSize="12.5"
+                                                                   FontFamily="{DynamicResource NekoMonoFontFamily}"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Detail}" Classes="row-hint" />
+                                                    </StackPanel>
+                                                    <Border Grid.Column="1" Classes="tag" Margin="0,0,6,0"
+                                                            IsVisible="{Binding HasVersion}">
+                                                        <TextBlock Text="{Binding Version}" Classes="tag-text" />
+                                                    </Border>
+                                                    <Border Grid.Column="2" Classes="tag accent" Margin="0,0,8,0"
+                                                            IsVisible="{Binding IsDefault}">
+                                                        <TextBlock Text="{DynamicResource L.Settings.Game.Java.DefaultTag}" Classes="tag-text"
+                                                                   Foreground="{DynamicResource NekoAccentBrush}" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2"
+                                                                VerticalAlignment="Center">
+                                                        <Button Classes="ghost small"
+                                                                Content="{DynamicResource L.Settings.Game.Java.SetDefault}"
+                                                                Tag="{Binding Path}" IsVisible="{Binding CanSetDefault}"
+                                                                Click="OnSetDefaultJavaClick" />
+                                                        <Button Classes="danger-text" Content="{DynamicResource L.Common.Remove}"
+                                                                Tag="{Binding Path}" Click="OnRemoveJavaClick" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    </ControlTemplate>
+
+                    <ControlTemplate x:Key="GeneralPanel">
+                    <StackPanel x:Name="GeneralPanel" IsVisible="False" Tag="通用 general 行为 behavior 语言 language 窗口 window">
+
+                        <Border Tag="窗口 window 关闭 close 托盘 tray 最小化 minimize 单实例 single instance 启动 startup 行为 behavior" Classes="setting-group ore-group ore-card" Padding="18,14" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
+                                    <Border Width="30" Height="30" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                            Background="{DynamicResource NekoAccentSoftBrush}">
+                                        <neko:IconParkIcon Kind="IconFluentDesktop" Width="15" Height="15"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Margin="10,0,0,0"
+                                               Text="{DynamicResource L.Settings.General.Window.Title}" Classes="group-title"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <Border Classes="setting-row ore-row" Tag="关闭窗口 close window 行为 behavior 托盘 tray 退出 exit 询问 ask">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.General.Window.CloseAction}" Classes="row-label" />
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" x:Name="CloseActionCombo"
+                                                  SelectionChanged="OnCloseActionChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.CloseActionMinimize}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.CloseActionExit}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.CloseActionAsk}" />
+                                        </ComboBox>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="单实例 single instance 运行 run 重复启动 relaunch">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.General.Window.SingleInstance}" Classes="row-label" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="SingleInstanceToggle"
+                                                      IsCheckedChanged="OnSingleInstanceChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="性能 performance 策略 profile 精美 均衡 轻量 游戏 缓存 cache 动画 animation 省电 power">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.General.Window.PerformanceProfile}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.General.Window.PerformanceProfileHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" x:Name="PerformanceProfileCombo" MinWidth="132"
+                                                  SelectionChanged="OnPerformanceProfileChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.PerformanceProfile.Beautiful}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.PerformanceProfile.Balanced}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.PerformanceProfile.Lightweight}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.PerformanceProfile.Game}" />
+                                        </ComboBox>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="性能 performance 优先级 priority cpu 算力 ecoqos 节流 throttle high">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.General.Window.PerformanceMode}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.General.Window.PerformanceModeHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="PerformanceModeToggle"
+                                                      IsCheckedChanged="OnPerformanceModeChanged" />
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Tag="语言 language 界面 interface 简体 chinese 繁体 英文 english 日语 japanese" Classes="setting-group ore-group ore-card" Padding="18,14" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
+                                    <Border Width="30" Height="30" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                            Background="{DynamicResource NekoAccentSoftBrush}">
+                                        <neko:IconParkIcon Kind="IconFluentGlobe" Width="15" Height="15"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Margin="10,0,0,0"
+                                               Text="{DynamicResource L.Settings.General.Language.Title}" Classes="group-title"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <Border Classes="setting-row ore-row" Tag="界面语言 interface language 中文 chinese 英文 english 日语 japanese language 旗帜 flag 地球 globe 转盘">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.General.Language.Select}" Classes="row-label" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" HorizontalAlignment="Right" Spacing="2">
+                                            <controls:LanguageGlobe x:Name="LanguageGlobeControl" />
+                                            <TextBlock Text="{DynamicResource L.Settings.General.Language.GlobeHint}"
+                                                       FontSize="11" Opacity="0.6" HorizontalAlignment="Center" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                    </StackPanel>
+                    </ControlTemplate>
+
+                    <ControlTemplate x:Key="AppearancePanel">
+                    <StackPanel x:Name="AppearancePanel" IsVisible="False"
+                                Tag="界面 appearance 外观 theme 主题 theme 颜色 color 窗口 window 开始栏 start bar">
+
+                        <Border Tag="主题 theme 深色 dark 浅色 light 跟随系统 system 主题色 accent 强调色 accent 青绿 teal 克莱因蓝 klein 蓝 blue 绿 green 橙 orange 颜色 color" Classes="setting-group ore-group ore-card" Padding="18,14" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
+                                    <Border Width="30" Height="30" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                            Background="{DynamicResource NekoAccentSoftBrush}">
+                                        <neko:IconParkIcon Kind="IconFluentPaint" Width="15" Height="15"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Margin="10,0,0,0"
+                                               Text="{DynamicResource L.Settings.Appearance.Theme.Title}" Classes="group-title"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <Border Classes="setting-row ore-row" Tag="UI 主题 theme 深色 dark 浅色 light 跟随系统 system">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Theme.Ui}" Classes="row-label" />
+                                        </StackPanel>
+                                        <Border Grid.Column="1" CornerRadius="{DynamicResource ShapeButton}" Padding="3"
+                                                Background="{DynamicResource NekoFieldSoftBrush}"
+                                                VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                                <ToggleButton x:Name="ThemeDarkButton" Classes="seg" Tag="dark"
+                                                              Content="{DynamicResource L.Settings.Appearance.Theme.Dark}"
+                                                              Click="OnThemeChoiceClick" />
+                                                <ToggleButton x:Name="ThemeLightButton" Classes="seg" Tag="light"
+                                                              Content="{DynamicResource L.Settings.Appearance.Theme.Light}"
+                                                              Click="OnThemeChoiceClick" />
+                                                <ToggleButton x:Name="ThemeSystemButton" Classes="seg" Tag="system"
+                                                              Content="{DynamicResource L.Settings.Appearance.Theme.System}"
+                                                              Click="OnThemeChoiceClick" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="界面风格 ui style 皮肤 skin oreui neko">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.UiStyle.Title}" Classes="row-label" />
+                                        </StackPanel>
+                                        <Border Grid.Column="1" CornerRadius="{DynamicResource ShapeButton}" Padding="3"
+                                                Background="{DynamicResource NekoFieldSoftBrush}"
+                                                VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                                <ToggleButton x:Name="UiStyleNekoButton" Classes="seg" Tag="neko"
+                                                              Content="NekoUI" Click="OnUiStyleChoiceClick" />
+                                                <ToggleButton x:Name="UiStyleOreUIButton" Classes="seg" Tag="oreui"
+                                                              Content="OreUI" Click="OnUiStyleChoiceClick" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row"
+                                        Tag="图标 icon 配色 palette 主题色 theme 多彩 colorful">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.IconPalette}"
+                                                       Classes="row-label" />
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" x:Name="IconPaletteCombo"
+                                                  SelectedIndex="1"
+                                                  SelectionChanged="OnIconPaletteChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.IconPalette.Theme}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.IconPalette.Colorful}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.IconPalette.Mono}" />
+                                        </ComboBox>
+                                    </Grid>
+                                </Border>
+
+                                <Border Classes="setting-row ore-row" Tag="主题色 accent 强调色 accent 青绿 teal 蔚蓝 blue 新绿 green 暖橙 orange 樱粉 pink 紫藤 purple 克莱因蓝 klein 自定义 custom accent">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Accent.Title}" Classes="row-label" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                                    VerticalAlignment="Center">
+                                            <StackPanel x:Name="AccentSwatchHost" Orientation="Horizontal" Spacing="6"
+                                                        VerticalAlignment="Center" />
+                                            <Button x:Name="CustomAccentButton" Classes="accent-custom"
+                                                    Click="OnCustomAccentClick">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <Border x:Name="CustomAccentDot" Width="14" Height="14"
+                                                            CornerRadius="{DynamicResource ShapeCornerFull}"
+                                                            Background="{DynamicResource NekoFieldHoverBrush}"
+                                                            VerticalAlignment="Center" />
+                                                    <TextBlock Text="{DynamicResource L.Settings.Appearance.Accent.Custom}"
+                                                               FontSize="12" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="主题色跟随背景 accent follows background wallpaper accent background">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.AccentFollow.Title}" Classes="row-label" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="AccentFollowToggle"
+                                                      IsCheckedChanged="OnAccentFollowChanged" />
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <views:WallpaperPicker x:Name="WallpaperPickerControl" Classes="setting-group"
+                                               Tag="壁纸 wallpaper 图片 image 照片 photo 视频 video 轮播 slideshow 幻灯片 背景 background 静音 mute 失焦 unfocused 间隔 interval 随机 shuffle" />
+
+                        <Border Tag="窗口 window 面板 panel 毛玻璃 blur 模糊 blur 不透明度 opacity 透明度 transparency" Classes="setting-group ore-group ore-card" Padding="18,14" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
+                                    <Border Width="30" Height="30" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                            Background="{DynamicResource NekoAccentSoftBrush}">
+                                        <neko:IconParkIcon Kind="IconFluentDesktop" Width="15" Height="15"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Margin="10,0,0,0"
+                                               Text="{DynamicResource L.Settings.Appearance.Window.Title}" Classes="group-title"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <Border Classes="setting-row ore-row" Tag="面板毛玻璃 panel blur 模糊 blur">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.Blur}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.BlurHint}"
+                                                       Classes="row-hint"
+                                                       Foreground="{DynamicResource NekoDangerBrush}" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="PanelBlurToggle" IsChecked="True"
+                                                      IsCheckedChanged="OnPanelBlurChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="面板不透明度 panel opacity 面板 panel 透明 transparency">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.PanelOpacity}" Classes="row-label" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
+                                                    VerticalAlignment="Center">
+                                            <TextBlock x:Name="PanelOpacityValue" Text="100%" Classes="value-text" />
+                                            <Slider x:Name="PanelOpacitySlider" Classes="ctl"
+                                                    Minimum="20" Maximum="100" Value="100"
+                                                    TickFrequency="5" IsSnapToTickEnabled="True"
+                                                    ValueChanged="OnPanelOpacityChanged" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="背景不透明度 background opacity 背景 background 壁纸 wallpaper">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.BackgroundOpacity}" Classes="row-label" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
+                                                    VerticalAlignment="Center">
+                                            <TextBlock x:Name="BackgroundOpacityValue" Text="80%" Classes="value-text" />
+                                            <Slider x:Name="BackgroundOpacitySlider" Classes="ctl"
+                                                    Minimum="0" Maximum="100" Value="80"
+                                                    TickFrequency="5" IsSnapToTickEnabled="True"
+                                                    ValueChanged="OnBackgroundOpacityChanged" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="控件辉光 glow 发光 强调色 accent">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.Glow}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.GlowHint}"
+                                                       Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="GlowToggle" IsChecked="True"
+                                                      IsCheckedChanged="OnGlowChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="UI 动画 animation 过渡 transition 页面 page 侧栏 sidebar 标签 tab">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.UiAnimations}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.UiAnimationsHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="UiAnimationsToggle"
+                                                      IsCheckedChanged="OnUiAnimationsChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="窗口动画 window animation 打开 open 关闭 close 最大化 maximize 缩放 scale">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.WindowAnimations}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.WindowAnimationsHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="WindowAnimationsToggle"
+                                                      IsCheckedChanged="OnWindowAnimationsChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="跳过启动动画 skip splash 启动页 startup 启动 startup animation">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.SkipSplash}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.SkipSplashHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="SkipSplashToggle"
+                                                      IsCheckedChanged="OnSkipSplashChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="自绘窗口栏 custom chrome 标题栏 title bar 系统原生 native">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.CustomChrome}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.CustomChromeHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="CustomChromeToggle"
+                                                      IsCheckedChanged="OnCustomChromeChanged" />
+                                    </Grid>
+                                </Border>
+                                                            </StackPanel>
+                        </Border>
+
+                        <Border Tag="主页 home 分割 split grid 网格 列 column 行 row 自由滚动 free scroll 无限 infinite 组件 widget 桌面 desktop" Classes="setting-group ore-group ore-card" Padding="18,14" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
+                                    <Border Width="30" Height="30" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                            Background="{DynamicResource NekoAccentSoftBrush}">
+                                        <neko:IconParkIcon Kind="IconFluentGrid" Width="15" Height="15"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Margin="10,0,0,0"
+                                               Text="{DynamicResource L.Settings.Appearance.HomeGrid.Title}" Classes="group-title"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <Border Classes="setting-row ore-row" Tag="主页网格列数 columns grid 分割 横向">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.HomeGrid.Columns}" Classes="row-label" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
+                                                    VerticalAlignment="Center">
+                                            <TextBlock x:Name="HomeGridColumnsValue" Text="20" Classes="value-text" />
+                                            <Slider x:Name="HomeGridColumnsSlider" Classes="ctl"
+                                                    Minimum="8" Maximum="24" Value="20"
+                                                    TickFrequency="1" IsSnapToTickEnabled="True"
+                                                    ValueChanged="OnHomeGridColumnsChanged" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="主页网格行数 rows grid 分割 纵向">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.HomeGrid.Rows}" Classes="row-label" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
+                                                    VerticalAlignment="Center">
+                                            <TextBlock x:Name="HomeGridRowsValue" Text="9" Classes="value-text" />
+                                            <Slider x:Name="HomeGridRowsSlider" Classes="ctl"
+                                                    Minimum="4" Maximum="12" Value="9"
+                                                    TickFrequency="1" IsSnapToTickEnabled="True"
+                                                    ValueChanged="OnHomeGridRowsChanged" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="主页自由滚动 free scroll 滚动 scroll 无限 长度">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.HomeGrid.FreeScroll}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.HomeGrid.FreeScrollHint}"
+                                                       Classes="row-hint" />
+                            </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="HomeFreeScrollToggle"
+                                                      IsCheckedChanged="OnHomeFreeScrollChanged" />
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Tag="开始栏 start bar 任务栏 taskbar 位置 position 底部 bottom 左侧 left 右侧 right 顶部 top 自动隐藏 auto-hide" Classes="setting-group ore-group ore-card" Padding="18,14" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
+                                    <Border Width="30" Height="30" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                            Background="{DynamicResource NekoAccentSoftBrush}">
+                                        <neko:IconParkIcon Kind="IconGrid" Width="15" Height="15"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Margin="10,0,0,0"
+                                               Text="{DynamicResource L.Settings.Appearance.StartBar.Title}" Classes="group-title"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <Border Classes="setting-row ore-row" Tag="二合一 合并 标题栏 merged merge title bar two in one 2-in-1">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.Merged}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.MergedHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="StartBarMergedToggle"
+                                                      IsCheckedChanged="OnStartBarMergedChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="开始栏样式 陆式 岛式 style land island 悬浮 面板 panel">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.Style}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.StyleHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" x:Name="StartBarStyleCombo" SelectedIndex="0"
+                                                  SelectionChanged="OnStartBarStyleChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.StartBar.StyleLand}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.StartBar.StyleIsland}" />
+                                        </ComboBox>
+                                    </Grid>
+                                </Border>
+                                <Border x:Name="StartBarIslandFillRow" Classes="setting-row ore-row" Tag="岛式 铺满 边缘 island fill stretch 面板">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.IslandFill}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.IslandFillHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="StartBarIslandFillToggle"
+                                                      IsCheckedChanged="OnStartBarIslandFillChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="开始栏位置 start bar position 底部 bottom 左侧 left 右侧 right 顶部 top 任务栏 taskbar">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.Placement}" Classes="row-label" />
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" x:Name="StartBarPlacementCombo" SelectedIndex="0"
+                                                  SelectionChanged="OnStartBarPlacementChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.StartBar.Bottom}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.StartBar.Left}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.StartBar.Right}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Appearance.StartBar.Top}" />
+                                        </ComboBox>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="自动隐藏 auto-hide 开始栏 start bar 任务栏 taskbar">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.AutoHide}" Classes="row-label" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="StartBarAutoHideToggle"
+                                                      IsCheckedChanged="OnStartBarAutoHideChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="开始菜单 全屏 start menu fullscreen launchpad 启动台 图标 网格 grid 搜索 search">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.StartMenuFullscreen}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.StartMenuFullscreenHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="StartMenuFullscreenToggle"
+                                                      IsCheckedChanged="OnStartMenuFullscreenChanged" />
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    </ControlTemplate>
+
+                    <ControlTemplate x:Key="NetworkPanel">
+                    <StackPanel x:Name="NetworkPanel" IsVisible="False"
+                                Tag="下载 download 网络 network 源 source 镜像 mirror 并行 parallel curseforge api 前置 dependency 依赖 dependency">
+
+                        <Border Tag="下载 download 源 source 镜像 mirror 官方 official 自动 auto 选择 select 并行 parallel 线程 thread 数量 count" Classes="setting-group ore-group ore-card" Padding="18,14" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
+                                    <Border Width="30" Height="30" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                            Background="{DynamicResource NekoAccentSoftBrush}">
+                                        <neko:IconParkIcon Kind="IconFluentDownload" Width="15" Height="15"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Margin="10,0,0,0"
+                                               Text="{DynamicResource L.Settings.Network.Download.Title}" Classes="group-title"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <Border Classes="setting-row ore-row" Tag="下载源 download source 主源 primary 官方 official 镜像 mirror 自定义 custom">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Network.Download.Source}" Classes="row-label" />
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" x:Name="DownloadSourceCombo"
+                                                  SelectionChanged="OnDownloadSourceChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceMirror}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceOfficial}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceCustom}" />
+                                        </ComboBox>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="回退源 fallback 备用 backup 下载源 source">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Network.Download.Fallback}" Classes="row-label" />
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" x:Name="DownloadFallbackCombo"
+                                                  SelectionChanged="OnDownloadFallbackChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceNone}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceMirror}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceOfficial}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceCustom}" />
+                                        </ComboBox>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" x:Name="CustomSourceRow" IsVisible="False"
+                                        Tag="自定义源 custom source 地址 url 镜像 mirror">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="{DynamicResource L.Settings.Network.Download.CustomName}" Classes="row-label" />
+                                        <TextBox x:Name="CustomSourceNameBox" Height="32"
+                                                 LostFocus="OnCustomSourceChanged" />
+                                        <TextBlock Text="{DynamicResource L.Settings.Network.Download.CustomUrl}" Classes="caption" />
+                                        <TextBox x:Name="CustomSourceUrlBox" Height="32"
+                                                 PlaceholderText="https://example.com"
+                                                 LostFocus="OnCustomSourceChanged" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="测速 speed test latency 延迟 ping 最快 fastest">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Network.Download.SpeedTest}" Classes="row-label" />
+                                            <TextBlock x:Name="SourceLatencyText" Classes="caption" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                                    VerticalAlignment="Center">
+                                            <Button x:Name="SourceTestButton"
+                                                    Content="{DynamicResource L.Settings.Network.Download.SpeedTestRun}"
+                                                    Click="OnTestDownloadSourcesClick" />
+                                            <Button Content="{DynamicResource L.Settings.Network.Download.SpeedTestFastest}"
+                                                    Click="OnApplyFastestSourceClick" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="并行下载数 parallel downloads 线程 thread 数量 count">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Network.Download.Parallel}" Classes="row-label" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
+                                                    VerticalAlignment="Center">
+                                            <TextBlock x:Name="ParallelValue" Classes="value-text" />
+                                            <Slider x:Name="ParallelSlider" Classes="ctl"
+                                                    Minimum="1" Maximum="128" Value="32"
+                                                    TickFrequency="1" IsSnapToTickEnabled="True"
+                                                    ValueChanged="OnParallelChanged" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Tag="curseforge api key 密钥 key 前置 dependency 依赖 dependency 模组 mod 自动安装 auto install" Classes="setting-group ore-group ore-card" Padding="18,14" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
+                                    <Border Width="30" Height="30" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                            Background="{DynamicResource NekoAccentSoftBrush}">
+                                        <neko:IconParkIcon Kind="IconFluentPuzzle" Width="15" Height="15"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Margin="10,0,0,0"
+                                               Text="{DynamicResource L.Settings.Network.Content.Title}" Classes="group-title"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <Border Classes="setting-row ore-row" Tag="curseforge api key 瀵嗛挜 key modrinth">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Network.Content.CurseForge}" Classes="row-label" />
+                                        </StackPanel>
+                                        <TextBox Grid.Column="1" x:Name="CurseForgeKeyBox" Width="250" Height="32"
+                                                 PasswordChar="●"
+                                                 PlaceholderText="{DynamicResource L.Settings.Network.Content.CurseForgePlaceholder}"
+                                                 LostFocus="OnCurseForgeKeyLostFocus" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="自动安装前置 auto dependencies 依赖 dependency 模组 mod">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Network.Content.AutoDeps}" Classes="row-label" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="AutoDependenciesToggle" IsChecked="True"
+                                                      IsCheckedChanged="OnAutoDependenciesChanged" />
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    </ControlTemplate>
+
+                    <!-- MofuAgent：整个面板是代码搭建的控件，设置页只负责把它挂进分栏并参与搜索。 -->
+                    <ControlTemplate x:Key="AgentPanel">
+                    <StackPanel x:Name="AgentPanel" IsVisible="False" MaxWidth="980" HorizontalAlignment="Stretch"
+                                Tag="agent mofuagent 智能体 ai 模型 model 供应商 provider key mcp 服务器 server 工具 tools 记忆 memory 上下文 context 提示词 prompt">
+                        <views:AgentSettingsPanel x:Name="AgentSettingsControl" />
+                    </StackPanel>
+                    </ControlTemplate>
+
+                    <ControlTemplate x:Key="AboutPanel">
+                    <StackPanel x:Name="AboutPanel" IsVisible="False" Spacing="14" MaxWidth="980" HorizontalAlignment="Stretch"
+                                Tag="关于 about project mofumofu 版本 version 应用 app 许可 license apache 开源 open source 贡献者 contributor 作者 author 技术栈 stack avalonia fluent .net 系统 os 日志 log 清除 clear 更新 update 社区 community 群 group">
+
+                        <!-- 顶部品牌区：强调色流动光带 + 玻璃卡片。只留「检查更新」一个主操作，其余入口全部收进下方两张卡片。 -->
+                        <Border Classes="about-hero">
+                            <Grid>
+                                <controls:AboutHeroArtwork IsHitTestVisible="False" />
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="24" Margin="30,26">
+                                    <Grid Grid.Column="0" Width="96" Height="96" VerticalAlignment="Center">
+                                        <Border Classes="about-app-icon">
+                                            <Image x:Name="AboutMascotImage" Cursor="Hand"
+                                                   Source="avares://Mofumofu.Launcher/Assets/mascot-neko.png"
+                                                   Stretch="UniformToFill"
+                                                   PointerPressed="OnAboutMascotPressed" />
+                                        </Border>
+                                    </Grid>
+
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                                        <StackPanel Orientation="Horizontal" Spacing="7" Margin="1,0,0,2">
+                                            <Border Width="14" Height="2" CornerRadius="{DynamicResource ShapeCornerFull}"
+                                                    Background="{DynamicResource NekoAccentBrush}"
+                                                    VerticalAlignment="Center" />
+                                            <TextBlock Text="Project Mofumofu" Classes="about-project-mark"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="Mofumofu" Classes="about-wordmark" />
+                                            <TextBlock Text="Launcher" Classes="about-wordmark-light" Margin="9,0,0,0" />
+                                            <Border Classes="about-chip" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <Ellipse Width="6" Height="6" Fill="{DynamicResource NekoSuccessBrush}"
+                                                             VerticalAlignment="Center" />
+                                                    <TextBlock Text="Avalonia · .NET" Classes="about-chip-text" />
+                                                </StackPanel>
+                                            </Border>
+                                        </WrapPanel>
+                                        <TextBlock Text="{DynamicResource L.Settings.About.Tagline}"
+                                                   Classes="about-tagline" Margin="0,3,0,0" />
+
+                                        <Border Background="Transparent" Cursor="Hand"
+                                                HorizontalAlignment="Left" Margin="0,4,0,0"
+                                                ToolTip.Tip="{DynamicResource L.Settings.About.DebugUnlockTooltip}"
+                                                PointerPressed="OnAboutVersionPressed">
+                                            <TextBlock x:Name="AboutVersionText" Classes="about-version" />
+                                        </Border>
+                                        <TextBlock x:Name="AboutUpdateHint" Classes="about-hint" Margin="0,1,0,0" />
+
+                                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                            <Button x:Name="AboutUpdateButton" Classes="primary" Height="34" Padding="16,0"
+                                                    Click="OnCheckUpdateClick">
+                                                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                                    <neko:IconParkIcon Kind="IconRefresh" Width="14" Height="14" />
+                                                    <TextBlock Text="{DynamicResource L.Settings.About.Update}" FontSize="12.5" ClipToBounds="False" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                        </Border>
+
+                        <!-- 运行环境规格：四张等宽小卡，数值由 RefreshAboutVersions 填。 -->
+                        <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
+                            <Border Grid.Column="0" Padding="16,14" Classes="ore-card">
+                                <StackPanel Spacing="7">
+                                    <Border Classes="about-stat-icon">
+                                        <neko:IconParkIcon Kind="IconFluentCode" Width="15" Height="15"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock x:Name="AboutLabelFramework" Classes="about-stat-label" />
+                                    <TextBlock x:Name="AboutFrameworkValue" Classes="about-stat-value" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="1" Padding="16,14" Classes="ore-card">
+                                <StackPanel Spacing="7">
+                                    <Border Classes="about-stat-icon">
+                                        <neko:IconParkIcon Kind="IconMemory" Width="15" Height="15"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock x:Name="AboutLabelRuntime" Classes="about-stat-label" />
+                                    <TextBlock x:Name="AboutRuntimeValue" Classes="about-stat-value" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="2" Padding="16,14" Classes="ore-card">
+                                <StackPanel Spacing="7">
+                                    <Border Classes="about-stat-icon">
+                                        <neko:IconParkIcon Kind="IconFluentInfo" Width="15" Height="15"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock x:Name="AboutLabelFileVersion" Classes="about-stat-label" />
+                                    <TextBlock x:Name="AboutFileVersionValue" Classes="about-stat-value" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="3" Padding="16,14" Classes="ore-card">
+                                <StackPanel Spacing="7">
+                                    <Border Classes="about-stat-icon">
+                                        <neko:IconParkIcon Kind="IconMonitor" Width="15" Height="15"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock x:Name="AboutLabelOs" Classes="about-stat-label" />
+                                    <TextBlock x:Name="AboutOsValue" Classes="about-stat-value" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Grid ColumnDefinitions="1.1*,*" ColumnSpacing="12">
+                            <!-- 项目与社区：所有「跳出去」的入口集中在一张卡里。 -->
+                            <Border Grid.Column="0" Padding="18,16" Classes="ore-card">
+                                <StackPanel Spacing="10">
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <Border Width="32" Height="32" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                                Background="{DynamicResource NekoAccentSoftBrush}">
+                                            <neko:IconParkIcon Kind="IconFluentCode" Width="15" Height="15"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.ProjectTitle}"
+                                                       Classes="about-section-title" />
+                                            <TextBlock Text="{DynamicResource L.Settings.About.ProjectHint}"
+                                                       Classes="about-section-desc" />
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <Button Classes="about-link-row" Click="OnOpenProjectHomeClick">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                                            <Border Classes="about-link-icon">
+                                                <neko:IconParkIcon Kind="IconHome" Width="14" Height="14"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
+                                                        VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource L.Settings.About.HomeButton}"
+                                                           FontSize="12.5" Foreground="{DynamicResource NekoTextBrush}" />
+                                                <TextBlock Text="{DynamicResource L.Settings.About.HomeHint}"
+                                                           Classes="caption" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
+                                                               RenderTransform="rotate(-90deg)"
+                                                               VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+
+                                    <Button Classes="about-link-row" Click="OnOpenProjectSiteClick">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                                            <Border Classes="about-link-icon">
+                                                <neko:IconParkIcon Kind="IconFluentGlobe" Width="14" Height="14"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
+                                                        VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource L.Settings.About.SiteButton}"
+                                                           FontSize="12.5" Foreground="{DynamicResource NekoTextBrush}" />
+                                                <TextBlock Text="{DynamicResource L.Settings.About.SiteHint}"
+                                                           Classes="caption" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
+                                                               RenderTransform="rotate(-90deg)"
+                                                               VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+
+                                    <Button Classes="about-link-row" Click="OnCopyQqGroupClick">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                                            <Border Classes="about-link-icon">
+                                                <neko:IconParkIcon Kind="IconFluentChat" Width="14" Height="14"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
+                                                        VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource L.Settings.About.QqGroupButton}"
+                                                           FontSize="12.5" Foreground="{DynamicResource NekoTextBrush}" />
+                                                <TextBlock Text="1108330006" Classes="caption" />
+                                            </StackPanel>
+                                            <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
+                                                               RenderTransform="rotate(-90deg)"
+                                                               VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+
+                                    <Button Classes="about-link-row" Click="OnShowLicenseClick">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                                            <Border Classes="about-link-icon">
+                                                <neko:IconParkIcon Kind="IconFluentInfo" Width="14" Height="14"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
+                                                        VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource L.Settings.About.License}"
+                                                           FontSize="12.5" Foreground="{DynamicResource NekoTextBrush}" />
+                                                <TextBlock Text="{DynamicResource L.Settings.About.LicenseButton}"
+                                                           Classes="caption" />
+                                            </StackPanel>
+                                            <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
+                                                               RenderTransform="rotate(-90deg)"
+                                                               VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+
+                                    <Border Height="1" Background="{DynamicResource NekoBorderBrush}" />
+
+                                    <WrapPanel Orientation="Horizontal">
+                                        <Border Classes="about-chip" Margin="0,0,6,6">
+                                            <TextBlock Text="Avalonia 12" Classes="about-chip-text" />
+                                        </Border>
+                                        <Border Classes="about-chip" Margin="0,0,6,6">
+                                            <TextBlock Text=".NET 10" Classes="about-chip-text" />
+                                        </Border>
+                                        <Border Classes="about-chip" Margin="0,0,6,6">
+                                            <TextBlock Text="C# 14" Classes="about-chip-text" />
+                                        </Border>
+                                        <Border Classes="about-chip" Margin="0,0,6,6">
+                                            <TextBlock Text="XAML" Classes="about-chip-text" />
+                                        </Border>
+                                        <Border Classes="about-chip" Margin="0,0,6,6">
+                                            <TextBlock Text="NekoUI" Classes="about-chip-text" />
+                                        </Border>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 维护与支持：会改设置 / 动文件的操作单独放一张卡。 -->
+                            <Border Grid.Column="1" Padding="18,16" Classes="ore-card">
+                                <StackPanel Spacing="10">
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <Border Width="32" Height="32" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                                Background="{DynamicResource NekoAccentSoftBrush}">
+                                            <neko:IconParkIcon Kind="IconFluentHeart" Width="15" Height="15"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.SupportTitle}"
+                                                       Classes="about-section-title" />
+                                            <TextBlock Text="{DynamicResource L.Settings.About.SupportHint}"
+                                                       Classes="about-section-desc" />
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,0">
+                                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.AutoCheck}"
+                                                       FontSize="12.5" Foreground="{DynamicResource NekoTextBrush}" />
+                                            <TextBlock Text="{DynamicResource L.Settings.About.AutoCheckDesc}"
+                                                       Classes="caption" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="AutoCheckUpdateToggle"
+                                                      VerticalAlignment="Center" Margin="12,0,0,0"
+                                                      IsCheckedChanged="OnAutoCheckUpdatesChanged" />
+                                    </Grid>
+
+                                    <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,0">
+                                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.UpdateSource}"
+                                                       FontSize="12.5" Foreground="{DynamicResource NekoTextBrush}" />
+                                            <TextBlock Text="{DynamicResource L.Settings.About.UpdateSourceHint}"
+                                                       Classes="caption" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" x:Name="UpdateSourceCombo"
+                                                  VerticalAlignment="Center" Margin="12,0,0,0"
+                                                  SelectionChanged="OnUpdateSourceChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateSource.Proxy}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateSource.GitHub}" />
+                                        </ComboBox>
+                                    </Grid>
+
+                                    <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,0">
+                                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.UpdateChannel}"
+                                                       FontSize="12.5" Foreground="{DynamicResource NekoTextBrush}" />
+                                            <TextBlock Text="{DynamicResource L.Settings.About.UpdateChannelHint}"
+                                                       Classes="caption" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" x:Name="UpdateChannelCombo"
+                                                  VerticalAlignment="Center" Margin="12,0,0,0"
+                                                  SelectionChanged="OnUpdateChannelChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateChannel.Stable}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateChannel.Preview}" />
+                                        </ComboBox>
+                                    </Grid>
+
+                                    <Border Height="1" Background="{DynamicResource NekoBorderBrush}" />
+
+                                    <Button Classes="about-link-row" Click="OnClearLogsClick">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                                            <Border Classes="about-link-icon">
+                                                <neko:IconParkIcon Kind="IconFluentDocument" Width="14" Height="14"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
+                                                        VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource L.Settings.About.ClearLogs}"
+                                                           FontSize="12.5" Foreground="{DynamicResource NekoTextBrush}" />
+                                                <TextBlock Text="{DynamicResource L.Settings.About.ClearLogsHint}"
+                                                           Classes="caption" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
+                                                               RenderTransform="rotate(-90deg)"
+                                                               VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+
+                                    <Button Classes="about-ghost-link danger" HorizontalAlignment="Left"
+                                            Click="OnResetSettingsClick">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <neko:IconParkIcon Kind="IconRefresh" Width="12" Height="12"
+                                                               VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource L.Settings.About.ResetButton}" FontSize="12" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- 底部版权 -->
+                        <TextBlock Classes="caption" HorizontalAlignment="Center" Margin="0,2,0,4"
+                                   Text="Project Mofumofu · ™ &amp; © 2026 Mofumofu · Apache License 2.0" />
+                    </StackPanel>
+                    </ControlTemplate>
+                        </StackPanel.Resources>
+                        <StackPanel x:Name="OreSearchHeader" IsVisible="False" Classes="section-head">
+                            <TextBlock Text="{DynamicResource L.Settings.Search.Results}" Classes="section-heading" />
+                            <TextBlock x:Name="OreSearchSummary" Classes="section-desc" />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
     </Grid>
 </UserControl>

@@ -60,7 +60,13 @@ public partial class SettingsView : UserControl, IRetainedPage
     private enum Tab { Game, General, Appearance, Network, Agent, About }
     private readonly StackPanel?[] _tabPanels = new StackPanel?[6];
     private bool _pageActive;
-    private NekoSideViewItem[] _tabButtons = Array.Empty<NekoSideViewItem>();
+    private readonly bool _oreDesign;
+    private StackPanel _tabsHost = null!;
+    private ScrollViewer _contentScroll = null!;
+    private StackPanel _searchHeader = null!;
+    private TextBlock _searchSummary = null!;
+    private Control[] _tabButtons = Array.Empty<Control>();
+    private bool _syncingTabs;
     private readonly List<Border> _accentSwatches = new();
 
     private static WeakReference<SettingsView>? _current;
@@ -71,15 +77,15 @@ public partial class SettingsView : UserControl, IRetainedPage
     private int _aboutVersionTapCount;
 
     /// <summary>调试页 / 命令行截图用：直接切到「关于」分栏。</summary>
-    public void ShowAboutTab() => Select(TabAbout);
+    public void ShowAboutTab() => Select(Tab.About);
 
     /// <summary>调试页 / 命令行截图用：直接切到「通用」分栏。</summary>
-    public void ShowGeneralTab() => Select(TabGeneral);
+    public void ShowGeneralTab() => Select(Tab.General);
 
     /// <summary>调试页 / 命令行截图用：直接切到「界面」分栏并露出动画开关。</summary>
     public void ShowAppearanceTab()
     {
-        Select(TabAppearance);
+        Select(Tab.Appearance);
         DispatcherTimer.RunOnce(() => CustomChromeToggle.BringIntoView(), TimeSpan.FromMilliseconds(600));
     }
 
@@ -87,7 +93,7 @@ public partial class SettingsView : UserControl, IRetainedPage
     public void ShowAgentTab()
     {
         _agentTabRequested = false;
-        Select(TabAgent);
+        Select(Tab.Agent);
     }
 
     /// <summary>聊天页 / 旧 mofuagent-settings 页面 id 跳转用：打开设置页并落在「MofuAgent」分栏。</summary>
@@ -97,14 +103,36 @@ public partial class SettingsView : UserControl, IRetainedPage
         if (_current is { } reference && reference.TryGetTarget(out SettingsView? view)) view.ShowAgentTab();
     }
 
-    private void Select(NekoSideViewItem item) => SideTabs.SelectedItem = item;
+    private void Select(Tab tab) => SelectTab((int)tab);
 
     public SettingsView()
     {
         InitializeComponent();
 
+        // NekoUI 与 OreUI 是两套独立的设置页设计：按当前界面风格只展示对应那一套。
+        _oreDesign = ThemeManager.IsOreUI;
+        if (_oreDesign)
+        {
+            NekoDesignRoot.IsVisible = false;
+            OreDesignRoot.IsVisible = true;
+            _tabsHost = OreTabsHost;
+            _contentScroll = OreContentScroll;
+            _searchHeader = OreSearchHeader;
+            _searchSummary = OreSearchSummary;
+            _tabButtons = [OreTabGame, OreTabGeneral, OreTabAppearance, OreTabNetwork, OreTabAgent, OreTabAbout];
+        }
+        else
+        {
+            OreDesignRoot.IsVisible = false;
+            NekoDesignRoot.IsVisible = true;
+            _tabsHost = TabsHost;
+            _contentScroll = ContentScroll;
+            _searchHeader = SearchHeader;
+            _searchSummary = SearchSummary;
+            _tabButtons = [TabGame, TabGeneral, TabAppearance, TabNetwork, TabAgent, TabAbout];
+        }
+
         _searchBox = SearchBox;
-        _tabButtons = [TabGame, TabGeneral, TabAppearance, TabNetwork, TabAgent, TabAbout];
         _current = new WeakReference<SettingsView>(this);
 
         // 下载服务的全局设置不依赖网络分栏是否已打开。
@@ -124,7 +152,7 @@ public partial class SettingsView : UserControl, IRetainedPage
         if (HasTab(Tab.Agent)) AgentSettingsControl.ActivatePanel();
         if (HasTab(Tab.Appearance)) WallpaperPickerControl.ActivatePanel();
         if (_agentTabRequested) ShowAgentTab();
-        if (HasTab(Tab.Game) && (_activeTab == (int)Tab.Game || SearchHeader.IsVisible))
+        if (HasTab(Tab.Game) && (_activeTab == (int)Tab.Game || _searchHeader.IsVisible))
         {
             RefreshGameDirectory();
             RefreshJavaList();
@@ -156,7 +184,7 @@ public partial class SettingsView : UserControl, IRetainedPage
     {
         if (_tabPanels[index] is not null) return;
         var tab = (Tab)index;
-        var template = (Avalonia.Controls.Templates.IControlTemplate)TabsHost.Resources[$"{tab}Panel"]!;
+        var template = (Avalonia.Controls.Templates.IControlTemplate)_tabsHost.Resources[$"{tab}Panel"]!;
         bool wasLoading = _loading;
         _loading = true;
         try
@@ -177,8 +205,8 @@ public partial class SettingsView : UserControl, IRetainedPage
             int position = 1; // SearchHeader
             for (int i = 0; i < index; i++)
                 if (_tabPanels[i] is not null) position++;
-            TabsHost.Children.Insert(position, panel);
-            if (_pageActive) GlassEffects.ApplyToPage(panel);
+            _tabsHost.Children.Insert(position, panel);
+            if (_pageActive && !_oreDesign) GlassEffects.ApplyToPage(panel);
         }
         finally
         {
@@ -332,6 +360,7 @@ public partial class SettingsView : UserControl, IRetainedPage
         int previous = _activeTab;
         var direction = index >= previous ? 1 : -1;
         PersistActiveTab(index);
+        SyncTabSelection(index);
 
         if (_searchBox is not null && !string.IsNullOrWhiteSpace(_searchBox.Text))
         {
@@ -356,27 +385,62 @@ public partial class SettingsView : UserControl, IRetainedPage
                           && _tabPanels[previous]?.IsVisible == true;
         if (animateOut)
         {
-            UiAnimations.PushOut(ContentScroll, direction, () =>
+            UiAnimations.PushOut(_contentScroll, direction, () =>
             {
                 _activeTab = index;
-                ContentScroll.Offset = new Avalonia.Vector(0, 0);
+                _contentScroll.Offset = new Avalonia.Vector(0, 0);
                 ApplySearch(_searchBox?.Text);
-                UiAnimations.PushIn(ContentScroll, direction);
+                UiAnimations.PushIn(_contentScroll, direction);
             });
             return;
         }
 
         _activeTab = index;
-        ContentScroll.Offset = new Avalonia.Vector(0, 0);
+        _contentScroll.Offset = new Avalonia.Vector(0, 0);
         // 无动画分支必须同步刷新面板可见性；否则 SelectedIndex 变了，内容还停在上一页。
         ApplySearch(_searchBox?.Text);
-        UiAnimations.PushIn(ContentScroll, direction);
+        UiAnimations.PushIn(_contentScroll, direction);
     }
 
     private void OnSideSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
+        if (_oreDesign || _syncingTabs) return;
         if (sender is NekoSideView { SelectedIndex: >= 0 } sideView)
             SelectTab(sideView.SelectedIndex);
+    }
+
+    private void OnOreTabClick(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        if (sender is not ToggleButton { Tag: string tag } || !int.TryParse(tag, out int index)) return;
+        if (index == _activeTab)
+        {
+            // 当前分栏再点一次不重放转场 / 重置滚动，只把勾选状态收回来。
+            SyncTabSelection(index);
+            return;
+        }
+        SelectTab(index);
+    }
+
+    /// <summary>把当前设计下对应分栏的导航项同步为选中状态。</summary>
+    private void SyncTabSelection(int index)
+    {
+        for (int i = 0; i < _tabButtons.Length; i++)
+        {
+            if (_tabButtons[i] is ToggleButton toggle) toggle.IsChecked = i == index;
+        }
+
+        if (_oreDesign) return;
+        if (SideTabs.SelectedIndex == index) return;
+        _syncingTabs = true;
+        try
+        {
+            SideTabs.SelectedIndex = index;
+        }
+        finally
+        {
+            _syncingTabs = false;
+        }
     }
 
     /// <summary>恢复上次停留的分栏：老配置没有这个键时留在第一个分栏。</summary>
@@ -391,7 +455,7 @@ public partial class SettingsView : UserControl, IRetainedPage
         }
         _activeTab = index;
         EnsureTab(index);
-        SideTabs.SelectedIndex = index;
+        SyncTabSelection(index);
     }
 
     /// <summary>记住当前所在的分栏，下次启动回到同一个分栏。</summary>
@@ -420,7 +484,7 @@ public partial class SettingsView : UserControl, IRetainedPage
         {
             if (searching) EnsureTab(i);
             if (_tabPanels[i] is not { } panel) continue;
-            if (!searching && !SearchHeader.IsVisible)
+            if (!searching && !_searchHeader.IsVisible)
             {
                 panel.IsVisible = i == _activeTab;
                 continue;
@@ -463,18 +527,18 @@ public partial class SettingsView : UserControl, IRetainedPage
             }
         }
 
-        var headerWasVisible = SearchHeader.IsVisible;
-        SearchHeader.IsVisible = searching;
+        var headerWasVisible = _searchHeader.IsVisible;
+        _searchHeader.IsVisible = searching;
         if (searching)
         {
-            SearchSummary.Text = anyVisible
+            _searchSummary.Text = anyVisible
                 ? L.T("Settings.Search.Summary", "在全部设置中找到 {0} 项与「{1}」相关的选项", matchCount, query)
                 : L.T("Settings.Search.Empty", "没有找到与「{0}」相关的设置项，换个关键词试试。", query);
 
             if (!headerWasVisible || (DateTime.UtcNow - _lastSearchReveal).TotalMilliseconds > 200)
             {
                 _lastSearchReveal = DateTime.UtcNow;
-                UiAnimations.FadeSlideIn(SearchHeader, 0.99, 4, 140);
+                UiAnimations.FadeSlideIn(_searchHeader, 0.99, 4, 140);
                 foreach (var panel in _tabPanels)
                 {
                     if (panel?.IsVisible == true) UiAnimations.FadeSwap(panel, 160);
@@ -487,7 +551,7 @@ public partial class SettingsView : UserControl, IRetainedPage
         if (!searching && HasTab(Tab.Network)) UpdateCustomSourceRowVisibility();
         if (!searching && HasTab(Tab.Appearance)) UpdateStartBarControlsEnabled();
 
-        ContentScroll.Offset = new Avalonia.Vector(0, 0);
+        _contentScroll.Offset = new Avalonia.Vector(0, 0);
     }
 
     private static bool Matches(Control control, string query)
