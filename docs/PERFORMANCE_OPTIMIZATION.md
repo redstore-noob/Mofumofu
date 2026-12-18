@@ -917,6 +917,8 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 
 同一个侧栏控件在不同页面里给出三种手感；下载页还自己维护了一套面板可见性、ZIndex 与交叉过渡。
 
+> 注：第六轮后创作中心已拆分工具页、调试页改为两个独立控件窗口，二者不再使用 `NekoSideView`；工具页入口的最新实现见第 19 节。
+
 ### 17.2 统一：推页引擎 `NekoPush`
 
 `NekoUI/Services/NekoPush.cs` 取代 `NekoDrift`（已删除），侧栏切页全项目只此一套：
@@ -943,7 +945,7 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 - **设置页**：分栏栈结构不动（跨分栏搜索要求所有分栏同时可见），切页动画换成 `PushOut` → `PushIn`。
 - **音乐页**：来源切换导致面板形态变化（本地三栏 ↔ 整幅列表）时走 `PushSwap / PushIn / PushOut`。
 
-### 17.4 工具页进入每个界面的逻辑（创作中心）
+### 17.4 工具页进入每个界面的逻辑（创作中心，第六轮已拆分）
 
 - **空闲预热**：进入创作中心后以 `DispatcherPriority.Background` 一次一页地把还没建过的**内置**工具页建好
   （每建完一页就把控制权还给渲染与输入）；之后进入任何工具界面都不再在点击那一刻同步建整棵页面树。
@@ -952,8 +954,9 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 - **写入延后**：切换工具不再同步 `LocalSettings.Save()`；内存值立刻生效，停手 600 ms 或离开页面时统一落盘。
 - **重复选中直接短路**：已经停在目标工具上时不再重设选中项、不再写盘、不再复位滚动。
 - **进入即回顶**：进入工具页时把最外层滚动容器复位到顶部（内层列表保留自己的位置）。
-- **侧栏重建只做必要的**：工具集合与顺序没变时只刷新标题 / 说明；仍然存在的工具沿用原导航项
-  （已缓存的页面外壳不用重挂）。
+- **第六轮拆分后的形态**：侧栏导航已移除，改为「工具列表 + 独立工具页」双视图（`ToolCatalogGrid` 自适应 1~4 列、
+  页面带统一返回按钮与页头），工具目录变化时重建列表卡片并清理已移除工具的缓存；当前工具被移除时回列表页。
+  完整说明见第 19 节。
 
 ### 17.5 验证
 
@@ -1017,13 +1020,14 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 
 - `StartMenuToolsTests`：在真实 `MainWindow` 上验证两种工具入口。普通开始菜单的「工具」标题行展开为下拉框
   （全部工具 + 「打开工具页」），点具体工具后收起菜单并进入工具页选中对应工具；全屏启动台的顶层入口里工具
-  表现为文件夹（顶层没有摊平的工具项），点开文件夹后展示全部工具，点工具直接打开工具页。用例同时写出
+  表现为文件夹（顶层没有摊平的工具项），点开文件夹后展示全部工具，点工具直接打开工具页；「打开工具页」入口
+  无论当前是否停在某个工具上都回到工具列表页。用例同时写出
   `oreui-startmenu-tools.png` 与 `oreui-launchpad-folder.png`。
 - `OreUiShellRenderTests`：在真实 `MainWindow` 上验证 OreUI 深色（`#1E1E1F` 底板）、浅色（`#E7E9EC` 底板）、
-  `CreatorView` 工具页、壁纸分支（背景透明、壁纸表面加载出图片、隐藏 `BackdropLayer` / `HeroGlowLayer`），
+  `CreatorView` 工具列表页与独立工具页（`oreui-tools-list.png`、`oreui-tools-page.png`）、壁纸分支（背景透明、壁纸表面加载出图片、隐藏 `BackdropLayer` / `HeroGlowLayer`），
   以及切回 NekoUI 后壁纸继续显示、主题切回 NekoUI（`ThemeManager.IsOreUI == false`）；同时检查 `GlassEffects.BlurActive == false` 与
   `IconParkIcon.ForcedPaletteMode == "mono"`。输出截图：`oreui-shell-dark.png`、`oreui-shell-light.png`、
-  `oreui-tools-page.png`、`oreui-shell-wallpaper.png`、`neko-shell-wallpaper.png`（均在测试输出目录）。
+  `oreui-tools-list.png`、`oreui-tools-page.png`、`oreui-shell-wallpaper.png`、`neko-shell-wallpaper.png`（均在测试输出目录）。
 - 测试隔离：`OreUiThemeTests` 中创建 `NekoWindow` 的用例显式设置 `AnimationsEnabled = false`，避免关窗动画
   在后续用例（如侧栏点击）执行时仍在等待关闭而抢走指针输入。
 
@@ -1044,6 +1048,37 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
   以及原有的样式热切换 / 浅色画刷原地更新 / 图标黑白恢复 / 预模糊测试。
 - 未实测：没有在带显示器的机器上对比 OreUI 深 / 浅切换、OreUI 壁纸模式下的 `--perf-frames` 帧时间；
   这里的收益来自路径消除与测试覆盖，不是桌面实测帧数据。
+
+
+## 19. 第六轮：界面缺陷修复、两套设置页与工具页拆分
+
+这一轮处理界面反馈的缺陷，并把 NekoUI / OreUI 的设置页、圆角与创作中心工具页拆成各自独立的形态。
+
+### 19.1 主题、壁纸与清晰度
+- **切换界面风格不再抛 `PART_MovingKnobs`**：OreUI / NekoUI 切换时隐式主题求值与模板应用解耦，`NekoSideView`、`NekoTabControl`、开关与工具页在风格往返切换中不再抛 `KeyNotFoundException`。
+  回归：`ThemeSwitchStabilityTests`（侧栏、标签页与创作中心工具页内往返切换）。
+- **主页分格恢复**：`HomeView` 与 `LocalSettings` 不再把用户保存的零值网格配置夹到最小值，格子尺寸回到原有比例。
+- **原生滚动条重写**：NekoUI 与 OreUI 的 `ScrollBar` 直接改原生模板，去掉移动 / 展开动画，滑块宽度在展开状态间保持恒定；`ScrollBarThemeTests` 覆盖模板无过渡、方向正确与风格切换无残留。
+- **壁纸与 NekoUI 毛玻璃**：修复外观设置零值被覆盖导致「总有一套 UI 无法加载壁纸」；NekoUI 恢复毛玻璃与背景黑白遮罩，OreUI 保持硬边纯色；`WallpaperGlassSurfaceTests` 覆盖 NekoUI 背景不透明度为 0 时仍显示壁纸、OreUI 往返恢复 Neko 玻璃、遮罩压暗为 0 时仍保留黑白遮罩以及并发加载取最新图。
+- **面板与返回按钮可见性**：`PageHeader` 返回按钮补上不透明底色与可见描边，NekoUI / OreUI 双主题都有对比度。
+
+### 19.2 交互、设置与工具页
+- **调试页拆成两个窗口**：调试页不再只展示 NekoUI，改为两个入口分别弹出所有 NekoUI 控件与所有 OreUI 控件展示窗口；`ControlGalleryTests` 覆盖两个窗口的主题隔离与调试页入口。
+- **开始菜单收起与失焦关闭**：非全屏开始菜单点击外部激活时收起；全屏启动台在窗口失焦或点击任务栏时关闭。`StartMenuToolsTests` 覆盖两种关闭路径。
+- **设置页两套设计**：NekoUI 与 OreUI 的设置页按当前界面风格展示各自布局（同一组命名控件、分栏与搜索一致），不再共用同一套皮肤；`SettingsDesignTests` 覆盖两套设计构建与分栏切换。
+- **NekoUI 圆角统一**：`NekoShape` 的 Neko 圆角收敛为 4 / 8 两档（另保留 0 与 9999 胶囊特例），设置分组、主页卡片、控件库统一走 `Shape*` 令牌；OreUI 仍保持直角与 2px 硬边。`Md3RadiusGuardTests`、`Md3ShapeTests` 守门。
+- **创作中心工具页完全拆分**：`CreatorView` 移除 `NekoSideView` 侧栏，改为「工具列表 + 独立工具页」双视图。
+  列表页用 `ToolCatalogGrid` 按可用宽度自动排列 1~4 列（卡片等宽、同一行等高），每个工具是一张可点击的 `NekoCard`；
+  点开后进入该工具独立页面，页头统一提供返回按钮、工具图标、面包屑与标题 / 副标题，`ToolUi.Page` 统一顶部间距。
+  进入创作中心默认停在工具列表，离开页面时回到列表；开始菜单与启动台的「打开工具页」回到列表，点具体工具直开对应独立页。
+  插件注册的工具保持按需调用页面工厂，不参与空闲预热；工具目录变化会重建列表并清理已移除工具的缓存。
+  覆盖：`ViewSmokeTests`、`StartMenuToolsTests`、`OreUiShellRenderTests`、`ThemeSwitchStabilityTests`。
+
+### 19.3 验证
+- `dotnet build Mofumofu.slnx -v q`：0 错误。
+- `dotnet test tests/Mofumofu.Launcher.Tests --no-build --blame-hang-timeout 180s`：407 项全部通过（约 2 分 19 秒）。
+- `dotnet test tests/MofuCore.Tests/MofuCore.Tests.csproj`：91 项全部通过。
+- 无头抓帧核对过 NekoUI 工具列表（深 / 浅 / 窄窗）、10 个内置工具独立页、OreUI 工具列表与工具页；未在带显示器的机器上实测真机帧时间与实际观感。
 
 
 
