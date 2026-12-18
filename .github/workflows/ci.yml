@@ -26,10 +26,16 @@ jobs:
           - suite: core
             os: ubuntu-latest
             project: tests/MofuCore.Tests/MofuCore.Tests.csproj
-          # SeedMap SDK 仅发布 win-x64 原生库，launcher 测试必须在 Windows 运行。
+            filter: FullyQualifiedName!~SeedMapTests
           - suite: launcher
+            os: ubuntu-latest
+            project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj
+            filter: FullyQualifiedName!~SeedMapTests
+          # SeedMap SDK 仅发布 win-x64 原生库，单独在 Windows 运行，避免影响其他 launcher 测试的平台选择。
+          - suite: launcher-seedmap
             os: windows-latest
             project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj
+            filter: FullyQualifiedName~SeedMapTests
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -38,6 +44,7 @@ jobs:
       - name: Run tests
         run: >
           dotnet test "${{ matrix.project }}" -c Release
+          --filter "${{ matrix.filter }}"
           --logger "console;verbosity=normal"
           --logger "trx;LogFileName=${{ matrix.suite }}-tests.trx"
           --results-directory "${{ github.workspace }}/TestResults/${{ matrix.suite }}"
