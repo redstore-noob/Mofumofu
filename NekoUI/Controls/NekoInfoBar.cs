@@ -28,6 +28,36 @@ public class NekoInfoBar : ContentControl
         set => SetValue(SeverityProperty, value);
     }
 
+    public static readonly StyledProperty<CornerRadius> BarCornerRadiusProperty =
+        AvaloniaProperty.Register<NekoInfoBar, CornerRadius>(nameof(BarCornerRadius), NekoShape.Snackbar);
+
+    /// <summary>通知条本体圆角；默认沿用 Neko 的通知条形状令牌，OreUI 覆盖为直角。</summary>
+    public CornerRadius BarCornerRadius
+    {
+        get => GetValue(BarCornerRadiusProperty);
+        set => SetValue(BarCornerRadiusProperty, value);
+    }
+
+    public static readonly StyledProperty<Thickness> BarBorderThicknessProperty =
+        AvaloniaProperty.Register<NekoInfoBar, Thickness>(nameof(BarBorderThickness), new Thickness(1));
+
+    /// <summary>通知条本体描边厚度；OreUI 覆盖为 2px 硬描边。</summary>
+    public Thickness BarBorderThickness
+    {
+        get => GetValue(BarBorderThicknessProperty);
+        set => SetValue(BarBorderThicknessProperty, value);
+    }
+
+    public static readonly StyledProperty<Thickness> BarPaddingProperty =
+        AvaloniaProperty.Register<NekoInfoBar, Thickness>(nameof(BarPadding), new Thickness(12, 10));
+
+    /// <summary>通知条本体内边距，允许界面风格覆盖。</summary>
+    public Thickness BarPadding
+    {
+        get => GetValue(BarPaddingProperty);
+        set => SetValue(BarPaddingProperty, value);
+    }
+
     private Border? _bar;
     private IconParkIcon? _icon;
 
@@ -67,11 +97,11 @@ public class NekoInfoBar : ContentControl
             var border = new Border
             {
                 Name = "PART_Bar",
-                CornerRadius = NekoShape.Snackbar,
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(12, 10),
                 Child = grid
             };
+            border.Bind(Border.CornerRadiusProperty, bar.GetObservable(BarCornerRadiusProperty));
+            border.Bind(Border.BorderThicknessProperty, bar.GetObservable(BarBorderThicknessProperty));
+            border.Bind(Border.PaddingProperty, bar.GetObservable(BarPaddingProperty));
             _bar = border;
             return border;
         });

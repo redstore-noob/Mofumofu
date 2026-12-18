@@ -120,6 +120,10 @@
             </Style>
         </ControlTheme>
 
+        <!-- 图片图标版侧边导航外壳：沿用 NekoSideView 的 Ore 外壳，避免回落到 Neko 圆角 + 辉光模板 -->
+        <ControlTheme x:Key="{x:Type neko:NekoImageSideView}" TargetType="neko:NekoImageSideView"
+                      BasedOn="{StaticResource {x:Type neko:NekoSideView}}" />
+
         <!-- 图片图标版侧边导航项 -->
         <ControlTheme x:Key="{x:Type neko:NekoImageSideViewItem}" TargetType="neko:NekoImageSideViewItem"
                       BasedOn="{StaticResource {x:Type neko:NekoSideViewItem}}">
@@ -205,6 +209,13 @@
                     </StackPanel>
                 </ControlTemplate>
             </Setter>
+        </ControlTheme>
+
+        <!-- InfoBar：通知条的本体圆角 / 描边 / 内边距由控件属性暴露，这里覆盖成 Ore 的硬边直角。 -->
+        <ControlTheme x:Key="{x:Type neko:NekoInfoBar}" TargetType="neko:NekoInfoBar">
+            <Setter Property="BarCornerRadius" Value="0" />
+            <Setter Property="BarBorderThickness" Value="2" />
+            <Setter Property="BarPadding" Value="12,10" />
         </ControlTheme>
 
         <!-- Capsule -->

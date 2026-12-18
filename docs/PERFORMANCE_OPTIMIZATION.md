@@ -998,17 +998,21 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
   `ext:` 插件页；保留下来的页面重跑一次 `GlassEffects.ApplyToPage` 清掉 Neko 特效。
 - Agent 页里写死的 AGENT 徽标圆角改为 `UiShapes.BindCorner(..., "ShapeChip")`，Neko 设置分组卡片也使用
   动态形状令牌；启动台只在打开状态下随 `BuildStartMenu` 重排图标，普通开始菜单的工具下拉展开状态在重建后保留。
+- 补齐 `OreCustomControls` 对 `NekoImageSideView` 与 `NekoInfoBar` 的覆盖：下载页加载器的图片图标侧栏沿用
+  Ore 侧栏外壳，不再回落到 Neko 圆角 / 辉光模板；通知条把本体圆角、描边与内边距暴露为样式属性，
+  OreUI 下使用直角与 2px 硬描边，切回 NekoUI 恢复原值。
 
 ### 18.4 验证
 
 - `dotnet build Mofumofu.slnx`：0 错误。
-- `dotnet test tests/Mofumofu.Launcher.Tests --filter "FullyQualifiedName~OreUiThemeTests|FullyQualifiedName~Md3RadiusGuardTests"`：
-  15 项全过（OreUiThemeTests 13 + 圆角守卫 2）。
-- `dotnet test tests/Mofumofu.Launcher.Tests`：377 项全过（12.4 分钟）；其中修复了本轮回归暴露的两处问题：
+- `dotnet test tests/Mofumofu.Launcher.Tests --filter "FullyQualifiedName~OreUiThemeTests|FullyQualifiedName~Md3RadiusGuardTests|FullyQualifiedName~DownloadViewPerfTests"`：
+  20 项全过（含新增的 `OreUiStyleSkinsImageSideViewAndInfoBarAndRestoresThem`）。
+- `dotnet test tests/Mofumofu.Launcher.Tests`：378 项全过（10.96 分钟）；其中修复了本轮回归暴露的两处问题：
   `NekoSideView.PaneWidth` 在模板应用前不随 `IsPaneOpen` 更新（下载页详情浮层左边界绑定失效），
   以及 OreUI 壁纸用例关闭主窗口后遗留 `UiAnimations.Suspended`、污染后续全局动画状态测试。
 - 新增 / 覆盖回归：`ExistingNekoWindowChromeHotSwapsBetweenStyles`、`OreUiKeepsWallpaperVisibleAcrossStyleSwitch`、
-  `RetainedAgentPageShapeTokensFollowStyleSwitch`，以及原有的样式热切换 / 浅色画刷原地更新 / 图标黑白恢复 / 预模糊测试。
+  `OreUiStyleSkinsImageSideViewAndInfoBarAndRestoresThem`、`RetainedAgentPageShapeTokensFollowStyleSwitch`，
+  以及原有的样式热切换 / 浅色画刷原地更新 / 图标黑白恢复 / 预模糊测试。
 - 未实测：没有在带显示器的机器上对比 OreUI 深 / 浅切换、OreUI 壁纸模式下的 `--perf-frames` 帧时间；
   这里的收益来自路径消除与测试覆盖，不是桌面实测帧数据。
 

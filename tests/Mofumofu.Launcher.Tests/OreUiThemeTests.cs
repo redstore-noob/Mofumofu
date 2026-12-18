@@ -13,6 +13,7 @@ using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Wallpaper;
 using Mofumofu.Launcher.Views;
 using NekoUI.Controls;
+using NekoUI.Services;
 using OreUI.Services;
 using Xunit;
 
@@ -710,6 +711,85 @@ public class OreUiThemeTests
                 try { root?.Delete(true); }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
+            }
+        });
+    }
+
+    [Fact]
+    public void OreUiStyleSkinsImageSideViewAndInfoBarAndRestoresThem()
+    {
+        HeadlessUi.Run(() =>
+        {
+            var settings = LocalSettings.Current;
+            string originalStyle = settings.UiStyle;
+            string originalTheme = settings.Theme;
+            try
+            {
+                settings.Theme = "dark";
+                settings.UiStyle = "neko";
+                ThemeManager.Apply("dark", "klein");
+
+                // 下载页加载器的图片图标侧栏：OreUI 下必须换成直角 2px 外壳，不能回落到 Neko 圆角 + 辉光模板。
+                var loaderSide = new NekoImageSideView { Width = 240, Height = 220, ShowContent = false };
+                loaderSide.Items.Add(new NekoImageSideViewItem { Header = "Vanilla", IconSize = 20 });
+                // 通知条：代码模板里的圆角 / 描边 / 内边距必须能被 Ore 主题覆盖。
+                var infoBar = new NekoInfoBar { Content = new TextBlock { Text = "Info" } };
+                var root = new StackPanel();
+                root.Children.Add(loaderSide);
+                root.Children.Add(infoBar);
+                var window = new Window { Width = 420, Height = 360, Content = root };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+
+                Border? FindSideRing() => loaderSide.GetVisualDescendants().OfType<Border>()
+                    .FirstOrDefault(border => border.Name == "PART_SelectionRing");
+                Border? FindInfoBar() => infoBar.GetVisualDescendants().OfType<Border>()
+                    .FirstOrDefault(border => border.Name == "PART_Bar");
+
+                var nekoRing = FindSideRing();
+                Assert.NotNull(nekoRing);
+                Assert.Equal(new Thickness(1), nekoRing!.BorderThickness);
+                Assert.True(NekoGlow.GetIsEnabled(nekoRing));
+                var nekoBar = FindInfoBar();
+                Assert.NotNull(nekoBar);
+                Assert.Equal(NekoShape.Snackbar, nekoBar!.CornerRadius);
+                Assert.Equal(new Thickness(1), nekoBar.BorderThickness);
+
+                settings.UiStyle = "oreui";
+                ThemeManager.Apply("dark", "klein");
+                Dispatcher.UIThread.RunJobs();
+
+                var oreRing = FindSideRing();
+                Assert.NotNull(oreRing);
+                Assert.Equal(default, oreRing!.CornerRadius);
+                Assert.Equal(new Thickness(2), oreRing.BorderThickness);
+                Assert.False(NekoGlow.GetIsEnabled(oreRing));
+                var oreBar = FindInfoBar();
+                Assert.NotNull(oreBar);
+                Assert.Equal(default, oreBar!.CornerRadius);
+                Assert.Equal(new Thickness(2), oreBar.BorderThickness);
+
+                // 切回 NekoUI 后两处控件都恢复原外观，不能留下 Ore 直角残留。
+                settings.UiStyle = "neko";
+                ThemeManager.Apply("dark", "klein");
+                Dispatcher.UIThread.RunJobs();
+
+                var backRing = FindSideRing();
+                Assert.NotNull(backRing);
+                Assert.Equal(new Thickness(1), backRing!.BorderThickness);
+                Assert.True(NekoGlow.GetIsEnabled(backRing));
+                var backBar = FindInfoBar();
+                Assert.NotNull(backBar);
+                Assert.Equal(NekoShape.Snackbar, backBar!.CornerRadius);
+                Assert.Equal(new Thickness(1), backBar.BorderThickness);
+
+                window.Close();
+            }
+            finally
+            {
+                settings.Theme = originalTheme;
+                settings.UiStyle = originalStyle;
+                ThemeManager.Apply(originalTheme, LocalSettings.Current.AccentColor);
             }
         });
     }
