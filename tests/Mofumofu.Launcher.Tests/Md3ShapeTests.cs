@@ -4,6 +4,7 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Mofumofu.Launcher.Controls;
@@ -237,6 +238,36 @@ public class Md3ShapeTests
                 Assert.True(
                     radius == code,
                     $"{key} 的 XAML 值 {radius} 与 NekoShape 常量 {code} 不一致");
+            }
+        });
+    }
+
+    [Fact]
+    public void CardAsDirectWindowContentUsesStaticCardShape()
+    {
+        HeadlessUi.Run(() =>
+        {
+            // 回归：NekoCard 的 ControlTheme 曾用 {DynamicResource ShapeCard}，
+            // 卡片直接作为 Window.Content 时会在 Avalonia 12 样式求值里抛属性存储重复键异常。
+            // 圆角 Setter 必须解析成具体的 CornerRadius（DynamicResource 会留下扩展对象）。
+            Assert.True(Application.Current!.TryFindResource(typeof(NekoCard), out object? resource),
+                "找不到 NekoCard 的隐式 ControlTheme");
+            var theme = Assert.IsType<ControlTheme>(resource);
+            Setter corner = theme.Setters.OfType<Setter>().Single(setter => setter.Property.Name == "CornerRadius");
+            Assert.Equal(new CornerRadius(8), Assert.IsType<CornerRadius>(corner.Value));
+
+            var card = new NekoCard { Width = 240, Height = 120, Padding = new Thickness(12) };
+            var window = new Window { Width = 400, Height = 300, Content = card };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(new CornerRadius(8), card.CornerRadius);
+            }
+            finally
+            {
+                window.Close();
+                Dispatcher.UIThread.RunJobs();
             }
         });
     }
