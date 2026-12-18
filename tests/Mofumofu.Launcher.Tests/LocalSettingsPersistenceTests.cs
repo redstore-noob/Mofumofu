@@ -163,6 +163,31 @@ public sealed class LocalSettingsPersistenceTests : IDisposable
     }
 
     [Fact]
+    public void Normalize_repairs_legacy_zeroed_appearance_and_keeps_panels_readable()
+    {
+        LocalSettings broken = LocalSettings.DeserializeFromYaml(
+            "PanelOpacity: 0\nBackgroundOpacity: 0\nPanelBlur: false\nControlGlow: false\n");
+        Assert.Equal(LocalSettings.DefaultPanelOpacity, broken.PanelOpacity);
+        Assert.Equal(LocalSettings.DefaultBackgroundOpacity, broken.BackgroundOpacity);
+        Assert.True(broken.PanelBlur);
+        Assert.True(broken.ControlGlow);
+
+        // 只有面板不透明度掉到 0 / 过低时才单独归一，合法的关闭毛玻璃开关要保留。
+        LocalSettings lowPanel = LocalSettings.DeserializeFromYaml(
+            "PanelOpacity: 0\nBackgroundOpacity: 60\nPanelBlur: false\nControlGlow: false\n");
+        Assert.Equal(LocalSettings.DefaultPanelOpacity, lowPanel.PanelOpacity);
+        Assert.Equal(60, lowPanel.BackgroundOpacity);
+        Assert.False(lowPanel.PanelBlur);
+        Assert.False(lowPanel.ControlGlow);
+
+        Assert.Equal(LocalSettings.MinPanelOpacity, LocalSettings.NormalizePanelOpacity(5));
+        Assert.Equal(LocalSettings.DefaultPanelOpacity, LocalSettings.NormalizePanelOpacity(0));
+        Assert.Equal(LocalSettings.DefaultPanelOpacity, LocalSettings.NormalizePanelOpacity(-8));
+        Assert.Equal(65, LocalSettings.NormalizePanelOpacity(65));
+        Assert.Equal(100, LocalSettings.NormalizePanelOpacity(140));
+    }
+
+    [Fact]
     public void Settings_tab_index_is_clamped_on_both_ends()
     {
         Assert.Equal(0, LauncherUiState.NormalizeSettingsTab(-5));

@@ -28,7 +28,8 @@ public partial class WallpaperPicker : UserControl
     };
 
     private readonly List<WallpaperTile> _tiles = [];
-    private bool _loading;
+    // 从构造起就处于加载态：模板初次应用时滑块的 ValueChanged 不能把 0 写回壁纸设置。
+    private bool _loading = true;
     private bool _panelActive;
     private int _galleryVersion;
 

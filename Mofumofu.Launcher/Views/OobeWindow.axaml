@@ -362,7 +362,7 @@
                                                 <TextBlock x:Name="PanelOpacityValue" Text="100%"
                                                            Classes="oobe-value" />
                                                 <Slider x:Name="PanelOpacitySlider" Classes="ctl"
-                                                        Minimum="0" Maximum="100" Value="100"
+                                                        Minimum="20" Maximum="100" Value="100"
                                                         TickFrequency="5" IsSnapToTickEnabled="True"
                                                         ValueChanged="OnPanelOpacityChanged" />
                                             </StackPanel>

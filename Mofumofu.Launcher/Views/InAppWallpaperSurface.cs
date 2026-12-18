@@ -47,6 +47,8 @@ public sealed class InAppWallpaperSurface : Panel
     private int _slideIndex;
     private bool _showingA = true;
     private bool _loading;
+    private string? _pendingPath;
+    private int _showVersion;
     private int _blurPercent;
 
     public InAppWallpaperSurface()
@@ -84,9 +86,17 @@ public sealed class InAppWallpaperSurface : Panel
     public void ShowImage(string path, Bitmap? bitmap = null)
     {
         StopSlideshow();
+        _showVersion++;
 
-        if (bitmap is not null) ShowBitmap(bitmap);
-        else _ = LoadAndShowAsync(path);
+        if (bitmap is not null)
+        {
+            _pendingPath = null;
+            ShowBitmap(bitmap);
+        }
+        else
+        {
+            _ = LoadAndShowAsync(path);
+        }
     }
 
     public void ShowSlideshow(IReadOnlyList<string> images, int intervalSeconds, bool shuffle,
@@ -108,8 +118,16 @@ public sealed class InAppWallpaperSurface : Panel
         _slideTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(intervalSeconds, 5, 3600));
         _slideTimer.Start();
 
-        if (firstBitmap is not null) ShowBitmap(firstBitmap);
-        else _ = LoadAndShowAsync(_slides[0]);
+        _showVersion++;
+        if (firstBitmap is not null)
+        {
+            _pendingPath = null;
+            ShowBitmap(firstBitmap);
+        }
+        else
+        {
+            _ = LoadAndShowAsync(_slides[_slideIndex]);
+        }
     }
 
     /// <summary>
@@ -161,26 +179,37 @@ public sealed class InAppWallpaperSurface : Panel
         if (!_slideTimer.IsEnabled && _slides.Count > 0) _slideTimer.Start();
     }
 
+    /// <summary>
+    /// 加载并显示最新一次请求的图片。解码期间如果又来了新请求（切换壁纸、主题变化、连点画廊），
+    /// 旧结果直接丢弃并继续解码最新那张，不能让后到的请求被 <c>_loading</c> 吞掉。
+    /// </summary>
     private async Task LoadAndShowAsync(string path)
     {
+        _pendingPath = path;
         if (_loading) return;
         _loading = true;
         try
         {
-            Bitmap? bitmap = await Task.Run(() =>
+            while (_pendingPath is { } next)
             {
-                try
+                _pendingPath = null;
+                int version = _showVersion;
+                Bitmap? bitmap = await Task.Run(() =>
                 {
-                    using FileStream stream = File.OpenRead(path);
-                    return Bitmap.DecodeToWidth(stream, 2560);
-                }
-                catch
-                {
-                    return null;
-                }
-            });
+                    try
+                    {
+                        using FileStream stream = File.OpenRead(next);
+                        return Bitmap.DecodeToWidth(stream, 2560);
+                    }
+                    catch
+                    {
+                        return null;
+                    }
+                });
 
-            if (bitmap is not null) ShowBitmap(bitmap);
+                if (version != _showVersion) continue;
+                if (bitmap is not null) ShowBitmap(bitmap);
+            }
         }
         finally
         {
@@ -205,6 +234,7 @@ public sealed class InAppWallpaperSurface : Panel
         if (_slides.Count == 0) return;
 
         _slideIndex = (_slideIndex + 1) % _slides.Count;
+        _showVersion++;
         _ = LoadAndShowAsync(_slides[_slideIndex]);
     }
 

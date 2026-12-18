@@ -76,7 +76,15 @@ public sealed class LocalSettings
 
     /// <summary>强调色控件在悬停 / 选中 / 开启时的辉光。</summary>
     public bool ControlGlow { get; set; } = true;
-    public int PanelOpacity { get; set; } = 100;
+
+    public const int DefaultPanelOpacity = 100;
+
+    /// <summary>面板不透明度的下限：再低面板就几乎看不见，正文会直接压在壁纸上。</summary>
+    public const int MinPanelOpacity = 20;
+
+    public const int DefaultBackgroundOpacity = 80;
+
+    public int PanelOpacity { get; set; } = DefaultPanelOpacity;
 
     /// <summary>页面 / 侧栏 / 标签切换等 UI 过渡动画。</summary>
     public bool UiAnimations { get; set; } = true;
@@ -111,7 +119,7 @@ public sealed class LocalSettings
     /// <summary>在日志里记录启动阶段耗时与内存快照（一次启动一行，开销可忽略）。</summary>
     public bool PerfDiagnostics { get; set; }
 
-    public int BackgroundOpacity { get; set; } = 80;
+    public int BackgroundOpacity { get; set; } = DefaultBackgroundOpacity;
     public bool AccentFollowBackground { get; set; }
     public string AccentColor { get; set; } = "klein";
 
@@ -364,9 +372,25 @@ public sealed class LocalSettings
         CreatorCommandSpecId ??= string.Empty;
         SettingsActiveTab = LauncherUiState.NormalizeSettingsTab(SettingsActiveTab);
         if (string.IsNullOrWhiteSpace(PerformanceProfile)) PerformanceProfile = "Beautiful";
+        // 旧版本曾把外观滑块 / 开关成对写成 0 / 关（面板全透明、毛玻璃关闭）：
+        // 这种明显损坏的配置整体回到默认外观预设，避免启动后界面像“面板消失、毛玻璃没了”。
+        if (PanelOpacity <= 0 && BackgroundOpacity <= 0)
+        {
+            PanelOpacity = DefaultPanelOpacity;
+            BackgroundOpacity = DefaultBackgroundOpacity;
+            PanelBlur = true;
+            ControlGlow = true;
+        }
+
+        PanelOpacity = NormalizePanelOpacity(PanelOpacity);
+        BackgroundOpacity = Math.Clamp(BackgroundOpacity, 0, 100);
         HomeGridColumns = NormalizeHomeGridColumns(HomeGridColumns);
         HomeGridRows = NormalizeHomeGridRows(HomeGridRows);
     }
+
+    /// <summary>面板不透明度归一：0 / 负数视为损坏配置回默认值，其余夹到可读下限以上。</summary>
+    public static int NormalizePanelOpacity(int value) =>
+        value <= 0 ? DefaultPanelOpacity : Math.Clamp(value, MinPanelOpacity, 100);
 
     /// <summary>
     /// 主页网格列数归一到可调范围；缺失或损坏成 0 / 负数的旧配置回默认值，

@@ -72,6 +72,16 @@ public sealed class WallpaperService
 
     public int DimPercent => Settings.DimPercent;
 
+    /// <summary>
+    /// 壁纸遮罩的最低强度：即使把「背景遮罩」滑块拉到 0，也保留一层淡淡的黑 / 白遮罩
+    /// （浅色主题白、深色主题黑），让壁纸退到背景里，保证前景文字清晰。
+    /// </summary>
+    public const double MinDimOpacity = 0.22;
+
+    /// <summary>把设置里的遮罩百分比换算成实际叠加透明度，带最低可见下限。</summary>
+    public static double EffectiveDimOpacity(int percent) =>
+        Math.Max(Math.Clamp(percent, 0, 100) / 100.0, MinDimOpacity);
+
     /// <summary>当前该显示的那张：单张 = 选中的；启动切换 = 本次轮到的那张；轮播 = 起点。</summary>
     public string CurrentImagePath
     {

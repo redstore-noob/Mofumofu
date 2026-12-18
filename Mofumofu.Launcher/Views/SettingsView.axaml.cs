@@ -238,8 +238,10 @@ public partial class SettingsView : UserControl, IRetainedPage
         WindowAnimationsToggle.IsChecked = settings.WindowAnimations;
         SkipSplashToggle.IsChecked = settings.SkipSplash;
         CustomChromeToggle.IsChecked = settings.CustomWindowChrome;
-        PanelOpacitySlider.Value = settings.PanelOpacity;
-        PanelOpacityValue.Text = $"{settings.PanelOpacity}%";
+        int panelOpacity = LocalSettings.NormalizePanelOpacity(settings.PanelOpacity);
+        if (panelOpacity != settings.PanelOpacity) settings.PanelOpacity = panelOpacity;
+        PanelOpacitySlider.Value = panelOpacity;
+        PanelOpacityValue.Text = $"{panelOpacity}%";
         BackgroundOpacitySlider.Value = settings.BackgroundOpacity;
         BackgroundOpacityValue.Text = $"{settings.BackgroundOpacity}%";
         int gridColumns = LocalSettings.NormalizeHomeGridColumns(settings.HomeGridColumns);
@@ -1429,10 +1431,11 @@ public partial class SettingsView : UserControl, IRetainedPage
 
     private void OnPanelOpacityChanged(object? sender, RangeBaseValueChangedEventArgs e)
     {
-        PanelOpacityValue.Text = $"{e.NewValue:0}%";
+        int value = LocalSettings.NormalizePanelOpacity((int)Math.Round(e.NewValue));
+        PanelOpacityValue.Text = $"{value}%";
         if (_loading) return;
 
-        LocalSettings.Current.PanelOpacity = (int)Math.Round(e.NewValue);
+        LocalSettings.Current.PanelOpacity = value;
         ThemeManager.ApplyPanelOpacity();
     }
 

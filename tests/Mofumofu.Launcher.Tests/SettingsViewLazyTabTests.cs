@@ -102,6 +102,56 @@ public sealed class SettingsViewLazyTabTests
     }
 
     [Fact]
+    public void Opening_appearance_tab_does_not_reset_wallpaper_sliders_to_zero()
+    {
+        HeadlessUi.Run(() =>
+        {
+            var root = Path.Combine(AppContext.BaseDirectory, "test-data", Guid.NewGuid().ToString("N"));
+            var previousRoot = YamlRead.DataRoot;
+            int previousTab = LocalSettings.Current.SettingsActiveTab;
+            var suppress = LocalSettings.SuppressPersistence;
+            var animations = UiAnimations.Enabled;
+            var wallpaper = Mofumofu.Launcher.Services.Wallpaper.WallpaperService.Instance.Settings;
+            int blur = wallpaper.BlurPercent;
+            int dim = wallpaper.DimPercent;
+            int interval = wallpaper.IntervalSeconds;
+            var window = new Window { Width = 1200, Height = 800 };
+            try
+            {
+                Directory.CreateDirectory(root);
+                YamlRead.DataRoot = root;
+                LocalSettings.SuppressPersistence = true;
+                UiAnimations.Enabled = false;
+                LocalSettings.Current.SettingsActiveTab = 2;
+                wallpaper.BlurPercent = 37;
+                wallpaper.DimPercent = 42;
+                wallpaper.IntervalSeconds = 47;
+
+                var view = new SettingsView();
+                window.Content = view;
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.Equal(37, wallpaper.BlurPercent);
+                Assert.Equal(42, wallpaper.DimPercent);
+                Assert.Equal(47, wallpaper.IntervalSeconds);
+            }
+            finally
+            {
+                window.Close();
+                wallpaper.BlurPercent = blur;
+                wallpaper.DimPercent = dim;
+                wallpaper.IntervalSeconds = interval;
+                LocalSettings.Current.SettingsActiveTab = previousTab;
+                LocalSettings.SuppressPersistence = suppress;
+                UiAnimations.Enabled = animations;
+                YamlRead.DataRoot = previousRoot;
+                if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            }
+        });
+    }
+
+    [Fact]
     public void Appearance_tab_shows_normalized_home_grid_when_settings_contain_zero()
     {
         HeadlessUi.Run(() =>

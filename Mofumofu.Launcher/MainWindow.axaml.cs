@@ -1188,8 +1188,8 @@ public partial class MainWindow : NekoWindow
                 InAppWallpaper.Opacity = 1;
                 InAppWallpaper.SetBlurPercent(oreInApp ? oreBlur : 0);
                 InAppWallpaper.SetAmbientPaused(oreInApp && !PerformancePolicy.AmbientMotionEnabled);
-                WallpaperDimLayer.IsVisible = oreInApp && oreDim > 0;
-                WallpaperDimLayer.Opacity = Math.Clamp(oreDim, 0, 100) / 100.0;
+                WallpaperDimLayer.IsVisible = oreInApp;
+                WallpaperDimLayer.Opacity = oreInApp ? WallpaperService.EffectiveDimOpacity(oreDim) : 0;
                 BackdropLayer.IsVisible = false;
                 BackdropLayer.Opacity = 0;
                 HeroGlowLayer.IsVisible = false;
@@ -1216,34 +1216,39 @@ public partial class MainWindow : NekoWindow
             }
 
             var bgOpacity = Math.Clamp(backgroundOpacitySetting, 0, 100) / 100.0;
-            var seeThrough = bgOpacity < 0.999;
+            // 背景不透明度只作用于「没有壁纸时的渐变底 / 透出桌面」。
+            // 应用内壁纸始终以 100% 不透明显示：NekoUI / OreUI 行为一致，
+            // 不会因为该值为 0 让 NekoUI 看起来像壁纸无法加载。
+            var gradientSeeThrough = !on && bgOpacity < 0.999;
+            var transparentBackdrop = on || gradientSeeThrough;
 
             InAppWallpaper.IsVisible = inApp;
-            InAppWallpaper.Opacity = bgOpacity;
+            InAppWallpaper.Opacity = 1;
             int blurPercent = WallpaperService.Instance.BlurPercent;
             int dimPercent = WallpaperService.Instance.DimPercent;
             InAppWallpaper.SetBlurPercent(inApp ? blurPercent : 0);
             // 游戏运行 / 轻量档：暂停轮播换图，当前这张保持显示。
             InAppWallpaper.SetAmbientPaused(inApp && !PerformancePolicy.AmbientMotionEnabled);
-            WallpaperDimLayer.IsVisible = on && dimPercent > 0;
-            WallpaperDimLayer.Opacity = Math.Clamp(dimPercent, 0, 100) / 100.0;
+            WallpaperDimLayer.IsVisible = on;
+            WallpaperDimLayer.Opacity = on ? WallpaperService.EffectiveDimOpacity(dimPercent) : 0;
             BackdropLayer.IsVisible = !on;
             BackdropLayer.Opacity = bgOpacity;
             HeroGlowLayer.IsVisible = !on;
             HeroGlowLayer.Opacity = bgOpacity;
-            RootPanel.Background = (on || seeThrough) ? Brushes.Transparent : surface;
+            RootPanel.Background = transparentBackdrop ? Brushes.Transparent : surface;
 
             // 窗口自身背景：开壁纸或背景可透视时透明（透出 DWM），否则用面板色兜底
-            Background = (on || seeThrough) ? Brushes.Transparent : surface;
+            Background = transparentBackdrop ? Brushes.Transparent : surface;
 
             var blurOn = LocalSettings.Current.PanelBlur;
-            if (inApp && !seeThrough)
+            if (inApp)
             {
+                // 应用内壁纸铺满整个背景，窗口本身不需要透明合成层
                 TransparencyLevelHint = [WindowTransparencyLevel.None];
             }
             else
             {
-                TransparencyLevelHint = (on || seeThrough)
+                TransparencyLevelHint = transparentBackdrop
                     ? [WindowTransparencyLevel.Transparent]
                     : blurOn
                         ? [WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.None]

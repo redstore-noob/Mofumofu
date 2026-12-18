@@ -187,8 +187,10 @@ public partial class OobeWindow : NekoWindow
 
         PanelBlurToggle.IsChecked = settings.PanelBlur;
         ControlGlowToggle.IsChecked = settings.ControlGlow;
-        PanelOpacitySlider.Value = settings.PanelOpacity;
-        PanelOpacityValue.Text = $"{settings.PanelOpacity}%";
+        int panelOpacity = LocalSettings.NormalizePanelOpacity(settings.PanelOpacity);
+        if (panelOpacity != settings.PanelOpacity) settings.PanelOpacity = panelOpacity;
+        PanelOpacitySlider.Value = panelOpacity;
+        PanelOpacityValue.Text = $"{panelOpacity}%";
         BackgroundOpacitySlider.Value = settings.BackgroundOpacity;
         BackgroundOpacityValue.Text = $"{settings.BackgroundOpacity}%";
 
@@ -689,7 +691,7 @@ public partial class OobeWindow : NekoWindow
 
     private void OnPanelOpacityChanged(object? sender, RangeBaseValueChangedEventArgs e)
     {
-        int value = (int)Math.Round(e.NewValue);
+        int value = LocalSettings.NormalizePanelOpacity((int)Math.Round(e.NewValue));
         PanelOpacityValue.Text = $"{value}%";
         if (_initializing) return;
 
@@ -882,27 +884,28 @@ public partial class OobeWindow : NekoWindow
         bool inApp = on && service.UsesInAppSurface;
 
         double bgOpacity = Math.Clamp(LocalSettings.Current.BackgroundOpacity, 0, 100) / 100.0;
-        bool seeThrough = bgOpacity < 0.999;
+        bool gradientSeeThrough = !on && bgOpacity < 0.999;
+        bool transparentBackdrop = on || gradientSeeThrough;
         IBrush surface = ThemeTokens.Brush("NekoSurfaceBrush");
 
         OobeWallpaper.IsVisible = inApp;
-        OobeWallpaper.Opacity = bgOpacity;
+        OobeWallpaper.Opacity = 1;
         OobeWallpaper.SetBlurPercent(inApp ? service.BlurPercent : 0);
-        WallpaperDimLayer.IsVisible = on && service.DimPercent > 0;
-        WallpaperDimLayer.Opacity = Math.Clamp(service.DimPercent, 0, 100) / 100.0;
+        WallpaperDimLayer.IsVisible = on;
+        WallpaperDimLayer.Opacity = on ? WallpaperService.EffectiveDimOpacity(service.DimPercent) : 0;
         BackdropLayer.IsVisible = !on;
         BackdropLayer.Opacity = bgOpacity;
 
-        RootPanel.Background = (on || seeThrough) ? Brushes.Transparent : surface;
-        Background = (on || seeThrough) ? Brushes.Transparent : surface;
+        RootPanel.Background = transparentBackdrop ? Brushes.Transparent : surface;
+        Background = transparentBackdrop ? Brushes.Transparent : surface;
 
-        if (inApp && !seeThrough)
+        if (inApp)
         {
             TransparencyLevelHint = [WindowTransparencyLevel.None];
         }
         else
         {
-            TransparencyLevelHint = (on || seeThrough)
+            TransparencyLevelHint = transparentBackdrop
                 ? [WindowTransparencyLevel.Transparent]
                 : LocalSettings.Current.PanelBlur
                     ? [WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.None]
