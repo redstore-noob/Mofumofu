@@ -1082,5 +1082,25 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 - 无头抓帧核对过 NekoUI 工具列表（深 / 浅 / 窄窗）、10 个内置工具独立页、OreUI 工具列表与工具页；未在带显示器的机器上实测真机帧时间与实际观感。
 
 
+## 20. 第七轮：界面反馈修复（工具返回、实例列表、下载独立页与按钮裁切）
 
+这一轮处理新一轮界面反馈：工具页返回路径、实例页接管内容管理入口、实例列表信息排布、按钮文字裁切、下载内容独立页，以及两套 UI 主页默认网格一致性。
 
+### 20.1 工具与实例页
+- **工具页返回主页**：`CreatorView.OnToolBackClick` 改为调用 `Shell.BackToDesktop()`，工具页左上角返回不再经过工具列表；列表仍由侧栏「工具」、开始菜单「打开工具页」与启动台工具文件夹入口进入。`StartMenuToolsTests.ToolBackButtonReturnsDirectlyToHomeInsteadOfToolList` 回归。
+- **Replay / 投影文件移入实例页**：`CreatorToolCatalog` 移除 `replay`、`packs` 两个工具，原 `CreatorView.Content/Replay/Packs` 页面逻辑整理为 `Views/Tools/ContentManagerPages.cs`；`InstancesView` 顶栏新增「Replay 管理」「投影文件管理」入口，点击后进入实例页内的独立子页（页头带 `page-back` 返回按钮，返回实例列表），离开实例页时自动收起子页。工具列表精简为 8 项，工具页横幅文案同步移除「录像」字样。
+- **实例列表信息优化**：`InstanceItemTemplate` 改为两行布局：名称与上次游玩时间同一行（时间右对齐、更小字号），版本与加载器独占第二行获得完整宽度；`InstanceInfo.HasDistinctVersion` 在实例名等于版本号时隐藏重复的版本号与分隔点。`InstancesContentManagerTests` 覆盖入口、子页返回与模板结构。
+
+### 20.2 按钮文字与下载独立页
+- **按钮文字被裁切**：根因是按钮模板的垂直内边距与固定高度不匹配。NekoUI `NekoButtonBase` 与 `AppStyles Button.primary` 垂直内边距由 8 收到 6；OreUI `OreControls` 基础按钮由 14,7 改为 14,3，`OreWindowChrome` 覆盖 `Button.primary 16,3`、`Button.ghost 13,3`、`Button.pill 13,3`，`OreGalleryOverrides` 同步为 14,3。`ButtonTextClippingTests` 在 NekoUI / OreUI 下对插件页与普通固定高度按钮断言 `TextBlock.Bounds.Height >= TextLayout.Height`。
+- **下载内容独立页**：`DownloadView` 拆为 `DownloadHome` 与 `DownloadDetailPage` 两层；点击 Minecraft 版本（`MinecraftInstallPanel`）或 Mod / 整合包 / 光影 / 资源包详情（`ResourceDetailPanel`）后隐藏下载首页与侧栏，整页展示原面板布局，页头左上角 `DetailPageBackButton`（`page-back`）返回原下载界面；面板内部旧返回箭头移除，原安装布局（加载器、实例名、开始安装）与详情布局保持。新增 `Download.Minecraft.PageTitle` 七语言文案。`DownloadDetailPageTests` 覆盖安装页与详情页的进入 / 返回。
+
+### 20.3 主页默认网格一致性
+- 核对 NekoUI 与 OreUI 的主页小组件数据：两套界面共用 `WidgetRegistry.DefaultLayout` 与 `LocalSettings.DefaultHomeGridColumns/Rows`（20×9），切换风格时保留用户自定义布局且宿主边界一致。
+- 新增 `HomeWidgetLayoutTests`：两套界面下默认网格、默认占位与宿主边界字符串完全一致；自定义布局在风格往返切换后不变。
+
+### 20.4 验证
+- `dotnet build Mofumofu.slnx -v q`：0 错误，20 个警告。
+- `dotnet test tests/Mofumofu.Launcher.Tests --no-build --blame-hang-timeout 180s`：415 项全部通过（约 2 分 46 秒）。
+- `dotnet test tests/MofuCore.Tests/MofuCore.Tests.csproj`：91 项全部通过（约 221 毫秒）。
+- 无头抓帧核对过：OreUI 插件页顶部按钮文字完整、下载安装独立页（左上角返回与标题）、实例页列表（名称/时间/版本加载器两行排布）与 Replay 子页、工具列表 8 项；未在带显示器的机器上实测真机观感。
