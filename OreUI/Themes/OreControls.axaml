@@ -615,76 +615,94 @@
         </ControlTheme>
 
         <!-- ============================== ScrollBar ============================== -->
-        <ControlTheme x:Key="{x:Type ScrollBar}" TargetType="ScrollBar">
+        <!-- 轨道两侧的翻页按钮：整条命中区都能点一下翻一页，但不绘制任何内容、不抢焦点。 -->
+        <ControlTheme x:Key="OreScrollPageButton" TargetType="RepeatButton">
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="MinWidth" Value="12"/>
-            <Setter Property="MinHeight" Value="12"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="Transparent"/>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+
+        <!-- 滑块：OreUI 的硬边方块，1px 描边；悬停 / 按下直接切色，不声明任何过渡动画。 -->
+        <ControlTheme x:Key="OreScrollThumb" TargetType="Thumb">
+            <Setter Property="Background" Value="{DynamicResource OreGrayDarkBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="0"/>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource OreGrayMidBrush}"/>
+            </Style>
+            <Style Selector="^:pressed">
+                <Setter Property="Background" Value="{DynamicResource OreAccentBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource OreAccentDeepBrush}"/>
+            </Style>
+            <Style Selector="^:disabled">
+                <Setter Property="Opacity" Value="0.4"/>
+            </Style>
+        </ControlTheme>
+
+        <!-- 原生 ScrollBar：直接使用 Track / Thumb / 翻页按钮，只通过 ControlTheme 换成 OreUI 方块滚动条。 -->
+        <ControlTheme x:Key="{x:Type ScrollBar}" TargetType="ScrollBar">
+            <Setter Property="Background" Value="{DynamicResource OrePanelDeepBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="PART_RootBorder"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="0">
+                        <Track Name="PART_Track"
+                               Orientation="{TemplateBinding Orientation}"
+                               Minimum="{TemplateBinding Minimum}"
+                               Maximum="{TemplateBinding Maximum}"
+                               Value="{TemplateBinding Value, Mode=TwoWay}"
+                               ViewportSize="{TemplateBinding ViewportSize}"
+                               DeferThumbDrag="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}">
+                            <Track.DecreaseButton>
+                                <RepeatButton Name="PART_PageUpButton" Theme="{StaticResource OreScrollPageButton}"/>
+                            </Track.DecreaseButton>
+                            <Track.IncreaseButton>
+                                <RepeatButton Name="PART_PageDownButton" Theme="{StaticResource OreScrollPageButton}"/>
+                            </Track.IncreaseButton>
+                            <Thumb Name="PART_Thumb" Theme="{StaticResource OreScrollThumb}" Margin="1"/>
+                        </Track>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
             <Style Selector="^:vertical">
-                <Setter Property="Template">
-                    <ControlTemplate>
-                        <Panel Background="Transparent">
-                            <Track x:Name="PART_Track"
-                                   Orientation="Vertical"
-                                   IsDirectionReversed="True"
-                                   Minimum="{TemplateBinding Minimum}"
-                                   Maximum="{TemplateBinding Maximum}"
-                                   Value="{TemplateBinding Value, Mode=TwoWay}"
-                                   ViewportSize="{TemplateBinding ViewportSize}"
-                                   DeferThumbDrag="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}">
-                                <Track.DecreaseButton>
-                                    <RepeatButton Name="PART_PageUpButton" Focusable="False" IsVisible="False" Background="Transparent"/>
-                                </Track.DecreaseButton>
-                                <Track.IncreaseButton>
-                                    <RepeatButton Name="PART_PageDownButton" Focusable="False" IsVisible="False" Background="Transparent"/>
-                                </Track.IncreaseButton>
-                                <Thumb x:Name="PART_Thumb" Margin="2" MinWidth="6" MinHeight="6"
-                                       Background="{DynamicResource OreGrayDarkBrush}">
-                                    <Thumb.Template>
-                                        <ControlTemplate>
-                                            <Border Background="{TemplateBinding Background}" CornerRadius="0"
-                                                    BorderBrush="{DynamicResource OreButtonBorderBrush}" BorderThickness="1"/>
-                                        </ControlTemplate>
-                                    </Thumb.Template>
-                                </Thumb>
-                            </Track>
-                            <RepeatButton Name="PART_LineUpButton" Focusable="False" IsVisible="False" Background="Transparent"/>
-                            <RepeatButton Name="PART_LineDownButton" Focusable="False" IsVisible="False" Background="Transparent"/>
-                        </Panel>
-                    </ControlTemplate>
-                </Setter>
+                <Setter Property="Width" Value="12"/>
+                <Style Selector="^ /template/ Track#PART_Track">
+                    <Setter Property="IsDirectionReversed" Value="True"/>
+                </Style>
+                <Style Selector="^ /template/ Thumb#PART_Thumb">
+                    <Setter Property="MinHeight" Value="24"/>
+                </Style>
             </Style>
             <Style Selector="^:horizontal">
-                <Setter Property="Template">
-                    <ControlTemplate>
-                        <Panel Background="Transparent">
-                            <Track x:Name="PART_Track"
-                                   Orientation="Horizontal"
-                                   Minimum="{TemplateBinding Minimum}"
-                                   Maximum="{TemplateBinding Maximum}"
-                                   Value="{TemplateBinding Value, Mode=TwoWay}"
-                                   ViewportSize="{TemplateBinding ViewportSize}"
-                                   DeferThumbDrag="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}">
-                                <Track.DecreaseButton>
-                                    <RepeatButton Name="PART_PageUpButton" Focusable="False" IsVisible="False" Background="Transparent"/>
-                                </Track.DecreaseButton>
-                                <Track.IncreaseButton>
-                                    <RepeatButton Name="PART_PageDownButton" Focusable="False" IsVisible="False" Background="Transparent"/>
-                                </Track.IncreaseButton>
-                                <Thumb x:Name="PART_Thumb" Margin="2" MinWidth="6" MinHeight="6"
-                                       Background="{DynamicResource OreGrayDarkBrush}">
-                                    <Thumb.Template>
-                                        <ControlTemplate>
-                                            <Border Background="{TemplateBinding Background}" CornerRadius="0"
-                                                    BorderBrush="{DynamicResource OreButtonBorderBrush}" BorderThickness="1"/>
-                                        </ControlTemplate>
-                                    </Thumb.Template>
-                                </Thumb>
-                            </Track>
-                            <RepeatButton Name="PART_LineUpButton" Focusable="False" IsVisible="False" Background="Transparent"/>
-                            <RepeatButton Name="PART_LineDownButton" Focusable="False" IsVisible="False" Background="Transparent"/>
-                        </Panel>
-                    </ControlTemplate>
-                </Setter>
+                <Setter Property="Height" Value="12"/>
+                <Style Selector="^ /template/ Track#PART_Track">
+                    <Setter Property="IsDirectionReversed" Value="False"/>
+                </Style>
+                <Style Selector="^ /template/ Thumb#PART_Thumb">
+                    <Setter Property="MinWidth" Value="24"/>
+                </Style>
+            </Style>
+            <Style Selector="^:disabled">
+                <Setter Property="Opacity" Value="0.4"/>
             </Style>
         </ControlTheme>
 
@@ -1132,11 +1150,4 @@
         <Setter Property="Opacity" Value="0.5"/>
     </Style>
 
-    <!-- ============================== ScrollBar 状态 ============================== -->
-    <Style Selector="ScrollBar:pointerover /template/ Thumb#PART_Thumb">
-        <Setter Property="Background" Value="{DynamicResource OreGrayMidBrush}"/>
-    </Style>
-    <Style Selector="ScrollBar:disabled">
-        <Setter Property="Opacity" Value="0.4"/>
-    </Style>
 </Styles>

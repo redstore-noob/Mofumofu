@@ -4,15 +4,17 @@ using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Mofumofu.Launcher.Services;
 using Xunit;
 
 namespace Mofumofu.Launcher.Tests;
 
 /// <summary>
-/// NekoUI 细线滚动条回归：默认主题必须解析成新的 slim 主题（12px 命中区、无箭头按钮、
-/// 静默态 4px 胶囊），并且横向 / 纵向两套布局都能真正排出来。
+/// NekoUI / OreUI 原生 ScrollBar 回归：两套主题都基于原生 Track + Thumb，
+/// 无过渡动画；Neko 是 12px 命中区 + 6px 胶囊，Ore 是 12px 方块轨道 + 8px 方块滑块。
 /// </summary>
 public class ScrollBarThemeTests
 {
@@ -224,6 +226,214 @@ public class ScrollBarThemeTests
                 transition => transition.Property == Thumb.MarginProperty);
 
             window.Close();
+        });
+    }
+
+    private static void AssertNoTransitions(Animatable element, string label)
+    {
+        Assert.True(element.Transitions is null || element.Transitions.Count == 0,
+            label + " 不允许有过渡动画");
+    }
+
+    private static void AssertScrollBarTreeHasNoAnimations(ScrollBar bar)
+    {
+        AssertNoTransitions(bar, "ScrollBar");
+        foreach (Animatable element in bar.GetVisualDescendants().OfType<Animatable>())
+        {
+            AssertNoTransitions(element, element.GetType().Name + (element is Control { Name: { Length: > 0 } name } ? "#" + name : string.Empty));
+        }
+    }
+
+    /// <summary>
+    /// 原生 Track 必须真正绑定 ScrollBar 的方向；否则横向滚动条内部仍是纵向 Track，
+    /// 滑块长度与位置会全部算错。
+    /// </summary>
+    [Fact]
+    public void NativeTrackMatchesScrollBarOrientation()
+    {
+        HeadlessUi.Run(() =>
+        {
+            ScrollBar vertical = Host(Viewer(Orientation.Vertical), out Window vWindow);
+            try
+            {
+                Track vTrack = vertical.GetVisualDescendants().OfType<Track>().Single();
+                Assert.Equal(Orientation.Vertical, vTrack.Orientation);
+                Assert.True(vTrack.IsDirectionReversed);
+                AssertScrollBarTreeHasNoAnimations(vertical);
+            }
+            finally
+            {
+                vWindow.Close();
+            }
+
+            ScrollBar horizontal = Host(Viewer(Orientation.Horizontal), out Window hWindow);
+            try
+            {
+                Track hTrack = horizontal.GetVisualDescendants().OfType<Track>().Single();
+                Assert.Equal(Orientation.Horizontal, hTrack.Orientation);
+                Assert.False(hTrack.IsDirectionReversed);
+                AssertScrollBarTreeHasNoAnimations(horizontal);
+            }
+            finally
+            {
+                hWindow.Close();
+            }
+        });
+    }
+
+    /// <summary>
+    /// OreUI 原生 ScrollBar：12px 方块轨道 + 8px 方块滑块、直角、无箭头、无任何过渡动画，
+    /// 并跟随 OreUI 深浅色令牌切换轨道底色。
+    /// </summary>
+    [Fact]
+    public void OreUiScrollBarUsesNativeSquareStyleWithoutAnimations()
+    {
+        HeadlessUi.Run(() =>
+        {
+            var settings = LocalSettings.Current;
+            string originalStyle = settings.UiStyle;
+            string originalTheme = settings.Theme;
+            try
+            {
+                settings.UiStyle = "oreui";
+                settings.Theme = "light";
+                ThemeManager.Apply("light", settings.AccentColor);
+
+                ScrollBar vertical = Host(Viewer(Orientation.Vertical), out Window vWindow);
+                try
+                {
+                    Assert.True(vertical.IsVisible, "内容溢出时纵向滚动条应可见");
+                    Assert.Equal(12, vertical.Bounds.Width, 0.5);
+                    Assert.DoesNotContain(vertical.GetVisualDescendants().OfType<RepeatButton>(),
+                        button => button.Name is "PART_LineUpButton" or "PART_LineDownButton");
+
+                    Track track = vertical.GetVisualDescendants().OfType<Track>().Single();
+                    Assert.Equal(Orientation.Vertical, track.Orientation);
+                    Assert.True(track.IsDirectionReversed);
+
+                    Thumb thumb = vertical.GetVisualDescendants().OfType<Thumb>().Single();
+                    Assert.Equal(new CornerRadius(0), thumb.CornerRadius);
+                    Assert.Equal(8, thumb.Bounds.Width, 1.0);
+                    Assert.True(thumb.Bounds.Height >= 24, "纵向滑块长度不应短于最小长度");
+
+                    Border thumbBorder = thumb.GetVisualDescendants().OfType<Border>().First();
+                    Assert.Equal(new CornerRadius(0), thumbBorder.CornerRadius);
+                    Assert.Equal(Color.Parse("#F4F6F9"), Assert.IsType<SolidColorBrush>(vertical.Background).Color);
+
+                    AssertScrollBarTreeHasNoAnimations(vertical);
+                }
+                finally
+                {
+                    vWindow.Close();
+                }
+
+                ScrollBar horizontal = Host(Viewer(Orientation.Horizontal), out Window hWindow);
+                try
+                {
+                    Assert.True(horizontal.IsVisible, "内容溢出时横向滚动条应可见");
+                    Assert.Equal(12, horizontal.Bounds.Height, 0.5);
+
+                    Track track = horizontal.GetVisualDescendants().OfType<Track>().Single();
+                    Assert.Equal(Orientation.Horizontal, track.Orientation);
+                    Assert.False(track.IsDirectionReversed);
+
+                    Thumb thumb = horizontal.GetVisualDescendants().OfType<Thumb>().Single();
+                    Assert.Equal(new CornerRadius(0), thumb.CornerRadius);
+                    Assert.Equal(8, thumb.Bounds.Height, 1.0);
+                    Assert.True(thumb.Bounds.Width >= 24, "横向滑块长度不应短于最小长度");
+                    AssertScrollBarTreeHasNoAnimations(horizontal);
+                }
+                finally
+                {
+                    hWindow.Close();
+                }
+
+                settings.Theme = "dark";
+                ThemeManager.Apply("dark", settings.AccentColor);
+                ScrollBar darkBar = Host(Viewer(Orientation.Vertical), out Window dWindow);
+                try
+                {
+                    Assert.Equal(Color.Parse("#242425"), Assert.IsType<SolidColorBrush>(darkBar.Background).Color);
+                }
+                finally
+                {
+                    dWindow.Close();
+                }
+            }
+            finally
+            {
+                settings.UiStyle = originalStyle;
+                settings.Theme = originalTheme;
+                ThemeManager.Apply(originalTheme, settings.AccentColor);
+            }
+        });
+    }
+
+    /// <summary>
+    /// NekoUI ↔ OreUI 热切换时，已经挂载的 ScrollBar 必须同步换成对应原生主题，
+    /// 不能残留上一套 UI 的滑块尺寸或圆角。
+    /// </summary>
+    [Fact]
+    public void ScrollBarFollowsUiStyleSwitchWithoutResidue()
+    {
+        HeadlessUi.Run(() =>
+        {
+            var settings = LocalSettings.Current;
+            string originalStyle = settings.UiStyle;
+            string originalTheme = settings.Theme;
+            try
+            {
+                settings.Theme = "dark";
+                settings.UiStyle = "neko";
+                ThemeManager.Apply("dark", settings.AccentColor);
+
+                ScrollViewer viewer = Viewer(Orientation.Vertical);
+                ScrollBar bar = Host(viewer, out Window window);
+                try
+                {
+                    Thumb thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
+                    Assert.Equal(6, thumb.Bounds.Width, 0.5);
+                    Assert.NotEqual(new CornerRadius(0), thumb.CornerRadius);
+
+                    settings.UiStyle = "oreui";
+                    ThemeManager.Apply("dark", settings.AccentColor);
+                    Dispatcher.UIThread.RunJobs();
+                    window.Measure(new Size(280, 180));
+                    window.Arrange(new Rect(0, 0, 280, 180));
+                    Dispatcher.UIThread.RunJobs();
+
+                    // ScrollViewer 自身也会随风格切换模板，重新从当前视觉树取新的 ScrollBar。
+                    bar = viewer.GetVisualDescendants().OfType<ScrollBar>()
+                        .First(candidate => candidate.Orientation == Orientation.Vertical);
+                    thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
+                    Assert.Equal(new CornerRadius(0), thumb.CornerRadius);
+                    Assert.Equal(8, thumb.Bounds.Width, 1.0);
+                    AssertScrollBarTreeHasNoAnimations(bar);
+
+                    settings.UiStyle = "neko";
+                    ThemeManager.Apply("dark", settings.AccentColor);
+                    Dispatcher.UIThread.RunJobs();
+                    window.Measure(new Size(280, 180));
+                    window.Arrange(new Rect(0, 0, 280, 180));
+                    Dispatcher.UIThread.RunJobs();
+
+                    bar = viewer.GetVisualDescendants().OfType<ScrollBar>()
+                        .First(candidate => candidate.Orientation == Orientation.Vertical);
+                    thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
+                    Assert.Equal(6, thumb.Bounds.Width, 0.5);
+                    Assert.NotEqual(new CornerRadius(0), thumb.CornerRadius);
+                }
+                finally
+                {
+                    window.Close();
+                }
+            }
+            finally
+            {
+                settings.UiStyle = originalStyle;
+                settings.Theme = originalTheme;
+                ThemeManager.Apply(originalTheme, settings.AccentColor);
+            }
         });
     }
 }

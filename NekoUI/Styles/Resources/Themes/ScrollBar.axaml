@@ -1,291 +1,36 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:system="clr-namespace:System;assembly=netstandard">
+  <!--
+      NekoUI 原生 ScrollBar 样式：
+      - 直接基于 Avalonia 原生 ScrollBar（PART_Track / PART_Thumb / PART_PageUpButton / PART_PageDownButton），
+        只通过 ControlTheme 改外观，不改滚动行为。
+      - 无箭头按钮、无任何过渡动画；滑块尺寸在收起 / 展开两种状态下保持一致，
+        避免 Track 在滚动时按新长度重算滑块位置导致抖动。
+      - 命中区固定 12px，滑块 6px 胶囊；轨道底色只在指针移上滚动条时出现。
+  -->
   <Design.PreviewWith>
     <Border Padding="20">
-      <StackPanel Spacing="8">
-        <TextBlock>NekoUI ScrollBar</TextBlock>
-        <StackPanel Orientation="Horizontal" Spacing="20">
-          <StackPanel Spacing="20">
-            <ScrollBar Orientation="Horizontal" AllowAutoHide="False" VerticalAlignment="Center" Width="100" />
-            <ScrollBar Orientation="Horizontal" AllowAutoHide="False" VerticalAlignment="Center" Width="100" IsEnabled="False" />
-            <ScrollBar Orientation="Horizontal" AllowAutoHide="True" VerticalAlignment="Center" Width="100" />
-            <ScrollBar Orientation="Horizontal" AllowAutoHide="True" VerticalAlignment="Center" Width="100" IsEnabled="False" />
+      <StackPanel Spacing="12">
+        <TextBlock>NekoUI 原生 ScrollBar</TextBlock>
+        <StackPanel Orientation="Horizontal" Spacing="24">
+          <StackPanel Spacing="12">
+            <ScrollBar Orientation="Horizontal" AllowAutoHide="False" VerticalAlignment="Center" Width="120" />
+            <ScrollBar Orientation="Horizontal" AllowAutoHide="False" VerticalAlignment="Center" Width="120" IsEnabled="False" />
+            <ScrollBar Orientation="Horizontal" AllowAutoHide="True" VerticalAlignment="Center" Width="120" />
           </StackPanel>
-          <ScrollBar Orientation="Vertical" AllowAutoHide="False" HorizontalAlignment="Center" Height="100" />
-          <ScrollBar Orientation="Vertical" AllowAutoHide="False" HorizontalAlignment="Center" Height="100" IsEnabled="False" />
-          <ScrollBar Orientation="Vertical" AllowAutoHide="True" HorizontalAlignment="Center" Height="100" />
-          <ScrollBar Orientation="Vertical" AllowAutoHide="True" HorizontalAlignment="Center" Height="100" IsEnabled="False" />
-        </StackPanel>
-
-        <TextBlock>Modern ScrollBar</TextBlock>
-        <StackPanel Orientation="Horizontal" Spacing="20">
-          <StackPanel.Styles>
-            <Style Selector="ScrollBar">
-              <Setter Property="Theme" Value="{StaticResource NekoModernScrollBar}" />
-            </Style>
-          </StackPanel.Styles>
-          <StackPanel Spacing="20">
-            <ScrollBar Orientation="Horizontal" AllowAutoHide="False" VerticalAlignment="Center" Width="100" />
-            <ScrollBar Orientation="Horizontal" AllowAutoHide="False" VerticalAlignment="Center" Width="100" IsEnabled="False" />
-            <ScrollBar Orientation="Horizontal" AllowAutoHide="True" VerticalAlignment="Center" Width="100" />
-            <ScrollBar Orientation="Horizontal" AllowAutoHide="True" VerticalAlignment="Center" Width="100" IsEnabled="False" />
-          </StackPanel>
-          <ScrollBar Orientation="Vertical" AllowAutoHide="False" HorizontalAlignment="Center" Height="100" />
-          <ScrollBar Orientation="Vertical" AllowAutoHide="False" HorizontalAlignment="Center" Height="100" IsEnabled="False" />
-          <ScrollBar Orientation="Vertical" AllowAutoHide="True" HorizontalAlignment="Center" Height="100" />
-          <ScrollBar Orientation="Vertical" AllowAutoHide="True" HorizontalAlignment="Center" Height="100" IsEnabled="False" />
+          <ScrollBar Orientation="Vertical" AllowAutoHide="False" HorizontalAlignment="Center" Height="120" />
+          <ScrollBar Orientation="Vertical" AllowAutoHide="False" HorizontalAlignment="Center" Height="120" IsEnabled="False" />
+          <ScrollBar Orientation="Vertical" AllowAutoHide="True" HorizontalAlignment="Center" Height="120" />
         </StackPanel>
       </StackPanel>
-
     </Border>
   </Design.PreviewWith>
+
   <system:Double x:Key="ScrollBarThumbMinimumLength">24</system:Double>
-  <system:Double x:Key="ModernScrollBarThumbMinimumLength">36</system:Double>
-
-  <ControlTheme x:Key="ModernSimpleScrollThumb" TargetType="Thumb">
-    <Setter Property="Background" Value="{DynamicResource NekoBodyBrush}" />
-    <Setter Property="Template">
-      <ControlTemplate>
-        <Border Name="PART_RootBorder"
-                Background="{TemplateBinding Background}"
-                BorderBrush="{TemplateBinding BorderBrush}"
-                BorderThickness="{TemplateBinding BorderThickness}"
-                CornerRadius="{TemplateBinding CornerRadius}" />
-      </ControlTemplate>
-    </Setter>
-
-    <Style Selector="^ /template/ Border#PART_RootBorder">
-      <Setter Property="Opacity" Value="0.32" />
-    </Style>
-
-    <Style Selector="^:pointerover /template/ Border#PART_RootBorder">
-      <Setter Property="Opacity" Value="0.4" />
-    </Style>
-
-    <Style Selector="^:pressed /template/ Border#PART_RootBorder">
-      <Setter Property="Opacity" Value="0.6" />
-    </Style>
-
-    <Style Selector="^:disabled /template/ Border#PART_RootBorder">
-      <Setter Property="Opacity" Value="0" />
-    </Style>
-  </ControlTheme>
-
-  <ControlTheme x:Key="ModernSimpleScrollArrowButton" TargetType="RepeatButton">
-    <Setter Property="Background" Value="{DynamicResource NekoSelectionBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource NekoBodyBrush}" />
-    <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="{DynamicResource ShapeCornerNone}" />
-    <Setter Property="Padding" Value="4" />
-    <Setter Property="Height" Value="16" />
-    <Setter Property="Width" Value="16" />
-    <Setter Property="Template">
-      <ControlTemplate>
-        <Border Name="PART_RootBorder"
-                Background="{TemplateBinding Background}"
-                BorderBrush="{TemplateBinding BorderBrush}"
-                BorderThickness="{TemplateBinding BorderThickness}"
-                CornerRadius="{TemplateBinding CornerRadius}">
-          <ContentPresenter Name="PART_ContentPresenter"
-                            Content="{TemplateBinding Content}" />
-        </Border>
-      </ControlTemplate>
-    </Setter>
-
-    <Style Selector="^ /template/ Border#PART_RootBorder">
-      <Setter Property="Opacity" Value="0.7" />
-    </Style>
-
-    <Style Selector="^:pointerover /template/ Border#PART_RootBorder,
-                         ^:pressed /template/ Border#PART_RootBorder">
-      <Setter Property="Opacity" Value="1" />
-    </Style>
-
-    <Style Selector="^:disabled /template/ Border#PART_RootBorder">
-      <Setter Property="Opacity" Value="0.32" />
-    </Style>
-  </ControlTheme>
-
-  <ControlTheme x:Key="ModernSimpleScrollLineButton" TargetType="RepeatButton">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="Template">
-      <ControlTemplate>
-        <ContentPresenter Background="{TemplateBinding Background}"
-                          Content="{TemplateBinding Content}"
-                          ContentTemplate="{TemplateBinding ContentTemplate}" />
-      </ControlTemplate>
-    </Setter>
-  </ControlTheme>
-
-  <ControlTheme x:Key="NekoThemeScrollBar" TargetType="ScrollBar">
-    <Setter Property="CornerRadius" Value="{DynamicResource ShapeCornerNone}" />
-    <Setter Property="Background" Value="{x:Null}" />
-    <Setter Property="Template">
-      <ControlTemplate>
-        <Border Name="PART_RootBorder"
-                Background="{TemplateBinding Background}"
-                BorderBrush="{TemplateBinding BorderBrush}"
-                BorderThickness="{TemplateBinding BorderThickness}"
-                CornerRadius="{TemplateBinding CornerRadius}">
-          <DockPanel Name="PART_RootPanel"
-                     Background="Transparent">
-            <RepeatButton Name="PART_LineUpButton" />
-            <RepeatButton Name="PART_LineDownButton" />
-
-            <Track Name="PART_Track"
-                   Maximum="{TemplateBinding Maximum}"
-                   Minimum="{TemplateBinding Minimum}"
-                   Value="{TemplateBinding Value, Mode=TwoWay}"
-                   ViewportSize="{TemplateBinding ViewportSize}"
-                   Orientation="{TemplateBinding Orientation}">
-              <Track.DecreaseButton>
-                <RepeatButton Name="PART_PageUpButton"
-                              Theme="{StaticResource ModernSimpleScrollLineButton}" />
-              </Track.DecreaseButton>
-              <Track.IncreaseButton>
-                <RepeatButton Name="PART_PageDownButton"
-                              Theme="{StaticResource ModernSimpleScrollLineButton}" />
-              </Track.IncreaseButton>
-              <Thumb Name="PART_Thumb"
-                     Theme="{StaticResource ModernSimpleScrollThumb}" />
-            </Track>
-          </DockPanel>
-        </Border>
-      </ControlTemplate>
-    </Setter>
-
-    <Style Selector="^ /template/ RepeatButton#PART_LineUpButton">
-      <Setter Property="Focusable" Value="False" />
-      <Setter Property="Theme" Value="{StaticResource ModernSimpleScrollArrowButton}" />
-    </Style>
-
-    <Style Selector="^ /template/ RepeatButton#PART_LineDownButton">
-      <Setter Property="Focusable" Value="False" />
-      <Setter Property="Theme" Value="{StaticResource ModernSimpleScrollArrowButton}" />
-    </Style>
-
-    <Style Selector="^ /template/ RepeatButton#PART_PageUpButton">
-      <Setter Property="Focusable" Value="False" />
-    </Style>
-
-    <Style Selector="^ /template/ RepeatButton#PART_PageDownButton">
-      <Setter Property="Focusable" Value="False" />
-    </Style>
-
-    <Style Selector="^:vertical">
-      <Style Selector="^ /template/ Thumb#PART_Thumb">
-        <Setter Property="MinHeight" Value="{DynamicResource ScrollBarThumbMinimumLength}" />
-      </Style>
-
-      <Style Selector="^ /template/ Track#PART_Track">
-        <Setter Property="DockPanel.Dock" Value="Right" />
-      </Style>
-
-      <Style Selector="^ /template/ Track#PART_Track">
-        <Setter Property="IsDirectionReversed" Value="True" />
-      </Style>
-
-      <Style Selector="^ /template/ RepeatButton#PART_LineUpButton">
-        <Setter Property="DockPanel.Dock" Value="Top" />
-        <Setter Property="Content">
-          <Template>
-            <Path Data="M13,20H11V8L5.5,13.5L4.08,12.08L12,4.16L19.92,12.08L18.5,13.5L13,8V20Z"
-                  Fill="{DynamicResource NekoBodyBrush}"
-                  Width="8" Height="8" HorizontalAlignment="Center" VerticalAlignment="Center"
-                  Stretch="Uniform" />
-          </Template>
-        </Setter>
-      </Style>
-
-      <Style Selector="^ /template/ RepeatButton#PART_LineDownButton">
-        <Setter Property="DockPanel.Dock" Value="Bottom" />
-        <Setter Property="Content">
-          <Template>
-            <Path Data="M11,4H13V16L18.5,10.5L19.92,11.92L12,19.84L4.08,11.92L5.5,10.5L11,16V4Z"
-                  Fill="{DynamicResource NekoBodyBrush}"
-                  Width="8" Height="8" HorizontalAlignment="Center" VerticalAlignment="Center"
-                  Stretch="Uniform" />
-          </Template>
-        </Setter>
-      </Style>
-
-      <Style Selector="^[IsExpanded=False]">
-        <Style Selector="^ /template/ Track#PART_Track">
-          <Setter Property="Width" Value="8" />
-          <Setter Property="RenderTransform" Value="translateX(4px)" />
-        </Style>
-
-        <Style Selector="^ /template/ RepeatButton#PART_LineUpButton">
-          <Setter Property="Opacity" Value="0" />
-        </Style>
-
-        <Style Selector="^ /template/ RepeatButton#PART_LineDownButton">
-          <Setter Property="Opacity" Value="0" />
-        </Style>
-      </Style>
-    </Style>
-
-    <Style Selector="^:horizontal">
-      <Style Selector="^ /template/ Thumb#PART_Thumb">
-        <Setter Property="MinWidth" Value="{DynamicResource ScrollBarThumbMinimumLength}" />
-      </Style>
-
-      <Style Selector="^ /template/ Track#PART_Track">
-        <Setter Property="DockPanel.Dock" Value="Bottom" />
-      </Style>
-
-      <Style Selector="^ /template/ RepeatButton#PART_LineUpButton">
-        <Setter Property="Theme" Value="{StaticResource ModernSimpleScrollArrowButton}" />
-        <Setter Property="DockPanel.Dock" Value="Left" />
-        <Setter Property="Content">
-          <Template>
-            <Path Data="M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z"
-                  Fill="{DynamicResource NekoBodyBrush}"
-                  Width="8" Height="8" HorizontalAlignment="Center" VerticalAlignment="Center"
-                  Stretch="Uniform" />
-          </Template>
-        </Setter>
-      </Style>
-
-      <Style Selector="^ /template/ RepeatButton#PART_LineDownButton">
-        <Setter Property="DockPanel.Dock" Value="Right" />
-        <Setter Property="Content">
-          <Template>
-            <Path Data="M4,11V13H16L10.5,18.5L11.92,19.92L19.84,12L11.92,4.08L10.5,5.5L16,11H4Z"
-                  Fill="{DynamicResource NekoBodyBrush}"
-                  Width="8" Height="8" HorizontalAlignment="Center" VerticalAlignment="Center"
-                  Stretch="Uniform" />
-          </Template>
-        </Setter>
-      </Style>
-
-      <Style Selector="^[IsExpanded=False]">
-        <Style Selector="^ /template/ Track#PART_Track">
-          <Setter Property="Height" Value="8" />
-          <Setter Property="RenderTransform" Value="translateY(4px)" />
-        </Style>
-
-        <Style Selector="^ /template/ RepeatButton#PART_LineUpButton">
-          <Setter Property="Opacity" Value="0" />
-        </Style>
-
-        <Style Selector="^ /template/ RepeatButton#PART_LineDownButton">
-          <Setter Property="Opacity" Value="0" />
-        </Style>
-      </Style>
-    </Style>
-  </ControlTheme>
-
-  <!-- ================= Neko slim scrollbar (default) =================
-       设计目标：滚动条是一条低调的胶囊细线，不抢内容的视线；
-       指针移上来时轨道底色淡入、滑块变亮，按住拖动时滑块换成强调色。
-       彻底去掉上下/左右箭头按钮，命中区固定 12px（细线两侧留白），细线也点得到。
-       关键约束：滑块尺寸恒定（纵向 / 横向都是 6px）。滑块长度一变，
-       Track 就会按新长度重算滑块位置，滚动过程中滑块会一直来回跳。 -->
   <system:Double x:Key="NekoScrollBarHitThickness">12</system:Double>
 
-  <!-- 轨道两侧的翻页按钮：整条命中区都能点一下翻一页，但不画任何东西。 -->
+  <!-- 轨道两侧的翻页按钮：整条命中区都能点一下翻一页，但不绘制任何内容。 -->
   <ControlTheme x:Key="NekoScrollPageButton" TargetType="RepeatButton">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Focusable" Value="False" />
@@ -296,12 +41,12 @@
     </Setter>
   </ControlTheme>
 
-  <!-- 滑块：颜色 / 透明度 / 边距全部挂在 Thumb 自身上（不碰模板子元素），
-       避免模板内 TemplateBinding 盖掉样式设置值。 -->
+  <!-- 滑块：颜色 / 透明度 / 边距全部挂在 Thumb 自身上，不碰模板子元素；
+       状态切换直接改属性值，不声明 Transitions，拖动时不会出现「自己往回缩」的动画。 -->
   <ControlTheme x:Key="NekoScrollThumb" TargetType="Thumb">
     <Setter Property="Background" Value="{DynamicResource NekoMutedBrush}" />
     <Setter Property="CornerRadius" Value="{DynamicResource ShapeScrollbar}" />
-    <Setter Property="Opacity" Value="0.45" />
+    <Setter Property="Opacity" Value="0.5" />
     <Setter Property="Template">
       <ControlTemplate>
         <Border Name="PART_RootBorder"
@@ -310,14 +55,8 @@
       </ControlTemplate>
     </Setter>
 
-    <!-- 滑块不做任何过渡动画：悬停 / 按下直接切到目标状态。
-         淡入淡出会让「按下」和「松手」之间有一段时间对不上，
-         拖动时尤其明显——看起来像滑块自己还在往回缩。
-         尺寸（Margin）本来就不能参与动画：尺寸一变，Track 会按新的滑块长度
-         重算滑块位置，滚动过程中滑块会一直来回跳。 -->
-
     <Style Selector="^:pointerover">
-      <Setter Property="Opacity" Value="0.75" />
+      <Setter Property="Opacity" Value="0.8" />
     </Style>
 
     <Style Selector="^:pressed">
@@ -331,23 +70,26 @@
   </ControlTheme>
 
   <ControlTheme x:Key="NekoSlimScrollBar" TargetType="ScrollBar">
-    <Setter Property="Background" Value="{DynamicResource NekoBorderSubtleBrush}" />
+    <Setter Property="Background" Value="{DynamicResource NekoBorderBrush}" />
     <Setter Property="CornerRadius" Value="{DynamicResource ShapeScrollbar}" />
     <Setter Property="Template">
       <ControlTemplate>
         <Border Name="PART_RootBorder" Background="Transparent">
-          <!-- 轨道底色单独一层放在滑块下面：它的淡入淡出不能挂在轨道父容器上，
+          <!-- 轨道底色单独一层放在滑块下面：它的显隐不能挂在轨道父容器上，
                否则父容器 Opacity=0 会把滑块一起带走（静默态直接看不见滚动条）。 -->
           <Panel>
             <Border Name="PART_TrackBackground"
                     Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
                     CornerRadius="{TemplateBinding CornerRadius}" />
             <Track Name="PART_Track"
-                   Maximum="{TemplateBinding Maximum}"
+                   Orientation="{TemplateBinding Orientation}"
                    Minimum="{TemplateBinding Minimum}"
+                   Maximum="{TemplateBinding Maximum}"
                    Value="{TemplateBinding Value, Mode=TwoWay}"
                    ViewportSize="{TemplateBinding ViewportSize}"
-                   Orientation="{TemplateBinding Orientation}">
+                   DeferThumbDrag="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}">
               <Track.DecreaseButton>
                 <RepeatButton Name="PART_PageUpButton"
                               Theme="{StaticResource NekoScrollPageButton}" />
@@ -364,12 +106,11 @@
       </ControlTemplate>
     </Setter>
 
-    <!-- 轨道底色平时完全透明，指针移上滚动条才淡入。 -->
+    <!-- 轨道底色平时完全透明，指针移上滚动条立刻出现 / 移开立刻消失（无过渡）。 -->
     <Style Selector="^ /template/ Border#PART_TrackBackground">
       <Setter Property="Opacity" Value="0" />
     </Style>
 
-    <!-- 轨道底色同样不做淡入淡出：指针移上去立刻出现，移开立刻消失。 -->
     <Style Selector="^:pointerover /template/ Border#PART_TrackBackground">
       <Setter Property="Opacity" Value="1" />
     </Style>
@@ -381,7 +122,7 @@
         <Setter Property="IsDirectionReversed" Value="True" />
       </Style>
 
-      <!-- 滑块宽度固定 6px：展开 / 收起都不改尺寸，避免 Track 重算滑块位置造成跳动。 -->
+      <!-- 滑块宽度固定 6px（12px 命中区 - 左右各 3px 透明边），展开 / 收起都不改尺寸。 -->
       <Style Selector="^ /template/ Thumb#PART_Thumb">
         <Setter Property="MinHeight" Value="{DynamicResource ScrollBarThumbMinimumLength}" />
         <Setter Property="Margin" Value="3,2" />
@@ -391,6 +132,10 @@
     <Style Selector="^:horizontal">
       <Setter Property="Height" Value="{DynamicResource NekoScrollBarHitThickness}" />
 
+      <Style Selector="^ /template/ Track#PART_Track">
+        <Setter Property="IsDirectionReversed" Value="False" />
+      </Style>
+
       <Style Selector="^ /template/ Thumb#PART_Thumb">
         <Setter Property="MinWidth" Value="{DynamicResource ScrollBarThumbMinimumLength}" />
         <Setter Property="Margin" Value="2,3" />
@@ -398,112 +143,17 @@
     </Style>
   </ControlTheme>
 
-  <ControlTheme x:Key="{x:Type ScrollBar}" TargetType="ScrollBar"
+  <ControlTheme x:Key="NekoScrollBar" TargetType="ScrollBar"
                 BasedOn="{StaticResource NekoSlimScrollBar}" />
 
+  <!-- 兼容旧资源键：旧的箭头主题 / 宽度变化主题统一指向新的原生细线主题。 -->
 
-  <!-- Modern -->
-  <ControlTheme x:Key="NekoModernScrollBar" TargetType="ScrollBar">
-    <Setter Property="CornerRadius" Value="{DynamicResource ShapeScrollbar}" />
-    <Setter Property="Background" Value="{DynamicResource NekoSelectionBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource NekoBodyBrush}" />
-    <Setter Property="Template">
-      <ControlTemplate>
-        <Border Name="PART_RootBorder"
-                Background="Transparent">
-          <Border Name="PART_BackgroundBorder"
-                  Background="{TemplateBinding Background}"
-                  BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="{TemplateBinding BorderThickness}"
-                  CornerRadius="{TemplateBinding CornerRadius}">
-            <Track Name="PART_Track"
-                   Maximum="{TemplateBinding Maximum}"
-                   Minimum="{TemplateBinding Minimum}"
-                   Value="{TemplateBinding Value, Mode=TwoWay}"
-                   ViewportSize="{TemplateBinding ViewportSize}"
-                   Orientation="{TemplateBinding Orientation}">
-              <Track.DecreaseButton>
-                <RepeatButton Name="PART_PageUpButton"
-                              Theme="{StaticResource ModernSimpleScrollLineButton}"
-                              CornerRadius="{TemplateBinding CornerRadius}" />
-              </Track.DecreaseButton>
-              <Track.IncreaseButton>
-                <RepeatButton Name="PART_PageDownButton"
-                              Theme="{StaticResource ModernSimpleScrollLineButton}"
-                              CornerRadius="{TemplateBinding CornerRadius}" />
-              </Track.IncreaseButton>
-              <Thumb Name="PART_Thumb"
-                     Theme="{StaticResource ModernSimpleScrollThumb}"
-                     CornerRadius="{TemplateBinding CornerRadius}" />
-            </Track>
-          </Border>
-        </Border>
-      </ControlTemplate>
-    </Setter>
+  <ControlTheme x:Key="NekoModernScrollBar" TargetType="ScrollBar"
+                BasedOn="{StaticResource NekoSlimScrollBar}" />
 
-    <Style Selector="^ /template/ RepeatButton#PART_PageUpButton">
-      <Setter Property="Focusable" Value="False" />
-    </Style>
+  <ControlTheme x:Key="NekoThemeScrollBar" TargetType="ScrollBar"
+                BasedOn="{StaticResource NekoSlimScrollBar}" />
 
-    <Style Selector="^ /template/ RepeatButton#PART_PageDownButton">
-      <Setter Property="Focusable" Value="False" />
-    </Style>
-
-    <Style Selector="^:disabled /template/ Border#PART_RootBorder">
-      <Setter Property="Opacity" Value="0.24" />
-    </Style>
-
-    <Style Selector="^ /template/ Border#PART_RootBorder">
-      <Setter Property="MinHeight" Value="8" />
-      <Setter Property="MinWidth" Value="8" />
-    </Style>
-
-    <Style Selector="^:vertical">
-      <Style Selector="^ /template/ Thumb#PART_Thumb">
-        <Setter Property="MinHeight" Value="{DynamicResource ModernScrollBarThumbMinimumLength}" />
-      </Style>
-
-      <Style Selector="^ /template/ Track#PART_Track">
-        <Setter Property="DockPanel.Dock" Value="Right" />
-      </Style>
-
-      <Style Selector="^ /template/ Track#PART_Track">
-        <Setter Property="IsDirectionReversed" Value="True" />
-      </Style>
-
-      <Style Selector="^ /template/ Border#PART_BackgroundBorder">
-        <Setter Property="Width" Value="8" />
-      </Style>
-
-      <Style Selector="^[IsExpanded=False]">
-        <Setter Property="CornerRadius" Value="{DynamicResource ShapeScrollbar}" />
-        <Style Selector="^ /template/ Border#PART_BackgroundBorder">
-          <Setter Property="Width" Value="4" />
-          <Setter Property="RenderTransform" Value="translateX(2px)" />
-        </Style>
-      </Style>
-    </Style>
-
-    <Style Selector="^:horizontal">
-      <Style Selector="^ /template/ Thumb#PART_Thumb">
-        <Setter Property="MinWidth" Value="{DynamicResource ModernScrollBarThumbMinimumLength}" />
-      </Style>
-
-      <Style Selector="^ /template/ Track#PART_Track">
-        <Setter Property="DockPanel.Dock" Value="Bottom" />
-      </Style>
-
-      <Style Selector="^ /template/ Border#PART_BackgroundBorder">
-        <Setter Property="Height" Value="8" />
-      </Style>
-
-      <Style Selector="^[IsExpanded=False]">
-        <Setter Property="CornerRadius" Value="{DynamicResource ShapeScrollbar}" />
-        <Style Selector="^ /template/ Border#PART_BackgroundBorder">
-          <Setter Property="Height" Value="4" />
-          <Setter Property="RenderTransform" Value="translateY(2px)" />
-        </Style>
-      </Style>
-    </Style>
-  </ControlTheme>
+  <ControlTheme x:Key="{x:Type ScrollBar}" TargetType="ScrollBar"
+                BasedOn="{StaticResource NekoSlimScrollBar}" />
 </ResourceDictionary>
