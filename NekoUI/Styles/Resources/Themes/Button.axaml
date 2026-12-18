@@ -9,7 +9,8 @@
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="FocusAdorner" Value="{x:Null}"></Setter>
     <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="Padding" Value="16 8" />
+    <!-- 垂直 6：固定 Height=32~34 时给 13/14px 正文留足行高，避免文字底部被裁。 -->
+    <Setter Property="Padding" Value="16 6" />
     <Setter Property="assists:ButtonAssist.HoverColor"
             Value="{Binding $self.Foreground, Converter={StaticResource BrushRoundConverter}}" />
     <Setter Property="assists:ButtonAssist.ClickFeedbackColor" Value="{Binding $self.Foreground}" />

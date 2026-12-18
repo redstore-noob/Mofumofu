@@ -258,7 +258,7 @@
         <Setter Property="Foreground" Value="{DynamicResource NekoAccentOnBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
-        <Setter Property="Padding" Value="16,8" />
+        <Setter Property="Padding" Value="16,6" />
     </Style>
     <Style Selector="Button.primary /template/ ContentPresenter">
         <Setter Property="Background" Value="{StaticResource NekoAccentBrush}" />

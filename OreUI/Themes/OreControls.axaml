@@ -10,7 +10,8 @@
             <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}"/>
             <Setter Property="BorderThickness" Value="2"/>
             <Setter Property="CornerRadius" Value="0"/>
-            <Setter Property="Padding" Value="14,7"/>
+            <!-- 垂直内边距压到 3：模板底部有 2px 阴影 + 2px 描边，固定 Height=34/32 时 7 会把正文行高挤掉。 -->
+            <Setter Property="Padding" Value="14,3"/>
             <Setter Property="MinHeight" Value="32"/>
             <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}"/>
             <Setter Property="FontSize" Value="14"/>

@@ -151,4 +151,16 @@
         <Setter Property="BorderBrush" Value="{DynamicResource OreAccentBrush}" />
         <Setter Property="Opacity" Value="1" />
     </Style>
+
+    <!-- AppStyles 里 NekoUI 的 16,8 / 13,6 内边距套到 Ore 按钮模板（底部 2px 阴影 + 2px 描边）上，
+         固定 Height=34 时正文只剩 12px，12px 字号行高 16px 会被裁掉底部。这里按 Ore 模板压回 3。 -->
+    <Style Selector="Button.primary">
+        <Setter Property="Padding" Value="16,3" />
+    </Style>
+    <Style Selector="Button.ghost">
+        <Setter Property="Padding" Value="13,3" />
+    </Style>
+    <Style Selector="Button.pill">
+        <Setter Property="Padding" Value="13,3" />
+    </Style>
 </Styles>

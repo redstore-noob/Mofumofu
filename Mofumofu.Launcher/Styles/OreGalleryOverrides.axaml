@@ -13,11 +13,11 @@
     </Style>
 
     <Style Selector="Button.primary">
-        <Setter Property="Padding" Value="14,7" />
+        <Setter Property="Padding" Value="14,3" />
     </Style>
     <Style Selector="Button.ghost, Button.icon, Button.pill, Button.round, Button.tile">
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Padding" Value="14,7" />
+        <Setter Property="Padding" Value="14,3" />
     </Style>
     <Style Selector="Button.ghost /template/ ContentPresenter, Button.icon /template/ ContentPresenter, Button.pill /template/ ContentPresenter, Button.round /template/ ContentPresenter, Button.tile /template/ ContentPresenter">
         <Setter Property="Background" Value="Transparent" />
