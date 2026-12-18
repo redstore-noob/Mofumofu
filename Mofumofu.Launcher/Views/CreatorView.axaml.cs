@@ -42,7 +42,7 @@ namespace Mofumofu.Launcher.Views;
 /// 创作中心外壳：工具列表页 + 每个工具自己的独立页面（页面内导航）。
 /// 工具元数据来自 <see cref="CreatorToolCatalog"/>，列表卡片点击后进入对应工具页；
 /// 各工具页面在 CreatorView.*.cs 里按 id 构建，插件注册的工具自带页面工厂。
-/// 页面首次打开或空闲时构建并缓存；工具页左上角返回按钮回到工具列表。
+/// 页面首次打开或空闲时构建并缓存；工具页左上角返回按钮直接回主页。
 /// </summary>
 public partial class CreatorView : UserControl, IRetainedPage
 {
@@ -442,10 +442,6 @@ public partial class CreatorView : UserControl, IRetainedPage
             case "plugin":
                 BuildPluginPage(content);
                 break;
-            case "replay":
-                return BuildReplayPage();
-            case "packs":
-                return BuildPacksPage();
             case "seedmap":
                 return new SeedMapPage();
             default:
@@ -460,7 +456,8 @@ public partial class CreatorView : UserControl, IRetainedPage
         };
     }
 
-    private void OnToolBackClick(object? sender, RoutedEventArgs e) => ShowToolList();
+    // 工具页左上角返回直接回主页；工具列表只作为进入工具页的入口（侧栏「工具」/ 开始菜单「打开工具页」）。
+    private void OnToolBackClick(object? sender, RoutedEventArgs e) => Shell.BackToDesktop();
 
     private void OnOpenWorkspaceClick(object? sender, RoutedEventArgs e) => OpenFolder(CreatorDataRoot);
 

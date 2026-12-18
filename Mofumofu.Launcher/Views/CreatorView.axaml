@@ -132,7 +132,7 @@
             </ScrollViewer>
         </Grid>
 
-        <!-- ============ 独立工具页：页头返回列表，内容区一次只挂当前工具页 ============ -->
+        <!-- ============ 独立工具页：页头返回主页，内容区一次只挂当前工具页 ============ -->
         <Grid x:Name="ToolView" IsVisible="False" RowDefinitions="Auto,*">
             <Border Grid.Row="0" Padding="0,0,10,13"
                     BorderThickness="0,0,0,1"

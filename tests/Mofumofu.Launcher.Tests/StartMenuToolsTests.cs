@@ -264,6 +264,40 @@ public sealed class StartMenuToolsTests
         });
     }
 
+    [Fact]
+    public void ToolBackButtonReturnsDirectlyToHomeInsteadOfToolList()
+    {
+        HeadlessUi.Run(() =>
+        {
+            using var env = new ShellWindowEnv(fullscreen: false);
+            MainWindow window = env.Window;
+
+            var startButton = window.FindControl<Button>("StartButton")!;
+            startButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            var panel = Assert.IsType<StackPanel>(RawField<object>(window, "_toolsDropdownPanel"));
+            var menu = window.FindControl<StackPanel>("StartMenuPanel")!;
+            int index = menu.Children.IndexOf(panel);
+            var header = Assert.IsType<Button>(menu.Children[index - 1]);
+            header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            var toolRow = Assert.IsType<Button>(panel.Children[0]);
+            toolRow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            var pages = RawField<Dictionary<string, Control>>(window, "_pageCache");
+            var creator = Assert.IsType<CreatorView>(pages["creator"]);
+            Button back = creator.FindControl<Button>("ToolBackButton")!;
+            back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            PumpLayout(window);
+
+            Assert.Equal("home", RawField<string>(window, "_currentPage"));
+            Assert.True(pages.TryGetValue("home", out Control? home));
+            Assert.IsType<HomeView>(home);
+        });
+    }
+
     private static void PumpLayout(Window window)
     {
         window.Measure(new Size(1400, 900));

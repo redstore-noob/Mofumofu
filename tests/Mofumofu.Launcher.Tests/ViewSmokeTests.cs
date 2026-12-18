@@ -107,8 +107,23 @@ public class ViewSmokeTests
 
             Assert.True(sawDisclaimer, "模组版本修改工具页必须原样展示免责标注：" + ModVersionPatcher.Disclaimer);
 
-            // 工具页返回按钮回到列表页，并卸载隐藏的工具页宿主内容
-            back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            // 工具页返回按钮直接请求回到主页，不再绕回工具列表
+            string? requestedPage = null;
+            void OnPageRequested(string page) => requestedPage = page;
+            Shell.PageRequested += OnPageRequested;
+            try
+            {
+                back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Relayout(window);
+            }
+            finally
+            {
+                Shell.PageRequested -= OnPageRequested;
+            }
+            Assert.Equal("home", requestedPage);
+
+            // 重新进入工具列表后再验证整卡可点
+            view.ShowToolList();
             Relayout(window);
             Assert.True(listView.IsVisible);
             Assert.False(toolView.IsVisible);
