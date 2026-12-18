@@ -1062,14 +1062,6 @@ public partial class DownloadView : UserControl, IRetainedPage
         MinecraftLoaderSide.SelectedIndex = loaderIndex;
     }
 
-    internal void DebugOpenResourceDetailPage(string title)
-    {
-        CancelCts(ref _minecraftLoaderCts);
-        MinecraftInstallPanel.IsVisible = false;
-        ResourceDetailPanel.IsVisible = true;
-        ShowDownloadDetailPage(title);
-    }
-
     private void OpenMinecraftInstallPanel(string versionId)
     {
         CancelCts(ref _minecraftLoaderCts);

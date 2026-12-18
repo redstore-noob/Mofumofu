@@ -1,9 +1,12 @@
 using System;
+using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using MofuCore.Download.Modrinth;
+using Mofumofu.Launcher.Models;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Views;
 using NekoUI.Controls;
@@ -60,8 +63,10 @@ public sealed class DownloadDetailPageTests
                     Assert.False(installPanel.IsVisible);
                     Assert.False(resourcePanel.IsVisible);
 
-                    // 点击 Minecraft 版本后进入独立安装页：下载首页隐藏，原安装布局保留。
-                    view.DebugOpenInstallPanel(0);
+                    // 走真实入口（版本行的「下载」按钮）进入独立安装页：下载首页隐藏，原安装布局保留。
+                    MethodInfo downloadVersion = typeof(DownloadView).GetMethod(
+                        "OnDownloadVersionClick", BindingFlags.NonPublic | BindingFlags.Instance)!;
+                    downloadVersion.Invoke(view, new object[] { new Button { Tag = "1.21.4" }, new RoutedEventArgs() });
                     Dispatcher.UIThread.RunJobs();
                     Assert.False(home.IsVisible);
                     Assert.True(detail.IsVisible);
@@ -82,8 +87,26 @@ public sealed class DownloadDetailPageTests
                     Assert.False(installPanel.IsVisible);
                     Assert.True(view.FindControl<NekoSideView>("SideTabs")!.ShowContent);
 
-                    // Mod / 整合包 / 光影 / 资源包详情共用同一独立页与返回路径。
-                    view.DebugOpenResourceDetailPage("测试资源");
+                    // Mod / 整合包 / 光影 / 资源包详情共用同一独立页与返回路径：走资源行的真实「详情」按钮入口。
+                    var project = new ModrinthProject
+                    {
+                        ProjectId = string.Empty,
+                        Slug = "scratch-resource",
+                        Title = "测试资源",
+                        Description = "desc",
+                        ProjectType = "mod",
+                    };
+                    var item = new ResourceItem("测试资源", "作者", "描述", "1", "1", "mod", "IconFluentBox");
+                    var sourceType = typeof(DownloadView).GetNestedType("ResourceSource", BindingFlags.NonPublic)!;
+                    object source = Activator.CreateInstance(
+                        sourceType, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                        null, new object[] { project, "mod" }, null)!;
+                    object table = typeof(DownloadView).GetField(
+                        "_resourceSources", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(view)!;
+                    table.GetType().GetMethod("Add")!.Invoke(table, new object[] { item, source });
+                    MethodInfo openDetail = typeof(DownloadView).GetMethod(
+                        "OnOpenResourceDetailClick", BindingFlags.NonPublic | BindingFlags.Instance)!;
+                    openDetail.Invoke(view, new object[] { new Button { Tag = item }, new RoutedEventArgs() });
                     Dispatcher.UIThread.RunJobs();
                     Assert.False(home.IsVisible);
                     Assert.True(detail.IsVisible);
