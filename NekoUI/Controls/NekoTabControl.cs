@@ -26,10 +26,24 @@ public class NekoTabControl : TabControl
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
         base.OnApplyTemplate(e);
+        ContentPresenter? previousContentA = _contentA;
+        ContentPresenter? previousContentB = _contentB;
         _indicator = e.NameScope.Find<Border>("PART_Indicator");
         _stripPanel = e.NameScope.Find<Panel>("PART_StripPanel");
         _contentA = e.NameScope.Find<ContentPresenter>("PART_SelectedContentPresenter");
         _contentB = e.NameScope.Find<ContentPresenter>("PART_OldContentPresenter");
+        // 模板重建会换一批内容呈现器；旧呈现器仍把旧内容当作视觉子级，
+        // 不先摘掉的话新呈现器接管同一内容会抛「已有视觉父级」。
+        if (previousContentA is not null && !ReferenceEquals(previousContentA, _contentA))
+        {
+            previousContentA.ContentTemplate = null;
+            previousContentA.Content = null;
+        }
+        if (previousContentB is not null && !ReferenceEquals(previousContentB, _contentB))
+        {
+            previousContentB.ContentTemplate = null;
+            previousContentB.Content = null;
+        }
 
         if (_indicator is not null)
         {
@@ -56,13 +70,12 @@ public class NekoTabControl : TabControl
         UpdateIndicator();
 
         // 模板重建时作废还没执行的切页动画（旧层的荡出收尾会随摘树自动结束），并重新铺设初始内容。
-        int generation = ++_contentGeneration;
+        // 同步重挂避免内容在逻辑树已挂载、视觉树尚未接好的空窗期被解析隐式主题；
+        // 新模板的容器生成可能先于样式继承链就绪，补一次隐式主题求值把被缓存为无效的主题救回来。
+        _contentGeneration++;
         _contentReady = false;
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (generation != _contentGeneration) return;
-            InitializeContent();
-        }, DispatcherPriority.Loaded);
+        InitializeContent();
+        ImplicitThemeRefresh.RefreshTree(this, includeRoot: false);
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -10,9 +9,9 @@ using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Interactivity;
-using Avalonia.VisualTree;
 using NekoUI.Assists;
 using NekoUI.Controls;
+using NekoUI.Services;
 using OreUI.Services;
 
 namespace Mofumofu.Launcher.Services;
@@ -38,17 +37,6 @@ public static class ThemeManager
 
     /// <summary>上一次应用时的界面风格：风格切换要强制已有控件重新解析隐式 ControlTheme。</summary>
     private static bool? _appliedOreUiStyle;
-
-    /// <summary>
-    /// Avalonia 的隐式 ControlTheme 只在挂载 / 主题变体变化时求值：只往 Application.Styles 里加 / 删样式，
-    /// 已经在屏幕上的控件不会重新查找主题（表现为切了 OreUI 后旧按钮仍是胶囊形）。
-    /// 通过内部方法 ReevaluateImplicitTheme 让它们同步换皮；Avalonia 升级后方法改名则安静跳过，
-    /// 页面仍会由 MainWindow 在风格切换时重建兜底。
-    /// </summary>
-    private static readonly MethodInfo? ReevaluateImplicitThemeMethod = typeof(StyledElement).GetMethod(
-        "ReevaluateImplicitTheme", BindingFlags.Instance | BindingFlags.NonPublic);
-
-    private static readonly Action<StyledElement>? ReevaluateImplicitTheme = CreateReevaluateDelegate();
 
     /// <summary>
     /// 已经打开过的窗口（弱引用）：不依赖启动器的桌面生命周期也能枚举（测试用的无头应用没有 ApplicationLifetime），
@@ -141,30 +129,6 @@ public static class ThemeManager
         if (notify) ThemeChanged?.Invoke();
     }
 
-    private static Action<StyledElement>? CreateReevaluateDelegate()
-    {
-        if (ReevaluateImplicitThemeMethod is null) return null;
-
-        try
-        {
-            return ReevaluateImplicitThemeMethod.CreateDelegate<Action<StyledElement>>();
-        }
-        catch
-        {
-            return element =>
-            {
-                try
-                {
-                    ReevaluateImplicitThemeMethod.Invoke(element, null);
-                }
-                catch
-                {
-                    // 单个控件重新求值失败不能影响整次主题切换。
-                }
-            };
-        }
-    }
-
     private static void EnsureWindowTracking()
     {
         if (_windowTrackingHooked) return;
@@ -215,7 +179,7 @@ public static class ThemeManager
     /// <summary>把当前所有窗口里的控件重新求值一次隐式主题，让界面风格热切换即时生效。</summary>
     private static void RefreshImplicitControlThemes()
     {
-        if (ReevaluateImplicitTheme is null) return;
+        if (!ImplicitThemeRefresh.IsAvailable) return;
         EnsureWindowTracking();
 
         var windows = new List<Window>();
@@ -240,24 +204,7 @@ public static class ThemeManager
 
         foreach (Window window in windows)
         {
-            ReevaluateInTree(window);
-        }
-    }
-
-    private static void ReevaluateInTree(Visual root)
-    {
-        try
-        {
-            if (root is StyledElement rootElement) ReevaluateImplicitTheme!(rootElement);
-
-            foreach (Visual visual in root.GetVisualDescendants())
-            {
-                if (visual is StyledElement element) ReevaluateImplicitTheme!(element);
-            }
-        }
-        catch
-        {
-            // 遍历期间视觉树变化时跳过；新挂载的控件自己会解析新主题。
+            ImplicitThemeRefresh.RefreshTree(window);
         }
     }
 

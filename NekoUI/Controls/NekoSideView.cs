@@ -239,13 +239,15 @@ public class NekoSideView : TabControl
         UpdateSelectionIndicator();
 
         // 模板重建时作废还没执行的切页动画，并重新铺设初始内容（不带动画）。
-        int generation = ++_contentGeneration;
+        // 同步重挂避免内容在逻辑树已挂载、视觉树尚未接好的空窗期被解析隐式主题。
+        _contentGeneration++;
         _contentReady = false;
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (generation != _contentGeneration) return;
-            InitializeContent();
-        }, DispatcherPriority.Loaded);
+        InitializeContent();
+        // 模板重建时新模板的导航项容器可能先于样式继承链接好就被加入逻辑树，Avalonia 会在那一刻
+        // 对子控件重求值隐式主题并因查不到资源缓存 InvalidTheme（例如 ToggleSwitch 拿到缺少
+        // PART_MovingKnobs 的兜底模板，随后测量崩溃）。此时新模板已完整挂载，对内容子树补一次
+        // 求值即可把被误判为无效的主题恢复回来。
+        ImplicitThemeRefresh.RefreshTree(this, includeRoot: false);
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
