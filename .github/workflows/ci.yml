@@ -18,14 +18,17 @@ concurrency:
 jobs:
   dotnet:
     name: .NET ${{ matrix.suite }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - suite: core
+            os: ubuntu-latest
             project: tests/MofuCore.Tests/MofuCore.Tests.csproj
+          # SeedMap SDK 仅发布 win-x64 原生库，launcher 测试必须在 Windows 运行。
           - suite: launcher
+            os: windows-latest
             project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj
     steps:
       - uses: actions/checkout@v4
