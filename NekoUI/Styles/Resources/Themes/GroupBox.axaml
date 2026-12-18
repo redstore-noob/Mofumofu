@@ -7,7 +7,7 @@
   <ControlTheme x:Key="NekoGroupBox"
                 TargetType="GroupBox">
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="{StaticResource ShapeCornerExtraSmall}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ShapeCornerExtraSmall}" />
     <Setter Property="BorderBrush" Value="{DynamicResource NekoGroupBoxBorderBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource NekoBodyBrush}" />
 

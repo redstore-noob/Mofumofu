@@ -25,10 +25,10 @@ internal static class WidgetChrome
     {
         var card = new Border
         {
-            Background = ThemeTokens.Brush("NekoCardBrush"),
-            BorderBrush = ThemeTokens.Brush(live ? "NekoAccentLineBrush" : "NekoBorderBrush"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = NekoShape.Card,
+            Background = UiShapes.CardBackground,
+            BorderBrush = live ? UiShapes.CardLiveBorderBrush : UiShapes.CardBorderBrush,
+            BorderThickness = UiShapes.CardBorder,
+            CornerRadius = UiShapes.Card,
             Padding = new Thickness(16, 14, 16, 14),
             Child = content,
         };
@@ -123,7 +123,7 @@ internal static class WidgetChrome
         {
             Width = size,
             Height = size,
-            CornerRadius = new CornerRadius(NekoShape.Scale(size * 0.28)),
+            CornerRadius = new CornerRadius(UiShapes.Scale(size * 0.28)),
             Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
             Child = icon,
         };
@@ -161,7 +161,7 @@ internal static class WidgetChrome
             Padding = new Thickness(0),
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
-            CornerRadius = NekoShape.Full,
+            CornerRadius = UiShapes.Full,
             Content = icon,
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
@@ -176,7 +176,7 @@ internal static class WidgetChrome
         return new Border
         {
             Background = ThemeTokens.Brush(backgroundToken),
-            CornerRadius = NekoShape.Chip,
+            CornerRadius = UiShapes.Chip,
             Padding = new Thickness(7, 2, 7, 2),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock
@@ -195,14 +195,14 @@ internal static class WidgetChrome
         var track = new Border
         {
             Height = height,
-            CornerRadius = NekoShape.Progress,
+            CornerRadius = UiShapes.Progress,
             Background = ThemeTokens.Brush("NekoFieldBrush"),
         };
 
         var fill = new Border
         {
             Height = height,
-            CornerRadius = NekoShape.Progress,
+            CornerRadius = UiShapes.Progress,
             Background = ThemeTokens.Brush(brushKey),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
@@ -309,7 +309,7 @@ internal static class WidgetChrome
         {
             Padding = new Thickness(9, 4, 9, 4),
             Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
-            CornerRadius = NekoShape.Chip,
+            CornerRadius = UiShapes.Chip,
             BorderThickness = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Left,
             Content = content,
@@ -330,7 +330,7 @@ internal static class WidgetChrome
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = NekoShape.IconButton,
+            CornerRadius = UiShapes.IconButton,
             Content = content,
         };
         button.Click += (_, _) => onClick();
@@ -340,7 +340,7 @@ internal static class WidgetChrome
     public static Border Empty(string text) => new()
     {
         Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
-        CornerRadius = NekoShape.Card,
+        CornerRadius = UiShapes.Card,
         Padding = new Thickness(12, 10),
         Child = new TextBlock
         {
@@ -383,7 +383,7 @@ internal static class WidgetChrome
         new()
         {
             Background = ThemeTokens.Brush(backgroundToken),
-            CornerRadius = NekoShape.Chip,
+            CornerRadius = UiShapes.Chip,
             Padding = new Thickness(9, 6),
             Child = Row(6, Icon("IconWarning", 12, foregroundToken), new TextBlock
             {

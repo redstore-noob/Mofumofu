@@ -31,14 +31,14 @@
         <Setter Property="BorderThickness" Value="2,0,0,0" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
         <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
-        <Setter Property="CornerRadius" Value="{StaticResource ShapeLeftMedium}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeLeftMedium}" />
         <Setter Property="Padding" Value="10,7" />
     </Style>
     <Style Selector="Border.md-code-card">
         <Setter Property="Background" Value="{DynamicResource NekoTerminalBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
         <Setter Property="Padding" Value="11,8,11,10" />
     </Style>
     <Style Selector="TextBlock.md-code">
@@ -56,7 +56,7 @@
     <Style Selector="Border.md-table-card">
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-        <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
         <Setter Property="Padding" Value="2" />
         <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
     </Style>
@@ -77,7 +77,7 @@
         <Setter Property="Padding" Value="8,2" />
         <Setter Property="Height" Value="22" />
         <Setter Property="MinHeight" Value="22" />
-        <Setter Property="CornerRadius" Value="{StaticResource ShapeButton}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
         <Setter Property="Background" Value="{DynamicResource NekoFieldBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
         <Setter Property="BorderThickness" Value="1" />
@@ -90,7 +90,7 @@
 
     <!-- MofuAgent 聊天界面：面板走 NekoCard，这里只留消息气泡 / 工具卡 / 会话行等轻量表面 -->
     <Style Selector="Border.ag-bubble">
-        <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
         <Setter Property="Padding" Value="13,10" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
@@ -107,14 +107,14 @@
         <Setter Property="BorderBrush" Value="{DynamicResource NekoInfoBrush}" />
     </Style>
     <Style Selector="Border.ag-tool-card">
-        <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
         <Setter Property="Padding" Value="9,7" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="Background" Value="{DynamicResource NekoFieldBrush}" />
     </Style>
     <Style Selector="Border.ag-session">
-        <Setter Property="CornerRadius" Value="{StaticResource ShapeListItem}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeListItem}" />
         <Setter Property="Padding" Value="9,7" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="2,0,0,0" />
@@ -157,7 +157,7 @@
         <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="{StaticResource ShapeChip}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeChip}" />
     </Style>
     <Style Selector="Button.ag-chip">
         <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
@@ -165,7 +165,7 @@
         <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="{StaticResource ShapeChip}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeChip}" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Padding" Value="9,7" />
@@ -183,13 +183,13 @@
         <Setter Property="Background" Value="{DynamicResource NekoFieldBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="{StaticResource ShapeChip}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeChip}" />
         <Setter Property="Padding" Value="7,2,2,2" />
         <Setter Property="Margin" Value="0,0,5,5" />
     </Style>
     <!-- 悬浮输入卡：圆角容器自己描边，输入框退成透明底，避免双层描边；聚焦时整卡换成强调色描边。 -->
     <Style Selector="Border.ag-composer">
-        <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
         <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
@@ -208,7 +208,7 @@
         <Setter Property="Background" Value="{DynamicResource NekoCardSoftBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
         <Setter Property="Padding" Value="12,10" />
     </Style>
 </Styles>

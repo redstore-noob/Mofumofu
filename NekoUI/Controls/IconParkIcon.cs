@@ -29,6 +29,7 @@ public sealed class IconParkIcon : Control
     private static readonly Dictionary<string, IBrush?[]> ColorfulBrushes = new(StringComparer.Ordinal);
     private static readonly List<WeakReference<IconParkIcon>> LiveIcons = new();
     private static string _paletteMode = "colorful";
+    private static string? _forcedPaletteMode;
 
     public IconParkIcon()
     {
@@ -44,14 +45,38 @@ public sealed class IconParkIcon : Control
         get => _paletteMode;
         set
         {
-            _paletteMode = string.Equals(value, "colorful", StringComparison.OrdinalIgnoreCase)
-                ? "colorful"
-                : string.Equals(value, "mono", StringComparison.OrdinalIgnoreCase)
-                    ? "mono"
-                    : "theme";
+            _paletteMode = NormalizeMode(value);
             NotifyPaletteChanged();
         }
     }
+
+    /// <summary>
+    /// 强制配色模式（null 表示跟随用户设置）。OreUI 界面风格把它设为 "mono"，让全部图标只显示黑白，
+    /// 切回 NekoUI 时恢复用户自己选择的 colorful / theme / mono。
+    /// </summary>
+    public static string? ForcedPaletteMode
+    {
+        get => _forcedPaletteMode;
+        set
+        {
+            string? normalized = value is null ? null : NormalizeMode(value);
+            if (string.Equals(_forcedPaletteMode, normalized, StringComparison.Ordinal)) return;
+            _forcedPaletteMode = normalized;
+            NotifyPaletteChanged();
+        }
+    }
+
+    private static string EffectivePaletteMode => _forcedPaletteMode ?? _paletteMode;
+
+    /// <summary>当前实际生效的配色模式（含 OreUI 强制黑白覆盖），供设置页提示与测试读取。</summary>
+    public static string ActivePaletteMode => EffectivePaletteMode;
+
+    private static string NormalizeMode(string value) =>
+        string.Equals(value, "colorful", StringComparison.OrdinalIgnoreCase)
+            ? "colorful"
+            : string.Equals(value, "mono", StringComparison.OrdinalIgnoreCase)
+                ? "mono"
+                : "theme";
 
     public string? Kind
     {
@@ -142,7 +167,8 @@ public sealed class IconParkIcon : Control
 
     private static IBrush?[] BrushesFor(string key)
     {
-        if (string.Equals(_paletteMode, "mono", StringComparison.OrdinalIgnoreCase))
+        string mode = EffectivePaletteMode;
+        if (string.Equals(mode, "mono", StringComparison.OrdinalIgnoreCase))
         {
             // 黑白：正文色（浅色主题下是黑，深色主题下是白）+ 弱化灰，随主题自动翻转
             var text = ThemeTokens.Brush("NekoTextBrush") as SolidColorBrush
@@ -160,7 +186,7 @@ public sealed class IconParkIcon : Control
             ];
         }
 
-        if (!string.Equals(_paletteMode, "colorful", StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(mode, "colorful", StringComparison.OrdinalIgnoreCase))
         {
             return
             [

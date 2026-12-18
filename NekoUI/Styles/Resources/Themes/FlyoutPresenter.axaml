@@ -14,7 +14,7 @@
     <Setter Property="MaxHeight" Value="{DynamicResource FlyoutThemeMaxHeight}" />
     <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto" />
     <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
-    <Setter Property="CornerRadius" Value="{StaticResource ShapeMenu}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ShapeMenu}" />
     <Setter Property="ClipToBounds" Value="False" />
     <Setter Property="Margin" Value="0 0 8 8" />
     <Setter Property="Template">

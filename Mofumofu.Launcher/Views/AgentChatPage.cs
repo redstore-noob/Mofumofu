@@ -176,9 +176,8 @@ public partial class AgentChatPage : UserControl
         };
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7 };
         line.Children.Add(new TextBlock { Text = "MofuAgent", FontSize = 20, FontWeight = FontWeight.Bold });
-        line.Children.Add(new Border
+        var badge = new Border
         {
-            CornerRadius = NekoShape.Chip,
             Padding = new Thickness(5, 1),
             VerticalAlignment = VerticalAlignment.Center,
             Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
@@ -192,7 +191,9 @@ public partial class AgentChatPage : UserControl
                 LetterSpacing = 1.2,
                 Foreground = ThemeTokens.Brush("NekoAccentBrush"),
             },
-        });
+        };
+        UiShapes.BindCorner(badge, Border.CornerRadiusProperty, "ShapeChip");
+        line.Children.Add(badge);
         title.Children.Add(line);
         _stateText = Muted(L.T("Agent.Chat.Ready", "就绪"), 11);
         title.Children.Add(_stateText);

@@ -94,7 +94,7 @@ public sealed class PageManagerPopover : Border
         var count = new Border
         {
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
-            CornerRadius = NekoShape.Chip,
+            CornerRadius = UiShapes.Chip,
             Padding = new Thickness(7, 2, 7, 2),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock
@@ -209,7 +209,7 @@ public sealed class PageManagerPopover : Border
         {
             Height = TileHeight,
             Margin = new Thickness(3, 0, 3, TileGap),
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             Background = ThemeTokens.Brush(active ? "NekoAccentBrush" : "NekoFieldSoftBrush"),
             BorderBrush = ThemeTokens.Brush(active ? "NekoAccentBrush" : "NekoBorderBrush"),
             BorderThickness = new Thickness(1),
@@ -245,7 +245,7 @@ public sealed class PageManagerPopover : Border
         {
             Height = TileHeight,
             Margin = new Thickness(3, 0, 3, TileGap),
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             Background = Brushes.Transparent,
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
@@ -310,7 +310,7 @@ public sealed class PageManagerPopover : Border
 
         var row = new Border
         {
-            CornerRadius = NekoShape.ListItem,
+            CornerRadius = UiShapes.ListItem,
             Padding = new Thickness(9, 7, 9, 7),
             Background = Brushes.Transparent,
             Child = content,

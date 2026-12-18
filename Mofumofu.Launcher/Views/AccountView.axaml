@@ -19,7 +19,7 @@
             <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapePanel}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapePanel}" />
         </Style>
 
         <!-- 顶部账号芯片：扁平安静，悬停描边强调色 -->
@@ -27,7 +27,7 @@
             <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeChip}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeChip}" />
             <Setter Property="Height" Value="38" />
             <Setter Property="Padding" Value="6,12,0,10" />
             <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
@@ -63,7 +63,7 @@
             <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeIconButton}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconButton}" />
             <Setter Property="Width" Value="38" />
             <Setter Property="Height" Value="38" />
             <Setter Property="Padding" Value="0" />
@@ -100,13 +100,13 @@
             <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapePanel}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapePanel}" />
             <Setter Property="Padding" Value="4" />
         </Style>
         <Style Selector="Button.dock-item">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeIconButton}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconButton}" />
             <Setter Property="Height" Value="40" />
             <Setter Property="Padding" Value="12,0" />
             <Setter Property="Transitions">
@@ -147,12 +147,12 @@
             <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeChip}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeChip}" />
             <Setter Property="Padding" Value="6,4" />
         </Style>
         <Style Selector="Border.plate-tag">
             <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeChip}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeChip}" />
             <Setter Property="Padding" Value="7,2" />
         </Style>
         <Style Selector="Border.plate-tag-accent">
@@ -164,14 +164,14 @@
             <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
             <Setter Property="Padding" Value="14" />
         </Style>
         <Style Selector="Border.option-card">
             <Setter Property="Background" Value="{DynamicResource NekoCardSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
             <Setter Property="Padding" Value="12,10" />
         </Style>
         <Style Selector="TextBlock.option-title">
@@ -187,7 +187,7 @@
             <Setter Property="Background" Value="{DynamicResource NekoCardSolidBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeTextField}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeTextField}" />
             <Setter Property="Height" Value="32" />
             <Setter Property="Padding" Value="10,0" />
             <Setter Property="FontSize" Value="11.5" />
@@ -198,21 +198,21 @@
         <Style Selector="Border.empty-icon">
             <Setter Property="Width" Value="46" />
             <Setter Property="Height" Value="46" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeIconContainer}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconContainer}" />
             <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>
 
         <Style Selector="Button.primary /template/ ContentPresenter">
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeButton}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
         </Style>
 
         <!-- 皮肤编辑器覆盖层 -->
         <Style Selector="Border.section-icon">
             <Setter Property="Width" Value="30" />
             <Setter Property="Height" Value="30" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeIconContainer}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconContainer}" />
             <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
             <Setter Property="BorderThickness" Value="1" />
@@ -238,11 +238,11 @@
                     <Grid Grid.RowSpan="3" IsHitTestVisible="False">
                         <Border Background="{DynamicResource NekoHeroGlowBrush}"
                                 Opacity="0.45" />
-                        <Border Width="3" Height="3" CornerRadius="{StaticResource ShapeCornerFull}"
+                        <Border Width="3" Height="3" CornerRadius="{DynamicResource ShapeCornerFull}"
                                 HorizontalAlignment="Left" VerticalAlignment="Top"
                                 Margin="18,18,0,0"
                                 Background="{DynamicResource NekoAccentLineBrush}" />
-                        <Border Width="3" Height="3" CornerRadius="{StaticResource ShapeCornerFull}"
+                        <Border Width="3" Height="3" CornerRadius="{DynamicResource ShapeCornerFull}"
                                 HorizontalAlignment="Right" VerticalAlignment="Top"
                                 Margin="0,18,18,0"
                                 Background="{DynamicResource NekoAccentLineBrush}" />
@@ -264,7 +264,7 @@
                         <TextBlock Text="{DynamicResource L.Account.Empty.Hint}"
                                    Classes="caption" TextWrapping="Wrap"
                                    TextAlignment="Center" HorizontalAlignment="Center" />
-                        <Button Classes="primary" Height="38" CornerRadius="{StaticResource ShapeButton}" Padding="16,0"
+                        <Button Classes="primary" Height="38" CornerRadius="{DynamicResource ShapeButton}" Padding="16,0"
                                 Margin="0,4,0,0" HorizontalAlignment="Center"
                                 Click="OnAddAccountClick">
                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -279,7 +279,7 @@
 
             <!-- 顶栏：返回 + 账号芯片 …… 添加账号 -->
             <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" Margin="16">
-                <Button Classes="round" Width="32" Height="32" CornerRadius="{StaticResource ShapeIconButton}"
+                <Button Classes="round" Width="32" Height="32" CornerRadius="{DynamicResource ShapeIconButton}"
                         ToolTip.Tip="{DynamicResource L.Common.Back}"
                         Click="OnBackClick">
                     <neko:IconParkIcon Kind="IconArrowLeft" Width="16" Height="16" />
@@ -301,7 +301,7 @@
                     </StackPanel>
                 </Button>
 
-                <Button Grid.Column="3" Classes="primary" Height="38" CornerRadius="{StaticResource ShapeButton}" Padding="16,0"
+                <Button Grid.Column="3" Classes="primary" Height="38" CornerRadius="{DynamicResource ShapeButton}" Padding="16,0"
                         Click="OnAddAccountClick">
                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                         <neko:IconParkIcon Kind="IconFluentPerson" Width="15" Height="15" />
@@ -341,10 +341,10 @@
                                               IsCheckedChanged="OnCapeToggled" />
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <Button Classes="ghost" Height="28" Padding="11,0" FontSize="11"
-                                            CornerRadius="{StaticResource ShapeButton}" Click="OnEditCapeClick"
+                                            CornerRadius="{DynamicResource ShapeButton}" Click="OnEditCapeClick"
                                             Content="{DynamicResource L.Account.Cape.Edit}" />
                                     <Button x:Name="ResetCapeButton" Classes="ghost" Height="28"
-                                            Padding="11,0" FontSize="11" CornerRadius="{StaticResource ShapeButton}"
+                                            Padding="11,0" FontSize="11" CornerRadius="{DynamicResource ShapeButton}"
                                             Click="OnResetCapeClick"
                                             Content="{DynamicResource L.Account.Cape.Reset}" />
                                 </StackPanel>
@@ -482,7 +482,7 @@
                         Background="{DynamicResource NekoCardBrush}"
                         BorderBrush="{DynamicResource NekoBorderBrush}">
                     <Grid ColumnDefinitions="Auto,*,Auto">
-                        <Button Classes="ghost" Height="36" CornerRadius="{StaticResource ShapeButton}" Padding="12,0"
+                        <Button Classes="ghost" Height="36" CornerRadius="{DynamicResource ShapeButton}" Padding="12,0"
                                 Click="OnCloseSkinEditorClick">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <neko:IconParkIcon Kind="IconArrowLeft" Width="15" Height="15" />

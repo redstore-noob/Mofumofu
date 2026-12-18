@@ -25,7 +25,7 @@
         <Style Selector="ToggleButton.wp-seg">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeButton}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
             <Setter Property="Padding" Value="14,6" />
             <Setter Property="FontSize" Value="12.5" />
             <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
@@ -57,13 +57,13 @@
         </Style>
     </UserControl.Styles>
 
-    <Border CornerRadius="{StaticResource ShapeCard}" Padding="18,14" Margin="0,0,0,12"
+    <Border CornerRadius="{DynamicResource ShapeCard}" Padding="18,14" Margin="0,0,0,12"
             Background="{DynamicResource NekoCardBrush}"
             BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1">
         <StackPanel Spacing="12">
             <Grid ColumnDefinitions="Auto,*,Auto">
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <Border Width="30" Height="30" CornerRadius="{StaticResource ShapeIconContainer}"
+                    <Border Width="30" Height="30" CornerRadius="{DynamicResource ShapeIconContainer}"
                             Background="{DynamicResource NekoAccentSoftBrush}">
                         <neko:IconParkIcon Kind="IconFluentImage" Width="15" Height="15"
                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -81,7 +81,7 @@
                         <TextBlock Text="{DynamicResource L.Wallpaper.Mode}" Classes="wp-label" />
                         <TextBlock x:Name="ModeHintText" Classes="wp-caption" TextWrapping="Wrap" />
                     </StackPanel>
-                    <Border Grid.Column="1" CornerRadius="{StaticResource ShapeButton}" Padding="3"
+                    <Border Grid.Column="1" CornerRadius="{DynamicResource ShapeButton}" Padding="3"
                             Background="{DynamicResource NekoFieldSoftBrush}"
                             VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="2">
@@ -127,7 +127,7 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border Classes="wp-tile" Width="168" Height="96" Margin="0,0,8,8"
-                                        CornerRadius="{StaticResource ShapeThumbnail}" ClipToBounds="True"
+                                        CornerRadius="{DynamicResource ShapeThumbnail}" ClipToBounds="True"
                                         Background="{DynamicResource NekoFieldSoftBrush}"
                                         BorderThickness="2"
                                         BorderBrush="{DynamicResource NekoBorderBrush}"
@@ -137,10 +137,10 @@
                                         <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
                                         <Border IsVisible="{Binding IsCurrent}"
                                                 BorderBrush="{DynamicResource NekoAccentBrush}"
-                                                BorderThickness="2" CornerRadius="{StaticResource ShapeThumbnail}" />
+                                                BorderThickness="2" CornerRadius="{DynamicResource ShapeThumbnail}" />
                                         <Border IsVisible="{Binding IsCurrent}"
                                                 VerticalAlignment="Bottom" HorizontalAlignment="Left"
-                                                Margin="6" CornerRadius="{StaticResource ShapeChip}" Padding="7,2"
+                                                Margin="6" CornerRadius="{DynamicResource ShapeChip}" Padding="7,2"
                                                 Background="{DynamicResource NekoAccentBrush}">
                                             <TextBlock Text="{DynamicResource L.Wallpaper.Current}"
                                                        FontSize="11"

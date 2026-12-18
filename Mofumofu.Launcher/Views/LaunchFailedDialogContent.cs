@@ -33,7 +33,7 @@ public static class LaunchFailedDialogContent
         {
             Width = 26,
             Height = 26,
-            CornerRadius = NekoShape.IconContainer,
+            CornerRadius = UiShapes.IconContainer,
             Background = ThemeTokens.Brush("NekoWarningSoftBrush"),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock
@@ -72,7 +72,7 @@ public static class LaunchFailedDialogContent
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             Padding = new Thickness(12, 10),
             Child = new TextBlock
             {

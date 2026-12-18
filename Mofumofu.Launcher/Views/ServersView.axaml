@@ -12,7 +12,7 @@
 
     <UserControl.Styles>
         <Style Selector="Border.server-item">
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeListItem}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeListItem}" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="7,5" />
@@ -30,7 +30,7 @@
         <Style Selector="Border.tile-icon">
             <Setter Property="Width" Value="40" />
             <Setter Property="Height" Value="40" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeIconContainer}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconContainer}" />
             <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
         </Style>
     </UserControl.Styles>
@@ -128,7 +128,7 @@
                                 <DataTemplate>
                                     <Border Classes="server-item">
                                         <Grid ColumnDefinitions="Auto,*,Auto">
-                                            <Border Width="40" Height="40" CornerRadius="{StaticResource ShapeIconContainer}"
+                                            <Border Width="40" Height="40" CornerRadius="{DynamicResource ShapeIconContainer}"
                                                     Background="{DynamicResource NekoFieldSoftBrush}">
                                                 <Grid>
                                                     <neko:IconParkIcon Kind="IconFluentServer"
@@ -151,7 +151,7 @@
                                                 <TextBlock Text="{Binding Version}" Classes="caption"
                                                            TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
-                                            <Border Grid.Column="2" CornerRadius="{StaticResource ShapeChip}" Padding="7,3"
+                                            <Border Grid.Column="2" CornerRadius="{DynamicResource ShapeChip}" Padding="7,3"
                                                     Background="{Binding StatusBg}"
                                                     VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding StatusText}" FontSize="10"
@@ -189,7 +189,7 @@
                     <Grid x:Name="DetailContent" RowDefinitions="Auto,Auto,*" IsVisible="False">
                         <Border Grid.Row="0" Classes="card-soft" Padding="16" Margin="16,16,16,0">
                             <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto">
-                                <Border Width="54" Height="54" CornerRadius="{StaticResource ShapeIconContainer}"
+                                <Border Width="54" Height="54" CornerRadius="{DynamicResource ShapeIconContainer}"
                                         Background="{DynamicResource NekoFieldSoftBrush}">
                                     <neko:IconParkIcon Kind="IconFluentServer" Width="24" Height="24"
                                                            HorizontalAlignment="Center"
@@ -201,7 +201,7 @@
                                         <TextBlock x:Name="DetailName" Text="—" FontSize="18"
                                                    FontWeight="Bold" TextTrimming="CharacterEllipsis"
                                                    VerticalAlignment="Center" />
-                                        <Border x:Name="DetailBadge" CornerRadius="{StaticResource ShapeChip}" Padding="8,3"
+                                        <Border x:Name="DetailBadge" CornerRadius="{DynamicResource ShapeChip}" Padding="8,3"
                                                 Background="{DynamicResource NekoAccentSoftBrush}"
                                                 VerticalAlignment="Center">
                                             <TextBlock x:Name="DetailStatus" Text="—" FontSize="10.5"
@@ -372,7 +372,7 @@
                                                 </StackPanel>
                                             </Grid>
                                             <Border Grid.Row="1" Background="{DynamicResource NekoTerminalBrush}"
-                                                    CornerRadius="{StaticResource ShapeCard}" Padding="8">
+                                                    CornerRadius="{DynamicResource ShapeCard}" Padding="8">
                                                 <ScrollViewer x:Name="ConsoleScroll"
                                                               HorizontalScrollBarVisibility="Disabled"
                                                               VerticalScrollBarVisibility="Auto">
@@ -487,7 +487,7 @@
                                 </Grid>
                                 <TextBlock Grid.Row="1" x:Name="FileStatus" Classes="caption" />
                                 <Border Grid.Row="2" Background="{DynamicResource NekoFieldSoftBrush}"
-                                        CornerRadius="{StaticResource ShapeCard}" Padding="6">
+                                        CornerRadius="{DynamicResource ShapeCard}" Padding="6">
                                     <ListBox x:Name="FileList" Background="Transparent"
                                              BorderThickness="0" Padding="0"
                                              DoubleTapped="OnFileListDoubleTapped"
@@ -565,7 +565,7 @@
 
                     <StackPanel x:Name="DetailEmpty" Spacing="8" MaxWidth="320"
                                 HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <Border Width="64" Height="64" CornerRadius="{StaticResource ShapeIconContainer}"
+                        <Border Width="64" Height="64" CornerRadius="{DynamicResource ShapeIconContainer}"
                                 Background="{DynamicResource NekoFieldSoftBrush}"
                                 HorizontalAlignment="Center">
                             <neko:IconParkIcon Kind="IconFluentServer" Width="28" Height="28"
@@ -595,7 +595,7 @@
                     HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                     Background="{DynamicResource NekoDialogBrush}"
                     BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1"
-                    CornerRadius="{StaticResource ShapeDialog}" Padding="0">
+                    CornerRadius="{DynamicResource ShapeDialog}" Padding="0">
                 <Grid RowDefinitions="Auto,*,Auto">
                     <Border Padding="14,10" BorderThickness="0,0,0,1"
                             BorderBrush="{DynamicResource NekoBorderBrush}">
@@ -605,7 +605,7 @@
                                     <TextBlock x:Name="FileEditorTitle" FontSize="14" FontWeight="SemiBold"
                                                TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                     <Border x:Name="FileEditorDirty" IsVisible="False"
-                                            CornerRadius="{StaticResource ShapeChip}" Padding="6,1"
+                                            CornerRadius="{DynamicResource ShapeChip}" Padding="6,1"
                                             Background="{DynamicResource NekoWarningSoftBrush}"
                                             VerticalAlignment="Center">
                                         <TextBlock Text="{DynamicResource L.Servers.Files.Dirty}"

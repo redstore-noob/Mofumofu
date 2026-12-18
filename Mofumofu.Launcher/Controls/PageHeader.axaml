@@ -8,7 +8,7 @@
         <Button x:Name="BackButton"
                 Classes="round"
                 Width="32" Height="32"
-                CornerRadius="{StaticResource ShapeIconButton}"
+                CornerRadius="{DynamicResource ShapeIconButton}"
                 Margin="0,0,10,0"
                 Click="OnBackClick">
             <neko:IconParkIcon Kind="IconArrowLeft" Width="16" Height="16" />

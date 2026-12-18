@@ -21,14 +21,14 @@
     <Style Selector="Calendar[SelectionMode=MultipleRange] /template/
                      CalendarItem /template/
                      Grid#MonthView > CalendarDayButton:selected:nth-child(n+2):not(:nth-last-child(1))">
-        <Setter Property="CornerRadius" Value="{StaticResource ShapeCornerNone}"/>
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeCornerNone}"/>
         <Setter Property="Padding" Value="0,2,0,2"/>
     </Style>
     
     <Style Selector="Calendar[SelectionMode=MultipleRange] /template/
                      CalendarItem /template/
                      Grid#MonthView > CalendarDayButton:selected:nth-last-child(n+1):not(:nth-last-child(n+2))">
-        <Setter Property="CornerRadius" Value="{StaticResource ShapeLeftMedium}"/>
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeLeftMedium}"/>
         <Setter Property="Padding" Value="0,2,2,2"/>
     </Style>-->
 
@@ -37,7 +37,7 @@
     <!--   Selector="^[SelectionMode=MultipleRange] /template/ -->
     <!--                  CalendarItem /template/ -->
     <!--                  Grid#MonthView > CalendarDayButton:selected:nth-child(n+2)"> -->
-    <!--   <Setter Property="CornerRadius" Value="{StaticResource ShapeLeftMedium}" /> -->
+    <!--   <Setter Property="CornerRadius" Value="{DynamicResource ShapeLeftMedium}" /> -->
     <!--   <Setter Property="Padding" Value="2,2,0,2" /> -->
     <!-- </Style> -->
   </ControlTheme>

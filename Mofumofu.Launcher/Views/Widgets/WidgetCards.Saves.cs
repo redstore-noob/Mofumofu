@@ -202,7 +202,7 @@ internal static partial class WidgetCards
         var tile = new Border
         {
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
-            CornerRadius = NekoShape.Chip,
+            CornerRadius = UiShapes.Chip,
             Padding = new Thickness(7, 6),
             Child = content,
             Cursor = new Cursor(StandardCursorType.Hand),
@@ -239,7 +239,7 @@ internal static partial class WidgetCards
         var host = new Border
         {
             Height = height,
-            CornerRadius = NekoShape.Thumbnail,
+            CornerRadius = UiShapes.Thumbnail,
             ClipToBounds = true,
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             Child = image,
@@ -286,7 +286,7 @@ internal static partial class WidgetCards
         return new Border
         {
             Background = ThemeTokens.Brush(background),
-            CornerRadius = NekoShape.Thumbnail,
+            CornerRadius = UiShapes.Thumbnail,
             Child = new TextBlock
             {
                 Text = initial,

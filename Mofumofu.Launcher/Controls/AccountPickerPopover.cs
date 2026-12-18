@@ -33,38 +33,43 @@ public sealed class AccountPickerPopover : Border
         Action onManage,
         Action onAdd)
     {
+        bool ore = ThemeManager.IsOreUI;
         Width = 320;
         MaxHeight = 420;
         Background = Brushes.Transparent;
-        BoxShadow = new BoxShadows(
-            new BoxShadow
-            {
-                OffsetY = 12,
-                Blur = 24,
-                Color = Color.FromArgb(0x44, 0, 0, 0),
-            },
-            new BoxShadow[]
-            {
-                new()
-                {
-                    OffsetY = 1,
-                    Blur = 4,
-                    Color = Color.FromArgb(0x1A, 0, 0, 0),
-                },
-            });
-
-        Child = new Border
+        if (!ore)
         {
-            Background = ThemeTokens.Brush("NekoCardBrush"),
-            BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = NekoShape.Menu,
+            BoxShadow = new BoxShadows(
+                new BoxShadow
+                {
+                    OffsetY = 12,
+                    Blur = 24,
+                    Color = Color.FromArgb(0x44, 0, 0, 0),
+                },
+                new BoxShadow[]
+                {
+                    new()
+                    {
+                        OffsetY = 1,
+                        Blur = 4,
+                        Color = Color.FromArgb(0x1A, 0, 0, 0),
+                    },
+                });
+        }
+
+        var surface = new Border
+        {
+            Background = ThemeTokens.Brush(ore ? "OrePanelDeepBrush" : "NekoCardBrush"),
+            BorderBrush = ThemeTokens.Brush(ore ? "OreButtonBorderBrush" : "NekoBorderBrush"),
+            BorderThickness = new Thickness(ore ? 2 : 1),
             ClipToBounds = true,
             Padding = new Thickness(10),
             Child = accounts.Count == 0
                 ? BuildEmpty(onManage, onAdd)
                 : BuildBody(accounts, selected, onPick, onManage, onAdd),
         };
+        UiShapes.BindCorner(surface, Border.CornerRadiusProperty, "ShapeMenu");
+        Child = surface;
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -155,7 +160,7 @@ public sealed class AccountPickerPopover : Border
         {
             Width = RowIconSize,
             Height = RowIconSize,
-            CornerRadius = NekoShape.IconContainer,
+            CornerRadius = UiShapes.IconContainer,
             Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             VerticalAlignment = VerticalAlignment.Center,
@@ -231,7 +236,7 @@ public sealed class AccountPickerPopover : Border
             {
                 Width = 3,
                 Height = 18,
-                CornerRadius = NekoShape.Indicator,
+                CornerRadius = UiShapes.Indicator,
                 Background = ThemeTokens.Brush("NekoAccentBrush"),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -265,7 +270,7 @@ public sealed class AccountPickerPopover : Border
         {
             Width = 18,
             Height = 18,
-            CornerRadius = NekoShape.Full,
+            CornerRadius = UiShapes.Full,
             Background = ThemeTokens.Brush("NekoAccentBrush"),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new Avalonia.Controls.Shapes.Path
@@ -374,7 +379,7 @@ public sealed class AccountPickerPopover : Border
         {
             Width = 44,
             Height = 44,
-            CornerRadius = NekoShape.Full,
+            CornerRadius = UiShapes.Full,
             Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
             HorizontalAlignment = HorizontalAlignment.Center,
             Child = new IconParkIcon

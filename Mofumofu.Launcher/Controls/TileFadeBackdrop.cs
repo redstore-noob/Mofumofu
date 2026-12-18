@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using NekoUI.Services;
+using Mofumofu.Launcher.Services;
 
 namespace Mofumofu.Launcher.Controls;
 

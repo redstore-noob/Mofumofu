@@ -14,17 +14,27 @@ public static class MofuCard
     /// </summary>
     public static Border Dialog(Control body)
     {
-        return new Border
+        bool ore = ThemeManager.IsOreUI;
+        var border = new Border
         {
             // 对话框卡片也走 NekoUI 毛玻璃：NekoDialogBrush 只是半透明底，
             // 真正的模糊由 GlassEffects 在弹层挂进可视树后补上。
+            // OreUI 下同一个键桥接到官方实色底板，同时改成 2px 硬描边 + 无投影 + 直角。
             Background = MofuDialogHost.Res("NekoDialogBrush", Color.FromArgb(0xFF, 0x12, 0x1A, 0x24)),
-            BorderBrush = MofuDialogHost.Res("NekoBorderBrush", Color.FromArgb(0xFF, 0x26, 0x30, 0x3D)),
-            BorderThickness = new Thickness(1),
-            CornerRadius = NekoShape.Dialog,
+            BorderThickness = new Thickness(ore ? 2 : 1),
             MaxWidth = 880,
             MaxHeight = 760,
-            BoxShadow = new BoxShadows(
+            Child = body,
+        };
+        UiShapes.BindCorner(border, Border.CornerRadiusProperty, "ShapeDialog");
+        if (ore)
+        {
+            UiShapes.BindResource(border, Border.BorderBrushProperty, "OreButtonBorderBrush");
+        }
+        else
+        {
+            UiShapes.BindResource(border, Border.BorderBrushProperty, "NekoBorderBrush");
+            border.BoxShadow = new BoxShadows(
                 new BoxShadow
                 {
                     OffsetY = 18,
@@ -39,21 +49,31 @@ public static class MofuCard
                         Blur = 8,
                         Color = Color.FromArgb(0x22, 0, 0, 0),
                     },
-                }),
-            Child = body,
-        };
+                });
+        }
+
+        return border;
     }
 
     public static Border Popover(Control body, Thickness padding)
     {
-        return new Border
+        bool ore = ThemeManager.IsOreUI;
+        var border = new Border
         {
             Background = MofuDialogHost.Res("NekoDialogBrush", Color.FromArgb(0xFF, 0x12, 0x1A, 0x24)),
-            BorderBrush = MofuDialogHost.Res("NekoBorderBrush", Color.FromArgb(0xFF, 0x26, 0x30, 0x3D)),
-            BorderThickness = new Thickness(1),
-            CornerRadius = NekoShape.Card,
+            BorderThickness = new Thickness(ore ? 2 : 1),
             Padding = padding,
-            BoxShadow = new BoxShadows(
+            Child = body,
+        };
+        UiShapes.BindCorner(border, Border.CornerRadiusProperty, "ShapeCard");
+        if (ore)
+        {
+            UiShapes.BindResource(border, Border.BorderBrushProperty, "OreButtonBorderBrush");
+        }
+        else
+        {
+            UiShapes.BindResource(border, Border.BorderBrushProperty, "NekoBorderBrush");
+            border.BoxShadow = new BoxShadows(
                 new BoxShadow
                 {
                     OffsetY = 12,
@@ -68,8 +88,9 @@ public static class MofuCard
                         Blur = 4,
                         Color = Color.FromArgb(0x1A, 0, 0, 0),
                     },
-                }),
-            Child = body,
-        };
+                });
+        }
+
+        return border;
     }
 }

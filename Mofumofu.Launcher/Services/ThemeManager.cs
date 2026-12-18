@@ -1,13 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Styling;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using NekoUI.Assists;
+using NekoUI.Controls;
 using OreUI.Services;
 
 namespace Mofumofu.Launcher.Services;
@@ -31,9 +36,30 @@ public static class ThemeManager
     private static StyleInclude? _oreWindowChrome;
     private static StyleInclude? _oreCustomControls;
 
+    /// <summary>上一次应用时的界面风格：风格切换要强制已有控件重新解析隐式 ControlTheme。</summary>
+    private static bool? _appliedOreUiStyle;
+
+    /// <summary>
+    /// Avalonia 的隐式 ControlTheme 只在挂载 / 主题变体变化时求值：只往 Application.Styles 里加 / 删样式，
+    /// 已经在屏幕上的控件不会重新查找主题（表现为切了 OreUI 后旧按钮仍是胶囊形）。
+    /// 通过内部方法 ReevaluateImplicitTheme 让它们同步换皮；Avalonia 升级后方法改名则安静跳过，
+    /// 页面仍会由 MainWindow 在风格切换时重建兜底。
+    /// </summary>
+    private static readonly MethodInfo? ReevaluateImplicitThemeMethod = typeof(StyledElement).GetMethod(
+        "ReevaluateImplicitTheme", BindingFlags.Instance | BindingFlags.NonPublic);
+
+    private static readonly Action<StyledElement>? ReevaluateImplicitTheme = CreateReevaluateDelegate();
+
+    /// <summary>
+    /// 已经打开过的窗口（弱引用）：不依赖启动器的桌面生命周期也能枚举（测试用的无头应用没有 ApplicationLifetime），
+    /// 通过 Window 的全局类处理器在 WindowOpened / WindowClosed 时维护。
+    /// </summary>
+    private static readonly List<WeakReference<Window>> TrackedWindows = [];
+    private static bool _windowTrackingHooked;
+
     public static bool IsLight { get; private set; }
 
-    /// <summary>当前是否使用 OreUI 界面风格（OreUI 固定官方深色配色，不受深/浅色与自定义强调色影响）。</summary>
+    /// <summary>当前是否使用 OreUI 界面风格（OreUI 使用官方配色，不受自定义强调色影响，但跟随深/浅色设置）。</summary>
     public static bool IsOreUI => string.Equals(LocalSettings.Current.UiStyle, "oreui", StringComparison.OrdinalIgnoreCase);
 
     public static string CurrentTheme { get; private set; } = "dark";
@@ -57,14 +83,15 @@ public static class ThemeManager
     {
         CurrentTheme = theme;
         bool oreUI = IsOreUI;
+        bool isLight = ResolveIsLight(theme);
 
         if (Application.Current is { } app)
         {
             if (oreUI)
             {
-                OreTheme.Attach(app);
+                app.RequestedThemeVariant = isLight ? ThemeVariant.Light : ThemeVariant.Dark;
+                OreTheme.Attach(app, isLight);
                 SetOreLauncherOverrides(app, true);
-                app.RequestedThemeVariant = ThemeVariant.Dark;
             }
             else
             {
@@ -79,7 +106,7 @@ public static class ThemeManager
             }
         }
 
-        IsLight = !oreUI && ResolveIsLight(theme);
+        IsLight = isLight;
         ShadowProvider.ApplyTheme(IsLight);
 
         string key = NormalizeAccentKey(accentKey);
@@ -87,8 +114,9 @@ public static class ThemeManager
 
         if (oreUI)
         {
-            ApplyFluentAccent(new AccentColors(OrePalette.AccentPrimary, OrePalette.AccentHover, OrePalette.AccentPressed));
-            ApplyPalette(OrePalette.Tokens);
+            OreAccent oreAccent = OrePalette.AccentFor(isLight);
+            ApplyFluentAccent(new AccentColors(oreAccent.Primary, oreAccent.Hover, oreAccent.Pressed));
+            ApplyPalette(OrePalette.TokensFor(isLight));
         }
         else
         {
@@ -97,8 +125,140 @@ public static class ThemeManager
             ApplyPalette(palette.Tokens);
         }
 
+        // OreUI 图标统一压成黑白（随深浅翻转），切回 Neko 恢复用户选择的多彩/主题/黑白。
+        // ForcedPaletteMode 变化时 setter 自己会通知；只有强制模式没变（仅深浅翻转）才需要补一次通知。
+        string? forcedPalette = oreUI ? "mono" : null;
+        bool forcedChanged = !string.Equals(IconParkIcon.ForcedPaletteMode, forcedPalette, StringComparison.Ordinal);
+        IconParkIcon.ForcedPaletteMode = forcedPalette;
+        if (!forcedChanged) IconParkIcon.NotifyPaletteChanged();
+
+        EnsureWindowTracking();
+        bool styleChanged = _appliedOreUiStyle != oreUI;
+        _appliedOreUiStyle = oreUI;
+        if (styleChanged) RefreshImplicitControlThemes();
+
         Version++;
         if (notify) ThemeChanged?.Invoke();
+    }
+
+    private static Action<StyledElement>? CreateReevaluateDelegate()
+    {
+        if (ReevaluateImplicitThemeMethod is null) return null;
+
+        try
+        {
+            return ReevaluateImplicitThemeMethod.CreateDelegate<Action<StyledElement>>();
+        }
+        catch
+        {
+            return element =>
+            {
+                try
+                {
+                    ReevaluateImplicitThemeMethod.Invoke(element, null);
+                }
+                catch
+                {
+                    // 单个控件重新求值失败不能影响整次主题切换。
+                }
+            };
+        }
+    }
+
+    private static void EnsureWindowTracking()
+    {
+        if (_windowTrackingHooked) return;
+        _windowTrackingHooked = true;
+
+        try
+        {
+            Window.WindowOpenedEvent.AddClassHandler<Window>(
+                (Window window, RoutedEventArgs _) => TrackWindow(window),
+                RoutingStrategies.Direct | RoutingStrategies.Bubble);
+            Window.WindowClosedEvent.AddClassHandler<Window>(
+                (Window window, RoutedEventArgs _) => UntrackWindow(window),
+                RoutingStrategies.Direct | RoutingStrategies.Bubble);
+        }
+        catch
+        {
+            // 注册失败只影响「已打开控件的即时换皮」，页面重建仍能兜底。
+        }
+    }
+
+    private static void TrackWindow(Window window)
+    {
+        for (int i = TrackedWindows.Count - 1; i >= 0; i--)
+        {
+            if (!TrackedWindows[i].TryGetTarget(out Window? known))
+            {
+                TrackedWindows.RemoveAt(i);
+                continue;
+            }
+
+            if (ReferenceEquals(known, window)) return;
+        }
+
+        TrackedWindows.Add(new WeakReference<Window>(window));
+    }
+
+    private static void UntrackWindow(Window window)
+    {
+        for (int i = TrackedWindows.Count - 1; i >= 0; i--)
+        {
+            if (!TrackedWindows[i].TryGetTarget(out Window? known) || ReferenceEquals(known, window))
+            {
+                TrackedWindows.RemoveAt(i);
+            }
+        }
+    }
+
+    /// <summary>把当前所有窗口里的控件重新求值一次隐式主题，让界面风格热切换即时生效。</summary>
+    private static void RefreshImplicitControlThemes()
+    {
+        if (ReevaluateImplicitTheme is null) return;
+        EnsureWindowTracking();
+
+        var windows = new List<Window>();
+        for (int i = TrackedWindows.Count - 1; i >= 0; i--)
+        {
+            if (!TrackedWindows[i].TryGetTarget(out Window? window))
+            {
+                TrackedWindows.RemoveAt(i);
+                continue;
+            }
+
+            if (!windows.Contains(window)) windows.Add(window);
+        }
+
+        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            foreach (Window window in desktop.Windows)
+            {
+                if (!windows.Contains(window)) windows.Add(window);
+            }
+        }
+
+        foreach (Window window in windows)
+        {
+            ReevaluateInTree(window);
+        }
+    }
+
+    private static void ReevaluateInTree(Visual root)
+    {
+        try
+        {
+            if (root is StyledElement rootElement) ReevaluateImplicitTheme!(rootElement);
+
+            foreach (Visual visual in root.GetVisualDescendants())
+            {
+                if (visual is StyledElement element) ReevaluateImplicitTheme!(element);
+            }
+        }
+        catch
+        {
+            // 遍历期间视觉树变化时跳过；新挂载的控件自己会解析新主题。
+        }
     }
 
     /// <summary>

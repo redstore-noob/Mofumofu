@@ -3,7 +3,7 @@
                     xmlns:assists="clr-namespace:NekoUI.Assists"
                     xmlns:controls="clr-namespace:NekoUI.Controls">
   <ControlTheme x:Key="NekoBadge" TargetType="controls:Badge">
-    <Setter Property="CornerRadius" Value="{StaticResource ShapeBadge}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ShapeBadge}" />
     <Setter Property="Padding" Value="3 0" />
     <Setter Property="MinHeight" Value="19" />
     <Setter Property="MinWidth" Value="19" />

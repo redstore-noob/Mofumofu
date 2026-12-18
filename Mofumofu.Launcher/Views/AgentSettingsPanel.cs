@@ -1070,10 +1070,10 @@ public sealed class AgentSettingsPanel : UserControl
         var card = new NekoCard
         {
             Classes = { "setting-group" },
-            CornerRadius = NekoShape.Card,
             Padding = new Thickness(18, 14),
             Margin = new Thickness(0, 0, 0, 12),
         };
+        UiShapes.BindCorner(card, NekoCard.CornerRadiusProperty, "ShapeCard");
 
         var stack = new StackPanel();
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Margin = new Thickness(0, 0, 0, 8) };
@@ -1081,7 +1081,7 @@ public sealed class AgentSettingsPanel : UserControl
         {
             Width = 30,
             Height = 30,
-            CornerRadius = NekoShape.IconContainer,
+            CornerRadius = UiShapes.IconContainer,
             Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
             Child = new IconParkIcon
             {

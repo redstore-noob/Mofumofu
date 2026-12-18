@@ -59,7 +59,7 @@ public sealed class NukeHoldButton : Border
 
     public NukeHoldButton()
     {
-        CornerRadius = NekoShape.None;
+        CornerRadius = UiShapes.None;
         BorderBrush = TnoBlue;
         BorderThickness = new Thickness(1);
         Cursor = new Cursor(StandardCursorType.Hand);
@@ -91,7 +91,7 @@ public sealed class NukeHoldButton : Border
             StripeWidth = 2,
             Gap = 8,
             Angle = 0,
-            CornerRadius = NekoShape.None.TopLeft,
+            CornerRadius = UiShapes.None.TopLeft,
         };
 
         var track = new Grid { MinHeight = 96, ClipToBounds = true };

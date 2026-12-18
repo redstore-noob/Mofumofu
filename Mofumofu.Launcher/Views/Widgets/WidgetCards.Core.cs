@@ -221,7 +221,7 @@ internal static partial class WidgetCards
         return new Border
         {
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
-            CornerRadius = NekoShape.Chip,
+            CornerRadius = UiShapes.Chip,
             Padding = new Thickness(8, 6),
             Child = row,
         };
@@ -501,7 +501,7 @@ internal static partial class WidgetCards
         {
             Width = iconSize,
             Height = iconSize,
-            CornerRadius = NekoShape.IconContainer,
+            CornerRadius = UiShapes.IconContainer,
             Background = ThemeTokens.Brush("NekoFieldBrush"),
             Child = WidgetChrome.AssetImage(instance.Icon, iconSize * 0.78, "IconFluentCube"),
         };
@@ -548,7 +548,7 @@ internal static partial class WidgetCards
         {
             Width = 30,
             Height = 30,
-            CornerRadius = NekoShape.IconContainer,
+            CornerRadius = UiShapes.IconContainer,
             Background = ThemeTokens.Brush("NekoFieldBrush"),
             Child = WidgetChrome.AssetImage(instance.Icon, 23, "IconFluentCube"),
         };
@@ -570,7 +570,7 @@ internal static partial class WidgetCards
         return new Border
         {
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
-            CornerRadius = NekoShape.Chip,
+            CornerRadius = UiShapes.Chip,
             Padding = new Thickness(9, 7),
             Child = content,
         };
@@ -661,7 +661,7 @@ internal static partial class WidgetCards
                 {
                     Width = size + 7,
                     Height = size + 7,
-                    CornerRadius = NekoShape.Full,
+                    CornerRadius = UiShapes.Full,
                     BorderThickness = new Thickness(1),
                     BorderBrush = latestRing,
                     HorizontalAlignment = HorizontalAlignment.Center,
@@ -691,7 +691,7 @@ internal static partial class WidgetCards
             {
                 Width = size,
                 Height = size,
-                CornerRadius = NekoShape.Full,
+                CornerRadius = UiShapes.Full,
                 Background = RewindColorBrush(point.Color),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,

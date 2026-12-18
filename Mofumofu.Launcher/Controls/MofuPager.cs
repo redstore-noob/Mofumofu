@@ -59,7 +59,7 @@ public sealed class MofuPager : UserControl
             FontSize = 10.5,
             TextAlignment = TextAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
-            CornerRadius = NekoShape.Button,
+            CornerRadius = UiShapes.Button,
             Margin = new Thickness(8, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -148,7 +148,7 @@ public sealed class MofuPager : UserControl
             MinWidth = 0,
             MinHeight = 0,
             Padding = new Thickness(0),
-            CornerRadius = NekoShape.Button,
+            CornerRadius = UiShapes.Button,
             BorderThickness = new Thickness(0),
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             HorizontalContentAlignment = HorizontalAlignment.Center,
@@ -187,7 +187,7 @@ public sealed class MofuPager : UserControl
             MinWidth = 0,
             MinHeight = 0,
             Padding = new Thickness(0),
-            CornerRadius = NekoShape.Button,
+            CornerRadius = UiShapes.Button,
             BorderThickness = new Thickness(0),
             Background = active
                 ? ThemeTokens.Brush("NekoAccentBrush")

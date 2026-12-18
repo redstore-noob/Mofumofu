@@ -674,7 +674,7 @@ public partial class ServersView : UserControl
     {
         var chip = new Border
         {
-            CornerRadius = NekoShape.Chip,
+            CornerRadius = UiShapes.Chip,
             Padding = new Thickness(9, 4, 9, 4),
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             Margin = new Thickness(0, 0, 6, 6),
@@ -2074,7 +2074,7 @@ public partial class ServersView : UserControl
                 {
                     Child = row,
                     Padding = new Thickness(12, 8),
-                    CornerRadius = NekoShape.ListItem,
+                    CornerRadius = UiShapes.ListItem,
                     Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
                 };
                 RewindPanel.Children.Add(card);
@@ -2323,7 +2323,7 @@ public partial class ServersView : UserControl
         {
             Child = grid,
             Padding = new Thickness(10, 8),
-            CornerRadius = NekoShape.ListItem,
+            CornerRadius = UiShapes.ListItem,
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
         });
     }

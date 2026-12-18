@@ -32,7 +32,7 @@ internal static class ScreenshotViewer
 
         var tile = new Border
         {
-            CornerRadius = NekoShape.Thumbnail,
+            CornerRadius = UiShapes.Thumbnail,
             ClipToBounds = true,
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             Child = image,
@@ -88,7 +88,7 @@ internal static class ScreenshotViewer
         var stage = new Border
         {
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             ClipToBounds = true,
             Height = 420,
             Child = image,

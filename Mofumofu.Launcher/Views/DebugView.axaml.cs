@@ -281,7 +281,7 @@ public partial class DebugView : UserControl
             {
                 Width = 40,
                 Height = 40,
-                CornerRadius = NekoShape.IconContainer,
+                CornerRadius = UiShapes.IconContainer,
                 Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
                 BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
                 BorderThickness = new Thickness(1),
@@ -498,7 +498,7 @@ public partial class DebugView : UserControl
         });
         panel.Children.Add(new NekoCard
         {
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             Padding = new Thickness(14),
             Content = new StackPanel
             {

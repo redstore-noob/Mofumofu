@@ -17,7 +17,7 @@
                            FontFamily="{DynamicResource NekoMonoFontFamily}"
                            Foreground="{DynamicResource NekoDimBrush}"
                            VerticalAlignment="Top" Margin="0,1,10,0" />
-                <Border Grid.Column="1" CornerRadius="{StaticResource ShapeChip}" Padding="5,0" Margin="0,0,8,0"
+                <Border Grid.Column="1" CornerRadius="{DynamicResource ShapeChip}" Padding="5,0" Margin="0,0,8,0"
                         Background="{Binding LevelBackground}" VerticalAlignment="Top">
                     <TextBlock Text="{Binding Level}" FontSize="10"
                                FontFamily="{DynamicResource NekoMonoFontFamily}"
@@ -59,7 +59,7 @@
             <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeCornerFull}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeCornerFull}" />
             <Setter Property="Padding" Value="8,3" />
         </Style>
         <Style Selector="TextBlock.debug-chip-text">
@@ -71,13 +71,13 @@
             <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
             <Setter Property="Padding" Value="14" />
         </Style>
         <Style Selector="Border.debug-icon-tile">
             <Setter Property="Width" Value="30" />
             <Setter Property="Height" Value="30" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeIconContainer}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconContainer}" />
             <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
         </Style>
         <Style Selector="Button.debug-icon-button">
@@ -87,7 +87,7 @@
             <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeIconButton}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconButton}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <!-- 浅色底配正文色：默认的"强调色上的白字"在这里看不见 -->
@@ -135,7 +135,7 @@
                         <!-- 顶部说明 -->
                         <Border Classes="card" Padding="20,16">
                             <Grid ColumnDefinitions="Auto,*,Auto">
-                                <Border Width="44" Height="44" CornerRadius="{StaticResource ShapeIconContainer}"
+                                <Border Width="44" Height="44" CornerRadius="{DynamicResource ShapeIconContainer}"
                                         Background="{DynamicResource NekoAccentSoftBrush}">
                                     <neko:IconParkIcon Kind="IconFluentCode" Width="20" Height="20"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -159,7 +159,7 @@
                         </Border>
 
                         <!-- 环境 / 毛玻璃 -->
-                        <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="18,16">
+                        <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
                             <StackPanel Spacing="12">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <Border Classes="debug-icon-tile">
@@ -295,7 +295,7 @@
                         </neko:NekoCard>
 
                         <!-- 基础展示控件 -->
-                        <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="18,16">
+                        <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
                             <StackPanel Spacing="12">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <Border Classes="debug-icon-tile">
@@ -318,7 +318,7 @@
                                                 <neko:NekoCapsule Text="Debug" IconKind="IconFluentWrench" Margin="0,0,6,6" />
                                             </WrapPanel>
                                             <TextBlock Text="NekoCard" Classes="debug-label" Margin="0,2,0,0" />
-                                            <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="12,10">
+                                            <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="12,10">
                                                 <TextBlock Text="NekoCard：半透明底 + 原生 backdrop blur，圆角随卡片裁剪。"
                                                            Classes="debug-section-desc" />
                                             </neko:NekoCard>
@@ -355,7 +355,7 @@
                         </neko:NekoCard>
 
                         <!-- 按钮与输入 -->
-                        <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="18,16">
+                        <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
                             <StackPanel Spacing="14">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <Border Classes="debug-icon-tile">
@@ -419,7 +419,7 @@
                         </neko:NekoCard>
 
                         <!-- 导航容器 -->
-                        <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="18,16">
+                        <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
                             <StackPanel Spacing="14">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <Border Classes="debug-icon-tile">
@@ -471,7 +471,7 @@
                         </neko:NekoCard>
 
                         <!-- 颜色与图标 -->
-                        <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="18,16">
+                        <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
                             <StackPanel Spacing="14">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <Border Classes="debug-icon-tile">
@@ -526,7 +526,7 @@
                         </neko:NekoCard>
 
                         <!-- 窗口与玻璃 -->
-                        <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="18,16">
+                        <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
                             <StackPanel Spacing="14">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <Border Classes="debug-icon-tile">
@@ -557,7 +557,7 @@
                                     <Border Grid.Column="1" Classes="debug-preview">
                                         <StackPanel Spacing="10">
                                             <TextBlock Text="玻璃表面" Classes="debug-label" />
-                                            <Border Name="DebugGlassSurface" CornerRadius="{StaticResource ShapeCard}" MinHeight="86"
+                                            <Border Name="DebugGlassSurface" CornerRadius="{DynamicResource ShapeCard}" MinHeight="86"
                                                     Background="{DynamicResource NekoGlassBrush}"
                                                     BorderBrush="{DynamicResource NekoBorderBrush}"
                                                     BorderThickness="1" Padding="12">
@@ -575,7 +575,7 @@
                         </neko:NekoCard>
 
                         <!-- Rewind 弹窗 UI 演示 -->
-                        <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="18,16">
+                        <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
                             <StackPanel Spacing="14">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <Border Classes="debug-icon-tile">
@@ -619,7 +619,7 @@
                         </neko:NekoCard>
 
                         <!-- 核弹按钮与重置演示 -->
-                        <neko:NekoCard CornerRadius="{StaticResource ShapeCard}" Padding="18,16">
+                        <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
                             <StackPanel Spacing="14">
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <Border Classes="debug-icon-tile">
@@ -665,7 +665,7 @@
 
             <TabItem Header="启动器日志">
                 <Grid RowDefinitions="Auto,*,Auto" Margin="0,4,4,0">
-                    <neko:NekoCard Grid.Row="0" CornerRadius="{StaticResource ShapeCard}" Padding="14,12">
+                    <neko:NekoCard Grid.Row="0" CornerRadius="{DynamicResource ShapeCard}" Padding="14,12">
                         <StackPanel Spacing="10">
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                                 <StackPanel Spacing="3">
@@ -707,7 +707,7 @@
                         </StackPanel>
                     </neko:NekoCard>
 
-                    <Border Grid.Row="1" Margin="0,12,0,0" CornerRadius="{StaticResource ShapeCard}"
+                    <Border Grid.Row="1" Margin="0,12,0,0" CornerRadius="{DynamicResource ShapeCard}"
                             Background="{DynamicResource NekoTerminalBrush}"
                             BorderBrush="{DynamicResource NekoBorderBrush}"
                             BorderThickness="1" ClipToBounds="True">
@@ -716,11 +716,11 @@
                                     BorderBrush="{DynamicResource NekoBorderBrush}">
                                 <Grid ColumnDefinitions="Auto,*,Auto">
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                        <Border Width="9" Height="9" CornerRadius="{StaticResource ShapeCornerFull}"
+                                        <Border Width="9" Height="9" CornerRadius="{DynamicResource ShapeCornerFull}"
                                                 Background="{DynamicResource NekoDangerBrush}" />
-                                        <Border Width="9" Height="9" CornerRadius="{StaticResource ShapeCornerFull}"
+                                        <Border Width="9" Height="9" CornerRadius="{DynamicResource ShapeCornerFull}"
                                                 Background="{DynamicResource NekoWarningBrush}" />
-                                        <Border Width="9" Height="9" CornerRadius="{StaticResource ShapeCornerFull}"
+                                        <Border Width="9" Height="9" CornerRadius="{DynamicResource ShapeCornerFull}"
                                                 Background="{DynamicResource NekoSuccessBrush}" />
                                     </StackPanel>
                                     <TextBlock x:Name="LogPathText" Grid.Column="1" Margin="14,0"

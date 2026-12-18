@@ -57,7 +57,7 @@ internal static partial class WidgetCards
             Padding = new Thickness(0),
             Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
             BorderThickness = new Thickness(0),
-            CornerRadius = NekoShape.IconButton,
+            CornerRadius = UiShapes.IconButton,
             Content = playIcon,
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
@@ -147,7 +147,7 @@ internal static partial class WidgetCards
         {
             Width = 10,
             Height = 10,
-            CornerRadius = NekoShape.Full,
+            CornerRadius = UiShapes.Full,
             Background = ThemeTokens.FromHex(luck.ColorHex),
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -458,7 +458,7 @@ internal static partial class WidgetCards
                 {
                     Width = 22,
                     Height = 20,
-                    CornerRadius = NekoShape.IconContainer,
+                    CornerRadius = UiShapes.IconContainer,
                     Background = isToday ? ThemeTokens.Brush("NekoAccentBrush") : Brushes.Transparent,
                     Child = new TextBlock
                     {
@@ -640,7 +640,7 @@ internal static partial class WidgetCards
             Padding = new Thickness(0),
             Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
             BorderThickness = new Thickness(0),
-            CornerRadius = NekoShape.IconButton,
+            CornerRadius = UiShapes.IconButton,
             Content = toggleIcon,
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,

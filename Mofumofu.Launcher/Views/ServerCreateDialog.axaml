@@ -14,7 +14,7 @@
             <!-- 卡片不是按钮主题里的"强调色实心块"：文字必须用正文色，否则白底上白字看不见 -->
             <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
             <Setter Property="Padding" Value="9" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -23,7 +23,7 @@
         <Style Selector="Button.core-card /template/ ContentPresenter">
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
         </Style>
         <Style Selector="Button.core-card:pointerover /template/ ContentPresenter">
             <Setter Property="Background" Value="Transparent" />
@@ -38,7 +38,7 @@
             <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
         </Style>
         <Style Selector="ListBoxItem:selected Border.version-dot">
             <Setter Property="Background" Value="{DynamicResource NekoAccentBrush}" />
@@ -46,7 +46,7 @@
         <Style Selector="Border.version-dot">
             <Setter Property="Width" Value="7" />
             <Setter Property="Height" Value="7" />
-            <Setter Property="CornerRadius" Value="{StaticResource ShapeCornerFull}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeCornerFull}" />
             <Setter Property="Background" Value="{DynamicResource NekoDimBrush}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -88,7 +88,7 @@
                         <Button x:Name="CoreVanillaButton" Classes="core-card" Tag="Vanilla"
                                 Click="OnCoreClick">
                             <Grid ColumnDefinitions="Auto,*">
-                                <Border Width="28" Height="28" CornerRadius="{StaticResource ShapeIconContainer}"
+                                <Border Width="28" Height="28" CornerRadius="{DynamicResource ShapeIconContainer}"
                                         Background="{DynamicResource NekoFieldBrush}">
                                     <neko:IconParkIcon Kind="IconServer" Width="15" Height="15"
                                                            HorizontalAlignment="Center"
@@ -105,7 +105,7 @@
                         <Button x:Name="CorePaperButton" Grid.Column="1" Classes="core-card" Tag="Paper"
                                 Click="OnCoreClick">
                             <Grid ColumnDefinitions="Auto,*">
-                                <Border Width="28" Height="28" CornerRadius="{StaticResource ShapeIconContainer}"
+                                <Border Width="28" Height="28" CornerRadius="{DynamicResource ShapeIconContainer}"
                                         Background="{DynamicResource NekoFieldBrush}">
                                     <neko:IconParkIcon Kind="IconFluentFlash" Width="15" Height="15"
                                                            HorizontalAlignment="Center"
@@ -122,7 +122,7 @@
                         <Button x:Name="CoreFabricButton" Grid.Row="1" Classes="core-card" Tag="Fabric"
                                 Click="OnCoreClick">
                             <Grid ColumnDefinitions="Auto,*">
-                                <Border Width="28" Height="28" CornerRadius="{StaticResource ShapeIconContainer}"
+                                <Border Width="28" Height="28" CornerRadius="{DynamicResource ShapeIconContainer}"
                                         Background="{DynamicResource NekoFieldBrush}">
                                     <neko:IconParkIcon Kind="IconFluentPuzzle" Width="15" Height="15"
                                                            HorizontalAlignment="Center"
@@ -139,7 +139,7 @@
                         <Button x:Name="CoreNeoForgeButton" Grid.Row="1" Grid.Column="1"
                                 Classes="core-card" Tag="NeoForge" Click="OnCoreClick">
                             <Grid ColumnDefinitions="Auto,*">
-                                <Border Width="28" Height="28" CornerRadius="{StaticResource ShapeIconContainer}"
+                                <Border Width="28" Height="28" CornerRadius="{DynamicResource ShapeIconContainer}"
                                         Background="{DynamicResource NekoFieldBrush}">
                                     <neko:IconParkIcon Kind="IconFluentWrench" Width="15" Height="15"
                                                            HorizontalAlignment="Center"
@@ -187,7 +187,7 @@
                                         <Border Classes="version-dot" Margin="2,0,10,0" />
                                         <TextBlock Grid.Column="1" Text="{Binding Name}"
                                                    FontSize="12.5" VerticalAlignment="Center" />
-                                        <Border Grid.Column="2" CornerRadius="{StaticResource ShapeChip}" Padding="6,1"
+                                        <Border Grid.Column="2" CornerRadius="{DynamicResource ShapeChip}" Padding="6,1"
                                                 Background="{DynamicResource NekoAccentSoftBrush}"
                                                 VerticalAlignment="Center"
                                                 IsVisible="{Binding IsLatest}">

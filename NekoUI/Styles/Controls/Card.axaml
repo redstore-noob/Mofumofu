@@ -12,7 +12,7 @@
 
   <ControlTheme x:Key="NekoThemeCard" TargetType="controls:Card">
     <Setter Property="assists:ShadowAssist.ShadowDepth" Value="Depth2" />
-    <Setter Property="CornerRadius" Value="{StaticResource ShapeCard}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
     <Setter Property="Background" Value="{DynamicResource NekoCardBackgroundBrush}" />
     <Setter Property="ClipToBounds" Value="False" />
     <Setter Property="Focusable" Value="False" />

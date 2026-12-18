@@ -469,10 +469,10 @@
   <ControlTheme x:Key="{x:Type TextBox}" TargetType="TextBox"
                 BasedOn="{StaticResource NekoThemeTextBox}">
     <!-- Neko：保留下划线动画与模板；背景加一层 20% 轻量模糊，直角 -->
-    <Setter Property="CornerRadius" Value="{StaticResource ShapeCornerNone}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ShapeCornerNone}" />
     <Setter Property="MinHeight" Value="36" />
     <Style Selector="^ /template/ Border#PART_RootBorder">
-      <Setter Property="CornerRadius" Value="{StaticResource ShapeCornerNone}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ShapeCornerNone}" />
     </Style>
     <!-- 压缩到 36 高的紧凑输入框，下划线仍然贴在底部并保留动画 -->
     <Style Selector="^ /template/ Panel#PART_TextFieldPanel">
@@ -493,7 +493,7 @@
                 BasedOn="{StaticResource NekoThemeTextBox}"
                 TargetType="TextBox">
     <Style Selector="^ /template/ Border#PART_BackgroundTextField">
-      <Setter Property="CornerRadius" Value="{StaticResource ShapeTopSmall}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ShapeTopSmall}" />
       <Setter Property="Background" Value="{DynamicResource NekoTextFieldBoxBackgroundBrush}" />
     </Style>
 
@@ -566,7 +566,7 @@
     <!-- Default behaviour -->
 
     <Style Selector="^ /template/ Border#PART_BackgroundTextField">
-      <Setter Property="CornerRadius" Value="{StaticResource ShapeTextField}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ShapeTextField}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="BorderBrush" Value="{DynamicResource NekoTextBoxBorderBrush}" />
       <Setter Property="Margin" Value="0,8,0,0" />

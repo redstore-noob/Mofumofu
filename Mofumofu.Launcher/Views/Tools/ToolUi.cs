@@ -80,7 +80,7 @@ internal static class ToolUi
         {
             Width = 30,
             Height = 30,
-            CornerRadius = NekoShape.IconContainer,
+            CornerRadius = UiShapes.IconContainer,
             Background = Services.ThemeTokens.Brush("NekoAccentSoftBrush"),
             Child = new IconParkIcon
             {

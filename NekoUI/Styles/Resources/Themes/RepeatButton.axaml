@@ -72,7 +72,7 @@
 
     <Style Selector="^.icon">
       <Setter Property="Padding" Value="12" />
-      <Setter Property="CornerRadius" Value="{StaticResource ShapeIconButton}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconButton}" />
       <Setter Property="Height" Value="48" />
       <Setter Property="Width" Value="48" />
     </Style>
@@ -108,7 +108,7 @@
     <Setter Property="Background" Value="{DynamicResource NekoPrimaryMidBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource NekoPrimaryMidBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource NekoPrimaryMidForegroundBrush}" />
-    <Setter Property="CornerRadius" Value="{StaticResource ShapeButton}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="Padding" Value="16 8" />
     <Setter Property="assists:ShadowAssist.ShadowDepth" Value="Depth1" />

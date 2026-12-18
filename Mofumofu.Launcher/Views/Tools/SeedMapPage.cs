@@ -142,7 +142,7 @@ public sealed class SeedMapPage : UserControl
         var hint = new Border
         {
             Background = ThemeTokens.WithAlpha("NekoCardBrush", 0.86),
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = UiShapes.Small,
             Padding = new Thickness(10, 6),
             Margin = new Thickness(10),
             HorizontalAlignment = HorizontalAlignment.Left,
@@ -159,7 +159,7 @@ public sealed class SeedMapPage : UserControl
 
         var mapBorder = new Border
         {
-            CornerRadius = new CornerRadius(10),
+            CornerRadius = UiShapes.Card,
             ClipToBounds = true,
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
@@ -376,7 +376,7 @@ public sealed class SeedMapPage : UserControl
             {
                 Width = 10,
                 Height = 10,
-                CornerRadius = new CornerRadius(3),
+                CornerRadius = UiShapes.Small,
                 Background = new SolidColorBrush(Color.FromRgb(
                     (byte)(def.Rgb >> 16),
                     (byte)(def.Rgb >> 8),

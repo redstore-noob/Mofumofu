@@ -160,7 +160,7 @@ public static class CrashDialogContent
             Background = AccentSoftBrush,
             BorderBrush = BorderBrush,
             BorderThickness = new Thickness(1),
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             Padding = new Thickness(14),
         };
     }
@@ -260,7 +260,7 @@ public static class CrashDialogContent
             Background = WarningSoftBrush,
             BorderBrush = WarningBrush,
             BorderThickness = new Thickness(1),
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             Padding = new Thickness(14),
         };
     }
@@ -307,7 +307,7 @@ public static class CrashDialogContent
             Background = FieldSoftBrush,
             BorderBrush = BorderBrush,
             BorderThickness = new Thickness(1),
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             Padding = new Thickness(12),
         };
     }
@@ -330,7 +330,7 @@ public static class CrashDialogContent
                 Foreground = OnColor(brush),
             },
             Background = brush,
-            CornerRadius = NekoShape.Button,
+            CornerRadius = UiShapes.Button,
             Padding = new Thickness(8, 2, 8, 3),
             VerticalAlignment = VerticalAlignment.Top,
         };
@@ -375,7 +375,7 @@ public static class CrashDialogContent
             Background = FieldSoftBrush,
             BorderBrush = BorderBrush,
             BorderThickness = new Thickness(1),
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             Padding = new Thickness(12),
         };
     }
@@ -553,7 +553,7 @@ public static class CrashDialogContent
             IsReadOnly = true,
             FontFamily = MonoFont,
             FontSize = 12,
-            CornerRadius = NekoShape.TextField,
+            CornerRadius = UiShapes.TextField,
         };
         box.Classes.Add("field");
         return box;

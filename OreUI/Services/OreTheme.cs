@@ -12,71 +12,144 @@ namespace OreUI.Services;
 /// <summary>
 /// OreUI 形式的挂载点：把 Fluent 基础主题 + OreUI 的控件样式叠到应用样式表末尾，
 /// 卸载时原样移除，让 Neko 形式可以直接回来。颜色令牌本身由 ThemeManager 统一写进共享键。
+/// 支持深色 / 浅色两套资源覆盖：切换明暗时原地改写资源，不重复挂样式。
 /// </summary>
 public static class OreTheme
 {
-    private static readonly Dictionary<string, object> AppResourceOverrides = new(StringComparer.Ordinal)
+    private static readonly string[] ShapeTokenKeys =
+    [
+        "ShapeCornerExtraSmall", "ShapeCornerSmall", "ShapeCornerMedium", "ShapeCornerLarge",
+        "ShapeCornerExtraLarge", "ShapeCornerFull", "ShapeButton", "ShapeIconButton", "ShapeCard",
+        "ShapePanel", "ShapeDialog", "ShapeMenu", "ShapeMenuPanel", "ShapeMenuItem", "ShapeTextField",
+        "ShapeChip", "ShapeBadge", "ShapeIconContainer", "ShapeThumbnail", "ShapeFab", "ShapeListItem",
+        "ShapeTab", "ShapeSwitch", "ShapeProgress", "ShapeSlider", "ShapeTooltip", "ShapeSnackbar",
+        "ShapeScrollbar", "ShapeIndicator", "ShapeTopSmall", "ShapeBottomSmall", "ShapeBottomRightSmall",
+        "ShapeTopMedium", "ShapeBottomMedium", "ShapeLeftMedium",
+    ];
+
+    private static readonly Dictionary<bool, Dictionary<string, object>> AppResourceOverridesByVariant = new()
     {
-        ["ControlCornerRadius"] = new CornerRadius(0),
-        ["OverlayCornerRadius"] = new CornerRadius(0),
-        ["ContentDialogCornerRadius"] = new CornerRadius(0),
-        ["ControlContentThemeFontSize"] = 14d,
-        ["SolidBackgroundFillColorBaseBrush"] = Brush("#242425"),
-        ["SolidBackgroundFillColorSecondaryBrush"] = Brush("#313233"),
-        ["SolidBackgroundFillColorTertiaryBrush"] = Brush("#1E1E1F"),
-        ["SolidBackgroundFillColorQuarternaryBrush"] = Brush("#48494A"),
-        ["ControlFillColorDefaultBrush"] = Brush("#48494A"),
-        ["ControlFillColorSecondaryBrush"] = Brush("#393A3B"),
-        ["ControlFillColorTertiaryBrush"] = Brush("#313233"),
-        ["ControlFillColorDisabledBrush"] = Brush("#2A2B2C"),
-        ["ControlStrokeColorDefaultBrush"] = Brush("#1E1E1F"),
-        ["ControlStrokeColorSecondaryBrush"] = Brush("#141415"),
-        ["TextFillColorPrimaryBrush"] = Brush("#F4F6F9"),
-        ["TextFillColorSecondaryBrush"] = Brush("#D0D1D4"),
-        ["TextFillColorTertiaryBrush"] = Brush("#B1B2B5"),
-        ["TextFillColorDisabledBrush"] = Brush("#8C8D90"),
-        ["DividerStrokeColorDefaultBrush"] = Brush("#48494A"),
-        ["SystemControlBackgroundAltHighBrush"] = Brush("#242425"),
-        ["SystemControlBackgroundChromeMediumLowBrush"] = Brush("#242425"),
-        ["SystemControlForegroundBaseHighBrush"] = Brush("#F4F6F9"),
-        ["SystemControlForegroundBaseMediumBrush"] = Brush("#D0D1D4"),
-        ["SystemControlBackgroundBaseLowBrush"] = Brush("#2A2B2C"),
+        [false] = BuildAppResourceOverrides(light: false),
+        [true] = BuildAppResourceOverrides(light: true),
     };
+
+    private static Dictionary<string, object> BuildAppResourceOverrides(bool light)
+    {
+        var map = new Dictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["ControlCornerRadius"] = new CornerRadius(0),
+            ["OverlayCornerRadius"] = new CornerRadius(0),
+            ["ContentDialogCornerRadius"] = new CornerRadius(0),
+            ["ControlContentThemeFontSize"] = 14d,
+            ["SolidBackgroundFillColorBaseBrush"] = Brush(light ? "#F4F6F9" : "#242425"),
+            ["SolidBackgroundFillColorSecondaryBrush"] = Brush(light ? "#E7E9EC" : "#313233"),
+            ["SolidBackgroundFillColorTertiaryBrush"] = Brush(light ? "#FFFFFF" : "#1E1E1F"),
+            ["SolidBackgroundFillColorQuarternaryBrush"] = Brush(light ? "#D0D1D4" : "#48494A"),
+            ["ControlFillColorDefaultBrush"] = Brush(light ? "#D0D1D5" : "#48494A"),
+            ["ControlFillColorSecondaryBrush"] = Brush(light ? "#E7E9EC" : "#393A3B"),
+            ["ControlFillColorTertiaryBrush"] = Brush(light ? "#F4F6F9" : "#313233"),
+            ["ControlFillColorDisabledBrush"] = Brush(light ? "#E7E9EC" : "#2A2B2C"),
+            ["ControlStrokeColorDefaultBrush"] = Brush(light ? "#59595B" : "#1E1E1F"),
+            ["ControlStrokeColorSecondaryBrush"] = Brush(light ? "#8C8D90" : "#141415"),
+            ["TextFillColorPrimaryBrush"] = Brush(light ? "#1E1E1F" : "#F4F6F9"),
+            ["TextFillColorSecondaryBrush"] = Brush(light ? "#48494A" : "#D0D1D4"),
+            ["TextFillColorTertiaryBrush"] = Brush(light ? "#58585A" : "#B1B2B5"),
+            ["TextFillColorDisabledBrush"] = Brush("#8C8D90"),
+            ["DividerStrokeColorDefaultBrush"] = Brush(light ? "#B1B2B5" : "#48494A"),
+            ["SystemControlBackgroundAltHighBrush"] = Brush(light ? "#FFFFFF" : "#242425"),
+            ["SystemControlBackgroundChromeMediumLowBrush"] = Brush(light ? "#F4F6F9" : "#242425"),
+            ["SystemControlForegroundBaseHighBrush"] = Brush(light ? "#1E1E1F" : "#F4F6F9"),
+            ["SystemControlForegroundBaseMediumBrush"] = Brush(light ? "#48494A" : "#D0D1D4"),
+            ["SystemControlBackgroundBaseLowBrush"] = Brush(light ? "#E7E9EC" : "#2A2B2C"),
+        };
+
+        // NekoUI 的共享形状令牌（SharedResources.axaml）；OreUI 一律直角。
+        foreach (var key in ShapeTokenKeys) map[key] = new CornerRadius(0);
+        return map;
+    }
 
     private static readonly Dictionary<string, object?> PreviousAppResources = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, object?> PreviousOreResources = new(StringComparer.Ordinal);
     private static Styles? _fluent;
     private static StyleInclude? _overlay;
+    private static bool? _variantLight;
 
     public static bool IsAttached => _overlay is not null;
 
-    public static void Attach(Application app)
+    /// <summary>当前挂载的明暗变体（未挂载时为 null）。</summary>
+    public static bool? VariantLight => _variantLight;
+
+    public static void Attach(Application app, bool light = false)
     {
-        if (_overlay is not null) return;
-
-        var fluent = new FluentTheme();
-        app.Styles.Add(fluent);
-
-        var overlay = new StyleInclude(new Uri("avares://OreUI/"))
+        if (_overlay is null)
         {
-            Source = new Uri("avares://OreUI/Themes/OreTheme.axaml"),
-        };
-        app.Styles.Add(overlay);
+            var fluent = new FluentTheme();
+            app.Styles.Add(fluent);
 
-        foreach (var (key, value) in AppResourceOverrides)
-        {
-            PreviousAppResources[key] = app.Resources.TryGetResource(key, null, out var previous) ? previous : null;
-            app.Resources[key] = value;
+            var overlay = new StyleInclude(new Uri("avares://OreUI/"))
+            {
+                Source = new Uri("avares://OreUI/Themes/OreTheme.axaml"),
+            };
+            app.Styles.Add(overlay);
+
+            foreach (var key in AppResourceOverridesByVariant[false].Keys)
+            {
+                if (!PreviousAppResources.ContainsKey(key))
+                {
+                    PreviousAppResources[key] = app.Resources.TryGetResource(key, null, out var previous)
+                        ? previous
+                        : null;
+                }
+            }
+
+            foreach (var key in OrePalette.OreTokensFor(false).Keys)
+            {
+                if (!PreviousOreResources.ContainsKey(key))
+                {
+                    PreviousOreResources[key] = app.Resources.TryGetResource(key, null, out var previous)
+                        ? previous
+                        : null;
+                }
+            }
+
+            _fluent = fluent;
+            _overlay = overlay;
         }
 
-        foreach (var (key, stops) in OrePalette.OreTokens)
+        ApplyResources(app, light);
+        _variantLight = light;
+    }
+
+    private static void ApplyResources(Application app, bool light)
+    {
+        foreach (var (key, value) in AppResourceOverridesByVariant[light])
         {
-            PreviousOreResources[key] = app.Resources.TryGetResource(key, null, out var previous) ? previous : null;
-            app.Resources[key] = new SolidColorBrush(Color.Parse(stops[0]));
+            AssignOrUpdate(app.Resources, key, value);
         }
 
-        _fluent = fluent;
-        _overlay = overlay;
+        foreach (var (key, stops) in OrePalette.OreTokensFor(light))
+        {
+            AssignOrUpdate(app.Resources, key, new SolidColorBrush(Color.Parse(stops[0])));
+        }
+    }
+
+    /// <summary>
+    /// 同一个资源键优先沿用已有画刷实例并原地改色：代码搭出来的控件可能在创建时取过该画刷引用，
+    /// 只换新实例会让它们在深 / 浅色切换后停在旧颜色上。
+    /// </summary>
+    private static void AssignOrUpdate(IResourceDictionary resources, string key, object value)
+    {
+        bool found = resources.TryGetResource(key, null, out object? existing);
+        if (value is SolidColorBrush incoming && found && existing is SolidColorBrush brush)
+        {
+            if (brush.Color != incoming.Color) brush.Color = incoming.Color;
+            return;
+        }
+
+        // 浅/深切换时形状令牌与部分常量完全相同（都是 0 / 同一字号），值没变就别再写一遍资源、
+        // 触发 DynamicResource 重新求值。
+        if (found && Equals(existing, value)) return;
+        resources[key] = value;
     }
 
     public static void Detach(Application app)
@@ -87,6 +160,7 @@ public static class OreTheme
         if (_fluent is not null) app.Styles.Remove(_fluent);
         _overlay = null;
         _fluent = null;
+        _variantLight = null;
 
         foreach (var (key, previous) in PreviousOreResources)
         {

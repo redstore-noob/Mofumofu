@@ -194,7 +194,7 @@ public partial class HomeView : UserControl, IRetainedPage
                 VerticalAlignment = VerticalAlignment.Bottom,
                 BorderBrush = ThemeTokens.Brush("NekoAccentBrush"),
                 BorderThickness = new Thickness(0, 0, 2, 2),
-                CornerRadius = NekoShape.BottomRightSmall,
+                CornerRadius = UiShapes.BottomRightSmall,
             };
 
             var resizeHandle = new Border
@@ -280,7 +280,7 @@ public partial class HomeView : UserControl, IRetainedPage
     {
         var glass = new NekoCard
         {
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             Padding = new Thickness(0),
         };
         glass.Loaded += (_, _) => GlassEffects.ApplyToCard(glass);
@@ -660,7 +660,7 @@ public partial class HomeView : UserControl, IRetainedPage
                 Height = 34,
                 MinWidth = 34,
                 Padding = new Thickness(10, 0),
-                CornerRadius = NekoShape.Button,
+                CornerRadius = UiShapes.Button,
                 FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center,
             };
@@ -1210,7 +1210,7 @@ public partial class HomeView : UserControl, IRetainedPage
         Canvas.SetTop(HoldRing, origin.Y);
         HoldRing.Width = target.Bounds.Width;
         HoldRing.Height = target.Bounds.Height;
-        HoldRing.CornerRadius = target is Border card ? card.CornerRadius : NekoShape.Card;
+        HoldRing.CornerRadius = target is Border card ? card.CornerRadius : UiShapes.Card;
     }
 
     private void TickHoldProgress()
@@ -1632,7 +1632,7 @@ public partial class HomeView : UserControl, IRetainedPage
         {
             Width = 32,
             Height = 32,
-            CornerRadius = NekoShape.IconContainer,
+            CornerRadius = UiShapes.IconContainer,
             Background = ThemeTokens.Brush(placed ? "NekoFieldBrush" : "NekoAccentSoftBrush"),
             Child = new IconParkIcon
             {
@@ -1672,7 +1672,7 @@ public partial class HomeView : UserControl, IRetainedPage
         var sizeBadge = new Border
         {
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
-            CornerRadius = NekoShape.Chip,
+            CornerRadius = UiShapes.Chip,
             Padding = new Thickness(5, 1, 5, 1),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock
@@ -1721,7 +1721,7 @@ public partial class HomeView : UserControl, IRetainedPage
             Background = ThemeTokens.Brush(placed ? "NekoFieldSoftBrush" : "NekoCardSoftBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             Padding = new Thickness(10, 8),
             Child = row,
         };

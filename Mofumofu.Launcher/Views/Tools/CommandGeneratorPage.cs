@@ -271,7 +271,7 @@ public sealed class CommandGeneratorPage : UserControl
 
             var pill = new Border
             {
-                CornerRadius = NekoShape.Chip,
+                CornerRadius = UiShapes.Chip,
                 Padding = new Thickness(10, 4),
                 Margin = new Thickness(0, 0, 5, 0),
                 Background = selected
@@ -358,7 +358,7 @@ public sealed class CommandGeneratorPage : UserControl
 
         var row = new Border
         {
-            CornerRadius = NekoShape.ListItem,
+            CornerRadius = UiShapes.ListItem,
             Padding = new Thickness(10, 6),
             Margin = new Thickness(0, 0, 0, 3),
             Background = selected
@@ -531,7 +531,7 @@ public sealed class CommandGeneratorPage : UserControl
                 var active = name.Length == 0 && _selectorBase == mode;
                 var chip = new Border
                 {
-                    CornerRadius = NekoShape.Chip,
+                    CornerRadius = UiShapes.Chip,
                     Padding = new Thickness(11, 5),
                     Margin = new Thickness(0, 0, 6, 6),
                     Background = active
@@ -1352,7 +1352,7 @@ public sealed class CommandGeneratorPage : UserControl
             var active = _historyTabFavorites == favorites;
             var pill = new Border
             {
-                CornerRadius = NekoShape.Chip,
+                CornerRadius = UiShapes.Chip,
                 Padding = new Thickness(10, 4),
                 Background = active
                     ? ThemeTokens.Brush("NekoAccentSoftBrush")
@@ -1473,7 +1473,7 @@ public sealed class CommandGeneratorPage : UserControl
             {
                 left.Children.Add(new Border
                 {
-                    CornerRadius = NekoShape.Chip,
+                    CornerRadius = UiShapes.Chip,
                     Padding = new Thickness(6, 1),
                     Background = ThemeTokens.Brush("NekoFieldBrush"),
                     VerticalAlignment = VerticalAlignment.Center,

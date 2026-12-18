@@ -35,40 +35,45 @@ public sealed class InstancePickerPopover : Border
         Action onManage,
         Action onDownload)
     {
+        bool ore = ThemeManager.IsOreUI;
         Width = 392;
         MaxHeight = 480;
         Background = Brushes.Transparent;
-        BoxShadow = new BoxShadows(
-            new BoxShadow
-            {
-                OffsetY = 12,
-                Blur = 24,
-                Color = Color.FromArgb(0x44, 0, 0, 0),
-            },
-            new BoxShadow[]
-            {
-                new()
+        if (!ore)
+        {
+            BoxShadow = new BoxShadows(
+                new BoxShadow
                 {
-                    OffsetY = 1,
-                    Blur = 4,
-                    Color = Color.FromArgb(0x1A, 0, 0, 0),
+                    OffsetY = 12,
+                    Blur = 24,
+                    Color = Color.FromArgb(0x44, 0, 0, 0),
                 },
-            });
+                new BoxShadow[]
+                {
+                    new()
+                    {
+                        OffsetY = 1,
+                        Blur = 4,
+                        Color = Color.FromArgb(0x1A, 0, 0, 0),
+                    },
+                });
+        }
 
         _noMatch = BuildNoMatch();
 
-        Child = new Border
+        var surface = new Border
         {
-            Background = ThemeTokens.Brush("NekoCardBrush"),
-            BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = NekoShape.Menu,
+            Background = ThemeTokens.Brush(ore ? "OrePanelDeepBrush" : "NekoCardBrush"),
+            BorderBrush = ThemeTokens.Brush(ore ? "OreButtonBorderBrush" : "NekoBorderBrush"),
+            BorderThickness = new Thickness(ore ? 2 : 1),
             ClipToBounds = true,
             Padding = new Thickness(10),
             Child = items.Count == 0
                 ? BuildEmpty(onDownload)
                 : BuildBody(items, selectedId, runningId, onPick, onManage),
         };
+        UiShapes.BindCorner(surface, Border.CornerRadiusProperty, "ShapeMenu");
+        Child = surface;
     }
 
     private Control BuildBody(
@@ -162,7 +167,7 @@ public sealed class InstancePickerPopover : Border
             Padding = new Thickness(0),
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
-            CornerRadius = NekoShape.None,
+            CornerRadius = UiShapes.None,
             Foreground = ThemeTokens.Brush("NekoTextBrush"),
             CaretBrush = ThemeTokens.Brush("NekoAccentBrush"),
             VerticalContentAlignment = VerticalAlignment.Center,
@@ -184,7 +189,7 @@ public sealed class InstancePickerPopover : Border
         {
             Classes = { "picker-search-host" },
             Height = 36,
-            CornerRadius = NekoShape.TextField,
+            CornerRadius = UiShapes.TextField,
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             BorderBrush = Brushes.Transparent,
             BorderThickness = new Thickness(1),
@@ -280,7 +285,7 @@ public sealed class InstancePickerPopover : Border
         {
             Width = RowIconSize,
             Height = RowIconSize,
-            CornerRadius = NekoShape.IconContainer,
+            CornerRadius = UiShapes.IconContainer,
             Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -344,7 +349,7 @@ public sealed class InstancePickerPopover : Border
             {
                 Width = 6,
                 Height = 6,
-                CornerRadius = NekoShape.Full,
+                CornerRadius = UiShapes.Full,
                 Background = ThemeTokens.Brush("NekoSuccessBrush"),
                 VerticalAlignment = VerticalAlignment.Center,
             });
@@ -381,7 +386,7 @@ public sealed class InstancePickerPopover : Border
             {
                 Width = 3,
                 Height = 18,
-                CornerRadius = NekoShape.Indicator,
+                CornerRadius = UiShapes.Indicator,
                 Background = ThemeTokens.Brush("NekoAccentBrush"),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -415,7 +420,7 @@ public sealed class InstancePickerPopover : Border
         {
             Width = 18,
             Height = 18,
-            CornerRadius = NekoShape.Full,
+            CornerRadius = UiShapes.Full,
             Background = ThemeTokens.Brush("NekoAccentBrush"),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new Avalonia.Controls.Shapes.Path
@@ -487,7 +492,7 @@ public sealed class InstancePickerPopover : Border
         {
             Width = 44,
             Height = 44,
-            CornerRadius = NekoShape.Full,
+            CornerRadius = UiShapes.Full,
             Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
             HorizontalAlignment = HorizontalAlignment.Center,
             Child = new IconParkIcon

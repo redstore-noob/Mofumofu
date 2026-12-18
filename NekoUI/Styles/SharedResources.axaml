@@ -12,9 +12,9 @@
       MD3 形状体系（shape scale）：全项目唯一的圆角来源。
       形状阶梯 none 0 / extra small 4 / small 8 / medium 12 / large 16 / extra large 28 / full 9999。
       组件形状：按钮与图标按钮是胶囊（full），卡片 12，对话框 28，菜单 4，文本框 4，芯片 8。
-      必须放在本文件里而不是单独一个字典：NekoUI.Styles 的控件主题以资源形式挂在资源字典中，
-      没有父级资源作用域，主题内部的 {StaticResource Shape*} 只能靠编译期解析，
-      而编译期只认同一编译单元里的直接条目。
+      必须放在本文件里而不是单独一个字典：NekoUI.Styles 的控件主题统一合并本文件，
+      主题内部用 {DynamicResource Shape*} 在运行期解析；OreUI 模式会在应用资源里把同名键覆盖成 0，
+      这样切到 OreUI 时所有内置控件的圆角也能一起变成直角。
   -->
   <!-- ===== 形状阶梯 ===== -->
   <CornerRadius x:Key="ShapeCornerNone">0</CornerRadius>

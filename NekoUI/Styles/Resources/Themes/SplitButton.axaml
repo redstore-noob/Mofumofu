@@ -14,7 +14,7 @@
   </ControlTheme>
 
   <ControlTheme x:Key="NekoSplitButton" TargetType="SplitButton">
-    <Setter Property="CornerRadius" Value="{StaticResource ShapeButton}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Padding" Value="16 8" />

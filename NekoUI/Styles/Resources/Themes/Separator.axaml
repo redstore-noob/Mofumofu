@@ -4,7 +4,7 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="{StaticResource ShapeCornerNone}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ShapeCornerNone}" />
     <Setter Property="Foreground" Value="{DynamicResource NekoDividerBrush }" />
     <Setter Property="MinHeight" Value="1" />
     <Setter Property="Height" Value="1" />

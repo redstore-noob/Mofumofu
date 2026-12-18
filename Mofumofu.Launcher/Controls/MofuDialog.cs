@@ -148,7 +148,7 @@ public static class MofuDialog
             Background = ThemeTokens.Brush(tone + "SoftBrush"),
             BorderBrush = ThemeTokens.Brush(tone + "Brush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             Padding = new Thickness(12, 10),
             Child = new TextBlock
             {

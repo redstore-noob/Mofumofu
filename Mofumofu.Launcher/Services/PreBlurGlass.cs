@@ -73,6 +73,8 @@ public static class PreBlurGlass
     /// </summary>
     public static void Prewarm(Window window)
     {
+        // OreUI 不用毛玻璃，没必要在启动空闲时渲染并模糊一张底图。
+        if (ThemeManager.IsOreUI) return;
         if (!IsStaticWallpaper()) return;
         if (!GlassEffects.Enabled) return;
         RequestBuild(window);
@@ -117,10 +119,20 @@ public static class PreBlurGlass
         NekoGlass.CardAttached += Evaluate;
         NekoGlass.CardDetached += OnCardDetached;
         WallpaperService.Instance.Changed += Invalidate;
+        // 深浅主题切换会改窗口背景（渐变底 / 泛光）的实际像素；快照必须作废重建，否则卡片背后还是旧主题的画面。
+        ThemeManager.ThemeChanged += Invalidate;
     }
 
     private static void Evaluate(NekoCard card)
     {
+        // 玻璃本来就没开（OreUI / 用户关闭毛玻璃 / 采样不到背景）：不记进候选表，也不去扫窗口树，
+        // 免得 OreUI 下每次深浅切换都把所有卡片重新定位一遍。
+        if (!GlassEffects.BlurActive)
+        {
+            Disable(card);
+            return;
+        }
+
         Remember(card);
 
         Window? window = TopLevel.GetTopLevel(card) as Window;

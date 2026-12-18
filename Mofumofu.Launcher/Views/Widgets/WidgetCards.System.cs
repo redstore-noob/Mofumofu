@@ -203,7 +203,7 @@ internal static partial class WidgetCards
         {
             Width = 6,
             Height = 6,
-            CornerRadius = NekoShape.Full,
+            CornerRadius = UiShapes.Full,
             Background = ThemeTokens.Brush(brushKey),
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -357,7 +357,7 @@ internal static partial class WidgetCards
         var notice = new Border
         {
             IsVisible = false,
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             Padding = new Thickness(9, 6),
             Child = noticeText,
         };
@@ -466,7 +466,7 @@ internal static partial class WidgetCards
         {
             Width = 96,
             Height = 96,
-            CornerRadius = NekoShape.IconContainer,
+            CornerRadius = UiShapes.IconContainer,
             Background = ThemeTokens.Brush("NekoFieldBrush"),
             HorizontalAlignment = HorizontalAlignment.Center,
             Child = WidgetChrome.IconTile("IconFluentPerson", 40, "NekoDimBrush"),

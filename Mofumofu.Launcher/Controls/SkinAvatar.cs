@@ -341,7 +341,7 @@ public sealed class SkinAvatar : Control
 
         var rect = new Rect((Bounds.Width - side) / 2, (Bounds.Height - side) / 2, side, side);
         // 头像取整圆角：形状令牌给的是胶囊值，按边长夹一下就是正圆。
-        double radius = Math.Min(NekoShape.Full.TopLeft, side / 2);
+        double radius = Math.Min(UiShapes.Full.TopLeft, side / 2);
 
         context.DrawRectangle(ThemeTokens.Brush("NekoAccentSoftBrush"), null, rect, radius, radius);
 

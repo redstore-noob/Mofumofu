@@ -4,7 +4,7 @@
                     xmlns:assists="clr-namespace:NekoUI.Assists">
 
   <ControlTheme x:Key="NekoButtonBase" TargetType="Button">
-    <Setter Property="CornerRadius" Value="{StaticResource ShapeButton}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="FocusAdorner" Value="{x:Null}"></Setter>
@@ -120,7 +120,7 @@
       <Setter Property="assists:ShadowAssist.ShadowDepth" Value="Depth0" />
 
       <Setter Property="Padding" Value="12" />
-      <Setter Property="CornerRadius" Value="{StaticResource ShapeIconButton}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconButton}" />
       <Setter Property="Height" Value="48" />
       <Setter Property="Width" Value="48" />
     </Style>
@@ -240,7 +240,7 @@
     <Setter Property="Height" Value="32" />
     <Setter Property="Width" Value="32" />
     <Setter Property="assists:ShadowAssist.ShadowDepth" Value="Depth0" />
-    <Setter Property="CornerRadius" Value="{StaticResource ShapeIconButton}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconButton}" />
 
     <!-- Colour variants -->
 

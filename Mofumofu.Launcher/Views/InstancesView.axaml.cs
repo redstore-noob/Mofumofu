@@ -1382,7 +1382,7 @@ public partial class InstancesView : UserControl, IRetainedPage
         {
             Width = 34,
             Height = 34,
-            CornerRadius = NekoUI.Services.NekoShape.IconContainer,
+            CornerRadius = UiShapes.IconContainer,
             Background = ThemeTokens.Brush("NekoFieldBrush"),
             Child = new NekoUI.Controls.IconParkIcon
             {
@@ -1415,7 +1415,7 @@ public partial class InstancesView : UserControl, IRetainedPage
         {
             meta.Children.Add(new Border
             {
-                CornerRadius = NekoUI.Services.NekoShape.Chip,
+                CornerRadius = UiShapes.Chip,
                 Padding = new Thickness(6, 1),
                 Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
                 Child = new TextBlock
@@ -1484,7 +1484,7 @@ public partial class InstancesView : UserControl, IRetainedPage
             Background = ThemeTokens.Brush("NekoCardSoftBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = NekoUI.Services.NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             Padding = new Thickness(12, 10),
             Child = grid,
         };

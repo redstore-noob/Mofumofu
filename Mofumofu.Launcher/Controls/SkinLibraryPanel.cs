@@ -89,7 +89,7 @@ internal sealed class SkinLibraryPanel : UserControl
                         {
                             Width = 48,
                             Height = 48,
-                            CornerRadius = NekoShape.IconContainer,
+                            CornerRadius = UiShapes.IconContainer,
                             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
                             ClipToBounds = true,
                             Child = new Panel { Children = { fallback, image } },

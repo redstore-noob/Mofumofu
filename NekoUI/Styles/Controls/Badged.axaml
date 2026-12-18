@@ -4,7 +4,7 @@
                     xmlns:controls="clr-namespace:NekoUI.Controls">
   <ControlTheme x:Key="NekoBadged" TargetType="controls:Badged">
     <Setter Property="BadgePlacement" Value="TopRight" />
-    <Setter Property="BadgeCornerRadius" Value="{StaticResource ShapeBadge}" />
+    <Setter Property="BadgeCornerRadius" Value="{DynamicResource ShapeBadge}" />
     <Setter Property="BadgeFontSize" Value="{Binding $self.FontSize}" />
     <Setter Property="IsBadgeVisible" Value="True" />
     <Setter Property="Template">

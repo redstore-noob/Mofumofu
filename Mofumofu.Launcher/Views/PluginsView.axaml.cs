@@ -145,7 +145,7 @@ public partial class PluginsView : UserControl
         bool selected = string.Equals(runtime.Manifest.Id, _selectedId, StringComparison.OrdinalIgnoreCase);
         var border = new Border
         {
-            CornerRadius = NekoShape.ListItem,
+            CornerRadius = UiShapes.ListItem,
             Background = selected ? ThemeTokens.Brush("NekoFieldSoftBrush") : Brushes.Transparent,
             Child = row,
         };
@@ -160,7 +160,7 @@ public partial class PluginsView : UserControl
         {
             Width = size,
             Height = size,
-            CornerRadius = NekoShape.IconContainer,
+            CornerRadius = UiShapes.IconContainer,
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -217,7 +217,7 @@ public partial class PluginsView : UserControl
 
         return new Border
         {
-            CornerRadius = NekoShape.Chip,
+            CornerRadius = UiShapes.Chip,
             Padding = new Thickness(6, 1),
             VerticalAlignment = VerticalAlignment.Center,
             Background = ThemeTokens.Brush(brush),
@@ -387,7 +387,7 @@ public partial class PluginsView : UserControl
         });
         content.Children.Add(new Border
         {
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             Padding = new Thickness(12, 10),
             Background = ThemeTokens.Brush("NekoDangerSoftBrush"),
             BorderBrush = ThemeTokens.Brush("NekoDangerBrush"),

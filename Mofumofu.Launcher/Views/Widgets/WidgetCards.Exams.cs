@@ -151,7 +151,7 @@ internal static partial class WidgetCards
             Background = ThemeTokens.Brush("NekoFieldBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
         };
 
         var form = MofuDialog.Stack();

@@ -29,7 +29,7 @@
           <Border Name="PART_Highlight"
                   Margin="0,2"
                   Background="Transparent"
-                  CornerRadius="{StaticResource ShapeMenuItem}">
+                  CornerRadius="{DynamicResource ShapeMenuItem}">
             <Border.Transitions>
               <Transitions>
                 <BrushTransition Property="Background" Duration="0:0:0.12" />
@@ -62,7 +62,7 @@
                     Background="{DynamicResource NekoCardSolidBrush}"
                     BorderBrush="{DynamicResource NekoBorderBrush}"
                     BorderThickness="1"
-                    CornerRadius="{StaticResource ShapeMenuPanel}"
+                    CornerRadius="{DynamicResource ShapeMenuPanel}"
                     assists:ShadowAssist.ShadowDepth="Depth3">
               <ScrollViewer>
                 <ItemsPresenter Name="PART_ItemsPresenter"

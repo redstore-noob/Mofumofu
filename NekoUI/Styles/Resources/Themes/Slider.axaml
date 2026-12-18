@@ -45,7 +45,7 @@
     <Style Selector="^ /template/ Border#PART_HoverEffect">
       <Setter Property="Width" Value="40" />
       <Setter Property="Height" Value="40" />
-      <Setter Property="CornerRadius" Value="{StaticResource ShapeSlider}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ShapeSlider}" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="Opacity" Value="0" />
@@ -55,7 +55,7 @@
     <Style Selector="^ /template/ Border#PART_ThumbGrip">
       <Setter Property="Width" Value="20" />
       <Setter Property="Height" Value="20" />
-      <Setter Property="CornerRadius" Value="{StaticResource ShapeSlider}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ShapeSlider}" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="assists:ShadowAssist.ShadowDepth" Value="Depth1" />
@@ -159,7 +159,7 @@
       <!-- Neko mod：数值气泡底色 / 字色走 Neko 画刷（深色下是浅灰底） -->
       <Setter Property="Background" Value="{DynamicResource NekoCardSolidBrush}" />
       <Setter Property="TextBlock.Foreground" Value="{DynamicResource NekoTextBrush}" />
-      <Setter Property="CornerRadius" Value="{StaticResource ShapeSlider}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ShapeSlider}" />
       <Setter Property="Padding" Value="4, 8" />
     </Style>
 
@@ -214,13 +214,13 @@
 
     <Style Selector="^ /template/ Border#PART_InactiveState">
       <Setter Property="Background" Value="{DynamicResource NekoPrimaryMidBrush}" />
-      <Setter Property="CornerRadius" Value="{StaticResource ShapeSlider}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ShapeSlider}" />
       <Setter Property="Opacity" Value="0.38" />
     </Style>
 
     <Style Selector="^ /template/ Border#PART_Indicator">
       <Setter Property="Background" Value="{DynamicResource NekoPrimaryMidBrush}" />
-      <Setter Property="CornerRadius" Value="{StaticResource ShapeSlider}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ShapeSlider}" />
     </Style>
 
     <Style Selector="^:horizontal">

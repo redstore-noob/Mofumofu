@@ -41,19 +41,26 @@ public static class GlassEffects
     // 合并成一次，避免为同一棵新子树连续做两遍全量扫描。
     private static bool _refreshQueued;
 
+    /// <summary>上一次全树刷新时玻璃是否处于开启状态；用来在 OreUI 下跳过重复的全窗口清玻璃扫描。</summary>
+    private static bool _lastAppliedActive = true;
+
     /// <summary>当前环境是否值得开背景模糊（壁纸可采样 + 用户开关打开）。</summary>
     public static bool BlurActive => IsActive();
 
     public static void SetEnabled(bool enabled)
     {
         Enabled = enabled;
-        NekoGlass.Enabled = enabled;
+        // OreUI 下保持 NekoGlass 关闭：Refresh 在玻璃已清干净后会跳过整树扫描，这里不能再把它打开。
+        NekoGlass.Enabled = enabled && !ThemeManager.IsOreUI;
         NekoGlass.BlurRadius = BlurRadius;
         Refresh();
     }
 
     public static void Refresh()
     {
+        // OreUI 的玻璃已经清干净（或本来就关着）时，壁纸 / 明暗变化不需要再把整棵树扫一遍：
+        // 半透明面底色是共享画刷，原地改色即可；OreUI 风格本身完全没有模糊特效可清。
+        if (!IsActive() && !_lastAppliedActive) return;
         if (_refreshQueued) return;
         _refreshQueued = true;
 
@@ -92,7 +99,7 @@ public static class GlassEffects
 
     private static bool IsActive()
     {
-        // OreUI 界面风格是纯色深色平面，官方没有毛玻璃/壁纸透出，全部关掉。
+        // OreUI 界面风格是硬边实色平面（深浅色都是），官方没有毛玻璃，全部关掉。
         if (ThemeManager.IsOreUI) return false;
 
         // 视频壁纸走独立窗口，主窗口内容采样不到，开玻璃只是白耗性能
@@ -109,6 +116,17 @@ public static class GlassEffects
 
     private static void ApplyToCard(NekoCard card, bool active)
     {
+        if (ThemeManager.IsOreUI)
+        {
+            // OreUI 卡片的外观由 OreCustomControls 的 ControlTheme / Ore 样式接管（OrePanelBrush + 2px 硬描边）；
+            // 这里必须清掉 Neko 毛玻璃写进卡片本地的底色 / 描边 / 特效，否则会盖住 Ore 外观（热切换残留）。
+            card.ClearValue(Border.BackgroundProperty);
+            card.ClearValue(Border.BorderBrushProperty);
+            if (card.BackgroundEffect is not null)
+                card.SetCurrentValue(NekoCard.BackgroundEffectProperty, null);
+            return;
+        }
+
         card.SetCurrentValue(Border.BackgroundProperty,
             ThemeTokens.Brush(active ? "NekoCardBrush" : "NekoCardSolidBrush"));
         card.SetCurrentValue(Border.BorderBrushProperty, ThemeTokens.Brush("NekoBorderBrush"));
@@ -148,6 +166,7 @@ public static class GlassEffects
 
     private static void ApplyToTree(Visual root, bool active)
     {
+        _lastAppliedActive = active;
         NekoGlass.Enabled = active;
         NekoGlass.BlurRadius = BlurRadius;
 

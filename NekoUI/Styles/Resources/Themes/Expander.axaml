@@ -112,7 +112,7 @@
   <ControlTheme x:Key="NekoThemeExpander" TargetType="Expander">
     <Setter Property="TextBlock.TextAlignment" Value="Start" />
     <Setter Property="ClipToBounds" Value="False" />
-    <Setter Property="CornerRadius" Value="{StaticResource ShapeMenu}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ShapeMenu}" />
     <!-- Content transition will not work
         we using different way to animate it -->
     <Setter Property="ContentTransition" Value="{x:Null}" />

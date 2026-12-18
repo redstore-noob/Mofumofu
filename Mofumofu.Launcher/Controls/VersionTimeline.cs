@@ -170,7 +170,7 @@ public sealed class VersionTimeline : UserControl
     {
         Width = node.IsCurrent ? 11 : 9,
         Height = node.IsCurrent ? 11 : 9,
-        CornerRadius = NekoShape.Full,
+        CornerRadius = UiShapes.Full,
         Background = ThemeTokens.Brush(node.IsCurrent ? "NekoAccentBrush" : "NekoBorderBrush"),
         BorderBrush = ThemeTokens.Brush("NekoCardSolidBrush"),
         BorderThickness = new Thickness(2),
@@ -209,7 +209,7 @@ public sealed class VersionTimeline : UserControl
             var badge = new Border
             {
                 Background = ThemeTokens.Brush(node.BadgeTone + "SoftBrush"),
-                CornerRadius = NekoShape.Chip,
+                CornerRadius = UiShapes.Chip,
                 Padding = new Thickness(7, 2),
                 Margin = new Thickness(10, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -226,7 +226,7 @@ public sealed class VersionTimeline : UserControl
 
         var card = new Border
         {
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             Padding = new Thickness(10, 8),
             Margin = new Thickness(0, 2, 0, 2),
             BorderThickness = new Thickness(1),
@@ -264,7 +264,7 @@ public sealed class VersionTimeline : UserControl
         bool highlight = active || current;
         view.Dot.Width = highlight ? 11 : 9;
         view.Dot.Height = highlight ? 11 : 9;
-        view.Dot.CornerRadius = NekoShape.Full;
+        view.Dot.CornerRadius = UiShapes.Full;
         view.Dot.Background = ThemeTokens.Brush(highlight ? "NekoAccentBrush" : "NekoBorderBrush");
     }
 

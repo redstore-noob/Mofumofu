@@ -238,6 +238,15 @@ public partial class OobeWindow : NekoWindow
     /// <summary>舞台两侧的主题色光晕与左栏渐变，跟着主题色实时变色。</summary>
     private void UpdateGlow()
     {
+        if (ThemeManager.IsOreUI)
+        {
+            // OreUI 是硬边实色向导页：去掉主题色泛光与渐变，左栏换成实色面板。
+            GlowA.Fill = Brushes.Transparent;
+            GlowB.Fill = Brushes.Transparent;
+            HeroPanel.Background = ThemeTokens.Brush("OrePanelDeepBrush");
+            return;
+        }
+
         Color accent = ThemeManager.AccentColor(ThemeManager.CurrentAccent);
         GlowA.Fill = MakeGlow(accent, 0.30);
         GlowB.Fill = MakeGlow(accent, 0.20);

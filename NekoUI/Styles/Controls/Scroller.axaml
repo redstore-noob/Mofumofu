@@ -32,12 +32,12 @@
 
     <Style Selector="^ /template/ Button#PART_PageUpButton">
       <Setter Property="Theme" Value="{StaticResource NekoFlatButton}" />
-      <Setter Property="TemplatedControl.CornerRadius" Value="{StaticResource ShapeCornerNone}" />
+      <Setter Property="TemplatedControl.CornerRadius" Value="{DynamicResource ShapeCornerNone}" />
     </Style>
 
     <Style Selector="^ /template/ Button#PART_PageDownButton">
       <Setter Property="Theme" Value="{StaticResource NekoFlatButton}" />
-      <Setter Property="TemplatedControl.CornerRadius" Value="{StaticResource ShapeCornerNone}" />
+      <Setter Property="TemplatedControl.CornerRadius" Value="{DynamicResource ShapeCornerNone}" />
     </Style>
 
     <Style Selector="^[Orientation=Horizontal]">
