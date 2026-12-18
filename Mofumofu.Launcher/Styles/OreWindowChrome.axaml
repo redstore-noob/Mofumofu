@@ -126,4 +126,29 @@
             </Setter>
         </ControlTheme>
     </Styles.Resources>
+
+    <!-- 页面左上角返回按钮：OreUI 的 Button.round 在 OreControls 里默认透明，这里补上可见的方框底色与 2px 描边 -->
+    <Style Selector="Button.page-back">
+        <Setter Property="Background" Value="{DynamicResource OreButtonBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="CornerRadius" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+    </Style>
+    <Style Selector="Button.page-back /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.page-back:pointerover">
+        <Setter Property="Background" Value="{DynamicResource OreButtonHoverBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource OreAccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+        <Setter Property="RenderTransform" Value="scale(1)" />
+    </Style>
+    <Style Selector="Button.page-back:pressed">
+        <Setter Property="Background" Value="{DynamicResource OreButtonPressedBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource OreAccentBrush}" />
+        <Setter Property="Opacity" Value="1" />
+    </Style>
 </Styles>

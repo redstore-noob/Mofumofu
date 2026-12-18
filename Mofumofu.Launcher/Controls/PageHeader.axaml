@@ -6,7 +6,7 @@
     
     <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,10">
         <Button x:Name="BackButton"
-                Classes="round"
+                Classes="round page-back"
                 Width="32" Height="32"
                 CornerRadius="{DynamicResource ShapeIconButton}"
                 Margin="0,0,10,0"

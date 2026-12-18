@@ -680,6 +680,36 @@
         <Setter Property="Background" Value="{DynamicResource NekoDangerPressedBrush}" />
     </Style>
 
+    <!-- 页面左上角返回按钮：固定的不透明底 + 可见描边，避免落在壁纸或透明面上时只剩一个隐约的箭头 -->
+    <Style Selector="Button.page-back">
+        <Setter Property="Background" Value="{DynamicResource NekoCardSolidBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderStrongBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconButton}" />
+    </Style>
+    <Style Selector="Button.page-back /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.page-back:pointerover">
+        <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        <Setter Property="RenderTransform" Value="none" />
+    </Style>
+    <Style Selector="Button.page-back:pressed">
+        <Setter Property="Background" Value="{DynamicResource NekoControlPressedBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
+        <Setter Property="Opacity" Value="1" />
+        <Setter Property="RenderTransform" Value="none" />
+    </Style>
+    <Style Selector="Button.page-back:pointerover /template/ ContentPresenter, Button.page-back:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+
     <Style Selector="Button.language-card">
         <Setter Property="Background" Value="{DynamicResource NekoFieldBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
