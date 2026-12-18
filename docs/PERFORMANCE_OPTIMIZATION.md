@@ -1001,16 +1001,45 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 - 补齐 `OreCustomControls` 对 `NekoImageSideView` 与 `NekoInfoBar` 的覆盖：下载页加载器的图片图标侧栏沿用
   Ore 侧栏外壳，不再回落到 Neko 圆角 / 辉光模板；通知条把本体圆角、描边与内边距暴露为样式属性，
   OreUI 下使用直角与 2px 硬描边，切回 NekoUI 恢复原值。
+- 修复 `NekoSideView` 模板重建时的内容父级冲突：OreUI 深浅翻转让模板重新求值时，旧模板的
+  `PART_SelectedContentPresenter` 仍持有页面内容，新呈现器接管会抛「已有视觉父级」异常；现在先摘掉旧呈现器
+  的 `Content` / `ContentTemplate` 并重置内容就绪标记，避免在模板应用过程中同步重铺内容。
 
-### 18.4 验证
+### 18.4 本地化资源刷新幂等化
+
+- 测试全量运行时发现：`Localization.Initialize()` / `SetLanguage()` 每次都会清空并重写应用级资源字典里的全部 `L.*` 键。
+  `Application.Resources` 每次写入都会通知所有已挂载窗口刷新整棵可视树；测试里用同一语言反复初始化时，
+  数千次通知会把无头 UI 线程拖到单题几十秒，并让排在后面的用例超过等待上限。
+- 现在语言表只从嵌入资源装载一次；目标语言与最近一次已应用语言一致、且应用资源仍在时跳过整批删除 / 重写，
+  仍保留 `LanguageChanged` 通知与设置保存语义。全量测试耗时从之前的约 10.96 分钟降到约 1.47 分钟。
+
+### 18.5 真实主窗口与工具入口的回归证据
+
+- `StartMenuToolsTests`：在真实 `MainWindow` 上验证两种工具入口。普通开始菜单的「工具」标题行展开为下拉框
+  （全部工具 + 「打开工具页」），点具体工具后收起菜单并进入工具页选中对应工具；全屏启动台的顶层入口里工具
+  表现为文件夹（顶层没有摊平的工具项），点开文件夹后展示全部工具，点工具直接打开工具页。用例同时写出
+  `oreui-startmenu-tools.png` 与 `oreui-launchpad-folder.png`。
+- `OreUiShellRenderTests`：在真实 `MainWindow` 上验证 OreUI 深色（`#1E1E1F` 底板）、浅色（`#E7E9EC` 底板）、
+  `CreatorView` 工具页、壁纸分支（背景透明、壁纸表面加载出图片、隐藏 `BackdropLayer` / `HeroGlowLayer`），
+  以及切回 NekoUI 后壁纸继续显示、主题切回 NekoUI（`ThemeManager.IsOreUI == false`）；同时检查 `GlassEffects.BlurActive == false` 与
+  `IconParkIcon.ForcedPaletteMode == "mono"`。输出截图：`oreui-shell-dark.png`、`oreui-shell-light.png`、
+  `oreui-tools-page.png`、`oreui-shell-wallpaper.png`、`neko-shell-wallpaper.png`（均在测试输出目录）。
+- 测试隔离：`OreUiThemeTests` 中创建 `NekoWindow` 的用例显式设置 `AnimationsEnabled = false`，避免关窗动画
+  在后续用例（如侧栏点击）执行时仍在等待关闭而抢走指针输入。
+
+### 18.6 验证
 
 - `dotnet build Mofumofu.slnx`：0 错误。
-- `dotnet test tests/Mofumofu.Launcher.Tests --filter "FullyQualifiedName~OreUiThemeTests|FullyQualifiedName~Md3RadiusGuardTests|FullyQualifiedName~DownloadViewPerfTests"`：
-  20 项全过（含新增的 `OreUiStyleSkinsImageSideViewAndInfoBarAndRestoresThem`）。
-- `dotnet test tests/Mofumofu.Launcher.Tests`：378 项全过（10.96 分钟）；其中修复了本轮回归暴露的两处问题：
-  `NekoSideView.PaneWidth` 在模板应用前不随 `IsPaneOpen` 更新（下载页详情浮层左边界绑定失效），
-  以及 OreUI 壁纸用例关闭主窗口后遗留 `UiAnimations.Suspended`、污染后续全局动画状态测试。
-- 新增 / 覆盖回归：`ExistingNekoWindowChromeHotSwapsBetweenStyles`、`OreUiKeepsWallpaperVisibleAcrossStyleSwitch`、
+- `dotnet test tests/Mofumofu.Launcher.Tests --filter "FullyQualifiedName~OreUiThemeTests|FullyQualifiedName~OreUiShellRenderTests|FullyQualifiedName~StartMenuToolsTests|FullyQualifiedName~NekoSideViewCollapseTests|FullyQualifiedName~DownloadViewPerfTests|FullyQualifiedName~Md3RadiusGuardTests"`：
+  27 项全过（含新增的真实窗口、渲染截图与开始菜单工具入口用例）。
+- `dotnet test tests/Mofumofu.Launcher.Tests`：381 项全过（1.47 分钟）；其中修复了本轮回归暴露的问题：
+  `NekoSideView.PaneWidth` 在模板应用前不随 `IsPaneOpen` 更新（下载页详情浮层左边界绑定失效）；
+  OreUI 壁纸用例关闭主窗口后遗留 `UiAnimations.Suspended`、污染后续全局动画状态测试；
+  OreUI 深浅翻转触发 `NekoSideView` 模板重应用时的内容父级冲突；测试用 `NekoWindow` 关窗动画未落定
+  导致后续侧栏点击用例偶发失效；以及同一语言重复初始化触发整批本地化资源通知造成的全量测试队列超时
+  （已改为幂等装载 / 跳过重写，详见 18.4）。
+- 新增 / 覆盖回归：`StartMenuToolsTests` 的两个工具入口用例、`OreUiShellRenderTests` 的真实主窗口渲染用例、
+  `ExistingNekoWindowChromeHotSwapsBetweenStyles`、`OreUiKeepsWallpaperVisibleAcrossStyleSwitch`、
   `OreUiStyleSkinsImageSideViewAndInfoBarAndRestoresThem`、`RetainedAgentPageShapeTokensFollowStyleSwitch`，
   以及原有的样式热切换 / 浅色画刷原地更新 / 图标黑白恢复 / 预模糊测试。
 - 未实测：没有在带显示器的机器上对比 OreUI 深 / 浅切换、OreUI 壁纸模式下的 `--perf-frames` 帧时间；

@@ -193,6 +193,7 @@ public class OreUiThemeTests
 
                 var oreWindow = new NekoWindow
                 {
+                    AnimationsEnabled = false,
                     Width = 400,
                     Height = 260,
                     Content = new TextBlock { Text = "Ore window" },
@@ -212,6 +213,7 @@ public class OreUiThemeTests
 
                 var nekoWindow = new NekoWindow
                 {
+                    AnimationsEnabled = false,
                     Width = 400,
                     Height = 260,
                     Content = new TextBlock { Text = "Neko window" },
@@ -301,6 +303,7 @@ public class OreUiThemeTests
 
                 var window = new NekoWindow
                 {
+                    AnimationsEnabled = false,
                     Width = 420,
                     Height = 460,
                     Background = new SolidColorBrush(Color.Parse("#1E1E1F")),
@@ -499,6 +502,7 @@ public class OreUiThemeTests
 
                 var window = new NekoWindow
                 {
+                    AnimationsEnabled = false,
                     Width = 360,
                     Height = 220,
                     Content = new TextBlock { Text = "Hot switch" },
