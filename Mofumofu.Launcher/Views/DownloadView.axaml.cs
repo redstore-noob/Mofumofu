@@ -845,12 +845,12 @@ public partial class DownloadView : UserControl, IRetainedPage
     {
         if (_tabPanels.Count == 0) return;
 
-        if (MinecraftInstallPanel.IsVisible || ResourceDetailPanel.IsVisible)
+        if (DownloadDetailPage.IsVisible || MinecraftInstallPanel.IsVisible || ResourceDetailPanel.IsVisible)
         {
             CancelCts(ref _minecraftLoaderCts);
             MinecraftInstallPanel.IsVisible = false;
             ResourceDetailPanel.IsVisible = false;
-            SideTabs.ShowContent = true;
+            CloseDownloadDetailPage();
         }
 
         var next = -1;
@@ -1062,6 +1062,14 @@ public partial class DownloadView : UserControl, IRetainedPage
         MinecraftLoaderSide.SelectedIndex = loaderIndex;
     }
 
+    internal void DebugOpenResourceDetailPage(string title)
+    {
+        CancelCts(ref _minecraftLoaderCts);
+        MinecraftInstallPanel.IsVisible = false;
+        ResourceDetailPanel.IsVisible = true;
+        ShowDownloadDetailPage(title);
+    }
+
     private void OpenMinecraftInstallPanel(string versionId)
     {
         CancelCts(ref _minecraftLoaderCts);
@@ -1079,17 +1087,51 @@ public partial class DownloadView : UserControl, IRetainedPage
         MinecraftInstallButton.IsEnabled = true;
         _minecraftInstallReady = true;
 
+        ResourceDetailPanel.IsVisible = false;
         MinecraftInstallPanel.IsVisible = true;
+        ShowDownloadDetailPage(L.T("Download.Minecraft.PageTitle", "安装 Minecraft {0}", versionId));
         UiAnimations.Reset(MinecraftInstallPanel);
         UiAnimations.FadeSlideIn(MinecraftInstallPanel, 0.99, 6, 170);
-        SideTabs.ShowContent = false;
+    }
+
+    private void ShowDownloadDetailPage(string title)
+    {
+        DetailPageTitle.Text = title;
+        DownloadHome.IsVisible = false;
+        DownloadDetailPage.IsVisible = true;
+        UiAnimations.Reset(DownloadDetailPage);
+        UiAnimations.FadeSlideIn(DownloadDetailPage);
+    }
+
+    private void CloseDownloadDetailPage()
+    {
+        DownloadHome.IsVisible = true;
+        DownloadDetailPage.IsVisible = false;
+        SideTabs.ShowContent = true;
+    }
+
+    private void OnDetailPageBackClick(object? sender, RoutedEventArgs e)
+    {
+        if (MinecraftInstallPanel.IsVisible)
+        {
+            OnCloseMinecraftInstallClick(sender, e);
+            return;
+        }
+
+        if (ResourceDetailPanel.IsVisible)
+        {
+            OnCloseResourceDetailClick(sender, e);
+            return;
+        }
+
+        CloseDownloadDetailPage();
     }
 
     private void OnCloseMinecraftInstallClick(object? sender, RoutedEventArgs e)
     {
         CancelCts(ref _minecraftLoaderCts);
         MinecraftInstallPanel.IsVisible = false;
-        SideTabs.ShowContent = true;
+        CloseDownloadDetailPage();
     }
 
     private async void OnMinecraftLoaderChanged(object? sender, SelectionChangedEventArgs e)
@@ -1266,7 +1308,7 @@ public partial class DownloadView : UserControl, IRetainedPage
 
         string versionId = _minecraftInstallVersionId;
         MinecraftInstallPanel.IsVisible = false;
-        SideTabs.ShowContent = true;
+        CloseDownloadDetailPage();
 
         _minecraftVersions.TryGetValue(versionId, out var version);
         if (await InstallMinecraftAsync(kind, versionId, loader, instanceName, version)) RefreshVersions();
@@ -1908,10 +1950,12 @@ public partial class DownloadView : UserControl, IRetainedPage
         DetailVersionsLoading.IsVisible = true;
         DetailVersionCountText.Text = string.Empty;
 
+        CancelCts(ref _minecraftLoaderCts);
+        MinecraftInstallPanel.IsVisible = false;
         ResourceDetailPanel.IsVisible = true;
+        ShowDownloadDetailPage(DetailTitleText.Text ?? project.Title);
         UiAnimations.Reset(ResourceDetailPanel);
         UiAnimations.FadeSlideIn(ResourceDetailPanel, 0.99, 6, 170);
-        SideTabs.ShowContent = false;
         _ = LoadDetailIconAsync(project);
         LoadTargetInstances();
         _ = LoadDetailVersionsAsync(project.ProjectId);
@@ -1937,7 +1981,7 @@ public partial class DownloadView : UserControl, IRetainedPage
     {
         CancelCts(ref _detailCts);
         ResourceDetailPanel.IsVisible = false;
-        SideTabs.ShowContent = true;
+        CloseDownloadDetailPage();
         _detailProject = null;
         _detailVersions = [];
         _detailSelectedVersion = null;

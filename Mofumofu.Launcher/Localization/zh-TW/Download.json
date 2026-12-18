@@ -80,6 +80,7 @@
   "Download.Log.TargetDir": "安裝目錄：{0}",
   "Download.Log.UserCancel": "使用者取消了下載",
   "Download.Minecraft.Install": "開始安裝",
+  "Download.Minecraft.PageTitle": "安裝 Minecraft {0}",
   "Download.Minecraft.Install.LoaderFailed": "获取加載器版本失败：{0}",
   "Download.Minecraft.Install.NoLoaderVersion": "没有找到适配 Minecraft {0} 的 {1} 版本。",
   "Download.Minecraft.Install.PickLoader": "請先選擇加載器版本",

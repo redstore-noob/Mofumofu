@@ -80,6 +80,7 @@
   "Download.Log.TargetDir": "インストール先：{0}",
   "Download.Log.UserCancel": "ユーザーがダウンロードをキャンセルしました",
   "Download.Minecraft.Install": "インストールを開始",
+  "Download.Minecraft.PageTitle": "Minecraft {0} をインストール",
   "Download.Minecraft.Install.LoaderFailed": "ローダーバージョンの取得に失敗しました：{0}",
   "Download.Minecraft.Install.NoLoaderVersion": "Minecraft {0} に対応する {1} のバージョンが見つかりません。",
   "Download.Minecraft.Install.PickLoader": "先にローダーバージョンを選択してください",

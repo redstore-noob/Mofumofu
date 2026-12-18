@@ -80,6 +80,7 @@
   "Download.Log.TargetDir": "Папка установки: {0}",
   "Download.Log.UserCancel": "Загрузка отменена пользователем",
   "Download.Minecraft.Install": "Начать установку",
+  "Download.Minecraft.PageTitle": "Установить Minecraft {0}",
   "Download.Minecraft.Install.LoaderFailed": "Не удалось получить версии загрузчика: {0}",
   "Download.Minecraft.Install.NoLoaderVersion": "Не найдена версия {1} для Minecraft {0}.",
   "Download.Minecraft.Install.PickLoader": "Сначала выберите версию загрузчика",

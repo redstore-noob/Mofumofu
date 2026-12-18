@@ -80,6 +80,7 @@
   "Download.Log.TargetDir": "Installationsverzeichnis: {0}",
   "Download.Log.UserCancel": "Download vom Benutzer abgebrochen",
   "Download.Minecraft.Install": "Installation starten",
+  "Download.Minecraft.PageTitle": "Minecraft {0} installieren",
   "Download.Minecraft.Install.LoaderFailed": "Loader-Versionen konnten nicht geladen werden: {0}",
   "Download.Minecraft.Install.NoLoaderVersion": "Keine {1}-Version für Minecraft {0} gefunden.",
   "Download.Minecraft.Install.PickLoader": "Bitte zuerst eine Loader-Version wählen",

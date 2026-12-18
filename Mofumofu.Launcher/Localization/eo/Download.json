@@ -80,6 +80,7 @@
   "Download.Log.TargetDir": "Instala dosierujo: {0}",
   "Download.Log.UserCancel": "La uzanto nuligis la elŝuton",
   "Download.Minecraft.Install": "Komenci la instaladon",
+  "Download.Minecraft.PageTitle": "Instali Minecraft {0}",
   "Download.Minecraft.Install.LoaderFailed": "Ricevo de la ŝargilaj versioj malsukcesis: {0}",
   "Download.Minecraft.Install.NoLoaderVersion": "Neniu {1}-versio trovita por Minecraft {0}.",
   "Download.Minecraft.Install.PickLoader": "Unue elektu ŝargilan version",

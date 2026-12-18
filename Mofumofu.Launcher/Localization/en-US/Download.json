@@ -80,6 +80,7 @@
   "Download.Log.TargetDir": "Install directory: {0}",
   "Download.Log.UserCancel": "Cancelled by user",
   "Download.Minecraft.Install": "Install",
+  "Download.Minecraft.PageTitle": "Install Minecraft {0}",
   "Download.Minecraft.Install.LoaderFailed": "Failed to load loader versions: {0}",
   "Download.Minecraft.Install.NoLoaderVersion": "No {1} build found for Minecraft {0}.",
   "Download.Minecraft.Install.PickLoader": "Choose a loader version first",
