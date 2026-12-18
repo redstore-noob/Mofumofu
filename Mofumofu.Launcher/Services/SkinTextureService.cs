@@ -138,6 +138,20 @@ internal static class SkinTextureService
         return target;
     }
 
+    /// <summary>删除账号的本地自定义皮肤（删除账号时调用，避免同名新账号顶着旧皮肤）。</summary>
+    public static void DeleteCustomSkin(string accountName)
+    {
+        try
+        {
+            var path = CustomSkinPath(accountName);
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // 删除失败等价于没有自定义皮肤
+        }
+    }
+
     // ---------------- 本地自定义披风（仅启动器预览） ----------------
 
     private static readonly string CapeDirectory = Path.Combine(RootDirectory, "capes");
@@ -165,9 +179,10 @@ internal static class SkinTextureService
     {
         try
         {
-            File.Delete(CapePath(accountName));
+            var path = CapePath(accountName);
+            if (File.Exists(path)) File.Delete(path);
         }
-        catch (IOException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             // 删除失败等价于没有自定义披风
         }

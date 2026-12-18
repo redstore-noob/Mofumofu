@@ -121,6 +121,20 @@ public static class GameState
         RaiseChanged();
     }
 
+    /// <summary>
+    /// 清空显式账号选择（最后一个账号被删除时调用）：退回本地设置里的默认值。
+    /// <see cref="SetAccount"/> 拒绝空串，删账号后不清这里，开始栏会一直显示已删除的账号。
+    /// </summary>
+    public static void ClearAccount()
+    {
+        lock (_sync)
+        {
+            _accountExplicitlySet = false;
+            _selectedAccount = DefaultAccount();
+        }
+        RaiseChanged();
+    }
+
     /// <summary>状态变更统一派发到 UI 线程，避免后台回调直接触发 UI。</summary>
     private static void RaiseChanged()
     {

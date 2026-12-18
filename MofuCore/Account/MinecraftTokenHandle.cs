@@ -1027,6 +1027,9 @@ public class MinecraftTokenHandle
 
     public bool RemoveMicrosoftAccount(string uuid) => _store.RemoveMicrosoftAccount(uuid);
 
+    /// <summary>只把刷新后的凭据写回仍存在的账号；账号已删除时返回 false，不会复活账号。</summary>
+    public bool UpdateMicrosoftAccount(MicrosoftAccount account) => _store.UpdateMicrosoftAccount(account);
+
     public void SaveAuthlibCredential(AuthlibCredential credential) => _store.SaveAuthlibCredential(credential);
 
     public IReadOnlyList<AuthlibCredential> LoadAuthlibCredentials() => _store.LoadAuthlibCredentials();
@@ -1034,6 +1037,10 @@ public class MinecraftTokenHandle
     /// <summary>按档案 UUID + 认证服务器地址移除一条外置登录凭据；没匹配到返回 false。</summary>
     public bool RemoveAuthlibCredential(string profileUuid, string apiRoot) =>
         _store.RemoveAuthlibCredential(profileUuid, apiRoot);
+
+    /// <summary>只更新仍存在凭据的 AccessToken；凭据已删除时返回 false，不会复活账号。</summary>
+    public bool UpdateAuthlibAccessToken(string profileUuid, string apiRoot, string accessToken) =>
+        _store.UpdateAuthlibAccessToken(profileUuid, apiRoot, accessToken);
 
     public void SaveOfflineAccount(string username) => _store.SaveOfflineAccount(username);
 

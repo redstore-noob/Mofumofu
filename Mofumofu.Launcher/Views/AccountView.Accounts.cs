@@ -116,9 +116,9 @@ public partial class AccountView
                         .ValidateOrRefreshAsync(credential, clientToken).ConfigureAwait(false);
                     if (!string.Equals(freshToken, credential.AccessToken, StringComparison.Ordinal))
                     {
-                        AuthlibCredential updated = credential.Clone();
-                        updated.AccessToken = freshToken;
-                        handle.SaveAuthlibCredential(updated);
+                        // 只更新仍存在的凭据：保活期间账号可能已被删除，不能把它写回库里
+                        handle.UpdateAuthlibAccessToken(
+                            credential.ProfileUuid, credential.ApiRoot, freshToken);
                     }
                 }
                 catch (Exception error)
@@ -175,10 +175,11 @@ public partial class AccountView
         Shell.Toast(L.T("Account.Toast.SetDefault", "已把「{0}」设为默认账号", row.Name));
     }
 
-    /// <summary>删除账号：从凭据存储移除；删的是当前账号时选中相邻的一个，没有账号则清空预览。</summary>
+    /// <summary>删除账号：从凭据存储移除并清理本地皮肤数据；删的是当前账号时选中相邻的一个，没有账号则清空预览。</summary>
     private void DeleteAccount(AccountRow row)
     {
         var index = _accounts.IndexOf(row);
+        bool wasSelected = ReferenceEquals(_selectedRow, row);
 
         // 删除后从磁盘重新读一遍核对：没删掉就把原因直接提示出来，不能再假装成功
         string? deleteFailure = null;
@@ -239,25 +240,54 @@ public partial class AccountView
             deleteFailure = error.GetType().Name + ": " + error.Message;
         }
 
+        // 凭据删干净后才清理该账号的本地数据：自定义皮肤 / 披风、Mojang 档案缓存、头像缓存。
+        // 不清的话，同名账号重新添加时会顶着上一位的皮肤，看起来就像「没删掉」。
+        if (deleteFailure is null)
+        {
+            try
+            {
+                SkinTextureService.DeleteCustomSkin(row.Name);
+                SkinTextureService.DeleteCape(row.Name);
+                MojangProfileService.DeleteCache(row.Name);
+                SkinHeadService.Invalidate(row.Name);
+            }
+            catch (Exception error)
+            {
+                SkinLog("clean account local data failed", error);
+            }
+        }
+
         if (string.Equals(LocalSettings.Current.SelectedAccountName, row.Name, StringComparison.OrdinalIgnoreCase))
         {
             LocalSettings.Current.SelectedAccountName = string.Empty;
         }
 
-        LocalSettings.Save();
-
         _accounts.Remove(row);
-        if (_accounts.Count > 0)
+
+        // 只有删的是当前账号才改选择；删别的账号不该把用户正在看的账号换掉
+        if (wasSelected)
         {
-            var next = _accounts[Math.Clamp(index, 0, _accounts.Count - 1)];
-            Select(next);
-            next.IsDefault = true;
-            LocalSettings.Current.SelectedAccountName = next.Name;
+            if (_accounts.Count > 0)
+            {
+                var next = _accounts[Math.Clamp(index, 0, _accounts.Count - 1)];
+                foreach (var account in _accounts) account.IsDefault = ReferenceEquals(account, next);
+                Select(next);
+                LocalSettings.Current.SelectedAccountName = next.Name;
+            }
+            else
+            {
+                Select(null);
+                ClearSkinPreview();
+                // Select(null) 不会同步游戏状态：必须显式清空，否则开始栏一直显示已删除的账号
+                GameState.ClearAccount();
+            }
         }
-        else
+        else if (GameState.HasSelectedAccount &&
+                 string.Equals(GameState.SelectedAccount, row.Name, StringComparison.OrdinalIgnoreCase))
         {
-            Select(null);
-            ClearSkinPreview();
+            // 游戏状态里残留着被删账号（例如之前在开始栏选过它）：指向现存账号或清空
+            if (_accounts.Count > 0) GameState.SetAccount(_accounts[0].Name);
+            else GameState.ClearAccount();
         }
 
         LocalSettings.Save();

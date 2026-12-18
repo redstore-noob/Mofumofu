@@ -48,12 +48,17 @@ public static class LaunchAccountResolver
                     try
                     {
                         current = await handle.RefreshAsync(current, cancellationToken).ConfigureAwait(false);
-                        handle.SaveMicrosoftAccount(current);
+                        // 刷新期间账号可能已被删除：只写回仍存在的账号，不复活它
+                        if (!handle.UpdateMicrosoftAccount(current))
+                        {
+                            return (null, L.T("Launch.Reason.AccountMissing",
+                                "找不到账号「{0}」，它可能已被删除；请到「账户」页重新登录或添加账号", name));
+                        }
                     }
                     catch (RotatedCredentialsException rotated)
                     {
                         // 令牌已轮换但档案没拿到：先把新凭据落盘，再让用户重新登录
-                        handle.SaveMicrosoftAccount(rotated.RefreshedAccount);
+                        handle.UpdateMicrosoftAccount(rotated.RefreshedAccount);
                         return (null, L.T("Launch.Reason.PremiumRefreshFailed",
                             "正版账号「{0}」的登录状态已失效，请到「账户」页重新登录（{1}）", name, rotated.Message));
                     }
@@ -94,9 +99,13 @@ public static class LaunchAccountResolver
                         .ValidateOrRefreshAsync(credential, clientToken, cancellationToken).ConfigureAwait(false);
                     if (!string.Equals(accessToken, credential.AccessToken, StringComparison.Ordinal))
                     {
-                        AuthlibCredential updated = credential.Clone();
-                        updated.AccessToken = accessToken;
-                        handle.SaveAuthlibCredential(updated);
+                        // 只更新仍存在的凭据：刷新期间账号可能已被删除，不能把它写回库里
+                        if (!handle.UpdateAuthlibAccessToken(
+                                credential.ProfileUuid, credential.ApiRoot, accessToken))
+                        {
+                            return (null, L.T("Launch.Reason.AccountMissing",
+                                "找不到账号「{0}」，它可能已被删除；请到「账户」页重新登录或添加账号", name));
+                        }
                     }
                 }
                 catch (OperationCanceledException)

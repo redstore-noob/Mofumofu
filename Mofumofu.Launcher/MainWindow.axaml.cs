@@ -2054,18 +2054,27 @@ public partial class MainWindow : NekoWindow
         // 应用时读取当前选择，不让 Splash 期间的快照覆盖后来选中的账号。
         string selected = GameState.SelectedAccount;
         var accounts = names.Select(name => new AccountChoice { Name = name }).ToList();
-        if (GameState.HasSelectedAccount && !names.Contains(selected, StringComparer.OrdinalIgnoreCase))
-            accounts.Add(new AccountChoice { Name = selected });
 
-        var desiredAccount = accounts.FirstOrDefault(a => a.Name == selected)
+        // 快照来自凭据库：选中名不在里面说明账号已被删除，绝不能把它加回列表，
+        // 否则开始栏 / 托盘会一直显示一个删不掉的幽灵账号。
+        var desiredAccount = accounts.FirstOrDefault(a =>
+                                 string.Equals(a.Name, selected, StringComparison.OrdinalIgnoreCase))
                              ?? accounts.FirstOrDefault();
 
         _accountChoices = accounts;
         _selectedAccount = desiredAccount;
 
-        if (desiredAccount is not null && desiredAccount.Name != GameState.SelectedAccount)
+        if (desiredAccount is not null)
         {
-            GameState.SetAccount(desiredAccount.Name);
+            if (!string.Equals(desiredAccount.Name, GameState.SelectedAccount, StringComparison.Ordinal))
+            {
+                GameState.SetAccount(desiredAccount.Name);
+            }
+        }
+        else if (GameState.HasSelectedAccount)
+        {
+            // 一个账号都不剩：清掉残留选择，芯片回到「未选择账号」。
+            GameState.ClearAccount();
         }
 
         UpdateAccountChip(_selectedAccount);

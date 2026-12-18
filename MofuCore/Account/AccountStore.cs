@@ -54,6 +54,29 @@ public sealed class AccountStore
         }
     }
 
+    /// <summary>
+    /// 只把刷新后的凭据写回「仍然存在」的账号；账号已被删除时什么都不做。
+    /// 令牌刷新是异步的，期间用户可能删掉账号——用 Save 会把删掉的账号重新插回库里。
+    /// </summary>
+    public bool UpdateMicrosoftAccount(MicrosoftAccount account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        lock (VaultGate)
+        {
+            Vault vault = LoadVault();
+            int index = vault.Microsoft.FindIndex(item =>
+                string.Equals(item.Uuid, account.Uuid, StringComparison.OrdinalIgnoreCase));
+            if (index < 0)
+            {
+                return false;
+            }
+
+            vault.Microsoft[index] = account.Clone();
+            SaveVault(vault);
+            return true;
+        }
+    }
+
     public void SaveAuthlibCredential(AuthlibCredential credential)
     {
         ArgumentNullException.ThrowIfNull(credential);
@@ -94,6 +117,36 @@ public sealed class AccountStore
             }
 
             return removed > 0;
+        }
+    }
+
+    /// <summary>
+    /// 只更新「仍然存在」的皮肤站凭据的 AccessToken；凭据已被删除时什么都不做。
+    /// 与 <see cref="UpdateMicrosoftAccount"/> 同理：防止异步令牌保活把已删除的账号写回库里。
+    /// </summary>
+    public bool UpdateAuthlibAccessToken(string profileUuid, string apiRoot, string accessToken)
+    {
+        string uuid = (profileUuid ?? string.Empty).Trim();
+        string root = (apiRoot ?? string.Empty).Trim().TrimEnd('/');
+        if (uuid.Length == 0)
+        {
+            return false;
+        }
+
+        lock (VaultGate)
+        {
+            Vault vault = LoadVault();
+            int index = vault.Authlib.FindIndex(item =>
+                string.Equals(item.ProfileUuid, uuid, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(item.ApiRoot.TrimEnd('/'), root, StringComparison.OrdinalIgnoreCase));
+            if (index < 0)
+            {
+                return false;
+            }
+
+            vault.Authlib[index].AccessToken = accessToken;
+            SaveVault(vault);
+            return true;
         }
     }
 

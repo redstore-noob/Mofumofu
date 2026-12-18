@@ -257,4 +257,20 @@ internal static class MojangProfileService
             // 缓存写失败不影响本次使用
         }
     }
+
+    /// <summary>删除账号的档案缓存（删除账号时调用，避免残留皮肤 / 披风数据）。</summary>
+    internal static void DeleteCache(string username)
+    {
+        if (string.IsNullOrWhiteSpace(username)) return;
+
+        try
+        {
+            var path = SkinHeadService.ProfileCachePath(username);
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // 缓存删不掉不影响账号删除本身
+        }
+    }
 }
