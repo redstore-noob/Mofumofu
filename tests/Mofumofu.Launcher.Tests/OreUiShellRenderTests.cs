@@ -66,8 +66,9 @@ public sealed class OreUiShellRenderTests
             // 回首页并开启壁纸：OreUI 壁纸分支在主窗口内生效，背景透明露出壁纸。
             window.Navigate("home");
             Dispatcher.UIThread.RunJobs();
-            string imagePath = Path.Combine(AppContext.BaseDirectory, "Mofumofu", "wallpapers", "default-mofu-01.png");
-            Assert.True(File.Exists(imagePath), "测试输出目录应包含默认壁纸：" + imagePath);
+            WallpaperDefaults.EnsureSeeded();
+            string imagePath = Path.Combine(WallpaperDefaults.WallpaperDirectory, "default-mofu-01.png");
+            Assert.True(File.Exists(imagePath), "内置默认壁纸应释放到数据目录：" + imagePath);
             var wallpaper = WallpaperService.Instance;
             var ws = wallpaper.Settings;
             ws.Images.Clear();
