@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -137,6 +138,80 @@ public sealed class StartMenuToolsTests
             var creator = Assert.IsType<CreatorView>(page);
             Assert.Equal(tools[0].Id, RawField<string>(creator, "_currentToolId"));
         });
+    }
+
+    [Fact]
+    public void NonFullscreenStartMenuClosesWhenClickingOutside()
+    {
+        HeadlessUi.Run(() =>
+        {
+            using var env = new ShellWindowEnv(fullscreen: false);
+            MainWindow window = env.Window;
+
+            var startButton = window.FindControl<Button>("StartButton")!;
+            startButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            var startOverlay = window.FindControl<Grid>("StartMenuOverlay")!;
+            Assert.True(startOverlay.IsVisible);
+            // 压暗遮罩只做视觉，不能被 Reset 重新打开命中测试去吃掉落点。
+            Assert.False(window.FindControl<Border>("StartMenuScrim")!.IsHitTestVisible);
+            PumpLayout(window);
+
+            // 点击页面区域（菜单卡片之外、覆盖层之上）：菜单应自动收起。
+            window.MouseDown(new Point(900, 300), MouseButton.Left);
+            window.MouseUp(new Point(900, 300), MouseButton.Left);
+            PumpUntil(() => !startOverlay.IsVisible);
+
+            Assert.False(startOverlay.IsVisible);
+            Assert.DoesNotContain("active", startButton.Classes);
+        });
+    }
+
+    [Fact]
+    public void FullscreenLaunchpadClosesWhenWindowDeactivates()
+    {
+        HeadlessUi.Run(() =>
+        {
+            using var env = new ShellWindowEnv(fullscreen: true);
+            MainWindow window = env.Window;
+
+            var startButton = window.FindControl<Button>("StartButton")!;
+            startButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            var launchpadOverlay = window.FindControl<Grid>("LaunchpadOverlay")!;
+            Assert.True(launchpadOverlay.IsVisible);
+
+            // 点击任务栏会让主窗口失焦：触发 Deactivated 后启动台应自动关闭。
+            MethodInfo? handle = typeof(WindowBase).GetMethod(
+                "HandleDeactivated", BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.NotNull(handle);
+            handle!.Invoke(window, null);
+            PumpUntil(() => !launchpadOverlay.IsVisible);
+
+            Assert.False(launchpadOverlay.IsVisible);
+            Assert.DoesNotContain("active", startButton.Classes);
+        });
+    }
+
+    private static void PumpLayout(Window window)
+    {
+        window.Measure(new Size(1400, 900));
+        window.Arrange(new Rect(0, 0, 1400, 900));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void PumpUntil(Func<bool> condition, int timeoutMs = 2000)
+    {
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        while (watch.ElapsedMilliseconds < timeoutMs)
+        {
+            Dispatcher.UIThread.RunJobs();
+            if (condition()) return;
+            Thread.Sleep(20);
+        }
+        Dispatcher.UIThread.RunJobs();
     }
 
     private static string EntryKind(object entry) =>

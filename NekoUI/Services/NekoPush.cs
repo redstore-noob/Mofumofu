@@ -77,6 +77,9 @@ public static class NekoPush
         /// <summary>本控件当前是否挂着位图缓存。</summary>
         public bool Cached;
 
+        /// <summary>交叉推页期间旧页的命中测试被临时关闭，收尾 / 重置时只还原这一种情况。</summary>
+        public bool HitTestSuppressed;
+
         /// <summary>挂缓存之前的原值，收尾时还原。</summary>
         public CacheMode? PreviousCache;
     }
@@ -185,6 +188,8 @@ public static class NekoPush
         double sign = direction >= 0 ? 1d : -1d;
         State incomingState = States.GetOrCreateValue(incoming);
         State outgoingState = States.GetOrCreateValue(outgoing);
+        incomingState.HitTestSuppressed = false;
+        outgoingState.HitTestSuppressed = true;
 
         var incomingLayer = new Layer
         {
@@ -211,6 +216,7 @@ public static class NekoPush
             {
                 outgoing.IsVisible = false;
                 outgoing.IsHitTestVisible = true;
+                outgoingState.HitTestSuppressed = false;
                 outgoingHidden?.Invoke();
             },
         };
@@ -223,18 +229,22 @@ public static class NekoPush
     public static void Reset(Control? target)
     {
         if (target is null) return;
+        bool restoreHitTest = false;
         if (States.TryGetValue(target, out State? state))
         {
             state.Run?.Cancel();
             state.Run = null;
             state.Pose = null;
             RestoreCache(target, state);
+            restoreHitTest = state.HitTestSuppressed;
+            state.HitTestSuppressed = false;
         }
 
         target.Opacity = 1;
         target.RenderTransform = TransformNone;
-        // 交叉推页期间被推走的旧页是关掉点击的：被打断后没人负责把它打开，这里统一还原。
-        target.IsHitTestVisible = true;
+        // 交叉推页期间被推走的旧页是关掉点击的：被打断后没人负责把它打开，这里还原。
+        // 没被推页关过点击的控件保持原样，避免把遮罩 / 装饰层刻意设成 false 的命中测试重新打开。
+        if (restoreHitTest) target.IsHitTestVisible = true;
     }
 
     /// <summary>只有动画还在跑时才从当前姿态接力；跑完的控件一律从起点开始。</summary>

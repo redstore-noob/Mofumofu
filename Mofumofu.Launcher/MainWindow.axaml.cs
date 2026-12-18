@@ -262,6 +262,9 @@ public partial class MainWindow : NekoWindow
         Deactivated += (_, _) =>
         {
             HideFileDropOverlay();
+            // 点击任务栏 / 切到别的窗口会导致失焦：开始菜单浮层（普通菜单与全屏启动台）随手收起。
+            if (LaunchpadOverlay.IsVisible) _ = CloseLaunchpadAsync();
+            else if (StartMenuOverlay.IsVisible) _ = CloseStartMenuAsync();
             // 失焦时装饰性动画降帧（约 30fps）；页面 / 侧栏等交互动画不受影响。
             UiAnimations.WindowActive = false;
         };
@@ -3569,10 +3572,22 @@ public partial class MainWindow : NekoWindow
 
     private async void OnStartMenuOverlayPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (!ReferenceEquals(e.Source, StartMenuOverlay)) return;
+        // 菜单卡片内部的点击（菜单项、下拉框、滚动条）交给控件自己处理；
+        // 卡片之外的任何命中（覆盖层本身或压暗遮罩）都收起菜单。
+        if (IsInsideStartMenuCard(e.Source)) return;
 
         e.Handled = true;
         await CloseStartMenuAsync();
+    }
+
+    private bool IsInsideStartMenuCard(object? source)
+    {
+        for (Avalonia.Visual? current = source as Avalonia.Visual; current is not null; current = current.GetVisualParent())
+        {
+            if (ReferenceEquals(current, StartMenuCard)) return true;
+            if (ReferenceEquals(current, StartMenuOverlay)) return false;
+        }
+        return false;
     }
 
     // ---------- 全屏开始菜单（Launchpad） ----------
