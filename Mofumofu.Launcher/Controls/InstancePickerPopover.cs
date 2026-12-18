@@ -155,7 +155,7 @@ public sealed class InstancePickerPopover : Border
         return body;
     }
 
-    /// <summary>胶囊搜索框：外面一层 Border 承担底色与聚焦描边，里面是去掉主题外观的 TextBox。</summary>
+    /// <summary>搜索框：外面一层 Border 承担底色与聚焦描边，里面是去掉主题外观的 TextBox。</summary>
     private static Border BuildSearchHost(out TextBox search)
     {
         search = new TextBox

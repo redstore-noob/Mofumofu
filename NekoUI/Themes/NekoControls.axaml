@@ -355,11 +355,11 @@
                 </Setter>
             </ControlTheme>
 
-            <!-- Capsule：图标 + 文字的小胶囊 -->
+            <!-- Capsule：图标 + 文字的小标签（跟随统一芯片圆角） -->
             <ControlTheme x:Key="{x:Type neko:NekoCapsule}" TargetType="neko:NekoCapsule">
                 <Setter Property="Template">
                     <ControlTemplate>
-                        <Border CornerRadius="{DynamicResource ShapeCornerFull}" Background="{DynamicResource NekoFieldSoftBrush}"
+                        <Border CornerRadius="{DynamicResource ShapeChip}" Background="{DynamicResource NekoFieldSoftBrush}"
                                 BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1" Padding="{StaticResource PadChip}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <neko:IconParkIcon Kind="{TemplateBinding IconKind}" Width="12" Height="12"
@@ -372,14 +372,14 @@
                 </Setter>
             </ControlTheme>
 
-            <!-- Card：默认原生 backdrop blur（强度 50），MD3 标准圆角 12。
+            <!-- Card：默认原生 backdrop blur（强度 50），圆角统一走 ShapeCard 令牌（NekoUI 8 / OreUI 0）。
                  BorderThickness / CornerRadius 放在主题里（而不是构造函数赋本地值），
                  这样后来的界面风格（如 OreUI）才能用同类型的 ControlTheme 覆盖成直角方边。 -->
             <ControlTheme x:Key="{x:Type neko:NekoCard}" TargetType="neko:NekoCard">
                 <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
             </ControlTheme>
 
             <!-- ListBoxItem：悬停水波纹（鼠标中心向两侧扩散 ~0.3s），边框常宽 1 杜绝悬停变宽 -->

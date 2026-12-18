@@ -14,7 +14,7 @@ using Xunit;
 namespace Mofumofu.Launcher.Tests;
 
 /// <summary>
-/// MD3 形状体系回归：形状令牌必须能被解析，控件圆角必须落在 MD3 形状阶梯上。
+/// NekoUI 形状体系回归：形状令牌必须能被解析，控件圆角必须落在统一紧凑阶梯（0 / 4 / 8，圆形部件 9999）上。
 ///
 /// 特别覆盖弹层（ComboBox 下拉、菜单浮层、账户列表浮层）——弹层内容不在主视觉树里，
 /// 资源查找路径和普通控件不同，圆角最容易在这里静默退化成直角。
@@ -35,7 +35,7 @@ public class Md3ShapeTests
     private static double Radius(CornerRadius radius) => radius.TopLeft;
 
     [Fact]
-    public void ShapeTokensResolveAndFollowMd3Scale()
+    public void ShapeTokensResolveAndFollowUnifiedScale()
     {
         HeadlessUi.Run(() =>
         {
@@ -44,33 +44,33 @@ public class Md3ShapeTests
                 ["ShapeCornerNone"] = 0,
                 ["ShapeCornerExtraSmall"] = 4,
                 ["ShapeCornerSmall"] = 8,
-                ["ShapeCornerMedium"] = 12,
-                ["ShapeCornerLarge"] = 16,
-                ["ShapeCornerExtraLarge"] = 28,
+                ["ShapeCornerMedium"] = 8,
+                ["ShapeCornerLarge"] = 8,
+                ["ShapeCornerExtraLarge"] = 8,
                 ["ShapeCornerFull"] = 9999,
-                ["ShapeButton"] = 9999,
-                ["ShapeIconButton"] = 9999,
+                ["ShapeButton"] = 8,
+                ["ShapeIconButton"] = 8,
                 ["ShapeBadge"] = 9999,
-                ["ShapeTab"] = 9999,
+                ["ShapeTab"] = 4,
                 ["ShapeSwitch"] = 9999,
                 ["ShapeProgress"] = 9999,
                 ["ShapeSlider"] = 9999,
                 ["ShapeScrollbar"] = 9999,
                 ["ShapeIndicator"] = 9999,
-                ["ShapeCard"] = 12,
-                ["ShapeIconContainer"] = 12,
-                ["ShapeThumbnail"] = 12,
-                ["ShapePanel"] = 16,
-                ["ShapeFab"] = 16,
-                ["ShapeChip"] = 8,
-                ["ShapeListItem"] = 8,
+                ["ShapeCard"] = 8,
+                ["ShapeIconContainer"] = 8,
+                ["ShapeThumbnail"] = 8,
+                ["ShapePanel"] = 8,
+                ["ShapeFab"] = 8,
+                ["ShapeChip"] = 4,
+                ["ShapeListItem"] = 4,
                 ["ShapeMenu"] = 4,
-                ["ShapeMenuPanel"] = 16,
-                ["ShapeMenuItem"] = 9999,
+                ["ShapeMenuPanel"] = 8,
+                ["ShapeMenuItem"] = 4,
                 ["ShapeTextField"] = 4,
                 ["ShapeTooltip"] = 4,
                 ["ShapeSnackbar"] = 4,
-                ["ShapeDialog"] = 28,
+                ["ShapeDialog"] = 8,
             };
 
             foreach ((string key, double value) in expected)
@@ -88,7 +88,7 @@ public class Md3ShapeTests
     }
 
     [Fact]
-    public void ButtonsAreCapsulesAndCardsUseMediumShape()
+    public void ButtonsAndCardsUseUnifiedShape()
     {
         HeadlessUi.Run(() =>
         {
@@ -98,11 +98,21 @@ public class Md3ShapeTests
 
             Window window = Host(panel);
 
-            Assert.Equal(9999, Radius(button.CornerRadius));
-            Assert.Equal(12, Radius(card.CornerRadius));
+            Assert.Equal(8, Radius(button.CornerRadius));
+            Assert.Equal(8, Radius(card.CornerRadius));
 
             window.Close();
         });
+    }
+
+    [Fact]
+    public void ScaleSnapsToCompactShapeSteps()
+    {
+        Assert.Equal(0d, NekoShape.Scale(0));
+        Assert.Equal(4d, NekoShape.Scale(3));
+        Assert.Equal(4d, NekoShape.Scale(5));
+        Assert.Equal(8d, NekoShape.Scale(7));
+        Assert.Equal(8d, NekoShape.Scale(24));
     }
 
     [Fact]
@@ -148,8 +158,8 @@ public class Md3ShapeTests
                 .OfType<Border>()
                 .FirstOrDefault(b => b.Name == "PART_RootBorder");
             Assert.NotNull(root);
-            // 菜单面板用菜单家族自己的 16，不动 ShapeMenu（=4，下拉 / Flyout 仍用它）。
-            Assert.Equal(16, Radius(root!.CornerRadius));
+            // 菜单面板用菜单家族自己的 8，不动 ShapeMenu（=4，下拉 / Flyout 仍用它）。
+            Assert.Equal(8, Radius(root!.CornerRadius));
 
             flyout.Hide();
             window.Close();

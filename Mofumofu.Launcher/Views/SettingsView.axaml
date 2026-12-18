@@ -268,7 +268,7 @@
             <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{DynamicResource ShapeCornerFull}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeChip}" />
             <Setter Property="Padding" Value="9,3" />
         </Style>
         <Style Selector="TextBlock.about-chip-text">

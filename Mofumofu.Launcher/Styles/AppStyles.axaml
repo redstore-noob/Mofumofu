@@ -570,7 +570,7 @@
         <Setter Property="BorderThickness" Value="1" />
     </Style>
 
-    <!-- 实例选择面板的搜索框：外层胶囊 Border（picker-search-host）承担底色与聚焦描边；
+    <!-- 实例选择面板的搜索框：外层圆角 Border（picker-search-host）承担底色与聚焦描边；
          内层 TextBox 去掉主题的直角模糊背景、下划线与内边距 -->
     <Style Selector="Border.picker-search-host:focus-within">
         <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />

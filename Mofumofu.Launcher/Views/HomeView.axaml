@@ -95,7 +95,7 @@
                     Margin="0,0,10,10" Spacing="6">
             <Border x:Name="WidgetPageCapsule"
                     HorizontalAlignment="Right"
-                    Padding="5" CornerRadius="{DynamicResource ShapeCornerFull}"
+                    Padding="5" CornerRadius="{DynamicResource ShapeCard}"
                     Background="{DynamicResource NekoCardBrush}"
                     BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1">
                 <StackPanel Orientation="Horizontal" Spacing="2">

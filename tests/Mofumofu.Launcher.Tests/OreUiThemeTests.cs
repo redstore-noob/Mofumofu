@@ -453,16 +453,16 @@ public class OreUiThemeTests
                 Assert.Equal(new CornerRadius(0),
                     Assert.IsType<CornerRadius>(Application.Current.FindResource("ShapeButton")));
 
-                // 切回 NekoUI：已创建在窗口里的控件也要实时换回胶囊按钮与圆角卡片。
+                // 切回 NekoUI：已创建在窗口里的控件也要实时换回统一圆角按钮与圆角卡片。
                 settings.UiStyle = "neko";
                 ThemeManager.Apply("dark", "klein");
                 Dispatcher.UIThread.RunJobs();
 
-                Assert.Equal(new CornerRadius(9999), button.CornerRadius);
-                Assert.Equal(new CornerRadius(12), card.CornerRadius);
+                Assert.Equal(new CornerRadius(8), button.CornerRadius);
+                Assert.Equal(new CornerRadius(8), card.CornerRadius);
                 var nekoCard = Assert.IsType<SolidColorBrush>(Application.Current.FindResource("NekoCardBrush"));
                 Assert.Equal(nekoCard.Color, Assert.IsType<SolidColorBrush>(card.Background).Color);
-                Assert.Equal(new CornerRadius(9999),
+                Assert.Equal(new CornerRadius(8),
                     Assert.IsType<CornerRadius>(Application.Current.FindResource("ShapeButton")));
 
                 // 再切回 OreUI：同样即时生效，没有残留圆角。

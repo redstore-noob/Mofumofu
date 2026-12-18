@@ -9,9 +9,10 @@
   <parameters:MarginMultiplyParameter x:Key="LeftMarginCreatorParam" LeftMultiplier="-1" />
   <parameters:MarginMultiplyParameter x:Key="RightMarginCreatorParam" RightMultiplier="-1" />
   <!--
-      MD3 形状体系（shape scale）：全项目唯一的圆角来源。
-      形状阶梯 none 0 / extra small 4 / small 8 / medium 12 / large 16 / extra large 28 / full 9999。
-      组件形状：按钮与图标按钮是胶囊（full），卡片 12，对话框 28，菜单 4，文本框 4，芯片 8。
+      NekoUI 形状体系：全项目唯一的圆角来源。
+      统一阶梯压缩为两档小圆角：0 / 4 / 8；full（9999）只保留给圆形或轨道类部件（徽标、开关、进度、滑块、滚动条、指示条）。
+      组件形状：容器、按钮、卡片、面板、对话框、图标容器统一 8；
+      内嵌小控件（菜单、菜单条目、列表行、标签页、文本框、芯片、提示）统一 4。
       必须放在本文件里而不是单独一个字典：NekoUI.Styles 的控件主题统一合并本文件，
       主题内部用 {DynamicResource Shape*} 在运行期解析；OreUI 模式会在应用资源里把同名键覆盖成 0，
       这样切到 OreUI 时所有内置控件的圆角也能一起变成直角。
@@ -20,45 +21,45 @@
   <CornerRadius x:Key="ShapeCornerNone">0</CornerRadius>
   <CornerRadius x:Key="ShapeCornerExtraSmall">4</CornerRadius>
   <CornerRadius x:Key="ShapeCornerSmall">8</CornerRadius>
-  <CornerRadius x:Key="ShapeCornerMedium">12</CornerRadius>
-  <CornerRadius x:Key="ShapeCornerLarge">16</CornerRadius>
-  <CornerRadius x:Key="ShapeCornerExtraLarge">28</CornerRadius>
+  <CornerRadius x:Key="ShapeCornerMedium">8</CornerRadius>
+  <CornerRadius x:Key="ShapeCornerLarge">8</CornerRadius>
+  <CornerRadius x:Key="ShapeCornerExtraLarge">8</CornerRadius>
   <CornerRadius x:Key="ShapeCornerFull">9999</CornerRadius>
 
   <!-- ===== 组件形状 ===== -->
-  <!-- 按钮：MD3 的 filled / tonal / outlined / text 按钮一律是胶囊 -->
-  <CornerRadius x:Key="ShapeButton">9999</CornerRadius>
-  <!-- 图标按钮：容器是圆形 -->
-  <CornerRadius x:Key="ShapeIconButton">9999</CornerRadius>
+  <!-- 按钮：统一 8，不再使用胶囊 -->
+  <CornerRadius x:Key="ShapeButton">8</CornerRadius>
+  <!-- 图标按钮：与普通按钮同圆角 -->
+  <CornerRadius x:Key="ShapeIconButton">8</CornerRadius>
   <!-- 卡片与设置分组 -->
-  <CornerRadius x:Key="ShapeCard">12</CornerRadius>
+  <CornerRadius x:Key="ShapeCard">8</CornerRadius>
   <!-- 侧栏、抽屉一类的分区面板 -->
-  <CornerRadius x:Key="ShapePanel">16</CornerRadius>
+  <CornerRadius x:Key="ShapePanel">8</CornerRadius>
   <!-- 对话框与向导窗口 -->
-  <CornerRadius x:Key="ShapeDialog">28</CornerRadius>
+  <CornerRadius x:Key="ShapeDialog">8</CornerRadius>
   <!-- 菜单、下拉、浮层 -->
   <CornerRadius x:Key="ShapeMenu">4</CornerRadius>
   <!-- 菜单面板：只属于菜单家族（Menu / MenuItem / MenuFlyoutPresenter / ContextMenu），
        不动 ShapeMenu —— 下拉、Flyout、Expander、CommandBar 仍沿用原来的 4。 -->
-  <CornerRadius x:Key="ShapeMenuPanel">16</CornerRadius>
-  <!-- 菜单条目高亮：胶囊 -->
-  <CornerRadius x:Key="ShapeMenuItem">9999</CornerRadius>
+  <CornerRadius x:Key="ShapeMenuPanel">8</CornerRadius>
+  <!-- 菜单条目高亮：内嵌小圆角 -->
+  <CornerRadius x:Key="ShapeMenuItem">4</CornerRadius>
   <!-- 文本框 -->
   <CornerRadius x:Key="ShapeTextField">4</CornerRadius>
   <!-- 芯片、标签 -->
-  <CornerRadius x:Key="ShapeChip">8</CornerRadius>
+  <CornerRadius x:Key="ShapeChip">4</CornerRadius>
   <!-- 计数徽标 -->
   <CornerRadius x:Key="ShapeBadge">9999</CornerRadius>
   <!-- 方形图标容器 -->
-  <CornerRadius x:Key="ShapeIconContainer">12</CornerRadius>
+  <CornerRadius x:Key="ShapeIconContainer">8</CornerRadius>
   <!-- 封面、缩略图 -->
-  <CornerRadius x:Key="ShapeThumbnail">12</CornerRadius>
+  <CornerRadius x:Key="ShapeThumbnail">8</CornerRadius>
   <!-- 浮动操作按钮 -->
-  <CornerRadius x:Key="ShapeFab">16</CornerRadius>
+  <CornerRadius x:Key="ShapeFab">8</CornerRadius>
   <!-- 列表行 -->
-  <CornerRadius x:Key="ShapeListItem">8</CornerRadius>
+  <CornerRadius x:Key="ShapeListItem">4</CornerRadius>
   <!-- 标签页 -->
-  <CornerRadius x:Key="ShapeTab">9999</CornerRadius>
+  <CornerRadius x:Key="ShapeTab">4</CornerRadius>
   <!-- 开关 -->
   <CornerRadius x:Key="ShapeSwitch">9999</CornerRadius>
   <!-- 进度指示器 -->
@@ -78,9 +79,9 @@
   <CornerRadius x:Key="ShapeTopSmall">4,4,0,0</CornerRadius>
   <CornerRadius x:Key="ShapeBottomSmall">0,0,4,4</CornerRadius>
   <CornerRadius x:Key="ShapeBottomRightSmall">0,0,4,0</CornerRadius>
-  <CornerRadius x:Key="ShapeTopMedium">12,12,0,0</CornerRadius>
-  <CornerRadius x:Key="ShapeBottomMedium">0,0,12,12</CornerRadius>
-  <CornerRadius x:Key="ShapeLeftMedium">0,12,12,0</CornerRadius>
+  <CornerRadius x:Key="ShapeTopMedium">8,8,0,0</CornerRadius>
+  <CornerRadius x:Key="ShapeBottomMedium">0,0,8,8</CornerRadius>
+  <CornerRadius x:Key="ShapeLeftMedium">0,8,8,0</CornerRadius>
   <system:Double x:Key="ButtonHoveredOpacity">0.12</system:Double>
   <system:Double x:Key="ButtonPressedOpacity">0.26</system:Double>
   <system:Double x:Key="ButtonDisabledOpacity">0.38</system:Double>
