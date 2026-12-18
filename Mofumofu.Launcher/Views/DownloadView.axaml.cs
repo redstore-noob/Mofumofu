@@ -187,6 +187,7 @@ public partial class DownloadView : UserControl, IRetainedPage
             MinecraftPanel, ModPanel, ModpackPanel, ShaderPanel,
             ResourcePackPanel, JavaPanel, ExtensionPanel, TasksPanel,
         });
+        AttachPanelsToSideView();
 
         RegisterResumeHandlers();
         // 恢复由服务负责；历史卡片直到真正查看任务时才构建。
@@ -206,8 +207,23 @@ public partial class DownloadView : UserControl, IRetainedPage
     }
 
     /// <summary>
+    /// 把 XAML 里声明的面板挂到对应导航项的 Content 上：只有选中的那一页会真正挂上视觉树，
+    /// 切换由 NekoSideView 统一播推页动画，页面自己不再管可见性与交叉过渡。
+    /// </summary>
+    private void AttachPanelsToSideView()
+    {
+        for (int i = 0; i < _tabButtons.Count && i < _tabPanels.Count; i++)
+        {
+            Control panel = _tabPanels[i];
+            PanelHost.Children.Remove(panel);
+            panel.IsVisible = true;
+            _tabButtons[i].Content = panel;
+        }
+    }
+
+    /// <summary>
     /// 恢复上次停留的下载标签。老配置没有这个键时留在默认的第一个标签。
-    /// 恢复时不走交叉过渡动画：启动时直接切到目标面板即可。
+    /// 恢复时不走过渡动画：启动时直接切到目标面板即可。
     /// </summary>
     private void RestoreActiveTab()
     {
@@ -225,7 +241,6 @@ public partial class DownloadView : UserControl, IRetainedPage
 
         if (next < 0 || next == _activeTabIndex) return;
 
-        for (int i = 0; i < _tabPanels.Count; i++) _tabPanels[i].IsVisible = i == next;
         _activeTabIndex = next;
         SideTabs.SelectedItem = _tabButtons[next];
 
@@ -488,7 +503,7 @@ public partial class DownloadView : UserControl, IRetainedPage
         var statusText = new TextBlock { Text = StateLabel(snapshot.State), FontSize = 10 };
         var badge = new Border
         {
-            CornerRadius = NekoShape.Chip,
+            CornerRadius = UiShapes.Chip,
             Padding = new Thickness(7, 2, 7, 2),
             VerticalAlignment = VerticalAlignment.Center,
             Child = statusText,
@@ -530,7 +545,7 @@ public partial class DownloadView : UserControl, IRetainedPage
             Maximum = 100,
             Value = snapshot.Percent,
             Height = 6,
-            CornerRadius = NekoShape.Progress,
+            CornerRadius = UiShapes.Progress,
             // 主题把轨道也刷成强调色，整条看起来像已经下满；轨道改成低调底色，只有填充段是强调色。
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             Foreground = ThemeTokens.Brush("NekoAccentBrush"),
@@ -641,7 +656,7 @@ public partial class DownloadView : UserControl, IRetainedPage
             IsVisible = false,
             Margin = new Thickness(0, 10, 0, 0),
             Padding = new Thickness(10, 8),
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
@@ -835,7 +850,7 @@ public partial class DownloadView : UserControl, IRetainedPage
             CancelCts(ref _minecraftLoaderCts);
             MinecraftInstallPanel.IsVisible = false;
             ResourceDetailPanel.IsVisible = false;
-            TabHost.IsVisible = true;
+            SideTabs.ShowContent = true;
         }
 
         var next = -1;
@@ -849,25 +864,11 @@ public partial class DownloadView : UserControl, IRetainedPage
         }
         if (next < 0 || next == _activeTabIndex) return;
 
-        int previous = _activeTabIndex;
-        var direction = next >= previous ? 1 : -1;
         _activeTabIndex = next;
 
         PersistActiveTab(tab);
 
-        // 旧页不立刻藏：留在原地顺着方向荡出去，和新页的荡入叠在一起（面板都放在 Grid 的同一格）。
-        // 新页垫在上面从透明荡入，下面的旧页透出来，形成交叉过渡；旧页荡完再真正藏掉。
-        for (var i = 0; i < _tabPanels.Count; i++)
-        {
-            if (i == previous) continue;
-            _tabPanels[i].IsVisible = i == next;
-            _tabPanels[i].ZIndex = 0;
-            _tabPanels[i].IsHitTestVisible = true;
-        }
-
-        UiAnimations.SwingSwap(_tabPanels[previous], _tabPanels[next], direction,
-            (int)TabSwitchDuration.TotalMilliseconds);
-
+        // 面板的挂载与推页动画由 NekoSideView 负责，这里只处理页面自己的状态。
         if (_tabPanels[next] is ScrollViewer scroll)
         {
             scroll.Offset = default;
@@ -1081,14 +1082,14 @@ public partial class DownloadView : UserControl, IRetainedPage
         MinecraftInstallPanel.IsVisible = true;
         UiAnimations.Reset(MinecraftInstallPanel);
         UiAnimations.FadeSlideIn(MinecraftInstallPanel, 0.99, 6, 170);
-        TabHost.IsVisible = false;
+        SideTabs.ShowContent = false;
     }
 
     private void OnCloseMinecraftInstallClick(object? sender, RoutedEventArgs e)
     {
         CancelCts(ref _minecraftLoaderCts);
         MinecraftInstallPanel.IsVisible = false;
-        TabHost.IsVisible = true;
+        SideTabs.ShowContent = true;
     }
 
     private async void OnMinecraftLoaderChanged(object? sender, SelectionChangedEventArgs e)
@@ -1265,7 +1266,7 @@ public partial class DownloadView : UserControl, IRetainedPage
 
         string versionId = _minecraftInstallVersionId;
         MinecraftInstallPanel.IsVisible = false;
-        TabHost.IsVisible = true;
+        SideTabs.ShowContent = true;
 
         _minecraftVersions.TryGetValue(versionId, out var version);
         if (await InstallMinecraftAsync(kind, versionId, loader, instanceName, version)) RefreshVersions();
@@ -1910,7 +1911,7 @@ public partial class DownloadView : UserControl, IRetainedPage
         ResourceDetailPanel.IsVisible = true;
         UiAnimations.Reset(ResourceDetailPanel);
         UiAnimations.FadeSlideIn(ResourceDetailPanel, 0.99, 6, 170);
-        TabHost.IsVisible = false;
+        SideTabs.ShowContent = false;
         _ = LoadDetailIconAsync(project);
         LoadTargetInstances();
         _ = LoadDetailVersionsAsync(project.ProjectId);
@@ -1936,7 +1937,7 @@ public partial class DownloadView : UserControl, IRetainedPage
     {
         CancelCts(ref _detailCts);
         ResourceDetailPanel.IsVisible = false;
-        TabHost.IsVisible = true;
+        SideTabs.ShowContent = true;
         _detailProject = null;
         _detailVersions = [];
         _detailSelectedVersion = null;
@@ -2338,7 +2339,6 @@ public partial class DownloadView : UserControl, IRetainedPage
         }
     }
 
-    private static readonly TimeSpan TabSwitchDuration = TimeSpan.FromMilliseconds(320);
     private static readonly TimeSpan ListRefreshDuration = TimeSpan.FromMilliseconds(180);
 
     private void AnimateListRefresh(Control? target)
@@ -2392,7 +2392,7 @@ public partial class DownloadView : UserControl, IRetainedPage
             {
                 var badge = new Border
                 {
-                    CornerRadius = NekoShape.Chip,
+                    CornerRadius = UiShapes.Chip,
                     Padding = new Thickness(7, 1),
                     Margin = new Thickness(0, 0, 8, 0),
                     VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
@@ -2546,7 +2546,7 @@ public partial class DownloadView : UserControl, IRetainedPage
         var card = new Border
         {
             Classes = { "card" },
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             Padding = new Thickness(16, 12),
         };
 
@@ -2567,7 +2567,7 @@ public partial class DownloadView : UserControl, IRetainedPage
         });
         titleRow.Children.Add(new Border
         {
-            CornerRadius = NekoShape.Chip,
+            CornerRadius = UiShapes.Chip,
             Padding = new Thickness(7, 1),
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             Background = ThemeTokens.Brush(HostSoftBrushOf(entry.HostName)),

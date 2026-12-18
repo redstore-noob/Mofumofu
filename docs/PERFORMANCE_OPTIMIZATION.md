@@ -238,7 +238,7 @@ AI 流式输出（70 ms 定时器）与启动进度本来就是节流实现，�
 `UiAnimations` 新增 `Suspended` 标志（不改 `Enabled` 用户设置）：
 
 - `Enabled` 的 getter 变为 `_enabled && !_suspended`，仍走同一个 `EnabledChanged` 事件；
-- `NekoSwing` / `NekoDrift` 的开关统一由 `SyncEngines()` 计算；
+- `NekoSwing` / `NekoPush` 的开关统一由 `SyncEngines()` 计算；
 - `MainWindow` 监听 `WindowState` / `IsVisible` 变化：最小化或收进托盘时挂起，恢复时按用户设置继续；
 - 已有的持续动画控件（加载圈、语言地球、3D 皮肤预览等）都订阅了 `EnabledChanged`，因此不需要逐个改。
 
@@ -902,6 +902,115 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 - 分栏切换本身的同步耗时（构造分栏内容）仍是 15~86 ms，切栏动画期间帧数只有 2~21 帧；
   这是内容构造 + 异步数据回流，与毛玻璃无关，属于下一轮的工作。
 - 只覆盖 `NekoCard` 做的卡片；用普通 `Border` + `setting-group` 类做的分组仍是原生 backdrop。
+
+## 17. 侧栏（NekoSideView）统一切页与工具页进入逻辑
+
+### 17.1 起点：五处 NekoSideView，三套切页
+
+| 使用处 | 内容区 | 切页动画 |
+| --- | --- | --- |
+| 创作中心 `CreatorView` | 控件内置内容区 | `NekoDrift` 竖向漂移 |
+| 下载页 `DownloadView` | 手写 `TabHost` + 8 个面板 | `UiAnimations.SwingSwap` 透视荡入 |
+| 设置页 `SettingsView` | 手写分栏栈（懒构建 + 跨分栏搜索） | `SwingOut` → `SwingIn` 串行 |
+| 音乐页 `MusicView` | 三栏面板直接切 `IsVisible` | 无 |
+| 调试页 `DebugView` | 控件内置内容区 | `NekoDrift` |
+
+同一个侧栏控件在不同页面里给出三种手感；下载页还自己维护了一套面板可见性、ZIndex 与交叉过渡。
+
+### 17.2 统一：推页引擎 `NekoPush`
+
+`NekoUI/Services/NekoPush.cs` 取代 `NekoDrift`（已删除），侧栏切页全项目只此一套：
+
+- **手感**：两层内容沿导航方向同向推进——新页从导航方向推入 28px、缩放由 98.2% 回到 100%，
+  旧页被同一方向推走 16px（视差）并淡出；缓动是 MD3 emphasized decelerate（0.05, 0.7, 0.1, 1）。
+  与标签页的透视「荡入」（`NekoSwing`）保持两种手感：侧栏是纵向的平面「纸」，标签页是横向带近大远小的「门」。
+- **一个帧循环**：一次交叉切换只跑一个 `RequestAnimationFrame` 链、两层共用一条时间线；
+  旧的 `NekoDrift.Swap` 每层各起一个循环、每帧各读一次时钟。
+- **位图缓存**：被推走的旧页在过渡期间挂 `BitmapCache`（内容不再变化，整页含毛玻璃 backdrop 只栅格化一次），
+  收尾 / 被打断 / `Reset` 时一定还原。
+- **可打断**：每层记录最近一帧的姿态，中途再次切页从当前姿态接力，不会先闪回起点。
+- **看不见就不播**：宿主页面停用（`IsEffectivelyVisible == false`）时直接落位，不跑帧循环。
+
+`UiAnimations` 新增 `PushIn / PushOut / PushSwap` 转发，`SyncEngines()` 同时镜像 `NekoPush.Enabled`。
+
+### 17.3 各使用处收敛到同一套
+
+- **NekoSideView 内置内容区**：改用 `NekoPush`；新增只读 `PaneWidth`（宿主把浮层对齐到内容区时用）。
+- **下载页**：面板改为挂到导航项的 `Content` 上，由控件自己的内容区承载——删掉 `TabHost`、
+  手写的面板可见性 / ZIndex 循环与 `SwingSwap`；详情浮层（安装面板 / 资源详情）不再隐藏 `TabHost`，
+  而是收起内容区（`SideTabs.ShowContent = false`），浮层左边界跟着 `PaneWidth` 走。
+  只有选中的那一页会真正挂上视觉树。
+- **设置页**：分栏栈结构不动（跨分栏搜索要求所有分栏同时可见），切页动画换成 `PushOut` → `PushIn`。
+- **音乐页**：来源切换导致面板形态变化（本地三栏 ↔ 整幅列表）时走 `PushSwap / PushIn / PushOut`。
+
+### 17.4 工具页进入每个界面的逻辑（创作中心）
+
+- **空闲预热**：进入创作中心后以 `DispatcherPriority.Background` 一次一页地把还没建过的**内置**工具页建好
+  （每建完一页就把控制权还给渲染与输入）；之后进入任何工具界面都不再在点击那一刻同步建整棵页面树。
+  插件注册的工具保持按需构建：页面工厂是插件自己的契约，提前调用可能触发它没预期的副作用。
+  预热失败只记日志，真正选中时照常重试。
+- **写入延后**：切换工具不再同步 `LocalSettings.Save()`；内存值立刻生效，停手 600 ms 或离开页面时统一落盘。
+- **重复选中直接短路**：已经停在目标工具上时不再重设选中项、不再写盘、不再复位滚动。
+- **进入即回顶**：进入工具页时把最外层滚动容器复位到顶部（内层列表保留自己的位置）。
+- **侧栏重建只做必要的**：工具集合与顺序没变时只刷新标题 / 说明；仍然存在的工具沿用原导航项
+  （已缓存的页面外壳不用重挂）。
+
+### 17.5 验证
+
+- `dotnet build Mofumofu.slnx`：0 错误。
+- `dotnet test tests/Mofumofu.Launcher.Tests`：受影响范围 22 项全过（含新增的两条回归）。
+- 新增回归：`CreatorViewPrewarmsBuiltinToolPagesSoEntryIsInstant`、`Panels_are_hosted_by_the_side_view_items`。
+- 未实测：没有在带显示器的机器上跑 `--perf-frames` 对照，推页动画的帧时间与下载页新版宿主布局的
+  实际观感都没有实测数据。
+
+## 18. 第五轮：OreUI 主题热切换与渲染路径
+
+这一轮不是继续压 Neko 毛玻璃，而是让 OreUI 界面风格（深 / 浅）与 NekoUI 之间的热切换本身不产生多余开销，
+并把 OreUI 排除在 Neko 专属的毛玻璃构建路径之外。
+
+### 18.1 切换只做必要的工作
+
+- **风格切换判定**：`ThemeManager.Apply` 用 `_appliedOreUiStyle` 记住上一次界面风格。同一风格内只切深浅时
+  只改共享画刷的颜色与常量（`SolidColorBrush` 原地改色；`OreTheme.AssignOrUpdate` 遇到值没变的形状令牌 /
+  画刷直接跳过），不重挂样式表、不重建页面。
+- **隐式主题只刷新一次**：Avalonia 只增删 `Application.Styles` 不会让已挂载控件重新解析隐式 `ControlTheme`。
+  `ThemeManager` 缓存 `StyledElement.ReevaluateImplicitTheme` 的委托，只在 NekoUI ↔ OreUI 真的变化时
+  遍历已打开窗口（`WindowOpenedEvent / WindowClosedEvent` 弱引用表 + 桌面窗口）求值一次；
+  同风格内深浅翻转不触发整树遍历。NekoWindow 外壳与 NekoCard 等换皮立即生效。
+- **图标配色单次通知**：OreUI 的强制黑白通过 `IconParkIcon.ForcedPaletteMode` 注入；风格切换时 setter 自己
+  通知一次，只有强制模式没变（仅深浅翻转）才补一次 `NotifyPaletteChanged`，不再重复触发全部图标重绘。
+
+### 18.2 OreUI 不进毛玻璃路径
+
+- `GlassEffects.IsActive()` 在 OreUI 恒为 `false`，`PreBlurGlass.Prewarm` 在 OreUI 直接返回：
+  启动后空闲时不再预渲染、模糊一张底图。保留的页面走 `GlassEffects.ApplyToPage` 清掉 Neko 时期的模糊。
+- `GlassEffects.Refresh` 记录上一次整树应用后的开关状态（`_lastAppliedActive`）：OreUI 下玻璃已经清干净后，
+  切深浅 / 调整壁纸模糊与压暗 / 改背景不透明度都不再触发全窗口扫描；首次从 Neko 切进 OreUI 仍会扫一次，
+  把保留下来的 Agent / 插件页上的原生 backdrop blur 清掉。
+- `PreBlurGlass` 补上失效路径：订阅 `ThemeManager.ThemeChanged`，并在 `MainWindow` 检测到背景不透明度
+  变化时调用 `Invalidate()`，避免 Neko 深浅切换或拖背景不透明度后，预模糊卡片仍采样旧主题 / 旧透明度的快照。
+  同时它的 `Evaluate` 在 `GlassEffects.BlurActive == false` 时直接退出，不再把卡片记进候选表、也不扫窗口树。
+
+### 18.3 热切换的页面边界
+
+- `MainWindow.RebuildCachedPagesForStyle()` 在 `DispatcherPriority.Background` 执行一次：只释放并重建内置页面
+  （Home / Download / Instances / Servers / Settings / Creator 等），保留 `mofuagent`（会话与草稿）和
+  `ext:` 插件页；保留下来的页面重跑一次 `GlassEffects.ApplyToPage` 清掉 Neko 特效。
+- Agent 页里写死的 AGENT 徽标圆角改为 `UiShapes.BindCorner(..., "ShapeChip")`，Neko 设置分组卡片也使用
+  动态形状令牌；启动台只在打开状态下随 `BuildStartMenu` 重排图标，普通开始菜单的工具下拉展开状态在重建后保留。
+
+### 18.4 验证
+
+- `dotnet build Mofumofu.slnx`：0 错误。
+- `dotnet test tests/Mofumofu.Launcher.Tests --filter "FullyQualifiedName~OreUiThemeTests|FullyQualifiedName~Md3RadiusGuardTests"`：
+  15 项全过（OreUiThemeTests 13 + 圆角守卫 2）。
+- `dotnet test tests/Mofumofu.Launcher.Tests`：377 项全过（12.4 分钟）；其中修复了本轮回归暴露的两处问题：
+  `NekoSideView.PaneWidth` 在模板应用前不随 `IsPaneOpen` 更新（下载页详情浮层左边界绑定失效），
+  以及 OreUI 壁纸用例关闭主窗口后遗留 `UiAnimations.Suspended`、污染后续全局动画状态测试。
+- 新增 / 覆盖回归：`ExistingNekoWindowChromeHotSwapsBetweenStyles`、`OreUiKeepsWallpaperVisibleAcrossStyleSwitch`、
+  `RetainedAgentPageShapeTokensFollowStyleSwitch`，以及原有的样式热切换 / 浅色画刷原地更新 / 图标黑白恢复 / 预模糊测试。
+- 未实测：没有在带显示器的机器上对比 OreUI 深 / 浅切换、OreUI 壁纸模式下的 `--perf-frames` 帧时间；
+  这里的收益来自路径消除与测试覆盖，不是桌面实测帧数据。
 
 
 

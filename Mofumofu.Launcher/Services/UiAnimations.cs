@@ -57,7 +57,7 @@ public static class UiAnimations
     /// <summary>动画总开关变化。持续动画控件用它暂停 / 恢复，避免关掉动画后仍在后台空转。</summary>
     public static event Action? EnabledChanged;
 
-    /// <summary>动画总开关。同时镜像到 NekoUI 的荡入 / 荡出与漂移引擎。</summary>
+    /// <summary>动画总开关。同时镜像到 NekoUI 的荡入 / 荡出与推页引擎。</summary>
     public static bool Enabled
     {
         get => _enabled && !_suspended;
@@ -90,7 +90,7 @@ public static class UiAnimations
     {
         bool on = _enabled && !_suspended;
         NekoSwing.Enabled = on;
-        NekoDrift.Enabled = on;
+        NekoPush.Enabled = on;
         OreMotion.Enabled = on;
     }
 
@@ -291,9 +291,13 @@ public static class UiAnimations
         PlayIn(target, 0, 0, 0.92, 210, Md3EmphasizedDecelerate, fullFade: true);
     }
 
-    // 切页的荡入 / 荡出（侧栏 NekoSideView、各页面的标签面板、NekoTabControl 内容）：
+    // 切页的荡入 / 荡出（标签面板、NekoTabControl 内容）：
     // 引擎在 NekoUI 的 NekoSwing 里，这里只是转发，让启动器侧沿用同一套调用名。
     // 荡入 / 荡出的参数（64px / 20° / 320ms、48px / 14° / 180ms、easeOutCubic、前 45% 淡入）见 NekoSwing。
+
+    // 侧栏（NekoSideView）切页一律走 NekoPush 的推页动画：NekoSideView 内置内容区自己驱动，
+    // 仍然自己管面板的宿主（设置页的分栏栈、音乐页的三栏）通过下面的转发走同一套引擎，
+    // 保证全项目侧栏切页是同一个手感。参数见 NekoPush。
 
     /// <summary>
     /// 切页荡入：内容带透视地从侧面荡进来转向正面，前 45% 完成淡入，所以能看清"荡"的过程。320ms。
@@ -325,6 +329,28 @@ public static class UiAnimations
     {
         if (ThemeManager.IsOreUI) { OreMotion.SwingSwap(outgoing, incoming, direction >= 0); return; }
         NekoSwing.Swap(outgoing, incoming, direction, milliseconds);
+    }
+
+    /// <summary>侧栏切页推入：内容从导航方向推入并淡入，300ms。</summary>
+    public static void PushIn(Control? target, int direction = 1, int milliseconds = 300)
+    {
+        if (ThemeManager.IsOreUI) { OreMotion.PushIn(target, direction >= 0, milliseconds); return; }
+        NekoPush.In(target, direction, milliseconds);
+    }
+
+    /// <summary>侧栏切页推走：内容顺着导航方向被推走并淡出，180ms。</summary>
+    public static void PushOut(Control? target, int direction = 1, Action? finished = null, int milliseconds = 180)
+    {
+        if (ThemeManager.IsOreUI) { OreMotion.PushOut(target, direction >= 0, milliseconds, finished); return; }
+        NekoPush.Out(target, direction, finished, milliseconds);
+    }
+
+    /// <summary>叠放在同一格的两个侧栏页面交叉推页：旧页被推走并淡出，新页从导航方向推入。</summary>
+    public static void PushSwap(Control? outgoing, Control? incoming, int direction, int milliseconds = 300,
+        Action? outgoingHidden = null)
+    {
+        if (ThemeManager.IsOreUI) { OreMotion.PushSwap(outgoing, incoming, direction >= 0, outgoingHidden); return; }
+        NekoPush.Swap(outgoing, incoming, direction, milliseconds, outgoingHidden);
     }
 
     private static void PlayIn(Control? target, double offsetX, double offsetY, double fromScale,
@@ -854,8 +880,9 @@ public static class UiAnimations
     {
         if (target is null) return;
         CancelPending(target);
-        // 进行中的荡入 / 荡出也要一起作废，否则它会继续往同一个控件上写姿态。
+        // 进行中的荡入 / 荡出、推页也要一起作废，否则它会继续往同一个控件上写姿态。
         NekoSwing.Reset(target);
+        NekoPush.Reset(target);
         OreMotion.Reset(target);
         target.Transitions = null;
         target.Opacity = 1;

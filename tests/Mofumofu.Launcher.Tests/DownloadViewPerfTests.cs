@@ -80,6 +80,51 @@ public sealed class DownloadViewPerfTests
     }
 
     [Fact]
+    public void Panels_are_hosted_by_the_side_view_items()
+    {
+        HeadlessUi.Run(() =>
+        {
+            string saved = LocalSettings.Current.DownloadActiveTab;
+            bool animations = UiAnimations.Enabled;
+            try
+            {
+                // 关掉动画：侧栏宽度的过渡在无头环境里不会推进，断言要读确定值。
+                UiAnimations.Enabled = false;
+                LocalSettings.Current.DownloadActiveTab = "minecraft";
+                var view = new DownloadView();
+                var side = view.FindControl<NekoSideView>("SideTabs")!;
+
+                // 内容区由 NekoSideView 自己承载：面板挂在导航项的 Content 上，切换动画由控件统一负责。
+                Assert.True(side.ShowContent);
+                Assert.Same(view.FindControl<Grid>("MinecraftPanel"), view.FindControl<NekoSideViewItem>("TabMinecraft")!.Content);
+                Assert.Same(view.FindControl<Grid>("ModPanel"), view.FindControl<NekoSideViewItem>("TabMod")!.Content);
+
+                // 面板自己不再靠 IsVisible 切换：可见性交给内容区，否则被选中的面板会一直是隐藏的。
+                Assert.True(view.FindControl<Grid>("ModPanel")!.IsVisible);
+
+                // 详情浮层的左边界跟着侧栏宽度走：绑定失效会让浮层盖住侧栏。
+                var spacer = view.FindControl<Border>("PaneSpacer")!;
+                Assert.Equal(236d, spacer.Width);
+                side.IsPaneOpen = false;
+                Assert.Equal(56d, spacer.Width);
+                side.IsPaneOpen = true;
+                Assert.Equal(236d, spacer.Width);
+
+                // 打开详情浮层时内容区收起，回到列表时再接回来。
+                side.ShowContent = false;
+                Assert.False(side.ShowContent);
+                side.ShowContent = true;
+                Assert.True(side.ShowContent);
+            }
+            finally
+            {
+                UiAnimations.Enabled = animations;
+                LocalSettings.Current.DownloadActiveTab = saved;
+            }
+        });
+    }
+
+    [Fact]
     public void Task_subscriptions_are_idempotent_and_reconcile_missed_removals()
     {
         HeadlessUi.Run(() =>

@@ -81,14 +81,17 @@ public class NekoSideView : TabControl
         set => SetValue(ExpandHintProperty, value);
     }
 
-    private static readonly StyledProperty<double> PaneWidthProperty =
+    public static readonly StyledProperty<double> PaneWidthProperty =
         AvaloniaProperty.Register<NekoSideView, double>(nameof(PaneWidth), 236d);
 
-    /// <summary>当前侧栏宽度。列宽跟着它走，动画也挂在这个双精度属性上。</summary>
-    private double PaneWidth
+    /// <summary>
+    /// 当前侧栏宽度。列宽跟着它走，动画也挂在这个双精度属性上。
+    /// 对外只读：宿主把详情浮层之类的覆盖物对齐到内容区时，用它当左边界。
+    /// </summary>
+    public double PaneWidth
     {
         get => GetValue(PaneWidthProperty);
-        set => SetValue(PaneWidthProperty, value);
+        private set => SetValue(PaneWidthProperty, value);
     }
 
     public static readonly StyledProperty<object?> FooterProperty =
@@ -254,7 +257,7 @@ public class NekoSideView : TabControl
             // 选中项换了才值一次「就地点亮」；后面布局跟进时只挪位置，不再重复播。
             _indicatorNeedsLightUp = true;
             UpdateSelectionIndicator();
-            // 导航模式下内容区本来就不可见，不为它挂内容、也不播交叉漂移。
+            // 导航模式下内容区本来就不可见，不为它挂内容、也不播交叉推页。
             if (_contentReady && ShowContent)
             {
                 int generation = ++_contentGeneration;
@@ -272,7 +275,7 @@ public class NekoSideView : TabControl
         else if (change.Property == SelectedContentProperty && _contentReady && ShowContent)
         {
             // 选中项没变但内容被外部换掉了（比如页面是选中之后才懒构建的）：
-            // 同样走一次交叉漂移，内容没变时 BeginContentTransition 自己会短路。
+            // 同样走一次交叉推页，内容没变时 BeginContentTransition 自己会短路。
             int generation = ++_contentGeneration;
             Dispatcher.UIThread.Post(() => BeginContentTransition(generation, 1), DispatcherPriority.Loaded);
         }
@@ -302,7 +305,7 @@ public class NekoSideView : TabControl
 
         if (!ShowContent)
         {
-            // 导航模式的内容区永远看不见：把那棵内容树摘掉，省下建树与后续的交叉漂移。
+            // 导航模式的内容区永远看不见：把那棵内容树摘掉，省下建树与后续的交叉推页。
             HideAllContent();
         }
         else if (_contentReady)
@@ -334,8 +337,8 @@ public class NekoSideView : TabControl
     /// </summary>
     private void SetPaneWidth(bool animate)
     {
-        if (_rootGrid is null) return;
-
+        // 模板还没应用时也要更新 PaneWidth：宿主可能已经把浮层位置绑定到它上面。
+        // 列宽与过渡依赖模板部件，SyncPaneColumn 内部会自行判断 _rootGrid 是否就绪。
         Transitions = animate && NekoSwing.Enabled ? _paneTransitions : null;
         PaneWidth = TargetPaneWidth();
         SyncPaneColumn();
@@ -367,8 +370,8 @@ public class NekoSideView : TabControl
             return;
         }
 
-        NekoDrift.Reset(_contentA);
-        NekoDrift.Reset(_contentB);
+        NekoPush.Reset(_contentA);
+        NekoPush.Reset(_contentB);
         _contentA.Transitions = null;
         _contentA.ContentTemplate = SelectedContentTemplate;
         _contentA.Content = SelectedContent;
@@ -383,7 +386,7 @@ public class NekoSideView : TabControl
     }
 
     /// <summary>
-    /// 侧栏切页：新内容顺着导航方向竖直漂入、旧内容反向漂出，两层叠在一起交叉过渡，不露空白帧。
+    /// 侧栏切页：新内容顺着导航方向推入、旧内容被同一方向推走，两层叠在一起交叉过渡，不露空白帧。
     /// 用两个始终存在的 ContentPresenter 交替承载新旧内容，避免重新挂载控件；
     /// 来回快速切换时如果目标内容还在另一层里（漂出还没完），直接复用那一层从当前姿态接力漂回来。
     /// </summary>
@@ -412,7 +415,7 @@ public class NekoSideView : TabControl
                 return;
             }
 
-            // 目标内容还停留在旧层里：交换两层角色，它从当前姿态接力漂回来。
+            // 目标内容还停留在旧层里：交换两层角色，它从当前姿态接力推回来。
             incoming = holder;
             outgoing = _activePresenter ?? Other(incoming);
         }
@@ -420,8 +423,8 @@ public class NekoSideView : TabControl
         {
             outgoing = _activePresenter ?? _contentA;
             incoming = ReferenceEquals(outgoing, _contentA) ? _contentB : _contentA;
-            // 这一层可能还在漂上一轮的出，先作废并把姿态归位，再换上新内容。
-            NekoDrift.Reset(incoming);
+            // 这一层可能还在推上一轮的出，先作废并把姿态归位，再换上新内容。
+            NekoPush.Reset(incoming);
             incoming.IsHitTestVisible = true;
             incoming.Content = null;
         }
@@ -443,19 +446,30 @@ public class NekoSideView : TabControl
 
         if (hasOutgoing)
         {
-            // 漂出结束后才清掉旧内容。新一次切页总会同时动到两层，这轮回调若被打断就不会触发，
+            // 推走结束后才清掉旧内容。新一次切页总会同时动到两层，这轮回调若被打断就不会触发，
             // 所以不会把已经被重新启用的那一层藏起来。
-            NekoDrift.Swap(outgoing, incoming, direction, outgoingHidden: () =>
+            if (!IsEffectivelyVisible)
             {
-                if (generation != _contentGeneration) return;
+                // 整页都看不见（宿主页面已停用）时不播动画：看不见的过渡只会白跑帧循环。
                 outgoing.IsVisible = false;
                 outgoing.Content = null;
-            });
+                NekoPush.Reset(incoming);
+            }
+            else
+            {
+                NekoPush.Swap(outgoing, incoming, direction, outgoingHidden: () =>
+                {
+                    if (generation != _contentGeneration) return;
+                    outgoing.IsVisible = false;
+                    outgoing.Content = null;
+                });
+            }
         }
         else
         {
             incoming.ZIndex = 0;
-            NekoDrift.In(incoming, direction);
+            if (IsEffectivelyVisible) NekoPush.In(incoming, direction);
+            else NekoPush.Reset(incoming);
         }
     }
 
@@ -477,7 +491,7 @@ public class NekoSideView : TabControl
         foreach (ContentPresenter? presenter in new[] { _contentA, _contentB })
         {
             if (presenter is null) continue;
-            NekoDrift.Reset(presenter);
+            NekoPush.Reset(presenter);
             presenter.Transitions = null;
             presenter.Content = null;
             presenter.IsVisible = false;

@@ -314,13 +314,53 @@ public partial class MusicView : UserControl, IRetainedPage
         _suppressNav = false;
     }
 
+    /// <summary>
+    /// 按当前来源切换面板形态：本地是「正在播放 + 队列」，其余来源是整幅列表。
+    /// 形态变化时走统一的推页动画（和侧栏切页同一套引擎）；形态没变只更新内容，不重播。
+    /// </summary>
+    private void SwitchPanes()
+    {
+        bool threePane = UseThreePane;
+        if (NowPane.IsVisible == threePane && QueuePane.IsVisible == threePane && ListPane.IsVisible == !threePane)
+        {
+            return;
+        }
+
+        // 顺着导航方向推：本地是导航第一项，进列表是往下走（+1），回本地是往上走（-1）。
+        int direction = threePane ? -1 : 1;
+
+        if (!IsEffectivelyVisible)
+        {
+            // 页面不可见时不播动画：看不见的过渡只会白跑帧循环。
+            NowPane.IsVisible = threePane;
+            QueuePane.IsVisible = threePane;
+            ListPane.IsVisible = !threePane;
+            return;
+        }
+
+        // 三块面板每次切换都会参与（旧页被推走 / 新页推入），并先把可见性摆回起点：
+        // 上一次切换被打断时不会留下多出来的面板，下一次切换自己会把状态接回来。
+        ListPane.IsVisible = true;
+        NowPane.IsVisible = true;
+        QueuePane.IsVisible = true;
+
+        if (threePane)
+        {
+            UiAnimations.PushSwap(ListPane, NowPane, direction);
+            UiAnimations.PushIn(QueuePane, direction);
+        }
+        else
+        {
+            UiAnimations.PushSwap(NowPane, ListPane, direction);
+            UiAnimations.PushOut(QueuePane, direction, () => QueuePane.IsVisible = UseThreePane);
+        }
+    }
+
     private void UpdateSourceUi()
     {
         SyncNavSelection();
 
-        NowPane.IsVisible = UseThreePane;
-        QueuePane.IsVisible = UseThreePane;
-        ListPane.IsVisible = !UseThreePane;
+        SwitchPanes();
         PlaylistBar.IsVisible = _source == MusicSource.Playlists;
 
         LoginButton.IsVisible = _source == MusicSource.Cloud || _source == MusicSource.Roam;
