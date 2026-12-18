@@ -52,6 +52,11 @@ public static class FabricDownload
         string json = await DownloadSourceProvider.GetStringAsync(url, TimeSpan.FromSeconds(10), cancellationToken)
             .ConfigureAwait(false);
 
+        return ParseLoaderList(json, mc);
+    }
+
+    internal static IReadOnlyList<ModLoaderVersionInfo> ParseLoaderList(string json, string minecraftVersion)
+    {
         using JsonDocument document = JsonDocument.Parse(json);
         if (document.RootElement.ValueKind != JsonValueKind.Array) return [];
 
@@ -67,15 +72,17 @@ public static class FabricDownload
             string? version = versionElement.GetString();
             if (string.IsNullOrWhiteSpace(version)) continue;
 
-            bool stable = loader.TryGetProperty("stable", out JsonElement stableElement) &&
-                          stableElement.ValueKind == JsonValueKind.True;
+            // Fabric Meta 的 stable 字段只标记「当前最新稳定推荐版」（全站仅一条为 true），
+            // 其余正式发布的版本全是 false。拿它当「是否测试版」会把几乎所有版本误标成测试版，
+            // 因此改为按版本号里的预发布标记判断。
+            bool stable = !ModLoaderInstaller.IsPrereleaseLoaderVersion(version);
             result.Add(new ModLoaderVersionInfo(
                 ModLoaderKind.Fabric,
-                mc,
+                minecraftVersion,
                 version.Trim(),
                 $"Fabric Loader {version.Trim()}",
                 stable,
-                $"{MetaRoot}{Uri.EscapeDataString(mc)}/{Uri.EscapeDataString(version.Trim())}/profile/json"));
+                $"{MetaRoot}{Uri.EscapeDataString(minecraftVersion)}/{Uri.EscapeDataString(version.Trim())}/profile/json"));
         }
 
         return ModLoaderInstaller.SortLoaderVersions(result);
@@ -126,6 +133,11 @@ public static class QuiltLoaderDownload
         string json = await DownloadSourceProvider.GetStringAsync(url, TimeSpan.FromSeconds(10), cancellationToken)
             .ConfigureAwait(false);
 
+        return ParseLoaderList(json, mc);
+    }
+
+    internal static IReadOnlyList<ModLoaderVersionInfo> ParseLoaderList(string json, string minecraftVersion)
+    {
         using JsonDocument document = JsonDocument.Parse(json);
         if (document.RootElement.ValueKind != JsonValueKind.Array) return [];
 
@@ -141,18 +153,16 @@ public static class QuiltLoaderDownload
             string? version = versionElement.GetString();
             if (string.IsNullOrWhiteSpace(version)) continue;
 
-            bool stable = loader.TryGetProperty("stable", out JsonElement stableElement)
-                ? stableElement.ValueKind == JsonValueKind.True
-                : !version.Contains("-beta", StringComparison.OrdinalIgnoreCase) &&
-                  !version.Contains("-pre", StringComparison.OrdinalIgnoreCase) &&
-                  !version.Contains("-rc", StringComparison.OrdinalIgnoreCase);
+            // 与 Fabric 同理：不依赖 meta 的 stable 标记（它只表示「最新推荐」），
+            // 按版本号里的预发布标记判断是否测试版。
+            bool stable = !ModLoaderInstaller.IsPrereleaseLoaderVersion(version);
             result.Add(new ModLoaderVersionInfo(
                 ModLoaderKind.Quilt,
-                mc,
+                minecraftVersion,
                 version.Trim(),
                 $"Quilt Loader {version.Trim()}",
                 stable,
-                $"{MetaRoot}{Uri.EscapeDataString(mc)}/{Uri.EscapeDataString(version.Trim())}/profile/json"));
+                $"{MetaRoot}{Uri.EscapeDataString(minecraftVersion)}/{Uri.EscapeDataString(version.Trim())}/profile/json"));
         }
 
         return ModLoaderInstaller.SortLoaderVersions(result);
@@ -845,10 +855,10 @@ public static class ModLoaderInstaller
         return kind switch
         {
             ModLoaderKind.Fabric => new ModLoaderVersionInfo(
-                kind, mc, loader, $"Fabric Loader {loader}", true,
+                kind, mc, loader, $"Fabric Loader {loader}", !IsPrereleaseLoaderVersion(loader),
                 $"{FabricDownload.MetaRoot}{Uri.EscapeDataString(mc)}/{Uri.EscapeDataString(loader)}/profile/json"),
             ModLoaderKind.Quilt => new ModLoaderVersionInfo(
-                kind, mc, loader, $"Quilt Loader {loader}", true,
+                kind, mc, loader, $"Quilt Loader {loader}", !IsPrereleaseLoaderVersion(loader),
                 $"{QuiltLoaderDownload.MetaRoot}{Uri.EscapeDataString(mc)}/{Uri.EscapeDataString(loader)}/profile/json"),
             ModLoaderKind.Forge => new ModLoaderVersionInfo(
                 kind, mc, loader, $"Forge {loader}", true,
@@ -893,6 +903,19 @@ public static class ModLoaderInstaller
                 : $"OptiFine_{loader}",
             _ => mc,
         };
+    }
+
+    /// <summary>
+    /// 按版本号判断加载器是否预发布（beta / pre / rc / alpha）。
+    /// Fabric/Quilt meta 的 stable 字段只标记「最新稳定推荐版」，不能用来判断其余版本是否测试版。
+    /// </summary>
+    internal static bool IsPrereleaseLoaderVersion(string version)
+    {
+        string value = (version ?? string.Empty).ToLowerInvariant();
+        return value.Contains("-beta", StringComparison.Ordinal) ||
+               value.Contains("-pre", StringComparison.Ordinal) ||
+               value.Contains("-rc", StringComparison.Ordinal) ||
+               value.Contains("-alpha", StringComparison.Ordinal);
     }
 
     internal static IReadOnlyList<ModLoaderVersionInfo> SortLoaderVersions(IEnumerable<ModLoaderVersionInfo> versions)
