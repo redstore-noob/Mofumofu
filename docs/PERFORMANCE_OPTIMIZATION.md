@@ -1060,7 +1060,7 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 - **主页分格恢复**：`HomeView` 与 `LocalSettings` 不再把用户保存的零值网格配置夹到最小值，格子尺寸回到原有比例。
 - **原生滚动条重写**：NekoUI 与 OreUI 的 `ScrollBar` 直接改原生模板，去掉移动 / 展开动画，滑块宽度在展开状态间保持恒定；`ScrollBarThemeTests` 覆盖模板无过渡、方向正确与风格切换无残留。
 - **壁纸与 NekoUI 毛玻璃**：修复外观设置零值被覆盖导致「总有一套 UI 无法加载壁纸」；NekoUI 恢复毛玻璃与背景黑白遮罩，OreUI 保持硬边纯色；`WallpaperGlassSurfaceTests` 覆盖 NekoUI 背景不透明度为 0 时仍显示壁纸、OreUI 往返恢复 Neko 玻璃、遮罩压暗为 0 时仍保留黑白遮罩以及并发加载取最新图。
-- **面板与返回按钮可见性**：`PageHeader` 以及账户页、MofuAgent 自绘顶栏的左上角返回按钮统一挂 `page-back`，补上不透明底色与可见描边，NekoUI / OreUI 深浅四态都有对比度；`NekoCard` 的 `ControlTheme` 圆角改用 `{StaticResource ShapeCard}`，避开 Avalonia 12 在卡片直接作为 `Window.Content` 时 `{DynamicResource ShapeCard}` 触发 `ValueStore` 重复键异常（OreUI 仍由独立 `ControlTheme` 覆盖为 0）。
+- **面板与返回按钮可见性**：`PageHeader` 以及账户页、MofuAgent 自绘顶栏的左上角返回按钮统一挂 `page-back`，补上不透明底色与可见描边，NekoUI / OreUI 深浅四态都有对比度；`NekoCard` 的 `ControlTheme` 圆角改用 `{StaticResource ShapeCard}`，避开 Avalonia 12 在卡片直接作为 `Window.Content` 时 `{DynamicResource ShapeCard}` 触发 `ValueStore` 重复键异常（OreUI 仍由独立 `ControlTheme` 覆盖为 0）。`PageHeaderBackButtonTests` 覆盖账户页与 MofuAgent 顶栏返回按钮在 NekoUI / OreUI 深浅四态下的底色、描边、边框粗细与圆角（8 / 0）。
   回归：`Md3ShapeTests` 验证 `NekoCard` 直接作为 `Window.Content`，断言圆角 Setter 已静态解析为 `CornerRadius(8)` 且显示后圆角为 8；旧写法下会因取到 `DynamicResourceExtension` 而失败。
 
 ### 19.2 交互、设置与工具页
@@ -1077,7 +1077,7 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 
 ### 19.3 验证
 - `dotnet build Mofumofu.slnx -v q`：0 错误。
-- `dotnet test tests/Mofumofu.Launcher.Tests --no-build --blame-hang-timeout 180s`：409 项全部通过（约 2 分 8 秒）。
+- `dotnet test tests/Mofumofu.Launcher.Tests --no-build --blame-hang-timeout 180s`：409 项全部通过（约 2 分 20 秒）。
 - `dotnet test tests/MofuCore.Tests/MofuCore.Tests.csproj`：91 项全部通过。
 - 无头抓帧核对过 NekoUI 工具列表（深 / 浅 / 窄窗）、10 个内置工具独立页、OreUI 工具列表与工具页；未在带显示器的机器上实测真机帧时间与实际观感。
 
