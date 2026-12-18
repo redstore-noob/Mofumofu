@@ -73,13 +73,13 @@ public class PageHeaderBackButtonTests
 
                 var cases = new[]
                 {
-                    ("neko", "light", "#FFFFFF", "#3D0B1119", new Thickness(1)),
-                    ("neko", "dark", "#1A2332", "#40FFFFFF", new Thickness(1)),
-                    ("oreui", "light", "#D0D1D5", "#59595B", new Thickness(2)),
-                    ("oreui", "dark", "#48494A", "#1E1E1F", new Thickness(2)),
+                    ("neko", "light", "#FFFFFF", "#3D0B1119", new Thickness(1), new CornerRadius(8)),
+                    ("neko", "dark", "#1A2332", "#40FFFFFF", new Thickness(1), new CornerRadius(8)),
+                    ("oreui", "light", "#D0D1D5", "#59595B", new Thickness(2), new CornerRadius(0)),
+                    ("oreui", "dark", "#48494A", "#1E1E1F", new Thickness(2), new CornerRadius(0)),
                 };
 
-                foreach ((string uiStyle, string theme, string background, string border, Thickness thickness) in cases)
+                foreach ((string uiStyle, string theme, string background, string border, Thickness thickness, CornerRadius corner) in cases)
                 {
                     settings.UiStyle = uiStyle;
                     settings.Theme = theme;
@@ -87,9 +87,9 @@ public class PageHeaderBackButtonTests
 
                     // 账户页与 MofuAgent 都是自绘顶栏，没有复用 PageHeader，必须同样挂上 page-back。
                     AssertNamedBackButton(new AccountView(), "AccountBackButton",
-                        uiStyle, theme, background, border, thickness);
+                        uiStyle, theme, background, border, thickness, corner);
                     AssertNamedBackButton(new AgentChatPage(), "AgentBackButton",
-                        uiStyle, theme, background, border, thickness);
+                        uiStyle, theme, background, border, thickness, corner);
                 }
             }
             finally
@@ -107,7 +107,7 @@ public class PageHeaderBackButtonTests
 
     private static void AssertNamedBackButton(
         Control view, string name, string uiStyle, string theme,
-        string expectedBackground, string expectedBorder, Thickness expectedThickness)
+        string expectedBackground, string expectedBorder, Thickness expectedThickness, CornerRadius expectedCorner)
     {
         var window = new Window { Width = 1000, Height = 700, Content = view };
         window.Show();
@@ -124,6 +124,7 @@ public class PageHeaderBackButtonTests
 
             Assert.True(button.Classes.Contains("page-back"));
             AssertButtonSurface(button, expectedBackground, expectedBorder, expectedThickness);
+            Assert.Equal(expectedCorner, button.CornerRadius);
         }
         finally
         {
