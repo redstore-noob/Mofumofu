@@ -86,6 +86,54 @@ public sealed class StartMenuToolsTests
     }
 
     [Fact]
+    public void NonFullscreenStartMenuOpenPageReturnsToToolListWhenToolIsAlreadyOpen()
+    {
+        HeadlessUi.Run(() =>
+        {
+            using var env = new ShellWindowEnv(fullscreen: false);
+            MainWindow window = env.Window;
+
+            var startButton = window.FindControl<Button>("StartButton")!;
+            var tools = CreatorToolCatalog.Tools;
+
+            // 先通过开始菜单进入第一个工具，作为“当前已经停在工具页”的前置状态。
+            startButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            var panel = Assert.IsType<StackPanel>(RawField<object>(window, "_toolsDropdownPanel"));
+            var menu = window.FindControl<StackPanel>("StartMenuPanel")!;
+            int index = menu.Children.IndexOf(panel);
+            var header = Assert.IsType<Button>(menu.Children[index - 1]);
+            header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            var toolRow = Assert.IsType<Button>(panel.Children[0]);
+            toolRow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            var pages = RawField<Dictionary<string, Control>>(window, "_pageCache");
+            var creator = Assert.IsType<CreatorView>(pages["creator"]);
+            Assert.Equal(tools[0].Id, RawField<string>(creator, "_currentToolId"));
+            Assert.True(creator.FindControl<Grid>("ToolView")!.IsVisible);
+
+            // 再打开开始菜单，点下拉框末尾的「打开工具页」：必须回到工具列表页而不是保留上一个工具。
+            startButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            menu = window.FindControl<StackPanel>("StartMenuPanel")!;
+            index = menu.Children.IndexOf(panel);
+            header = Assert.IsType<Button>(menu.Children[index - 1]);
+            header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            var openPageRow = Assert.IsType<Button>(panel.Children[^1]);
+            openPageRow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(creator.FindControl<Grid>("ListView")!.IsVisible);
+            Assert.False(creator.FindControl<Grid>("ToolView")!.IsVisible);
+            Assert.Null(RawField<string?>(creator, "_currentToolId"));
+            Assert.Same(creator, pages["creator"]);
+        });
+    }
+
+    [Fact]
     public void FullscreenLaunchpadShowsToolsAsFolderAndOpensSelectedTool()
     {
         HeadlessUi.Run(() =>
@@ -141,6 +189,23 @@ public sealed class StartMenuToolsTests
             Assert.Equal(tools[0].Id, RawField<string>(creator, "_currentToolId"));
             Assert.True(creator.FindControl<Grid>("ToolView")!.IsVisible);
             Assert.False(creator.FindControl<Grid>("ListView")!.IsVisible);
+
+            // 再打开启动台并进入工具文件夹，点文件夹标题栏的「打开工具页」应回到工具列表。
+            startButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            entries = RawField<IEnumerable>(window, "_launchpadEntries").Cast<object>().ToList();
+            folderIndex = entries.FindIndex(entry => EntryKind(entry) == "ToolFolder");
+            Assert.True(folderIndex >= 0);
+            Click(window, host.Children[folderIndex]);
+            Dispatcher.UIThread.RunJobs();
+            var folderOpenPage = window.FindControl<Button>("LaunchpadFolderOpenPage")!;
+            folderOpenPage.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(launchpadOverlay.IsVisible);
+            Assert.True(creator.FindControl<Grid>("ListView")!.IsVisible);
+            Assert.False(creator.FindControl<Grid>("ToolView")!.IsVisible);
+            Assert.Null(RawField<string?>(creator, "_currentToolId"));
         });
     }
 

@@ -17,7 +17,7 @@ using Xunit;
 namespace Mofumofu.Launcher.Tests;
 
 /// <summary>
-/// 页面级冒烟：工具页（标准 NekoSideView + 模组版本修改工具的免责标注）、联机页（开房 / 进房 NekoTabControl）、
+/// 页面级冒烟：创作中心工具列表与独立工具页（含模组版本修改工具的免责标注）、联机页（开房 / 进房 NekoTabControl）、
 /// 实例页（存档数量 / 上次游玩 / 游玩时间 + 全 SVG 示例图标）都在无头平台上真正构造、切换并布局一遍。
 /// </summary>
 public class ViewSmokeTests
