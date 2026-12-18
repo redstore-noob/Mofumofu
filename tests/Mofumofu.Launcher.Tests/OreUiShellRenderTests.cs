@@ -55,8 +55,12 @@ public sealed class OreUiShellRenderTests
             Dispatcher.UIThread.RunJobs();
             var pages = RawField<Dictionary<string, Control>>(window, "_pageCache");
             var creator = Assert.IsType<CreatorView>(pages["creator"]);
+            Assert.True(creator.FindControl<Grid>("ListView")!.IsVisible);
+            SaveFrame(window, "oreui-tools-list.png");
+
             creator.OpenToolById(CreatorToolCatalog.Tools[0].Id);
             Dispatcher.UIThread.RunJobs();
+            Assert.True(creator.FindControl<Grid>("ToolView")!.IsVisible);
             SaveFrame(window, "oreui-tools-page.png");
 
             // 回首页并开启壁纸：OreUI 壁纸分支在主窗口内生效，背景透明露出壁纸。

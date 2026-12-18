@@ -12,6 +12,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -38,26 +39,20 @@ using NekoUI.Services;
 namespace Mofumofu.Launcher.Views;
 
 /// <summary>
-/// 创作中心外壳：标准 <see cref="NekoSideView"/>（工具侧栏 + 工具页宿主）。
-/// 工具元数据来自 <see cref="CreatorToolCatalog"/>，各工具页面在 CreatorView.*.cs 里按 id 构建；
-/// 插件注册的工具自带页面工厂。页面在首次选中时才构建并缓存。
+/// 创作中心外壳：工具列表页 + 每个工具自己的独立页面（页面内导航）。
+/// 工具元数据来自 <see cref="CreatorToolCatalog"/>，列表卡片点击后进入对应工具页；
+/// 各工具页面在 CreatorView.*.cs 里按 id 构建，插件注册的工具自带页面工厂。
+/// 页面首次打开或空闲时构建并缓存；工具页左上角返回按钮回到工具列表。
 /// </summary>
 public partial class CreatorView : UserControl, IRetainedPage
 {
     private const int MaxErrorMessages = 3;
 
-    /// <summary>工具 id 停手多久之后才落盘：连点导航项不该每次都写一次配置文件。</summary>
+    /// <summary>工具 id 停手多久之后才落盘：连续打开不同工具不该每次都写一次配置文件。</summary>
     private static readonly TimeSpan PersistDelay = TimeSpan.FromMilliseconds(600);
 
     private readonly Dictionary<string, Control> _toolPages = new();
-    private readonly Dictionary<string, NekoSideViewItem> _toolNavItems = new();
     private string? _currentToolId;
-
-    /// <summary>侧栏正在重建：期间的 SelectionChanged 是清空 / 重填引起的，不算用户切换。</summary>
-    private bool _rebuilding;
-
-    /// <summary>正在把选中项摆到目标工具上：期间的 SelectionChanged 是自己引起的，不再回灌。</summary>
-    private bool _selecting;
 
     private bool _pageActive;
     private bool _prewarming;
@@ -81,16 +76,26 @@ public partial class CreatorView : UserControl, IRetainedPage
         _pageActive = false;
         StopPrewarm();
         FlushToolId();
+
+        // 离开创作中心时回到工具列表：下次从导航栏或开始菜单的「打开工具页」进来都看到列表。
+        ShowToolList(animate: false);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+
+        // 插件运行期注册 / 撤销工具：列表跟着重建；订阅跟随视觉树生命周期，释放页面时断开。
+        CreatorToolCatalog.Changed -= OnToolCatalogChanged;
+        CreatorToolCatalog.Changed += OnToolCatalogChanged;
+        BuildToolCards();
+
         ((IRetainedPage)this).ActivatePage();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        CreatorToolCatalog.Changed -= OnToolCatalogChanged;
         ((IRetainedPage)this).DeactivatePage();
         base.OnDetachedFromVisualTree(e);
     }
@@ -99,116 +104,182 @@ public partial class CreatorView : UserControl, IRetainedPage
     {
         InitializeComponent();
 
-        BuildToolNav();
-
-        // 恢复上次打开的工具；工具已经不在了就回到第一个
-        CreatorTool tool = CreatorToolCatalog.Find(LocalSettings.Current.CreatorToolId)
-                           ?? CreatorToolCatalog.Tools[0];
-        SelectTool(tool);
-
-        // 插件运行期注册 / 撤销工具：侧栏跟着重建（页面由启动器缓存，订阅跟随控件生命周期）
-        CreatorToolCatalog.Changed += OnToolCatalogChanged;
+        BuildToolCards();
+        ShowToolList(animate: false);
     }
 
     private void OnToolCatalogChanged()
     {
         Dispatcher.UIThread.Post(() =>
         {
-            BuildToolNav();
-            if (_currentToolId is null || CreatorToolCatalog.Find(_currentToolId) is null)
+            BuildToolCards();
+
+            // 已移除的工具不再保留缓存页面
+            foreach (string id in _toolPages.Keys.ToArray())
             {
-                SelectTool(CreatorToolCatalog.Tools[0]);
-            }
-            else
-            {
-                // 当前工具还在：把选中项接回去，页面沿用缓存
-                SelectTool(CreatorToolCatalog.Find(_currentToolId)!);
+                if (CreatorToolCatalog.Find(id) is null) _toolPages.Remove(id);
             }
 
-            // 新注册的工具也要预热，否则第一次点进去还是现建。
+            if (_currentToolId is not null)
+            {
+                if (CreatorToolCatalog.Find(_currentToolId) is { } current)
+                {
+                    // 当前工具仍在：名称 / 图标可能被插件更新，页头跟着刷新，页面沿用缓存
+                    UpdateToolHeader(current);
+                }
+                else
+                {
+                    // 当前工具被撤销：回到列表
+                    ShowToolList(animate: _pageActive);
+                }
+            }
+
+            // 新注册的内置工具也要预热，否则第一次点进去还是现建。
             StartPrewarm();
         });
     }
 
-    private void BuildToolNav()
+    /// <summary>按工具目录重建列表页卡片与数量提示。</summary>
+    private void BuildToolCards()
     {
         var tools = CreatorToolCatalog.Tools;
-
-        _rebuilding = true;
-        try
+        ToolGrid.Children.Clear();
+        foreach (var tool in tools)
         {
-            // 工具集合与顺序都没变就只刷新文字：重建会让导航项全部换对象，
-            // 已缓存的页面外壳得重挂一遍，选中项也会被清空一次。
-            bool unchanged = _toolNavItems.Count == tools.Count && ToolSide.Items.Count == tools.Count;
-            for (int i = 0; unchanged && i < tools.Count; i++)
-            {
-                unchanged = _toolNavItems.TryGetValue(tools[i].Id, out var existing)
-                            && ReferenceEquals(ToolSide.Items[i], existing);
-            }
-
-            if (unchanged)
-            {
-                foreach (var tool in tools) ApplyToolLabels(_toolNavItems[tool.Id], tool);
-                return;
-            }
-
-            var previous = new Dictionary<string, NekoSideViewItem>(_toolNavItems);
-            ToolSide.Items.Clear();
-            _toolNavItems.Clear();
-
-            foreach (var tool in tools)
-            {
-                // 仍然存在的工具沿用原来的导航项：它身上已经挂着缓存好的页面外壳。
-                if (!previous.TryGetValue(tool.Id, out var item))
-                {
-                    item = new NekoSideViewItem { Tag = tool.Id };
-                }
-
-                ApplyToolLabels(item, tool);
-                _toolNavItems[tool.Id] = item;
-                ToolSide.Items.Add(item);
-            }
+            ToolGrid.Children.Add(BuildToolCard(tool));
         }
-        finally
-        {
-            _rebuilding = false;
-        }
+
+        ToolCountChip.Text = L.T("Creator.List.Chip.Tools", "{0} 个工具", tools.Count);
     }
 
-    private static void ApplyToolLabels(NekoSideViewItem item, CreatorTool tool)
+    private Control BuildToolCard(CreatorTool tool)
     {
-        item.Header = L.T($"Creator.Tool.{tool.Id}.Title", tool.Title);
-        item.IconKind = tool.IconKey;
-        ToolTip.SetTip(item, L.T($"Creator.Tool.{tool.Id}.Desc", tool.Description));
+        string title = L.T($"Creator.Tool.{tool.Id}.Title", tool.Title);
+        string desc = L.T($"Creator.Tool.{tool.Id}.Desc", tool.Description);
+
+        var iconTile = new Border
+        {
+            Width = 42,
+            Height = 42,
+            CornerRadius = UiShapes.IconContainer,
+            Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new IconParkIcon
+            {
+                Kind = tool.IconKey,
+                Width = 20,
+                Height = 20,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        Grid.SetColumn(iconTile, 0);
+
+        var text = new StackPanel
+        {
+            Spacing = 3,
+            Margin = new Thickness(11, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        text.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = 13.5,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ThemeTokens.Brush("NekoTextBrush"),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        text.Children.Add(new TextBlock
+        {
+            Text = desc,
+            FontSize = 10.8,
+            Foreground = ThemeTokens.Brush("NekoMutedBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            MaxLines = 2,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        Grid.SetColumn(text, 1);
+
+        var open = new Button
+        {
+            Content = L.T("Common.Open", "打开"),
+            Classes = { "ghost" },
+            Height = 28,
+            Padding = new Thickness(11, 0),
+            FontSize = 11.5,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        Grid.SetColumn(open, 2);
+
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+        grid.Children.Add(iconTile);
+        grid.Children.Add(text);
+        grid.Children.Add(open);
+
+        var card = new NekoCard
+        {
+            Padding = new Thickness(14),
+            Tag = tool.Id,
+            Content = grid,
+        };
+        card.Classes.Add("tool-card");
+        ToolTip.SetTip(card, desc);
+        AutomationProperties.SetName(card, title);
+
+        void Open() => ShowTool(tool);
+
+        open.Click += (_, e) =>
+        {
+            e.Handled = true;
+            Open();
+        };
+        card.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(card).Properties.IsLeftButtonPressed) return;
+            e.Handled = true;
+            Open();
+        };
+
+        return card;
     }
 
+    /// <summary>开始菜单等入口：直接打开对应工具页；工具不存在时回到工具列表。</summary>
     public void OpenToolById(string toolId)
     {
-        var tool = CreatorToolCatalog.Find(toolId) ?? CreatorToolCatalog.Tools[0];
-        SelectTool(tool);
+        if (CreatorToolCatalog.Find(toolId) is { } tool)
+        {
+            ShowTool(tool);
+        }
+        else
+        {
+            ShowToolList();
+        }
     }
 
-    private void OnToolSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    /// <summary>回到工具列表页。</summary>
+    public void ShowToolList() => ShowToolList(animate: true);
+
+    private void ShowToolList(bool animate)
     {
-        if (_rebuilding || _selecting) return;
-        if (ToolSide.SelectedItem is not NekoSideViewItem { Tag: string id }) return;
-        if (CreatorToolCatalog.Find(id) is not { } tool) return;
-        SelectTool(tool);
+        _currentToolId = null;
+        ToolView.IsVisible = false;
+        ListView.IsVisible = true;
+        // 列表页不保留隐藏的工具页：页面对象仍缓存在 _toolPages，重新进入时再挂回 ToolBody。
+        ToolBody.Content = null;
+
+        if (!animate) return;
+
+        UiAnimations.Reset(ListView);
+        UiAnimations.FadeSlideIn(ListView);
     }
 
     /// <summary>
-    /// 选中工具：页面第一次才构建并缓存，之后直接复用；空闲时会把内置工具页预热好，
-    /// 所以正常情况下进入任何一个界面都不需要现建整棵页面树。
-    /// 页面挂到导航项的 Content 上，NekoSideView 负责把内容推入进来。
+    /// 打开独立工具页：列表隐藏、工具页显示；页面第一次打开才构建并缓存，之后直接复用。
+    /// 空闲时会把内置工具页预热好，所以正常情况下进入任何一个界面都不需要现建整棵页面树。
     /// </summary>
-    private void SelectTool(CreatorTool tool)
+    private void ShowTool(CreatorTool tool)
     {
-        if (!_toolNavItems.TryGetValue(tool.Id, out var item)) return;
-
-        // 已经停在这个工具上：什么都不用做（重复的选中事件不该再触发一次写盘与滚动复位）。
-        if (ReferenceEquals(ToolSide.SelectedItem, item)
-            && string.Equals(_currentToolId, tool.Id, StringComparison.Ordinal)
-            && _toolPages.ContainsKey(tool.Id))
+        if (ToolView.IsVisible && string.Equals(_currentToolId, tool.Id, StringComparison.Ordinal))
         {
             return;
         }
@@ -216,30 +287,32 @@ public partial class CreatorView : UserControl, IRetainedPage
         _currentToolId = tool.Id;
         PersistToolId(tool.Id);
 
-        Control page = EnsureToolPage(tool, item);
+        ListView.IsVisible = false;
+        ToolView.IsVisible = true;
+        UpdateToolHeader(tool);
+
+        Control page = EnsureToolPage(tool);
         ResetScroll(page);
+        ToolBody.Content = page;
 
-        if (ReferenceEquals(ToolSide.SelectedItem, item)) return;
-
-        _selecting = true;
-        try
-        {
-            ToolSide.SelectedItem = item;
-        }
-        finally
-        {
-            _selecting = false;
-        }
+        UiAnimations.Reset(ToolView);
+        UiAnimations.FadeSlideIn(ToolView);
     }
 
-    /// <summary>取工具页：第一次构建并缓存，同时把外壳挂到导航项的 Content 上。</summary>
-    private Control EnsureToolPage(CreatorTool tool, NekoSideViewItem item)
+    private void UpdateToolHeader(CreatorTool tool)
+    {
+        ToolTitle.Text = L.T($"Creator.Tool.{tool.Id}.Title", tool.Title);
+        ToolSubtitle.Text = L.T($"Creator.Tool.{tool.Id}.Desc", tool.Description);
+        ToolIcon.Kind = tool.IconKey;
+    }
+
+    /// <summary>取工具页：第一次构建并缓存，之后复用同一页面对象。</summary>
+    private Control EnsureToolPage(CreatorTool tool)
     {
         if (_toolPages.TryGetValue(tool.Id, out var page)) return page;
 
         page = BuildToolPage(tool);
         _toolPages[tool.Id] = page;
-        item.Content = BuildToolShell(tool, page);
         return page;
     }
 
@@ -266,7 +339,7 @@ public partial class CreatorView : UserControl, IRetainedPage
         if (string.Equals(LocalSettings.Current.CreatorToolId, toolId, StringComparison.Ordinal)) return;
         LocalSettings.Current.CreatorToolId = toolId;
 
-        // 内存里的值立刻生效，写盘推迟到停手之后：连点导航项不该把 UI 线程卡在文件 IO 上。
+        // 内存里的值立刻生效，写盘推迟到停手之后：连续打开不同工具不该把 UI 线程卡在文件 IO 上。
         _pendingToolId = toolId;
         _persistTimer ??= CreatePersistTimer();
         _persistTimer.Stop();
@@ -317,16 +390,15 @@ public partial class CreatorView : UserControl, IRetainedPage
         foreach (var tool in CreatorToolCatalog.Tools)
         {
             if (_toolPages.ContainsKey(tool.Id)) continue;
-            if (!_toolNavItems.TryGetValue(tool.Id, out var item)) continue;
             if (CreatorToolCatalog.FindFactory(tool.Id) is not null) continue;
 
             try
             {
-                EnsureToolPage(tool, item);
+                EnsureToolPage(tool);
             }
             catch (Exception ex)
             {
-                // 预热失败不影响当前页面：等真正选中时照常重试，错误仍然会暴露出来。
+                // 预热失败不影响当前页面：等真正打开时照常重试，错误仍然会暴露出来。
                 AppLog("WARN", $"创作中心预热工具页失败（{tool.Id}）：{ex.Message}");
             }
 
@@ -335,59 +407,6 @@ public partial class CreatorView : UserControl, IRetainedPage
         }
 
         _prewarming = false;
-    }
-
-    /// <summary>工具页外壳：标题条（图标 + 名称 + 一句话说明）+ 工具页本体。</summary>
-    private static Control BuildToolShell(CreatorTool tool, Control page)
-    {
-        string title = L.T($"Creator.Tool.{tool.Id}.Title", tool.Title);
-        string desc = L.T($"Creator.Tool.{tool.Id}.Desc", tool.Description);
-
-        var headerText = new StackPanel
-        {
-            Spacing = 2,
-            Margin = new Thickness(12, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        headerText.Children.Add(new TextBlock { Text = title, Classes = { "group-title" } });
-        if (!string.IsNullOrWhiteSpace(desc))
-        {
-            headerText.Children.Add(new TextBlock { Text = desc, Classes = { "row-hint" } });
-        }
-
-        var headerGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
-        headerGrid.Children.Add(new Border
-        {
-            Width = 34,
-            Height = 34,
-            CornerRadius = UiShapes.IconContainer,
-            Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = new IconParkIcon
-            {
-                Kind = tool.IconKey,
-                Width = 17,
-                Height = 17,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
-        });
-        Grid.SetColumn(headerText, 1);
-        headerGrid.Children.Add(headerText);
-
-        var header = new Border
-        {
-            Classes = { "setting-group" },
-            Padding = new Thickness(16, 12),
-            Margin = new Thickness(0, 0, 10, 12),
-            Child = headerGrid,
-        };
-
-        var root = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
-        root.Children.Add(header);
-        Grid.SetRow(page, 1);
-        root.Children.Add(page);
-        return root;
     }
 
     private Control BuildToolPage(CreatorTool tool)
@@ -401,7 +420,7 @@ public partial class CreatorView : UserControl, IRetainedPage
         // 卡片网格由各工具页往里加组；宽内容（代码块 / 预览）用 ToolUi.FullWidth 标成独占整行
         var content = new ToolCardGrid
         {
-            Margin = new Thickness(2, 4, 10, 24),
+            Margin = new Thickness(2, 13, 10, 24),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
 
@@ -440,6 +459,8 @@ public partial class CreatorView : UserControl, IRetainedPage
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
     }
+
+    private void OnToolBackClick(object? sender, RoutedEventArgs e) => ShowToolList();
 
     private void OnOpenWorkspaceClick(object? sender, RoutedEventArgs e) => OpenFolder(CreatorDataRoot);
 

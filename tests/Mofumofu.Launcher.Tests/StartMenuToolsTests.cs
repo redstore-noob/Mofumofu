@@ -80,6 +80,8 @@ public sealed class StartMenuToolsTests
             Assert.True(pages.TryGetValue("creator", out Control? page));
             var creator = Assert.IsType<CreatorView>(page);
             Assert.Equal(firstTool.Id, RawField<string>(creator, "_currentToolId"));
+            Assert.True(creator.FindControl<Grid>("ToolView")!.IsVisible);
+            Assert.False(creator.FindControl<Grid>("ListView")!.IsVisible);
         });
     }
 
@@ -137,6 +139,8 @@ public sealed class StartMenuToolsTests
             Assert.True(pages.TryGetValue("creator", out Control? page));
             var creator = Assert.IsType<CreatorView>(page);
             Assert.Equal(tools[0].Id, RawField<string>(creator, "_currentToolId"));
+            Assert.True(creator.FindControl<Grid>("ToolView")!.IsVisible);
+            Assert.False(creator.FindControl<Grid>("ListView")!.IsVisible);
         });
     }
 

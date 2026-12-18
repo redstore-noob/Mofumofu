@@ -172,35 +172,42 @@ public class ThemeSwitchStabilityTests
                 Dispatcher.UIThread.RunJobs();
                 for (int i = 0; i < 30; i++) Dispatcher.UIThread.RunJobs();
 
-                var pages = (Dictionary<string, Control>)typeof(MainWindow)
-                    .GetField("_pageCache", BindingFlags.NonPublic | BindingFlags.Instance)!
-                    .GetValue(window)!;
-                var creator = Assert.IsType<CreatorView>(pages["creator"]);
-                creator.OpenToolById("gradient");
-                Dispatcher.UIThread.RunJobs();
-
-                Assert.Contains(window.GetVisualDescendants().OfType<ToggleSwitch>(),
-                    t => t.GetVisualDescendants().OfType<Control>().Any(c => c.Name == "PART_MovingKnobs"));
-
                 void Pump()
                 {
-                    Dispatcher.UIThread.RunJobs();
+                    for (int i = 0; i < 3; i++) Dispatcher.UIThread.RunJobs();
                     window!.Measure(new Size(1400, 900));
                     window.Arrange(new Rect(0, 0, 1400, 900));
-                    Dispatcher.UIThread.RunJobs();
+                    for (int i = 0; i < 3; i++) Dispatcher.UIThread.RunJobs();
                 }
+
+                void OpenGradientAndAssertToggles()
+                {
+                    Pump();
+
+                    var pages = (Dictionary<string, Control>)typeof(MainWindow)
+                        .GetField("_pageCache", BindingFlags.NonPublic | BindingFlags.Instance)!
+                        .GetValue(window)!;
+                    var creator = Assert.IsType<CreatorView>(pages["creator"]);
+                    // 风格切换会释放并重建内置页面，重建后先回到工具列表页，再打开独立工具页
+                    Assert.True(creator.FindControl<Grid>("ListView")!.IsVisible);
+                    creator.OpenToolById("gradient");
+                    Pump();
+
+                    var toggles = window.GetVisualDescendants().OfType<ToggleSwitch>().ToList();
+                    Assert.NotEmpty(toggles);
+                    Assert.All(toggles, t =>
+                        Assert.Contains(t.GetVisualDescendants().OfType<Control>(), c => c.Name == "PART_MovingKnobs"));
+                }
+
+                OpenGradientAndAssertToggles();
 
                 settings.UiStyle = "oreui";
                 ThemeManager.Apply("dark", "klein");
-                Pump();
-                Assert.All(window.GetVisualDescendants().OfType<ToggleSwitch>(), t =>
-                    Assert.Contains(t.GetVisualDescendants().OfType<Control>(), c => c.Name == "PART_MovingKnobs"));
+                OpenGradientAndAssertToggles();
 
                 settings.UiStyle = "neko";
                 ThemeManager.Apply("dark", "klein");
-                Pump();
-                Assert.All(window.GetVisualDescendants().OfType<ToggleSwitch>(), t =>
-                    Assert.Contains(t.GetVisualDescendants().OfType<Control>(), c => c.Name == "PART_MovingKnobs"));
+                OpenGradientAndAssertToggles();
             }
             finally
             {

@@ -276,7 +276,7 @@ internal static class ToolUi
     {
         var grid = new ToolCardGrid
         {
-            Margin = new Thickness(2, 4, 10, 24),
+            Margin = new Thickness(2, 13, 10, 24),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         foreach (var group in groups)

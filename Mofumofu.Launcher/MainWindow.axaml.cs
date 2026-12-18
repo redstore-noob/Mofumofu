@@ -1511,7 +1511,7 @@ public partial class MainWindow : NekoWindow
         openPageRow.Click += (_, _) =>
         {
             ResetToolsDropdown();
-            Navigate("creator");
+            OpenCreatorToolList();
         };
         panel.Children.Add(openPageRow);
 
@@ -1879,6 +1879,16 @@ public partial class MainWindow : NekoWindow
         if (_pageCache.TryGetValue("creator", out var page) && page is CreatorView creator)
         {
             creator.OpenToolById(toolId);
+        }
+    }
+
+    /// <summary>打开创作中心的工具列表页（开始菜单 / 启动台的「打开工具页」入口）。</summary>
+    private void OpenCreatorToolList()
+    {
+        Navigate("creator");
+        if (_pageCache.TryGetValue("creator", out var page) && page is CreatorView creator)
+        {
+            creator.ShowToolList();
         }
     }
 
@@ -3845,7 +3855,7 @@ public partial class MainWindow : NekoWindow
         LaunchpadSearch?.Focus();
     }
 
-    private void OnLaunchpadFolderOpenPageClick(object? sender, RoutedEventArgs e) => Navigate("creator");
+    private void OnLaunchpadFolderOpenPageClick(object? sender, RoutedEventArgs e) => OpenCreatorToolList();
 
     /// <summary>
     /// 一个启动台图标：底托 + 图标，下方跟一行居中的名称。

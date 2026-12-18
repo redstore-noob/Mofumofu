@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MofuCore.Config;
@@ -50,7 +52,7 @@ public class ViewSmokeTests
     private static string AllText(Visual root) => UiText.Of(root);
 
     [Fact]
-    public void CreatorViewUsesNekoSideViewAndBuildsEveryToolPage()
+    public void CreatorViewShowsToolListAndOpensEveryToolAsItsOwnPage()
     {
         HeadlessUi.Run(() =>
         {
@@ -59,15 +61,43 @@ public class ViewSmokeTests
             var view = new CreatorView();
             Window window = Host(view);
 
-            NekoSideView? side = view.GetVisualDescendants().OfType<NekoSideView>().FirstOrDefault();
-            Assert.NotNull(side);
-            Assert.Equal(CreatorToolCatalog.Tools.Count, side!.Items.Count);
+            var listView = view.FindControl<Grid>("ListView")!;
+            var toolView = view.FindControl<Grid>("ToolView")!;
+            var toolGrid = view.FindControl<ToolCatalogGrid>("ToolGrid")!;
+            var toolBody = view.FindControl<ContentControl>("ToolBody")!;
+            var toolTitle = view.FindControl<TextBlock>("ToolTitle")!;
+            var back = view.FindControl<Button>("ToolBackButton")!;
+
+            // 默认停在工具列表页；每个工具一张可点击的卡片，不再用侧栏宿主
+            Assert.True(listView.IsVisible);
+            Assert.False(toolView.IsVisible);
+            Assert.Equal(CreatorToolCatalog.Tools.Count, toolGrid.Children.Count);
+            Assert.DoesNotContain(view.GetVisualDescendants(), visual => visual is NekoSideView);
+
+            for (int index = 0; index < toolGrid.Children.Count; index++)
+            {
+                var card = Assert.IsType<NekoCard>(toolGrid.Children[index]);
+                Assert.Contains("tool-card", card.Classes);
+                Assert.Equal(CreatorToolCatalog.Tools[index].Id, card.Tag);
+            }
 
             bool sawDisclaimer = false;
-            for (int index = 0; index < side.Items.Count; index++)
+            var pages = new HashSet<Control>();
+            foreach (var tool in CreatorToolCatalog.Tools)
             {
-                side.SelectedIndex = index;
+                view.OpenToolById(tool.Id);
                 Relayout(window);
+
+                // 每个工具打开的是独立页面：列表隐藏、工具页显示、返回按钮可见
+                Assert.False(listView.IsVisible);
+                Assert.True(toolView.IsVisible);
+                Assert.True(back.IsVisible, "工具页返回按钮必须始终可见");
+                Assert.NotNull(toolBody.Content);
+                var page = Assert.IsAssignableFrom<Control>(toolBody.Content);
+                Assert.True(pages.Add(page), $"工具 {tool.Id} 应该有自己的页面对象");
+                Assert.Equal(
+                    Localization.Localization.T($"Creator.Tool.{tool.Id}.Title", tool.Title),
+                    toolTitle.Text);
 
                 if (AllText(view).Contains(ModVersionPatcher.Disclaimer, StringComparison.Ordinal))
                 {
@@ -76,6 +106,25 @@ public class ViewSmokeTests
             }
 
             Assert.True(sawDisclaimer, "模组版本修改工具页必须原样展示免责标注：" + ModVersionPatcher.Disclaimer);
+
+            // 工具页返回按钮回到列表页，并卸载隐藏的工具页宿主内容
+            back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Relayout(window);
+            Assert.True(listView.IsVisible);
+            Assert.False(toolView.IsVisible);
+            Assert.Null(toolBody.Content);
+
+            // 点卡片上的「打开」按钮与点整张卡片一样进入对应工具页
+            var firstTool = CreatorToolCatalog.Tools[0];
+            var firstCard = Assert.IsType<NekoCard>(toolGrid.Children[0]);
+            Button open = firstCard.GetVisualDescendants().OfType<Button>().First();
+            open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Relayout(window);
+            Assert.False(listView.IsVisible);
+            Assert.True(toolView.IsVisible);
+            Assert.Equal(
+                Localization.Localization.T($"Creator.Tool.{firstTool.Id}.Title", firstTool.Title),
+                toolTitle.Text);
 
             window.Close();
         });
@@ -91,23 +140,84 @@ public class ViewSmokeTests
             var view = new CreatorView();
             Window window = Host(view);
 
-            NekoSideView side = view.GetVisualDescendants().OfType<NekoSideView>().First();
             // 让空闲预热（Background 优先级）把剩下的内置工具页建完。
             Dispatcher.UIThread.RunJobs();
 
-            // 每个内置工具的导航项上都挂着已建好的页面外壳：之后进入任何一个界面都不需要现建整棵页面树。
-            foreach (var item in side.Items.OfType<NekoSideViewItem>())
+            var pages = (Dictionary<string, Control>)typeof(CreatorView)
+                .GetField("_toolPages", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                .GetValue(view)!;
+
+            // 每个内置工具页都应已建好缓存：之后打开任何一个界面都不需要现建整棵页面树。
+            foreach (var tool in CreatorToolCatalog.Tools)
             {
-                string id = (string)item.Tag!;
-                if (CreatorToolCatalog.FindFactory(id) is not null) continue;
-                Assert.NotNull(item.Content);
+                if (CreatorToolCatalog.FindFactory(tool.Id) is not null) continue;
+                Assert.True(pages.ContainsKey(tool.Id), $"内置工具 {tool.Id} 应在空闲时预热完成");
             }
 
-            // 预热之后再切页：内容直接由 NekoSideView 推入，不会有新页面被现建。
-            int built = side.Items.OfType<NekoSideViewItem>().Count(i => i.Content is not null);
-            side.SelectedIndex = side.Items.Count - 1;
+            int built = pages.Count;
+            view.OpenToolById(CreatorToolCatalog.Tools[^1].Id);
             Relayout(window);
-            Assert.Equal(built, side.Items.OfType<NekoSideViewItem>().Count(i => i.Content is not null));
+            Assert.Equal(built, pages.Count);
+
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public void CreatorViewRebuildsListForPluginToolsAndOpensFactoryPageOnDemand()
+    {
+        HeadlessUi.Run(() =>
+        {
+            Prepare();
+
+            var view = new CreatorView();
+            Window window = Host(view);
+
+            int factoryCalls = 0;
+            var pluginPage = new Border();
+            var pluginTool = new Mofumofu.Launcher.Models.CreatorTool(
+                "test-plugin-" + Guid.NewGuid().ToString("N"),
+                "Plugin tool",
+                "Plugin tool description",
+                "IconFluentPuzzle",
+                "#3FC6C1");
+            IDisposable registration = CreatorToolCatalog.Register(pluginTool, () =>
+            {
+                factoryCalls++;
+                return pluginPage;
+            });
+
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                Dispatcher.UIThread.RunJobs();
+
+                var toolGrid = view.FindControl<ToolCatalogGrid>("ToolGrid")!;
+                Assert.Equal(CreatorToolCatalog.Tools.Count, toolGrid.Children.Count);
+                Assert.Contains(toolGrid.Children.OfType<NekoCard>(), card => Equals(card.Tag, pluginTool.Id));
+                // 插件工具不参与空闲预热：页面工厂只在真正打开时才调用。
+                Assert.Equal(0, factoryCalls);
+
+                view.OpenToolById(pluginTool.Id);
+                Relayout(window);
+                Assert.Equal(1, factoryCalls);
+                Assert.Same(pluginPage, view.FindControl<ContentControl>("ToolBody")!.Content);
+                Assert.True(view.FindControl<Grid>("ToolView")!.IsVisible);
+            }
+            finally
+            {
+                registration.Dispose();
+            }
+
+            Dispatcher.UIThread.RunJobs();
+            Dispatcher.UIThread.RunJobs();
+
+            // 撤销插件工具后列表重建；当前显示的工具被移除时自动回到列表页。
+            var grid = view.FindControl<ToolCatalogGrid>("ToolGrid")!;
+            Assert.Equal(CreatorToolCatalog.Tools.Count, grid.Children.Count);
+            Assert.DoesNotContain(grid.Children.OfType<NekoCard>(), card => Equals(card.Tag, pluginTool.Id));
+            Assert.True(view.FindControl<Grid>("ListView")!.IsVisible);
+            Assert.False(view.FindControl<Grid>("ToolView")!.IsVisible);
 
             window.Close();
         });
