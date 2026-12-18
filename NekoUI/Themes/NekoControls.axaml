@@ -8,12 +8,13 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceInclude Source="avares://NekoUI/Themes/NekoTokens.axaml" />
             </ResourceDictionary.MergedDictionaries>
-            <!-- 界面字体：拉丁走 Quicksand（圆润几何），中文走裁剪版资源圆体（同样圆润，字形才是一套），
-                 尾部保留系统字体兜底，缺字（繁体 / 日文）时回落，不会出现豆腐块。 -->
-            <FontFamily x:Key="NekoThemeFonts">avares://NekoUI/Assets/Fonts#Quicksand, avares://NekoUI/Assets/Fonts#Neko Rounded SC, Microsoft YaHei UI, Microsoft YaHei, PingFang SC</FontFamily>
-            <FontFamily x:Key="NekoFontFamily">avares://NekoUI/Assets/Fonts#Quicksand, avares://NekoUI/Assets/Fonts#Neko Rounded SC, Microsoft YaHei UI, Microsoft YaHei, PingFang SC</FontFamily>
+            <!-- 界面字体：拉丁走 Quicksand（圆润几何），中文走裁剪版资源圆体（同样圆润，字形才是一套）。
+                 Neko Rounded SC 子集只含简体字形，繁体 / 日文字符整段回落系统字体后，按钮的小字号粗体会发糊；
+                 Neko Rounded Fallback 取同一上游、同字重的圆体补齐界面文案用到的 CJK 字符，排在系统字体之前。 -->
+            <FontFamily x:Key="NekoThemeFonts">avares://NekoUI/Assets/Fonts#Quicksand, avares://NekoUI/Assets/Fonts#Neko Rounded SC, avares://NekoUI/Assets/Fonts#Neko Rounded Fallback, Microsoft YaHei UI, Microsoft YaHei, PingFang SC</FontFamily>
+            <FontFamily x:Key="NekoFontFamily">avares://NekoUI/Assets/Fonts#Quicksand, avares://NekoUI/Assets/Fonts#Neko Rounded SC, avares://NekoUI/Assets/Fonts#Neko Rounded Fallback, Microsoft YaHei UI, Microsoft YaHei, PingFang SC</FontFamily>
             <!-- 等宽：JetBrains Mono（OFL）+ 中文回落圆体，统一全项目的代码 / 终端 / 日志字体 -->
-            <FontFamily x:Key="NekoMonoFontFamily">avares://NekoUI/Assets/Fonts#JetBrains Mono, avares://NekoUI/Assets/Fonts#Neko Rounded SC, Consolas, Cascadia Mono, monospace</FontFamily>
+            <FontFamily x:Key="NekoMonoFontFamily">avares://NekoUI/Assets/Fonts#JetBrains Mono, avares://NekoUI/Assets/Fonts#Neko Rounded SC, avares://NekoUI/Assets/Fonts#Neko Rounded Fallback, Consolas, Cascadia Mono, monospace</FontFamily>
 
             <!-- NekoLauncher：自绘窗口栏打包成的可复用窗口 -->
             <ControlTheme x:Key="{x:Type neko:NekoWindow}" TargetType="neko:NekoWindow">

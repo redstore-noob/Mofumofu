@@ -76,7 +76,7 @@
         </LinearGradientBrush>
 
 
-        <FontFamily x:Key="NekoMonoFontFamily">avares://NekoUI/Assets/Fonts#JetBrains Mono, avares://NekoUI/Assets/Fonts#Neko Rounded SC, Consolas, Cascadia Mono, monospace</FontFamily>
+        <FontFamily x:Key="NekoMonoFontFamily">avares://NekoUI/Assets/Fonts#JetBrains Mono, avares://NekoUI/Assets/Fonts#Neko Rounded SC, avares://NekoUI/Assets/Fonts#Neko Rounded Fallback, Consolas, Cascadia Mono, monospace</FontFamily>
 
         <ControlTheme x:Key="NavButtonTheme" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
