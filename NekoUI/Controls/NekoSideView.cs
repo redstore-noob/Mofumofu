@@ -151,10 +151,26 @@ public class NekoSideView : TabControl
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
         base.OnApplyTemplate(e);
+        ContentPresenter? previousContentA = _contentA;
+        ContentPresenter? previousContentB = _contentB;
         _rootGrid = e.NameScope.Find<Grid>("PART_RootGrid");
         _contentHost = e.NameScope.Find<Grid>("PART_ContentHost");
         _contentA = e.NameScope.Find<ContentPresenter>("PART_SelectedContentPresenter");
         _contentB = e.NameScope.Find<ContentPresenter>("PART_OldContentPresenter");
+        // 模板重建（深浅翻转 / 显式主题重求值）会换一批 ContentPresenter；旧模板的呈现器
+        // 仍持有旧内容作为视觉子级，直接让新呈现器接管会因「已有视觉父级」抛异常。先摘掉旧内容。
+        if (previousContentA is not null && !ReferenceEquals(previousContentA, _contentA))
+        {
+            previousContentA.ContentTemplate = null;
+            previousContentA.Content = null;
+        }
+        if (previousContentB is not null && !ReferenceEquals(previousContentB, _contentB))
+        {
+            previousContentB.ContentTemplate = null;
+            previousContentB.Content = null;
+        }
+        _activePresenter = null;
+        _inactivePresenter = null;
         _navHost = e.NameScope.Find<Control>("PART_NavHost");
         _selectionIndicator = e.NameScope.Find<Border>("PART_SelectionIndicator");
         _selectionRing = e.NameScope.Find<Border>("PART_SelectionRing");
@@ -174,6 +190,8 @@ public class NekoSideView : TabControl
         SetPaneWidth(animate: false);
 
         // 模板重建换了一批部件，布局形态与点灯状态都要重新来一次。
+        // 先标记内容未就绪，避免 ApplyLayout 在新呈现器上同步重铺内容（旧的尚未摘完）。
+        _contentReady = false;
         _layoutShowsContent = null;
         _indicatorNeedsLightUp = false;
         ApplyLayout();
