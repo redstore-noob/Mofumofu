@@ -13,29 +13,38 @@
         <views:InstanceIconConverter x:Key="InstanceIcon" />
 
         <DataTemplate x:Key="InstanceItemTemplate">
-            <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,5">
-                <Border Width="36" Height="36" CornerRadius="{DynamicResource ShapeIconContainer}" Background="{DynamicResource NekoFieldBrush}">
-                    <Image Width="26" Height="26"
+            <!-- 名称 + 上次游玩占第一行，版本 / 加载器独占第二行：窄列表里时间不会挤掉版本信息 -->
+            <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto"
+                  ColumnSpacing="10" Margin="0,5">
+                <Border Grid.RowSpan="2" Width="38" Height="38"
+                        VerticalAlignment="Center"
+                        CornerRadius="{DynamicResource ShapeIconContainer}"
+                        Background="{DynamicResource NekoFieldBrush}">
+                    <Image Width="27" Height="27"
                            Source="{Binding Icon, Converter={StaticResource InstanceIcon}}" />
                 </Border>
-                <StackPanel Grid.Column="1" Margin="10,0,6,0" Spacing="1"
-                            VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"
-                               Foreground="{DynamicResource NekoTextBrush}"
-                               TextTrimming="CharacterEllipsis" />
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <TextBlock Text="{Binding Version}" Classes="caption"
-                                   Foreground="{DynamicResource NekoDimBrush}" />
-                        <TextBlock Text="·" Classes="caption"
-                                   Foreground="{DynamicResource NekoDimBrush}" />
-                        <TextBlock Text="{Binding Loader}" Classes="caption"
-                                   Foreground="{DynamicResource NekoDimBrush}"
-                                   TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                </StackPanel>
-                <TextBlock Grid.Column="2" Text="{Binding LastPlayed}" Classes="caption"
-                           Foreground="{DynamicResource NekoDimBrush}"
+                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Name}"
+                           FontSize="13" FontWeight="SemiBold"
+                           Foreground="{DynamicResource NekoTextBrush}"
+                           TextTrimming="CharacterEllipsis" MaxLines="1"
                            VerticalAlignment="Center" />
+                <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding LastPlayed}"
+                           FontSize="10.5" Foreground="{DynamicResource NekoDimBrush}"
+                           MaxLines="1" HorizontalAlignment="Right"
+                           VerticalAlignment="Center" />
+                <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2"
+                            Orientation="Horizontal" Spacing="4" Margin="0,3,0,0">
+                    <TextBlock Text="{Binding Version}" Classes="caption"
+                               Foreground="{DynamicResource NekoDimBrush}"
+                               IsVisible="{Binding HasDistinctVersion}"
+                               MaxLines="1" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="·" Classes="caption"
+                               Foreground="{DynamicResource NekoDimBrush}"
+                               IsVisible="{Binding HasDistinctVersion}" />
+                    <TextBlock Text="{Binding Loader}" Classes="caption"
+                               Foreground="{DynamicResource NekoDimBrush}"
+                               MaxLines="1" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
             </Grid>
         </DataTemplate>
 
@@ -203,7 +212,8 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid RowDefinitions="Auto,*">
+    <Grid>
+        <Grid x:Name="InstancesHome" RowDefinitions="Auto,*">
         <controls:PageHeader Grid.Row="0">
             <controls:PageHeader.Actions>
                 <!-- 顶部操作条：改用 WrapPanel，窗口变窄时按钮换行而不是被挤成一团 -->
@@ -224,6 +234,18 @@
                         <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                             <neko:IconParkIcon Kind="IconRestore" Width="14" Height="14" />
                             <TextBlock Text="{DynamicResource L.Instances.Action.Rewind}" FontSize="12" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="ReplayManagerButton" Classes="ghost" Height="36" Padding="12,0" Click="OnOpenReplayManagerClick">
+                        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                            <neko:IconParkIcon Kind="IconFluentPlay" Width="14" Height="14" />
+                            <TextBlock Text="{DynamicResource L.Creator.Tool.replay.Title}" FontSize="12" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="PacksManagerButton" Classes="ghost" Height="36" Padding="12,0" Click="OnOpenPacksManagerClick">
+                        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                            <neko:IconParkIcon Kind="IconFluentPaint" Width="14" Height="14" />
+                            <TextBlock Text="{DynamicResource L.Creator.Tool.packs.Title}" FontSize="12" />
                         </StackPanel>
                     </Button>
                 </WrapPanel>
@@ -915,6 +937,32 @@
                     </ScrollViewer>
                 </Grid>
             </Border>
+        </Grid>
+        </Grid>
+
+        <!-- 实例页独立子页：Replay 录像 / 投影文件，左上角返回实例列表 -->
+        <Grid x:Name="ContentManagerPage" IsVisible="False" RowDefinitions="Auto,*">
+            <Border Grid.Row="0" Padding="0,0,10,13"
+                    BorderThickness="0,0,0,1"
+                    BorderBrush="{DynamicResource NekoBorderBrush}">
+                <Grid ColumnDefinitions="Auto,*">
+                    <Button x:Name="ContentManagerBackButton"
+                            Classes="round page-back"
+                            Width="34" Height="34"
+                            CornerRadius="{DynamicResource ShapeIconButton}"
+                            ToolTip.Tip="{DynamicResource L.Common.Back}"
+                            Click="OnContentManagerBackClick">
+                        <neko:IconParkIcon Kind="IconArrowLeft" Width="15" Height="15" />
+                    </Button>
+                    <StackPanel Grid.Column="1" Margin="11,0,0,0"
+                                VerticalAlignment="Center" Spacing="1">
+                        <TextBlock x:Name="ContentManagerTitle" FontSize="14.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource NekoTextBrush}"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <ContentControl x:Name="ContentManagerBody" Grid.Row="1" />
         </Grid>
     </Grid>
 </UserControl>

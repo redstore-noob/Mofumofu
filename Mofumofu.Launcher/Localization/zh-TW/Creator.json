@@ -160,7 +160,7 @@
   "Creator.List.Action.Instances": "查看實例",
   "Creator.List.Action.Plugins": "管理外掛",
   "Creator.List.OpenWorkspace": "打開工作台目錄",
-  "Creator.List.Banner.Desc": "資源包、指令、漸層文字、整合包、外掛清單、錄影與種子地圖等工具都集中在這裡。點開任一工具會進入獨立頁面，產生的檔案會寫到本機目錄並給出真實路徑。",
+  "Creator.List.Banner.Desc": "資源包、指令、漸層文字、整合包、外掛清單與種子地圖等工具都集中在這裡。點開任一工具會進入獨立頁面，產生的檔案會寫到本機目錄並給出真實路徑。",
   "Creator.List.Banner.Title": "把想法做成內容",
   "Creator.List.Chip.Local": "本機執行 · 無需聯網",
   "Creator.List.Chip.Pages": "獨立頁面 · 一頁一工具",

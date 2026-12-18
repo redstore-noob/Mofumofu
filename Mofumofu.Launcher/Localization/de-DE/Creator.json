@@ -160,7 +160,7 @@
   "Creator.List.Action.Instances": "Instanzen ansehen",
   "Creator.List.Action.Plugins": "Plugins verwalten",
   "Creator.List.OpenWorkspace": "Werkstattverzeichnis öffnen",
-  "Creator.List.Banner.Desc": "Ressourcenpakete, Befehle, Verlaufstext, Modpacks, Plugin-Manifeste, Replays, Samenkarten und mehr sind hier gebündelt. Jedes Werkzeug öffnet eine eigene Seite; erzeugte Dateien landen in einem lokalen Verzeichnis, inklusive echtem Pfad.",
+  "Creator.List.Banner.Desc": "Ressourcenpakete, Befehle, Verlaufstext, Modpacks, Plugin-Manifeste, Samenkarten und mehr sind hier gebündelt. Jedes Werkzeug öffnet eine eigene Seite; erzeugte Dateien landen in einem lokalen Verzeichnis, inklusive echtem Pfad.",
   "Creator.List.Banner.Title": "Aus Ideen Inhalte machen",
   "Creator.List.Chip.Local": "Läuft lokal · ohne Internet",
   "Creator.List.Chip.Pages": "Eigene Seiten · ein Werkzeug pro Seite",

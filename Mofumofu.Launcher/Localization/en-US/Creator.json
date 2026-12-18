@@ -160,7 +160,7 @@
   "Creator.List.Action.Instances": "View instances",
   "Creator.List.Action.Plugins": "Manage plugins",
   "Creator.List.OpenWorkspace": "Open workspace folder",
-  "Creator.List.Banner.Desc": "Resource packs, commands, gradient text, modpacks, plugin manifests, replays, seed maps and more all live here. Each tool opens its own page; generated files are written locally and the real paths are shown.",
+  "Creator.List.Banner.Desc": "Resource packs, commands, gradient text, modpacks, plugin manifests, seed maps and more all live here. Each tool opens its own page; generated files are written locally and the real paths are shown.",
   "Creator.List.Banner.Title": "Turn ideas into content",
   "Creator.List.Chip.Local": "Runs locally · No network needed",
   "Creator.List.Chip.Pages": "Separate pages · One tool each",

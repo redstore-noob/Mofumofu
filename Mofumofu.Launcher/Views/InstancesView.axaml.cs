@@ -958,6 +958,12 @@ public partial class InstancesView : UserControl, IRetainedPage
         LaunchController.Shared.StateChanged -= OnLaunchStateChanged;
         DragImportService.Imported -= OnDragImported;
         CancelCts(ref _javaCts);
+        if (ContentManagerPage.IsVisible)
+        {
+            ContentManagerBody.Content = null;
+            ContentManagerPage.IsVisible = false;
+            InstancesHome.IsVisible = true;
+        }
     }
 
     private static void CancelCts(ref CancellationTokenSource? source)
@@ -1228,6 +1234,35 @@ public partial class InstancesView : UserControl, IRetainedPage
     private void OnRewindClick(object? sender, RoutedEventArgs e)
     {
         Shell.Dialog(RewindDialogContent.Build(_current?.Name ?? L.T("Instances.Current", "当前实例")), "Rewind", sender as Control);
+    }
+
+    private void OnOpenReplayManagerClick(object? sender, RoutedEventArgs e) =>
+        OpenContentManagerPage("replay", L.T("Creator.Tool.replay.Title", "Replay 管理"));
+
+    private void OnOpenPacksManagerClick(object? sender, RoutedEventArgs e) =>
+        OpenContentManagerPage("packs", L.T("Creator.Tool.packs.Title", "投影文件管理"));
+
+    /// <summary>在实例页内打开内容管理子页（Replay / 投影文件），返回按钮回到实例列表。</summary>
+    private void OpenContentManagerPage(string kind, string title)
+    {
+        ContentManagerTitle.Text = title;
+        Control page = string.Equals(kind, "packs", StringComparison.Ordinal)
+            ? ContentManagerPages.BuildPacksPage()
+            : ContentManagerPages.BuildReplayPage();
+        ContentManagerBody.Content = page;
+        InstancesHome.IsVisible = false;
+        ContentManagerPage.IsVisible = true;
+        UiAnimations.Reset(ContentManagerPage);
+        UiAnimations.FadeSlideIn(ContentManagerPage);
+    }
+
+    private void OnContentManagerBackClick(object? sender, RoutedEventArgs e)
+    {
+        ContentManagerBody.Content = null;
+        ContentManagerPage.IsVisible = false;
+        InstancesHome.IsVisible = true;
+        UiAnimations.Reset(InstancesHome);
+        UiAnimations.FadeSlideIn(InstancesHome);
     }
 
     private void OnGameDirChanged(object? sender, SelectionChangedEventArgs e)

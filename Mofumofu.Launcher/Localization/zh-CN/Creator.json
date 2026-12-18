@@ -160,7 +160,7 @@
   "Creator.List.Action.Instances": "查看实例",
   "Creator.List.Action.Plugins": "管理插件",
   "Creator.List.OpenWorkspace": "打开工作台目录",
-  "Creator.List.Banner.Desc": "资源包、命令、渐变文字、整合包、插件清单、录像与种子地图等工具都集中在这里。点开任一工具会进入独立页面，生成的文件会写到本机目录并给出真实路径。",
+  "Creator.List.Banner.Desc": "资源包、命令、渐变文字、整合包、插件清单与种子地图等工具都集中在这里。点开任一工具会进入独立页面，生成的文件会写到本机目录并给出真实路径。",
   "Creator.List.Banner.Title": "把想法做成内容",
   "Creator.List.Chip.Local": "本地运行 · 无需联网",
   "Creator.List.Chip.Pages": "独立页面 · 一页一工具",

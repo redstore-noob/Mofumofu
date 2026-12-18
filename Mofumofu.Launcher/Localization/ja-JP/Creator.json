@@ -160,7 +160,7 @@
   "Creator.List.Action.Instances": "インスタンスを見る",
   "Creator.List.Action.Plugins": "プラグインを管理",
   "Creator.List.OpenWorkspace": "ワークベンチフォルダを開く",
-  "Creator.List.Banner.Desc": "リソースパック、コマンド、グラデーションテキスト、Modpack、プラグインマニフェスト、リプレイ、シードマップなどのツールがここに集まっています。ツールを開くと専用ページに移動し、生成されたファイルはローカルフォルダに書き込まれ、実際のパスが表示されます。",
+  "Creator.List.Banner.Desc": "リソースパック、コマンド、グラデーションテキスト、Modpack、プラグインマニフェスト、シードマップなどのツールがここに集まっています。ツールを開くと専用ページに移動し、生成されたファイルはローカルフォルダに書き込まれ、実際のパスが表示されます。",
   "Creator.List.Banner.Title": "アイデアをコンテンツに",
   "Creator.List.Chip.Local": "ローカル実行 · インターネット不要",
   "Creator.List.Chip.Pages": "専用ページ · 1 ツール 1 ページ",

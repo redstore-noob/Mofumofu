@@ -18,7 +18,11 @@ public sealed record InstanceInfo(
     int MemoryMb,
     int ModCount,
     int WorldCount,
-    bool Selected = false);
+    bool Selected = false)
+{
+    /// <summary>实例名与版本号相同时第二行只显示加载器，避免重复信息占宽。</summary>
+    public bool HasDistinctVersion => !string.Equals(Version, Name, StringComparison.OrdinalIgnoreCase);
+}
 
 public sealed record GameVersion(
     string Id,
