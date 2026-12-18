@@ -242,10 +242,14 @@ public partial class SettingsView : UserControl, IRetainedPage
         PanelOpacityValue.Text = $"{settings.PanelOpacity}%";
         BackgroundOpacitySlider.Value = settings.BackgroundOpacity;
         BackgroundOpacityValue.Text = $"{settings.BackgroundOpacity}%";
-        HomeGridColumnsSlider.Value = Math.Clamp(settings.HomeGridColumns, 8, 24);
-        HomeGridRowsSlider.Value = Math.Clamp(settings.HomeGridRows, 4, 12);
-        HomeGridColumnsValue.Text = $"{(int)HomeGridColumnsSlider.Value}";
-        HomeGridRowsValue.Text = $"{(int)HomeGridRowsSlider.Value}";
+        int gridColumns = LocalSettings.NormalizeHomeGridColumns(settings.HomeGridColumns);
+        int gridRows = LocalSettings.NormalizeHomeGridRows(settings.HomeGridRows);
+        if (gridColumns != settings.HomeGridColumns) settings.HomeGridColumns = gridColumns;
+        if (gridRows != settings.HomeGridRows) settings.HomeGridRows = gridRows;
+        HomeGridColumnsSlider.Value = gridColumns;
+        HomeGridRowsSlider.Value = gridRows;
+        HomeGridColumnsValue.Text = $"{gridColumns}";
+        HomeGridRowsValue.Text = $"{gridRows}";
         HomeFreeScrollToggle.IsChecked = settings.HomeFreeScroll;
 
         StartBarPlacementCombo.SelectedIndex = settings.StartBarPlacement switch
@@ -1443,18 +1447,20 @@ public partial class SettingsView : UserControl, IRetainedPage
 
     private void OnHomeGridColumnsChanged(object? sender, RangeBaseValueChangedEventArgs e)
     {
-        HomeGridColumnsValue.Text = $"{e.NewValue:0}";
+        int value = LocalSettings.NormalizeHomeGridColumns((int)Math.Round(e.NewValue));
+        HomeGridColumnsValue.Text = $"{value}";
         if (_loading) return;
 
-        LocalSettings.Current.HomeGridColumns = (int)Math.Round(e.NewValue);
+        LocalSettings.Current.HomeGridColumns = value;
     }
 
     private void OnHomeGridRowsChanged(object? sender, RangeBaseValueChangedEventArgs e)
     {
-        HomeGridRowsValue.Text = $"{e.NewValue:0}";
+        int value = LocalSettings.NormalizeHomeGridRows((int)Math.Round(e.NewValue));
+        HomeGridRowsValue.Text = $"{value}";
         if (_loading) return;
 
-        LocalSettings.Current.HomeGridRows = (int)Math.Round(e.NewValue);
+        LocalSettings.Current.HomeGridRows = value;
     }
 
     private void OnHomeFreeScrollChanged(object? sender, RoutedEventArgs e)

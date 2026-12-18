@@ -31,12 +31,8 @@ public partial class HomeView : UserControl, IRetainedPage
     private const int GridLinesHideDelayMs = 240;
     private const int WidgetDrawerCloseDelayMs = 240;
 
-    private const int DefaultGridColumns = 20;
-    private const int DefaultGridRows = 9;
-    private const int MinGridColumns = 8;
-    private const int MaxGridColumns = 24;
-    private const int MinGridRows = 4;
-    private const int MaxGridRows = 12;
+    private const int DefaultGridColumns = LocalSettings.DefaultHomeGridColumns;
+    private const int DefaultGridRows = LocalSettings.DefaultHomeGridRows;
     private const int FreeRowLimit = 400;
     private const int FreeExtraRows = 8;
 
@@ -99,6 +95,10 @@ public partial class HomeView : UserControl, IRetainedPage
     private int _cols = DefaultGridColumns;
     private int _rows = DefaultGridRows;
     private bool _freeScroll;
+    private int _appliedGridColumns = DefaultGridColumns;
+    private int _appliedGridRows = DefaultGridRows;
+    private bool _appliedFreeScroll;
+    private bool _boardReady;
     private int _resizeStartW;
     private int _resizeStartH;
     private string _drawerQuery = string.Empty;
@@ -131,6 +131,7 @@ public partial class HomeView : UserControl, IRetainedPage
         BoardScroll.SizeChanged += (_, _) => LayoutBoard();
         Loaded += (_, _) =>
         {
+            _boardReady = true;
             LoadLayout();
             LayoutBoard();
             RefreshDrawer();
@@ -150,6 +151,15 @@ public partial class HomeView : UserControl, IRetainedPage
         if (_themeVersion != ThemeManager.Version)
         {
             OnThemeChanged();
+        }
+
+        // 主页是保留页（停用时不卸载），离开设置页切回主页时不会重走 Loaded；
+        // 网格行列 / 自由滚动改过后要在这里按最新设置重载并重排，否则仍按旧格子显示。
+        if (_boardReady && GridSettingsChanged())
+        {
+            LoadLayout();
+            LayoutBoard();
+            RefreshDrawer();
         }
     }
 
@@ -542,15 +552,31 @@ public partial class HomeView : UserControl, IRetainedPage
     private void ApplyGridSettings()
     {
         var settings = LocalSettings.Current;
-        _cols = Math.Clamp(settings.HomeGridColumns, MinGridColumns, MaxGridColumns);
-        _rows = Math.Clamp(settings.HomeGridRows, MinGridRows, MaxGridRows);
+        int columns = LocalSettings.NormalizeHomeGridColumns(settings.HomeGridColumns);
+        int rows = LocalSettings.NormalizeHomeGridRows(settings.HomeGridRows);
+        if (columns != settings.HomeGridColumns) settings.HomeGridColumns = columns;
+        if (rows != settings.HomeGridRows) settings.HomeGridRows = rows;
+
+        _cols = columns;
+        _rows = rows;
         _freeScroll = settings.HomeFreeScroll;
+        _appliedGridColumns = columns;
+        _appliedGridRows = rows;
+        _appliedFreeScroll = _freeScroll;
 
         BoardScroll.VerticalScrollBarVisibility = _freeScroll
             ? ScrollBarVisibility.Auto
             : ScrollBarVisibility.Disabled;
 
         if (!_freeScroll) BoardScroll.Offset = new Vector(0, 0);
+    }
+
+    private bool GridSettingsChanged()
+    {
+        var settings = LocalSettings.Current;
+        return LocalSettings.NormalizeHomeGridColumns(settings.HomeGridColumns) != _appliedGridColumns ||
+               LocalSettings.NormalizeHomeGridRows(settings.HomeGridRows) != _appliedGridRows ||
+               settings.HomeFreeScroll != _appliedFreeScroll;
     }
 
     private void LoadLayout()

@@ -144,6 +144,25 @@ public sealed class LocalSettingsPersistenceTests : IDisposable
     }
 
     [Fact]
+    public void Home_grid_settings_treat_zero_as_default_and_clamp_other_outliers()
+    {
+        LocalSettings zero = LocalSettings.DeserializeFromYaml("HomeGridColumns: 0\nHomeGridRows: 0\n");
+        Assert.Equal(LocalSettings.DefaultHomeGridColumns, zero.HomeGridColumns);
+        Assert.Equal(LocalSettings.DefaultHomeGridRows, zero.HomeGridRows);
+
+        LocalSettings high = LocalSettings.DeserializeFromYaml("HomeGridColumns: 99\nHomeGridRows: 99\n");
+        Assert.Equal(LocalSettings.MaxHomeGridColumns, high.HomeGridColumns);
+        Assert.Equal(LocalSettings.MaxHomeGridRows, high.HomeGridRows);
+
+        LocalSettings low = LocalSettings.DeserializeFromYaml("HomeGridColumns: 1\nHomeGridRows: 1\n");
+        Assert.Equal(LocalSettings.MinHomeGridColumns, low.HomeGridColumns);
+        Assert.Equal(LocalSettings.MinHomeGridRows, low.HomeGridRows);
+
+        Assert.Equal(LocalSettings.DefaultHomeGridColumns, LocalSettings.NormalizeHomeGridColumns(-4));
+        Assert.Equal(LocalSettings.DefaultHomeGridRows, LocalSettings.NormalizeHomeGridRows(-4));
+    }
+
+    [Fact]
     public void Settings_tab_index_is_clamped_on_both_ends()
     {
         Assert.Equal(0, LauncherUiState.NormalizeSettingsTab(-5));

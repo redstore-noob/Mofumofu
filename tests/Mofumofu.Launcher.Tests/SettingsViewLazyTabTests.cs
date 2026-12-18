@@ -100,4 +100,55 @@ public sealed class SettingsViewLazyTabTests
             }
         });
     }
+
+    [Fact]
+    public void Appearance_tab_shows_normalized_home_grid_when_settings_contain_zero()
+    {
+        HeadlessUi.Run(() =>
+        {
+            var root = Path.Combine(AppContext.BaseDirectory, "test-data", Guid.NewGuid().ToString("N"));
+            var previousRoot = YamlRead.DataRoot;
+            int previousTab = LocalSettings.Current.SettingsActiveTab;
+            int previousColumns = LocalSettings.Current.HomeGridColumns;
+            int previousRows = LocalSettings.Current.HomeGridRows;
+            bool previousFreeScroll = LocalSettings.Current.HomeFreeScroll;
+            var suppress = LocalSettings.SuppressPersistence;
+            var animations = UiAnimations.Enabled;
+            var window = new Window { Width = 1200, Height = 800 };
+            try
+            {
+                Directory.CreateDirectory(root);
+                YamlRead.DataRoot = root;
+                LocalSettings.SuppressPersistence = true;
+                UiAnimations.Enabled = false;
+                LocalSettings.Current.SettingsActiveTab = 2;
+                LocalSettings.Current.HomeGridColumns = 0;
+                LocalSettings.Current.HomeGridRows = 0;
+                LocalSettings.Current.HomeFreeScroll = false;
+
+                var view = new SettingsView();
+                var host = view.FindControl<StackPanel>("TabsHost")!;
+                var panel = host.Children.Skip(1).Cast<StackPanel>().Single(p => p.IsVisible);
+                Assert.Equal("AppearancePanel", panel.Name);
+                Assert.Equal("20", panel.FindControl<TextBlock>("HomeGridColumnsValue")!.Text);
+                Assert.Equal("9", panel.FindControl<TextBlock>("HomeGridRowsValue")!.Text);
+                Assert.Equal(20, panel.FindControl<Slider>("HomeGridColumnsSlider")!.Value);
+                Assert.Equal(9, panel.FindControl<Slider>("HomeGridRowsSlider")!.Value);
+                Assert.Equal(LocalSettings.DefaultHomeGridColumns, LocalSettings.Current.HomeGridColumns);
+                Assert.Equal(LocalSettings.DefaultHomeGridRows, LocalSettings.Current.HomeGridRows);
+            }
+            finally
+            {
+                window.Close();
+                LocalSettings.Current.SettingsActiveTab = previousTab;
+                LocalSettings.Current.HomeGridColumns = previousColumns;
+                LocalSettings.Current.HomeGridRows = previousRows;
+                LocalSettings.Current.HomeFreeScroll = previousFreeScroll;
+                LocalSettings.SuppressPersistence = suppress;
+                UiAnimations.Enabled = animations;
+                YamlRead.DataRoot = previousRoot;
+                if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            }
+        });
+    }
 }

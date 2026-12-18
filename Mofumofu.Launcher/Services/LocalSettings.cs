@@ -125,11 +125,18 @@ public sealed class LocalSettings
 
     public bool SingleInstance { get; set; } = true;
 
+    public const int DefaultHomeGridColumns = 20;
+    public const int MinHomeGridColumns = 8;
+    public const int MaxHomeGridColumns = 24;
+    public const int DefaultHomeGridRows = 9;
+    public const int MinHomeGridRows = 4;
+    public const int MaxHomeGridRows = 12;
+
     /// <summary>主页网格列数（横向分割）。</summary>
-    public int HomeGridColumns { get; set; } = 20;
+    public int HomeGridColumns { get; set; } = DefaultHomeGridColumns;
 
     /// <summary>主页网格行数（纵向分割）。</summary>
-    public int HomeGridRows { get; set; } = 9;
+    public int HomeGridRows { get; set; } = DefaultHomeGridRows;
 
     /// <summary>关闭时组件必须摆进固定网格；开启后可以无限向下放置并滚动。</summary>
     public bool HomeFreeScroll { get; set; }
@@ -357,7 +364,20 @@ public sealed class LocalSettings
         CreatorCommandSpecId ??= string.Empty;
         SettingsActiveTab = LauncherUiState.NormalizeSettingsTab(SettingsActiveTab);
         if (string.IsNullOrWhiteSpace(PerformanceProfile)) PerformanceProfile = "Beautiful";
+        HomeGridColumns = NormalizeHomeGridColumns(HomeGridColumns);
+        HomeGridRows = NormalizeHomeGridRows(HomeGridRows);
     }
+
+    /// <summary>
+    /// 主页网格列数归一到可调范围；缺失或损坏成 0 / 负数的旧配置回默认值，
+    /// 不能像普通越界值那样夹到最小值，否则格子会被撑到数倍大。
+    /// </summary>
+    public static int NormalizeHomeGridColumns(int value) =>
+        value <= 0 ? DefaultHomeGridColumns : Math.Clamp(value, MinHomeGridColumns, MaxHomeGridColumns);
+
+    /// <summary>主页网格行数归一：语义同列数。</summary>
+    public static int NormalizeHomeGridRows(int value) =>
+        value <= 0 ? DefaultHomeGridRows : Math.Clamp(value, MinHomeGridRows, MaxHomeGridRows);
 
     /// <summary>把设置序列化成 YAML（与 Save() 落盘用的格式一致）。</summary>
     public static string SerializeToYaml(LocalSettings settings) => Serializer.Serialize(settings);
