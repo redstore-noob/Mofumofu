@@ -30,12 +30,16 @@ jobs:
           - suite: launcher
             os: ubuntu-latest
             project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj
-            filter: 'FullyQualifiedName!~SeedMapTests&FullyQualifiedName!~ViewSmokeTests.CreatorView&FullyQualifiedName!~StartMenuToolsTests&FullyQualifiedName!~OreUiShellRenderTests&FullyQualifiedName!~ThemeSwitchStabilityTests.SwitchingUiStyleWithToolPageOpenDoesNotCrash'
-          # SeedMap SDK 仅发布 win-x64 原生库；CreatorView 会预热 SeedMapPage，相关测试也必须在 Windows 运行。
+            filter: 'FullyQualifiedName~Mofumofu.Launcher.Tests'
+          # SeedMap 原生库由本仓库构建；保留 Windows/macOS 专项验证，Linux 运行完整 launcher 测试。
           - suite: launcher-windows
             os: windows-latest
             project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj
             filter: 'FullyQualifiedName~SeedMapTests|FullyQualifiedName~ViewSmokeTests.CreatorView|FullyQualifiedName~StartMenuToolsTests|FullyQualifiedName~OreUiShellRenderTests|FullyQualifiedName~ThemeSwitchStabilityTests.SwitchingUiStyleWithToolPageOpenDoesNotCrash'
+          - suite: launcher-macos
+            os: macos-latest
+            project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj
+            filter: 'FullyQualifiedName~SeedMapTests'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4

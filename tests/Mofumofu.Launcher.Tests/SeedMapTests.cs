@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
@@ -52,6 +54,89 @@ public class SeedMapTests
 
         Assert.Equal("123", MinecraftSeed.Format(123));
         Assert.Equal("-123", MinecraftSeed.Format(-123));
+    }
+
+    [Fact]
+    public void SeedMapNativeMatchesWindowsGoldenVectors()
+    {
+        static string HashBytes(IEnumerable<byte> bytes) =>
+            Convert.ToHexString(SHA256.HashData(bytes.ToArray())).ToLowerInvariant();
+
+        static string HashInts(IEnumerable<int> values) =>
+            HashBytes(values.SelectMany(BitConverter.GetBytes));
+
+        static string HashStrings(IEnumerable<string> values) =>
+            HashBytes(Encoding.UTF8.GetBytes(string.Join("\n", values)));
+
+        SeedMapVersion version = SeedMapVersions.Resolve("1.20.6");
+        Assert.Equal(86, SeedMapVersions.All.Count);
+        Assert.Equal(
+            "18b15266c3ae0f93cbd227300dfed7d55b27737c6bc03778ab312a5d037df2d3",
+            HashStrings(Sdk.Api.Versions.Select(item => item.Key)));
+
+        var biomes = Sdk.Api.Biomes(version.NativeId, 0);
+        Assert.Equal(53, biomes.Length);
+        Assert.Equal(
+            "0639bce318e0de0156335a5db2cf0867cc79027915239e60bf0d2a64373e393c",
+            HashStrings(biomes.Select(biome => $"{biome.Id}|{biome.Key}|{biome.Name}|{biome.Color:X8}")));
+
+        var structures = Sdk.Api.Structures(version.NativeId, 0);
+        Assert.Equal(16, structures.Length);
+        Assert.Equal(
+            "16acbb34f76bb593e2c6ca68ece799e43de6d61ad1c9c30361483837605eb677",
+            HashStrings(structures.Select(structure => $"{structure.Id}|{structure.Key}|{structure.Name}|{structure.RegionBlocks}")));
+
+        using Sdk.Generator generator = Sdk.Api.Create(new Sdk.World(0, version.NativeId, 0, 64));
+        int[] samples = Sdk.Api.Generate(generator, 0, 0, 16, 16, 4, 64);
+        Assert.Equal("2ed5b48d387f016230f089c657280f2de0f4ddafa418ea19969b27d8e78d40e6", HashInts(samples));
+
+        int[] heights = Sdk.Api.GenerateTerrainHeights(generator, 0, 0, 8, 8, 4);
+        Assert.Equal("7577380584cabf66ea766faca1f2ff815cfb0f63f2e0efd683d112e406d12d0d", HashInts(heights));
+
+        int[] oceanHeights = Sdk.Api.GenerateTerrainHeights(
+            generator, 0, 0, 8, 8, 4, Sdk.TerrainHeightmap.OceanFloorWorldGen);
+        Assert.Equal("061995ef3823e43bb721612e78a9d2eb44d7ececce274773f58a5c53289350a9", HashInts(oceanHeights));
+
+        var strongholds = Sdk.Api.Strongholds(generator);
+        Assert.Equal(
+            "be81340c04017e118319d8ecea60211a9874270a080cebc7247107fc60a345bd",
+            HashStrings(strongholds.Select(hit => $"{hit.Type}|{hit.X}|{hit.Z}|{hit.Flags}")));
+
+        var village = structures.Single(structure => structure.Key == "village");
+        var villageHits = new List<string>();
+        for (int z = -4; z <= 4; z++)
+        {
+            for (int x = -4; x <= 4; x++)
+            {
+                if (Sdk.Api.QueryRegion(generator, village.Id, x, z) is { } hit)
+                {
+                    villageHits.Add($"{x}|{z}|{hit.Type}|{hit.X}|{hit.Z}|{hit.Flags}");
+                }
+            }
+        }
+
+        Assert.Equal(11, villageHits.Count);
+        Assert.Equal("6d6e612546fc3a7ff72062330b5d94caf8fc23fa70ac7dff80f7e1967cea4c8d", HashStrings(villageHits));
+
+        var slime = new List<int>();
+        for (int z = -4; z <= 4; z++)
+        {
+            for (int x = -4; x <= 4; x++)
+            {
+                slime.Add(Sdk.Api.IsSlimeChunk(0, x, z) ? 1 : 0);
+            }
+        }
+
+        Assert.Equal("ff214ffe120f98208ac6694736ed0e92278ab6025893be1dc1250c102b364e58", HashInts(slime));
+
+        SeedMapVersion legacy = SeedMapVersions.Resolve("1.8.9");
+        using Sdk.Generator legacyGenerator = Sdk.Api.Create(new Sdk.World(0, legacy.NativeId, 0, 64));
+        int[] legacySamples = Sdk.Api.Generate(legacyGenerator, 0, 0, 16, 16, 4, 64);
+        Assert.Equal("cd950e58b7dcc86e51d6c8843fa4e7bad2fd1749f58801e2a13a1916f62a86c7", HashInts(legacySamples));
+
+        using Sdk.Generator netherGenerator = Sdk.Api.Create(new Sdk.World(0, version.NativeId, -1, 64));
+        int[] netherSamples = Sdk.Api.Generate(netherGenerator, 0, 0, 16, 16, 4, 64);
+        Assert.Equal("9fc385e8a905cfbb336461a511c21be81b4ce468b9be422ee5f874438dadcc97", HashInts(netherSamples));
     }
 
     [Fact]

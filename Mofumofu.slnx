@@ -7,6 +7,7 @@
   <Project Path="OreUI/OreUI.csproj" />
   <Project Path="Mofumofu.RemoteProtocol/Mofumofu.RemoteProtocol.csproj" />
   <Project Path="Mofumofu.Skin3D/Mofumofu.Skin3D.csproj" />
+  <Project Path="Mofumofu.SeedMap/Mofumofu.SeedMap.csproj" />
   <Project Path="tests/MofuCore.Tests/MofuCore.Tests.csproj" />
   <Project Path="tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj" />
 </Solution>

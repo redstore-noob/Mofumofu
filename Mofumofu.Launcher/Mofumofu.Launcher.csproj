@@ -33,7 +33,6 @@
         <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4258.31" />
         <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
         <PackageReference Include="NAudio" Version="2.2.1" />
-        <PackageReference Include="RZeroF1.Minecraft.SeedMap" Version="0.2.2" />
         <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.0" />
     </ItemGroup>
 
@@ -41,6 +40,7 @@
         <ProjectReference Include="..\MofuCore\MofuCore.csproj" />
         <ProjectReference Include="..\Mofumofu.RemoteProtocol\Mofumofu.RemoteProtocol.csproj" />
         <ProjectReference Include="..\Mofumofu.Skin3D\Mofumofu.Skin3D.csproj" />
+        <ProjectReference Include="..\Mofumofu.SeedMap\Mofumofu.SeedMap.csproj" />
         <ProjectReference Include="..\Mofumofu.ExtensionAPI\Mofumofu.ExtensionAPI.csproj" />
         <ProjectReference Include="..\NekoUI\NekoUI.csproj" />
         <ProjectReference Include="..\OreUI\OreUI.csproj" />

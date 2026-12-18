@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>RZeroF1.Minecraft.SeedMap</AssemblyName>
+    <RootNamespace>RZeroF1.Minecraft.SeedMap</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <SeedMapNativeRid Condition="'$(SeedMapNativeRid)' == '' and '$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</SeedMapNativeRid>
+    <SeedMapNativeRid Condition="'$(SeedMapNativeRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</SeedMapNativeRid>
+    <SeedMapNativeArchitecture Condition="'$(SeedMapNativeRid)' == 'win-x64' or '$(SeedMapNativeRid)' == 'linux-x64' or '$(SeedMapNativeRid)' == 'osx-x64'">x64</SeedMapNativeArchitecture>
+    <SeedMapNativeArchitecture Condition="'$(SeedMapNativeRid)' == 'win-x86'">x86</SeedMapNativeArchitecture>
+    <SeedMapNativeArchitecture Condition="'$(SeedMapNativeRid)' == 'win-arm64' or '$(SeedMapNativeRid)' == 'linux-arm64' or '$(SeedMapNativeRid)' == 'osx-arm64'">arm64</SeedMapNativeArchitecture>
+    <SeedMapNativeFileName Condition="'$(SeedMapNativeRid)' == 'win-x64' or '$(SeedMapNativeRid)' == 'win-x86' or '$(SeedMapNativeRid)' == 'win-arm64'">rzero_seedmap.dll</SeedMapNativeFileName>
+    <SeedMapNativeFileName Condition="'$(SeedMapNativeRid)' == 'linux-x64' or '$(SeedMapNativeRid)' == 'linux-arm64'">librzero_seedmap.so</SeedMapNativeFileName>
+    <SeedMapNativeFileName Condition="'$(SeedMapNativeRid)' == 'osx-x64' or '$(SeedMapNativeRid)' == 'osx-arm64'">librzero_seedmap.dylib</SeedMapNativeFileName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <SeedMapNativeSources Include="$(MSBuildProjectDirectory)/native/cubiomes/**/*.c;$(MSBuildProjectDirectory)/native/cubiomes/**/*.h;$(MSBuildProjectDirectory)/native/build.cmd;$(MSBuildProjectDirectory)/native/build.sh" />
+    <None Include="$(MSBuildProjectDirectory)/LICENSE" Link="licenses/SeedMap/MPL-2.0.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(MSBuildProjectDirectory)/THIRD-PARTY-NOTICES.md" Link="licenses/SeedMap/THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(MSBuildProjectDirectory)/licenses/cubiomes/LICENSE" Link="licenses/SeedMap/Cubiomes-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(MSBuildProjectDirectory)/licenses/cubiomes/SOURCE.md" Link="licenses/SeedMap/Cubiomes-SOURCE.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="RejectUnsupportedMofumofuSeedMapRid" BeforeTargets="PrepareForBuild" Condition="'$(SeedMapNativeFileName)' == ''">
+    <Error Text="Mofumofu.SeedMap does not support RuntimeIdentifier '$(SeedMapNativeRid)'." />
+  </Target>
+
+  <Target Name="IncludeMofumofuSeedMapNativeOutput"
+          BeforeTargets="AssignTargetPaths"
+          Condition="'$(SeedMapNativeFileName)' != ''">
+    <ItemGroup>
+      <None Include="$(TargetDir)$(SeedMapNativeFileName)"
+            Link="$(SeedMapNativeFileName)"
+            CopyToOutputDirectory="PreserveNewest"
+            CopyToPublishDirectory="PreserveNewest"
+            Visible="false" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="MarkMofumofuSeedMapNativeForPublish" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish Condition="('%(ResolvedFileToPublish.Filename)' == 'rzero_seedmap' or '%(ResolvedFileToPublish.Filename)' == 'librzero_seedmap') and ('%(ResolvedFileToPublish.Extension)' == '.dll' or '%(ResolvedFileToPublish.Extension)' == '.so' or '%(ResolvedFileToPublish.Extension)' == '.dylib')">
+        <AssetType>native</AssetType>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="BuildMofumofuSeedMapNative"
+          BeforeTargets="PrepareForBuild"
+          Inputs="@(SeedMapNativeSources);$(MSBuildProjectDirectory)/Mofumofu.SeedMap.csproj"
+          Outputs="$(TargetDir)$(SeedMapNativeFileName)"
+          Condition="'$(SeedMapNativeFileName)' != ''">
+    <MakeDir Directories="$(TargetDir)" />
+    <Exec Condition="'$(SeedMapNativeRid)' == 'win-x64' or '$(SeedMapNativeRid)' == 'win-x86' or '$(SeedMapNativeRid)' == 'win-arm64'"
+          Command="&quot;$(MSBuildProjectDirectory)/native/build.cmd&quot; $(SeedMapNativeArchitecture) &quot;$(TargetDir)&quot;" />
+    <Exec Condition="'$(SeedMapNativeRid)' == 'linux-x64' or '$(SeedMapNativeRid)' == 'linux-arm64' or '$(SeedMapNativeRid)' == 'osx-x64' or '$(SeedMapNativeRid)' == 'osx-arm64'"
+          Command="sh &quot;$(MSBuildProjectDirectory)/native/build.sh&quot; &quot;$(TargetDir)&quot; &quot;$(SeedMapNativeRid)&quot;" />
+  </Target>
+</Project>

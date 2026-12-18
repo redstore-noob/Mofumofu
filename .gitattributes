@@ -1,3 +1,5 @@
 # golden 快照是逐字节比对的文本基准，必须固定为 LF，
 # 否则 Windows 的 core.autocrlf=true 会把它转成 CRLF 导致测试误报。
 *.golden text eol=lf
+Mofumofu.SeedMap/native/build.sh text eol=lf
+Mofumofu.SeedMap/native/build.cmd text eol=lf
