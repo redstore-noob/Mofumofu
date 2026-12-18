@@ -142,9 +142,9 @@
                                 </Border>
                                 <StackPanel Grid.Column="1" Margin="14,0,16,0" Spacing="3"
                                             VerticalAlignment="Center">
-                                    <TextBlock Text="NekoUI 控件调试台" Classes="debug-title" />
+                                    <TextBlock Text="控件调试台" Classes="debug-title" />
                                     <TextBlock Classes="debug-sub"
-                                               Text="检查所有 NekoUI 控件、主题令牌、毛玻璃和帧率状态。默认隐藏；在关于页版本号上 5 连点即可解锁，CI 版同样可用。" />
+                                               Text="检查主题令牌、毛玻璃、性能和帧率状态，并在独立窗口中查看 NekoUI 与 OreUI 两套控件展示。默认隐藏；在关于页版本号上 5 连点即可解锁，CI 版同样可用。" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6"
                                             VerticalAlignment="Center">
@@ -157,6 +157,40 @@
                                 </StackPanel>
                             </Grid>
                         </Border>
+
+                        <!-- 控件展示窗口 -->
+                        <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
+                            <StackPanel Spacing="12">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Border Classes="debug-icon-tile">
+                                        <neko:IconParkIcon Kind="IconGrid" Width="15" Height="15"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center" Spacing="1">
+                                        <TextBlock Text="控件展示窗口" Classes="debug-section-title" />
+                                        <TextBlock Text="分别弹出 NekoUI 与 OreUI 两套控件展示窗口；两扇窗口各自隔离样式，互不影响，可以同时打开"
+                                                   Classes="debug-section-desc" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button x:Name="OpenNekoGalleryButton" Classes="primary" Height="36" Padding="14,0"
+                                            Margin="0,0,10,8" Click="OnOpenNekoGalleryClick">
+                                        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                            <neko:IconParkIcon Kind="IconFluentSparkle" Width="14" Height="14" />
+                                            <TextBlock Text="打开 NekoUI 控件展示" FontSize="12" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="OpenOreGalleryButton" Classes="ghost" Height="36" Padding="14,0"
+                                            Margin="0,0,0,8" Click="OnOpenOreGalleryClick">
+                                        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                            <neko:IconParkIcon Kind="IconGrid" Width="14" Height="14" />
+                                            <TextBlock Text="打开 OreUI 控件展示" FontSize="12" />
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
+                            </StackPanel>
+                        </neko:NekoCard>
 
                         <!-- 环境 / 毛玻璃 -->
                         <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
@@ -291,286 +325,6 @@
                                         <TextBlock Text="NekoGlass.DefaultBlurRadius" Classes="debug-chip-text" />
                                     </Border>
                                 </WrapPanel>
-                            </StackPanel>
-                        </neko:NekoCard>
-
-                        <!-- 基础展示控件 -->
-                        <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
-                            <StackPanel Spacing="12">
-                                <StackPanel Orientation="Horizontal" Spacing="10">
-                                    <Border Classes="debug-icon-tile">
-                                        <neko:IconParkIcon Kind="IconFluentSparkle" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <StackPanel VerticalAlignment="Center" Spacing="1">
-                                        <TextBlock Text="基础展示 · NekoCard / Capsule / InfoBar / Expander" Classes="debug-section-title" />
-                                        <TextBlock Text="卡片、胶囊、信息栏与折叠面板" Classes="debug-section-desc" />
-                                    </StackPanel>
-                                </StackPanel>
-
-                                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-                                    <Border Classes="debug-preview">
-                                        <StackPanel Spacing="8">
-                                            <TextBlock Text="NekoCapsule" Classes="debug-label" />
-                                            <WrapPanel Orientation="Horizontal">
-                                                <neko:NekoCapsule Text="Avalonia" IconKind="IconFluentCode" Margin="0,0,6,6" />
-                                                <neko:NekoCapsule Text="NekoUI" IconKind="IconFluentSparkle" Margin="0,0,6,6" />
-                                                <neko:NekoCapsule Text="Debug" IconKind="IconFluentWrench" Margin="0,0,6,6" />
-                                            </WrapPanel>
-                                            <TextBlock Text="NekoCard" Classes="debug-label" Margin="0,2,0,0" />
-                                            <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="12,10">
-                                                <TextBlock Text="NekoCard：半透明底 + 原生 backdrop blur，圆角随卡片裁剪。"
-                                                           Classes="debug-section-desc" />
-                                            </neko:NekoCard>
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Grid.Column="1" Classes="debug-preview">
-                                        <StackPanel Spacing="8">
-                                            <TextBlock Text="NekoExpander" Classes="debug-label" />
-                                            <neko:NekoExpander Header="展开查看隐藏内容" IsExpanded="True">
-                                                <TextBlock Text="Expander 使用 0.5s 由快到慢的高度动画，内容会被裁切后逐渐拉出。"
-                                                           Classes="debug-section-desc" Margin="10,8,10,10" />
-                                            </neko:NekoExpander>
-                                        </StackPanel>
-                                    </Border>
-                                </Grid>
-
-                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                                    <neko:NekoInfoBar Severity="Accent">
-                                        <TextBlock Text="Accent：普通强调提示" FontSize="12" />
-                                    </neko:NekoInfoBar>
-                                    <neko:NekoInfoBar Grid.Column="1" Severity="Information">
-                                        <TextBlock Text="Information：蓝色的信息提示" FontSize="12" />
-                                    </neko:NekoInfoBar>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                                    <neko:NekoInfoBar Severity="Warning">
-                                        <TextBlock Text="Warning：需要注意的警告" FontSize="12" />
-                                    </neko:NekoInfoBar>
-                                    <neko:NekoInfoBar Grid.Column="1" Severity="Error">
-                                        <TextBlock Text="Error：操作失败或危险状态" FontSize="12" />
-                                    </neko:NekoInfoBar>
-                                </Grid>
-                            </StackPanel>
-                        </neko:NekoCard>
-
-                        <!-- 按钮与输入 -->
-                        <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
-                            <StackPanel Spacing="14">
-                                <StackPanel Orientation="Horizontal" Spacing="10">
-                                    <Border Classes="debug-icon-tile">
-                                        <neko:IconParkIcon Kind="IconFluentSettings" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <StackPanel VerticalAlignment="Center" Spacing="1">
-                                        <TextBlock Text="按钮与输入 · Button / TextBox / ComboBox / Toggle / Slider" Classes="debug-section-title" />
-                                        <TextBlock Text="NekoUI 内置的常用交互控件" Classes="debug-section-desc" />
-                                    </StackPanel>
-                                </StackPanel>
-
-                                <Border Classes="debug-preview">
-                                    <StackPanel Spacing="10">
-                                        <TextBlock Text="Button 样式" Classes="debug-label" />
-                                        <WrapPanel Orientation="Horizontal">
-                                            <Button Classes="primary" Content="Primary" Margin="0,0,8,8" />
-                                            <Button Classes="ghost" Content="Ghost" Margin="0,0,8,8" />
-                                            <Button Classes="pill" Content="Pill" Margin="0,0,8,8" />
-                                            <Button Classes="tile" Content="Tile" Margin="0,0,8,8" />
-                                            <Button Classes="danger" Content="Danger" Margin="0,0,8,8" />
-                                            <Button Classes="icon" Margin="0,0,8,8">
-                                                <neko:IconParkIcon Kind="IconPlus" Width="14" Height="14" />
-                                            </Button>
-                                        </WrapPanel>
-                                    </StackPanel>
-                                </Border>
-
-                                <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
-                                    <StackPanel Spacing="6">
-                                        <TextBlock Text="TextBox" Classes="debug-label" />
-                                        <TextBox PlaceholderText="普通输入框（20% 轻量模糊）" Height="36" />
-                                        <TextBox Text="带内容的输入框" Height="36" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Spacing="6">
-                                        <TextBlock Text="ComboBox / ToggleSwitch / CheckBox" Classes="debug-label" />
-                                        <ComboBox SelectedIndex="0" Height="36" HorizontalAlignment="Stretch">
-                                            <ComboBoxItem Content="默认选项" />
-                                            <ComboBoxItem Content="第二项" />
-                                            <ComboBoxItem Content="第三项" />
-                                        </ComboBox>
-                                        <StackPanel Orientation="Horizontal" Spacing="16">
-                                            <ToggleSwitch IsChecked="True" OnContent="开" OffContent="关" />
-                                            <CheckBox Content="复选" IsChecked="True" />
-                                            <RadioButton Content="单选" IsChecked="True" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </Grid>
-
-                                <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
-                                    <StackPanel Spacing="4">
-                                        <TextBlock Text="Slider" Classes="debug-label" />
-                                        <Slider Minimum="0" Maximum="100" Value="62" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Spacing="4">
-                                        <TextBlock Text="ProgressBar" Classes="debug-label" />
-                                        <ProgressBar Minimum="0" Maximum="100" Value="68" Height="6" />
-                                    </StackPanel>
-                                </Grid>
-                            </StackPanel>
-                        </neko:NekoCard>
-
-                        <!-- 导航容器 -->
-                        <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
-                            <StackPanel Spacing="14">
-                                <StackPanel Orientation="Horizontal" Spacing="10">
-                                    <Border Classes="debug-icon-tile">
-                                        <neko:IconParkIcon Kind="IconGrid" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <StackPanel VerticalAlignment="Center" Spacing="1">
-                                        <TextBlock Text="导航与容器 · NekoSideView / NekoTabControl" Classes="debug-section-title" />
-                                        <TextBlock Text="侧栏导航和胶囊标签页，切页时带透视荡入动画" Classes="debug-section-desc" />
-                                    </StackPanel>
-                                </StackPanel>
-
-                                <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
-                                    <Border Classes="debug-preview" Padding="0">
-                                        <neko:NekoSideView Height="236" SelectedIndex="2"
-                                                           CollapseHint="{DynamicResource L.Shell.SideView.Collapse}"
-                                                           ExpandHint="{DynamicResource L.Shell.SideView.Expand}">
-                                            <neko:NekoSideView.Footer>
-                                                <TextBlock Text="NekoSideView" Classes="debug-label"
-                                                           Margin="8,10,0,2" />
-                                            </neko:NekoSideView.Footer>
-                                            <neko:NekoSideViewItem Header="概览" IconKind="IconHome" />
-                                            <neko:NekoSideViewItem Header="实例" IconKind="IconCube" />
-                                            <neko:NekoSideViewItem Header="设置" IconKind="IconSettings">
-                                                <StackPanel Spacing="8" Margin="12">
-                                                    <TextBlock Text="侧栏内容" Classes="debug-section-title" />
-                                                    <TextBlock Text="NekoSideView 可以直接使用 TabControl 的 Items 语法。"
-                                                               Classes="debug-section-desc" />
-                                                </StackPanel>
-                                            </neko:NekoSideViewItem>
-                                        </neko:NekoSideView>
-                                    </Border>
-                                    <Border Grid.Column="1" Classes="debug-preview" Padding="14">
-                                        <neko:NekoTabControl Height="208" SelectedIndex="0">
-                                            <TabItem Header="标签 A">
-                                                <TextBlock Text="标签 A 的内容区域，切换标签会播放交叉荡入动画。"
-                                                           Classes="debug-section-desc" Margin="2,8,0,0" />
-                                            </TabItem>
-                                            <TabItem Header="标签 B">
-                                                <TextBlock Text="标签 B 的内容区域。" Classes="debug-section-desc" Margin="2,8,0,0" />
-                                            </TabItem>
-                                            <TabItem Header="标签 C">
-                                                <TextBlock Text="标签 C 的内容区域。" Classes="debug-section-desc" Margin="2,8,0,0" />
-                                            </TabItem>
-                                        </neko:NekoTabControl>
-                                    </Border>
-                                </Grid>
-                            </StackPanel>
-                        </neko:NekoCard>
-
-                        <!-- 颜色与图标 -->
-                        <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
-                            <StackPanel Spacing="14">
-                                <StackPanel Orientation="Horizontal" Spacing="10">
-                                    <Border Classes="debug-icon-tile">
-                                        <neko:IconParkIcon Kind="IconFluentPaint" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <StackPanel VerticalAlignment="Center" Spacing="1">
-                                        <TextBlock Text="颜色与图标 · NekoColorPicker / ColorWheel / IconParkIcon / CaptionIcon" Classes="debug-section-title" />
-                                        <TextBlock Text="取色器、色轮、图标库和窗口标题栏图标" Classes="debug-section-desc" />
-                                    </StackPanel>
-                                </StackPanel>
-
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
-                                    <neko:NekoColorPicker x:Name="DebugColorPicker" Width="330" Height="430"
-                                                          Color="#3B6EF6" OriginalColor="#1A2332" />
-                                    <StackPanel Grid.Column="1" Spacing="12">
-                                        <Border Classes="debug-preview">
-                                            <StackPanel Spacing="8">
-                                                <TextBlock Text="ColorWheel" Classes="debug-label" />
-                                                <neko:ColorWheel x:Name="DebugColorWheel" Height="180" Color="#3B6EF6" />
-                                            </StackPanel>
-                                        </Border>
-                                        <Border Classes="debug-preview">
-                                            <StackPanel Spacing="8">
-                                                <TextBlock Text="CaptionIcon" Classes="debug-label" />
-                                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                                    <Button Classes="debug-icon-button">
-                                                        <neko:CaptionIcon Kind="Minimize" Width="10" Height="10" />
-                                                    </Button>
-                                                    <Button Classes="debug-icon-button">
-                                                        <neko:CaptionIcon Kind="Maximize" Width="10" Height="10" />
-                                                    </Button>
-                                                    <Button Classes="debug-icon-button">
-                                                        <neko:CaptionIcon Kind="Restore" Width="10" Height="10" />
-                                                    </Button>
-                                                    <Button Classes="debug-icon-button">
-                                                        <neko:CaptionIcon Kind="Close" Width="10" Height="10" />
-                                                    </Button>
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </Border>
-                                    </StackPanel>
-                                </Grid>
-
-                                <Border Classes="debug-preview">
-                                    <StackPanel Spacing="8">
-                                        <TextBlock Text="IconParkIcon · 全部内置图标" Classes="debug-label" />
-                                        <WrapPanel x:Name="IconGallery" Orientation="Horizontal" />
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
-                        </neko:NekoCard>
-
-                        <!-- 窗口与玻璃 -->
-                        <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
-                            <StackPanel Spacing="14">
-                                <StackPanel Orientation="Horizontal" Spacing="10">
-                                    <Border Classes="debug-icon-tile">
-                                        <neko:IconParkIcon Kind="IconMonitor" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <StackPanel VerticalAlignment="Center" Spacing="1">
-                                        <TextBlock Text="窗口与玻璃 · NekoWindow / 毛玻璃表面" Classes="debug-section-title" />
-                                        <TextBlock Text="独立窗口带自绘标题栏，玻璃面板会随上面的毛玻璃开关一起变化" Classes="debug-section-desc" />
-                                    </StackPanel>
-                                </StackPanel>
-
-                                <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
-                                    <Border Classes="debug-preview">
-                                        <StackPanel Spacing="10">
-                                            <TextBlock Text="NekoWindow" Classes="debug-label" />
-                                            <TextBlock Text="打开一个带自绘标题栏、最小化 / 最大化 / 关闭按钮的 NekoWindow 示例。"
-                                                       Classes="debug-section-desc" />
-                                            <Button Classes="ghost" HorizontalAlignment="Left" Height="32"
-                                                    Padding="12,0" Click="OnOpenNekoWindowClick">
-                                                <StackPanel Orientation="Horizontal" Spacing="7">
-                                                    <neko:IconParkIcon Kind="IconMonitor" Width="13" Height="13" />
-                                                    <TextBlock Text="打开窗口示例" FontSize="12" />
-                                                </StackPanel>
-                                            </Button>
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Grid.Column="1" Classes="debug-preview">
-                                        <StackPanel Spacing="10">
-                                            <TextBlock Text="玻璃表面" Classes="debug-label" />
-                                            <Border Name="DebugGlassSurface" CornerRadius="{DynamicResource ShapeCard}" MinHeight="86"
-                                                    Background="{DynamicResource NekoGlassBrush}"
-                                                    BorderBrush="{DynamicResource NekoBorderBrush}"
-                                                    BorderThickness="1" Padding="12">
-                                                <StackPanel Spacing="3">
-                                                    <TextBlock Text="NekoGlassBrush + BackdropEffect" FontSize="12"
-                                                               Foreground="{DynamicResource NekoTextBrush}" />
-                                                    <TextBlock Text="这块面板由 GlassEffects 动态补模糊，关闭全局毛玻璃后会切回实色底。"
-                                                               Classes="debug-section-desc" />
-                                                </StackPanel>
-                                            </Border>
-                                        </StackPanel>
-                                    </Border>
-                                </Grid>
                             </StackPanel>
                         </neko:NekoCard>
 

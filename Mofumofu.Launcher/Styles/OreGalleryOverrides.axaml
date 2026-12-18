@@ -1,0 +1,81 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI">
+    <!--
+        OreUI 控件展示窗口的局部修正：窗口在全局为 NekoUI 时仍要呈现 OreUI 外观。
+        把 NekoUI 应用级样式里写在 Button / ListBoxItem / ComboBoxItem 模板部件上的
+        额外背景和描边压回透明，OreUI 的直角、2px 描边与官方色板由窗口级
+        OreControls / OreWindowChrome / OreCustomControls 提供。
+    -->
+    <Style Selector=":is(Window)">
+        <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
+        <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+    </Style>
+
+    <Style Selector="Button.primary">
+        <Setter Property="Padding" Value="14,7" />
+    </Style>
+    <Style Selector="Button.ghost, Button.icon, Button.pill, Button.round, Button.tile">
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="14,7" />
+    </Style>
+    <Style Selector="Button.ghost /template/ ContentPresenter, Button.icon /template/ ContentPresenter, Button.pill /template/ ContentPresenter, Button.round /template/ ContentPresenter, Button.tile /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="Button /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="Button.primary /template/ ContentPresenter, Button.primary:pointerover /template/ ContentPresenter, Button.primary:pressed /template/ ContentPresenter, Button.Danger /template/ ContentPresenter, Button.Danger:pointerover /template/ ContentPresenter, Button.Danger:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button:pointerover /template/ ContentPresenter, Button:pressed /template/ ContentPresenter, Button:disabled /template/ ContentPresenter, Button.ghost:pointerover /template/ ContentPresenter, Button.ghost:pressed /template/ ContentPresenter, Button.icon:pointerover /template/ ContentPresenter, Button.icon:pressed /template/ ContentPresenter, Button.pill:pointerover /template/ ContentPresenter, Button.pill:pressed /template/ ContentPresenter, Button.round:pointerover /template/ ContentPresenter, Button.round:pressed /template/ ContentPresenter, Button.tile:pointerover /template/ ContentPresenter, Button.tile:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+
+    <Style Selector="ListBoxItem">
+        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="ListBoxItem /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter, ListBoxItem:pressed /template/ ContentPresenter, ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+
+    <Style Selector="ComboBoxItem">
+        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="ComboBoxItem /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="ComboBoxItem:pointerover /template/ ContentPresenter, ComboBoxItem:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+
+    <Style Selector="Border.card, Border.card-soft, Border.setting-group">
+        <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="Button.side-nav, Button.side-nav-icon, Button.dialog-round, Button.dialog-action, Button.dialog-secondary, Button.instance-chip, Button.instance-row, Button.language-card">
+        <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="Border.side-nav-icon, Border.beta-badge, Border.mc-card, Border.mc-chip">
+        <Setter Property="CornerRadius" Value="0" />
+    </Style>
+</Styles>

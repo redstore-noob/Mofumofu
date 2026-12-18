@@ -1,0 +1,314 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI">
+    <!--
+        NekoUI 控件展示窗口的局部修正：窗口在全局为 OreUI 时仍要呈现 NekoUI 外观。
+        窗口级样式优先级高于应用级样式，这里把 OreControls / OreCustomControls 里那些
+        直接落在控件根属性上的普通 Style 覆盖回 NekoUI 的取值（ControlTheme 仍由窗口级
+        NekoToolKit / NekoControls 提供）。
+    -->
+    <Style Selector=":is(Window)">
+        <Setter Property="FontFamily" Value="{DynamicResource NekoFontFamily}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+
+    <!-- ============================== Button ============================== -->
+    <Style Selector="Button">
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
+        <Setter Property="RenderTransform" Value="none" />
+        <Setter Property="Transitions">
+            <Transitions>
+                <DoubleTransition Property="Opacity" Duration="0:0:0.08" />
+                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" />
+                <BrushTransition Property="Background" Duration="0:0:0.12" />
+                <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Button /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
+    </Style>
+    <Style Selector="Button:pointerover">
+        <Setter Property="Background" Value="{DynamicResource NekoPrimaryMidBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
+        <Setter Property="RenderTransform" Value="scale(1.015)" />
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Button:pressed">
+        <Setter Property="Background" Value="{DynamicResource NekoPrimaryMidBrush}" />
+        <Setter Property="RenderTransform" Value="scale(0.985)" />
+        <Setter Property="Opacity" Value="0.86" />
+    </Style>
+    <Style Selector="Button:disabled">
+        <Setter Property="Background" Value="{DynamicResource NekoPrimaryMidBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoPrimaryMidBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoPrimaryMidForegroundBrush}" />
+    </Style>
+    <Style Selector="Button:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource NekoPressBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+
+    <Style Selector="Button.primary">
+        <Setter Property="Background" Value="{DynamicResource NekoAccentBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoAccentOnBrush}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
+    </Style>
+    <Style Selector="Button.primary:pointerover">
+        <Setter Property="Background" Value="{DynamicResource NekoAccentBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoAccentOnBrush}" />
+        <Setter Property="RenderTransform" Value="scale(1.015)" />
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Button.primary:pressed">
+        <Setter Property="Background" Value="{DynamicResource NekoAccentBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
+        <Setter Property="RenderTransform" Value="scale(0.985)" />
+        <Setter Property="Opacity" Value="0.86" />
+    </Style>
+    <Style Selector="Button.primary /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource NekoAccentBrush}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource NekoAccentHoverBrush}" />
+    </Style>
+    <Style Selector="Button.primary:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource NekoAccentPressedBrush}" />
+    </Style>
+
+    <Style Selector="Button.ghost">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        <Setter Property="Padding" Value="13,6" />
+    </Style>
+    <Style Selector="Button.ghost:pointerover">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.ghost:pressed">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.ghost:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+    </Style>
+    <Style Selector="Button.ghost:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource NekoPressBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+
+    <Style Selector="Button.icon">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconButton}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+    </Style>
+    <Style Selector="Button.icon:pointerover">
+        <Setter Property="Background" Value="{DynamicResource NekoControlHoverBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="Button.icon:pressed">
+        <Setter Property="Background" Value="{DynamicResource NekoControlPressedBrush}" />
+    </Style>
+    <Style Selector="Button.icon /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconButton}" />
+    </Style>
+
+    <Style Selector="Button.pill">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+    </Style>
+    <Style Selector="Button.pill:pointerover">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.pill:pressed">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.pill:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+    </Style>
+    <Style Selector="Button.pill:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource NekoPressBrush}" />
+    </Style>
+
+    <Style Selector="Button.round">
+        <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconButton}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="Button.round:pointerover">
+        <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.round:pressed">
+        <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+    </Style>
+    <Style Selector="Button.round /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconButton}" />
+    </Style>
+    <Style Selector="Button.round:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+    </Style>
+    <Style Selector="Button.round:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource NekoControlPressedBrush}" />
+    </Style>
+
+    <Style Selector="Button.tile">
+        <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="Button.tile:pointerover">
+        <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.tile:pressed">
+        <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+    </Style>
+    <Style Selector="Button.tile:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+    </Style>
+    <Style Selector="Button.tile:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+    </Style>
+
+    <!-- ============================== ToggleButton ============================== -->
+    <Style Selector="ToggleButton">
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
+        <Setter Property="RenderTransform" Value="none" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="ToggleButton:pointerover">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="RenderTransform" Value="none" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="ToggleButton:pressed">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="RenderTransform" Value="none" />
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="ToggleButton:checked">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="ToggleButton:checked:pointerover">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ToggleButton:checked:pressed">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ToggleButton.pill, ToggleButton.round, ToggleButton.tile, ToggleButton.rail">
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
+    </Style>
+    <Style Selector="ToggleButton.icon">
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconButton}" />
+    </Style>
+
+    <!-- ============================== TextBox ============================== -->
+    <Style Selector="TextBox">
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeCornerNone}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="TextBox:pointerover">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="TextBox:focus">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="TextBox:disabled">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+    </Style>
+
+    <!-- ============================== ToggleSwitch / ListBox / ComboBox ============================== -->
+    <Style Selector="ToggleSwitch">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ToggleSwitch:checked">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ToggleSwitch:pointerover /template/ Border#SwitchKnobBounds">
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+    </Style>
+
+    <Style Selector="ListBoxItem:pointerover, ListBoxItem:selected, ListBoxItem:selected:pointerover">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBoxItem /template/ ContentPresenter">
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeListItem}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+
+    <Style Selector="ComboBox:disabled">
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="ComboBoxItem:pointerover">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ComboBoxItem:selected">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="ComboBoxItem:selected:pointerover">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+
+    <Style Selector="Slider:disabled">
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="RadioButton:disabled">
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+
+    <!-- ============================== 启动器自定义控件 ============================== -->
+    <Style Selector="neko|NekoCard">
+        <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
+    </Style>
+    <Style Selector="Border.card, Border.card-soft, Border.setting-group">
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
+    </Style>
+    <Style Selector="Button.side-nav, Button.side-nav-icon, Button.dialog-round, Button.dialog-action, Button.dialog-secondary, Button.instance-chip, Button.instance-row, Button.language-card">
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
+    </Style>
+    <Style Selector="Border.side-nav-icon, Border.beta-badge, Border.mc-card, Border.mc-chip">
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconContainer}" />
+    </Style>
+</Styles>

@@ -1,0 +1,405 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
+             x:Class="Mofumofu.Launcher.Views.ControlGallery.OreGalleryView"
+             Background="Transparent">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.gallery-title">
+            <Setter Property="FontSize" Value="22" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="FontFamily" Value="{DynamicResource OreDisplayFontFamily}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+        </Style>
+        <Style Selector="TextBlock.gallery-subtitle">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.gallery-section-title">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+        </Style>
+        <Style Selector="TextBlock.gallery-section-desc">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkDimBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.gallery-label">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
+        </Style>
+        <Style Selector="Border.gallery-panel">
+            <Setter Property="Background" Value="{DynamicResource OrePanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+        <Style Selector="Border.gallery-preview">
+            <Setter Property="Background" Value="{DynamicResource OrePanelDeepBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="12" />
+        </Style>
+        <Style Selector="Border.gallery-chip">
+            <Setter Property="Background" Value="{DynamicResource OrePanelDeepBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="8,3" />
+        </Style>
+        <Style Selector="TextBlock.gallery-chip-text">
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontFamily" Value="{DynamicResource OreMonoFontFamily}" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
+        </Style>
+        <Style Selector="Border.gallery-icon-tile">
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Background" Value="{DynamicResource OreAccentSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="TextBlock.gallery-mono">
+            <Setter Property="FontFamily" Value="{DynamicResource OreMonoFontFamily}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="{DynamicResource OreInkDimBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Border Background="{DynamicResource OreBackdropBrush}">
+        <ScrollViewer x:Name="GalleryScroll" HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="16" Margin="24,20,24,28" MaxWidth="1060"
+                        HorizontalAlignment="Stretch">
+
+                <!-- 顶部说明 -->
+                <Border Classes="gallery-panel" Padding="18,16">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <Border Classes="gallery-icon-tile" Width="44" Height="44">
+                            <neko:IconParkIcon Kind="IconGrid" Width="20" Height="20"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="14,0,16,0" Spacing="3"
+                                    VerticalAlignment="Center">
+                            <TextBlock Text="OreUI 控件展示" Classes="gallery-title" />
+                            <TextBlock Classes="gallery-subtitle"
+                                       Text="OreUI 主题下的全部基础控件与换皮自定义控件：直角、2px 描边、官方深灰与绿色色板。这扇窗口使用独立的 OreUI 样式作用域，与当前全局界面风格互不影响。" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6"
+                                    VerticalAlignment="Center">
+                            <Border Classes="gallery-chip">
+                                <TextBlock Text="OreUI" Classes="gallery-chip-text" />
+                            </Border>
+                            <Border Classes="gallery-chip">
+                                <TextBlock x:Name="ThemeChipText" Classes="gallery-chip-text" />
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- 按钮 -->
+                <Border Classes="gallery-panel">
+                    <StackPanel Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Classes="gallery-icon-tile">
+                                <neko:IconParkIcon Kind="IconFluentSettings" Width="15" Height="15"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center" Spacing="1">
+                                <TextBlock Text="按钮 · Button / ToggleButton" Classes="gallery-section-title" />
+                                <TextBlock Text="默认、强调、幽灵、危险、图标、禁用与切换状态" Classes="gallery-section-desc" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Border Classes="gallery-preview">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Button 样式" Classes="gallery-label" />
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button Content="默认按钮" Margin="0,0,8,8" />
+                                    <Button x:Name="SamplePrimaryButton" Classes="primary" Content="Primary" Margin="0,0,8,8" />
+                                    <Button Classes="ghost" Content="Ghost" Margin="0,0,8,8" />
+                                    <Button Classes="Danger" Content="Danger" Margin="0,0,8,8" />
+                                    <Button Classes="icon" Margin="0,0,8,8">
+                                        <neko:IconParkIcon Kind="IconPlus" Width="14" Height="14" />
+                                    </Button>
+                                    <Button Content="禁用" IsEnabled="False" Margin="0,0,8,8" />
+                                </WrapPanel>
+                                <TextBlock Text="ToggleButton 样式" Classes="gallery-label" Margin="0,4,0,0" />
+                                <WrapPanel Orientation="Horizontal">
+                                    <ToggleButton Content="未选中" Margin="0,0,8,8" />
+                                    <ToggleButton Content="已选中" IsChecked="True" Margin="0,0,8,8" />
+                                    <ToggleButton Content="已禁用" IsEnabled="False" Margin="0,0,8,8" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- 输入 -->
+                <Border Classes="gallery-panel">
+                    <StackPanel Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Classes="gallery-icon-tile">
+                                <neko:IconParkIcon Kind="IconFluentCode" Width="15" Height="15"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center" Spacing="1">
+                                <TextBlock Text="输入 · TextBox / ComboBox / CheckBox / RadioButton / ToggleSwitch / Slider / ProgressBar"
+                                           Classes="gallery-section-title" />
+                                <TextBlock Text="OreUI 立体按钮描边与方形输入控件" Classes="gallery-section-desc" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="TextBox" Classes="gallery-label" />
+                                <TextBox PlaceholderText="普通输入框…" Height="36" />
+                                <TextBox Text="带内容的输入框" Height="36" />
+                                <TextBox Text="禁用状态" IsEnabled="False" Height="36" />
+                                <TextBlock Text="ComboBox" Classes="gallery-label" Margin="0,6,0,0" />
+                                <ComboBox SelectedIndex="0" Height="36" HorizontalAlignment="Stretch">
+                                    <ComboBoxItem Content="默认选项" />
+                                    <ComboBoxItem Content="第二项" />
+                                    <ComboBoxItem Content="第三项" />
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="8">
+                                <TextBlock Text="CheckBox / RadioButton" Classes="gallery-label" />
+                                <StackPanel Orientation="Horizontal" Spacing="16">
+                                    <CheckBox Content="复选" IsChecked="True" />
+                                    <CheckBox Content="未选" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="16" Margin="0,0,0,4">
+                                    <RadioButton Content="单选" IsChecked="True" GroupName="OreGalleryRadio" />
+                                    <RadioButton Content="未选" GroupName="OreGalleryRadio" />
+                                </StackPanel>
+                                <TextBlock Text="ToggleSwitch" Classes="gallery-label" />
+                                <StackPanel Orientation="Horizontal" Spacing="16">
+                                    <ToggleSwitch IsChecked="True" OnContent="开" OffContent="关" />
+                                    <ToggleSwitch OnContent="开" OffContent="关" />
+                                </StackPanel>
+                                <TextBlock Text="Slider" Classes="gallery-label" Margin="0,4,0,0" />
+                                <Slider Minimum="0" Maximum="100" Value="62" />
+                                <TextBlock Text="ProgressBar" Classes="gallery-label" />
+                                <ProgressBar Minimum="0" Maximum="100" Value="68" Height="10" />
+                                <ProgressBar IsIndeterminate="True" Height="10" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 列表与滚动 -->
+                <Border Classes="gallery-panel">
+                    <StackPanel Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Classes="gallery-icon-tile">
+                                <neko:IconParkIcon Kind="IconFluentList" Width="15" Height="15"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center" Spacing="1">
+                                <TextBlock Text="列表与滚动 · ListBox / ToolTip / Separator / ScrollViewer / ScrollBar"
+                                           Classes="gallery-section-title" />
+                                <TextBlock Text="原生结构重写的 OreUI 方形滚动条，无动画" Classes="gallery-section-desc" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                            <Border Classes="gallery-preview">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="ListBox" Classes="gallery-label" />
+                                    <ListBox SelectedIndex="1">
+                                        <ListBoxItem Content="列表项一" />
+                                        <ListBoxItem Content="列表项二（已选中）" />
+                                        <ListBoxItem Content="列表项三" />
+                                        <ListBoxItem Content="列表项四" />
+                                    </ListBox>
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="1" Classes="gallery-preview">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="ToolTip / Separator / ScrollViewer" Classes="gallery-label" />
+                                    <Button Classes="ghost" Content="悬停查看 ToolTip"
+                                            ToolTip.Tip="这是 OreUI ToolTip 浮层" Height="32" />
+                                    <Separator />
+                                    <ScrollViewer Height="104" AllowAutoHide="False"
+                                                  HorizontalScrollBarVisibility="Auto"
+                                                  VerticalScrollBarVisibility="Visible">
+                                        <StackPanel Spacing="3" Width="360">
+                                            <TextBlock Text="滚动条使用原生 ScrollBar 结构，无动画。" Classes="gallery-mono" />
+                                            <TextBlock Text="第二行内容，向下滚动查看更多。" Classes="gallery-mono" />
+                                            <TextBlock Text="第三行内容。" Classes="gallery-mono" />
+                                            <TextBlock Text="第四行内容。" Classes="gallery-mono" />
+                                            <TextBlock Text="第五行内容。" Classes="gallery-mono" />
+                                            <TextBlock Text="第六行内容。" Classes="gallery-mono" />
+                                            <TextBlock Text="横向滚动到这里的文字：OreUI ScrollBar" Classes="gallery-mono" />
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 标签与菜单 -->
+                <Border Classes="gallery-panel">
+                    <StackPanel Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Classes="gallery-icon-tile">
+                                <neko:IconParkIcon Kind="IconFluentWrench" Width="15" Height="15"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center" Spacing="1">
+                                <TextBlock Text="标签与菜单 · TabControl / TabItem / ContextMenu / MenuFlyout"
+                                           Classes="gallery-section-title" />
+                                <TextBlock Text="下划线标签页、右键菜单与左键弹出菜单" Classes="gallery-section-desc" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Border Classes="gallery-preview">
+                            <StackPanel Spacing="10">
+                                <TabControl SelectedIndex="0">
+                                    <TabItem Header="标签 A">
+                                        <TextBlock Text="标签 A 的内容区域。" Classes="gallery-section-desc" Margin="4,8,0,0" />
+                                    </TabItem>
+                                    <TabItem Header="标签 B">
+                                        <TextBlock Text="标签 B 的内容区域。" Classes="gallery-section-desc" Margin="4,8,0,0" />
+                                    </TabItem>
+                                    <TabItem Header="标签 C">
+                                        <TextBlock Text="标签 C 的内容区域。" Classes="gallery-section-desc" Margin="4,8,0,0" />
+                                    </TabItem>
+                                </TabControl>
+                                <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                    <Button Content="右键打开 ContextMenu" Height="34" Margin="0,0,8,0">
+                                        <Button.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="新建" />
+                                                <MenuItem Header="复制" />
+                                                <Separator />
+                                                <MenuItem Header="删除" />
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                    </Button>
+                                    <Button Content="左键打开 MenuFlyout" Height="34">
+                                        <Button.Flyout>
+                                            <MenuFlyout>
+                                                <MenuItem Header="选项一" />
+                                                <MenuItem Header="选项二" />
+                                                <MenuItem Header="选项三" />
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- 换皮自定义控件 -->
+                <Border Classes="gallery-panel">
+                    <StackPanel Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Classes="gallery-icon-tile">
+                                <neko:IconParkIcon Kind="IconFluentSparkle" Width="15" Height="15"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center" Spacing="1">
+                                <TextBlock Text="OreUI 换皮自定义控件 · NekoCard / NekoInfoBar / NekoCapsule / NekoExpander / NekoSideView / NekoTabControl"
+                                           Classes="gallery-section-title" />
+                                <TextBlock Text="启动器自定义控件在 OreUI 模式下的直角描边外观" Classes="gallery-section-desc" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <neko:NekoCard x:Name="SampleCard" Padding="14">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="NekoCard · OreUI 皮肤" FontSize="13" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource OreInkBrush}" />
+                                <TextBlock Text="背景、描边和直角全部切到 OreUI 色板，不再使用毛玻璃与圆角。"
+                                           Classes="gallery-section-desc" />
+                            </StackPanel>
+                        </neko:NekoCard>
+
+                        <WrapPanel Orientation="Horizontal">
+                            <neko:NekoCapsule Text="OreUI" IconKind="IconFluentSparkle" Margin="0,0,8,8" />
+                            <neko:NekoCapsule Text="Bedrock" IconKind="IconCube" Margin="0,0,8,8" />
+                            <neko:NekoCapsule Text="Square" IconKind="IconGrid" Margin="0,0,8,8" />
+                        </WrapPanel>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <neko:NekoInfoBar Severity="Accent">
+                                <TextBlock Text="Accent：强调提示" FontSize="12" />
+                            </neko:NekoInfoBar>
+                            <neko:NekoInfoBar Grid.Column="1" Severity="Information">
+                                <TextBlock Text="Information：信息提示" FontSize="12" />
+                            </neko:NekoInfoBar>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <neko:NekoInfoBar Severity="Warning">
+                                <TextBlock Text="Warning：警告提示" FontSize="12" />
+                            </neko:NekoInfoBar>
+                            <neko:NekoInfoBar Grid.Column="1" Severity="Error">
+                                <TextBlock Text="Error：错误提示" FontSize="12" />
+                            </neko:NekoInfoBar>
+                        </Grid>
+
+                        <neko:NekoExpander Header="NekoExpander · OreUI 皮肤" IsExpanded="True">
+                            <TextBlock Text="折叠面板在 OreUI 下保留展开动画与部件名，只替换直角外观。"
+                                       Classes="gallery-section-desc" Margin="10,8,10,10" />
+                        </neko:NekoExpander>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                            <Border Classes="gallery-preview" Padding="0">
+                                <neko:NekoSideView Height="220" SelectedIndex="2"
+                                                   CollapseHint="收起侧栏" ExpandHint="展开侧栏">
+                                    <neko:NekoSideViewItem Header="概览" IconKind="IconHome" />
+                                    <neko:NekoSideViewItem Header="实例" IconKind="IconCube" />
+                                    <neko:NekoSideViewItem Header="设置" IconKind="IconSettings">
+                                        <StackPanel Spacing="6" Margin="12">
+                                            <TextBlock Text="NekoSideView" Classes="gallery-section-title" />
+                                            <TextBlock Text="OreUI 方形侧栏与内容区。" Classes="gallery-section-desc" />
+                                        </StackPanel>
+                                    </neko:NekoSideViewItem>
+                                </neko:NekoSideView>
+                            </Border>
+                            <Border Grid.Column="1" Classes="gallery-preview" Padding="12">
+                                <neko:NekoTabControl Height="196" SelectedIndex="0">
+                                    <TabItem Header="标签 A">
+                                        <TextBlock Text="NekoTabControl · OreUI 皮肤" Classes="gallery-section-desc"
+                                                   Margin="2,8,0,0" />
+                                    </TabItem>
+                                    <TabItem Header="标签 B">
+                                        <TextBlock Text="切换标签保留动画。" Classes="gallery-section-desc"
+                                                   Margin="2,8,0,0" />
+                                    </TabItem>
+                                </neko:NekoTabControl>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 窗口外壳 -->
+                <Border Classes="gallery-panel">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="窗口外壳 · NekoWindow（OreUI 标题栏）" Classes="gallery-section-title" />
+                        <TextBlock Text="当前这扇窗口使用 OreUI 的方形标题栏与 2px 分隔线，标题栏右侧是最小化 / 最大化 / 关闭按钮。"
+                                   Classes="gallery-section-desc" />
+                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
+                            <Border Classes="gallery-chip">
+                                <TextBlock Text="OreWindowChrome" Classes="gallery-chip-text" />
+                            </Border>
+                            <Border Classes="gallery-chip">
+                                <TextBlock Text="CornerRadius = 0" Classes="gallery-chip-text" />
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</UserControl>

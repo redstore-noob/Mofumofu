@@ -1,0 +1,477 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
+             x:Class="Mofumofu.Launcher.Views.ControlGallery.NekoGalleryView"
+             Background="Transparent">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.gallery-title">
+            <Setter Property="FontSize" Value="22" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.gallery-subtitle">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.gallery-section-title">
+            <Setter Property="FontSize" Value="14.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.gallery-section-desc">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoDimBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.gallery-label">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+        </Style>
+        <Style Selector="Border.gallery-preview">
+            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
+            <Setter Property="Padding" Value="14" />
+        </Style>
+        <Style Selector="Border.gallery-chip">
+            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeCornerFull}" />
+            <Setter Property="Padding" Value="8,3" />
+        </Style>
+        <Style Selector="TextBlock.gallery-chip-text">
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontFamily" Value="{DynamicResource NekoMonoFontFamily}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+        </Style>
+        <Style Selector="Border.gallery-icon-tile">
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconContainer}" />
+            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+        </Style>
+        <Style Selector="Border.gallery-icon-tile-small">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconContainer}" />
+            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+        </Style>
+        <Style Selector="Border.gallery-icon-button">
+            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconButton}" />
+        </Style>
+        <Style Selector="Border.icon-park-tile">
+            <Setter Property="Width" Value="38" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconContainer}" />
+            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Margin" Value="0,0,8,8" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <Style Selector="Border.gallery-icon-button Button, Button.gallery-plain-icon">
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.gallery-mono">
+            <Setter Property="FontFamily" Value="{DynamicResource NekoMonoFontFamily}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoDimBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Border Background="{DynamicResource NekoSurfaceBrush}">
+        <ScrollViewer x:Name="GalleryScroll" HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="16" Margin="24,20,24,28" MaxWidth="1060"
+                        HorizontalAlignment="Stretch">
+
+                <!-- 顶部说明 -->
+                <neko:NekoCard x:Name="GalleryOverviewCard" CornerRadius="{DynamicResource ShapeCard}"
+                               Padding="20,16">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <Border Width="44" Height="44" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                Background="{DynamicResource NekoAccentSoftBrush}">
+                            <neko:IconParkIcon Kind="IconFluentSparkle" Width="20" Height="20"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="14,0,16,0" Spacing="3"
+                                    VerticalAlignment="Center">
+                            <TextBlock Text="NekoUI 控件展示" Classes="gallery-title" />
+                            <TextBlock Classes="gallery-subtitle"
+                                       Text="NekoUI 主题下的全部自定义控件与常用基础控件。这扇窗口使用独立的 NekoUI 样式作用域，与当前全局界面风格互不影响。" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6"
+                                    VerticalAlignment="Center">
+                            <Border Classes="gallery-chip">
+                                <TextBlock Text="NekoUI" Classes="gallery-chip-text" />
+                            </Border>
+                            <Border Classes="gallery-chip">
+                                <TextBlock x:Name="ThemeChipText" Classes="gallery-chip-text" />
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+                </neko:NekoCard>
+
+                <!-- 基础展示 -->
+                <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
+                    <StackPanel Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Classes="gallery-icon-tile">
+                                <neko:IconParkIcon Kind="IconFluentSparkle" Width="15" Height="15"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center" Spacing="1">
+                                <TextBlock Text="基础展示 · NekoCard / NekoCapsule / NekoExpander / NekoInfoBar"
+                                           Classes="gallery-section-title" />
+                                <TextBlock Text="卡片、胶囊、折叠面板与四种严重级的信息栏" Classes="gallery-section-desc" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                            <Border Classes="gallery-preview">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="NekoCapsule" Classes="gallery-label" />
+                                    <WrapPanel Orientation="Horizontal">
+                                        <neko:NekoCapsule Text="Avalonia" IconKind="IconFluentCode" Margin="0,0,6,6" />
+                                        <neko:NekoCapsule Text="NekoUI" IconKind="IconFluentSparkle" Margin="0,0,6,6" />
+                                        <neko:NekoCapsule Text="Debug" IconKind="IconFluentWrench" Margin="0,0,6,6" />
+                                    </WrapPanel>
+                                    <TextBlock Text="NekoCard" Classes="gallery-label" Margin="0,2,0,0" />
+                                    <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="12,10">
+                                        <TextBlock Text="NekoCard：半透明底 + 原生 backdrop blur，圆角随卡片裁剪。"
+                                                   Classes="gallery-section-desc" />
+                                    </neko:NekoCard>
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="1" Classes="gallery-preview">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="NekoExpander" Classes="gallery-label" />
+                                    <neko:NekoExpander Header="展开查看隐藏内容" IsExpanded="True">
+                                        <TextBlock Text="Expander 展开时内容会被裁切后逐渐拉出，箭头随之旋转。"
+                                                   Classes="gallery-section-desc" Margin="10,8,10,10" />
+                                    </neko:NekoExpander>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <neko:NekoInfoBar Severity="Accent">
+                                <TextBlock Text="Accent：普通强调提示" FontSize="12" />
+                            </neko:NekoInfoBar>
+                            <neko:NekoInfoBar Grid.Column="1" Severity="Information">
+                                <TextBlock Text="Information：蓝色的信息提示" FontSize="12" />
+                            </neko:NekoInfoBar>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <neko:NekoInfoBar Severity="Warning">
+                                <TextBlock Text="Warning：需要注意的警告" FontSize="12" />
+                            </neko:NekoInfoBar>
+                            <neko:NekoInfoBar Grid.Column="1" Severity="Error">
+                                <TextBlock Text="Error：操作失败或危险状态" FontSize="12" />
+                            </neko:NekoInfoBar>
+                        </Grid>
+                    </StackPanel>
+                </neko:NekoCard>
+
+                <!-- 按钮与输入 -->
+                <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
+                    <StackPanel Spacing="14">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Classes="gallery-icon-tile">
+                                <neko:IconParkIcon Kind="IconFluentSettings" Width="15" Height="15"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center" Spacing="1">
+                                <TextBlock Text="按钮与输入 · Button / ToggleButton / TextBox / ComboBox / CheckBox / RadioButton / ToggleSwitch / Slider / ProgressBar"
+                                           Classes="gallery-section-title" />
+                                <TextBlock Text="NekoUI 内置的常用交互控件" Classes="gallery-section-desc" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Border Classes="gallery-preview">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Button 样式" Classes="gallery-label" />
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button Content="默认按钮" Margin="0,0,8,8" />
+                                    <Button x:Name="SamplePrimaryButton" Classes="primary" Content="Primary" Margin="0,0,8,8" />
+                                    <Button x:Name="SampleGhostButton" Classes="ghost" Content="Ghost" Margin="0,0,8,8" />
+                                    <Button Classes="pill" Content="Pill" Margin="0,0,8,8" />
+                                    <Button Classes="tile" Content="Tile" Margin="0,0,8,8" />
+                                    <Button Classes="round" Margin="0,0,8,8">
+                                        <neko:IconParkIcon Kind="IconPlus" Width="14" Height="14" />
+                                    </Button>
+                                    <Button Classes="icon" Margin="0,0,8,8">
+                                        <neko:IconParkIcon Kind="IconFluentCode" Width="14" Height="14" />
+                                    </Button>
+                                    <Button Content="禁用" IsEnabled="False" Margin="0,0,8,8" />
+                                </WrapPanel>
+                                <TextBlock Text="ToggleButton 样式" Classes="gallery-label" Margin="0,4,0,0" />
+                                <WrapPanel Orientation="Horizontal">
+                                    <ToggleButton Content="未选中" Margin="0,0,8,8" />
+                                    <ToggleButton Content="已选中" IsChecked="True" Margin="0,0,8,8" />
+                                    <ToggleButton Content="已禁用" IsEnabled="False" Margin="0,0,8,8" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="TextBox" Classes="gallery-label" />
+                                <TextBox PlaceholderText="普通输入框…" Height="36" />
+                                <TextBox Text="带内容的输入框" Height="36" />
+                                <TextBox Text="禁用状态" IsEnabled="False" Height="36" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="6">
+                                <TextBlock Text="ComboBox / ToggleSwitch / CheckBox / RadioButton" Classes="gallery-label" />
+                                <ComboBox SelectedIndex="0" Height="36" HorizontalAlignment="Stretch">
+                                    <ComboBoxItem Content="默认选项" />
+                                    <ComboBoxItem Content="第二项" />
+                                    <ComboBoxItem Content="第三项" />
+                                </ComboBox>
+                                <WrapPanel Orientation="Horizontal">
+                                    <ToggleSwitch IsChecked="True" OnContent="开" OffContent="关" Margin="0,0,16,0" />
+                                    <ToggleSwitch OnContent="开" OffContent="关" Margin="0,0,16,0" />
+                                </WrapPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="16">
+                                    <CheckBox Content="复选" IsChecked="True" />
+                                    <CheckBox Content="未选" />
+                                    <RadioButton Content="单选" IsChecked="True" GroupName="GalleryRadio" />
+                                    <RadioButton Content="未选" GroupName="GalleryRadio" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Slider" Classes="gallery-label" />
+                                <Slider Minimum="0" Maximum="100" Value="62" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="4">
+                                <TextBlock Text="ProgressBar" Classes="gallery-label" />
+                                <ProgressBar Minimum="0" Maximum="100" Value="68" Height="6" />
+                                <ProgressBar IsIndeterminate="True" Height="6" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </neko:NekoCard>
+
+                <!-- 导航与容器 -->
+                <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
+                    <StackPanel Spacing="14">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Classes="gallery-icon-tile">
+                                <neko:IconParkIcon Kind="IconGrid" Width="15" Height="15"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center" Spacing="1">
+                                <TextBlock Text="导航与容器 · NekoSideView / NekoTabControl / ListBox / ScrollViewer / ToolTip"
+                                           Classes="gallery-section-title" />
+                                <TextBlock Text="侧栏导航、胶囊标签页、列表、滚动条与提示浮层" Classes="gallery-section-desc" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                            <Border Classes="gallery-preview" Padding="0">
+                                <neko:NekoSideView Height="236" SelectedIndex="2"
+                                                   CollapseHint="收起侧栏"
+                                                   ExpandHint="展开侧栏">
+                                    <neko:NekoSideView.Footer>
+                                        <TextBlock Text="NekoSideView" Classes="gallery-label"
+                                                   Margin="8,10,0,2" />
+                                    </neko:NekoSideView.Footer>
+                                    <neko:NekoSideViewItem Header="概览" IconKind="IconHome" />
+                                    <neko:NekoSideViewItem Header="实例" IconKind="IconCube" />
+                                    <neko:NekoSideViewItem Header="设置" IconKind="IconSettings">
+                                        <StackPanel Spacing="8" Margin="12">
+                                            <TextBlock Text="侧栏内容" Classes="gallery-section-title" />
+                                            <TextBlock Text="NekoSideView 可以直接使用 TabControl 的 Items 语法。"
+                                                       Classes="gallery-section-desc" />
+                                        </StackPanel>
+                                    </neko:NekoSideViewItem>
+                                </neko:NekoSideView>
+                            </Border>
+                            <Border Grid.Column="1" Classes="gallery-preview" Padding="14">
+                                <neko:NekoTabControl Height="208" SelectedIndex="0">
+                                    <TabItem Header="标签 A">
+                                        <TextBlock Text="标签 A 的内容区域，切换标签会播放交叉荡入动画。"
+                                                   Classes="gallery-section-desc" Margin="2,8,0,0" />
+                                    </TabItem>
+                                    <TabItem Header="标签 B">
+                                        <TextBlock Text="标签 B 的内容区域。" Classes="gallery-section-desc" Margin="2,8,0,0" />
+                                    </TabItem>
+                                    <TabItem Header="标签 C">
+                                        <TextBlock Text="标签 C 的内容区域。" Classes="gallery-section-desc" Margin="2,8,0,0" />
+                                    </TabItem>
+                                </neko:NekoTabControl>
+                            </Border>
+                        </Grid>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                            <Border Classes="gallery-preview">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="ListBox" Classes="gallery-label" />
+                                    <ListBox SelectedIndex="1">
+                                        <ListBoxItem Content="列表项一" />
+                                        <ListBoxItem Content="列表项二（已选中）" />
+                                        <ListBoxItem Content="列表项三" />
+                                    </ListBox>
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="1" Classes="gallery-preview">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="ToolTip / Separator / ScrollViewer" Classes="gallery-label" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Classes="ghost" Content="悬停查看 ToolTip"
+                                                ToolTip.Tip="这是 NekoUI ToolTip 浮层" Height="32" Padding="12,0" />
+                                    </StackPanel>
+                                    <Separator />
+                                    <ScrollViewer Height="96" AllowAutoHide="False"
+                                                  HorizontalScrollBarVisibility="Auto"
+                                                  VerticalScrollBarVisibility="Visible">
+                                        <StackPanel Spacing="3" Width="360">
+                                            <TextBlock Text="滚动条使用原生 ScrollBar 结构，无动画。" Classes="gallery-mono" />
+                                            <TextBlock Text="第二行内容，向下滚动查看更多。" Classes="gallery-mono" />
+                                            <TextBlock Text="第三行内容。" Classes="gallery-mono" />
+                                            <TextBlock Text="第四行内容。" Classes="gallery-mono" />
+                                            <TextBlock Text="第五行内容。" Classes="gallery-mono" />
+                                            <TextBlock Text="第六行内容。" Classes="gallery-mono" />
+                                            <TextBlock Text="横向滚动到这里的文字：NekoUI ScrollBar" Classes="gallery-mono" />
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </neko:NekoCard>
+
+                <!-- 颜色与图标 -->
+                <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
+                    <StackPanel Spacing="14">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Classes="gallery-icon-tile">
+                                <neko:IconParkIcon Kind="IconFluentPaint" Width="15" Height="15"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center" Spacing="1">
+                                <TextBlock Text="颜色与图标 · NekoColorPicker / ColorWheel / CaptionIcon / IconParkIcon"
+                                           Classes="gallery-section-title" />
+                                <TextBlock Text="取色器、色轮、窗口标题栏图标与全部内置图标" Classes="gallery-section-desc" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                            <neko:NekoColorPicker x:Name="SampleColorPicker" Width="330" Height="430"
+                                                  Color="#3B6EF6" OriginalColor="#1A2332" />
+                            <StackPanel Grid.Column="1" Spacing="12">
+                                <Border Classes="gallery-preview">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="ColorWheel" Classes="gallery-label" />
+                                        <neko:ColorWheel x:Name="SampleColorWheel" Height="180" Color="#3B6EF6" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Classes="gallery-preview">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="CaptionIcon" Classes="gallery-label" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Border Classes="gallery-icon-button">
+                                                <Button Classes="gallery-plain-icon">
+                                                    <neko:CaptionIcon Kind="Minimize" Width="10" Height="10" />
+                                                </Button>
+                                            </Border>
+                                            <Border Classes="gallery-icon-button">
+                                                <Button Classes="gallery-plain-icon">
+                                                    <neko:CaptionIcon Kind="Maximize" Width="10" Height="10" />
+                                                </Button>
+                                            </Border>
+                                            <Border Classes="gallery-icon-button">
+                                                <Button Classes="gallery-plain-icon">
+                                                    <neko:CaptionIcon Kind="Restore" Width="10" Height="10" />
+                                                </Button>
+                                            </Border>
+                                            <Border Classes="gallery-icon-button">
+                                                <Button Classes="gallery-plain-icon">
+                                                    <neko:CaptionIcon Kind="Close" Width="10" Height="10" />
+                                                </Button>
+                                            </Border>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Classes="gallery-preview">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="IconParkIcon · 全部内置图标" Classes="gallery-label" />
+                                <WrapPanel x:Name="IconGallery" Orientation="Horizontal" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </neko:NekoCard>
+
+                <!-- 窗口与玻璃 -->
+                <neko:NekoCard CornerRadius="{DynamicResource ShapeCard}" Padding="18,16">
+                    <StackPanel Spacing="14">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Classes="gallery-icon-tile">
+                                <neko:IconParkIcon Kind="IconMonitor" Width="15" Height="15"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center" Spacing="1">
+                                <TextBlock Text="窗口与玻璃 · NekoWindow / NekoGlass / NekoGlow"
+                                           Classes="gallery-section-title" />
+                                <TextBlock Text="当前这扇窗口本身就是带自绘标题栏的 NekoWindow；玻璃面板会随毛玻璃状态变化"
+                                           Classes="gallery-section-desc" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                            <Border Classes="gallery-preview">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="NekoWindow" Classes="gallery-label" />
+                                    <TextBlock Text="自绘标题栏，带最小化 / 最大化 / 还原 / 关闭按钮以及打开、关闭、最大化弹性动画。"
+                                               Classes="gallery-section-desc" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+                                        <Border Background="{DynamicResource NekoAccentSoftBrush}"
+                                                CornerRadius="{DynamicResource ShapeChip}" Padding="10,4"
+                                                neko:NekoGlow.IsEnabled="True" neko:NekoGlow.Radius="10">
+                                            <TextBlock Text="NekoGlow 强调色辉光" FontSize="11.5"
+                                                       Foreground="{DynamicResource NekoAccentBrush}" />
+                                        </Border>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="1" Classes="gallery-preview">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="玻璃表面" Classes="gallery-label" />
+                                    <Border x:Name="GlassPreview" CornerRadius="{DynamicResource ShapeCard}"
+                                            MinHeight="76"
+                                            Background="{DynamicResource NekoGlassBrush}"
+                                            BorderBrush="{DynamicResource NekoBorderBrush}"
+                                            BorderThickness="1" Padding="12">
+                                        <StackPanel Spacing="3">
+                                            <TextBlock Text="NekoGlassBrush + BackdropEffect" FontSize="12"
+                                                       Foreground="{DynamicResource NekoTextBrush}" />
+                                            <TextBlock Text="这块面板由 GlassEffects 动态补模糊，关闭全局毛玻璃后会切回实色底。"
+                                                       Classes="gallery-section-desc" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </neko:NekoCard>
+
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</UserControl>

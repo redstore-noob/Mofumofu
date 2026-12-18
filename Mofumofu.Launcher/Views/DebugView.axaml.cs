@@ -24,6 +24,7 @@ using Avalonia.VisualTree;
 using MofuCore.Log;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
+using Mofumofu.Launcher.Views.ControlGallery;
 using NekoUI.Controls;
 using NekoUI.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
@@ -72,14 +73,8 @@ public partial class DebugView : UserControl
         InitializeComponent();
 
         BuildRuntimeInfo();
-        BuildIconGallery();
         BuildNukeDemo();
         BuildRewindDemo();
-
-        DebugColorPicker.ColorChanged += color => DebugColorWheel.Color = color;
-        DebugColorWheel.ColorChanged += color => DebugColorPicker.Color = color;
-        if (DebugColorPicker.Color is { } pickerColor)
-            DebugColorWheel.Color = pickerColor;
 
         _loading = true;
         DebugBlurToggle.IsChecked = GlassEffects.Enabled;
@@ -89,9 +84,6 @@ public partial class DebugView : UserControl
         _loading = false;
         UpdateBlurStatus();
         UpdatePerformanceStatus();
-
-        // 这块示例玻璃面板不在 NekoCard 体系内，主动补一次。
-        GlassEffects.ApplyToGlassSurface(DebugGlassSurface);
 
         LoadLogFiles();
         ReloadLog();
@@ -122,8 +114,11 @@ public partial class DebugView : UserControl
     /// <summary>命令行测试用：开启 FPS 叠层与 UI 帧间隔采样。</summary>
     public void EnableFpsOverlay() => FpsOverlayToggle.IsChecked = true;
 
-    /// <summary>命令行测试用：直接打开 NekoWindow 示例。</summary>
-    public void OpenNekoWindowSample() => OnOpenNekoWindowClick(this, new RoutedEventArgs());
+    /// <summary>命令行测试用：直接打开 NekoUI 控件展示窗口。</summary>
+    public void OpenNekoWindowSample() => OpenNekoGallery();
+
+    /// <summary>命令行测试用：直接打开 OreUI 控件展示窗口。</summary>
+    public void OpenOreWindowSample() => OpenOreGallery();
 
     /// <summary>命令行截图用：把控件画廊滚到底部。</summary>
     public void ScrollGalleryToEnd() =>
@@ -261,36 +256,6 @@ public partial class DebugView : UserControl
             : GlassEffects.Enabled
                 ? "开关已打开，但当前壁纸模式下无法采样背景（视频壁纸会暂时关闭玻璃）"
                 : "全局毛玻璃已关闭：面板会切回实色底，新建的 NekoCard 也不会再带模糊";
-    }
-
-    private void BuildIconGallery()
-    {
-        IconGallery.Children.Clear();
-        foreach (string key in IconParkGlyphs.ByKey.Keys.OrderBy(key => key, StringComparer.Ordinal))
-        {
-            var icon = new IconParkIcon
-            {
-                Kind = key,
-                Width = 22,
-                Height = 22,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-
-            var tile = new Border
-            {
-                Width = 40,
-                Height = 40,
-                CornerRadius = UiShapes.IconContainer,
-                Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
-                BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
-                BorderThickness = new Thickness(1),
-                Margin = new Thickness(0, 0, 8, 8),
-                Child = icon,
-            };
-            ToolTip.SetTip(tile, key);
-            IconGallery.Children.Add(tile);
-        }
     }
 
     private void OnRefreshAllClick(object? sender, RoutedEventArgs e)
@@ -442,103 +407,32 @@ public partial class DebugView : UserControl
         PerfDiagnosticsText.Text = builder.ToString();
     }
 
-    private async void OnOpenNekoWindowClick(object? sender, RoutedEventArgs e)
+    private void OnOpenNekoGalleryClick(object? sender, RoutedEventArgs e) => OpenNekoGallery();
+
+    private void OnOpenOreGalleryClick(object? sender, RoutedEventArgs e) => OpenOreGallery();
+
+    private void OpenNekoGallery()
     {
         try
         {
-            var window = new NekoWindow
-            {
-                Title = "NekoWindow · 调试示例",
-                Width = 560,
-                Height = 440,
-                MinWidth = 420,
-                MinHeight = 300,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            };
-            window.Content = BuildNekoWindowSample(window);
-            if (TopLevel.GetTopLevel(this) is Window owner)
-                window.Show(owner);
-            else
-                window.Show();
-            await Task.Yield();
-            GlassEffects.Refresh();
+            ControlGalleryWindows.OpenNeko(this);
         }
         catch (Exception error)
         {
-            Shell.Toast("打开 NekoWindow 失败：" + error.Message);
+            Shell.Toast("打开 NekoUI 控件展示窗口失败：" + error.Message);
         }
     }
 
-    private static Control BuildNekoWindowSample(Window window)
+    private void OpenOreGallery()
     {
-        var panel = new StackPanel
+        try
         {
-            Margin = new Thickness(22, 18, 22, 22),
-            Spacing = 12,
-        };
-
-        panel.Children.Add(new TextBlock
+            ControlGalleryWindows.OpenOre(this);
+        }
+        catch (Exception error)
         {
-            Text = "NekoWindow 示例",
-            FontSize = 18,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = ThemeTokens.Brush("NekoTextBrush"),
-        });
-        panel.Children.Add(new TextBlock
-        {
-            Text = "自绘标题栏、最小化 / 最大化 / 还原 / 关闭按钮，以及可复用的窗口打开 / 关闭动画。",
-            FontSize = 12,
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = ThemeTokens.Brush("NekoMutedBrush"),
-        });
-        panel.Children.Add(new NekoInfoBar
-        {
-            Severity = NekoInfoBarSeverity.Information,
-            Content = new TextBlock { Text = "这是一个 NekoInfoBar 示例。", FontSize = 12 },
-        });
-        panel.Children.Add(new NekoCard
-        {
-            CornerRadius = UiShapes.Card,
-            Padding = new Thickness(14),
-            Content = new StackPanel
-            {
-                Spacing = 8,
-                Children =
-                {
-                    new TextBlock
-                    {
-                        Text = "NekoCard",
-                        FontSize = 13,
-                        FontWeight = FontWeight.SemiBold,
-                        Foreground = ThemeTokens.Brush("NekoTextBrush"),
-                    },
-                    new TextBlock
-                    {
-                        Text = "卡片会自动套用当前毛玻璃状态。",
-                        FontSize = 11.5,
-                        Foreground = ThemeTokens.Brush("NekoMutedBrush"),
-                    },
-                },
-            },
-        });
-        panel.Children.Add(new TextBox { PlaceholderText = "测试输入框…", Height = 36 });
-        var close = new Button
-        {
-            Content = "关闭示例",
-            Classes = { "ghost" },
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Height = 32,
-            Padding = new Thickness(14, 0),
-        };
-        close.Click += (_, _) => window.Close();
-        panel.Children.Add(close);
-
-        return new ScrollViewer
-        {
-            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
-            Content = panel,
-        };
+            Shell.Toast("打开 OreUI 控件展示窗口失败：" + error.Message);
+        }
     }
 
     // ---------------------------------------------------------------- nuke demo

@@ -177,5 +177,20 @@ public static class OreTheme
         PreviousAppResources.Clear();
     }
 
+    /// <summary>
+    /// 构建一份独立的 OreUI 资源覆盖（全新画刷实例，供窗口级样式隔离使用）。
+    /// 不复用应用级静态画刷，避免切换深浅色时把局部窗口的配色一起改掉。
+    /// </summary>
+    public static Dictionary<string, object> CreateScopeResources(bool light)
+    {
+        Dictionary<string, object> map = BuildAppResourceOverrides(light);
+        foreach (var (key, stops) in OrePalette.OreTokensFor(light))
+        {
+            map[key] = new SolidColorBrush(Color.Parse(stops[0]));
+        }
+
+        return map;
+    }
+
     private static SolidColorBrush Brush(string hex) => new(Color.Parse(hex));
 }
