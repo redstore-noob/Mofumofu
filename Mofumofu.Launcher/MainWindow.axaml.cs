@@ -46,6 +46,35 @@ public partial class MainWindow : NekoWindow
     /// <summary>页面切换同步耗时超过这个值才写日志：正常切页不该占日志，只有明显卡顿才留痕。</summary>
     private const double SeverePageSwitchMs = 500;
     private const int StartMenuAnimationMs = 180;
+    private const int LaunchpadAnimationMs = 200;
+
+    /// <summary>全屏启动台入口类型：普通页面、工具文件夹、文件夹里的单个工具。</summary>
+    private enum LaunchpadEntryKind
+    {
+        Page,
+        ToolFolder,
+        Tool,
+    }
+
+    /// <summary>全屏启动台的一个入口：页面 id、显示名、图标；工具文件夹额外带子项。</summary>
+    private sealed record LaunchpadEntry(
+        string Id,
+        string Label,
+        string IconKey,
+        LaunchpadEntryKind Kind = LaunchpadEntryKind.Page,
+        IReadOnlyList<LaunchpadEntry>? Children = null,
+        string? ToolId = null);
+
+    private IReadOnlyList<LaunchpadEntry> _launchpadEntries = Array.Empty<LaunchpadEntry>();
+    private string? _launchpadOpenFolderId;
+    private bool _launchpadClosing;
+    private bool _launchpadWebSuspended;
+    private int _launchpadColumns;
+
+    /// <summary>非全屏开始菜单里「工具」下拉框的展开状态与控件引用（菜单重建时保留展开状态）。</summary>
+    private bool _toolsDropdownExpanded;
+    private StackPanel? _toolsDropdownPanel;
+    private IconParkIcon? _toolsDropdownChevron;
 
     private static readonly (string Id, string Label, string IconKey, string Hint)[] PageRegistry =
     {
@@ -87,6 +116,13 @@ public partial class MainWindow : NekoWindow
     private int _lastRingCount = -1;
     private int _lastRingPercent = -1;
 
+    /// <summary>上一次应用主题时的界面风格（NekoUI / OreUI）：风格切换要重建内置页面，清掉代码里固化的圆角。</summary>
+    private bool _lastOreUiStyle;
+
+    /// <summary>上一次套毛玻璃 / 背景快照时用的背景不透明度；变了要作废预模糊底图。</summary>
+    private int _appliedBackgroundOpacity = -1;
+    private bool _styleRebuildQueued;
+
     public MainWindow() : this(null) { }
 
     internal MainWindow(Task<IReadOnlyList<string>>? accountPreload)
@@ -98,6 +134,7 @@ public partial class MainWindow : NekoWindow
         NekoWindow.GlobalCustomChrome = LocalSettings.Current.CustomWindowChrome;
 
         InitializeComponent();
+        _lastOreUiStyle = ThemeManager.IsOreUI;
 
         // 窗口尺寸：先套用上次记住的大小（没有记忆值就按最小尺寸），再开始跟踪后续变化。
         ApplyRememberedWindowSize();
@@ -178,6 +215,7 @@ public partial class MainWindow : NekoWindow
 
         ThemeManager.ThemeChanged += OnThemeChanged;
         L.LanguageChanged += OnLanguageChanged;
+        CreatorToolCatalog.Changed += OnCreatorToolCatalogChanged;
         Title = L.T("Shell.AppTitle", "Mofumofu Launcher");
         GlassEffects.SetEnabled(LocalSettings.Current.PanelBlur);
         NekoGlow.SetEnabled(LocalSettings.Current.ControlGlow);
@@ -210,6 +248,12 @@ public partial class MainWindow : NekoWindow
         {
             if (!_startBarMerged && !_startBarIsland) return;
             Dispatcher.UIThread.Post(ReanchorStartMenu, DispatcherPriority.Loaded);
+        };
+        // 全屏启动台：窗口变宽 / 变窄会改变每行能放下的图标数，列数真的变了才重排。
+        LaunchpadOverlay.SizeChanged += (_, _) =>
+        {
+            if (!LaunchpadOverlay.IsVisible) return;
+            if (ResolveLaunchpadColumns() != _launchpadColumns) LayoutLaunchpad();
         };
 
         AddHandler(DragDrop.DragOverEvent, OnFileDragOver, RoutingStrategies.Bubble, true);
@@ -675,6 +719,9 @@ public partial class MainWindow : NekoWindow
 
         StartMenuOverlay.IsVisible = false;
         StartButton.Classes.Set("active", false);
+        ResetToolsDropdown();
+        // 全屏启动台同理：点图标即导航，浮层立刻收起。
+        HideLaunchpadImmediately();
 
         foreach (var (id, button) in _navButtons)
         {
@@ -1065,10 +1112,59 @@ public partial class MainWindow : NekoWindow
         => await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
     private void OnThemeChanged()
     {
+        bool oreUi = ThemeManager.IsOreUI;
+        if (oreUi != _lastOreUiStyle)
+        {
+            _lastOreUiStyle = oreUi;
+            RequestStylePageRebuild();
+        }
+
         BuildStartMenu();
+        ApplyStartMenuChrome();
         SyncLaunchState();
+        ApplyStartBarPlacement();
         ApplyWallpaperBackdrop();
         WallpaperService.Instance.NotifyThemeChanged();
+    }
+
+    /// <summary>
+    /// 界面风格在 NekoUI ↔ OreUI 之间切换：样式表与资源令牌是全局动态的，但用代码搭出来的控件
+    /// （行卡片、分页器、色块、工具页等）在创建时已经把圆角写进了本地值。
+    /// 放到 UI 线程下一轮重建内置页面，既躲开设置页点击回调本身，又保证整页外观一次性对齐新风格。
+    /// </summary>
+    private void RequestStylePageRebuild()
+    {
+        if (_styleRebuildQueued) return;
+        _styleRebuildQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _styleRebuildQueued = false;
+            if (_navigationClosed) return;
+            RebuildCachedPagesForStyle();
+        }, DispatcherPriority.Background);
+    }
+
+    private void RebuildCachedPagesForStyle()
+    {
+        // 保留 Agent 页（持有进行中的会话与未发送草稿）和插件页（扩展自持状态）；
+        // 其余内置页面全部释放重建，当前页重建后立即导航回来（设置页活动分栏会从本地设置恢复）。
+        foreach (string id in _pageCache.Keys.ToArray())
+        {
+            if (string.Equals(id, "mofuagent", StringComparison.Ordinal)) continue;
+            if (id.StartsWith("ext:", StringComparison.Ordinal)) continue;
+            ReleasePage(id);
+        }
+
+        bool currentReleased = !_pageCache.ContainsKey(_currentPage);
+        if (currentReleased)
+        {
+            _currentHost = null;
+            Navigate(_currentPage);
+        }
+        else if (_currentHost is not null)
+        {
+            GlassEffects.ApplyToPage(_currentHost);
+        }
     }
 
     private void OnWallpaperChanged() => ApplyWallpaperBackdrop();
@@ -1079,21 +1175,27 @@ public partial class MainWindow : NekoWindow
     {
         try
         {
-            // OreUI 界面风格还原官方：纯色深色底板，不显示壁纸、不透视桌面、不留毛玻璃。
+            // OreUI 界面风格：官方纯色硬边底板，不显示 Neko 渐变 / 泛光 / 毛玻璃；
+            // 用户启用了壁纸时把图片铺在底板之上，面板保持实色，露出背景空白处的壁纸。
             if (ThemeManager.IsOreUI)
             {
                 var oreSurface = (IBrush?)FindRes("OreBackdropBrush") ?? (IBrush?)FindRes("NekoSurfaceBrush");
-                InAppWallpaper.IsVisible = false;
-                InAppWallpaper.Opacity = 0;
-                InAppWallpaper.SetBlurPercent(0);
-                InAppWallpaper.SetAmbientPaused(true);
-                WallpaperDimLayer.IsVisible = false;
+                var oreWallpaperOn = WallpaperService.Instance.IsEnabled;
+                var oreInApp = oreWallpaperOn && WallpaperService.Instance.UsesInAppSurface;
+                int oreBlur = WallpaperService.Instance.BlurPercent;
+                int oreDim = WallpaperService.Instance.DimPercent;
+                InAppWallpaper.IsVisible = oreInApp;
+                InAppWallpaper.Opacity = 1;
+                InAppWallpaper.SetBlurPercent(oreInApp ? oreBlur : 0);
+                InAppWallpaper.SetAmbientPaused(oreInApp && !PerformancePolicy.AmbientMotionEnabled);
+                WallpaperDimLayer.IsVisible = oreInApp && oreDim > 0;
+                WallpaperDimLayer.Opacity = Math.Clamp(oreDim, 0, 100) / 100.0;
                 BackdropLayer.IsVisible = false;
                 BackdropLayer.Opacity = 0;
                 HeroGlowLayer.IsVisible = false;
                 HeroGlowLayer.Opacity = 0;
-                RootPanel.Background = oreSurface;
-                Background = oreSurface;
+                RootPanel.Background = oreInApp ? Brushes.Transparent : oreSurface;
+                Background = oreInApp ? Brushes.Transparent : oreSurface;
                 TransparencyLevelHint = [WindowTransparencyLevel.None];
                 GlassEffects.Refresh();
                 return;
@@ -1105,7 +1207,15 @@ public partial class MainWindow : NekoWindow
 
             // 背景不透明度：低于 100% 时背景层（渐变底 / 应用内壁纸）透出桌面，
             // 窗口本身也要转透明，DWM 才会把后面的桌面透上来；控件各画各的，不受影响
-            var bgOpacity = Math.Clamp(LocalSettings.Current.BackgroundOpacity, 0, 100) / 100.0;
+            int backgroundOpacitySetting = LocalSettings.Current.BackgroundOpacity;
+            if (backgroundOpacitySetting != _appliedBackgroundOpacity)
+            {
+                _appliedBackgroundOpacity = backgroundOpacitySetting;
+                // 背景像素变了：预模糊快照要重建，否则毛玻璃卡片还是旧的不透明度画面。
+                PreBlurGlass.Invalidate();
+            }
+
+            var bgOpacity = Math.Clamp(backgroundOpacitySetting, 0, 100) / 100.0;
             var seeThrough = bgOpacity < 0.999;
 
             InAppWallpaper.IsVisible = inApp;
@@ -1165,12 +1275,31 @@ public partial class MainWindow : NekoWindow
         foreach (var entry in PageRegistry)
         {
             if (entry.Id == "debug" && !DebugPageAvailable) continue;
+            // 工具页在普通开始菜单里收成一个可展开的下拉框：展开后直接列出全部工具。
+            if (entry.Id == "creator")
+            {
+                AddToolsMenuRow(PageLabel(entry.Id, entry.Label), entry.IconKey, entry.Id);
+                continue;
+            }
             AddMenuRow(entry.Id, PageLabel(entry.Id, entry.Label), entry.IconKey);
         }
 
         foreach (var (pluginPageId, pluginPage) in PluginPages)
         {
             AddPluginMenuRow(pluginPageId, pluginPage.Label, pluginPage.Icon);
+        }
+
+        if (LaunchpadFolderOpenPage is not null)
+        {
+            LaunchpadFolderOpenPage.Content = L.T("Shell.Tools.OpenPage", "打开工具页");
+            ToolTip.SetTip(LaunchpadFolderBack, L.T("Shell.Launchpad.FolderBack", "返回"));
+        }
+
+        // 全屏启动台开着时同步重建：主题 / 语言 / 插件页面变化都要反映到图标网格里。
+        if (LaunchpadOverlay.IsVisible)
+        {
+            _launchpadEntries = BuildLaunchpadEntries();
+            LayoutLaunchpad();
         }
     }
 
@@ -1181,7 +1310,7 @@ public partial class MainWindow : NekoWindow
         {
             Width = 34,
             Height = 34,
-            CornerRadius = NekoShape.IconContainer,
+            CornerRadius = UiShapes.IconContainer,
             Background = (IBrush)FindRes("NekoAccentSoftBrush")!,
             Child = new IconParkIcon
             {
@@ -1249,7 +1378,7 @@ public partial class MainWindow : NekoWindow
         {
             Width = width,
             Height = 3,
-            CornerRadius = NekoShape.Indicator,
+            CornerRadius = UiShapes.Indicator,
             Background = brush,
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
         };
@@ -1258,7 +1387,7 @@ public partial class MainWindow : NekoWindow
         {
             Width = 34,
             Height = 26,
-            CornerRadius = NekoShape.IconContainer,
+            CornerRadius = UiShapes.IconContainer,
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
@@ -1317,6 +1446,104 @@ public partial class MainWindow : NekoWindow
         StartMenuPanel.Children.Add(button);
     }
 
+    /// <summary>
+    /// 普通开始菜单里的「工具」下拉框：点击主行展开 / 收起工具列表，列表项直接打开对应工具，
+    /// 末尾保留「打开工具页」入口。工具由插件动态注册时由 <see cref="OnCreatorToolCatalogChanged"/> 重建。
+    /// </summary>
+    private void AddToolsMenuRow(string label, string iconKey, string pageId)
+    {
+        var rowContent = BuildMenuRowContent(label, iconKey);
+        var chevron = new IconParkIcon
+        {
+            Kind = "IconChevronDown",
+            Width = 12,
+            Height = 12,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
+            RenderTransform = new RotateTransform(_toolsDropdownExpanded ? 180 : 0),
+        };
+        var rowGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        rowGrid.Children.Add(rowContent);
+        Grid.SetColumn(chevron, 1);
+        rowGrid.Children.Add(chevron);
+
+        var header = new Button { Classes = { "neko-row" }, Content = rowGrid };
+        AttachTaskbarToggleMenu(header, pageId);
+
+        var panel = new StackPanel
+        {
+            Margin = new Thickness(36, 2, 0, 2),
+            Spacing = 2,
+            IsVisible = _toolsDropdownExpanded,
+        };
+
+        foreach (Mofumofu.Launcher.Models.CreatorTool tool in CreatorToolCatalog.Tools)
+        {
+            string toolId = tool.Id;
+            var toolRow = new Button
+            {
+                Classes = { "neko-row" },
+                Content = BuildMenuRowContent(tool.Title, new IconParkIcon { Kind = tool.IconKey }),
+            };
+            ToolTip.SetTip(toolRow, tool.Description);
+            toolRow.Click += (_, _) =>
+            {
+                ResetToolsDropdown();
+                OpenCreatorTool(toolId);
+            };
+            panel.Children.Add(toolRow);
+        }
+
+        var openPageRow = new Button
+        {
+            Classes = { "neko-row" },
+            Content = BuildMenuRowContent(L.T("Shell.Tools.OpenPage", "打开工具页"), new IconParkIcon { Kind = iconKey }),
+        };
+        openPageRow.Click += (_, _) =>
+        {
+            ResetToolsDropdown();
+            Navigate("creator");
+        };
+        panel.Children.Add(openPageRow);
+
+        _toolsDropdownPanel = panel;
+        _toolsDropdownChevron = chevron;
+        header.Click += (_, _) =>
+        {
+            _toolsDropdownExpanded = !_toolsDropdownExpanded;
+            ApplyToolsDropdownState();
+        };
+
+        StartMenuPanel.Children.Add(header);
+        StartMenuPanel.Children.Add(panel);
+    }
+
+    private void ApplyToolsDropdownState()
+    {
+        if (_toolsDropdownPanel is not null) _toolsDropdownPanel.IsVisible = _toolsDropdownExpanded;
+        if (_toolsDropdownChevron?.RenderTransform is RotateTransform rotate)
+            rotate.Angle = _toolsDropdownExpanded ? 180 : 0;
+    }
+
+    private void ResetToolsDropdown()
+    {
+        if (!_toolsDropdownExpanded) return;
+        _toolsDropdownExpanded = false;
+        ApplyToolsDropdownState();
+    }
+
+    private void OnCreatorToolCatalogChanged()
+    {
+        if (Dispatcher.UIThread.CheckAccess() == false)
+        {
+            Dispatcher.UIThread.Post(OnCreatorToolCatalogChanged);
+            return;
+        }
+
+        if (StartMenuOverlay.IsVisible || LaunchpadOverlay.IsVisible) BuildStartMenu();
+    }
+
     private void AddMenuRow(string id, string label, string iconKey)
     {
         var button = new Button
@@ -1346,7 +1573,7 @@ public partial class MainWindow : NekoWindow
         {
             Width = 26,
             Height = 26,
-            CornerRadius = NekoShape.IconContainer,
+            CornerRadius = UiShapes.IconContainer,
             Background = (IBrush)FindRes("NekoFieldSoftBrush")!,
             Child = icon,
         };
@@ -1655,7 +1882,7 @@ public partial class MainWindow : NekoWindow
         {
             Width = 26,
             Height = 26,
-            CornerRadius = NekoShape.Full,
+            CornerRadius = UiShapes.Full,
             Background = ThemeTokens.WithAlpha("NekoAccentBrush", 0.15),
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top,
             Child = new IconParkIcon
@@ -1699,7 +1926,7 @@ public partial class MainWindow : NekoWindow
         var toast = new Border
         {
             Width = 340,
-            CornerRadius = NekoShape.Snackbar,
+            CornerRadius = UiShapes.Snackbar,
             Padding = new Thickness(12, 10),
             Background = ThemeTokens.Brush("NekoDialogBrush"),
             BorderBrush = ThemeTokens.Brush("NekoAccentBrush"),
@@ -2048,6 +2275,16 @@ public partial class MainWindow : NekoWindow
         // 背景不透明度统一在 ApplyWallpaperBackdrop 里套（连带窗口透明切换）
         ApplyWallpaperBackdrop();
         ApplyStartBarPlacement();
+
+        // 设置里切换「全屏开始菜单」：已经开着的浮层按新模式收掉，下次点开始按新模式打开。
+        if (LocalSettings.Current.StartMenuFullscreen)
+        {
+            if (StartMenuOverlay.IsVisible) _ = CloseStartMenuAsync();
+        }
+        else if (LaunchpadOverlay.IsVisible)
+        {
+            _ = CloseLaunchpadAsync();
+        }
     }
 
     // ---------- 开始栏：位置与自动隐藏 ----------
@@ -2404,9 +2641,11 @@ public partial class MainWindow : NekoWindow
     {
         bool fill = LocalSettings.Current.StartBarIslandFill;
 
-        StartBar.CornerRadius = new CornerRadius(StartBarIslandRadius);
-        StartBar.BoxShadow = BoxShadows.Parse("0 10 28 0 #59000000");
-        StartBar.BorderThickness = new Thickness(0);
+        // OreUI 的控件一律直角硬描边，岛式只保留脱离窗口边缘的排版，不带圆角与柔和投影。
+        bool ore = ThemeManager.IsOreUI;
+        StartBar.CornerRadius = ore ? default : new CornerRadius(StartBarIslandRadius);
+        StartBar.BoxShadow = ore ? default : BoxShadows.Parse("0 10 28 0 #59000000");
+        StartBar.BorderThickness = ore ? new Thickness(1) : new Thickness(0);
 
         switch (placement)
         {
@@ -2436,7 +2675,7 @@ public partial class MainWindow : NekoWindow
     /// <summary>陆式：整条贴边，没有圆角、阴影与外边距。</summary>
     private void ResetIslandChrome()
     {
-        StartBar.CornerRadius = NekoShape.None;
+        StartBar.CornerRadius = UiShapes.None;
         StartBar.BoxShadow = default;
         StartBar.Margin = new Thickness(0);
         StartBar.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -2664,6 +2903,7 @@ public partial class MainWindow : NekoWindow
         && !_pointerInRevealZone
         && !_startBarPointerOver
         && !StartMenuOverlay.IsVisible
+        && !LaunchpadOverlay.IsVisible
         && DialogHost is not { IsOpen: true };
 
     /// <summary>开始栏里参与错峰滑入的控件，按视觉顺序（开始按钮 → 导航 → 托盘 → 芯片 → 启动）。</summary>
@@ -3229,7 +3469,13 @@ public partial class MainWindow : NekoWindow
 
     private async void OnStartButtonClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (_startMenuClosing) return;
+        if (_startMenuClosing || _launchpadClosing) return;
+
+        if (LaunchpadOverlay.IsVisible)
+        {
+            await CloseLaunchpadAsync();
+            return;
+        }
 
         if (StartMenuOverlay.IsVisible)
         {
@@ -3237,7 +3483,8 @@ public partial class MainWindow : NekoWindow
             return;
         }
 
-        OpenStartMenu();
+        if (LocalSettings.Current.StartMenuFullscreen) OpenLaunchpad();
+        else OpenStartMenu();
     }
 
     private void OpenStartMenu()
@@ -3249,6 +3496,7 @@ public partial class MainWindow : NekoWindow
         // 展开前按当前布局再算一次锚点：二合一与岛式的菜单都跟着按钮走。
         ReanchorStartMenu();
         // 开始菜单是动态显隐的浮层，显示时补一次 NekoUI 毛玻璃。
+        ApplyStartMenuChrome();
         GlassEffects.ApplyToGlassSurface(StartMenuCard);
         ApplyStartMenuAura();
         StartButton.Classes.Set("active", true);
@@ -3262,9 +3510,25 @@ public partial class MainWindow : NekoWindow
         UpdateStartBarVisibility();
     }
 
+    /// <summary>开始菜单卡片的外框：OreUI 用 2px 硬描边 + 无投影，NekoUI 恢复 1px 描边与柔和投影。</summary>
+    private void ApplyStartMenuChrome()
+    {
+        bool ore = ThemeManager.IsOreUI;
+        StartMenuCard.BorderThickness = new Thickness(ore ? 2 : 1);
+        StartMenuCard.BorderBrush = ThemeTokens.Brush(ore ? "OreButtonBorderBrush" : "NekoBorderBrush");
+        StartMenuCard.BoxShadow = ore ? default : BoxShadows.Parse("0 14 38 0 #59000000");
+    }
+
     /// <summary>辉光层的阴影取当前强调色，主题切换后重新打开菜单即可跟随。</summary>
     private void ApplyStartMenuAura()
     {
+        // OreUI 是硬边实色菜单：没有任何辉光投影，清掉 Neko 模式下可能写过的阴影。
+        if (ThemeManager.IsOreUI)
+        {
+            StartMenuAura.BoxShadow = default;
+            return;
+        }
+
         Color accent = ThemeTokens.Color("NekoAccentBrush");
         if (accent.A == 0) return;
 
@@ -3284,6 +3548,7 @@ public partial class MainWindow : NekoWindow
 
         StartMenuOverlay.IsVisible = false;
         StartButton.Classes.Set("active", false);
+        ResetToolsDropdown();
         UiAnimations.Reset(StartMenuCard);
         UiAnimations.Reset(StartMenuScrim);
         UiAnimations.Reset(StartMenuAura);
@@ -3303,6 +3568,410 @@ public partial class MainWindow : NekoWindow
 
         e.Handled = true;
         await CloseStartMenuAsync();
+    }
+
+    // ---------- 全屏开始菜单（Launchpad） ----------
+
+    /// <summary>图标格子的宽度：决定一行能放下几个入口。</summary>
+    private const double LaunchpadCellWidth = 132;
+
+    /// <summary>图标底托边长：比卡片菜单的行图标大一倍，接近启动台的观感。</summary>
+    private const double LaunchpadIconBox = 76;
+
+    private void OpenLaunchpad()
+    {
+        if (LaunchpadOverlay.IsVisible) return;
+
+        _launchpadEntries = BuildLaunchpadEntries();
+        _launchpadColumns = 0;
+        _launchpadOpenFolderId = null;
+        if (LaunchpadFolderHeader is not null) LaunchpadFolderHeader.IsVisible = false;
+        LaunchpadSearch.Text = string.Empty;
+        LayoutLaunchpad();
+
+        UiAnimations.Reset(LaunchpadContent);
+        LaunchpadOverlay.IsVisible = true;
+        SetLaunchpadBackdrop(true);
+        StartButton.Classes.Set("active", true);
+
+        UiAnimations.FadeIn(LaunchpadContent, LaunchpadAnimationMs);
+        UiAnimations.Stagger(LaunchpadHost.Children, 18, 280, 14);
+        UpdateStartBarVisibility();
+        Dispatcher.UIThread.Post(() => LaunchpadSearch.Focus(), DispatcherPriority.Background);
+    }
+
+    private async System.Threading.Tasks.Task CloseLaunchpadAsync()
+    {
+        if (!LaunchpadOverlay.IsVisible || _launchpadClosing) return;
+
+        _launchpadClosing = true;
+        UiAnimations.FadeOut(LaunchpadContent, LaunchpadAnimationMs);
+        await System.Threading.Tasks.Task.Delay(LaunchpadAnimationMs + 20);
+
+        LaunchpadOverlay.IsVisible = false;
+        StartButton.Classes.Set("active", false);
+        _launchpadOpenFolderId = null;
+        if (LaunchpadFolderHeader is not null) LaunchpadFolderHeader.IsVisible = false;
+        SetLaunchpadBackdrop(false);
+        UiAnimations.Reset(LaunchpadContent);
+        // 图标可能还在错峰入场：一并作废，避免下次打开时残留半透明。
+        foreach (var child in LaunchpadHost.Children) UiAnimations.Reset(child);
+
+        _launchpadClosing = false;
+        UpdateStartBarVisibility();
+    }
+
+    /// <summary>导航时直接收起启动台：页面切换自己带过渡，浮层不再额外淡出。</summary>
+    private void HideLaunchpadImmediately()
+    {
+        if (!LaunchpadOverlay.IsVisible) return;
+
+        LaunchpadOverlay.IsVisible = false;
+        _launchpadOpenFolderId = null;
+        if (LaunchpadFolderHeader is not null) LaunchpadFolderHeader.IsVisible = false;
+        SetLaunchpadBackdrop(false);
+        UiAnimations.Reset(LaunchpadContent);
+        foreach (var child in LaunchpadHost.Children) UiAnimations.Reset(child);
+        UpdateStartBarVisibility();
+    }
+
+    /// <summary>
+    /// 启动台打开时把页面内容整体隐去：保留挂载、只把透明度归零，布局结果继续有效，
+    /// 主窗口自己的背景层（应用内壁纸 / 渐变底 / 壁纸压暗）原样透出来。
+    /// 页面里的 WebView 是原生窗口层，必须同时挂起，否则会盖在启动台上面。
+    /// </summary>
+    private void SetLaunchpadBackdrop(bool launchpadVisible)
+    {
+        PageHost.Opacity = launchpadVisible ? 0 : 1;
+        PageHost.IsHitTestVisible = !launchpadVisible;
+
+        if (launchpadVisible && !_launchpadWebSuspended)
+        {
+            WebRegionHost.SuspendAll();
+            _launchpadWebSuspended = true;
+        }
+        else if (!launchpadVisible && _launchpadWebSuspended)
+        {
+            WebRegionHost.ResumeAll();
+            _launchpadWebSuspended = false;
+        }
+    }
+
+    private async void OnLaunchpadOverlayPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!ReferenceEquals(e.Source, LaunchpadOverlay)) return;
+
+        e.Handled = true;
+        await CloseLaunchpadAsync();
+    }
+
+    private void OnLaunchpadSearchChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (!LaunchpadOverlay.IsVisible) return;
+        LayoutLaunchpad();
+    }
+
+    /// <summary>
+    /// 启动台入口与卡片菜单保持一致：桌面 + 各页面 + 插件页面；
+    /// 「工具」页在启动台里表现为一个工具文件夹，里面放着全部可用工具。
+    /// </summary>
+    private static List<LaunchpadEntry> BuildLaunchpadEntries()
+    {
+        var entries = new List<LaunchpadEntry>
+        {
+            new("home", L.T("Shell.StartMenu.Desktop", "桌面"), "IconHome"),
+        };
+
+        foreach (var entry in PageRegistry)
+        {
+            if (entry.Id == "debug" && !DebugPageAvailable) continue;
+            if (entry.Id == "creator")
+            {
+                entries.Add(BuildToolsFolderEntry(PageLabel(entry.Id, entry.Label), entry.IconKey));
+                continue;
+            }
+            entries.Add(new LaunchpadEntry(entry.Id, PageLabel(entry.Id, entry.Label), entry.IconKey));
+        }
+
+        // 插件页面只有一份图标控件实例，卡片菜单与启动台不能共用：这里统一用插件图标。
+        foreach (var (pluginPageId, pluginPage) in PluginPages)
+        {
+            entries.Add(new LaunchpadEntry(pluginPageId, pluginPage.Label, "IconPlugin"));
+        }
+
+        return entries;
+    }
+
+    private static LaunchpadEntry BuildToolsFolderEntry(string label, string iconKey)
+    {
+        var children = CreatorToolCatalog.Tools
+            .Select(tool => new LaunchpadEntry(
+                "tool:" + tool.Id,
+                tool.Title,
+                tool.IconKey,
+                LaunchpadEntryKind.Tool,
+                null,
+                tool.Id))
+            .ToList();
+        return new LaunchpadEntry("creator", label, iconKey, LaunchpadEntryKind.ToolFolder, children);
+    }
+
+    private static bool MatchesLaunchpad(LaunchpadEntry entry, string query) =>
+        query.Length == 0
+        || entry.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
+        || entry.Id.Contains(query, StringComparison.OrdinalIgnoreCase);
+
+    private int ResolveLaunchpadColumns()
+    {
+        double width = LaunchpadOverlay.Bounds.Width > 0
+            ? LaunchpadOverlay.Bounds.Width
+            : RootPanel.Bounds.Width;
+        if (width <= 0) return 6;
+
+        // 左右各留 24 边距；窗口再窄也至少 3 列，最多 9 列。
+        return Math.Clamp((int)Math.Floor((width - 48) / LaunchpadCellWidth), 3, 9);
+    }
+
+    /// <summary>按当前窗口宽度、搜索词与已打开的工具文件夹重排图标网格。</summary>
+    private void LayoutLaunchpad(bool animate = false)
+    {
+        if (LaunchpadHost is null) return;
+
+        string query = LaunchpadSearch?.Text?.Trim() ?? string.Empty;
+
+        LaunchpadEntry? openFolder = _launchpadOpenFolderId is null
+            ? null
+            : _launchpadEntries.FirstOrDefault(entry =>
+                entry.Kind == LaunchpadEntryKind.ToolFolder &&
+                string.Equals(entry.Id, _launchpadOpenFolderId, StringComparison.Ordinal));
+        if (openFolder is null) _launchpadOpenFolderId = null;
+
+        var visible = new List<LaunchpadEntry>();
+        if (openFolder is not null)
+        {
+            if (LaunchpadFolderHeader is not null) LaunchpadFolderHeader.IsVisible = true;
+            if (LaunchpadFolderTitle is not null) LaunchpadFolderTitle.Text = openFolder.Label;
+            if (openFolder.Children is not null)
+            {
+                visible.AddRange(openFolder.Children.Where(child => MatchesLaunchpad(child, query)));
+            }
+        }
+        else
+        {
+            if (LaunchpadFolderHeader is not null) LaunchpadFolderHeader.IsVisible = false;
+            foreach (LaunchpadEntry entry in _launchpadEntries)
+            {
+                if (entry.Kind != LaunchpadEntryKind.ToolFolder)
+                {
+                    if (MatchesLaunchpad(entry, query)) visible.Add(entry);
+                    continue;
+                }
+
+                // 根目录：空搜索显示文件夹；搜索命中文件夹名就显示文件夹，否则把命中的工具摊平列出。
+                if (query.Length == 0 || MatchesLaunchpad(entry, query))
+                {
+                    visible.Add(entry);
+                }
+                else if (entry.Children is not null)
+                {
+                    visible.AddRange(entry.Children.Where(child =>
+                        child.Kind == LaunchpadEntryKind.Tool && MatchesLaunchpad(child, query)));
+                }
+            }
+        }
+
+        LaunchpadHost.Children.Clear();
+        LaunchpadHost.ColumnDefinitions.Clear();
+        LaunchpadHost.RowDefinitions.Clear();
+
+        int columns = ResolveLaunchpadColumns();
+        _launchpadColumns = columns;
+        for (int i = 0; i < columns; i++)
+        {
+            LaunchpadHost.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(LaunchpadCellWidth)));
+        }
+
+        int rows = (visible.Count + columns - 1) / columns;
+        for (int i = 0; i < rows; i++)
+        {
+            LaunchpadHost.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        }
+
+        for (int index = 0; index < visible.Count; index++)
+        {
+            Control tile = BuildLaunchpadTile(visible[index]);
+            Grid.SetColumn(tile, index % columns);
+            Grid.SetRow(tile, index / columns);
+            LaunchpadHost.Children.Add(tile);
+        }
+
+        if (LaunchpadEmpty is not null) LaunchpadEmpty.IsVisible = visible.Count == 0;
+        if (animate) UiAnimations.Stagger(LaunchpadHost.Children, 18, 280, 14);
+    }
+
+    private void OpenLaunchpadFolder(string folderId)
+    {
+        _launchpadOpenFolderId = folderId;
+        if (LaunchpadSearch is { Text.Length: > 0 }) LaunchpadSearch.Text = string.Empty;
+        LayoutLaunchpad(animate: true);
+        LaunchpadSearch?.Focus();
+    }
+
+    private void OnLaunchpadFolderBackClick(object? sender, RoutedEventArgs e)
+    {
+        _launchpadOpenFolderId = null;
+        if (LaunchpadSearch is { Text.Length: > 0 }) LaunchpadSearch.Text = string.Empty;
+        LayoutLaunchpad(animate: true);
+        LaunchpadSearch?.Focus();
+    }
+
+    private void OnLaunchpadFolderOpenPageClick(object? sender, RoutedEventArgs e) => Navigate("creator");
+
+    /// <summary>
+    /// 一个启动台图标：底托 + 图标，下方跟一行居中的名称。
+    /// 工具文件夹用 2×2 的小图标预览内部工具；点击进入文件夹、工具项点击直接打开对应工具页。
+    /// </summary>
+    private Control BuildLaunchpadTile(LaunchpadEntry entry)
+    {
+        IBrush boxBrush = ThemeTokens.Brush("NekoFieldSoftBrush");
+        IBrush hoverBrush = ThemeTokens.Brush("NekoFieldHoverBrush");
+        bool isFolder = entry.Kind == LaunchpadEntryKind.ToolFolder;
+
+        Control glyph;
+        if (isFolder)
+        {
+            var mini = new Grid
+            {
+                RowDefinitions = new RowDefinitions("*,*"),
+                ColumnDefinitions = new ColumnDefinitions("*,*"),
+                RowSpacing = 4,
+                ColumnSpacing = 4,
+                Margin = new Thickness(17),
+            };
+            var folderTools = entry.Children?
+                .Where(child => child.Kind == LaunchpadEntryKind.Tool)
+                .Take(4)
+                .ToList() ?? [];
+            for (int i = 0; i < folderTools.Count; i++)
+            {
+                var icon = new IconParkIcon
+                {
+                    Kind = folderTools[i].IconKey,
+                    Width = 17,
+                    Height = 17,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                Grid.SetRow(icon, i / 2);
+                Grid.SetColumn(icon, i % 2);
+                mini.Children.Add(icon);
+            }
+            glyph = mini;
+        }
+        else
+        {
+            glyph = new IconParkIcon
+            {
+                Kind = entry.IconKey,
+                Width = 34,
+                Height = 34,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+        }
+
+        var box = new Border
+        {
+            Width = LaunchpadIconBox,
+            Height = LaunchpadIconBox,
+            CornerRadius = UiShapes.IconContainer,
+            Background = boxBrush,
+            BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
+            BorderThickness = new Thickness(1),
+            Child = glyph,
+        };
+
+        var label = new TextBlock
+        {
+            Text = entry.Label,
+            FontSize = 12.5,
+            MaxWidth = LaunchpadCellWidth - 20,
+            Margin = new Thickness(0, 9, 0, 0),
+            TextAlignment = TextAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
+            Foreground = ThemeTokens.Brush("NekoTextBrush"),
+        };
+
+        var stack = new StackPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Children = { box, label },
+        };
+
+        var scale = new ScaleTransform(1, 1);
+        if (UiAnimations.Enabled)
+        {
+            scale.Transitions = new Transitions
+            {
+                new DoubleTransition
+                {
+                    Property = ScaleTransform.ScaleXProperty,
+                    Duration = TimeSpan.FromMilliseconds(140),
+                    Easing = new CubicEaseOut(),
+                },
+                new DoubleTransition
+                {
+                    Property = ScaleTransform.ScaleYProperty,
+                    Duration = TimeSpan.FromMilliseconds(140),
+                    Easing = new CubicEaseOut(),
+                },
+            };
+        }
+
+        var tile = new Border
+        {
+            Width = LaunchpadCellWidth,
+            Margin = new Thickness(0, 0, 0, 28),
+            Background = Brushes.Transparent,
+            Cursor = new Cursor(StandardCursorType.Hand),
+            Child = stack,
+            RenderTransform = scale,
+            RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
+        };
+
+        tile.PointerEntered += (_, _) =>
+        {
+            scale.ScaleX = 1.06;
+            scale.ScaleY = 1.06;
+            box.Background = hoverBrush;
+        };
+        tile.PointerExited += (_, _) =>
+        {
+            scale.ScaleX = 1;
+            scale.ScaleY = 1;
+            box.Background = boxBrush;
+        };
+        tile.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(tile).Properties.IsLeftButtonPressed) return;
+
+            e.Handled = true;
+            if (isFolder)
+            {
+                OpenLaunchpadFolder(entry.Id);
+                return;
+            }
+            if (entry.Kind == LaunchpadEntryKind.Tool && entry.ToolId is { } toolId)
+            {
+                OpenCreatorTool(toolId);
+                return;
+            }
+            // 导航会把启动台收起（见 Navigate），这里不再叠一层淡出。
+            Navigate(entry.Id);
+        };
+
+        return tile;
     }
 
     /// <summary>新建下载任务：弹一条提示，同时刷新开始栏的总进度环。</summary>
@@ -3432,7 +4101,11 @@ public partial class MainWindow : NekoWindow
     {
         if (e.Key == Key.Escape)
         {
-            if (StartMenuOverlay.IsVisible)
+            if (LaunchpadOverlay.IsVisible)
+            {
+                _ = CloseLaunchpadAsync();
+            }
+            else if (StartMenuOverlay.IsVisible)
             {
                 _ = CloseStartMenuAsync();
             }
@@ -3460,6 +4133,7 @@ public partial class MainWindow : NekoWindow
         PerformancePolicy.Changed -= OnPerformancePolicyChanged;
         ThemeManager.ThemeChanged -= OnThemeChanged;
         L.LanguageChanged -= OnLanguageChanged;
+        CreatorToolCatalog.Changed -= OnCreatorToolCatalogChanged;
         WallpaperService.Instance.Changed -= OnWallpaperChanged;
         _currentHost = null;
         foreach (string id in _pageCache.Keys.ToArray()) ReleasePage(id);

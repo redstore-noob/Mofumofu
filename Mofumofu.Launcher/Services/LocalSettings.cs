@@ -69,6 +69,9 @@ public sealed class LocalSettings
 
     /// <summary>岛式铺满：开启后面板沿所在边铺满（保留间距与圆角）；关闭则长度随内容。</summary>
     public bool StartBarIslandFill { get; set; }
+
+    /// <summary>开始菜单全屏：开启后点开始按钮改为铺满内容区的启动台（图标网格 + 搜索框），关闭则用卡片式菜单。</summary>
+    public bool StartMenuFullscreen { get; set; }
     public bool PanelBlur { get; set; } = true;
 
     /// <summary>强调色控件在悬停 / 选中 / 开启时的辉光。</summary>

@@ -151,6 +151,8 @@ public sealed class PerformancePolicyTests : IDisposable
     [Fact]
     public void Suspending_animations_does_not_touch_the_user_setting()
     {
+        bool previousSuspended = UiAnimations.Suspended;
+        UiAnimations.Suspended = false;
         bool previousEnabled = UiAnimations.Enabled;
         bool userSetting = LocalSettings.Current.UiAnimations;
         try
@@ -183,6 +185,7 @@ public sealed class PerformancePolicyTests : IDisposable
         {
             UiAnimations.Suspended = false;
             UiAnimations.Enabled = previousEnabled;
+            UiAnimations.Suspended = previousSuspended;
         }
     }
 

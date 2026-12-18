@@ -31,7 +31,7 @@
         </controls:PageHeader>
 
         <!-- 工具导航 + 工具页：标准 NekoSideView，导航项由 CreatorToolCatalog 动态生成，
-             内容区切换走 NekoSideView 自带的竖向漂移动画 -->
+             内容区切换走 NekoSideView 自带的推页动画 -->
         <neko:NekoSideView x:Name="ToolSide" Grid.Row="1" Margin="0,2,0,0"
                            CollapseHint="{DynamicResource L.Shell.SideView.Collapse}"
                            ExpandHint="{DynamicResource L.Shell.SideView.Expand}"

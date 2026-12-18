@@ -125,6 +125,8 @@
   "Settings.Appearance.StartBar.StyleHint": "Сплошная: полоса вдоль края. Островок: отдельная панель с отступом от края, размер по содержимому",
   "Settings.Appearance.StartBar.IslandFill": "Заполнять край",
   "Settings.Appearance.StartBar.IslandFillHint": "Вкл: панель-островок растягивается вдоль края, отступ и скругления сохраняются. Выкл: размер по содержимому",
+  "Settings.Appearance.StartBar.StartMenuFullscreen": "Полноэкранное меню «Пуск»",
+  "Settings.Appearance.StartBar.StartMenuFullscreenHint": "Кнопка «Пуск» заполняет область окна сеткой значков в стиле Launchpad (с поиском)",
   "Settings.Network.Download.Title": "Загрузка",
   "Settings.Network.Download.Source": "Источник загрузки",
   "Settings.Network.Download.SourceMirror": "Зеркало (BMCLAPI)",

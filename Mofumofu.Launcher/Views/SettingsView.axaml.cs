@@ -260,6 +260,7 @@ public partial class SettingsView : UserControl, IRetainedPage
         StartBarMergedToggle.IsChecked = settings.StartBarMerged;
         StartBarStyleCombo.SelectedIndex = settings.StartBarStyle?.Trim().ToLowerInvariant() == "island" ? 1 : 0;
         StartBarIslandFillToggle.IsChecked = settings.StartBarIslandFill;
+        StartMenuFullscreenToggle.IsChecked = settings.StartMenuFullscreen;
         UpdateStartBarControlsEnabled();
     }
 
@@ -342,18 +343,19 @@ public partial class SettingsView : UserControl, IRetainedPage
         }
 
         // 动画打在整个内容区（ScrollViewer）上而不是单个面板上：面板在 ScrollViewer 里会被裁掉转角，
-        // 而且各面板是竖着排的 StackPanel，没法叠在一起。旧内容先顺着方向荡出去，送完再换页荡进来。
+        // 而且各面板是竖着排的 StackPanel，没法叠在一起。旧内容先顺着方向被推走，送完再换页推入——
+        // 用的是和侧栏内置内容区同一套推页引擎。
         bool animateOut = UiAnimations.Enabled && previous != index
                           && previous >= 0 && previous < _tabPanels.Length
                           && _tabPanels[previous]?.IsVisible == true;
         if (animateOut)
         {
-            UiAnimations.SwingOut(ContentScroll, direction, () =>
+            UiAnimations.PushOut(ContentScroll, direction, () =>
             {
                 _activeTab = index;
                 ContentScroll.Offset = new Avalonia.Vector(0, 0);
                 ApplySearch(_searchBox?.Text);
-                UiAnimations.SwingIn(ContentScroll, direction);
+                UiAnimations.PushIn(ContentScroll, direction);
             });
             return;
         }
@@ -362,7 +364,7 @@ public partial class SettingsView : UserControl, IRetainedPage
         ContentScroll.Offset = new Avalonia.Vector(0, 0);
         // 无动画分支必须同步刷新面板可见性；否则 SelectedIndex 变了，内容还停在上一页。
         ApplySearch(_searchBox?.Text);
-        UiAnimations.SwingIn(ContentScroll, direction);
+        UiAnimations.PushIn(ContentScroll, direction);
     }
 
     private void OnSideSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -1109,7 +1111,7 @@ public partial class SettingsView : UserControl, IRetainedPage
             Background = ThemeTokens.Brush("NekoCardSoftBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             Padding = new Thickness(18),
             Child = picker,
         };
@@ -1119,7 +1121,7 @@ public partial class SettingsView : UserControl, IRetainedPage
             Background = ThemeTokens.Brush("NekoCardSoftBrush"),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
-            CornerRadius = NekoShape.Card,
+            CornerRadius = UiShapes.Card,
             Padding = new Thickness(18),
             Child = new StackPanel
             {
@@ -1231,7 +1233,7 @@ public partial class SettingsView : UserControl, IRetainedPage
         {
             Width = size,
             Height = size,
-            CornerRadius = NekoShape.Full,
+            CornerRadius = UiShapes.Full,
             Background = new SolidColorBrush(color),
             BorderThickness = new Thickness(1),
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
@@ -1484,6 +1486,16 @@ public partial class SettingsView : UserControl, IRetainedPage
 
         LocalSettings.Current.StartBarAutoHide = StartBarAutoHideToggle.IsChecked == true;
         LocalSettings.Save();
+        RequestAppearanceApply();
+    }
+
+    private void OnStartMenuFullscreenChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+
+        LocalSettings.Current.StartMenuFullscreen = StartMenuFullscreenToggle.IsChecked == true;
+        LocalSettings.Save();
+        // 主窗口会把已经开着的浮层按新模式收掉，下次点开始按新模式打开。
         RequestAppearanceApply();
     }
 
@@ -2197,6 +2209,7 @@ public partial class SettingsView : UserControl, IRetainedPage
     private ToggleSwitch StartBarIslandFillToggle => Part<ToggleSwitch>(Tab.Appearance);
     private ComboBox StartBarPlacementCombo => Part<ComboBox>(Tab.Appearance);
     private ToggleSwitch StartBarAutoHideToggle => Part<ToggleSwitch>(Tab.Appearance);
+    private ToggleSwitch StartMenuFullscreenToggle => Part<ToggleSwitch>(Tab.Appearance);
 
     private ComboBox DownloadSourceCombo => Part<ComboBox>(Tab.Network);
     private ComboBox DownloadFallbackCombo => Part<ComboBox>(Tab.Network);

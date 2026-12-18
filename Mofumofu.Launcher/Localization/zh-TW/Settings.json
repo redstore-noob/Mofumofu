@@ -125,6 +125,8 @@
   "Settings.Appearance.StartBar.StyleHint": "陸式整條貼邊；島式為貼邊懸浮的獨立面板，長度隨內容",
   "Settings.Appearance.StartBar.IslandFill": "鋪滿邊緣",
   "Settings.Appearance.StartBar.IslandFillHint": "開啟後島式面板沿邊鋪滿（保留間距與圓角）；關閉則長度隨內容",
+  "Settings.Appearance.StartBar.StartMenuFullscreen": "全螢幕開始選單",
+  "Settings.Appearance.StartBar.StartMenuFullscreenHint": "點開始按鈕時鋪滿視窗內容區，改成啟動台風格的圖示網格（附搜尋框）",
   "Settings.Network.Download.Title": "下載",
   "Settings.Network.Download.Source": "下載源",
   "Settings.Network.Download.SourceMirror": "鏡像源（BMCLAPI）",

@@ -127,6 +127,8 @@
   "Settings.Appearance.StartBar.StyleHint": "Land: a full-width strip along the edge. Island: a floating panel inset from the edge, sized to its content",
   "Settings.Appearance.StartBar.IslandFill": "Fill the edge",
   "Settings.Appearance.StartBar.IslandFillHint": "On: the island panel spans the edge, keeping its inset and rounded corners. Off: sized to its content",
+  "Settings.Appearance.StartBar.StartMenuFullscreen": "Full-screen start menu",
+  "Settings.Appearance.StartBar.StartMenuFullscreenHint": "The start button fills the window content area with a Launchpad-style icon grid (with search)",
   "Settings.Network.Download.Title": "Downloads",
   "Settings.Network.Download.Source": "Download source",
   "Settings.Network.Download.SourceMirror": "Mirror (BMCLAPI)",

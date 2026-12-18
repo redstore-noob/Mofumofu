@@ -127,7 +127,7 @@ public partial class CreatorView
                 {
                     Width = 26,
                     Height = 26,
-                    CornerRadius = NekoShape.IconContainer,
+                    CornerRadius = UiShapes.IconContainer,
                     BorderThickness = new Thickness(1),
                     BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
                     Background = TryColorBrush(stops[i]),
@@ -169,7 +169,7 @@ public partial class CreatorView
                 {
                     Width = 22,
                     Height = 30,
-                    CornerRadius = NekoShape.IconContainer,
+                    CornerRadius = UiShapes.IconContainer,
                     Background = Brushes.Transparent,
                     Cursor = new Cursor(StandardCursorType.SizeNorthSouth),
                     Child = new IconParkIcon

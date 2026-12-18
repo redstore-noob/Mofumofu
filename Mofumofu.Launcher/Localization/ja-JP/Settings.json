@@ -125,6 +125,8 @@
   "Settings.Appearance.StartBar.StyleHint": "ランド：端に沿って帯状に配置。アイランド：端から少し離した浮遊パネル、幅は内容に連動",
   "Settings.Appearance.StartBar.IslandFill": "端まで広げる",
   "Settings.Appearance.StartBar.IslandFillHint": "オン：アイランドパネルを端まで広げる（余白と角丸は維持）。オフ：幅は内容に連動",
+  "Settings.Appearance.StartBar.StartMenuFullscreen": "全画面のスタートメニュー",
+  "Settings.Appearance.StartBar.StartMenuFullscreenHint": "スタートボタンを押すとウィンドウ内容領域いっぱいに、Launchpad 風のアイコングリッド（検索付き）を表示",
   "Settings.Network.Download.Title": "ダウンロード",
   "Settings.Network.Download.Source": "ダウンロードソース",
   "Settings.Network.Download.SourceMirror": "ミラーソース（BMCLAPI）",

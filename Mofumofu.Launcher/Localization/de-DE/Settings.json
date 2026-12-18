@@ -125,6 +125,8 @@
   "Settings.Appearance.StartBar.StyleHint": "Land: durchgehende Leiste am Rand. Insel: schwebendes Panel mit Abstand zum Rand, Größe nach Inhalt",
   "Settings.Appearance.StartBar.IslandFill": "Rand füllen",
   "Settings.Appearance.StartBar.IslandFillHint": "An: das Insel-Panel füllt den Rand aus, Abstand und runde Ecken bleiben. Aus: Größe nach Inhalt",
+  "Settings.Appearance.StartBar.StartMenuFullscreen": "Startmenü im Vollbild",
+  "Settings.Appearance.StartBar.StartMenuFullscreenHint": "Die Start-Schaltfläche füllt den Inhaltsbereich mit einem Icon-Raster im Launchpad-Stil (mit Suche)",
   "Settings.Network.Download.Title": "Download",
   "Settings.Network.Download.Source": "Download-Quelle",
   "Settings.Network.Download.SourceMirror": "Spiegelserver (BMCLAPI)",

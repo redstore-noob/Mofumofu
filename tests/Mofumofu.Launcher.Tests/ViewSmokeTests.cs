@@ -82,6 +82,38 @@ public class ViewSmokeTests
     }
 
     [Fact]
+    public void CreatorViewPrewarmsBuiltinToolPagesSoEntryIsInstant()
+    {
+        HeadlessUi.Run(() =>
+        {
+            Prepare();
+
+            var view = new CreatorView();
+            Window window = Host(view);
+
+            NekoSideView side = view.GetVisualDescendants().OfType<NekoSideView>().First();
+            // 让空闲预热（Background 优先级）把剩下的内置工具页建完。
+            Dispatcher.UIThread.RunJobs();
+
+            // 每个内置工具的导航项上都挂着已建好的页面外壳：之后进入任何一个界面都不需要现建整棵页面树。
+            foreach (var item in side.Items.OfType<NekoSideViewItem>())
+            {
+                string id = (string)item.Tag!;
+                if (CreatorToolCatalog.FindFactory(id) is not null) continue;
+                Assert.NotNull(item.Content);
+            }
+
+            // 预热之后再切页：内容直接由 NekoSideView 推入，不会有新页面被现建。
+            int built = side.Items.OfType<NekoSideViewItem>().Count(i => i.Content is not null);
+            side.SelectedIndex = side.Items.Count - 1;
+            Relayout(window);
+            Assert.Equal(built, side.Items.OfType<NekoSideViewItem>().Count(i => i.Content is not null));
+
+            window.Close();
+        });
+    }
+
+    [Fact]
     public void OnlineViewSwitchesHostAndJoinTabs()
     {
         HeadlessUi.Run(() =>
