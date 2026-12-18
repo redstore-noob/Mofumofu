@@ -1060,7 +1060,7 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 - **主页分格恢复**：`HomeView` 与 `LocalSettings` 不再把用户保存的零值网格配置夹到最小值，格子尺寸回到原有比例。
 - **原生滚动条重写**：NekoUI 与 OreUI 的 `ScrollBar` 直接改原生模板，去掉移动 / 展开动画，滑块宽度在展开状态间保持恒定；`ScrollBarThemeTests` 覆盖模板无过渡、方向正确与风格切换无残留。
 - **壁纸与 NekoUI 毛玻璃**：修复外观设置零值被覆盖导致「总有一套 UI 无法加载壁纸」；NekoUI 恢复毛玻璃与背景黑白遮罩，OreUI 保持硬边纯色；`WallpaperGlassSurfaceTests` 覆盖 NekoUI 背景不透明度为 0 时仍显示壁纸、OreUI 往返恢复 Neko 玻璃、遮罩压暗为 0 时仍保留黑白遮罩以及并发加载取最新图。
-- **面板与返回按钮可见性**：`PageHeader` 返回按钮补上不透明底色与可见描边，NekoUI / OreUI 双主题都有对比度。
+- **面板与返回按钮可见性**：`PageHeader` 以及账户页、MofuAgent 自绘顶栏的左上角返回按钮统一挂 `page-back`，补上不透明底色与可见描边，NekoUI / OreUI 深浅四态都有对比度；`NekoCard` 的 `ControlTheme` 圆角改用 `{StaticResource ShapeCard}`，避开 Avalonia 12 在卡片直接作为 `Window.Content` 时 `{DynamicResource ShapeCard}` 触发 `ValueStore` 重复键异常（OreUI 仍由独立 `ControlTheme` 覆盖为 0）。
 
 ### 19.2 交互、设置与工具页
 - **调试页拆成两个窗口**：调试页不再只展示 NekoUI，改为两个入口分别弹出所有 NekoUI 控件与所有 OreUI 控件展示窗口；`ControlGalleryTests` 覆盖两个窗口的主题隔离与调试页入口。
@@ -1076,7 +1076,7 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 
 ### 19.3 验证
 - `dotnet build Mofumofu.slnx -v q`：0 错误。
-- `dotnet test tests/Mofumofu.Launcher.Tests --no-build --blame-hang-timeout 180s`：407 项全部通过（约 2 分 19 秒）。
+- `dotnet test tests/Mofumofu.Launcher.Tests --no-build --blame-hang-timeout 180s`：408 项全部通过（约 1 分 58 秒）。
 - `dotnet test tests/MofuCore.Tests/MofuCore.Tests.csproj`：91 项全部通过。
 - 无头抓帧核对过 NekoUI 工具列表（深 / 浅 / 窄窗）、10 个内置工具独立页、OreUI 工具列表与工具页；未在带显示器的机器上实测真机帧时间与实际观感。
 
