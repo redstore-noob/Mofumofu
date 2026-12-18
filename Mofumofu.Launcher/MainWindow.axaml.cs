@@ -4065,58 +4065,11 @@ public partial class MainWindow : NekoWindow
         }
     }
 
-    /// <summary>点开下载总进度环：列出全部当前下载任务。</summary>
+    /// <summary>点开下载总进度环：列出全部当前下载任务；面板自带进度条并实时刷新。</summary>
     private void OnDownloadRingClicked(object? sender, EventArgs e)
     {
-        List<DownloadTaskSnapshot> snapshots = DownloadTaskService.Snapshots.ToList();
-
         var panel = MofuDialog.Stack(520, 10);
-        if (snapshots.Count == 0)
-        {
-            panel.Children.Add(MofuDialog.Message(L.T("Shell.Download.NoTasks", "当前没有下载任务。")));
-        }
-        else
-        {
-            panel.Children.Add(MofuDialog.Message(
-                L.T("Shell.Download.Title", "当前下载任务（{0}）", snapshots.Count)));
-
-            foreach (DownloadTaskSnapshot snapshot in snapshots)
-            {
-                panel.Children.Add(new TextBlock
-                {
-                    Text = "#" + snapshot.ShortId + "  " + snapshot.Title,
-                    FontSize = 12.5,
-                    FontWeight = FontWeight.SemiBold,
-                    Foreground = ThemeTokens.Brush("NekoTextBrush"),
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                });
-
-                panel.Children.Add(new TextBlock
-                {
-                    Text = string.Join(" · ", new[]
-                    {
-                        L.T("Shell.Download.State." + snapshot.State, snapshot.State.ToString()),
-                        snapshot.Percent.ToString("0") + "%",
-                        snapshot.SpeedText,
-                        snapshot.SizeText,
-                    }),
-                    FontSize = 11.5,
-                    Foreground = ThemeTokens.Brush("NekoMutedBrush"),
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                });
-
-                if (!string.IsNullOrWhiteSpace(snapshot.Detail))
-                {
-                    panel.Children.Add(new TextBlock
-                    {
-                        Text = snapshot.Detail,
-                        FontSize = 11,
-                        Foreground = ThemeTokens.Brush("NekoDimBrush"),
-                        TextWrapping = TextWrapping.Wrap,
-                    });
-                }
-            }
-        }
+        panel.Children.Add(new DownloadTasksPanel());
 
         Button close = MofuDialog.Secondary(L.T("Common.Close", "关闭"), () => { });
         close.Click += (_, _) => MofuDialog.Close(close);
