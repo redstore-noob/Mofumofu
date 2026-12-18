@@ -23,6 +23,9 @@ public static class Localization
 
     private static readonly List<string> AppliedKeys = [];
     private static readonly object Gate = new();
+    private static bool _tablesLoaded;
+    private static string? _appliedLanguage;
+    private static Application? _appliedApplication;
 
     public sealed record LanguageOption(string Code, string Name, string FlagImage);
 
@@ -128,31 +131,44 @@ public static class Localization
         {
             lock (Gate)
             {
-                foreach (var key in AppliedKeys)
+                // 语言没变且资源仍在时不做整批删除 / 重写：应用级资源字典每次写入都会通知
+                // 所有已挂载窗口刷新整棵可视树，重复初始化或重复选择同一语言不应触发这轮风暴。
+                bool upToDate = ReferenceEquals(_appliedApplication, app)
+                    && string.Equals(_appliedLanguage, resolved, StringComparison.OrdinalIgnoreCase)
+                    && AppliedKeys.Count > 0
+                    && app.Resources.ContainsKey(ResourcePrefix + AppliedKeys[0]);
+
+                if (!upToDate)
                 {
-                    app.Resources.Remove(ResourcePrefix + key);
-                }
-
-                AppliedKeys.Clear();
-
-                foreach (var language in new[] { resolved, FallbackLanguage })
-                {
-                    if (!Tables.TryGetValue(language, out var table)) continue;
-
-                    foreach (var (key, value) in table)
+                    foreach (var key in AppliedKeys)
                     {
-                        var resourceKey = ResourcePrefix + key;
-                        // 主语言先写；回退语言只补缺，不覆盖主语言
-                        if (app.Resources.ContainsKey(resourceKey) && language != resolved) continue;
-                        app.Resources[resourceKey] = value;
-                        if (language == resolved) AppliedKeys.Add(key);
+                        app.Resources.Remove(ResourcePrefix + key);
                     }
 
-                    if (language != resolved) continue;
-                    foreach (var (key, _) in table)
+                    AppliedKeys.Clear();
+
+                    foreach (var language in new[] { resolved, FallbackLanguage })
                     {
-                        if (!AppliedKeys.Contains(key)) AppliedKeys.Add(key);
+                        if (!Tables.TryGetValue(language, out var table)) continue;
+
+                        foreach (var (key, value) in table)
+                        {
+                            var resourceKey = ResourcePrefix + key;
+                            // 主语言先写；回退语言只补缺，不覆盖主语言
+                            if (app.Resources.ContainsKey(resourceKey) && language != resolved) continue;
+                            app.Resources[resourceKey] = value;
+                            if (language == resolved) AppliedKeys.Add(key);
+                        }
+
+                        if (language != resolved) continue;
+                        foreach (var (key, _) in table)
+                        {
+                            if (!AppliedKeys.Contains(key)) AppliedKeys.Add(key);
+                        }
                     }
+
+                    _appliedLanguage = resolved;
+                    _appliedApplication = app;
                 }
             }
         }
@@ -201,6 +217,9 @@ public static class Localization
     {
         lock (Gate)
         {
+            // 语言表来自嵌入资源，运行期不会变化；重复 Initialize 不必反复解析 100+ 个 JSON。
+            if (_tablesLoaded) return;
+
             Tables.Clear();
 
             foreach (var option in Languages)
@@ -213,6 +232,8 @@ public static class Localization
             {
                 Tables[DefaultLanguage] = new Dictionary<string, string>(StringComparer.Ordinal);
             }
+
+            _tablesLoaded = true;
         }
     }
 
