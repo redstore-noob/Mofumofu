@@ -1100,7 +1100,7 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 - 新增 `HomeWidgetLayoutTests`：两套界面下默认网格、默认占位与宿主边界字符串完全一致；自定义布局在风格往返切换后不变。
 
 ### 20.4 验证
-- `dotnet build Mofumofu.slnx -v q`：0 错误，20 个警告。
-- `dotnet test tests/Mofumofu.Launcher.Tests --no-build --blame-hang-timeout 180s`：415 项全部通过（约 2 分 46 秒）。
+- `dotnet build Mofumofu.slnx -v q`：0 错误。
+- `dotnet test tests/Mofumofu.Launcher.Tests --no-build --blame-hang-timeout 180s`：415 项全部通过（约 3 分钟）。
 - `dotnet test tests/MofuCore.Tests/MofuCore.Tests.csproj`：91 项全部通过（约 221 毫秒）。
 - 无头抓帧核对过：OreUI 插件页顶部按钮文字完整、下载安装独立页（左上角返回与标题）、实例页列表（名称/时间/版本加载器两行排布）与 Replay 子页、工具列表 8 项；未在带显示器的机器上实测真机观感。
