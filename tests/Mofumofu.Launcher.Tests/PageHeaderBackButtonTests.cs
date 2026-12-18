@@ -1,11 +1,15 @@
+using System;
+using System.IO;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using MofuCore.Config;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
+using Mofumofu.Launcher.Views;
 using Xunit;
 
 namespace Mofumofu.Launcher.Tests;
@@ -51,6 +55,83 @@ public class PageHeaderBackButtonTests
         });
     }
 
+    [Fact]
+    public void AccountAndAgentTopBarBackButtonsUsePageBackStyleInBothUiStyles()
+    {
+        HeadlessUi.Run(() =>
+        {
+            var settings = LocalSettings.Current;
+            string originalStyle = settings.UiStyle;
+            string originalTheme = settings.Theme;
+            string originalRoot = YamlRead.DataRoot;
+            DirectoryInfo? root = null;
+            try
+            {
+                root = Directory.CreateDirectory(Path.Combine(
+                    AppContext.BaseDirectory, "test-data", "back-button-" + Guid.NewGuid().ToString("N")));
+                YamlRead.DataRoot = root.FullName;
+
+                var cases = new[]
+                {
+                    ("neko", "light", "#FFFFFF", "#3D0B1119", new Thickness(1)),
+                    ("neko", "dark", "#1A2332", "#40FFFFFF", new Thickness(1)),
+                    ("oreui", "light", "#D0D1D5", "#59595B", new Thickness(2)),
+                    ("oreui", "dark", "#48494A", "#1E1E1F", new Thickness(2)),
+                };
+
+                foreach ((string uiStyle, string theme, string background, string border, Thickness thickness) in cases)
+                {
+                    settings.UiStyle = uiStyle;
+                    settings.Theme = theme;
+                    ThemeManager.Apply(theme, "klein");
+
+                    // 账户页与 MofuAgent 都是自绘顶栏，没有复用 PageHeader，必须同样挂上 page-back。
+                    AssertNamedBackButton(new AccountView(), "AccountBackButton",
+                        uiStyle, theme, background, border, thickness);
+                    AssertNamedBackButton(new AgentChatPage(), "AgentBackButton",
+                        uiStyle, theme, background, border, thickness);
+                }
+            }
+            finally
+            {
+                settings.UiStyle = originalStyle;
+                settings.Theme = originalTheme;
+                ThemeManager.Apply(originalTheme, settings.AccentColor);
+                YamlRead.DataRoot = originalRoot;
+                try { root?.Delete(recursive: true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        });
+    }
+
+    private static void AssertNamedBackButton(
+        Control view, string name, string uiStyle, string theme,
+        string expectedBackground, string expectedBorder, Thickness expectedThickness)
+    {
+        var window = new Window { Width = 1000, Height = 700, Content = view };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.Measure(new Size(1000, 700));
+            window.Arrange(new Rect(0, 0, 1000, 700));
+            Dispatcher.UIThread.RunJobs();
+
+            Button button = window.GetVisualDescendants().OfType<Button>()
+                .FirstOrDefault(candidate => candidate.Name == name)
+                ?? throw new Xunit.Sdk.XunitException($"未找到返回按钮 {name}（{uiStyle}/{theme}）");
+
+            Assert.True(button.Classes.Contains("page-back"));
+            AssertButtonSurface(button, expectedBackground, expectedBorder, expectedThickness);
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
     private static void AssertBackButton(
         string uiStyle, string theme, string expectedBackground, string expectedBorder, Thickness expectedThickness)
     {
@@ -70,16 +151,22 @@ public class PageHeaderBackButtonTests
                 ?? throw new Xunit.Sdk.XunitException($"未找到返回按钮（{uiStyle}/{theme}）");
 
             Assert.True(button.Classes.Contains("page-back"));
-            Color background = ColorOf(button.Background);
-            Assert.Equal(Color.Parse(expectedBackground), background);
-            Assert.Equal((byte)255, background.A);
-            Assert.Equal(Color.Parse(expectedBorder), ColorOf(button.BorderBrush));
-            Assert.Equal(expectedThickness, button.BorderThickness);
-            Assert.Equal(Color.Parse(expectedBackground), ColorOf(button.Background));
+            AssertButtonSurface(button, expectedBackground, expectedBorder, expectedThickness);
         }
         finally
         {
             window.Close();
         }
+    }
+
+    private static void AssertButtonSurface(
+        Button button, string expectedBackground, string expectedBorder, Thickness expectedThickness)
+    {
+        Color background = ColorOf(button.Background);
+        Assert.Equal(Color.Parse(expectedBackground), background);
+        Assert.Equal((byte)255, background.A);
+        Assert.Equal(Color.Parse(expectedBorder), ColorOf(button.BorderBrush));
+        Assert.Equal(expectedThickness, button.BorderThickness);
+        Assert.Equal(Color.Parse(expectedBackground), ColorOf(button.Background));
     }
 }

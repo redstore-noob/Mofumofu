@@ -279,7 +279,7 @@
 
             <!-- 顶栏：返回 + 账号芯片 …… 添加账号 -->
             <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" Margin="16">
-                <Button Classes="round" Width="32" Height="32" CornerRadius="{DynamicResource ShapeIconButton}"
+                <Button x:Name="AccountBackButton" Classes="round page-back" Width="32" Height="32" CornerRadius="{DynamicResource ShapeIconButton}"
                         ToolTip.Tip="{DynamicResource L.Common.Back}"
                         Click="OnBackClick">
                     <neko:IconParkIcon Kind="IconArrowLeft" Width="16" Height="16" />

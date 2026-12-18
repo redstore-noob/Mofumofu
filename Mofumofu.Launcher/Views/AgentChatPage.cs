@@ -166,7 +166,11 @@ public partial class AgentChatPage : UserControl
             Height = 48,
             Margin = new Thickness(0, 0, 0, 10),
         };
-        grid.Children.Add(IconButton("IconArrowLeft", L.T("Agent.Chat.Back", "返回桌面"), () => Shell.BackToDesktop()));
+        Button backButton = IconButton("IconArrowLeft", L.T("Agent.Chat.Back", "返回桌面"), () => Shell.BackToDesktop());
+        backButton.Name = "AgentBackButton";
+        // 与其他页面左上角返回按钮一致：不透明底 + 可见描边，避免页面背景透出后只剩一个隐约的箭头。
+        backButton.Classes.Add("page-back");
+        grid.Children.Add(backButton);
 
         var title = new StackPanel
         {
