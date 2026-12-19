@@ -1,0 +1,43 @@
+# 由 nFPM 生成 deb / rpm / Arch Linux 包。
+# 这是模板配置：.github/scripts/build_linux_packages.py 会把各包格式要求的
+# 版本、发布号和依赖替换进临时配置，再调用 nFPM。这样预览版排序规则保留在各平台原生字段中。
+name: mofumofu
+arch: amd64
+platform: linux
+# 版本字段已经是各包格式的最终写法，由脚本填入；关闭 semver 重新解析，避免预览后缀被拆错。
+version_schema: none
+version: "@@VERSION@@"
+release: "@@RELEASE@@"
+section: games
+priority: optional
+maintainer: "redstore-noob <redstore-noob@users.noreply.github.com>"
+description: |
+  Mofumofu Launcher - Minecraft launcher.
+  Minecraft launcher based on .NET 10 + Avalonia UI.
+vendor: Mofumofu
+homepage: https://github.com/redstore-noob/Mofumofu
+license: Apache-2.0
+archlinux:
+  packager: "Mofumofu CI"
+depends:
+@@DEPENDS@@
+contents:
+  - src: publish/linux-x64
+    dst: /usr/lib/mofumofu
+    type: tree
+  - src: LICENSE
+    dst: /usr/share/doc/mofumofu/LICENSE
+    file_info:
+      mode: 0644
+  - src: Mofumofu.Launcher/Assets/appicon.png
+    dst: /usr/share/icons/hicolor/512x512/apps/mofumofu.png
+    file_info:
+      mode: 0644
+  - src: packaging/linux/mofumofu.desktop
+    dst: /usr/share/applications/mofumofu.desktop
+    file_info:
+      mode: 0644
+  - src: packaging/linux/mofumofu.sh
+    dst: /usr/bin/mofumofu
+    file_info:
+      mode: 0755

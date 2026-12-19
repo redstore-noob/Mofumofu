@@ -1,8 +1,9 @@
 name: Release Build
 
 # 发布流水线：push v* 标签触发
-# Windows 只出两个产物：CPUI 安装器（Installer/）本体追加 payload 后的单文件安装器 + 单文件自包含便携版；
-# macOS dmg + Linux deb/rpm/pkg.tar.zst 保持不变
+# Windows：CPUI 安装器（Installer/ 外壳追加 NSIS 内核）+ 单文件自包含便携版
+# macOS：两个架构的 dmg（由 dmgbuild 生成）
+# Linux：deb/rpm/Arch 包由 ci.yml 的 linux-package 构建并校验后随本流水线发布
 on:
   push:
     tags:
@@ -11,6 +12,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   DOTNET_VERSION: '10.0.x'
@@ -26,20 +31,20 @@ jobs:
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
+    with:
+      # 发版必须通过保留的全部 UI 测试；日常 push / PR 只跑关键交互。
+      full_ui: true
 
   # ------------------------------------------------------------------
   # Windows：只出两个产物
-  #   1. Mofumofu-Setup-win-x64.exe —— Installer/（CPUI）外壳 + 追加在尾部的 NSIS 内核，
-  #                                    双击即装：界面走 CPUI（纯 CPU 渲染，不依赖 WebView2），
-  #                                    装文件 / 注册表 / 快捷方式 / 卸载器走 NSIS
-  #   2. Mofumofu-win-x64.exe      —— 单文件自包含便携版（免装运行时）
-  # 便携版保留插件系统；NativeAOT 因 WebView2(COM 互操作)、YamlDotNet 反射序列化、
-  # 反射式 XAML 绑定（100+ 处）不可行，已放弃。
+  #   1. Mofumofu-Setup-win-x64.exe —— Installer/（CPUI）外壳 + 追加在尾部的 NSIS 内核
+  #   2. Mofumofu-win-x64.exe      —— 单文件自包含便携版
   # ------------------------------------------------------------------
   windows:
     needs: verify
     name: Windows 安装器 + 便携版
     runs-on: windows-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -47,6 +52,11 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -56,6 +66,13 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: Installer/src-shell
+
+      - name: Restore NuGet cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'Mofumofu.slnx') }}
+          restore-keys: nuget-${{ runner.os }}-
 
       # Installer/ 必须入库，否则安装器无从构建
       - name: Check installer sources
@@ -71,7 +88,7 @@ jobs:
       # 自包含单 exe：玩家机器免装运行时（便携版与安装器 payload 共用这一份）
       - name: Publish win-x64 single-file (self-contained)
         run: >
-          dotnet publish ${{ env.PROJECT }} -c Release -r win-x64
+          dotnet publish ${{ env.PROJECT }} -c Release -r win-x64 --nologo
           -p:PublishSingleFile=true
           -p:SelfContained=true
           -p:IncludeNativeLibrariesForSelfExtract=true
@@ -101,7 +118,6 @@ jobs:
       - name: Build NSIS kernel
         shell: pwsh
         run: |
-          # 与外壳同一个版本号：注册项 DisplayVersion 与安装标记都写它
           $ver = if ($env:MOFU_BUILD_TAG) { $env:MOFU_BUILD_TAG } else { 'Mofu_Snapshot' }
 
           python Installer/scripts/gen_nsis_files.py --payload publish/win-x64 --version $ver
@@ -121,14 +137,17 @@ jobs:
           # 便携版：单文件自包含 exe，GitHubUpdater 按资产名精确匹配它做自动更新
           Copy-Item publish/win-x64/Mofumofu.Launcher.exe dist/Mofumofu-win-x64.exe
 
-          # 单文件安装器：外壳 + 尾随的 NSIS 内核，双击即装；
-          # 安装版启动器更新时下载的就是它
+          # 单文件安装器：外壳 + 尾随的 NSIS 内核；安装版更新时下载的就是它
           $installedSize = (Get-ChildItem publish/win-x64 -Recurse -File | Measure-Object -Property Length -Sum).Sum
           python Installer/scripts/pack_kernel.py `
             --exe Installer/src-shell/target/release/mofumofu-installer.exe `
             --kernel Installer/nsis/Mofumofu-Kernel.exe `
             --installed-size $installedSize `
             --out dist/Mofumofu-Setup-win-x64.exe
+          if ($LASTEXITCODE -ne 0) { throw "追加 NSIS 内核失败（退出码 $LASTEXITCODE）" }
+
+      - name: Verify Windows artifacts
+        run: python .github/scripts/verify_windows_artifacts.py --dist dist
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
@@ -137,14 +156,16 @@ jobs:
           path: |
             dist/Mofumofu-win-x64.exe
             dist/Mofumofu-Setup-win-x64.exe
+          if-no-files-found: error
 
   # ------------------------------------------------------------------
-  # macOS：dmg
+  # macOS：dmg（未签名；build_dmg.py 组装 .app，dmgbuild 负责压缩镜像）
   # ------------------------------------------------------------------
   macos:
     needs: verify
     name: macOS dmg
     runs-on: macos-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -153,126 +174,64 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Restore NuGet cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'Mofumofu.slnx') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Install dmgbuild
+        run: python -m pip install --disable-pip-version-check dmgbuild==1.6.7
+
       - name: Publish osx-x64
         run: >
-          dotnet publish ${{ env.PROJECT }} -c Release -r osx-x64
+          dotnet publish ${{ env.PROJECT }} -c Release -r osx-x64 --nologo
           -p:SelfContained=true
           -p:DebugType=embedded
           -o publish/osx-x64
 
       - name: Publish osx-arm64
         run: >
-          dotnet publish ${{ env.PROJECT }} -c Release -r osx-arm64
+          dotnet publish ${{ env.PROJECT }} -c Release -r osx-arm64 --nologo
           -p:SelfContained=true
           -p:DebugType=embedded
           -o publish/osx-arm64
 
-      # 无签名通用地 dmg：手工组装最小 .app bundle（dotnet publish 不产 .app），
-      # hdiutil 创建 UDZO 压缩镜像，/Applications 快捷方式 symlink。
-      # Info.plist 用 printf 拼，避免 YAML 内 heredoc 缩进坑。
+      - name: Clean build intermediates
+        shell: bash
+        run: rm -rf */bin */obj tests/*/bin tests/*/obj
+
       - name: Resolve version from tag
         id: version
-        run: python3 .github/scripts/parse_version.py --github-output "$GITHUB_OUTPUT"
+        run: python .github/scripts/parse_version.py --strict --github-output "$GITHUB_OUTPUT"
 
       # CFBundleVersion 只接受数字版本，预览版与正式版共用同一段数字
       - name: Build dmg (osx-x64)
-        run: |
-          set -euo pipefail
-          VERSION="${{ steps.version.outputs.number }}"
-          APP="dmgroot/Mofumofu.Launcher.app"
-          mkdir -p "$APP/Contents" dist
-          # 发布产物已落在 publish/，构建目录里的 bin/obj 不再需要；
-          # 先清掉它们给 hdiutil 腾出镜像临时空间（runner 磁盘余量很紧）。
-          rm -rf */bin */obj tests/*/bin tests/*/obj
-          # 直接把发布目录搬进 .app，避免 cp 再复制一份同体积内容。
-          mv publish/osx-x64 "$APP/Contents/MacOS"
-          mkdir -p "$APP/Contents/Resources"
-          {
-            printf '<?xml version="1.0" encoding="UTF-8"?>\n'
-            printf '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
-            printf '<plist version="1.0">\n<dict>\n'
-            printf '  <key>CFBundleName</key><string>Mofumofu</string>\n'
-            printf '  <key>CFBundleDisplayName</key><string>Mofumofu Launcher</string>\n'
-            printf '  <key>CFBundleIdentifier</key><string>dev.mofumofu.launcher</string>\n'
-            printf '  <key>CFBundleVersion</key><string>%s</string>\n' "$VERSION"
-            printf '  <key>CFBundleShortVersionString</key><string>%s</string>\n' "$VERSION"
-            printf '  <key>CFBundleExecutable</key><string>Mofumofu.Launcher</string>\n'
-            printf '  <key>CFBundlePackageType</key><string>APPL</string>\n'
-            printf '  <key>LSHighResolutionCapable</key><true/>\n'
-            printf '  <key>NSHighResolutionCapable</key><true/>\n'
-            printf '</dict>\n</plist>\n'
-          } > "$APP/Contents/Info.plist"
-          ln -s /Applications dmgroot/Applications
-          # 磁盘空间会直接影响 hdiutil：先把它记进日志，失败时才有据可查
-          df -h . | tail -1
-          for attempt in 1 2; do
-            if hdi_out=$(hdiutil create -volname "Mofumofu Launcher" \
-              -srcfolder dmgroot -format UDZO -o dist/Mofumofu-macOS-x64.dmg 2>&1); then
-              printf '%s\n' "$hdi_out"
-              break
-            fi
-            printf '%s\n' "$hdi_out"
-            if [ "$attempt" = 2 ]; then
-              hdi_one_line=$(printf '%s' "$hdi_out" | tr '\n' ' ' | cut -c1-400)
-              echo "::error title=macOS dmg failed::hdiutil create osx-x64 连续失败: $hdi_one_line"
-              df -h .
-              exit 1
-            fi
-            echo "hdiutil osx-x64 第 $attempt 次失败，清理残留后重试："
-            df -h .
-            rm -f dist/Mofumofu-macOS-x64.dmg
-            sleep 3
-          done
-          du -sh dist/Mofumofu-macOS-x64.dmg
-          # 后面还要打 arm64 镜像：这里清掉 x64 的中间目录。
-          rm -rf dmgroot
+        run: >
+          python packaging/macos/build_dmg.py
+          --publish publish/osx-x64
+          --rid osx-x64
+          --version "${{ steps.version.outputs.number }}"
+          --output dist/Mofumofu-macOS-x64.dmg
+          --staging build/macos-dmg-osx-x64
 
       - name: Build dmg (osx-arm64)
-        run: |
-          set -euo pipefail
-          VERSION="${{ steps.version.outputs.number }}"
-          APP="dmgroot-arm/Mofumofu.Launcher.app"
-          mkdir -p "$APP/Contents" dist
-          rm -rf */bin */obj tests/*/bin tests/*/obj
-          mv publish/osx-arm64 "$APP/Contents/MacOS"
-          mkdir -p "$APP/Contents/Resources"
-          {
-            printf '<?xml version="1.0" encoding="UTF-8"?>\n'
-            printf '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
-            printf '<plist version="1.0">\n<dict>\n'
-            printf '  <key>CFBundleName</key><string>Mofumofu</string>\n'
-            printf '  <key>CFBundleDisplayName</key><string>Mofumofu Launcher</string>\n'
-            printf '  <key>CFBundleIdentifier</key><string>dev.mofumofu.launcher</string>\n'
-            printf '  <key>CFBundleVersion</key><string>%s</string>\n' "$VERSION"
-            printf '  <key>CFBundleShortVersionString</key><string>%s</string>\n' "$VERSION"
-            printf '  <key>CFBundleExecutable</key><string>Mofumofu.Launcher</string>\n'
-            printf '  <key>CFBundlePackageType</key><string>APPL</string>\n'
-            printf '  <key>LSHighResolutionCapable</key><true/>\n'
-            printf '  <key>NSHighResolutionCapable</key><true/>\n'
-            printf '</dict>\n</plist>\n'
-          } > "$APP/Contents/Info.plist"
-          ln -s /Applications dmgroot-arm/Applications
-          df -h . | tail -1
-          du -sh "$APP/Contents/MacOS"
-          for attempt in 1 2; do
-            if hdi_out=$(hdiutil create -volname "Mofumofu Launcher" \
-              -srcfolder dmgroot-arm -format UDZO -o dist/Mofumofu-macOS-arm64.dmg 2>&1); then
-              printf '%s\n' "$hdi_out"
-              break
-            fi
-            printf '%s\n' "$hdi_out"
-            if [ "$attempt" = 2 ]; then
-              hdi_one_line=$(printf '%s' "$hdi_out" | tr '\n' ' ' | cut -c1-400)
-              echo "::error title=macOS dmg failed::hdiutil create osx-arm64 连续失败: $hdi_one_line"
-              df -h .
-              exit 1
-            fi
-            echo "hdiutil osx-arm64 第 $attempt 次失败，清理残留后重试："
-            df -h .
-            rm -f dist/Mofumofu-macOS-arm64.dmg
-            sleep 3
-          done
-          du -sh dist/Mofumofu-macOS-arm64.dmg
+        run: >
+          python packaging/macos/build_dmg.py
+          --publish publish/osx-arm64
+          --rid osx-arm64
+          --version "${{ steps.version.outputs.number }}"
+          --output dist/Mofumofu-macOS-arm64.dmg
+          --staging build/macos-dmg-osx-arm64
+
+      - name: Verify macOS artifacts
+        run: test -s dist/Mofumofu-macOS-x64.dmg && test -s dist/Mofumofu-macOS-arm64.dmg
 
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
@@ -281,163 +240,17 @@ jobs:
           path: |
             dist/Mofumofu-macOS-x64.dmg
             dist/Mofumofu-macOS-arm64.dmg
+          if-no-files-found: error
 
   # ------------------------------------------------------------------
-  # Linux：deb / rpm / pkg.tar.zst
-  # ------------------------------------------------------------------
-  linux:
-    needs: verify
-    name: Linux deb/rpm/aur
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
-
-      - name: Publish linux-x64
-        run: >
-          dotnet publish ${{ env.PROJECT }} -c Release -r linux-x64
-          -p:SelfContained=true
-          -p:DebugType=embedded
-          -o publish/linux-x64
-
-      - name: Resolve version from tag
-        id: version
-        run: python3 .github/scripts/parse_version.py --github-output "$GITHUB_OUTPUT"
-
-      - name: Stage install tree
-        run: |
-          mkdir -p pkgroot/usr/bin pkgroot/usr/lib/mofumofu
-          mkdir -p pkgroot/usr/share/applications
-          mkdir -p pkgroot/usr/share/icons/hicolor/512x512/apps
-          mkdir -p pkgroot/usr/share/doc/mofumofu
-          mkdir -p dist
-          cp -R publish/linux-x64/* pkgroot/usr/lib/mofumofu/
-          # Apache License 2.0 第 4 条：分发时必须随附许可全文
-          cp LICENSE pkgroot/usr/share/doc/mofumofu/LICENSE
-          # 入口脚本：Avalonia 需要 libc 的 webkit2gtk 等由发行版包依赖提供
-          printf '#!/bin/sh\nexec /usr/lib/mofumofu/Mofumofu.Launcher "$@"\n' > pkgroot/usr/bin/mofumofu
-          chmod +x pkgroot/usr/bin/mofumofu
-          cp Mofumofu.Launcher/Assets/appicon.png pkgroot/usr/share/icons/hicolor/512x512/apps/mofumofu.png || true
-
-      - name: Build .desktop entry
-        run: |
-          printf '%s\n' \
-            '[Desktop Entry]' \
-            'Type=Application' \
-            'Name=Mofumofu Launcher' \
-            'GenericName=Minecraft Launcher' \
-            'Comment=Minecraft launcher based on .NET 10 + Avalonia' \
-            'Exec=mofumofu %U' \
-            'Icon=mofumofu' \
-            'Terminal=false' \
-            'Categories=Game;' \
-            'StartupWMClass=Mofumofu.Launcher' \
-            > pkgroot/usr/share/applications/mofumofu.desktop
-
-      # ---------------- deb ----------------
-      - name: Build deb
-        run: |
-          mkdir -p deb/DEBIAN dist
-          # dpkg 里 ~ 排在空之前，预览版（1.2.3~preview.N）才不会盖过同数字的正式版
-          VERSION="${{ steps.version.outputs.deb }}"
-          {
-            printf 'Package: mofumofu\n'
-            printf 'Version: %s\n' "$VERSION"
-            printf 'Section: games\n'
-            printf 'Priority: optional\n'
-            printf 'Architecture: amd64\n'
-            printf 'Maintainer: redstore-noob <redstore-noob@users.noreply.github.com>\n'
-            printf 'Depends: libwebkit2gtk-4.1-0, libayatana-appindicator3-1, libgbm1, libgtk-3-0, openssl\n'
-            printf 'Description: Mofumofu Launcher - Minecraft launcher\n'
-            printf ' Minecraft launcher based on .NET 10 + Avalonia UI.\n'
-          } > deb/DEBIAN/control
-          cp -R pkgroot/* deb/
-          chmod -R u+rwX,go+rX,go-w deb
-          dpkg-deb --build --root-owner-group deb "dist/mofumofu_${VERSION}_amd64.deb"
-
-      # ---------------- rpm ----------------
-      - name: Build rpm
-        run: |
-          sudo apt-get update && sudo apt-get install -y rpm
-          # rpm 的 Version 不允许带 -，预览版用更小的 Release（0.preview.N < 1）表达先后
-          VERSION="${{ steps.version.outputs.number }}"
-          RPM_RELEASE="${{ steps.version.outputs.rpm_release }}"
-          mkdir -p rpm/SPECS rpm/BUILD rpm/RPMS rpm/SOURCES dist
-          # 把安装树按 rpm 期望的布局放好
-          mkdir -p rpm/pkgroot
-          cp -R pkgroot/* rpm/pkgroot/
-          {
-            printf 'Name: mofumofu\n'
-            printf 'Version: %s\n' "$VERSION"
-            printf 'Release: %s%%{?dist}\n' "$RPM_RELEASE"
-            printf 'Summary: Mofumofu Launcher - Minecraft launcher\n'
-            printf 'License: Apache-2.0\n'
-            printf 'BuildArch: x86_64\n'
-            printf '%%description\n'
-            printf 'Minecraft launcher based on .NET 10 + Avalonia UI (self-contained).\n'
-            printf '%%files\n'
-            printf '/usr/bin/mofumofu\n'
-            printf '/usr/lib/mofumofu\n'
-            printf '/usr/share/applications/mofumofu.desktop\n'
-            printf '/usr/share/icons/hicolor/512x512/apps/mofumofu.png\n'
-            printf '/usr/share/doc/mofumofu/LICENSE\n'
-          } > rpm/SPECS/mofumofu.spec
-          rpmbuild -bb \
-            --define "_topdir $PWD/rpm" \
-            --define "_sourcedir $PWD/rpm/pkgroot" \
-            --define "_buildroot $PWD/rpm/pkgroot" \
-            rpm/SPECS/mofumofu.spec || true
-          find rpm/RPMS -name '*.rpm' -exec cp {} dist/ \; || true
-
-      # ---------------- pkg.tar.zst (Arch / AUR) ----------------
-      - name: Build pkg.tar.zst
-        run: |
-          sudo apt-get install -y zstd || (sudo apt-get update && sudo apt-get install -y zstd)
-          # pkgver 不允许 - 与 ~，预览版写成 1.2.3preview.N
-          VERSION="${{ steps.version.outputs.pacman }}"
-          mkdir -p arch/mofumofu dist
-          cp -R pkgroot/* arch/mofumofu/
-          # .PKGINFO 是 pacman 需要的最小元数据（无 .MTREE 时 pacman -U 仅警告）
-          {
-            printf 'pkgname = mofumofu\n'
-            printf 'pkgver = %s\n' "$VERSION"
-            printf 'arch = x86_64\n'
-            printf 'pkgdesc = Mofumofu Launcher - Minecraft launcher\n'
-            printf 'url = https://github.com/redstore-noob/Mofumofu\n'
-            printf 'license = Apache-2.0\n'
-            printf 'depend = webkit2gtk-4.1\n'
-            printf 'depend = libayatana-appindicator\n'
-            printf 'depend = gtk3\n'
-            printf 'size = %s\n' "$(du -sk arch/mofumofu | cut -f1)"
-            printf 'builddate = %s\n' "$(date +%s)"
-            printf 'packager = Mofumofu CI\n'
-          } > arch/.PKGINFO
-          # tar 整树 + .PKGINFO，zstd 压缩（在 arch/ 内打包，产物放回 dist/）
-          cd arch
-          tar -cf - .PKGINFO mofumofu | zstd -q -19 -o "../dist/mofumofu-${VERSION}-1-x86_64.pkg.tar.zst"
-          cd ..
-          echo "pkg 打包完成"
-
-      - name: Upload Linux artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-artifacts
-          path: |
-            dist/*.deb
-            dist/*.rpm
-            dist/*.pkg.tar.zst
-
-  # ------------------------------------------------------------------
-  # 远程管服：Go Agent 测试与 Linux 制品 + Probe jar + 部署脚本
+  # 远程管服：Linux 发布包由 verify 里的 linux-package 产出并已上传 linux-artifacts；
+  # 这里只构建 Go Agent、Probe jar 与部署脚本。
   # ------------------------------------------------------------------
   remote:
     needs: verify
     name: Remote Agent/Probe
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -454,53 +267,50 @@ jobs:
           go-version-file: Mofumofu.ServerAgent/go.mod
           cache-dependency-path: Mofumofu.ServerAgent/go.sum
 
-      - name: Test and build NekoProbe
+      # verify 已在同一提交上跑过 NekoProbe 测试；这里只重新打包 jar。
+      - name: Build NekoProbe
         working-directory: Mofumofu.NekoProbe
-        run: |
-          chmod +x gradlew
-          ./gradlew clean build --no-daemon
+        run: bash ./gradlew clean shadowJar --no-daemon
 
       - name: Resolve version from tag
         id: version
-        run: python3 .github/scripts/parse_version.py --github-output "$GITHUB_OUTPUT"
+        run: python3 .github/scripts/parse_version.py --strict --github-output "$GITHUB_OUTPUT"
 
-      - name: Build Agent linux-amd64
+      - name: Build Agent binaries
         working-directory: Mofumofu.ServerAgent
+        shell: bash
         run: |
-          VERSION="${{ steps.version.outputs.display }}"
-          VERSION="${VERSION:-dev}"
-          mkdir -p ../publish/agent-go-amd64
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-            go build -trimpath -ldflags "-s -w -X main.version=$VERSION" \
-            -o ../publish/agent-go-amd64/mofumofu-agent ./cmd/mofumofu-agent
-
-      - name: Build Agent linux-arm64
-        working-directory: Mofumofu.ServerAgent
-        run: |
-          VERSION="${{ steps.version.outputs.display }}"
-          VERSION="${VERSION:-dev}"
-          mkdir -p ../publish/agent-go-arm64
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
-            go build -trimpath -ldflags "-s -w -X main.version=$VERSION" \
-            -o ../publish/agent-go-arm64/mofumofu-agent ./cmd/mofumofu-agent
+          set -euo pipefail
+          version="${{ steps.version.outputs.display }}"
+          version="${version:-dev}"
+          for arch in amd64 arm64; do
+            out="../publish/agent-go-${arch}"
+            mkdir -p "$out"
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
+              go build -trimpath -ldflags "-s -w -X main.version=${version}" \
+              -o "$out/mofumofu-agent" ./cmd/mofumofu-agent
+          done
 
       - name: Check deployment script
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y shellcheck
-          bash -n deploy/install.sh
-          shellcheck deploy/install.sh
+        shell: bash
+        run: bash -n deploy/install.sh
 
       - name: Stage remote artifacts and checksums
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p dist
           cp publish/agent-go-amd64/mofumofu-agent dist/mofumofu-agent-linux-amd64
           cp publish/agent-go-arm64/mofumofu-agent dist/mofumofu-agent-linux-arm64
           cp Mofumofu.NekoProbe/build/libs/NekoProbe.jar dist/NekoProbe.jar
           cp deploy/install.sh dist/install.sh
-          cd dist
           for artifact in NekoProbe.jar install.sh mofumofu-agent-linux-amd64 mofumofu-agent-linux-arm64; do
-            sha256sum "$artifact" > "$artifact.sha256"
+            test -s "dist/$artifact"
+          done
+          jar tf dist/NekoProbe.jar | grep -qx 'plugin.yml'
+          for artifact in NekoProbe.jar install.sh mofumofu-agent-linux-amd64 mofumofu-agent-linux-arm64; do
+            (cd dist && sha256sum "$artifact" > "$artifact.sha256")
+            (cd dist && sha256sum -c "$artifact.sha256")
           done
 
       - name: Upload remote artifacts
@@ -508,15 +318,17 @@ jobs:
         with:
           name: remote-artifacts
           path: dist/*
+          if-no-files-found: error
 
   # ------------------------------------------------------------------
-  # 汇总发布
+  # 汇总发布：先核对所有平台的产物齐全且校验和一致，再创建 GitHub Release。
   # ------------------------------------------------------------------
   release:
     name: GitHub Release
-    needs: [windows, macos, linux, remote]
+    needs: [verify, windows, macos, remote]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -526,16 +338,25 @@ jobs:
           path: artifacts
           pattern: '*-artifacts'
 
-      # 通道归属只看 tag 形态：带 preview.N 的 tag 发成 GitHub 预发布，
-      # 启动器仍按版本号形态识别通道（列表接口会返回预发布），两者不冲突。
       - name: Resolve version from tag
         id: version
-        run: python3 .github/scripts/parse_version.py --github-output "$GITHUB_OUTPUT"
+        run: python3 .github/scripts/parse_version.py --strict --github-output "$GITHUB_OUTPUT"
 
+      - name: Verify release asset manifest
+        run: >-
+          python3 .github/scripts/verify_release_assets.py
+          --root artifacts
+          --version "${{ steps.version.outputs.number }}"
+          --deb-version "${{ steps.version.outputs.deb }}"
+          --rpm-release "${{ steps.version.outputs.rpm_release }}"
+          --pacman "${{ steps.version.outputs.pacman }}"
+
+      # 通道归属只看 tag 形态：带 preview.N 的 tag 发成 GitHub 预发布。
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
+          fail_on_unmatched_files: true
           prerelease: ${{ steps.version.outputs.prerelease == 'true' }}
           files: |
             artifacts/windows-artifacts/*

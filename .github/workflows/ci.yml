@@ -1,12 +1,25 @@
 name: CI
 
-# 日常 push / PR 提前验证；发版直接复用同一套检查，不单独触发 tag CI。
+# push / PR 走日常门禁：逻辑测试、三平台原生库和关键 UI 交互。
+# 发版通过 workflow_call 传入 full_ui=true，额外要求完整 Launcher UI 通过。
 on:
   push:
     branches: ['**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      full_ui:
+        description: '运行完整 Launcher UI 测试（发版必须开启）'
+        required: false
+        type: boolean
+        default: false
   workflow_call:
+    inputs:
+      full_ui:
+        description: '运行完整 Launcher UI 测试'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,37 +28,61 @@ concurrency:
   group: validation-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  DOTNET_VERSION: '10.0.x'
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  # 只有 tag 触发（包括 Release 复用本工作流）才注入版本，分支构建统一 0.0.0 打包冒烟。
+  MOFU_BUILD_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+
 jobs:
   dotnet:
     name: .NET ${{ matrix.suite }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         include:
           - suite: core
             os: ubuntu-latest
+            python: python3
             project: tests/MofuCore.Tests/MofuCore.Tests.csproj
-            filter: FullyQualifiedName!~SeedMapTests
-          - suite: launcher
+            filter: 'FullyQualifiedName~MofuCore.Tests'
+          - suite: launcher-logic
             os: ubuntu-latest
+            python: python3
             project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj
-            filter: 'FullyQualifiedName~Mofumofu.Launcher.Tests'
-          # SeedMap 原生库由本仓库构建；保留 Windows/macOS 专项验证，Linux 运行完整 launcher 测试。
-          - suite: launcher-windows
+            filter: 'Category!=UI&Category!=Native'
+          # SeedMap 原生库由仓库 C 源码在各系统现场构建，三个平台都要过原生向量。
+          - suite: launcher-native-linux
+            os: ubuntu-latest
+            python: python3
+            project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj
+            filter: 'Category=Native'
+          - suite: launcher-native-windows
             os: windows-latest
+            python: python
             project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj
-            filter: 'FullyQualifiedName~SeedMapTests|FullyQualifiedName~ViewSmokeTests.EveryTool|FullyQualifiedName~ViewSmokeTests.PluginToolPageFactory|FullyQualifiedName~StartMenuToolsTests|FullyQualifiedName~OreUiShellRenderTests|FullyQualifiedName~ThemeSwitchStabilityTests.SwitchingUiStyleWithToolPageOpenDoesNotCrash'
-          - suite: launcher-macos
+            filter: 'Category=Native'
+          - suite: launcher-native-macos
             os: macos-latest
+            python: python3
             project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj
-            filter: 'FullyQualifiedName~SeedMapTests'
+            filter: 'Category=Native'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Restore NuGet cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'Mofumofu.slnx') }}
+          restore-keys: nuget-${{ runner.os }}-
       - name: Run tests
+        id: test
         shell: bash
         run: |
           set -o pipefail
@@ -55,24 +92,14 @@ jobs:
             --logger "trx;LogFileName=${{ matrix.suite }}-tests.trx" \
             --results-directory "${{ github.workspace }}/TestResults/${{ matrix.suite }}" \
             2>&1 | tee test-output.log
-      - name: Report test failures
-        if: failure()
+      - name: Summarize test results
+        if: ${{ !cancelled() }}
         shell: bash
-        run: |
-          if [ -f test-output.log ]; then
-            # 优先抽取挂掉的测试名与断言摘要，避免只截末尾 30 行时漏掉真正失败的用例。
-            failed=$(grep -aE '\[FAIL\]' test-output.log | head -n 20 | tr '\r\n' '  ')
-            if [ -z "$failed" ]; then
-              failed=$(grep -aE '(^|[[:space:]])(Failed|失败)[[:space:]]+Mofumofu' test-output.log | head -n 20 | tr '\r\n' '  ')
-            fi
-            detail=$(grep -aE 'Assert\.|Error Message:|Expected:|Actual:' test-output.log | head -n 20 | tr '\r\n' '  ')
-            summary="$failed $detail"
-            if [ -z "$(printf '%s' "$summary" | tr -d '[:space:]')" ]; then
-              summary=$(tail -n 30 test-output.log | tr '\r\n' '  ')
-            fi
-            summary=$(printf '%s' "$summary" | tr '%' ' ' | cut -c1-4000)
-            echo "::error title=dotnet test failed::${summary}"
-          fi
+        run: >-
+          ${{ matrix.python }} .github/scripts/summarize_trx.py
+          --dir "TestResults/${{ matrix.suite }}"
+          --title ".NET ${{ matrix.suite }}"
+          --log test-output.log
       - name: Upload test results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -84,25 +111,159 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  launcher-ui:
+    name: .NET launcher-ui-windows (${{ inputs.full_ui && 'full' || 'smoke' }})
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Restore NuGet cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'Mofumofu.slnx') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Run Launcher UI tests
+        id: test
+        shell: bash
+        run: |
+          set -o pipefail
+          if [ "${{ inputs.full_ui }}" = "true" ]; then
+            filter='Category=UI'
+          else
+            filter='Category=UI&Gate=Smoke'
+          fi
+          echo "UI filter: $filter"
+          dotnet test tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj -c Release \
+            --filter "$filter" \
+            --logger "console;verbosity=normal" \
+            --logger "trx;LogFileName=launcher-ui-tests.trx" \
+            --results-directory "${{ github.workspace }}/TestResults/launcher-ui" \
+            2>&1 | tee test-output.log
+      - name: Summarize test results
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: >-
+          python .github/scripts/summarize_trx.py
+          --dir TestResults/launcher-ui
+          --title ".NET launcher-ui-windows"
+          --log test-output.log
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-ui-test-results
+          path: |
+            TestResults/launcher-ui/*.trx
+            test-output.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  linux-package:
+    name: Linux packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NFPM_VERSION: v2.49.2
+      NFPM_SHA256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Restore NuGet cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'Mofumofu.slnx') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Publish linux-x64
+        run: >
+          dotnet publish Mofumofu.Launcher/Mofumofu.Launcher.csproj -c Release -r linux-x64
+          -p:SelfContained=true
+          -p:DebugType=embedded
+          -o publish/linux-x64
+      - name: Resolve version from tag
+        id: version
+        shell: bash
+        run: python3 .github/scripts/parse_version.py --strict --github-output "$GITHUB_OUTPUT"
+      - name: Install nFPM
+        shell: bash
+        run: |
+          curl -fsSL "https://github.com/goreleaser/nfpm/releases/download/${NFPM_VERSION}/nfpm_${NFPM_VERSION#v}_Linux_x86_64.tar.gz" -o "$RUNNER_TEMP/nfpm.tar.gz"
+          echo "${NFPM_SHA256}  $RUNNER_TEMP/nfpm.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/nfpm"
+          tar -xzf "$RUNNER_TEMP/nfpm.tar.gz" -C "$RUNNER_TEMP/nfpm"
+          nfpm_bin=$(find "$RUNNER_TEMP/nfpm" -type f -name nfpm | head -n 1)
+          test -n "$nfpm_bin"
+          chmod +x "$nfpm_bin"
+          echo "$(dirname "$nfpm_bin")" >> "$GITHUB_PATH"
+      - name: Build Linux packages
+        shell: bash
+        run: >-
+          python3 .github/scripts/build_linux_packages.py
+          --nfpm nfpm
+          --template packaging/linux/nfpm.yaml
+          --dist dist
+          --work-dir build/nfpm-config
+          --version "${{ steps.version.outputs.number }}"
+          --deb-version "${{ steps.version.outputs.deb }}"
+          --rpm-release "${{ steps.version.outputs.rpm_release }}"
+          --pacman "${{ steps.version.outputs.pacman }}"
+      - name: Install package inspection tools
+        run: sudo apt-get update && sudo apt-get install -y rpm zstd
+      - name: Verify Linux packages
+        shell: bash
+        run: >-
+          python3 .github/scripts/verify_linux_packages.py
+          --dist dist
+          --version "${{ steps.version.outputs.number }}"
+          --deb-version "${{ steps.version.outputs.deb }}"
+          --rpm-release "${{ steps.version.outputs.rpm_release }}"
+          --pacman "${{ steps.version.outputs.pacman }}"
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-artifacts
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  nekoprobe:
+    name: NekoProbe tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Test and build NekoProbe
+        working-directory: Mofumofu.NekoProbe
+        run: bash ./gradlew clean build --no-daemon
+
   go:
     name: Go ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
-
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
           go-version-file: Mofumofu.ServerAgent/go.mod
           cache-dependency-path: Mofumofu.ServerAgent/go.sum
-
-      # 格式检查与平台无关，只跑一次即可。放在 Linux 上是因为 Windows runner
-      # 的 checkout 会把行尾转成 CRLF，gofmt 会把整个仓库判成未格式化，
-      # 产生与代码质量无关的误报。
+      # 格式检查与平台无关，只跑一次；Windows checkout 的 CRLF 会让 gofmt 误报。
       - name: gofmt
         if: runner.os == 'Linux'
         working-directory: Mofumofu.ServerAgent
@@ -114,21 +275,16 @@ jobs:
             echo "$out"
             exit 1
           fi
-
       - name: go vet
         working-directory: Mofumofu.ServerAgent
         run: go vet ./...
-
       - name: go test
         id: go-test
         working-directory: Mofumofu.ServerAgent
         shell: bash
         run: |
           set -o pipefail
-          go test ./... 2>&1 | tee gotest.log
-
-      # 失败时把包名和用例名写进 annotation，这样不用登录也能在
-      # check run 里看到是哪条挂了，而不是只有一句 exit code 1。
+          go test -count=1 -timeout=5m ./... 2>&1 | tee gotest.log
       - name: Report test failures
         if: failure() && steps.go-test.outcome == 'failure'
         working-directory: Mofumofu.ServerAgent
@@ -142,15 +298,37 @@ jobs:
   go-race:
     name: Go race detector
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
           go-version-file: Mofumofu.ServerAgent/go.mod
           cache-dependency-path: Mofumofu.ServerAgent/go.sum
-
       - name: go test -race
         working-directory: Mofumofu.ServerAgent
-        run: CGO_ENABLED=1 go test -race ./...
+        run: CGO_ENABLED=1 go test -race -count=1 -timeout=5m ./...
+
+  lint:
+    name: Workflows and scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ACTIONLINT_VERSION: v1.7.12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Go for actionlint
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+      - name: actionlint
+        run: |
+          go install "github.com/rhysd/actionlint/cmd/actionlint@${ACTIONLINT_VERSION}"
+          "$(go env GOPATH)/bin/actionlint" -color -shellcheck= -pyflakes=
+      - name: Install shellcheck
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+      - name: shellcheck
+        run: shellcheck deploy/install.sh packaging/linux/mofumofu.sh
+      - name: Python syntax
+        run: python3 -m compileall -q .github/scripts packaging

@@ -50,6 +50,7 @@ def parse(tag: str) -> dict[str, str]:
         "prerelease": "false",
         "number": DEFAULT_NUMBER,
         "preview": "",
+        "prerelease": "",
         "semver": "",
         "deb": DEFAULT_NUMBER,
         "rpm_release": "1",
@@ -90,6 +91,7 @@ def parse(tag: str) -> dict[str, str]:
     result["channel"] = "preview"
     result["prerelease"] = "true"
     result["preview"] = str(preview_number)
+    result["prerelease"] = suffix
     result["semver"] = f"{number}-{suffix}{build}"
     result["deb"] = f"{number}~{suffix}"
     result["rpm_release"] = f"0.{suffix}"
@@ -105,6 +107,11 @@ def main() -> None:
         help="GitHub ref_name（tag 或分支名）；省略时读环境变量 MOFU_BUILD_TAG",
     )
     parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="非空 tag 无法识别时直接失败，避免发版退回到 0.0.0 默认版本",
+    )
+    parser.add_argument(
         "--github-output",
         type=pathlib.Path,
         default=None,
@@ -115,10 +122,14 @@ def main() -> None:
     # PowerShell 会把空的 --tag "" 直接吞掉，所以 CI 里统一走环境变量
     tag = args.tag if args.tag is not None else os.environ.get("MOFU_BUILD_TAG", "")
     result = parse(tag)
-    lines = [f"{key}={value}" for key, value in result.items()]
+    if tag and result["recognized"] != "true":
+        message = f"tag {tag} 不是纯数字版本号或 preview.N 形态，各平台会沿用默认版本。"
+        if args.strict:
+            print(f"::error title=版本号未识别::{message}")
+            raise SystemExit(1)
+        print(f"::warning title=版本号未识别::{message}")
 
-    if not result["recognized"] and tag:
-        print(f"::warning title=版本号未识别::tag {tag} 不是纯数字版本号或 preview.N 形态，各平台沿用仓库内默认版本。")
+    lines = [f"{key}={value}" for key, value in result.items()]
 
     for line in lines:
         print(line)

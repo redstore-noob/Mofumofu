@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Mofumofu Launcher
+GenericName=Minecraft Launcher
+Comment=Minecraft launcher based on .NET 10 + Avalonia
+Exec=mofumofu %U
+Icon=mofumofu
+Terminal=false
+Categories=Game;
+StartupWMClass=Mofumofu.Launcher
