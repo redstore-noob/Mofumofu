@@ -318,26 +318,35 @@ public sealed class PluginUsageTests : IDisposable
         string sandbox = Path.Combine(dataRoot, "Mofumofu", "plugin", "p1");
         string ipc = Path.Combine(Path.GetTempPath(), "mofu-ipc-mac");
         Directory.CreateDirectory(home);
-        Directory.CreateDirectory(dataRoot);
-        Directory.CreateDirectory(Path.Combine(dataRoot, "Mofumofu"));
+        Directory.CreateDirectory(Path.Combine(dataRoot, "Mofumofu", "config"));
+        Directory.CreateDirectory(Path.Combine(dataRoot, "Mofumofu", "plugins", "other-plugin"));
+        Directory.CreateDirectory(plugin);
+        Directory.CreateDirectory(sandbox);
+        File.WriteAllText(Path.Combine(dataRoot, "Mofumofu", "accounts.token"), "token");
 
         string profile = PortablePluginWorkerProcess.BuildMacSandboxProfile(
             worker, plugin, sandbox, ipc, home, null, dataRoot);
 
         Assert.Contains("(version 1)", profile, StringComparison.Ordinal);
         Assert.Contains("(allow default)", profile, StringComparison.Ordinal);
-        // 不整目录拒绝用户主目录（否则 macOS 上 .NET 运行时会崩溃），只拒绝启动器数据目录。
+        // 不整目录拒绝用户主目录（否则 macOS 上 .NET 运行时会崩溃），也不整目录拒绝数据根（祖先被拒会挡住本插件自己的 DLL）。
         Assert.DoesNotContain($"(deny file-read* file-write* (subpath \"{EscapeMacPath(home)}\"))", profile, StringComparison.Ordinal);
-        Assert.Contains($"(deny file-read* file-write* (subpath \"{EscapeMacPath(dataRoot)}\"))", profile, StringComparison.Ordinal);
+        Assert.DoesNotContain($"(deny file-read* file-write* (subpath \"{EscapeMacPath(dataRoot)}\"))", profile, StringComparison.Ordinal);
+        // 数据目录里除本插件外的配置、令牌文件与其它插件目录逐个拒绝。
+        Assert.Contains($"(deny file-read* file-write* (subpath \"{EscapeMacPath(Path.Combine(dataRoot, "Mofumofu", "config"))}\"))", profile, StringComparison.Ordinal);
+        Assert.Contains($"(deny file-read* file-write* (subpath \"{EscapeMacPath(Path.Combine(dataRoot, "Mofumofu", "accounts.token"))}\"))", profile, StringComparison.Ordinal);
+        Assert.Contains($"(deny file-read* file-write* (subpath \"{EscapeMacPath(Path.Combine(dataRoot, "Mofumofu", "plugins", "other-plugin"))}\"))", profile, StringComparison.Ordinal);
         Assert.Contains($"(allow file-read* (subpath \"{EscapeMacPath(worker)}\"))", profile, StringComparison.Ordinal);
         Assert.Contains($"(allow file-read* (subpath \"{EscapeMacPath(plugin)}\"))", profile, StringComparison.Ordinal);
         Assert.Contains($"(allow file-read* file-write* (subpath \"{EscapeMacPath(sandbox)}\"))", profile, StringComparison.Ordinal);
         Assert.Contains($"(allow file-read* file-write* (subpath \"{EscapeMacPath(ipc)}\"))", profile, StringComparison.Ordinal);
 
-        // Seatbelt 按顺序匹配、后匹配者生效：允许规则必须排在拒绝规则之后。
-        int denyData = profile.IndexOf($"(deny file-read* file-write* (subpath \"{EscapeMacPath(dataRoot)}\"))", StringComparison.Ordinal);
+        // 拒绝规则在放行规则之前；允许路径不再被任何拒绝祖先覆盖。
+        int denyIndex = profile.IndexOf("(deny file-read* file-write*", StringComparison.Ordinal);
         int allowSandbox = profile.IndexOf($"(allow file-read* file-write* (subpath \"{EscapeMacPath(sandbox)}\"))", StringComparison.Ordinal);
-        Assert.True(denyData >= 0 && allowSandbox > denyData);
+        Assert.True(denyIndex >= 0 && allowSandbox > denyIndex);
+        Assert.DoesNotContain($"(deny file-read* file-write* (subpath \"{EscapeMacPath(plugin)}\"))", profile, StringComparison.Ordinal);
+        Assert.DoesNotContain($"(deny file-read* file-write* (subpath \"{EscapeMacPath(sandbox)}\"))", profile, StringComparison.Ordinal);
     }
 
     private static bool HasPair(List<string> args, string key, string value)

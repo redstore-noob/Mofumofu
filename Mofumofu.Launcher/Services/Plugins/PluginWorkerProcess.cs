@@ -630,9 +630,9 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
     }
 
     /// <summary>
-    /// macOS Seatbelt（sandbox-exec）配置：默认放行，只拒绝启动器隐私目录（数据根与 Mofumofu 配置 / 令牌 / 插件目录），
-    /// 再按需放行本插件的工作目录、插件目录、沙箱与私有管道目录。
-    /// 不整目录拒绝用户主目录：macOS 上 .NET 运行时与系统框架会访问主目录下的运行时 / 偏好设置，整目录拒绝会让进程直接崩溃。
+    /// macOS Seatbelt（sandbox-exec）配置：默认放行，拒绝启动器隐私目录（数据目录里除本插件外的配置 / 令牌 / 日志 /
+    /// 其它插件目录与其它沙箱，以及用户配置 / 缓存目录里的 Mofumofu），再放行本插件的工作目录、插件目录、沙箱与私有管道目录。
+    /// 不整目录拒绝用户主目录或数据根：前者会让 .NET 运行时直接崩溃，后者会连带挡住本插件自己的 DLL / 沙箱。
     /// </summary>
     internal static string BuildMacSandboxProfile(
         string workerDirectory, string pluginDirectory, string sandboxDirectory, string? ipcDirectory,
@@ -642,9 +642,9 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
         try
         {
             string dataRoot = dataRootOverride ?? MofuCore.Config.YamlRead.DataRoot;
-            foreach (string root in CollectExtraPrivacyRoots(dataRoot, home, requireExists: false))
+            foreach (string entry in CollectMacDenyEntries(dataRoot, home, pluginDirectory, sandboxDirectory))
             {
-                if (deny.Contains(root, StringComparer.OrdinalIgnoreCase) == false) deny.Add(root);
+                if (deny.Contains(entry, StringComparer.OrdinalIgnoreCase) == false) deny.Add(entry);
             }
         }
         catch
@@ -673,6 +673,68 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
         }
 
         return builder.ToString();
+    }
+
+    /// <summary>为 macOS Seatbelt 生成隐私拒绝列表：遇到包含本插件目录的祖先时按子项展开，避免拒绝祖先误伤插件自身。</summary>
+    private static List<string> CollectMacDenyEntries(
+        string dataRoot, string? home, string pluginDirectory, string sandboxDirectory)
+    {
+        var entries = new List<string>();
+        void Add(string path)
+        {
+            string? normalized = NormalizeRoot(path);
+            if (normalized is null) return;
+            if (entries.Contains(normalized, StringComparer.OrdinalIgnoreCase) == false) entries.Add(normalized);
+        }
+
+        string? allowedPlugin = NormalizeRoot(pluginDirectory);
+        string? allowedSandbox = NormalizeRoot(sandboxDirectory);
+
+        void AddRoot(string root)
+        {
+            string? normalized = NormalizeRoot(root);
+            if (normalized is null) return;
+            // 当前插件目录 / 沙箱目录本身及其内部：保留（不拒绝）。
+            if (allowedPlugin is not null && string.Equals(normalized, allowedPlugin, StringComparison.OrdinalIgnoreCase)) return;
+            if (allowedSandbox is not null && string.Equals(normalized, allowedSandbox, StringComparison.OrdinalIgnoreCase)) return;
+            if (IsUnder(normalized, pluginDirectory) || IsUnder(normalized, sandboxDirectory)) return;
+            bool containsAllowed = IsUnder(pluginDirectory, normalized) || IsUnder(sandboxDirectory, normalized);
+            if (containsAllowed == false)
+            {
+                Add(normalized);
+                return;
+            }
+
+            // 是允许目录的祖先（数据根、Mofumofu、plugins、plugin 等）：展开子项逐个拒绝。
+            if (Directory.Exists(normalized))
+            {
+                try
+                {
+                    foreach (string child in Directory.EnumerateFileSystemEntries(normalized))
+                    {
+                        AddRoot(child);
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            // 目录里可能还没创建的已知隐私子目录，也要预先拒绝（避免后续创建后绕过）。
+            string dataDirectoryName = MofuCore.Config.YamlRead.DataDirectoryName;
+            string mofuDir = NormalizeRoot(Path.Combine(dataRoot, dataDirectoryName)) ?? string.Empty;
+            if (string.Equals(normalized, mofuDir, StringComparison.OrdinalIgnoreCase))
+            {
+                AddRoot(Path.Combine(normalized, "config"));
+                AddRoot(Path.Combine(normalized, "logs"));
+            }
+        }
+
+        foreach (string root in CollectExtraPrivacyRoots(dataRoot, home, requireExists: false))
+        {
+            AddRoot(root);
+        }
+        return entries;
     }
 
     private static IEnumerable<string> CandidateDotnetRoots(string? dotnetExecutable)
