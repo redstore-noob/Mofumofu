@@ -7,10 +7,7 @@
         <RootNamespace>Mofumofu.Extension.MofuPulse</RootNamespace>
     </PropertyGroup>
 
-    <ItemGroup>
-        <PackageReference Include="Avalonia" Version="12.2.0" ExcludeAssets="runtime" />
-    </ItemGroup>
-
+    <!-- v2 契约不再依赖 Avalonia：插件只引用契约库即可，界面用声明式 UiNode 描述。 -->
     <ItemGroup>
         <ProjectReference Include="..\Mofumofu.ExtensionAPI\Mofumofu.ExtensionAPI.csproj" />
     </ItemGroup>

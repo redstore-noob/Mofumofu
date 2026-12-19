@@ -18,8 +18,26 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Mofumofu.Launcher\Mofumofu.Launcher.csproj" />
+    <ProjectReference Include="..\..\Mofumofu.PluginHost\Mofumofu.PluginHost.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\PluginFixtures\AdversaryFixture\AdversaryFixture.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\PluginFixtures\BenignFixture\BenignFixture.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\Mofumofu.RemoteProtocol\Mofumofu.RemoteProtocol.csproj" />
   </ItemGroup>
+  <!-- 插件工作进程产物：测试里的插件会话需要真实的 Mofumofu.PluginHost 目录（跨平台路径由 MSBuild 规范化）。 -->
+  <Target Name="CopyPluginHostToOutput" AfterTargets="Build" Condition="Exists('$(MSBuildProjectDirectory)/../../Mofumofu.PluginHost/bin/$(Configuration)/net10.0')">
+    <ItemGroup>
+      <PluginHostFiles Include="$(MSBuildProjectDirectory)/../../Mofumofu.PluginHost/bin/$(Configuration)/net10.0/**/*.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(PluginHostFiles)" DestinationFiles="@(PluginHostFiles->'$(OutDir)PluginHost/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+  <!-- 测试插件夹具：把恶意 / 正常夹具 DLL 复制到输出目录 TestPlugins/，测试里再装进临时插件目录。 -->
+  <Target Name="CopyPluginFixturesToOutput" AfterTargets="Build">
+    <ItemGroup>
+      <FixtureFiles Include="$(MSBuildProjectDirectory)/../PluginFixtures/AdversaryFixture/bin/$(Configuration)/net10.0/AdversaryFixture.dll" />
+      <FixtureFiles Include="$(MSBuildProjectDirectory)/../PluginFixtures/BenignFixture/bin/$(Configuration)/net10.0/BenignFixture.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(FixtureFiles)" DestinationFolder="$(OutDir)TestPlugins" SkipUnchangedFiles="true" />
+  </Target>
   <!-- 只用 WebView2 的 Core API，去掉传递进来的 WPF/WinForms 程序集，避免 WindowsBase 5.0 与 .NET 10 的引用冲突。 -->
   <Target Name="RemoveUnusedWebView2DesktopReferences" BeforeTargets="ResolveAssemblyReferences">
     <ItemGroup>

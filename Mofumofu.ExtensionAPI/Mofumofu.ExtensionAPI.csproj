@@ -4,10 +4,9 @@
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
+        <!-- v2：契约不再依赖 Avalonia。插件只拿得到纯数据 DTO 与声明式 UI 节点，
+             所有宿主能力经跨进程 RPC 由宿主校验后执行。 -->
     </PropertyGroup>
-    <ItemGroup>
-        <PackageReference Include="Avalonia" Version="12.2.0" ExcludeAssets="runtime"/>
-    </ItemGroup>
     <ItemGroup>
       <Folder Include="Data\" />
     </ItemGroup>

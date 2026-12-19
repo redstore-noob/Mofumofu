@@ -1,5 +1,3 @@
-using Avalonia.Controls;
-
 namespace Mofumofu.ExtensionAPI.UI;
 
 /// <summary>
@@ -7,10 +5,10 @@ namespace Mofumofu.ExtensionAPI.UI;
 /// </summary>
 /// <remarks>
 /// 需要 <see cref="PluginPermissionZones.Widget"/> 权限。接管后启动器自带壁纸功能停用；
-/// 多个插件同时接管会互相覆盖。
+/// 多个插件同时接管会互相覆盖。壁纸内容为铺满背景层的声明式 <see cref="UiNode"/> 节点树。
 /// </remarks>
 public interface IWallpaperEdit
 {
-    /// <summary>控件铺满背景层；返回的句柄可恢复启动器自带壁纸。</summary>
-    IDisposable WallpaperTakeOver(Control wallpaperContent);
+    /// <summary>节点树铺满背景层；返回的句柄可恢复启动器自带壁纸。</summary>
+    IDisposable WallpaperTakeOver(UiNode wallpaperContent);
 }

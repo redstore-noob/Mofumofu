@@ -212,6 +212,7 @@ public partial class PluginsView : UserControl
             PluginRuntimeState.Error => ("Stat.Error", "异常", "NekoDangerBrush"),
             PluginRuntimeState.Incompatible => ("Stat.Incompatible", "不兼容", "NekoWarningBrush"),
             PluginRuntimeState.PendingConsent => ("Stat.PendingConsent", "待授权", "NekoWarningBrush"),
+            PluginRuntimeState.Loading => ("Stat.Loading", "加载中", "NekoInfoBrush"),
             _ => ("Stat.Broken", "无法加载", "NekoDangerBrush"),
         };
 
@@ -275,7 +276,7 @@ public partial class PluginsView : UserControl
         InfoDirectory.Text = manifest.Directory;
         ToolTip.SetTip(InfoDirectory, manifest.Directory);
         InfoState.Text = StateText(runtime);
-        InfoType.Text = runtime.Instance?.ExtensionType.ToString() ?? "—";
+        InfoType.Text = string.IsNullOrEmpty(runtime.ExtensionType) ? "—" : runtime.ExtensionType;
 
         InfoIconHost.Child = manifest.HasIcon && LoadIconBitmap(manifest.IconPath) is { } bitmap
             ? new Image { Source = bitmap, Stretch = Stretch.UniformToFill }
@@ -306,6 +307,7 @@ public partial class PluginsView : UserControl
         PluginRuntimeState.Error => L.T("Pages.Plugins.Stat.Error", "异常") + (runtime.Error.Length > 0 ? "：" + runtime.Error : ""),
         PluginRuntimeState.Incompatible => L.T("Pages.Plugins.Stat.Incompatible", "不兼容"),
         PluginRuntimeState.PendingConsent => L.T("Pages.Plugins.Stat.PendingConsent", "待授权") + "：" + ConsentReasonText(runtime),
+        PluginRuntimeState.Loading => L.T("Pages.Plugins.Stat.Loading", "正在加载插件…"),
         _ => L.T("Pages.Plugins.Stat.Broken", "无法加载") + (runtime.Error.Length > 0 ? "：" + runtime.Error : ""),
     };
 

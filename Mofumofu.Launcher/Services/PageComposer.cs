@@ -6,12 +6,11 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using MofuCore.Log;
-using Mofumofu.ExtensionAPI.UI;
 using Mofumofu.ExtensionAPI.Data;
 
 namespace Mofumofu.Launcher.Services;
 
-public sealed class PageComposer : IPageContentHost
+public sealed class PageComposer
 {
     public const string AnyPage = "*";
 

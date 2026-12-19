@@ -1,6 +1,8 @@
 <Solution>
   <Project Path="MofuCore/MofuCore.csproj" Id="37cf861c-c0b1-4f31-b53e-a81bc6273aad" />
   <Project Path="Mofumofu.ExtensionAPI/Mofumofu.ExtensionAPI.csproj" />
+  <Project Path="Mofumofu.PluginProtocol/Mofumofu.PluginProtocol.csproj" />
+  <Project Path="Mofumofu.PluginHost/Mofumofu.PluginHost.csproj" />
   <Project Path="Mofumofu.Extension.MofuPulse/Mofumofu.Extension.MofuPulse.csproj" />
   <Project Path="Mofumofu.Launcher/Mofumofu.Launcher.csproj" />
   <Project Path="NekoUI/NekoUI.csproj" />

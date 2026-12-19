@@ -1,9 +1,7 @@
-using Avalonia.Styling;
-
 namespace Mofumofu.ExtensionAPI.UI;
 
 /// <summary>
-/// 加载 axaml，覆盖启动器原本的主题。
+/// 加载 axaml，覆盖启动器原本的主题。解析与加载都在宿主侧完成。
 /// </summary>
 /// <remarks>
 /// 需要 <see cref="PluginPermissionZones.Widget"/> 权限。多个插件的样式会互相覆盖，
@@ -20,9 +18,6 @@ public interface IStyleLoad
     /// <summary>读插件目录下的散装 axaml（相对路径），适合开发调试期随改随看。</summary>
     IDisposable StyleEdit(string xamlPath);
 
-    /// <summary>
-    /// 应用现成的样式/主题对象，主题库（如 Material.Avalonia）的标准用法：
-    /// 实例化实现了 IStyle 的主题类后交给宿主合入全局；宿主自绘部分不受影响。
-    /// </summary>
-    IDisposable StyleEdit(IStyle styles);
+    /// <summary>直接传一段 axaml 文本（根节点应为 Styles）。</summary>
+    IDisposable StyleEditXaml(string xaml);
 }

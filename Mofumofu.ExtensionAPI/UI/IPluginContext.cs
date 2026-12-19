@@ -1,4 +1,3 @@
-using Avalonia.Controls;
 using Mofumofu.ExtensionAPI.Actions;
 using Mofumofu.ExtensionAPI.Downloads;
 using Mofumofu.ExtensionAPI.Game;
@@ -9,12 +8,13 @@ using Mofumofu.ExtensionAPI.Tools;
 namespace Mofumofu.ExtensionAPI.UI;
 
 /// <summary>
-/// 宿主提供给插件的能力集合（组合根）：每项能力在宿主侧都按权限区校验，
+/// 宿主提供给插件的能力集合（组合根）。v2 起插件运行在独立的工作进程里，
+/// 这里拿到的每个成员都是转发到宿主进程的代理：每项能力在宿主侧按权限区校验，
 /// 读取类需 <see cref="PluginPermissionZones.Readonly"/>，UI 扩展需
 /// <see cref="PluginPermissionZones.Widget"/>，通知需 <see cref="PluginPermissionZones.Notify"/>，
 /// 网络写操作需 <see cref="PluginPermissionZones.Network"/>，配置读写需
 /// <see cref="PluginPermissionZones.Storage"/>，实例写操作需 <see cref="PluginPermissionZones.InstanceWrite"/>。
-/// 为保证已编译插件兼容，扩展能力请新增「带默认实现」的接口 / 属性，不要改动既有成员签名。
+/// 插件进程里不包含启动器程序集，也拿不到启动器的任何对象引用与密钥。
 /// </summary>
 public interface IPluginContext
 {
@@ -56,41 +56,31 @@ public interface IPluginContext
     void Log(string message);
 
     /// <summary>
-    /// 图标颜色跟随宿主主题，无需插件处理。
-    /// kind 不存在时返回 null：要求非空 <c>Control</c> 的入口（RegisterPage / Dialog / AddWidget /
-    /// WallpaperTakeOver）不能直接透传返回值，否则启用 Nullable 时会得到 CS8604 警告或运行时 NRE。
+    /// 创建一个内置图标节点（type=icon），颜色跟随宿主主题。
+    /// kind 不存在时返回 null：需要非空 <see cref="UiNode"/> 的入口请先判空。
     /// </summary>
-    Control? CreateIcon(string kind, double size = 16);
+    UiNode? CreateIcon(string kind, double size = 16);
 
     bool HasIcon(string kind);
 
     /// <summary>只读快照，插件不要强转修改。</summary>
     IReadOnlyList<string> IconKinds { get; }
 
-    /// <summary>
-    /// 带默认实现，保证已编译插件引用本接口时不会因新增成员而二进制不兼容；
-    /// 未接线该成员的宿主调用时抛 <see cref="NotSupportedException"/>。
-    /// </summary>
-    IServerStatus ServerStatus => throw new NotSupportedException(
-        "当前宿主未接线 IServerStatus（serverStatus 能力不可用）。");
+    IServerStatus ServerStatus { get; }
 
-    ILogWrite LogWrite => throw new NotSupportedException(
-        "当前宿主未接线 ILogWrite。");
+    ILogWrite LogWrite { get; }
 
-    IMemoryInfo MemoryInfo => throw new NotSupportedException(
-        "当前宿主未接线 IMemoryInfo。");
+    IMemoryInfo MemoryInfo { get; }
 
     /// <summary>
     /// 本插件的沙箱：独立数据目录 + 插件自己的密钥保险箱。
     /// 插件之间互相不可见，也拿不到启动器的全局凭据。
     /// </summary>
-    IPluginSandbox Sandbox => throw new NotSupportedException(
-        "当前宿主未接线 IPluginSandbox（沙箱能力不可用）。");
+    IPluginSandbox Sandbox { get; }
 
     /// <summary>
     /// 宿主的非敏感概览（版本号、实例数、账号数等聚合数字）。
     /// 不含账号名、令牌、文件路径等真实数据。
     /// </summary>
-    IHostInfo Host => throw new NotSupportedException(
-        "当前宿主未接线 IHostInfo。");
+    IHostInfo Host { get; }
 }

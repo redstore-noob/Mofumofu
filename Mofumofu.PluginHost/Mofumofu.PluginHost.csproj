@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <AssemblyName>Mofumofu.PluginHost</AssemblyName>
+        <RootNamespace>Mofumofu.PluginHost</RootNamespace>
+        <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+        <!-- 插件工作进程：只引用契约库与协议库，绝不引用 MofuCore / Mofumofu.Launcher / Avalonia。
+             它运行在独立的操作系统沙箱里，进程内没有任何启动器密钥与宿主对象。 -->
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Mofumofu.ExtensionAPI\Mofumofu.ExtensionAPI.csproj" />
+        <ProjectReference Include="..\Mofumofu.PluginProtocol\Mofumofu.PluginProtocol.csproj" />
+    </ItemGroup>
+
+</Project>

@@ -35,10 +35,17 @@ public sealed class PluginApiCompatibilityTests
     }
 
     [Fact]
-    public void Context_members_added_after_v1_are_all_default_implemented()
+    public void Contract_assembly_has_no_avalonia_dependency()
     {
-        AssertHasDefaultImplementations(typeof(IPluginContext),
-            "ServerStatus", "LogWrite", "MemoryInfo", "Sandbox", "Host");
+        // v2 契约只含纯数据 DTO 与声明式 UI 节点：插件进程不需要 Avalonia，也不接触宿主控件。
+        string[] references = typeof(IPluginContext).Assembly
+            .GetReferencedAssemblies()
+            .Select(name => name.Name ?? string.Empty)
+            .ToArray();
+
+        Assert.DoesNotContain(references, name => name.StartsWith("Avalonia", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(references, name => name.StartsWith("MofuCore", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(references, name => name.StartsWith("Mofumofu.Launcher", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

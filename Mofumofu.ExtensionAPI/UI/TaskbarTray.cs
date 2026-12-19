@@ -1,5 +1,3 @@
-using Avalonia.Controls;
-
 namespace Mofumofu.ExtensionAPI.UI;
 
 /// <summary>
@@ -7,12 +5,12 @@ namespace Mofumofu.ExtensionAPI.UI;
 /// </summary>
 /// <remarks>
 /// 需要 <see cref="PluginPermissionZones.Widget"/> 权限。<c>icon</c> 建议用
-/// <c>IPluginContext.CreateIcon</c> 取内置图标并先判空兜底；尺寸过大会被约束到任务栏高度内。
+/// <c>IPluginContext.CreateIcon</c> 取内置图标节点；尺寸过大会被约束到任务栏高度内。
 /// </remarks>
 public interface ITaskbarTray
 {
-    /// <summary>id 会自动加插件前缀；click 在 UI 线程回调。返回的句柄可撤销。</summary>
-    IDisposable AddWidget(string id, Control icon, Action click);
+    /// <summary>id 会自动加插件前缀；click 由宿主经跨进程回调触发。返回的句柄可撤销。</summary>
+    IDisposable AddWidget(string id, UiNode icon, Action click);
 
     /// <summary>可跳内置页（如 "home" / "download"）或插件自己注册的页面。</summary>
     void NavigateTo(string pageId);

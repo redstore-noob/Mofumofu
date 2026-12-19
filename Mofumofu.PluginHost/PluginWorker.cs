@@ -1,0 +1,556 @@
+using System.Reflection;
+using System.Runtime.Loader;
+using System.Text.Json;
+using Mofumofu.ExtensionAPI;
+using Mofumofu.ExtensionAPI.Actions;
+using Mofumofu.ExtensionAPI.Data;
+using Mofumofu.ExtensionAPI.UI;
+using Mofumofu.PluginProtocol;
+
+namespace Mofumofu.PluginHost;
+
+internal readonly record struct CallbackArgs(string? Text, bool? Flag);
+
+internal sealed class CallbackRegistry
+{
+    private const int MaxCallbacks = 50_000;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Action<CallbackArgs>> _handlers = new();
+    private long _next;
+
+    public string Register(Action<CallbackArgs> handler)
+    {
+        if (_handlers.Count >= MaxCallbacks)
+        {
+            throw new InvalidOperationException("回调数量超过上限。");
+        }
+
+        string id = "cb" + Interlocked.Increment(ref _next);
+        _handlers[id] = handler;
+        return id;
+    }
+
+    public void Invoke(string id, string? text, bool? flag)
+    {
+        if (!_handlers.TryGetValue(id, out Action<CallbackArgs>? handler)) return;
+        try
+        {
+            handler(new CallbackArgs(text, flag));
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine("[plugin] 回调异常：" + error);
+        }
+    }
+}
+
+/// <summary>
+/// 插件工作进程的运行时：加载插件程序集、承接宿主的请求（初始化 / 构建界面 / 启动钩子）、
+/// 把宿主发来的通知分发给插件。
+/// </summary>
+internal sealed class PluginWorker
+{
+    /// <summary>界面节点树的硬上限：防止恶意插件用超深 / 超大节点树把宿主拖死。</summary>
+    private const int MaxUiDepth = 64;
+    private const int MaxUiNodes = 10_000;
+
+    private readonly RpcConnection _rpc;
+    private readonly CallbackRegistry _callbacks = new();
+    private readonly object _factoriesGate = new();
+    private readonly Dictionary<string, Func<UiNode>> _factories = new();
+    private readonly Dictionary<string, Func<WidgetLayoutContext, UiNode>> _responsiveFactories = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Action<JsonElement>> _progress = new();
+    private long _nextHandle;
+    private long _nextProgress;
+    private IMofuPlugin? _instance;
+    private AssemblyLoadContext? _alc;
+    private WorkerContext? _context;
+
+    public PluginWorker(RpcConnection rpc) => _rpc = rpc;
+
+    public RpcConnection Rpc => _rpc;
+
+    public WorkerContext? Context => _context;
+
+    public string NextHandle() => "h" + Interlocked.Increment(ref _nextHandle);
+
+    public string? RegisterProgress<T>(IProgress<T>? progress, Func<JsonElement, T> parse)
+    {
+        if (progress is null) return null;
+        string id = "p" + Interlocked.Increment(ref _nextProgress);
+        _progress[id] = value =>
+        {
+            try
+            {
+                progress.Report(parse(value));
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine("[plugin] 进度回调异常：" + error.Message);
+            }
+        };
+        return id;
+    }
+
+    public void UnregisterProgress(string? id)
+    {
+        if (id is not null) _progress.TryRemove(id, out _);
+    }
+
+    public string RegisterCallback(Action<CallbackArgs> handler) => _callbacks.Register(handler);
+
+    public void RegisterFactory(string handle, Func<UiNode> factory)
+    {
+        lock (_factoriesGate) _factories[handle] = factory;
+    }
+
+    public void RegisterResponsiveFactory(string handle, Func<WidgetLayoutContext, UiNode> factory)
+    {
+        lock (_factoriesGate) _responsiveFactories[handle] = factory;
+    }
+
+    /// <summary>
+    /// 把节点树里的委托换成回调标识，并限制树的深度与节点数。
+    /// 返回的树只含纯数据，可以安全序列化后交给宿主渲染。
+    /// </summary>
+    public UiNode Bind(UiNode root)
+    {
+        if (root is null) throw new ArgumentNullException(nameof(root));
+
+        int count = 0;
+        var stack = new Stack<(UiNode Node, int Depth)>();
+        stack.Push((root, 1));
+        while (stack.Count > 0)
+        {
+            (UiNode node, int depth) = stack.Pop();
+            if (depth > MaxUiDepth) throw new InvalidOperationException("界面节点树嵌套过深。");
+            if (++count > MaxUiNodes) throw new InvalidOperationException("界面节点数量超过上限。");
+
+            if (node.OnClick is { } onClick)
+            {
+                node.Callback = _callbacks.Register(_ => onClick());
+            }
+
+            if (node.OnTextChanged is { } onTextChanged)
+            {
+                node.Callback = _callbacks.Register(args => onTextChanged(args.Text ?? string.Empty));
+            }
+
+            if (node.OnToggled is { } onToggled)
+            {
+                node.Callback = _callbacks.Register(args => onToggled(args.Flag ?? false));
+            }
+
+            if (node.Children is { } children)
+            {
+                foreach (UiNode child in children)
+                {
+                    if (child is not null) stack.Push((child, depth + 1));
+                }
+            }
+        }
+
+        return root;
+    }
+
+    public async Task<object?> HandleRequestAsync(string method, JsonElement? parameters, CancellationToken cancellationToken)
+    {
+        WorkerLog.Write("request: " + method);
+        try
+        {
+            return await HandleRequestCoreAsync(method, parameters, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error)
+        {
+            WorkerLog.Write("request failed: " + method + " → " + error);
+            throw;
+        }
+    }
+
+    private async Task<object?> HandleRequestCoreAsync(string method, JsonElement? parameters, CancellationToken cancellationToken)
+    {
+        switch (method)
+        {
+            case PluginWorkerApi.Init:
+                return HandleInit(ProtocolJson.FromElement<RpcPluginInitArgs>(parameters) ?? new RpcPluginInitArgs());
+
+            case PluginWorkerApi.UiBuild:
+                return HandleUiBuild(ProtocolJson.FromElement<RpcUiBuildArgs>(parameters) ?? new RpcUiBuildArgs());
+
+            case PluginWorkerApi.LaunchHook:
+                return await HandleLaunchHookAsync(
+                    ProtocolJson.FromElement<RpcLaunchHookArgs>(parameters) ?? new RpcLaunchHookArgs(),
+                    cancellationToken).ConfigureAwait(false);
+
+            default:
+                throw new RpcRemoteException(RpcErrorCodes.NotSupported, "工作进程不支持的方法：" + method);
+        }
+    }
+
+    private RpcPluginInitResult HandleInit(RpcPluginInitArgs args)
+    {
+        try
+        {
+            string directory = Path.GetFullPath(args.PluginDirectory);
+            string? dllPath = ResolveDllPath(directory);
+            if (dllPath is null)
+            {
+                return new RpcPluginInitResult { Accepted = false, Error = "插件目录里没有 DLL" };
+            }
+
+            var alc = new PluginAssemblyLoadContext(args.Id, directory);
+            Assembly assembly = alc.LoadFromAssemblyPath(Path.GetFullPath(dllPath));
+            Type? entryType = FindPluginEntry(assembly);
+            if (entryType is null)
+            {
+                return new RpcPluginInitResult { Accepted = false, Error = "extension.dll 中没有 IMofuPlugin 实现" };
+            }
+
+            if (Activator.CreateInstance(entryType) is not IMofuPlugin instance)
+            {
+                return new RpcPluginInitResult { Accepted = false, Error = "无法实例化插件入口类型" };
+            }
+
+            _alc = alc;
+            _instance = instance;
+            _context = new WorkerContext(this, args);
+
+            bool accepted;
+            try
+            {
+                accepted = instance.Init(_context);
+            }
+            catch (Exception error)
+            {
+                WorkerLog.Write("Init 异常：" + error);
+                Console.Error.WriteLine("[plugin] Init 异常：" + error);
+                return new RpcPluginInitResult
+                {
+                    Accepted = false,
+                    LaunchAction = instance is ILaunchAction,
+                    DownloadAction = instance is IDownloadAction,
+                    Error = error.Message,
+                };
+            }
+
+            return new RpcPluginInitResult
+            {
+                Accepted = accepted,
+                LaunchAction = instance is ILaunchAction,
+                DownloadAction = instance is IDownloadAction,
+                ExtensionType = instance.ExtensionType.ToString(),
+                Error = accepted ? null : "插件 Init 返回 false，拒绝加载",
+            };
+        }
+        catch (Exception error)
+        {
+            WorkerLog.Write("加载失败：" + error);
+            Console.Error.WriteLine("[plugin] 加载失败：" + error);
+            return new RpcPluginInitResult { Accepted = false, Error = error.Message };
+        }
+    }
+
+    private static string? ResolveDllPath(string directory)
+    {
+        string preferred = Path.Combine(directory, "extension.dll");
+        if (File.Exists(preferred)) return preferred;
+
+        try
+        {
+            return Directory.GetFiles(directory, "*.dll")
+                .FirstOrDefault(path => Path.GetFileName(path).Equals("extension.dll", StringComparison.OrdinalIgnoreCase) == false);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static Type? FindPluginEntry(Assembly assembly)
+    {
+        Type[] types;
+        try
+        {
+            types = assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException error)
+        {
+            types = error.Types.Where(t => t is not null).Select(t => t!).ToArray();
+        }
+
+        return types.FirstOrDefault(t =>
+            t is { IsAbstract: false, IsInterface: false } && typeof(IMofuPlugin).IsAssignableFrom(t));
+    }
+
+    private RpcUiBuildResult HandleUiBuild(RpcUiBuildArgs args)
+    {
+        try
+        {
+            if (args.Kind == "widgetResponsive")
+            {
+                Func<WidgetLayoutContext, UiNode>? factory;
+                lock (_factoriesGate) _responsiveFactories.TryGetValue(args.Handle, out factory);
+                if (factory is null) return new RpcUiBuildResult { Error = "未找到界面工厂" };
+
+                var layout = new WidgetLayoutContext(
+                    args.Width ?? 1,
+                    args.Height ?? 1,
+                    (WidgetBreakpoint)Math.Clamp(args.Breakpoint ?? (int)WidgetBreakpoint.Medium, 0, 2));
+                UiNode? node = factory(layout);
+                return new RpcUiBuildResult { Node = node is null ? null : Bind(node) };
+            }
+
+            Func<UiNode>? plain;
+            lock (_factoriesGate) _factories.TryGetValue(args.Handle, out plain);
+            if (plain is null) return new RpcUiBuildResult { Error = "未找到界面工厂" };
+
+            UiNode? built = plain();
+            return new RpcUiBuildResult { Node = built is null ? null : Bind(built) };
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine("[plugin] 界面构建异常：" + error.Message);
+            return new RpcUiBuildResult { Error = error.Message };
+        }
+    }
+
+    private async Task<RpcLaunchHookResult> HandleLaunchHookAsync(RpcLaunchHookArgs args, CancellationToken cancellationToken)
+    {
+        if (_instance is not ILaunchAction hook)
+        {
+            return new RpcLaunchHookResult { Allow = true };
+        }
+
+        var context = new LaunchContextProxy(args);
+        try
+        {
+            bool allow = await hook.LaunchingAsync(context)
+                .WaitAsync(TimeSpan.FromSeconds(4), cancellationToken)
+                .ConfigureAwait(false);
+
+            return new RpcLaunchHookResult
+            {
+                Allow = allow,
+                CancelReason = context.IsCancelled ? context.CancelReason : null,
+                JvmArguments = context.SnapshotArguments(),
+            };
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine("[plugin] 启动钩子异常：" + error.Message);
+            return new RpcLaunchHookResult
+            {
+                Allow = true,
+                JvmArguments = context.SnapshotArguments(),
+                Error = error.Message,
+            };
+        }
+    }
+
+    public void HandleNotify(string method, JsonElement? parameters)
+    {
+        try
+        {
+            switch (method)
+            {
+                case PluginNotify.Callback:
+                {
+                    RpcCallbackArgs? args = ProtocolJson.FromElement<RpcCallbackArgs>(parameters);
+                    if (args is not null) _callbacks.Invoke(args.Id, args.Text, args.Flag);
+                    break;
+                }
+
+                case PluginNotify.Progress:
+                {
+                    RpcProgressArgs? args = ProtocolJson.FromElement<RpcProgressArgs>(parameters);
+                    if (args is not null && _progress.TryGetValue(args.ProgressId, out Action<JsonElement>? sink))
+                    {
+                        sink(args.Value);
+                    }
+                    break;
+                }
+
+                case PluginNotify.ThemeChanged:
+                    _context?.RaiseThemeChanged();
+                    break;
+
+                case PluginNotify.GameLaunched:
+                    _context?.RaiseGameLaunched();
+                    break;
+
+                case PluginNotify.GameExited:
+                    _context?.RaiseGameExited(ProtocolJson.FromElement<RpcGameExitedArgs>(parameters)?.ExitCode ?? -1);
+                    break;
+
+                case PluginNotify.GameCrashed:
+                {
+                    if (_instance is ILaunchAction hook)
+                    {
+                        string log = ProtocolJson.FromElement<RpcGameCrashedArgs>(parameters)?.CrashedLog ?? string.Empty;
+                        HookGuard(() => hook.GameCrashedHook(log));
+                    }
+                    break;
+                }
+
+                case PluginNotify.GameStopped:
+                {
+                    if (_instance is ILaunchAction hook)
+                    {
+                        GameSessionData? session = ProtocolJson.FromElement<RpcGameStoppedArgs>(parameters)?.Session;
+                        if (session is not null) HookGuard(() => hook.GameStoppedHook(session));
+                    }
+                    break;
+                }
+
+                case PluginNotify.DownloadCompleted:
+                {
+                    if (_instance is IDownloadAction action)
+                    {
+                        RpcDownloadHookArgs? args = ProtocolJson.FromElement<RpcDownloadHookArgs>(parameters);
+                        if (args is not null) HookGuard(() => action.DownloadCompletedHook(args.TaskNumber, args.Title));
+                    }
+                    break;
+                }
+
+                case PluginNotify.DownloadFailed:
+                {
+                    if (_instance is IDownloadAction action)
+                    {
+                        RpcDownloadHookArgs? args = ProtocolJson.FromElement<RpcDownloadHookArgs>(parameters);
+                        if (args is not null)
+                        {
+                            HookGuard(() => action.DownloadFailedHook(args.TaskNumber, args.Title, args.Reason ?? string.Empty));
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine("[plugin] 通知处理异常：" + error.Message);
+        }
+    }
+
+    private static void HookGuard(Action hook)
+    {
+        try
+        {
+            hook();
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine("[plugin] 钩子异常：" + error.Message);
+        }
+    }
+
+    /// <summary>
+    /// 插件侧的启动上下文：JVM 参数列表按白名单守卫（与宿主同规则），取消原因随结果回传宿主。
+    /// </summary>
+    private sealed class LaunchContextProxy : ILaunchContext
+    {
+        private readonly GuardedArguments _arguments;
+
+        public LaunchContextProxy(RpcLaunchHookArgs args)
+        {
+            InstanceId = args.InstanceId;
+            VersionId = args.VersionId;
+            GameDirectory = args.GameDirectory;
+            _arguments = new GuardedArguments(args.JvmArguments ?? []);
+            JvmArguments = _arguments;
+        }
+
+        public string InstanceId { get; }
+        public string VersionId { get; }
+        public string GameDirectory { get; }
+        public IReadOnlyList<string> JvmArguments { get; }
+        public bool IsCancelled { get; private set; }
+        public string CancelReason { get; private set; } = string.Empty;
+
+        public void Cancel(string reason)
+        {
+            IsCancelled = true;
+            CancelReason = reason;
+        }
+
+        public string[] SnapshotArguments() => _arguments.ToArray();
+
+        private sealed class GuardedArguments : IList<string>, IReadOnlyList<string>
+        {
+            private readonly List<string> _inner;
+
+            public GuardedArguments(IEnumerable<string> initial) => _inner = initial.ToList();
+
+            public string this[int index]
+            {
+                get => _inner[index];
+                set { if (JvmArgumentPolicy.IsAllowed(value)) _inner[index] = value; }
+            }
+
+            public int Count => _inner.Count;
+            public bool IsReadOnly => false;
+
+            public void Add(string item)
+            {
+                if (JvmArgumentPolicy.IsAllowed(item)) _inner.Add(item);
+            }
+
+            public void Insert(int index, string item)
+            {
+                if (JvmArgumentPolicy.IsAllowed(item)) _inner.Insert(index, item);
+            }
+
+            public void Clear() { }
+            public bool Contains(string item) => _inner.Contains(item);
+            public void CopyTo(string[] array, int arrayIndex) => _inner.CopyTo(array, arrayIndex);
+            public IEnumerator<string> GetEnumerator() => _inner.GetEnumerator();
+            public int IndexOf(string item) => _inner.IndexOf(item);
+
+            public bool Remove(string item) =>
+                JvmArgumentPolicy.IsAllowed(item) && _inner.Remove(item);
+
+            public void RemoveAt(int index)
+            {
+                if (index >= 0 && index < _inner.Count && JvmArgumentPolicy.IsAllowed(_inner[index]))
+                {
+                    _inner.RemoveAt(index);
+                }
+            }
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+    }
+}
+
+/// <summary>
+/// 插件专属加载上下文：系统程序集与契约 / 协议库回退到工作进程自己的那一份（保证接口类型同一性），
+/// 其它依赖只从插件目录加载。工作进程里不存在任何启动器程序集，插件无从"回退到宿主"。
+/// </summary>
+internal sealed class PluginAssemblyLoadContext : AssemblyLoadContext
+{
+    private readonly string _pluginDirectory;
+
+    public PluginAssemblyLoadContext(string name, string pluginDirectory)
+        : base($"plugin:{name}", isCollectible: true)
+    {
+        _pluginDirectory = pluginDirectory;
+    }
+
+    private static bool IsSharedAssembly(string? name)
+    {
+        if (string.IsNullOrEmpty(name)) return false;
+        return string.Equals(name, "Mofumofu.ExtensionAPI", StringComparison.OrdinalIgnoreCase)
+               || string.Equals(name, "Mofumofu.PluginProtocol", StringComparison.OrdinalIgnoreCase)
+               || name.StartsWith("System", StringComparison.OrdinalIgnoreCase)
+               || name.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase)
+               || name.StartsWith("Avalonia", StringComparison.OrdinalIgnoreCase)
+               || name is "netstandard" or "mscorlib";
+    }
+
+    protected override Assembly? Load(AssemblyName assemblyName)
+    {
+        if (IsSharedAssembly(assemblyName.Name)) return null;
+
+        string local = Path.Combine(_pluginDirectory, assemblyName.Name + ".dll");
+        return File.Exists(local) ? LoadFromAssemblyPath(Path.GetFullPath(local)) : null;
+    }
+}

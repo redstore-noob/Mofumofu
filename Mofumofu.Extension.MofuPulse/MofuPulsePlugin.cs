@@ -1,10 +1,4 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Layout;
-using Avalonia.Media;
 using Mofumofu.ExtensionAPI;
 using Mofumofu.ExtensionAPI.Data;
 using Mofumofu.ExtensionAPI.Sandbox;
@@ -19,20 +13,11 @@ namespace Mofumofu.Extension.MofuPulse;
 /// <list type="bullet">
 /// <item>沙箱：自己的数据目录 + 自己的密钥保险箱（读不到启动器的全局凭据）。</item>
 /// <item>宿主概览：只有聚合数字，没有账号名 / 令牌 / 文件路径。</item>
-/// <item>响应式小组件：尺寸变了按断点重建，而不是拉伸。</item>
+/// <item>响应式小组件：尺寸变了按断点重建，而不是拉伸；界面用声明式 UiNode 描述，由宿主渲染。</item>
 /// </list>
 /// </summary>
 public sealed class MofuPulsePlugin : IMofuPlugin
 {
-    /// <summary>
-    /// MD3 形状阶梯。插件侧引用不到 NekoUI（NekoUI 不进插件的加载上下文），
-    /// 这里按 MD3 规范写死数值：extra small 4 / small 8 / medium 12 / large 16 / full 9999。
-    /// </summary>
-    private const double ExtraSmall = 4;
-    private const double Small = 8;
-    private const double Medium = 12;
-    private const double Full = 9999;
-
     private IPluginContext _context = null!;
     private IDisposable? _widgetRegistration;
 
@@ -89,9 +74,9 @@ public sealed class MofuPulsePlugin : IMofuPlugin
     }
 
     /// <summary>断点工厂：宿主每次重建都会调一次，必须是纯函数。</summary>
-    private Control BuildWidget(WidgetLayoutContext layout)
+    private UiNode BuildWidget(WidgetLayoutContext layout)
     {
-        var panel = new StackPanel { Spacing = 6 };
+        var panel = new List<UiNode>();
 
         IHostInfo? host = null;
         try
@@ -103,72 +88,49 @@ public sealed class MofuPulsePlugin : IMofuPlugin
             // 宿主没接线就退化成占位内容。
         }
 
-        panel.Children.Add(Headline(layout));
+        panel.Add(Headline(layout));
 
         if (host is null)
         {
-            panel.Children.Add(Muted("宿主概览不可用"));
-            return panel;
+            panel.Add(Ui.Muted("宿主概览不可用"));
+            return Ui.Stack(panel.ToArray());
         }
 
         switch (layout.Breakpoint)
         {
             case WidgetBreakpoint.Small:
-                panel.Children.Add(BigValue(host.InstanceCount.ToString(CultureInfo.InvariantCulture)));
-                panel.Children.Add(Muted("实例"));
+                panel.Add(Ui.Text(host.InstanceCount.ToString(CultureInfo.InvariantCulture), fontSize: 30, bold: true));
+                panel.Add(Ui.Muted("实例"));
                 break;
 
             case WidgetBreakpoint.Large:
-                panel.Children.Add(StatRow(host.InstanceCount, "实例"));
-                panel.Children.Add(StatRow(host.AccountCount, "账号"));
-                panel.Children.Add(Muted("版本 " + host.LauncherVersion));
-                panel.Children.Add(Greeting());
+                panel.Add(StatRow(host.InstanceCount, "实例"));
+                panel.Add(StatRow(host.AccountCount, "账号"));
+                panel.Add(Ui.Muted("版本 " + host.LauncherVersion));
+                panel.Add(Greeting());
                 break;
 
             default:
-                panel.Children.Add(StatRow(host.InstanceCount, "实例"));
-                panel.Children.Add(StatRow(host.AccountCount, "账号"));
+                panel.Add(StatRow(host.InstanceCount, "实例"));
+                panel.Add(StatRow(host.AccountCount, "账号"));
                 break;
         }
 
-        return panel;
+        return Ui.Stack(panel.ToArray());
     }
 
-    private Control Headline(WidgetLayoutContext layout)
+    private static UiNode Headline(WidgetLayoutContext layout)
     {
         string text = layout.Breakpoint == WidgetBreakpoint.Small ? "Mofu" : "Mofu 面板";
-        return new TextBlock
-        {
-            Text = text,
-            FontSize = layout.Breakpoint == WidgetBreakpoint.Small ? 13 : 15,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = Brushes.White,
-        };
+        return Ui.Text(text, fontSize: layout.Breakpoint == WidgetBreakpoint.Small ? 13 : 15, bold: true, wrap: true);
     }
 
-    private Control BigValue(string value) => new TextBlock
-    {
-        Text = value,
-        FontSize = 30,
-        FontWeight = FontWeight.Bold,
-        Foreground = Brushes.White,
-    };
+    private static UiNode StatRow(int value, string label) =>
+        Ui.Row(
+            Ui.Text(value.ToString(CultureInfo.InvariantCulture), fontSize: 18, bold: true),
+            Ui.Muted(label));
 
-    private Control StatRow(int value, string label)
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        row.Children.Add(new TextBlock
-        {
-            Text = value.ToString(CultureInfo.InvariantCulture),
-            FontSize = 18,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = Brushes.White,
-        });
-        row.Children.Add(Muted(label));
-        return row;
-    }
-
-    private Control Greeting()
+    private UiNode Greeting()
     {
         string greeting = "小肥鱼来报到喵~";
         try
@@ -182,26 +144,6 @@ public sealed class MofuPulsePlugin : IMofuPlugin
             // 读不到就用默认问候语。
         }
 
-        return new Border
-        {
-            CornerRadius = new CornerRadius(Small),
-            Background = new SolidColorBrush(Color.FromArgb(0x22, 255, 255, 255)),
-            Padding = new Thickness(8, 6),
-            Child = new TextBlock
-            {
-                Text = greeting,
-                FontSize = 11.5,
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = Brushes.White,
-            },
-        };
+        return Ui.Card(Ui.Text(greeting, fontSize: 11.5, wrap: true));
     }
-
-    private static TextBlock Muted(string text) => new()
-    {
-        Text = text,
-        FontSize = 11.5,
-        Foreground = new SolidColorBrush(Color.FromArgb(0xB0, 255, 255, 255)),
-        TextTrimming = TextTrimming.CharacterEllipsis,
-    };
 }

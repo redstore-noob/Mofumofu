@@ -39,6 +39,9 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="..\Mofumofu.PluginProtocol\Mofumofu.PluginProtocol.csproj" />
+        <!-- 插件工作进程：仅保证构建顺序与产物复制，不把工作进程程序集当作引用 -->
+        <ProjectReference Include="..\Mofumofu.PluginHost\Mofumofu.PluginHost.csproj" ReferenceOutputAssembly="false" />
         <ProjectReference Include="..\MofuCore\MofuCore.csproj" />
         <ProjectReference Include="..\Mofumofu.RemoteProtocol\Mofumofu.RemoteProtocol.csproj" />
         <ProjectReference Include="..\Mofumofu.Skin3D\Mofumofu.Skin3D.csproj" />
@@ -63,6 +66,21 @@
         <!-- 局部 WebView2 页面（皮肤预览 / 3D 文字）静态资源：嵌入程序集，单文件发布不需要外挂文件夹 -->
         <AvaloniaResource Include="WebAssets\**\*" />
     </ItemGroup>
+    <!-- 把插件工作进程（Mofumofu.PluginHost）的构建产物复制到输出目录的 PluginHost/ 子目录；
+         跨平台：MSBuild 会按当前系统规范化路径分隔符，目标框架为与平台无关的 net10.0。 -->
+    <Target Name="CopyPluginHostToOutput" AfterTargets="Build" Condition="Exists('$(MSBuildProjectDirectory)/../Mofumofu.PluginHost/bin/$(Configuration)/net10.0')">
+        <ItemGroup>
+            <PluginHostFiles Include="$(MSBuildProjectDirectory)/../Mofumofu.PluginHost/bin/$(Configuration)/net10.0/**/*.*" />
+        </ItemGroup>
+        <Copy SourceFiles="@(PluginHostFiles)" DestinationFiles="@(PluginHostFiles->'$(OutDir)PluginHost/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    </Target>
+    <Target Name="CopyPluginHostToPublish" AfterTargets="Publish" Condition="Exists('$(MSBuildProjectDirectory)/../Mofumofu.PluginHost/bin/$(Configuration)/net10.0')">
+        <ItemGroup>
+            <PluginHostPublishFiles Include="$(MSBuildProjectDirectory)/../Mofumofu.PluginHost/bin/$(Configuration)/net10.0/**/*.*" />
+        </ItemGroup>
+        <Copy SourceFiles="@(PluginHostPublishFiles)" DestinationFiles="@(PluginHostPublishFiles->'$(PublishDir)PluginHost/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    </Target>
+
     <!-- 开发时经常开着启动器就点构建，exe 被占用会触发 MSB3027/MSB3021；Debug 构建前自动结束旧进程。 -->
     <Target Name="StopRunningLauncher" BeforeTargets="PrepareForBuild"
             Condition="'$(Configuration)' == 'Debug'">
