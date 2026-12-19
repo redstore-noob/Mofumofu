@@ -59,6 +59,7 @@ static const cm_version versions[] = {
     {146,7,"1.21.5-1.21.8-strongholds"},
     {147,7,"1.14"},
     {148,7,"1.18"},
+    {MC_26_4,7,"26.4"}, {MC_26_3,7,"26.3"}, {MC_26_2,7,"26.2"}, {MC_26_1,7,"26.1"},
     {MC_1_21_5,7,"1.21.5"}, {MC_1_21_11,7,"1.21.11"}, {MC_1_21_WD,7,"1.21.4"},
     {MC_1_21_3,7,"1.21.3"}, {MC_1_21_1,7,"1.21.1"},
     {MC_1_20_6,7,"1.20.6"}, {MC_1_19_4,7,"1.19.4"},
@@ -109,7 +110,7 @@ static int valid_type(int type) {
     case Village: case Ocean_Ruin: case Shipwreck: case Monument: case Mansion:
     case Outpost: case Ruined_Portal: case Ruined_Portal_N: case Ancient_City:
     case Treasure: case Mineshaft: case Fortress: case Bastion: case End_City:
-    case Trail_Ruins: case Trial_Chambers: return 1;
+    case Trail_Ruins: case Trial_Chambers: case Abandoned_Camp: return 1;
     default: return 0;
     }
 }
@@ -117,7 +118,7 @@ static int64_t floor_div(int64_t a, int b) {
     int64_t q=a/b, r=a%b; return q-(r<0);
 }
 int cm_abi_version(void) { return 1; }
-const char *cm_source_revision(void) { return "ca9fcb4e2b4f29a88b15a19fe1f00a73bf503ec2+legacy46.1+modern43.3+terrain27.1"; }
+const char *cm_source_revision(void) { return "ca9fcb4e2b4f29a88b15a19fe1f00a73bf503ec2+legacy46.1+modern43.3+terrain27.1+java26.4"; }
 int cm_versions(cm_version *out, int capacity) {
     int n=(int)(sizeof(versions)/sizeof(*versions));
     if (!out) return n;
@@ -176,7 +177,7 @@ int cm_create(int mc,uint64_t seed,int dim,void **out) {
     Generator *g = &owner->generator;
     owner->terrain_profile = mc == 148         ? TERRAIN_118
                              : mc == MC_1_18_2 ? TERRAIN_1182
-                             : mc == MC_1_21_5 ? TERRAIN_1219
+                             : (mc == MC_1_21_5 || mc >= MC_26_1) ? TERRAIN_1219
                                                : TERRAIN_119;
     uint32_t flags = profile_flags(mc);
     setupGenerator(g, profile_version(mc), flags);
@@ -351,13 +352,16 @@ static int portal_generation_point(SeedMapHandle *owner, int x, int z)
         {
             int below = nextFloat(&rng) < 0.5f;
             placement = below ? (kind == 0 ? 1 : 2) : 0;
-            if (!below)
-                nextFloat(&rng); /* air-pocket sampling is skipped at probability 1. */
+            if (!below && g->mc <= MC_26_2)
+                nextFloat(&rng); /* air-pocket sampling was removed in 26.3. */
         }
         else if (kind == 1)
             placement = 3;
         else if (kind == 2)
-            nextFloat(&rng);
+        {
+            if (g->mc <= MC_26_2)
+                nextFloat(&rng);
+        }
         else
             placement = 4;
         int giant = nextFloat(&rng) < 0.05f;

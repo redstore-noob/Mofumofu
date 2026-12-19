@@ -69,9 +69,9 @@ public class SeedMapTests
             HashBytes(Encoding.UTF8.GetBytes(string.Join("\n", values)));
 
         SeedMapVersion version = SeedMapVersions.Resolve("1.20.6");
-        Assert.Equal(86, SeedMapVersions.All.Count);
+        Assert.Equal(93, SeedMapVersions.All.Count);
         Assert.Equal(
-            "18b15266c3ae0f93cbd227300dfed7d55b27737c6bc03778ab312a5d037df2d3",
+            "7f14eeb7428d44385a1bc3d2190ee19763ae51ce5bdfdad23d1ca6142fdd542e",
             HashStrings(Sdk.Api.Versions.Select(item => item.Key)));
 
         var biomes = Sdk.Api.Biomes(version.NativeId, 0);
@@ -137,6 +137,67 @@ public class SeedMapTests
         using Sdk.Generator netherGenerator = Sdk.Api.Create(new Sdk.World(0, version.NativeId, -1, 64));
         int[] netherSamples = Sdk.Api.Generate(netherGenerator, 0, 0, 16, 16, 4, 64);
         Assert.Equal("9fc385e8a905cfbb336461a511c21be81b4ce468b9be422ee5f874438dadcc97", HashInts(netherSamples));
+    }
+
+
+    [Fact]
+    public void SeedMapSupportsJava26WorldGeneration()
+    {
+        static string BiomeKey(SeedMapVersion version, SeedMapDimension dimension, int id) =>
+            Sdk.Api.Biomes(version.NativeId, SeedMapDimensions.ToSdk(dimension))
+                .Single(biome => biome.Id == id).Key;
+
+        SeedMapVersion v262 = SeedMapVersions.Resolve("26.2");
+        SeedMapVersion v263 = SeedMapVersions.Resolve("26.3");
+        SeedMapVersion v264 = SeedMapVersions.Resolve("26.4");
+        Assert.Equal("26.2", v262.Key);
+        Assert.Equal("26.3", v263.Key);
+        Assert.Equal("26.4", v264.Key);
+        Assert.Equal("26.4.1", SeedMapVersions.Resolve("26.4.1").Key);
+        Assert.Equal(v264.NativeId, SeedMapVersions.Resolve("26.4.1").NativeId);
+
+        // 26.2 adds sulfur caves; 26.3 adds dappled forest and abandoned camps; 26.4 adds ice caves.
+        Assert.Contains(SeedMapBiomes.For(v262, SeedMapDimension.Overworld), biome => biome.Key == "sulfur_caves");
+        Assert.DoesNotContain(SeedMapBiomes.For(SeedMapVersions.Resolve("26.1"), SeedMapDimension.Overworld), biome => biome.Key is "sulfur_caves" or "dappled_forest" or "ice_caves");
+        Assert.Contains(SeedMapBiomes.For(v263, SeedMapDimension.Overworld), biome => biome.Key == "dappled_forest");
+        Assert.DoesNotContain(SeedMapBiomes.For(v262, SeedMapDimension.Overworld), biome => biome.Key is "dappled_forest" or "ice_caves");
+        Assert.Contains(SeedMapBiomes.For(v264, SeedMapDimension.Overworld), biome => biome.Key == "ice_caves");
+        Assert.Contains(SeedMapStructures.For(v263, SeedMapDimension.Overworld), structure => structure.Key == "abandoned_camp");
+        Assert.DoesNotContain(SeedMapStructures.For(v262, SeedMapDimension.Overworld), structure => structure.Key == "abandoned_camp");
+
+        // Reference fixtures from the 26.x Cubiomes implementation.
+        using (Sdk.Generator generator = Sdk.Api.Create(new Sdk.World(-3829811542736183482, v263.NativeId, 0, 77)))
+        {
+            int biome = Sdk.Api.Generate(generator, 68148, 80990, 1, 1, 1, 77)[0];
+            Assert.Equal("dappled_forest", BiomeKey(v263, SeedMapDimension.Overworld, biome));
+        }
+
+        // MC-262252: climate distance change in 26.4.
+        using (Sdk.Generator generator = Sdk.Api.Create(new Sdk.World(0, v263.NativeId, 0, 64)))
+        {
+            int biome = Sdk.Api.Generate(generator, -448 * 4, -308 * 4, 1, 1, 4, 64)[0];
+            Assert.Equal("dark_forest", BiomeKey(v263, SeedMapDimension.Overworld, biome));
+        }
+        using (Sdk.Generator generator = Sdk.Api.Create(new Sdk.World(0, v264.NativeId, 0, 64)))
+        {
+            int biome = Sdk.Api.Generate(generator, -448 * 4, -308 * 4, 1, 1, 4, 64)[0];
+            Assert.Equal("lush_caves", BiomeKey(v264, SeedMapDimension.Overworld, biome));
+        }
+
+        // MC-159283: End outer rings changed in 26.3.
+        const long endSeed = 856461443495910397;
+        using (Sdk.Generator generator = Sdk.Api.Create(new Sdk.World(endSeed, v262.NativeId, 1, 0)))
+        {
+            int biome = Sdk.Api.Generate(generator, -371136, -64, 1, 1, 16, 0)[0];
+            Assert.Equal("end_barrens", BiomeKey(v262, SeedMapDimension.End, biome));
+        }
+        using (Sdk.Generator generator = Sdk.Api.Create(new Sdk.World(endSeed, v263.NativeId, 1, 0)))
+        {
+            int biome = Sdk.Api.Generate(generator, -371136, -64, 1, 1, 16, 0)[0];
+            Assert.Equal("end_highlands", BiomeKey(v263, SeedMapDimension.End, biome));
+        }
+
+        Assert.Equal("Java 26.4.1", SeedMapVersions.Default.Label);
     }
 
     [Fact]

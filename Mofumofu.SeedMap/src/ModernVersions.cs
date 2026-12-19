@@ -25,7 +25,8 @@ public static partial class Api
             "1.21.5" or "1.21.6" or "1.21.7" or "1.21.8" => "cubiomes-1.21.5-1.21.8-strongholds",
             _ => biomeProfile
         };
-        bool establishedModernQuery = minor <= 17;
+        bool modern26 = release.StartsWith("26.", StringComparison.Ordinal);
+        bool establishedModernQuery = !modern26 && minor <= 17;
         var structures = new[] { -1, 0, 1 }
             .SelectMany(dimension => Structures(version.Id, dimension))
             .Where(structure => structure.Id != 100)
@@ -56,15 +57,17 @@ public static partial class Api
             .ToArray();
         bool structuresSupported = structures.All(s => s.Candidates == VersionSupportStatus.Supported);
         bool biomesSupported = true;
-        string notes = establishedModernQuery
-            ? "精确 JAR 的五尺度群系、三维度、128 强要塞、矿井 RNG 及已登记结构的位置谓词已独立对照；完整结构方块生成仍未声明。"
-            : "27 个精确 JAR 的群系、三维度、128 强要塞、placement 与逐结构生成点已独立对照；默认主世界 WORLD_SURFACE_WG/OCEAN_FLOOR_WG 和 Village、Mansion、Ruined Portal、Trail Ruins 的基础高度判定已验证。Desert Pyramid、Jungle Temple 的附加 Terrain 检查仍为近似；完整结构方块生成不属于支持范围。";
+        string notes = modern26
+            ? "26.1–26.4 的群系噪声、26.3 废弃营地与结构生成点、26.4 末地环与气候距离修订已接入；尚未独立对照 26.x 游戏 JAR。完整结构方块生成不属于支持范围。"
+            : establishedModernQuery
+                ? "精确 JAR 的五尺度群系、三维度、128 强要塞、矿井 RNG 及已登记结构的位置谓词已独立对照；完整结构方块生成仍未声明。"
+                : "27 个精确 JAR 的群系、三维度、128 强要塞、placement 与逐结构生成点已独立对照；默认主世界 WORLD_SURFACE_WG/OCEAN_FLOOR_WG 和 Village、Mansion、Ruined Portal、Trail Ruins 的基础高度判定已验证。Desert Pyramid、Jungle Temple 的附加 Terrain 检查仍为近似；完整结构方块生成不属于支持范围。";
         return new(release, biomeProfile, structureProfile, version.Id,
             structuresSupported ? VersionSupportStatus.Supported : VersionSupportStatus.Experimental,
             biomesSupported ? VersionSupportStatus.Supported : VersionSupportStatus.Experimental,
             structuresSupported ? VersionSupportStatus.Supported : VersionSupportStatus.Experimental,
             VersionSupportStatus.Supported,
-            VersionVerificationStatus.GameJarAlgorithms, notes)
+            modern26 ? VersionVerificationStatus.NativeSmoke : VersionVerificationStatus.GameJarAlgorithms, notes)
         {
             Strongholds = VersionSupportStatus.Supported,
             StructureCapabilities = Array.AsReadOnly(structures)

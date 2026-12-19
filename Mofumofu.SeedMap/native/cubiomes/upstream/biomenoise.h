@@ -153,6 +153,7 @@ STRUCT(BiomeTree)
     const uint64_t *nodes;
     uint32_t order;
     uint32_t len;
+    int mc;
 };
 
 #ifdef __cplusplus

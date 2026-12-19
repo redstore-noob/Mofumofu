@@ -129,6 +129,7 @@ public sealed record SeedMapBiomeInfo(
         "frozen_peaks" or "jagged_peaks" or "stony_peaks" or
         "windswept_hills" or "windswept_gravelly_hills" or "windswept_savanna" or
         "windswept_forest" or "deep_dark" or "lush_caves" or "dripstone_caves" or
+        "sulfur_caves" or "ice_caves" or
         "the_end" or "end_highlands" or "end_midlands" or "small_end_islands" or
         "end_barrens" or "nether_wastes" or "crimson_forest" or "warped_forest" or
         "soul_sand_valley" or "basalt_deltas");
@@ -210,6 +211,7 @@ public static class SeedMapStructures
         ["stronghold"] = ("塞", 0x45A3A3),
         ["trail_ruins"] = ("迹", 0xB58B5A),
         ["trial_chambers"] = ("试", 0xC98A4B),
+        ["abandoned_camp"] = ("营", 0xA9784A),
     };
 
     public static IReadOnlyList<SeedMapStructureDef> For(SeedMapVersion version, SeedMapDimension dimension)

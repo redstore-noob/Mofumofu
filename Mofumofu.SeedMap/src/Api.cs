@@ -60,7 +60,7 @@ public static partial class Api
     private const string Library = "rzero_seedmap";
     public const int WorldLimit = 30_000_000;
     public const int AbiVersion = 1;
-    public const string Revision = "ca9fcb4e2b4f29a88b15a19fe1f00a73bf503ec2+legacy46.1+modern43.3+terrain27.1";
+    public const string Revision = "ca9fcb4e2b4f29a88b15a19fe1f00a73bf503ec2+legacy46.1+modern43.3+terrain27.1+java26.4";
     private static readonly Lazy<VersionInfo[]> NativeCapabilities = new(InitializeNative);
     private static readonly Lazy<VersionInfo[]> Capabilities = new(InitializeReleaseCatalog);
     private static readonly Lazy<VersionCapability[]> VersionCapabilityTable = new(InitializeVersionCapabilities);
@@ -84,6 +84,9 @@ public static partial class Api
             ["1.21.4"] = "1.21.4", ["1.21.5"] = "1.21.5-1.21.8-strongholds", ["1.21.6"] = "1.21.5-1.21.8-strongholds",
             ["1.21.7"] = "1.21.5-1.21.8-strongholds", ["1.21.8"] = "1.21.5-1.21.8-strongholds", ["1.21.9"] = "1.21.5",
             ["1.21.10"] = "1.21.5", ["1.21.11"] = "1.21.11",
+            ["26.1"] = "26.1", ["26.1.1"] = "26.1", ["26.1.2"] = "26.1",
+            ["26.2"] = "26.2", ["26.3"] = "26.3",
+            ["26.4"] = "26.4", ["26.4.1"] = "26.4",
         };
 
     [StructLayout(LayoutKind.Sequential)]
@@ -286,6 +289,7 @@ public static partial class Api
         "end_city" => "末地城",
         "trail_ruins" => "古迹废墟",
         "trial_chambers" => "试炼密室",
+        "abandoned_camp" => "废弃营地",
         "stronghold" => "要塞",
         _ => key.Replace('_', ' ')
     };
@@ -354,6 +358,9 @@ public static partial class Api
         "deep_dark" => "深暗之域",
         "lush_caves" => "繁茂洞穴",
         "dripstone_caves" => "溶洞",
+        "sulfur_caves" => "硫磺洞穴",
+        "dappled_forest" => "斑驳森林",
+        "ice_caves" => "寒冰洞穴",
         "giant_tree_taiga" => "巨型针叶林",
         "giant_tree_taiga_hills" => "巨型针叶林丘陵",
         "wooded_mountains" => "森林山地",
