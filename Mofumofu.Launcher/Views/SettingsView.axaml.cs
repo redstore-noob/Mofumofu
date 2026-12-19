@@ -149,6 +149,11 @@ public partial class SettingsView : UserControl, IRetainedPage
     {
         if (_pageActive) return;
         _pageActive = true;
+        if (HasTab(Tab.About))
+        {
+            HookAboutUpdate();
+            RenderAboutUpdateState(UpdateCenter.Current);
+        }
         if (HasTab(Tab.Agent)) AgentSettingsControl.ActivatePanel();
         if (HasTab(Tab.Appearance)) WallpaperPickerControl.ActivatePanel();
         if (_agentTabRequested) ShowAgentTab();
@@ -171,6 +176,7 @@ public partial class SettingsView : UserControl, IRetainedPage
     {
         if (!_pageActive) return;
         _pageActive = false;
+        UnhookAboutUpdate();
         if (HasTab(Tab.General)) LanguageGlobeControl.SetLanguage(LocalSettings.Current.Language);
         if (HasTab(Tab.Agent)) AgentSettingsControl.DeactivatePanel();
         if (HasTab(Tab.Appearance)) WallpaperPickerControl.DeactivatePanel();
@@ -1810,12 +1816,6 @@ public partial class SettingsView : UserControl, IRetainedPage
         return version is null ? "?" : $"{version.Major}.{version.Minor}.{version.Build}";
     }
 
-    private static string UpdateSummary()
-    {
-        var version = LauncherVersion();
-        return L.T("Settings.About.UpdateLatest", "当前已是最新版本 {0}", version);
-    }
-
     private void RefreshAboutVersions()
     {
         var version = LauncherVersion();
@@ -1832,25 +1832,22 @@ public partial class SettingsView : UserControl, IRetainedPage
         AboutLabelOs.Text = L.T("Settings.About.Label.Os", "操作系统");
         AboutOsValue.Text = System.Runtime.InteropServices.RuntimeInformation.OSDescription;
 
-        // 自编译快照版：更新提示换成警告色；其余用弱化文字色。
-        // 走主题令牌，浅色主题下也保持足够对比度（之前写死的 #98989F 在亮色玻璃上偏灰）。
-        var isSnapshot = version.Contains("Snapshot", StringComparison.OrdinalIgnoreCase);
-        AboutUpdateHint.Foreground = ThemeTokens.Brush(isSnapshot ? "NekoWarningBrush" : "NekoMutedBrush");
-        AboutUpdateHint.Text = isSnapshot
-            ? L.T("Settings.About.AutoCheckHint", "自编译版不适用喵！")
-            : UpdateSummary();
         AutoCheckUpdateToggle.IsChecked = LocalSettings.Current.AutoCheckUpdates;
         // 自编译版没有 CI 注入的发布 tag，自动更新不适用
-        AutoCheckUpdateToggle.IsEnabled = !isSnapshot;
+        AutoCheckUpdateToggle.IsEnabled = !IsSnapshotVersion;
         UpdateChannelCombo.SelectedIndex =
             UpdateChannels.Parse(LocalSettings.Current.UpdateChannel) == UpdateChannel.Preview ? 1 : 0;
         UpdateSourceCombo.SelectedIndex =
             UpdateSources.Parse(LocalSettings.Current.UpdateSource) == UpdateSource.GitHub ? 1 : 0;
+
+        HookAboutUpdate();
+        RenderAboutUpdateState(UpdateCenter.Current);
     }
 
     private void OnAutoCheckUpdatesChanged(object? sender, RoutedEventArgs e)
     {
         if (_loading) return;
+
         LocalSettings.Current.AutoCheckUpdates = AutoCheckUpdateToggle.IsChecked == true;
     }
 
@@ -1861,7 +1858,7 @@ public partial class SettingsView : UserControl, IRetainedPage
         LocalSettings.Current.UpdateChannel = UpdateChannels.ToStorage(
             UpdateChannelCombo.SelectedIndex == 1 ? UpdateChannel.Preview : UpdateChannel.Stable);
         LocalSettings.Save();
-        ResetAboutUpdateHint();
+        UpdateCenter.ResetResult();
     }
 
     private void OnUpdateSourceChanged(object? sender, SelectionChangedEventArgs e)
@@ -1871,7 +1868,52 @@ public partial class SettingsView : UserControl, IRetainedPage
         LocalSettings.Current.UpdateSource = UpdateSources.ToStorage(
             UpdateSourceCombo.SelectedIndex == 1 ? UpdateSource.GitHub : UpdateSource.Proxy);
         LocalSettings.Save();
-        ResetAboutUpdateHint();
+        UpdateCenter.ResetResult();
+    }
+
+    private static bool IsSnapshotVersion =>
+        LauncherVersion().Contains("Snapshot", StringComparison.OrdinalIgnoreCase);
+
+    private bool _aboutUpdateHooked;
+
+    private void HookAboutUpdate()
+    {
+        if (_aboutUpdateHooked) return;
+        _aboutUpdateHooked = true;
+        UpdateCenter.Changed += OnUpdateCenterChanged;
+    }
+
+    private void UnhookAboutUpdate()
+    {
+        if (!_aboutUpdateHooked) return;
+        _aboutUpdateHooked = false;
+        UpdateCenter.Changed -= OnUpdateCenterChanged;
+    }
+
+    private void OnUpdateCenterChanged(UpdateSnapshot snapshot)
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            if (HasTab(Tab.About)) RenderAboutUpdateState(snapshot);
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (HasTab(Tab.About)) RenderAboutUpdateState(snapshot);
+        });
+    }
+
+    /// <summary>把更新状态映射后的文案贴到「关于」页的提示行与按钮上。</summary>
+    private void RenderAboutUpdateState(UpdateSnapshot snapshot)
+    {
+        if (!HasTab(Tab.About)) return;
+
+        UpdateStatusView view = UpdatePresentation.Describe(snapshot, LauncherVersion(), IsSnapshotVersion);
+        AboutUpdateHint.Foreground = ThemeTokens.Brush(view.Warning ? "NekoWarningBrush" : "NekoMutedBrush");
+        AboutUpdateHint.Text = view.Hint;
+        AboutUpdateButtonLabel.Text = view.ActionLabel;
+        AboutUpdateButton.IsEnabled = view.ButtonEnabled;
     }
 
     private void OnAboutVersionPressed(object? sender, PointerPressedEventArgs e)
@@ -1925,171 +1967,48 @@ public partial class SettingsView : UserControl, IRetainedPage
     private static Bitmap MascotBitmap(string file) =>
         new(Avalonia.Platform.AssetLoader.Open(new Uri($"avares://Mofumofu.Launcher/Assets/{file}")));
 
-    private bool _checkingUpdate;
-    private GitHubUpdater.ReleaseInfo? _pendingUpdateRelease;
-
-    private void ResetAboutUpdateHint() =>
-        AboutUpdateHint.Text = UpdateSummary();
-
+    /// <summary>
+    /// 「关于」页唯一的更新按钮。按当前状态决定做什么：
+    /// 有新版就弹更新说明，正在下载就取消，已下好就进安装确认，其余情况才真正去检查。
+    /// </summary>
     private async void OnCheckUpdateClick(object? sender, RoutedEventArgs e)
     {
-        if (_checkingUpdate) return;
-        _checkingUpdate = true;
-        AboutUpdateButton.IsEnabled = false;
-        AboutUpdateHint.Text = L.T("Settings.About.Checking", "正在检查更新…");
-        try
+        UpdateSnapshot snapshot = UpdateCenter.Current;
+        switch (snapshot.Stage)
         {
-            GitHubUpdater.ReleaseInfo? release = await GitHubUpdater
-                .GetLatestAsync(UpdateChannels.Parse(LocalSettings.Current.UpdateChannel))
-                .ConfigureAwait(true);
-            if (release is null)
-            {
-                string empty = L.T("Settings.About.UpdateChannelEmpty", "当前通道没有可用的版本。");
-                AboutUpdateHint.Text = empty;
-                Shell.Toast(empty);
+            case UpdateStage.Checking:
                 return;
-            }
-
-            if (!GitHubUpdater.IsNewer(release.Version))
-            {
-                string current = LauncherVersion();
-                AboutUpdateHint.Text = L.T("Settings.About.UpdateLatest", "当前已是最新版本 {0}", current);
-                Shell.Toast(L.T("Settings.About.UpdateLatest", "当前已是最新版本 {0}", current));
+            case UpdateStage.Available when snapshot.Release is not null:
+                UpdateUi.Prompt(snapshot.Release);
                 return;
-            }
-
-            _pendingUpdateRelease = release;
-            AboutUpdateHint.Text = L.T("Settings.About.UpdateFound", "发现新版本 {0}",
-                release.Tag.TrimStart('v', 'V'));
-            ShowUpdateFoundDialog(release);
+            case UpdateStage.Downloading:
+                UpdateCenter.CancelDownload();
+                return;
+            case UpdateStage.Ready:
+                _ = UpdateUi.ShowDownloadAsync();
+                return;
         }
-        catch (Exception error)
+
+        await UpdateCenter.CheckAsync().ConfigureAwait(true);
+        snapshot = UpdateCenter.Current;
+        switch (snapshot.Stage)
         {
-            ResetAboutUpdateHint();
-            Shell.Toast(L.T("Settings.About.UpdateFailed", "检查更新失败：{0}", error.Message));
-        }
-        finally
-        {
-            _checkingUpdate = false;
-            AboutUpdateButton.IsEnabled = true;
-        }
-    }
-
-    private void ShowUpdateFoundDialog(GitHubUpdater.ReleaseInfo release)
-    {
-        string notes = string.IsNullOrWhiteSpace(release.Notes)
-            ? L.T("Settings.About.Update.NotesEmpty", "该版本没有附更新说明。")
-            : release.Notes.Length > 600 ? release.Notes[..600] + "…" : release.Notes;
-
-        var content = MofuDialog.Stack(width: 420);
-        content.Children.Add(new TextBlock
-        {
-            Text = L.T("Settings.About.Update.CurrentLine", "当前版本 {0} → 新版本 {1}",
-                LauncherVersion(), release.Tag.TrimStart('v', 'V')),
-            FontSize = 13,
-            FontWeight = FontWeight.SemiBold,
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = ThemeTokens.Brush("NekoTextBrush"),
-        });
-        content.Children.Add(new ScrollViewer
-        {
-            MaxHeight = 220,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = new TextBlock { Text = notes, FontSize = 12.5, TextWrapping = TextWrapping.Wrap },
-        });
-
-        var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () =>
-        {
-            // 取消后不能让更新行一直停在「正在检查更新…」
-            ResetAboutUpdateHint();
-            MofuDialog.Close(content);
-        });
-        var install = MofuDialog.Primary(
-            release.AssetUrl is null
-                ? L.T("Settings.About.Update.OpenRelease", "打开发布页")
-                : L.T("Settings.About.Update.DownloadNow", "立即更新"),
-            () =>
-            {
-                MofuDialog.Close(content);
-                if (release.AssetUrl is null)
-                {
-                    string page = string.IsNullOrWhiteSpace(release.HtmlUrl)
-                        ? $"https://github.com/{GitHubUpdater.Repo}/releases"
-                        : release.HtmlUrl;
-                    if (!OpenLinkBrowser.TryOpen(page, out string error))
-                    {
-                        Shell.Toast(L.T("Settings.About.HomeOpenFailed", "打开项目主页失败：{0}", error));
-                    }
-
-                    return;
-                }
-
-                StartUpdateDownload(release);
-            });
-
-        content.Children.Add(MofuDialog.Footer(cancel, install));
-        Shell.Dialog(content, L.T("Settings.About.UpdateFound", "发现新版本 {0}", release.Tag.TrimStart('v', 'V')));
-    }
-
-    private async void StartUpdateDownload(GitHubUpdater.ReleaseInfo release)
-    {
-        AboutUpdateButton.IsEnabled = false;
-
-        // 启动器自身更新也接入下载任务体系：新建任务 → 出现在下载页与开始栏进度环里。
-        DownloadTaskHandle task = DownloadTaskService.Start(
-            L.T("Settings.About.Update.TaskTitle", "下载启动器更新 {0}", release.Tag.TrimStart('v', 'V')),
-            release.AssetName ?? "update.bin",
-            canPause: false);
-
-        var progress = new Progress<double>(percent =>
-        {
-            task.Report(percent, L.T("Settings.About.Update.Downloading", "下载中 {0:0}%", percent));
-            AboutUpdateHint.Text = L.T("Settings.About.Update.Downloading", "下载中 {0:0}%", percent);
-        });
-
-        try
-        {
-            string path = await GitHubUpdater.DownloadAsync(release, progress).ConfigureAwait(true);
-            task.Complete(L.T("Settings.About.Update.Downloaded", "更新包已下载"));
-            AboutUpdateHint.Text = L.T("Settings.About.Update.Downloaded", "更新包已下载");
-            ShowInstallConfirmDialog(path);
-        }
-        catch (Exception error)
-        {
-            task.Fail(error.Message);
-            ResetAboutUpdateHint();
-            Shell.Toast(L.T("Settings.About.UpdateFailed", "更新失败：{0}", error.Message));
-        }
-        finally
-        {
-            AboutUpdateButton.IsEnabled = true;
+            case UpdateStage.Available when snapshot.Release is not null:
+                UpdateUi.Prompt(snapshot.Release);
+                break;
+            case UpdateStage.UpToDate:
+                Shell.Toast(L.T("Settings.About.UpdateLatest", "当前已是最新版本 {0}", LauncherVersion()));
+                break;
+            case UpdateStage.NoRelease:
+                Shell.Toast(L.T("Settings.About.UpdateChannelEmpty", "当前通道没有可用的版本。"));
+                break;
+            case UpdateStage.Failed:
+                Shell.Toast(UpdateErrorText.Describe(snapshot.Error));
+                break;
         }
     }
 
-    private void ShowInstallConfirmDialog(string downloadedPath)
-    {
-        var content = MofuDialog.Stack(width: 380);
-        content.Children.Add(MofuDialog.Message(
-            L.T("Settings.About.Update.InstallConfirm",
-                "更新包下载完成。重启启动器并安装？安装会自动重启应用。")));
 
-        var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(content));
-        var restart = MofuDialog.Primary(L.T("Settings.About.Update.InstallNow", "重启并安装"), () =>
-        {
-            MofuDialog.Close(content);
-            try
-            {
-                GitHubUpdater.Apply(downloadedPath);
-            }
-            catch (Exception error)
-            {
-                Shell.Toast(L.T("Settings.About.UpdateFailed", "更新失败：{0}", error.Message));
-            }
-        });
-
-        content.Children.Add(MofuDialog.Footer(cancel, restart));
-        Shell.Dialog(content, L.T("Settings.About.Update.InstallTitle", "安装更新"));
-    }
 
     private async void OnClearLogsClick(object? sender, RoutedEventArgs e)
     {
@@ -2302,6 +2221,7 @@ public partial class SettingsView : UserControl, IRetainedPage
     private TextBlock AboutVersionText => Part<TextBlock>(Tab.About);
     private TextBlock AboutUpdateHint => Part<TextBlock>(Tab.About);
     private Button AboutUpdateButton => Part<Button>(Tab.About);
+    private TextBlock AboutUpdateButtonLabel => Part<TextBlock>(Tab.About);
     private TextBlock AboutLabelFramework => Part<TextBlock>(Tab.About);
     private TextBlock AboutFrameworkValue => Part<TextBlock>(Tab.About);
     private TextBlock AboutLabelRuntime => Part<TextBlock>(Tab.About);

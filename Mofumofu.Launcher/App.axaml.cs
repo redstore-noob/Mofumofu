@@ -209,38 +209,40 @@ public partial class App : Application
 
     private static async Task RunAutoUpdateCheckAsync()
     {
+        if (UpdateCenter.IsSnapshotBuild) return;
+
+        // 上次已经下好、但还没来得及安装的更新包：直接提示「重启并安装」，不用重新检查、重新下载。
+        try
+        {
+            await UpdateCenter.RestorePackageAsync().ConfigureAwait(true);
+        }
+        catch (Exception error)
+        {
+            MofuCore.Log.LogWrite.Write("WARN", "[Updater] 恢复已下载更新包失败：" + error.Message);
+        }
+
+        if (UpdateCenter.Current.Stage == UpdateStage.Ready)
+        {
+            _ = UpdateUi.ShowDownloadAsync();
+            return;
+        }
+
         var settings = LocalSettings.Current;
         if (!settings.AutoCheckUpdates) return;
-
-        var informational = typeof(App).Assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        if (string.IsNullOrWhiteSpace(informational) ||
-            informational.Contains("Snapshot", StringComparison.OrdinalIgnoreCase))
-            return;
 
         if (DateTimeOffset.TryParse(settings.LastUpdateCheckAt, out var lastCheck) &&
             DateTimeOffset.UtcNow - lastCheck < TimeSpan.FromHours(24))
             return;
 
-        try
+        await UpdateCenter.CheckAsync().ConfigureAwait(true);
+        UpdateSnapshot snapshot = UpdateCenter.Current;
+        if (snapshot.Stage == UpdateStage.Available && snapshot.Release is not null &&
+            !UpdateCenter.IsSkipped(snapshot.Release.Tag))
         {
-            var release = await GitHubUpdater
-                .GetLatestAsync(UpdateChannels.Parse(settings.UpdateChannel))
-                .ConfigureAwait(true);
-            settings.LastUpdateCheckAt = DateTimeOffset.UtcNow.ToString("O");
-            LocalSettings.Save();
-            if (release is not null && GitHubUpdater.IsNewer(release.Version))
-            {
-                Shell.Toast(Mofumofu.Launcher.Localization.Localization.T(
-                    "Settings.About.AutoCheck.Found",
-                    "发现新版本 {0}，可到「设置 → 关于」下载。",
-                    release.Tag.TrimStart('v', 'V')));
-            }
+            // 不再只丢一句「去设置里下载」的 Toast：直接弹出更新说明，当场就能点「立即更新」。
+            UpdateUi.Prompt(snapshot.Release);
         }
-        catch
-        {
-            // 自动检查保持静默，失败不打扰用户
-        }
+        // 自动检查失败保持静默，不打扰用户；结果仍然落在设置页的提示行里。
     }
 
 }

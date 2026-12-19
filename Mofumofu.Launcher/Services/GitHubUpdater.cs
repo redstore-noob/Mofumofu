@@ -108,7 +108,7 @@ public static class GitHubUpdater
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or UpdateException)
         {
             // 代理线路被墙 / 边缘异常 / 返回了非预期内容：回退直连，别让一次更新检查整体失败。
             // 两路都失败时下面的调用会把异常抛给调用方。
@@ -133,7 +133,7 @@ public static class GitHubUpdater
         {
             using var response = await ApiClient.GetAsync(ReleasesUrl(apiBase, page), cancellationToken).ConfigureAwait(false);
             // 任何一页失败都直接抛出：宁可让「检查更新」报错，也不能只看前几页就告诉用户「已是最新」。
-            response.EnsureSuccessStatusCode();
+            EnsureOk(response);
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
 
@@ -226,6 +226,16 @@ public static class GitHubUpdater
         return (null, null, 0, null);
     }
 
+    /// <summary>把 HTTP 失败翻译成带分类的更新错误：状态码决定给用户看「限流」还是「服务器出错」。</summary>
+    private static void EnsureOk(HttpResponseMessage response)
+    {
+        if (response.IsSuccessStatusCode) return;
+
+        throw new UpdateException(
+            UpdateErrorText.FromStatus(response.StatusCode),
+            $"更新接口返回 {(int)response.StatusCode} {response.ReasonPhrase}");
+    }
+
     private static bool IsSafeAssetName(string? name)
     {
         if (string.IsNullOrEmpty(name) || name.Length > 255) return false;
@@ -249,7 +259,7 @@ public static class GitHubUpdater
             || host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string? NormalizeSha256(string? digest)
+    public static string? NormalizeSha256(string? digest)
     {
         if (string.IsNullOrWhiteSpace(digest)) return null;
         string value = digest.Trim();
@@ -274,14 +284,14 @@ public static class GitHubUpdater
     {
         if (string.IsNullOrWhiteSpace(path))
         {
-            throw new InvalidOperationException($"{description} 为空，已中止更新。");
+            throw new UpdateException(UpdateErrorKind.InstallFailed, $"{description} 为空，已中止更新。");
         }
         foreach (char c in path)
         {
             if (c is '"' or '%' or '!' or '^' or '&' or '|' or '<' or '>' or '(' or ')' or '\r' or '\n'
                 || char.IsControl(c))
             {
-                throw new InvalidOperationException(
+                throw new UpdateException(UpdateErrorKind.InstallFailed,
                     $"{description} 包含不允许的字符（U+{(int)c:X4}），已中止更新以避免命令注入。");
             }
         }
@@ -295,7 +305,7 @@ public static class GitHubUpdater
     {
         if (release.AssetUrl is null)
         {
-            throw new InvalidOperationException("该 release 没有可下载的更新包。");
+            throw new UpdateException(UpdateErrorKind.NoAsset, "该 release 没有可下载的更新包。");
         }
 
         // 下载地址必须 https 且落在 GitHub 自有域或本项目代理域：防止 release JSON 被篡改后把更新包指向外站
@@ -303,13 +313,13 @@ public static class GitHubUpdater
             assetUri.Scheme != Uri.UriSchemeHttps ||
             (!IsGitHubHost(assetUri.Host) && !IsProxyHost(assetUri.Host)))
         {
-            throw new InvalidOperationException("更新包下载地址非法（非 GitHub HTTPS 源），已中止下载。");
+            throw new UpdateException(UpdateErrorKind.UnsafeAsset, "更新包下载地址非法（非 GitHub HTTPS 源），已中止下载。");
         }
 
         string assetName = release.AssetName ?? "update.bin";
         if (!IsSafeAssetName(assetName))
         {
-            throw new InvalidOperationException("更新包文件名包含非法字符，已中止下载。");
+            throw new UpdateException(UpdateErrorKind.UnsafeAsset, "更新包文件名包含非法字符，已中止下载。");
         }
 
         // fail-closed：GitHub Release API 的 assets 现已提供 digest。摘要缺失或格式非法一律中止，
@@ -317,14 +327,20 @@ public static class GitHubUpdater
         string? expectedDigest = NormalizeSha256(release.AssetDigest);
         if (expectedDigest is null)
         {
-            throw new InvalidOperationException("release 未提供合法的 SHA256 摘要，已中止更新以确保安装包完整性。");
+            throw new UpdateException(UpdateErrorKind.MissingDigest, "release 未提供合法的 SHA256 摘要，已中止更新以确保安装包完整性。");
         }
 
         string directory = UpdateDirectory();
         Directory.CreateDirectory(directory);
-        // 上一次更新留下的安装包/脚本已经没用了（安装器跑完就退出，删不掉自己），下载前清掉
+        // 上一次更新留下的安装包/脚本已经没用了（安装器跑完就退出，删不掉自己），下载前清掉。
+        // 已下载包的记录文件（update.json）由 UpdatePackageStore 自己管，这里不能顺手删掉。
         foreach (string stale in Directory.GetFiles(directory))
         {
+            if (string.Equals(Path.GetFileName(stale), UpdatePackageStore.FileName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             try
             {
                 File.Delete(stale);
@@ -339,7 +355,7 @@ public static class GitHubUpdater
 
         using var response = await DownloadClient.GetAsync(
             release.AssetUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
+        EnsureOk(response);
 
         long? total = response.Content.Headers.ContentLength;
         await using var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
@@ -365,11 +381,11 @@ public static class GitHubUpdater
             // 落盘后校验：写入字节数必须同时匹配 release 绑定大小与响应 Content-Length
             if (release.AssetSize > 0 && written != release.AssetSize)
             {
-                throw new InvalidOperationException("更新包大小与 release 记录不一致，已中止下载。");
+                throw new UpdateException(UpdateErrorKind.SizeMismatch, "更新包大小与 release 记录不一致，已中止下载。");
             }
             if (total is > 0 && written != total.Value)
             {
-                throw new InvalidOperationException("更新包下载不完整，已中止下载。");
+                throw new UpdateException(UpdateErrorKind.SizeMismatch, "更新包下载不完整，已中止下载。");
             }
 
             // 落盘后按 release 绑定的 SHA256 摘要校验（摘要缺失/非法已在下载前 fail-closed 拦截）。
@@ -377,7 +393,7 @@ public static class GitHubUpdater
             byte[] hash = await SHA256.HashDataAsync(verify, cancellationToken).ConfigureAwait(false);
             if (!string.Equals(Convert.ToHexString(hash), expectedDigest, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("更新包 SHA256 校验失败，已中止下载。");
+                throw new UpdateException(UpdateErrorKind.ChecksumMismatch, "更新包 SHA256 校验失败，已中止下载。");
             }
 
             return targetPath;
@@ -419,7 +435,7 @@ public static class GitHubUpdater
     {
         if (!File.Exists(installerPath))
         {
-            throw new InvalidOperationException("更新包不存在，已中止更新，当前版本保持不变。");
+            throw new UpdateException(UpdateErrorKind.InstallFailed, "更新包不存在，已中止更新，当前版本保持不变。");
         }
 
         var startInfo = new ProcessStartInfo(installerPath)
@@ -442,7 +458,7 @@ public static class GitHubUpdater
         }
         catch (Exception ex)
         {
-            throw new InvalidOperationException("无法启动安装器，已中止更新，当前版本保持不变。", ex);
+            throw new UpdateException(UpdateErrorKind.InstallFailed, "无法启动安装器，已中止更新，当前版本保持不变。", ex);
         }
         if (process is null)
         {
@@ -462,7 +478,7 @@ public static class GitHubUpdater
         string? appExe = Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(appExe))
         {
-            throw new InvalidOperationException("无法定位当前启动器可执行文件。");
+            throw new UpdateException(UpdateErrorKind.InstallFailed, "无法定位当前启动器可执行文件。");
         }
         appExe = ValidateCmdPath(appExe, "启动器可执行文件");
 
@@ -501,7 +517,7 @@ public static class GitHubUpdater
 
         if (!File.Exists(script))
         {
-            throw new InvalidOperationException("更新脚本写入失败，已中止更新，当前版本保持不变。");
+            throw new UpdateException(UpdateErrorKind.InstallFailed, "更新脚本写入失败，已中止更新，当前版本保持不变。");
         }
 
         Process? process;
@@ -515,7 +531,7 @@ public static class GitHubUpdater
         }
         catch (Exception ex)
         {
-            throw new InvalidOperationException("无法启动更新脚本，已中止更新，当前版本保持不变。", ex);
+            throw new UpdateException(UpdateErrorKind.InstallFailed, "无法启动更新脚本，已中止更新，当前版本保持不变。", ex);
         }
         if (process is null)
         {
@@ -526,7 +542,7 @@ public static class GitHubUpdater
         Environment.Exit(0);
     }
 
-    private static string UpdateDirectory() => Path.Combine(
+    public static string UpdateDirectory() => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Mofumofu.Launcher", "update");
 }

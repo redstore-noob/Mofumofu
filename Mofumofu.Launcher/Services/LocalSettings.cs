@@ -189,6 +189,9 @@ public sealed class LocalSettings
     /// <summary>更新来源：proxy（Cloudflare 代理，默认）/ github（直连）。</summary>
     public string UpdateSource { get; set; } = "proxy";
 
+    /// <summary>用户主动跳过、不要再自动提示的版本 tag；手动检查时仍然会显示。</summary>
+    public string? SkippedUpdateTag { get; set; }
+
     public bool OobeCompleted { get; set; }
 
     /// <summary>首次运行已按硬件配置预设过毛玻璃 / 控件辉光；之后不再自动改写用户的选择。</summary>

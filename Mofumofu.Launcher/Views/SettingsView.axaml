@@ -1476,7 +1476,7 @@
                                                     Click="OnCheckUpdateClick">
                                                 <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                                                     <neko:IconParkIcon Kind="IconRefresh" Width="14" Height="14" />
-                                                    <TextBlock Text="{DynamicResource L.Settings.About.Update}" FontSize="12.5" ClipToBounds="False" />
+                                                    <TextBlock x:Name="AboutUpdateButtonLabel" Text="{DynamicResource L.Settings.About.Update}" FontSize="12.5" ClipToBounds="False" />
                                                 </StackPanel>
                                             </Button>
                                         </StackPanel>
@@ -2646,7 +2646,7 @@
                                                     Click="OnCheckUpdateClick">
                                                 <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                                                     <neko:IconParkIcon Kind="IconRefresh" Width="14" Height="14" />
-                                                    <TextBlock Text="{DynamicResource L.Settings.About.Update}" FontSize="12.5" ClipToBounds="False" />
+                                                    <TextBlock x:Name="AboutUpdateButtonLabel" Text="{DynamicResource L.Settings.About.Update}" FontSize="12.5" ClipToBounds="False" />
                                                 </StackPanel>
                                             </Button>
                                         </StackPanel>
