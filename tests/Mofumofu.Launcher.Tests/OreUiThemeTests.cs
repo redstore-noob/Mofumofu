@@ -854,4 +854,68 @@ public class OreUiThemeTests
             }
         });
     }
+
+    [Fact]
+    public void OreUiGhostAndIconButtonsAreReadableWhileNekoKeepsTransparentDesign()
+    {
+        HeadlessUi.Run(() =>
+        {
+            var settings = LocalSettings.Current;
+            string originalStyle = settings.UiStyle;
+            string originalTheme = settings.Theme;
+            try
+            {
+                settings.Theme = "dark";
+                settings.UiStyle = "oreui";
+                ThemeManager.Apply("dark", "klein");
+
+                var ghost = new Button { Content = "刷新", Classes = { "ghost" } };
+                var icon = new Button { Content = "×", Classes = { "icon" } };
+                var window = new Window
+                {
+                    Width = 280,
+                    Height = 140,
+                    Content = new StackPanel
+                    {
+                        Orientation = Avalonia.Layout.Orientation.Horizontal,
+                        Children = { ghost, icon },
+                    },
+                };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+
+                var oreButton = Assert.IsType<SolidColorBrush>(Application.Current!.FindResource("OreButtonBrush"));
+                var oreBorder = Assert.IsType<SolidColorBrush>(Application.Current.FindResource("OreButtonBorderBrush"));
+                var oreInk = Assert.IsType<SolidColorBrush>(Application.Current.FindResource("OreInkBrush"));
+
+                // OreUI 模板在透明底上仍会画出底部阴影与顶部高光两条线，
+                // ghost / icon 必须落成与普通按钮一致的可读底色和文字颜色。
+                foreach (var button in new[] { ghost, icon })
+                {
+                    Assert.Equal(new Thickness(2), button.BorderThickness);
+                    Assert.Equal(oreButton.Color, Assert.IsType<SolidColorBrush>(button.Background).Color);
+                    Assert.Equal(oreBorder.Color, Assert.IsType<SolidColorBrush>(button.BorderBrush).Color);
+                    Assert.Equal(oreInk.Color, Assert.IsType<SolidColorBrush>(button.Foreground).Color);
+                }
+
+                // 切回 NekoUI：ghost / icon 保持原本的透明设计，不被 Ore 覆盖样式污染。
+                settings.UiStyle = "neko";
+                ThemeManager.Apply("dark", "klein");
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.True(ghost.Background is null or ISolidColorBrush { Color.A: 0 });
+                Assert.Equal(new Thickness(1), ghost.BorderThickness);
+                Assert.True(icon.Background is null or ISolidColorBrush { Color.A: 0 });
+                Assert.Equal(new Thickness(0), icon.BorderThickness);
+
+                window.Close();
+            }
+            finally
+            {
+                settings.Theme = originalTheme;
+                settings.UiStyle = originalStyle;
+                ThemeManager.Apply(originalTheme, LocalSettings.Current.AccentColor);
+            }
+        });
+    }
 }

@@ -163,4 +163,29 @@
     <Style Selector="Button.pill">
         <Setter Property="Padding" Value="13,3" />
     </Style>
+
+    <!-- OreUI 模板即使在透明底上也会画出顶部高光与底部阴影两条线，ghost / icon 按钮叠在壁纸上内容几乎看不清。
+         这里把这两类按钮统一改成和普通按钮一样的可读外观（沿用调用方原有的尺寸与内边距），只在 OreUI 风格下生效。 -->
+    <Style Selector="Button.ghost, Button.icon">
+        <Setter Property="Background" Value="{DynamicResource OreButtonBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+    </Style>
+    <Style Selector="Button.ghost:pointerover, Button.icon:pointerover">
+        <Setter Property="Background" Value="{DynamicResource OreButtonHoverBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Button.ghost:pressed, Button.icon:pressed">
+        <Setter Property="Background" Value="{DynamicResource OreButtonPressedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Button.ghost:disabled, Button.icon:disabled">
+        <Setter Property="Background" Value="{DynamicResource OreButtonDisabledBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OreInkDimBrush}" />
+    </Style>
 </Styles>
