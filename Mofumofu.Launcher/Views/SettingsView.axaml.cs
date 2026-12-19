@@ -1028,6 +1028,9 @@ public partial class SettingsView : UserControl, IRetainedPage
         LocalSettings.Current.Theme = theme;
         ThemeManager.Apply(theme, LocalSettings.Current.AccentColor);
         UpdateThemeButtons();
+        // 色块取的是当前深 / 浅色下真正会用的那套颜色，换主题后要重画。
+        BuildAccentSwatches();
+        UpdateAccentSelection();
     }
 
     private void UpdateUiStyleButtons()

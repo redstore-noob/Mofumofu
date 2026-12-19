@@ -2,13 +2,13 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:system="clr-namespace:System;assembly=netstandard">
     <!-- NekoUI 独立使用时的默认深色画板；接入主项目后由 AppStyles 的同名画刷接管 -->
-    <SolidColorBrush x:Key="NekoAccentBrush" Color="#3B6EF6" />
-    <SolidColorBrush x:Key="NekoAccentHoverBrush" Color="#5C8AFB" />
-    <SolidColorBrush x:Key="NekoAccentPressedBrush" Color="#2A57D8" />
-    <SolidColorBrush x:Key="NekoAccentSoftBrush" Color="#131F3D" />
-    <SolidColorBrush x:Key="NekoAccentSoftHoverBrush" Color="#182954" />
-    <SolidColorBrush x:Key="NekoAccentOnBrush" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="NekoAccentLineBrush" Color="#254390" />
+    <SolidColorBrush x:Key="NekoAccentBrush" Color="#8296E6" />
+    <SolidColorBrush x:Key="NekoAccentHoverBrush" Color="#8FA1E9" />
+    <SolidColorBrush x:Key="NekoAccentPressedBrush" Color="#7083C8" />
+    <SolidColorBrush x:Key="NekoAccentSoftBrush" Color="#20263B" />
+    <SolidColorBrush x:Key="NekoAccentSoftHoverBrush" Color="#2C3450" />
+    <SolidColorBrush x:Key="NekoAccentOnBrush" Color="#06121A" />
+    <SolidColorBrush x:Key="NekoAccentLineBrush" Color="#4C5988" />
 
     <SolidColorBrush x:Key="NekoTextBrush" Color="#E9EEF6" />
     <SolidColorBrush x:Key="NekoMutedBrush" Color="#93A0B4" />
@@ -62,7 +62,7 @@
     </LinearGradientBrush>
 
     <LinearGradientBrush x:Key="NekoHeroGlowBrush" StartPoint="0%,0%" EndPoint="100%,100%">
-        <GradientStop Color="#1F3B6EF6" Offset="0" />
+        <GradientStop Color="#1F8296E6" Offset="0" />
         <GradientStop Color="#00121822" Offset="0.6" />
         <GradientStop Color="#000A0E15" Offset="1" />
     </LinearGradientBrush>

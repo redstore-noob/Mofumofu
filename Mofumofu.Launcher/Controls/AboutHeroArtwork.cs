@@ -39,7 +39,7 @@ public sealed class AboutHeroArtwork : Control
         double h = Bounds.Height;
         if (w <= 0 || h <= 0) return;
 
-        Color accent = ResolveColor("NekoAccentBrush", Color.Parse("#3B6EF6"));
+        Color accent = ResolveColor("NekoAccentBrush", Color.Parse("#8296E6"));
         Color info = ResolveColor("NekoInfoBrush", Color.Parse("#5AA9E6"));
 
         // 左侧主光晕 + 右下副光晕，透明度压得很低，保证文字始终可读。

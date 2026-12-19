@@ -1207,9 +1207,8 @@ internal sealed class PluginSession : IDisposable
 
     private static RpcThemeState ReadThemeState()
     {
-        string accent = ThemeManager.AccentOptions.FirstOrDefault(option =>
-                string.Equals(option.Key, ThemeManager.CurrentAccent, StringComparison.OrdinalIgnoreCase))
-            .Hex ?? "#2F88FF";
+        // 直接取当前实际生效的主题色：预设按深 / 浅取对应的一套，自定义色取它本身。
+        string accent = ThemeAccents.HexRgb(ThemeManager.AccentColor(ThemeManager.CurrentAccent));
         return new RpcThemeState
         {
             AccentHex = accent,

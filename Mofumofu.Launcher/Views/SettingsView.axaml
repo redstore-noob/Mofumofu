@@ -936,7 +936,7 @@
                     <StackPanel x:Name="AppearancePanel" IsVisible="False"
                                 Tag="界面 appearance 外观 theme 主题 theme 颜色 color 窗口 window 开始栏 start bar">
 
-                        <neko:NekoCard Tag="主题 theme 深色 dark 浅色 light 跟随系统 system 主题色 accent 强调色 accent 青绿 teal 克莱因蓝 klein 蓝 blue 绿 green 橙 orange 颜色 color" Classes="setting-group" CornerRadius="{DynamicResource ShapeCard}" Padding="18,14" Margin="0,0,0,12">
+                        <neko:NekoCard Tag="主题 theme 深色 dark 浅色 light 跟随系统 system 主题色 accent 强调色 accent 松绿 pine teal 靛青 indigo klein 黛蓝 slate blue 苔绿 moss green 赭橙 ochre orange 藕荷 mauve pink 藤紫 wisteria purple 颜色 color" Classes="setting-group" CornerRadius="{DynamicResource ShapeCard}" Padding="18,14" Margin="0,0,0,12">
                             <StackPanel>
                                 <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
                                     <Border Width="30" Height="30" CornerRadius="{DynamicResource ShapeIconContainer}"
@@ -1004,7 +1004,7 @@
                                     </Grid>
                                 </Border>
 
-                                <Border Classes="setting-row" Tag="主题色 accent 强调色 accent 青绿 teal 蔚蓝 blue 新绿 green 暖橙 orange 樱粉 pink 紫藤 purple 克莱因蓝 klein 自定义 custom accent">
+                                <Border Classes="setting-row" Tag="主题色 accent 强调色 accent 松绿 pine teal 黛蓝 slate blue 苔绿 moss green 赭橙 ochre orange 藕荷 mauve pink 藤紫 wisteria purple 靛青 indigo klein 自定义 custom accent">
                                     <Grid ColumnDefinitions="*,Auto">
                                         <StackPanel Spacing="2" Margin="0,0,16,0">
                                             <TextBlock Text="{DynamicResource L.Settings.Appearance.Accent.Title}" Classes="row-label" />
@@ -2105,7 +2105,7 @@
                     <StackPanel x:Name="AppearancePanel" IsVisible="False"
                                 Tag="界面 appearance 外观 theme 主题 theme 颜色 color 窗口 window 开始栏 start bar">
 
-                        <Border Tag="主题 theme 深色 dark 浅色 light 跟随系统 system 主题色 accent 强调色 accent 青绿 teal 克莱因蓝 klein 蓝 blue 绿 green 橙 orange 颜色 color" Classes="setting-group ore-group ore-card" Padding="18,14" Margin="0,0,0,12">
+                        <Border Tag="主题 theme 深色 dark 浅色 light 跟随系统 system 主题色 accent 强调色 accent 松绿 pine teal 靛青 indigo klein 黛蓝 slate blue 苔绿 moss green 赭橙 ochre orange 藕荷 mauve pink 藤紫 wisteria purple 颜色 color" Classes="setting-group ore-group ore-card" Padding="18,14" Margin="0,0,0,12">
                             <StackPanel>
                                 <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
                                     <Border Width="30" Height="30" CornerRadius="{DynamicResource ShapeIconContainer}"
@@ -2173,7 +2173,7 @@
                                     </Grid>
                                 </Border>
 
-                                <Border Classes="setting-row ore-row" Tag="主题色 accent 强调色 accent 青绿 teal 蔚蓝 blue 新绿 green 暖橙 orange 樱粉 pink 紫藤 purple 克莱因蓝 klein 自定义 custom accent">
+                                <Border Classes="setting-row ore-row" Tag="主题色 accent 强调色 accent 松绿 pine teal 黛蓝 slate blue 苔绿 moss green 赭橙 ochre orange 藕荷 mauve pink 藤紫 wisteria purple 靛青 indigo klein 自定义 custom accent">
                                     <Grid ColumnDefinitions="*,Auto">
                                         <StackPanel Spacing="2" Margin="0,0,16,0">
                                             <TextBlock Text="{DynamicResource L.Settings.Appearance.Accent.Title}" Classes="row-label" />

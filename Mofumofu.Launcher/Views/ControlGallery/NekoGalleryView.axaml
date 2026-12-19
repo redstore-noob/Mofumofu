@@ -371,12 +371,12 @@
 
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
                             <neko:NekoColorPicker x:Name="SampleColorPicker" Width="330" Height="430"
-                                                  Color="#3B6EF6" OriginalColor="#1A2332" />
+                                                  Color="#8296E6" OriginalColor="#1A2332" />
                             <StackPanel Grid.Column="1" Spacing="12">
                                 <Border Classes="gallery-preview">
                                     <StackPanel Spacing="8">
                                         <TextBlock Text="ColorWheel" Classes="gallery-label" />
-                                        <neko:ColorWheel x:Name="SampleColorWheel" Height="180" Color="#3B6EF6" />
+                                        <neko:ColorWheel x:Name="SampleColorWheel" Height="180" Color="#8296E6" />
                                     </StackPanel>
                                 </Border>
                                 <Border Classes="gallery-preview">

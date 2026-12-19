@@ -193,13 +193,13 @@ public static class ThemeAccents
 
     public static IReadOnlyList<AccentPreset> Presets { get; } =
     [
-        new("klein", "克莱因蓝", "#002FA7", "#1B4FCC", "#00247D", "#3B6EF6", "#5C8AFB", "#2A57D8"),
-        new("teal", "青绿", "#3FC6C1", "#57D8D3", "#33BDB8"),
-        new("blue", "蔚蓝", "#5AA9E6", "#7CBEED", "#4590CE"),
-        new("green", "新绿", "#4CC38A", "#6BD3A3", "#3AA876"),
-        new("orange", "暖橙", "#F2AE49", "#F7C470", "#D8962F"),
-        new("pink", "樱粉", "#E5698F", "#EE8AA9", "#CC5379"),
-        new("purple", "紫藤", "#A78BFA", "#BCA5FF", "#8F6EF0"),
+        new("klein", "靛青", "#2F4C96", "#335098", "#284181", "#8296E6", "#8FA1E9", "#7081C6"),
+        new("teal", "松绿", "#377570", "#3B7873", "#306763", "#6EC5BC", "#7DCBC3", "#61ADA5"),
+        new("blue", "黛蓝", "#42708F", "#467391", "#3A637E", "#7BB2DE", "#88BAE1", "#6C9DC3"),
+        new("green", "苔绿", "#437759", "#477A5C", "#3B694E", "#7FC79E", "#8CCDA8", "#6EAC88"),
+        new("orange", "赭橙", "#8F6036", "#916241", "#78522F", "#E0A46B", "#E3AD7A", "#C5905E"),
+        new("pink", "藕荷", "#A25060", "#A45564", "#8C4553", "#DE94A8", "#E19FB1", "#C38294"),
+        new("purple", "藤紫", "#6F5A96", "#725D98", "#624F84", "#AC95DE", "#B4A0E1", "#9783C3"),
     ];
 
     public static AccentPreset? Find(string? key) =>
@@ -213,7 +213,7 @@ public static class ThemeAccents
             return new AccentColors(preset.PrimaryFor(light), preset.HoverFor(light), preset.PressedFor(light));
         }
 
-        var color = Color.TryParse(key, out var parsed) ? parsed : Color.Parse(Find(FallbackKey)!.Primary);
+        var color = Color.TryParse(key, out var parsed) ? parsed : Color.Parse(Find(FallbackKey)!.PrimaryFor(light));
         var opaque = Color.FromArgb(255, color.R, color.G, color.B);
         return new AccentColors(
             HexRgb(opaque),
@@ -225,12 +225,12 @@ public static class ThemeAccents
     public static bool IsCustom(string? key) =>
         !string.IsNullOrWhiteSpace(key) && key.TrimStart().StartsWith('#');
 
-    /// <summary>取某个键的代表色（预设取浅色主色，自定义直接解析）。</summary>
-    public static Color Parse(string? key)
+    /// <summary>取某个键的代表色（预设按深 / 浅取对应主色，自定义直接解析）。</summary>
+    public static Color Parse(string? key, bool light = true)
     {
-        if (Find(key) is { } preset) return Color.Parse(preset.Primary);
+        if (Find(key) is { } preset) return Color.Parse(preset.PrimaryFor(light));
         if (Color.TryParse(key, out var custom)) return custom;
-        return Color.Parse(Find(FallbackKey)!.Primary);
+        return Color.Parse(Find(FallbackKey)!.PrimaryFor(light));
     }
 
     public static Color Blend(Color a, Color b, double t)

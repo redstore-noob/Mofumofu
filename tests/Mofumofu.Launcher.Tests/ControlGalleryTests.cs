@@ -21,7 +21,7 @@ namespace Mofumofu.Launcher.Tests;
 [Trait("Category", "UI")]
 public class ControlGalleryTests
 {
-    private const string NekoDarkAccent = "#3B6EF6";
+    private const string NekoDarkAccent = "#8296E6";
     private const string OreGreen = "#3C8527";
 
     private static Color BrushColor(IBrush? brush) =>

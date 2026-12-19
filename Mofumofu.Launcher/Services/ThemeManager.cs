@@ -57,9 +57,13 @@ public static class ThemeManager
     /// <summary>每次应用主题自增；缓存的页面重新挂到可视树时据此判断要不要补刷颜色。</summary>
     public static int Version { get; private set; }
 
-    /// <summary>可选强调色（供设置页 / 向导画色块、插件读取）。</summary>
-    public static IReadOnlyList<(string Key, string Name, string Hex)> AccentOptions { get; } =
-        ThemeAccents.Presets.Select(preset => (preset.Key, preset.Name, preset.Primary)).ToList();
+    /// <summary>
+    /// 可选强调色（供设置页 / 向导画色块、插件读取）。
+    /// 色值随当前深 / 浅色取对应的一套：深色用浅调、浅色用深调，
+    /// 这样色块里看到的就是真正会被应用的颜色。
+    /// </summary>
+    public static IReadOnlyList<(string Key, string Name, string Hex)> AccentOptions =>
+        ThemeAccents.Presets.Select(preset => (preset.Key, preset.Name, preset.PrimaryFor(IsLight))).ToList();
 
     public static void Apply(string theme) => Apply(theme, null);
 
@@ -252,7 +256,7 @@ public static class ThemeManager
 
     public static bool IsCustomAccent(string? key) => ThemeAccents.IsCustom(key);
 
-    public static Color AccentColor(string? key) => ThemeAccents.Parse(NormalizeAccentKey(key));
+    public static Color AccentColor(string? key) => ThemeAccents.Parse(NormalizeAccentKey(key), IsLight);
 
     public static string NormalizeAccentKey(string? raw)
     {
