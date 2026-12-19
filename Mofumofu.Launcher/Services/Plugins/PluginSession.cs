@@ -167,31 +167,71 @@ internal sealed class PluginSession : IDisposable
         }
     }
 
-    /// <summary>读取工作进程诊断日志（带大小上限，不抛异常），拼进启动失败错误里方便定位。</summary>
+    /// <summary>读取工作进程诊断日志（不抛异常），优先保留 stderr / 工作进程日志，拼进启动失败错误里方便定位。</summary>
     private static string ReadWorkerDiagnostics(string sandboxDirectory)
     {
         var parts = new List<string>();
-        foreach (string name in new[] { "worker-launch.log", "worker.log" })
+        string launchPath = Path.Combine(sandboxDirectory, "worker-launch.log");
+        try
         {
-            string path = Path.Combine(sandboxDirectory, name);
-            try
+            if (File.Exists(launchPath))
             {
-                if (File.Exists(path) == false) continue;
-                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                using var reader = new StreamReader(stream, Encoding.UTF8);
-                var buffer = new char[1600];
-                int read = reader.ReadBlock(buffer, 0, buffer.Length);
-                if (read > 0)
+                string text = ReadSharedText(launchPath, 64 * 1024);
+                var kept = new List<string>();
+                foreach (string rawLine in text.Replace("\r", string.Empty).Split('\n'))
                 {
-                    parts.Add(name + ": " + new string(buffer, 0, read).Trim().Replace("\r", " ").Replace("\n", " | "));
+                    string line = rawLine.Trim();
+                    if (line.Length == 0 || line.StartsWith("args=", StringComparison.Ordinal)) continue;
+                    if (line.StartsWith("[stderr]", StringComparison.Ordinal)
+                        || line.StartsWith("isolation=", StringComparison.Ordinal)
+                        || line.StartsWith("command=", StringComparison.Ordinal)
+                        || line.StartsWith("dotnet=", StringComparison.Ordinal))
+                    {
+                        kept.Add(line);
+                    }
+                }
+                if (kept.Count > 0)
+                {
+                    string joined = string.Join(" | ", kept);
+                    if (joined.Length > 1000) joined = joined[^1000..];
+                    parts.Add("launch: " + joined);
                 }
             }
-            catch
+        }
+        catch
+        {
+        }
+
+        string logPath = Path.Combine(sandboxDirectory, "worker.log");
+        try
+        {
+            if (File.Exists(logPath))
             {
-                // 诊断读取失败不影响原始错误。
+                string text = ReadSharedText(logPath, 4096).Trim().Replace("\r", " ").Replace("\n", " | ");
+                if (text.Length > 800) text = text[^800..];
+                if (text.Length > 0) parts.Add("worker.log: " + text);
             }
         }
+        catch
+        {
+        }
+
         return parts.Count == 0 ? "（未找到工作进程日志）" : string.Join("；", parts);
+    }
+
+    private static string ReadSharedText(string path, int maxChars)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        var buffer = new char[4096];
+        var builder = new StringBuilder();
+        while (builder.Length < maxChars)
+        {
+            int read = reader.Read(buffer, 0, buffer.Length);
+            if (read <= 0) break;
+            builder.Append(buffer, 0, read);
+        }
+        return builder.ToString();
     }
 
     private static string ResolveWorkerDirectory()

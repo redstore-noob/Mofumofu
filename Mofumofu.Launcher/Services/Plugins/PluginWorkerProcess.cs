@@ -309,7 +309,7 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
                 };
                 string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                 string? hiddenHome = string.IsNullOrEmpty(home) || Directory.Exists(home) == false ? null : home;
-                List<string> extraHiddenRoots = CollectExtraPrivacyRoots(hiddenHome, MofuCore.Config.YamlRead.DataRoot);
+                List<string> extraHiddenRoots = CollectExtraPrivacyRoots(MofuCore.Config.YamlRead.DataRoot, home, requireExists: true);
                 foreach (string argument in BuildBubblewrapArguments(hiddenHome, ipcDirectory, workerDirectory,
                              pluginDirectory, sandboxDirectory, workerCommand, workerArguments, dotnetRuntimeHint,
                              extraHiddenRoots))
@@ -537,28 +537,33 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
         }
     }
 
-    /// <summary>除用户主目录外也要隐藏的隐私目录：启动器数据目录（配置 / 令牌）、用户配置目录里的 Mofumofu。</summary>
-    private static List<string> CollectExtraPrivacyRoots(string? hiddenHome, string dataRoot)
+    /// <summary>启动器隐私目录：数据根（配置 / 账号令牌回退目录 / 插件与沙箱）、用户配置与缓存目录里的 Mofumofu。</summary>
+    private static List<string> CollectExtraPrivacyRoots(string dataRoot, string? home, bool requireExists)
     {
         var candidates = new List<string>();
-        void Add(string? path, bool requireExists)
+        void Add(string? path)
         {
             string? normalized = NormalizeRoot(path);
             if (normalized is null) return;
             if (requireExists && Directory.Exists(normalized) == false) return;
-            string? home = NormalizeRoot(hiddenHome);
-            if (home is not null && (string.Equals(normalized, home, StringComparison.OrdinalIgnoreCase) || IsUnder(normalized, home))) return;
             candidates.Add(normalized);
         }
 
-        Add(dataRoot, requireExists: true);
+        Add(dataRoot);
         try
         {
-            Add(Path.Combine(dataRoot, MofuCore.Config.YamlRead.DataDirectoryName), requireExists: true);
-            Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Mofumofu"), requireExists: true);
+            Add(Path.Combine(dataRoot, MofuCore.Config.YamlRead.DataDirectoryName));
+            Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Mofumofu"));
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            Add(Path.Combine(local, "Mofumofu"), requireExists: true);
-            Add(Path.Combine(local, "Mofumofu.Launcher"), requireExists: true);
+            Add(Path.Combine(local, "Mofumofu"));
+            Add(Path.Combine(local, "Mofumofu.Launcher"));
+            if (string.IsNullOrWhiteSpace(home) == false)
+            {
+                Add(Path.Combine(home, "Library", "Application Support", "Mofumofu"));
+                Add(Path.Combine(home, "Library", "Caches", "Mofumofu"));
+                Add(Path.Combine(home, ".config", "Mofumofu"));
+                Add(Path.Combine(home, ".local", "share", "Mofumofu"));
+            }
         }
         catch
         {
@@ -624,17 +629,20 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
         AddDirMounts(args, path, home);
     }
 
-    /// <summary>macOS Seatbelt（sandbox-exec）配置：默认放行，拒绝用户主目录、启动器数据目录，再按需放行本插件目录。</summary>
+    /// <summary>
+    /// macOS Seatbelt（sandbox-exec）配置：默认放行，只拒绝启动器隐私目录（数据根与 Mofumofu 配置 / 令牌 / 插件目录），
+    /// 再按需放行本插件的工作目录、插件目录、沙箱与私有管道目录。
+    /// 不整目录拒绝用户主目录：macOS 上 .NET 运行时与系统框架会访问主目录下的运行时 / 偏好设置，整目录拒绝会让进程直接崩溃。
+    /// </summary>
     internal static string BuildMacSandboxProfile(
         string workerDirectory, string pluginDirectory, string sandboxDirectory, string? ipcDirectory,
         string home, string? dotnetExecutable, string? dataRootOverride = null)
     {
         var deny = new List<string>();
-        if (string.IsNullOrEmpty(home) == false) deny.Add(home);
         try
         {
             string dataRoot = dataRootOverride ?? MofuCore.Config.YamlRead.DataRoot;
-            foreach (string root in CollectExtraPrivacyRoots(home, dataRoot))
+            foreach (string root in CollectExtraPrivacyRoots(dataRoot, home, requireExists: false))
             {
                 if (deny.Contains(root, StringComparer.OrdinalIgnoreCase) == false) deny.Add(root);
             }

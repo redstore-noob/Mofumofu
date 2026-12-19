@@ -308,7 +308,7 @@ public sealed class PluginUsageTests : IDisposable
     }
 
     [Fact]
-    public void Mac_sandbox_profile_denies_home_and_app_data_but_allows_plugin_dirs()
+    public void Mac_sandbox_profile_denies_launcher_data_but_allows_plugin_dirs()
     {
         string root = Path.Combine(_root, "mac");
         string home = Path.Combine(root, "home");
@@ -326,7 +326,8 @@ public sealed class PluginUsageTests : IDisposable
 
         Assert.Contains("(version 1)", profile, StringComparison.Ordinal);
         Assert.Contains("(allow default)", profile, StringComparison.Ordinal);
-        Assert.Contains($"(deny file-read* file-write* (subpath \"{EscapeMacPath(home)}\"))", profile, StringComparison.Ordinal);
+        // 不整目录拒绝用户主目录（否则 macOS 上 .NET 运行时会崩溃），只拒绝启动器数据目录。
+        Assert.DoesNotContain($"(deny file-read* file-write* (subpath \"{EscapeMacPath(home)}\"))", profile, StringComparison.Ordinal);
         Assert.Contains($"(deny file-read* file-write* (subpath \"{EscapeMacPath(dataRoot)}\"))", profile, StringComparison.Ordinal);
         Assert.Contains($"(allow file-read* (subpath \"{EscapeMacPath(worker)}\"))", profile, StringComparison.Ordinal);
         Assert.Contains($"(allow file-read* (subpath \"{EscapeMacPath(plugin)}\"))", profile, StringComparison.Ordinal);
@@ -334,9 +335,9 @@ public sealed class PluginUsageTests : IDisposable
         Assert.Contains($"(allow file-read* file-write* (subpath \"{EscapeMacPath(ipc)}\"))", profile, StringComparison.Ordinal);
 
         // Seatbelt 按顺序匹配、后匹配者生效：允许规则必须排在拒绝规则之后。
-        int denyHome = profile.IndexOf($"(deny file-read* file-write* (subpath \"{EscapeMacPath(home)}\"))", StringComparison.Ordinal);
+        int denyData = profile.IndexOf($"(deny file-read* file-write* (subpath \"{EscapeMacPath(dataRoot)}\"))", StringComparison.Ordinal);
         int allowSandbox = profile.IndexOf($"(allow file-read* file-write* (subpath \"{EscapeMacPath(sandbox)}\"))", StringComparison.Ordinal);
-        Assert.True(denyHome >= 0 && allowSandbox > denyHome);
+        Assert.True(denyData >= 0 && allowSandbox > denyData);
     }
 
     private static bool HasPair(List<string> args, string key, string value)
