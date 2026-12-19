@@ -202,4 +202,27 @@ public sealed class SettingsDesignTests
             Assert.True(generalTab.IsChecked);
         });
     }
+
+    [Theory]
+    [InlineData("neko", true)]
+    [InlineData("oreui", false)]
+    public void Neko_only_window_effect_settings_are_hidden_in_ore_design(string style, bool expected)
+    {
+        HeadlessUi.Run(() =>
+        {
+            using var env = new Env(style);
+            var view = new SettingsView();
+            env.Window.Content = view;
+            env.Window.Show();
+            Dispatcher.UIThread.RunJobs();
+            view.ShowAppearanceTab();
+            Dispatcher.UIThread.RunJobs();
+
+            var host = view.FindControl<StackPanel>(style == "oreui" ? "OreTabsHost" : "TabsHost")!;
+            var panel = Assert.Single(host.Children.Skip(1).Cast<StackPanel>(), p => p.Name == "AppearancePanel");
+            Assert.Equal(expected, panel.FindControl<ToggleSwitch>("PanelBlurToggle")!.IsEffectivelyVisible);
+            Assert.Equal(expected, panel.FindControl<Slider>("PanelOpacitySlider")!.IsEffectivelyVisible);
+            Assert.Equal(expected, panel.FindControl<Slider>("BackgroundOpacitySlider")!.IsEffectivelyVisible);
+        });
+    }
 }

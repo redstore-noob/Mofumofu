@@ -2223,7 +2223,8 @@
                                                Text="{DynamicResource L.Settings.Appearance.Window.Title}" Classes="group-title"
                                                VerticalAlignment="Center" />
                                 </Grid>
-                                <Border Classes="setting-row ore-row" Tag="面板毛玻璃 panel blur 模糊 blur">
+                                <!-- NekoUI 专属效果：OreUI 固定实色硬边并强制忽略毛玻璃与透明度，不展示无效开关。 -->
+                                <Border Classes="setting-row ore-row" Tag="面板毛玻璃 panel blur 模糊 blur" IsVisible="False">
                                     <Grid ColumnDefinitions="*,Auto">
                                         <StackPanel Spacing="2" Margin="0,0,16,0">
                                             <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.Blur}" Classes="row-label" />
@@ -2235,7 +2236,7 @@
                                                       IsCheckedChanged="OnPanelBlurChanged" />
                                     </Grid>
                                 </Border>
-                                <Border Classes="setting-row ore-row" Tag="面板不透明度 panel opacity 面板 panel 透明 transparency">
+                                <Border Classes="setting-row ore-row" Tag="面板不透明度 panel opacity 面板 panel 透明 transparency" IsVisible="False">
                                     <Grid ColumnDefinitions="*,Auto">
                                         <StackPanel Spacing="2" Margin="0,0,16,0">
                                             <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.PanelOpacity}" Classes="row-label" />
@@ -2250,7 +2251,7 @@
                                         </StackPanel>
                                     </Grid>
                                 </Border>
-                                <Border Classes="setting-row ore-row" Tag="背景不透明度 background opacity 背景 background 壁纸 wallpaper">
+                                <Border Classes="setting-row ore-row" Tag="背景不透明度 background opacity 背景 background 壁纸 wallpaper" IsVisible="False">
                                     <Grid ColumnDefinitions="*,Auto">
                                         <StackPanel Spacing="2" Margin="0,0,16,0">
                                             <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.BackgroundOpacity}" Classes="row-label" />

@@ -7,6 +7,9 @@ using System.Threading;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Headless;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -42,6 +45,7 @@ public sealed class WallpaperGlassSurfaceTests
         private readonly int _originalPanelOpacity;
         private readonly bool _originalPanelBlur;
         private readonly bool _originalGlow;
+        private readonly bool _originalUiAnimationsSetting;
         private readonly bool _originalSuppress;
         private readonly bool _originalEnabled;
         private readonly bool _originalSuspended;
@@ -71,6 +75,7 @@ public sealed class WallpaperGlassSurfaceTests
             _originalPanelOpacity = _settings.PanelOpacity;
             _originalPanelBlur = _settings.PanelBlur;
             _originalGlow = _settings.ControlGlow;
+            _originalUiAnimationsSetting = _settings.UiAnimations;
             _originalSuppress = LocalSettings.SuppressPersistence;
             _originalEnabled = UiAnimations.Enabled;
             _originalSuspended = UiAnimations.Suspended;
@@ -108,6 +113,7 @@ public sealed class WallpaperGlassSurfaceTests
             _settings.PanelOpacity = _originalPanelOpacity;
             _settings.PanelBlur = _originalPanelBlur;
             _settings.ControlGlow = _originalGlow;
+            _settings.UiAnimations = _originalUiAnimationsSetting;
             LocalSettings.SuppressPersistence = _originalSuppress;
             ThemeManager.Apply(_originalTheme, _settings.AccentColor);
 
@@ -155,6 +161,7 @@ public sealed class WallpaperGlassSurfaceTests
             try
             {
                 var settings = LocalSettings.Current;
+                settings.UiAnimations = false;
                 settings.Theme = "dark";
                 settings.UiStyle = "neko";
                 settings.BackgroundOpacity = 0;
@@ -375,6 +382,337 @@ public sealed class WallpaperGlassSurfaceTests
             }
             finally
             {
+                window?.Close();
+                Dispatcher.UIThread.RunJobs();
+            }
+        });
+    }
+    [Fact]
+    public void NekoPanelBlurToggleDisablesAndRestoresGlass()
+    {
+        HeadlessUi.Run(() =>
+        {
+            using var env = new Env("panel-blur-toggle");
+            MainWindow? window = null;
+            Window? probeWindow = null;
+            object? oldLifetime = null;
+            try
+            {
+                var settings = LocalSettings.Current;
+                settings.UiAnimations = false;
+                settings.Theme = "dark";
+                settings.UiStyle = "neko";
+                settings.PanelBlur = true;
+                settings.PanelOpacity = 100;
+                ThemeManager.Apply("dark", "klein");
+
+                string png = Path.Combine(env.RootDir, "wall.png");
+                File.WriteAllBytes(png, Convert.FromBase64String(LandscapePngBase64));
+                var wp = WallpaperService.Instance.Settings;
+                wp.Enabled = true;
+                wp.Mode = WallpaperModes.Image;
+                wp.Images.Clear();
+                wp.Images.Add(png);
+                wp.Current = png;
+                wp.BlurPercent = 0;
+                wp.DimPercent = 0;
+
+                window = new MainWindow { AnimationsEnabled = false, Width = 1000, Height = 1600 };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                WallpaperService.AttachToMainWindow(window);
+                WallpaperService.Instance.Refresh();
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(WaitForWallpaperImage(window.WallpaperSurface));
+                var card = new NekoCard { Width = 200, Height = 100, Content = new TextBlock { Text = "glass" } };
+                probeWindow = new Window { Width = 300, Height = 200, Content = card };
+                probeWindow.Show();
+                Dispatcher.UIThread.RunJobs();
+                oldLifetime = InstallHeadlessLifetime(window, probeWindow);
+                if (Application.Current?.ApplicationLifetime is not ClassicDesktopStyleApplicationLifetime desktop)
+                    throw new Xunit.Sdk.XunitException("需要桌面生命周期");
+                desktop.MainWindow = window;
+
+                window.Navigate("settings");
+                Dispatcher.UIThread.RunJobs();
+                var pages = (Dictionary<string, Control>)typeof(MainWindow)
+                    .GetField("_pageCache", BindingFlags.NonPublic | BindingFlags.Instance)!
+                    .GetValue(window)!;
+                var view = Assert.IsType<SettingsView>(pages["settings"]);
+                view.ShowAppearanceTab();
+                Dispatcher.UIThread.RunJobs();
+
+                var appearance = Assert.Single(
+                    view.FindControl<StackPanel>("TabsHost")!.Children.OfType<StackPanel>(),
+                    panel => panel.Name == "AppearancePanel");
+                var toggle = appearance.FindControl<ToggleSwitch>("PanelBlurToggle");
+                Assert.NotNull(toggle);
+                Assert.True(toggle!.IsChecked);
+                Assert.True(GlassEffects.BlurActive);
+                Assert.NotNull(card.BackgroundEffect);
+                var windowCard = window.GetVisualDescendants().OfType<NekoCard>().First(candidate => candidate.IsEffectivelyVisible);
+                Assert.True(windowCard.BackgroundEffect is not null || windowCard.GlassBackdropLayer?.IsVisible == true);
+
+                void ClickToggle()
+                {
+                    Point? center = toggle.TranslatePoint(new Point(toggle.Bounds.Width / 2, toggle.Bounds.Height / 2), window);
+                    Assert.NotNull(center);
+                    window.MouseDown(center!.Value, MouseButton.Left);
+                    window.MouseUp(center.Value, MouseButton.Left);
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                ClickToggle();
+                for (int attempt = 0; attempt < 40 && card.BackgroundEffect is not null; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    Thread.Sleep(20);
+                }
+                Assert.False(LocalSettings.Current.PanelBlur);
+                Assert.False(GlassEffects.Enabled);
+                Assert.False(GlassEffects.BlurActive);
+                Assert.Null(card.BackgroundEffect);
+                Assert.Null(windowCard.BackgroundEffect);
+                Assert.False(windowCard.GlassBackdropLayer?.IsVisible == true);
+
+                ClickToggle();
+                for (int attempt = 0; attempt < 40 && card.BackgroundEffect is null; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    Thread.Sleep(20);
+                }
+                Assert.True(LocalSettings.Current.PanelBlur);
+                Assert.True(GlassEffects.Enabled);
+                Assert.True(GlassEffects.BlurActive);
+                Assert.NotNull(card.BackgroundEffect);
+                Assert.True(windowCard.BackgroundEffect is not null || windowCard.GlassBackdropLayer?.IsVisible == true);
+            }
+            finally
+            {
+                RestoreLifetime(oldLifetime);
+                probeWindow?.Close();
+                window?.Close();
+                Dispatcher.UIThread.RunJobs();
+            }
+        });
+    }
+
+    [Fact]
+    public void NekoPanelBlurToggleWorksAfterOreUiRoundTrip()
+    {
+        HeadlessUi.Run(() =>
+        {
+            using var env = new Env("panel-blur-roundtrip");
+            MainWindow? window = null;
+            object? oldLifetime = null;
+            try
+            {
+                var settings = LocalSettings.Current;
+                settings.UiAnimations = false;
+                settings.Theme = "dark";
+                settings.UiStyle = "neko";
+                settings.PanelBlur = true;
+                settings.PanelOpacity = 100;
+                ThemeManager.Apply("dark", "klein");
+
+                window = new MainWindow { AnimationsEnabled = false, Width = 1000, Height = 700 };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                oldLifetime = InstallHeadlessLifetime(window);
+                if (Application.Current?.ApplicationLifetime is not ClassicDesktopStyleApplicationLifetime lifetime)
+                    throw new Xunit.Sdk.XunitException("需要桌面生命周期");
+                lifetime.MainWindow = window;
+
+                window.Navigate("settings");
+                Dispatcher.UIThread.RunJobs();
+                var pages = (Dictionary<string, Control>)typeof(MainWindow)
+                    .GetField("_pageCache", BindingFlags.NonPublic | BindingFlags.Instance)!
+                    .GetValue(window)!;
+                var nekoView = Assert.IsType<SettingsView>(pages["settings"]);
+                nekoView.ShowAppearanceTab();
+                Dispatcher.UIThread.RunJobs();
+
+                var nekoAppearance = Assert.Single(
+                    nekoView.FindControl<StackPanel>("TabsHost")!.Children.OfType<StackPanel>(),
+                    panel => panel.Name == "AppearancePanel");
+                var oreButton = nekoAppearance.FindControl<ToggleButton>("UiStyleOreUIButton");
+                Assert.NotNull(oreButton);
+                oreButton!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                for (int attempt = 0; attempt < 60 && !ThemeManager.IsOreUI; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    Thread.Sleep(20);
+                }
+                Assert.True(ThemeManager.IsOreUI);
+
+                // Let the queued style rebuild swap the SettingsView to the Ore design.
+                for (int attempt = 0; attempt < 60; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    pages = (Dictionary<string, Control>)typeof(MainWindow)
+                        .GetField("_pageCache", BindingFlags.NonPublic | BindingFlags.Instance)!
+                        .GetValue(window)!;
+                    if (pages.TryGetValue("settings", out var candidate) && !ReferenceEquals(candidate, nekoView)) break;
+                    Thread.Sleep(20);
+                }
+                var oreView = Assert.IsType<SettingsView>(pages["settings"]);
+                Assert.True(oreView.FindControl<Grid>("OreDesignRoot")!.IsVisible);
+
+                oreView.ShowAppearanceTab();
+                Dispatcher.UIThread.RunJobs();
+                var oreAppearance = Assert.Single(
+                    oreView.FindControl<StackPanel>("OreTabsHost")!.Children.OfType<StackPanel>(),
+                    panel => panel.Name == "AppearancePanel");
+                var nekoButton = oreAppearance.FindControl<ToggleButton>("UiStyleNekoButton");
+                Assert.NotNull(nekoButton);
+                nekoButton!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                for (int attempt = 0; attempt < 60 && ThemeManager.IsOreUI; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    Thread.Sleep(20);
+                }
+                Assert.False(ThemeManager.IsOreUI);
+
+                for (int attempt = 0; attempt < 60; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    pages = (Dictionary<string, Control>)typeof(MainWindow)
+                        .GetField("_pageCache", BindingFlags.NonPublic | BindingFlags.Instance)!
+                        .GetValue(window)!;
+                    if (pages.TryGetValue("settings", out var candidate) && !ReferenceEquals(candidate, oreView)) break;
+                    Thread.Sleep(20);
+                }
+                var nekoView2 = Assert.IsType<SettingsView>(pages["settings"]);
+                nekoView2.ShowAppearanceTab();
+                Dispatcher.UIThread.RunJobs();
+
+                var appearance = Assert.Single(
+                    nekoView2.FindControl<StackPanel>("TabsHost")!.Children.OfType<StackPanel>(),
+                    panel => panel.Name == "AppearancePanel");
+                var toggle = appearance.FindControl<ToggleSwitch>("PanelBlurToggle");
+                Assert.NotNull(toggle);
+                Assert.True(toggle!.IsChecked);
+                Assert.True(GlassEffects.BlurActive);
+
+                toggle.IsChecked = false;
+                for (int attempt = 0; attempt < 40 && GlassEffects.BlurActive; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    Thread.Sleep(20);
+                }
+                Assert.False(LocalSettings.Current.PanelBlur);
+                Assert.False(GlassEffects.Enabled);
+                Assert.False(GlassEffects.BlurActive);
+
+                toggle.IsChecked = true;
+                for (int attempt = 0; attempt < 40 && !GlassEffects.BlurActive; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    Thread.Sleep(20);
+                }
+                Assert.True(LocalSettings.Current.PanelBlur);
+                Assert.True(GlassEffects.Enabled);
+                Assert.True(GlassEffects.BlurActive);
+            }
+            finally
+            {
+                RestoreLifetime(oldLifetime);
+                window?.Close();
+                Dispatcher.UIThread.RunJobs();
+            }
+        });
+    }
+
+    [Fact]
+    public void NekoPanelBlurToggleWorksAfterStartingFromOreUi()
+    {
+        HeadlessUi.Run(() =>
+        {
+            using var env = new Env("panel-blur-from-oreui");
+            MainWindow? window = null;
+            object? oldLifetime = null;
+            try
+            {
+                var settings = LocalSettings.Current;
+                settings.UiAnimations = false;
+                settings.Theme = "dark";
+                settings.UiStyle = "oreui";
+                settings.PanelBlur = true;
+                settings.PanelOpacity = 100;
+                ThemeManager.Apply("dark", "klein");
+
+                window = new MainWindow { AnimationsEnabled = false, Width = 1000, Height = 700 };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                oldLifetime = InstallHeadlessLifetime(window);
+                if (Application.Current?.ApplicationLifetime is not ClassicDesktopStyleApplicationLifetime lifetime)
+                    throw new Xunit.Sdk.XunitException("需要桌面生命周期");
+                lifetime.MainWindow = window;
+
+                window.Navigate("settings");
+                Dispatcher.UIThread.RunJobs();
+                var pages = (Dictionary<string, Control>)typeof(MainWindow)
+                    .GetField("_pageCache", BindingFlags.NonPublic | BindingFlags.Instance)!
+                    .GetValue(window)!;
+                var oreView = Assert.IsType<SettingsView>(pages["settings"]);
+                oreView.ShowAppearanceTab();
+                Dispatcher.UIThread.RunJobs();
+                var oreAppearance = Assert.Single(
+                    oreView.FindControl<StackPanel>("OreTabsHost")!.Children.OfType<StackPanel>(),
+                    panel => panel.Name == "AppearancePanel");
+                var nekoButton = oreAppearance.FindControl<ToggleButton>("UiStyleNekoButton");
+                Assert.NotNull(nekoButton);
+                nekoButton!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                for (int attempt = 0; attempt < 60 && ThemeManager.IsOreUI; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    Thread.Sleep(20);
+                }
+                Assert.False(ThemeManager.IsOreUI);
+
+                for (int attempt = 0; attempt < 60; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    pages = (Dictionary<string, Control>)typeof(MainWindow)
+                        .GetField("_pageCache", BindingFlags.NonPublic | BindingFlags.Instance)!
+                        .GetValue(window)!;
+                    if (pages.TryGetValue("settings", out var candidate) && !ReferenceEquals(candidate, oreView)) break;
+                    Thread.Sleep(20);
+                }
+                var nekoView = Assert.IsType<SettingsView>(pages["settings"]);
+                nekoView.ShowAppearanceTab();
+                Dispatcher.UIThread.RunJobs();
+                var appearance = Assert.Single(
+                    nekoView.FindControl<StackPanel>("TabsHost")!.Children.OfType<StackPanel>(),
+                    panel => panel.Name == "AppearancePanel");
+                var toggle = appearance.FindControl<ToggleSwitch>("PanelBlurToggle");
+                Assert.NotNull(toggle);
+                Assert.True(toggle!.IsChecked);
+                Assert.True(GlassEffects.BlurActive);
+
+                toggle.IsChecked = false;
+                for (int attempt = 0; attempt < 40 && GlassEffects.BlurActive; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    Thread.Sleep(20);
+                }
+                Assert.False(LocalSettings.Current.PanelBlur);
+                Assert.False(GlassEffects.Enabled);
+                Assert.False(GlassEffects.BlurActive);
+
+                toggle.IsChecked = true;
+                for (int attempt = 0; attempt < 40 && !GlassEffects.BlurActive; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    Thread.Sleep(20);
+                }
+                Assert.True(LocalSettings.Current.PanelBlur);
+                Assert.True(GlassEffects.Enabled);
+                Assert.True(GlassEffects.BlurActive);
+            }
+            finally
+            {
+                RestoreLifetime(oldLifetime);
                 window?.Close();
                 Dispatcher.UIThread.RunJobs();
             }
