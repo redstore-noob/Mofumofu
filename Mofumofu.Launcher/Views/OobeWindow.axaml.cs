@@ -11,7 +11,6 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -40,11 +39,6 @@ public partial class OobeWindow : NekoWindow
 {
     private static readonly string[] CloseActions = ["tray", "exit", "ask"];
 
-    private static readonly FilePickerFileType WallpaperImageType = new("图片")
-    {
-        Patterns = ["*.png", "*.jpg", "*.jpeg", "*.bmp", "*.webp", "*.gif"],
-    };
-
     private static readonly (string Key, string Fallback)[] StepLabelKeys =
     [
         ("Oobe.Step.Welcome", "语言"),
@@ -70,7 +64,7 @@ public partial class OobeWindow : NekoWindow
     private static readonly (string Key, string Fallback)[] StepBodyKeys =
     [
         ("Oobe.WelcomeBody", "先选好语言与外观，剩下的几步很快就能走完；所有选项之后都能在「设定」里改。"),
-        ("Oobe.AppearanceBody", "主题、主题色、毛玻璃与桌布都会立刻生效，可以边调边看效果。"),
+        ("Oobe.AppearanceBody", "界面风格、深浅色、主题色与毛玻璃都会立刻生效，可以边调边看效果。"),
         ("Oobe.PreferencesBody", "这些选项之后都能在「设定」里修改。"),
         ("Oobe.DirectoryBody", "选择 Minecraft 的 .minecraft 目录；不选则使用启动器目录下的默认目录，不存在会自动建立。"),
         ("Oobe.JavaBody", "启动器会自动寻找合适的 Java；也可以先选一个默认执行时。"),
@@ -82,21 +76,13 @@ public partial class OobeWindow : NekoWindow
     private readonly List<Border> _dots = [];
     private readonly List<OobeJavaItem> _javaItems = [];
     private readonly List<Border> _accentSwatches = [];
-    private readonly List<WpThumb> _wpThumbs = [];
     private bool _initializing;
-    private bool _wpLoading;
     private int _step;
-    private int _previousStep = -1;
-    private int _stepDirection = 1;
     private string? _addedAccountName;
     private string _customAccentOriginal = string.Empty;
     private string _wallpaperKey = string.Empty;
-    private string _wpImagesKey = "\u0000";
     private DispatcherTimer? _persistTimer;
     private DispatcherTimer? _accentPreviewTimer;
-    private HardwareProfile? _hardware;
-    private VisualRecommendation? _recommendation;
-    private bool _presetJustApplied;
 
     public event Action? Completed;
 
@@ -119,7 +105,6 @@ public partial class OobeWindow : NekoWindow
 
         ApplyHardwarePreset();
         LoadSettings();
-        RefreshHardwareCard();
         BuildAccentSwatches();
         UpdateAccentSelection();
 
@@ -133,7 +118,6 @@ public partial class OobeWindow : NekoWindow
         UpdateGlow();
         UpdateStep();
         _ = DetectJavaAsync();
-        _ = RefreshWallpaperBlockAsync();
 
         Opened += (_, _) =>
         {
@@ -176,23 +160,9 @@ public partial class OobeWindow : NekoWindow
         var settings = LocalSettings.Current;
 
         UpdateThemeButtons();
-
-        AccentFollowToggle.IsChecked = settings.AccentFollowBackground;
-        IconPaletteCombo.SelectedIndex = settings.IconPalette?.ToLowerInvariant() switch
-        {
-            "theme" => 0,
-            "mono" => 2,
-            _ => 1,
-        };
+        UpdateUiStyleButtons();
 
         PanelBlurToggle.IsChecked = settings.PanelBlur;
-        ControlGlowToggle.IsChecked = settings.ControlGlow;
-        int panelOpacity = LocalSettings.NormalizePanelOpacity(settings.PanelOpacity);
-        if (panelOpacity != settings.PanelOpacity) settings.PanelOpacity = panelOpacity;
-        PanelOpacitySlider.Value = panelOpacity;
-        PanelOpacityValue.Text = $"{panelOpacity}%";
-        BackgroundOpacitySlider.Value = settings.BackgroundOpacity;
-        BackgroundOpacityValue.Text = $"{settings.BackgroundOpacity}%";
 
         // 自定义源需要填地址，留给设置页；向导里只在镜像 / 官方之间选。
         DownloadSourceCombo.SelectedIndex =
@@ -206,16 +176,6 @@ public partial class OobeWindow : NekoWindow
         AutoDependenciesToggle.IsChecked = settings.AutoInstallDependencies;
 
         CloseActionCombo.SelectedIndex = Math.Max(0, Array.IndexOf(CloseActions, settings.CloseAction));
-        PerformanceModeToggle.IsChecked = settings.PerformanceMode;
-
-        StartBarPlacementCombo.SelectedIndex = settings.StartBarPlacement switch
-        {
-            "left" => 1,
-            "right" => 2,
-            "top" => 3,
-            _ => 0,
-        };
-        StartBarAutoHideToggle.IsChecked = settings.StartBarAutoHide;
 
         GameDirectoryBox.Text = YamlRead.GameDirectory;
     }
@@ -314,9 +274,8 @@ public partial class OobeWindow : NekoWindow
     {
         if (index < 0 || index >= _steps.Count || index == _step) return;
 
-        _stepDirection = index > _step ? 1 : -1;
         _step = index;
-        UpdateStep();
+        UpdateStep(animate: true);
 
         if (_steps[_step] == JavaPanel && _javaItems.Count == 0)
         {
@@ -324,20 +283,30 @@ public partial class OobeWindow : NekoWindow
         }
     }
 
-    private void UpdateStep()
+    private void UpdateStep(bool animate = false)
     {
-        Control incoming = _steps[_step];
-        Control? outgoing = _previousStep >= 0 && _previousStep != _step ? _steps[_previousStep] : null;
+        RefreshChrome();
 
-        foreach (Control panel in _steps)
+        if (!animate)
         {
-            panel.IsVisible = ReferenceEquals(panel, incoming) || ReferenceEquals(panel, outgoing);
+            ApplyStepContent();
+            return;
         }
 
-        UiAnimations.SwingSwap(outgoing, incoming, _stepDirection);
-        _previousStep = _step;
+        // 右侧整块内容淡出 → 替换为新步骤的标题与面板 → 再淡入。
+        UiAnimations.FadeContentSwap(StepStage, ApplyStepContent, 240);
+    }
 
-        RefreshTexts();
+    private void ApplyStepContent()
+    {
+        Control incoming = _steps[_step];
+        foreach (Control panel in _steps)
+        {
+            panel.IsVisible = ReferenceEquals(panel, incoming);
+        }
+
+        RefreshStepTexts();
+        StepScroll.Offset = new Vector(0, 0);
 
         if (ReferenceEquals(incoming, FinishPanel))
         {
@@ -347,6 +316,12 @@ public partial class OobeWindow : NekoWindow
 
     private void RefreshTexts()
     {
+        RefreshChrome();
+        RefreshStepTexts();
+    }
+
+    private void RefreshChrome()
+    {
         for (var index = 0; index < _dots.Count; index++)
         {
             string label = L.T(StepLabelKeys[index].Key, StepLabelKeys[index].Fallback);
@@ -355,6 +330,18 @@ public partial class OobeWindow : NekoWindow
             _dots[index].Classes.Set("done", index < _step);
         }
 
+        string stepLabel = L.T(StepLabelKeys[_step].Key, StepLabelKeys[_step].Fallback);
+        string counter = L.T("Oobe.Step", "第 {0} / {1} 步", _step + 1, _steps.Count);
+        StepText.Text = $"{counter} · {stepLabel}";
+
+        BackButton.IsVisible = _step > 0;
+        NextButton.Content = _step == _steps.Count - 1
+            ? L.T("Oobe.Finish", "完成")
+            : $"{L.T("Oobe.Next", "下一步")}  ›";
+    }
+
+    private void RefreshStepTexts()
+    {
         (string titleKey, string titleFallback) = StepTitleKeys[_step];
         StepTitle.Text = L.T(titleKey, titleFallback);
 
@@ -365,15 +352,7 @@ public partial class OobeWindow : NekoWindow
             StepBody.Text = L.T(bodyKey, bodyFallback);
         }
 
-        string stepLabel = L.T(StepLabelKeys[_step].Key, StepLabelKeys[_step].Fallback);
-        string counter = L.T("Oobe.Step", "第 {0} / {1} 步", _step + 1, _steps.Count);
-        StepText.Text = $"{counter} · {stepLabel}";
-        StepEyebrow.Text = stepLabel;
-
-        BackButton.IsVisible = _step > 0;
-        NextButton.Content = _step == _steps.Count - 1
-            ? L.T("Oobe.Finish", "完成")
-            : $"{L.T("Oobe.Next", "下一步")}  ›";
+        StepEyebrow.Text = L.T(StepLabelKeys[_step].Key, StepLabelKeys[_step].Fallback);
     }
 
     private void UpdateSummary()
@@ -449,6 +428,40 @@ public partial class OobeWindow : NekoWindow
         Persist();
     }
 
+    private void UpdateUiStyleButtons()
+    {
+        bool oreUI = ThemeManager.IsOreUI;
+        UiStyleNekoButton.Classes.Set("selected", !oreUI);
+        UiStyleOreUIButton.Classes.Set("selected", oreUI);
+
+        // OreUI 强制使用官方配色，强调色设置与摘要里的主题色行都不显示。
+        AccentSection.IsVisible = !oreUI;
+        SummaryAccentSep.IsVisible = !oreUI;
+        SummaryAccentRow.IsVisible = !oreUI;
+        if (oreUI)
+        {
+            _accentPreviewTimer?.Stop();
+            CustomAccentPanel.IsVisible = false;
+        }
+    }
+
+    private void OnUiStyleChoiceClick(object? sender, RoutedEventArgs e)
+    {
+        if (_initializing || sender is not Button { Tag: string style }) return;
+        if (string.Equals(LocalSettings.Current.UiStyle, style, StringComparison.OrdinalIgnoreCase)) return;
+
+        LocalSettings.Current.UiStyle = style;
+        LocalSettings.Save();
+        ThemeManager.Apply(LocalSettings.Current.Theme, LocalSettings.Current.AccentColor);
+        UpdateUiStyleButtons();
+
+        // 界面风格换了，向导自己的玻璃 / 光晕 / 背景层要立刻跟着换皮。
+        ApplyBackdrop();
+        GlassEffects.SetEnabled(LocalSettings.Current.PanelBlur);
+        NekoGlow.SetEnabled(LocalSettings.Current.ControlGlow);
+        Dispatcher.UIThread.Post(GlassEffects.Refresh, DispatcherPriority.Background);
+    }
+
     private void BuildAccentSwatches()
     {
         AccentSwatchHost.Children.Clear();
@@ -499,11 +512,8 @@ public partial class OobeWindow : NekoWindow
         string normalized = ThemeManager.NormalizeAccentKey(key);
 
         // 手动选色即视为退出「跟随壁纸」，否则下一步又被壁纸主色覆盖。
-        if (AccentFollowToggle.IsChecked == true)
+        if (LocalSettings.Current.AccentFollowBackground)
         {
-            _initializing = true;
-            AccentFollowToggle.IsChecked = false;
-            _initializing = false;
             LocalSettings.Current.AccentFollowBackground = false;
         }
 
@@ -573,52 +583,6 @@ public partial class OobeWindow : NekoWindow
         UpdateAccentSelection();
     }
 
-    private async void OnAccentFollowChanged(object? sender, RoutedEventArgs e)
-    {
-        if (_initializing) return;
-
-        bool enabled = AccentFollowToggle.IsChecked == true;
-        LocalSettings.Current.AccentFollowBackground = enabled;
-
-        if (!enabled)
-        {
-            ThemeManager.Apply(LocalSettings.Current.Theme, LocalSettings.Current.AccentColor);
-            Persist();
-            return;
-        }
-
-        if (await SettingsView.ApplyAccentFromWallpaperAsync(silent: true))
-        {
-            LocalSettings.Current.AccentColor = ThemeManager.CurrentAccent;
-            UpdateAccentSelection();
-        }
-        else
-        {
-            // 没有可用壁纸取色：退回手动主题色。
-            _initializing = true;
-            AccentFollowToggle.IsChecked = false;
-            _initializing = false;
-            LocalSettings.Current.AccentFollowBackground = false;
-        }
-
-        Persist();
-    }
-
-    private void OnIconPaletteChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (_initializing) return;
-
-        string mode = IconPaletteCombo.SelectedIndex switch
-        {
-            0 => "theme",
-            2 => "mono",
-            _ => "colorful",
-        };
-        LocalSettings.Current.IconPalette = mode;
-        IconParkIcon.PaletteMode = mode;
-        Persist();
-    }
-
     private void OnPanelBlurChanged(object? sender, RoutedEventArgs e)
     {
         if (_initializing) return;
@@ -630,85 +594,21 @@ public partial class OobeWindow : NekoWindow
         Persist();
     }
 
-    private void OnControlGlowChanged(object? sender, RoutedEventArgs e)
-    {
-        if (_initializing) return;
-
-        bool enabled = ControlGlowToggle.IsChecked == true;
-        LocalSettings.Current.ControlGlow = enabled;
-        NekoGlow.SetEnabled(enabled);
-        Persist();
-    }
-
     /// <summary>
     /// 首次运行按本机配置预设毛玻璃 / 控件辉光，并记下依据；
     /// 已经预设过（向导被重新打开）就不再改写用户现在的选择。
     /// </summary>
     private void ApplyHardwarePreset()
     {
-        _hardware = HardwareProbe.Probe();
-        _recommendation = HardwareProbe.Recommend(_hardware);
-
         var settings = LocalSettings.Current;
         if (settings.HardwarePresetApplied) return;
 
-        settings.PanelBlur = _recommendation.PanelBlur;
-        settings.ControlGlow = _recommendation.ControlGlow;
+        HardwareProfile hardware = HardwareProbe.Probe();
+        VisualRecommendation recommendation = HardwareProbe.Recommend(hardware);
+        settings.PanelBlur = recommendation.PanelBlur;
+        settings.ControlGlow = recommendation.ControlGlow;
         settings.HardwarePresetApplied = true;
-        _presetJustApplied = true;
         LocalSettings.Save();
-    }
-
-    private void RefreshHardwareCard()
-    {
-        if (_hardware is not { } hardware || _recommendation is not { } recommendation) return;
-
-        string gpu = hardware.GpuDetected
-            ? hardware.GpuName
-            : L.T("Oobe.Hardware.Unknown", "未能识别");
-        string memory = hardware.SystemMemoryBytes > 0
-            ? (hardware.SystemMemoryBytes / (1024d * 1024 * 1024)).ToString("0.#")
-            : "?";
-
-        HardwareTitle.Text = L.T("Oobe.Hardware.Title", "已按你的电脑配置预设");
-        HardwareDetail.Text = L.T("Oobe.Hardware.Detail", "显卡：{0} · 内存 {1} GB · {2} 线程",
-            gpu, memory, hardware.LogicalCores);
-        HardwareResult.Text = L.T("Oobe.Hardware.Result", "判定「{0}」：毛玻璃 {1}，控件辉光 {2}",
-            TierName(recommendation.Tier),
-            recommendation.PanelBlur ? L.T("Oobe.Hardware.On", "开") : L.T("Oobe.Hardware.Off", "关"),
-            recommendation.ControlGlow ? L.T("Oobe.Hardware.On", "开") : L.T("Oobe.Hardware.Off", "关"));
-        HardwareNote.Text = _presetJustApplied
-            ? L.T("Oobe.Hardware.Applied", "首次运行自动预设，之后不再改动；下面可以当场改。")
-            : L.T("Oobe.Hardware.Kept", "这是首次运行时采用的依据，你现在的选择不会被自动改写。");
-    }
-
-    private static string TierName(VisualTier tier) => tier switch
-    {
-        VisualTier.Low => L.T("Oobe.Hardware.Tier.Low", "低"),
-        VisualTier.Medium => L.T("Oobe.Hardware.Tier.Medium", "中"),
-        _ => L.T("Oobe.Hardware.Tier.High", "高"),
-    };
-
-    private void OnPanelOpacityChanged(object? sender, RangeBaseValueChangedEventArgs e)
-    {
-        int value = LocalSettings.NormalizePanelOpacity((int)Math.Round(e.NewValue));
-        PanelOpacityValue.Text = $"{value}%";
-        if (_initializing) return;
-
-        LocalSettings.Current.PanelOpacity = value;
-        ThemeManager.ApplyPanelOpacity();
-        Persist();
-    }
-
-    private void OnBackgroundOpacityChanged(object? sender, RangeBaseValueChangedEventArgs e)
-    {
-        int value = (int)Math.Round(e.NewValue);
-        BackgroundOpacityValue.Text = $"{value}%";
-        if (_initializing) return;
-
-        LocalSettings.Current.BackgroundOpacity = value;
-        ApplyBackdrop();
-        Persist();
     }
 
     // ---------- 壁纸 ----------
@@ -722,155 +622,6 @@ public partial class OobeWindow : NekoWindow
         }
 
         ApplyBackdrop();
-        _ = RefreshWallpaperBlockAsync();
-    }
-
-    private async Task RefreshWallpaperBlockAsync()
-    {
-        WallpaperService service = WallpaperService.Instance;
-        WallpaperSettings settings = service.Settings;
-
-        _wpLoading = true;
-        try
-        {
-            WpEnabledToggle.IsChecked = settings.Enabled;
-            WpModeCombo.SelectedIndex = settings.Mode switch
-            {
-                WallpaperModes.Rotate => 1,
-                WallpaperModes.Slideshow => 2,
-                WallpaperModes.None => 3,
-                _ => 0,
-            };
-            WpBlurSlider.Value = Math.Clamp(settings.BlurPercent, 0, 100);
-            WpDimSlider.Value = Math.Clamp(settings.DimPercent, 0, 100);
-            WpBlurValue.Text = $"{settings.BlurPercent}%";
-            WpDimValue.Text = $"{settings.DimPercent}%";
-            WpStatusText.Text = service.LastError.Length > 0
-                ? L.T("Wallpaper.Status.Error", "壁纸未生效：{0}", service.LastError)
-                : settings.Enabled
-                    ? L.T("Wallpaper.Status.On", "壁纸已启用")
-                    : L.T("Wallpaper.Status.Off", "壁纸已关闭");
-            bool listMode = settings.Mode is WallpaperModes.Slideshow or WallpaperModes.Rotate;
-            WpPickButton.IsVisible = settings.Mode != WallpaperModes.None;
-            WpPickButton.Content = listMode
-                ? L.T("Wallpaper.AddImages", "添加图片")
-                : L.T("Wallpaper.PickImage", "选择图片");
-        }
-        finally
-        {
-            _wpLoading = false;
-        }
-
-        List<string> images = settings.Images.Where(WallpaperService.IsImageFile).ToList();
-        string key = string.Join('|', images);
-        if (key == _wpImagesKey) return;
-        _wpImagesKey = key;
-
-        var thumbs = new List<WpThumb>();
-        foreach (string path in images)
-        {
-            thumbs.Add(new WpThumb { Path = path, Thumbnail = await LoadBitmapAsync(path) });
-        }
-
-        _wpThumbs.Clear();
-        _wpThumbs.AddRange(thumbs);
-        WpThumbList.ItemsSource = null;
-        WpThumbList.ItemsSource = _wpThumbs;
-        string current = service.CurrentImagePath;
-        WpPreviewImage.Source =
-            thumbs.FirstOrDefault(thumb => string.Equals(thumb.Path, current, StringComparison.OrdinalIgnoreCase))?.Thumbnail
-            ?? (thumbs.Count > 0 ? thumbs[0].Thumbnail : null);
-        WpEmptyText.IsVisible = thumbs.Count == 0;
-    }
-
-    private static Task<Bitmap?> LoadBitmapAsync(string path) => Task.Run(() =>
-    {
-        try
-        {
-            using FileStream stream = File.OpenRead(path);
-            return new Bitmap(stream);
-        }
-        catch
-        {
-            return (Bitmap?)null;
-        }
-    });
-
-    private void OnWpEnabledChanged(object? sender, RoutedEventArgs e)
-    {
-        if (_wpLoading) return;
-
-        WallpaperService.Instance.SetEnabled(WpEnabledToggle.IsChecked == true);
-    }
-
-    private void OnWpModeChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (_wpLoading || WpModeCombo.SelectedItem is not ComboBoxItem { Tag: string mode }) return;
-
-        WallpaperService.Instance.SetMode(mode);
-    }
-
-    private async void OnWpPickClick(object? sender, RoutedEventArgs e)
-    {
-        bool listMode = WallpaperService.Instance.Settings.Mode
-            is WallpaperModes.Slideshow or WallpaperModes.Rotate;
-        IReadOnlyList<string> paths = await PickWallpaperFilesAsync(listMode);
-        if (paths.Count == 0) return;
-
-        IReadOnlyList<string> imported = WallpaperService.Instance.Import(paths);
-        if (!listMode && imported.Count > 0)
-        {
-            // 单张模式：导入后直接把刚选的那张设为当前。
-            WallpaperService.Instance.Select(imported[0]);
-        }
-    }
-
-    private void OnWpRemoveClick(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: string path }) WallpaperService.Instance.RemoveImage(path);
-    }
-
-    private void OnWpBlurChanged(object? sender, RangeBaseValueChangedEventArgs e)
-    {
-        if (_wpLoading) return;
-
-        int value = (int)Math.Round(e.NewValue);
-        WpBlurValue.Text = $"{value}%";
-        WallpaperService.Instance.SetBlurPercent(value);
-    }
-
-    private void OnWpDimChanged(object? sender, RangeBaseValueChangedEventArgs e)
-    {
-        if (_wpLoading) return;
-
-        int value = (int)Math.Round(e.NewValue);
-        WpDimValue.Text = $"{value}%";
-        WallpaperService.Instance.SetDimPercent(value);
-    }
-
-    private async Task<IReadOnlyList<string>> PickWallpaperFilesAsync(bool allowMultiple)
-    {
-        if (TopLevel.GetTopLevel(this) is not { } topLevel) return [];
-
-        try
-        {
-            IReadOnlyList<IStorageFile> files = await topLevel.StorageProvider.OpenFilePickerAsync(
-                new FilePickerOpenOptions
-                {
-                    Title = L.T("Wallpaper.PickerTitle", "选择壁纸文件"),
-                    AllowMultiple = allowMultiple,
-                    FileTypeFilter = [WallpaperImageType],
-                });
-
-            return files
-                .Select(file => file.Path.LocalPath)
-                .Where(File.Exists)
-                .ToList();
-        }
-        catch
-        {
-            return [];
-        }
     }
 
     /// <summary>
@@ -883,37 +634,56 @@ public partial class OobeWindow : NekoWindow
         bool on = service.IsEnabled;
         bool inApp = on && service.UsesInAppSurface;
 
-        double bgOpacity = Math.Clamp(LocalSettings.Current.BackgroundOpacity, 0, 100) / 100.0;
-        bool gradientSeeThrough = !on && bgOpacity < 0.999;
-        bool transparentBackdrop = on || gradientSeeThrough;
         IBrush surface = ThemeTokens.Brush("NekoSurfaceBrush");
 
-        OobeWallpaper.IsVisible = inApp;
-        OobeWallpaper.Opacity = 1;
-        OobeWallpaper.SetBlurPercent(inApp ? service.BlurPercent : 0);
-        WallpaperDimLayer.IsVisible = on;
-        WallpaperDimLayer.Opacity = on ? WallpaperService.EffectiveDimOpacity(service.DimPercent) : 0;
-        BackdropLayer.IsVisible = !on;
-        BackdropLayer.Opacity = bgOpacity;
-
-        RootPanel.Background = transparentBackdrop ? Brushes.Transparent : surface;
-        Background = transparentBackdrop ? Brushes.Transparent : surface;
-
-        if (inApp)
+        if (ThemeManager.IsOreUI)
         {
+            // OreUI 是硬边实色向导页：不启用透明底与外层毛玻璃，壁纸只铺在实色底板之上。
+            IBrush oreSurface = ThemeTokens.Find("OreBackdropBrush") is IBrush oreBrush ? oreBrush : surface;
+            OobeWallpaper.IsVisible = inApp;
+            OobeWallpaper.Opacity = 1;
+            OobeWallpaper.SetBlurPercent(inApp ? service.BlurPercent : 0);
+            WallpaperDimLayer.IsVisible = inApp;
+            WallpaperDimLayer.Opacity = inApp ? WallpaperService.EffectiveDimOpacity(service.DimPercent) : 0;
+            BackdropLayer.IsVisible = false;
+            BackdropLayer.Opacity = 0;
+            RootPanel.Background = inApp ? Brushes.Transparent : oreSurface;
+            Background = inApp ? Brushes.Transparent : oreSurface;
             TransparencyLevelHint = [WindowTransparencyLevel.None];
         }
         else
         {
-            TransparencyLevelHint = transparentBackdrop
-                ? [WindowTransparencyLevel.Transparent]
-                : LocalSettings.Current.PanelBlur
-                    ? [WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.None]
-                    : [WindowTransparencyLevel.None];
+            double bgOpacity = Math.Clamp(LocalSettings.Current.BackgroundOpacity, 0, 100) / 100.0;
+            bool gradientSeeThrough = !on && bgOpacity < 0.999;
+            bool transparentBackdrop = on || gradientSeeThrough;
+
+            OobeWallpaper.IsVisible = inApp;
+            OobeWallpaper.Opacity = 1;
+            OobeWallpaper.SetBlurPercent(inApp ? service.BlurPercent : 0);
+            WallpaperDimLayer.IsVisible = on;
+            WallpaperDimLayer.Opacity = on ? WallpaperService.EffectiveDimOpacity(service.DimPercent) : 0;
+            BackdropLayer.IsVisible = !on;
+            BackdropLayer.Opacity = bgOpacity;
+
+            RootPanel.Background = transparentBackdrop ? Brushes.Transparent : surface;
+            Background = transparentBackdrop ? Brushes.Transparent : surface;
+
+            if (inApp)
+            {
+                TransparencyLevelHint = [WindowTransparencyLevel.None];
+            }
+            else
+            {
+                TransparencyLevelHint = transparentBackdrop
+                    ? [WindowTransparencyLevel.Transparent]
+                    : LocalSettings.Current.PanelBlur
+                        ? [WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.None]
+                        : [WindowTransparencyLevel.None];
+            }
         }
 
         List<string> images = service.Settings.Images.Where(WallpaperService.IsImageFile).ToList();
-        // 模糊 / 遮罩滑块会高频触发 Changed，图片没换就别重新解码。
+        // 壁纸设置变化会高频触发 Changed，图片没换就别重新解码。
         string key = $"{service.Settings.Mode}|{service.Settings.IntervalSeconds}|{service.Settings.Shuffle}|" +
                      $"{service.Settings.LastIndex}|" + string.Join('|', images);
         if (inApp)
@@ -983,41 +753,6 @@ public partial class OobeWindow : NekoWindow
         int index = CloseActionCombo.SelectedIndex;
         LocalSettings.Current.CloseAction =
             index >= 0 && index < CloseActions.Length ? CloseActions[index] : "exit";
-        Persist();
-    }
-
-    private void OnPerformanceModeChanged(object? sender, RoutedEventArgs e)
-    {
-        if (_initializing) return;
-
-        bool enabled = PerformanceModeToggle.IsChecked == true;
-        LocalSettings.Current.PerformanceMode = enabled;
-        if (enabled)
-            PerformanceTuning.Apply();
-        else
-            PerformanceTuning.Disable();
-        Persist();
-    }
-
-    private void OnStartBarPlacementChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (_initializing) return;
-
-        LocalSettings.Current.StartBarPlacement = StartBarPlacementCombo.SelectedIndex switch
-        {
-            1 => "left",
-            2 => "right",
-            3 => "top",
-            _ => "bottom",
-        };
-        Persist();
-    }
-
-    private void OnStartBarAutoHideChanged(object? sender, RoutedEventArgs e)
-    {
-        if (_initializing) return;
-
-        LocalSettings.Current.StartBarAutoHide = StartBarAutoHideToggle.IsChecked == true;
         Persist();
     }
 
@@ -1137,12 +872,5 @@ public partial class OobeWindow : NekoWindow
         LocalSettings.Save();
         Completed?.Invoke();
         Close();
-    }
-
-    private sealed class WpThumb
-    {
-        public string Path { get; init; } = string.Empty;
-
-        public Bitmap? Thumbnail { get; init; }
     }
 }

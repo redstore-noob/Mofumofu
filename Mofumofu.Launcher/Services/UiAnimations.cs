@@ -291,6 +291,76 @@ public static class UiAnimations
         PlayIn(target, 0, 0, 0.92, 210, Md3EmphasizedDecelerate, fullFade: true);
     }
 
+
+    /// <summary>
+    /// 整块内容淡出 → 执行 <paramref name="swap"/> 替换内容 → 整块淡入。
+    /// 用于 OOBE 步骤切换：标题与表单一起淡出淡入，不做位移或缩放。
+    /// 连续触发时以最后一次为准，尚未执行的 swap 会随代次作废。
+    /// </summary>
+    public static void FadeContentSwap(Control? target, Action swap, int milliseconds = 240)
+    {
+        if (target is null)
+        {
+            swap();
+            return;
+        }
+
+        target.Transitions = null;
+
+        if (!Enabled)
+        {
+            CancelPending(target);
+            target.Opacity = 1;
+            swap();
+            return;
+        }
+
+        AnimationState state = BeginAnimation(target);
+        int generation = state.Generation;
+
+        int total = Math.Max(120, milliseconds);
+        int outMs = Math.Max(60, total * 2 / 5);
+        int inMs = total - outMs;
+
+        target.Transitions = new Transitions
+        {
+            new DoubleTransition
+            {
+                Property = Visual.OpacityProperty,
+                Duration = TimeSpan.FromMilliseconds(outMs),
+                Easing = Md3EmphasizedAccelerate,
+            },
+        };
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!IsCurrent(target, generation)) return;
+            target.Opacity = 0;
+        }, DispatcherPriority.Render);
+
+        DispatcherTimer.RunOnce(() =>
+        {
+            if (!IsCurrent(target, generation)) return;
+
+            swap();
+            target.Transitions = new Transitions
+            {
+                new DoubleTransition
+                {
+                    Property = Visual.OpacityProperty,
+                    Duration = TimeSpan.FromMilliseconds(inMs),
+                    Easing = Md3EmphasizedDecelerate,
+                },
+            };
+            target.Opacity = 1;
+        }, TimeSpan.FromMilliseconds(outMs));
+
+        ScheduleCleanup(target, generation, total + TransitionPaddingMs, () =>
+        {
+            target.Transitions = null;
+            target.Opacity = 1;
+        });
+    }
     // 切页的荡入 / 荡出（标签面板、NekoTabControl 内容）：
     // 引擎在 NekoUI 的 NekoSwing 里，这里只是转发，让启动器侧沿用同一套调用名。
     // 荡入 / 荡出的参数（64px / 20° / 320ms、48px / 14° / 180ms、easeOutCubic、前 45% 淡入）见 NekoSwing。

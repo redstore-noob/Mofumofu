@@ -63,7 +63,7 @@
   "Oobe.Step.Account": "アカウント",
   "Oobe.Step.Finish": "完了",
   "Oobe.AppearanceTitle": "外観のカスタマイズ",
-  "Oobe.AppearanceBody": "テーマ・アクセントカラー・すりガラス・壁紙はその場で反映されます。",
+  "Oobe.AppearanceBody": "UI スタイル・ライト/ダーク・アクセントカラー・すりガラスはその場で反映されます。",
   "Oobe.PreferencesTitle": "起動とダウンロードの設定",
   "Oobe.PreferencesBody": "これらはすべて後で「設定」から変更できます。",
   "Oobe.SummaryTheme": "テーマ",
