@@ -213,7 +213,7 @@ public static class PreBlurGlass
         window.ScalingChanged += (_, _) => Invalidate();
         window.Closed += (_, _) =>
         {
-            if (Snapshots.TryGetValue(window, out Snapshot snapshot)) snapshot.Dispose();
+            if (Snapshots.TryGetValue(window, out Snapshot? snapshot)) snapshot?.Dispose();
             Snapshots.Remove(window);
             SizedWindows.Remove(window);
         };

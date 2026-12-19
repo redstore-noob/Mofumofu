@@ -512,7 +512,7 @@ public static class FrameProbeRunner
                 {
                     ApplyEffectMode(root, variant);
                     ApplyGlassLimit(top, scope, viewportRect, variant);
-                    Border? sharedLayer = InstallSharedGlass(top, host, scope, viewportRect, variant);
+                    Border? sharedLayer = InstallSharedGlass(top, scope, viewportRect, variant);
                     (Action Update, Action Cleanup)? imageGlass =
                         top is Control window ? InstallImageGlass(top, window, scope, viewportRect, variant, top.RenderScaling) : null;
                     (Action Update, Action Cleanup)? brushGlass =
@@ -1009,7 +1009,7 @@ public static class FrameProbeRunner
     /// shared 用卡片轮廓裁剪（只在卡片底下模糊），sharedfull 整页模糊（对照组）。
     /// 用来验证「毛玻璃成本随面数超线性增长」这个假设。
     /// </summary>
-    private static Border? InstallSharedGlass(Visual top, Control host, Control scope, Rect viewport, string variant)
+    private static Border? InstallSharedGlass(Visual top, Control scope, Rect viewport, string variant)
     {
         if (variant is not ("shared" or "sharedfull")) return null;
         if (top is not Control window || FindByName(window, "PageHost") is not Panel panel) return null;
@@ -1306,7 +1306,7 @@ public static class FrameProbeRunner
             string full = Path.GetFullPath(path);
             string? directory = Path.GetDirectoryName(full);
             if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
-            bitmap.Save(full);
+            bitmap.Save(full, PngBitmapEncoderOptions.Default);
         }
         catch (Exception error)
         {

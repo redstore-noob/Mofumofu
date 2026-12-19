@@ -119,8 +119,6 @@ internal static partial class WidgetCards
             L.T("Home.Rss.Manage", "管理订阅"),
             () => Shell.Go("plugins"));
 
-    private static int _luckRefresh;
-
     public static Control DailyLuck()
     {
         var now = DateTime.Now;
@@ -176,7 +174,7 @@ internal static partial class WidgetCards
 
     private static Fortune ComputeFortune(string day)
     {
-        var seed = day.Aggregate(2166136261u, (current, ch) => (current ^ ch) * 16777619u) ^ (uint)_luckRefresh;
+        var seed = day.Aggregate(2166136261u, (current, ch) => (current ^ ch) * 16777619u);
         var rand = new Random(unchecked((int)seed));
 
         var levels = new (string Label, int Weight, int Min, int Max)[]

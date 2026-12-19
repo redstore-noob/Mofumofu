@@ -238,7 +238,7 @@ public static class ScreenshotLibrary
             var temp = diskPath + ".tmp";
             using (var output = File.Create(temp))
             {
-                bitmap.Save(output);
+                bitmap.Save(output, PngBitmapEncoderOptions.Default);
             }
 
             File.Move(temp, diskPath, overwrite: true);

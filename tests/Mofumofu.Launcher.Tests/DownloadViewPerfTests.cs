@@ -139,7 +139,7 @@ public sealed class DownloadViewPerfTests
                 Assert.Empty(list.Children);
                 view.ActivatePage();
                 view.ActivatePage();
-                var added = Assert.Single(DownloadTaskService.Added!.GetInvocationList().Where(d => d.Target == view));
+                var added = Assert.Single(DownloadTaskService.Added!.GetInvocationList(), d => d.Target == view);
                 Assert.Equal(DownloadTaskService.Snapshots.Count, list.Children.Count);
                 // 仅向本页发送临时快照，不修改真实服务。恢复时此 ID 已不在服务里，必须摘掉。
                 ((System.Action<DownloadTaskSnapshot>)added)(new DownloadTaskSnapshot(

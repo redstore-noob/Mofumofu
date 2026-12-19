@@ -149,7 +149,7 @@ public static class RewindDialogContent
         bool isReal = target is not null;
 
         bool demo = demoEntries is not null;
-        List<SnapshotEntry> entries = demo ? [.. demoEntries] : [];
+        List<SnapshotEntry> entries = demoEntries is not null ? [.. demoEntries] : [];
         string? selectedId = entries.Count > 0 ? entries[^1].Id : null;
         string hintText = target is null
             ? (string.IsNullOrWhiteSpace(SafeGameDirectory())

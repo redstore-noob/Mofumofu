@@ -111,20 +111,20 @@ public class RewindLayoutTests
             // 内容根节点现在是一个 Grid，靠标题文字往上找它的祖先 Border
             TextBlock title = host.GetVisualDescendants()
                 .OfType<TextBlock>()
-                .First(text => text.Text.Contains("实例快照时间线"));
+                .First(text => text.Text?.Contains("实例快照时间线") == true);
             Control content = title.GetVisualAncestors()
                 .OfType<Border>()
                 .Last();
 
-            double cardLeft = card.TranslatePoint(new Point(0, 0), host).Value.X;
-            double contentLeft = content.TranslatePoint(new Point(0, 0), host).Value.X;
+            double cardLeft = card.TranslatePoint(new Point(0, 0), host)!.Value.X;
+            double contentLeft = content.TranslatePoint(new Point(0, 0), host)!.Value.X;
 
             Assert.True(
                 contentLeft >= cardLeft - 0.5,
                 $"内容左边界 {contentLeft:F1} 越过了卡片左边界 {cardLeft:F1}（负外边距把内容推出去了）");
 
-            double cardRight = card.TranslatePoint(new Point(card.Bounds.Width, 0), host).Value.X;
-            double contentRight = content.TranslatePoint(new Point(content.Bounds.Width, 0), host).Value.X;
+            double cardRight = card.TranslatePoint(new Point(card.Bounds.Width, 0), host)!.Value.X;
+            double contentRight = content.TranslatePoint(new Point(content.Bounds.Width, 0), host)!.Value.X;
 
             Assert.True(
                 contentRight <= cardRight + 0.5,

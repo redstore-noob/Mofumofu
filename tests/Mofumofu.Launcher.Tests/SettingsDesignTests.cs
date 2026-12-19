@@ -190,9 +190,9 @@ public sealed class SettingsDesignTests
             search.Text = "curseforge";
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(TabNames, host.Children.Skip(1).Cast<StackPanel>().Select(p => p.Name));
-            Assert.False(networkTab.Classes.Contains("dim"));
-            Assert.True(gameTab.Classes.Contains("dim"));
-            Assert.True(generalTab.Classes.Contains("dim"));
+            Assert.DoesNotContain("dim", networkTab.Classes);
+            Assert.Contains("dim", gameTab.Classes);
+            Assert.Contains("dim", generalTab.Classes);
             Assert.True(host.Children.Skip(1).Cast<StackPanel>().Single(p => p.IsVisible).Name == "NetworkPanel");
             Assert.True(view.FindControl<StackPanel>("OreSearchHeader")!.IsVisible);
 

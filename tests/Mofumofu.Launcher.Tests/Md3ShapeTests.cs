@@ -264,7 +264,7 @@ public class Md3ShapeTests
                 Assert.True(Application.Current!.TryFindResource(typeof(NekoCard), out object? resource),
                     "找不到 NekoCard 的隐式 ControlTheme");
                 var theme = Assert.IsType<ControlTheme>(resource);
-                Setter corner = theme.Setters.OfType<Setter>().Single(setter => setter.Property.Name == "CornerRadius");
+                Setter corner = theme.Setters.OfType<Setter>().Single(setter => setter.Property?.Name == "CornerRadius");
                 Assert.Equal(new CornerRadius(8), Assert.IsType<CornerRadius>(corner.Value));
 
                 var card = new NekoCard { Width = 240, Height = 120, Padding = new Thickness(12) };

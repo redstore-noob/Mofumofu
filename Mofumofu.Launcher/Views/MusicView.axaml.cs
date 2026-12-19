@@ -64,7 +64,6 @@ public partial class MusicView : UserControl, IRetainedPage
     private bool _suppressSearch;
     private bool _suppressNav;
     private bool _updatingSlider;
-    private bool _savePending;
 
     /// <summary>定时把当前播放位置记下来，重启后可以从上次的位置继续。</summary>
     private readonly DispatcherTimer _positionSaveTimer = AmbientTimers.Create(TimeSpan.FromSeconds(15));
@@ -1364,7 +1363,6 @@ public partial class MusicView : UserControl, IRetainedPage
 
     private void QueueSave()
     {
-        _savePending = true;
         _saveTimer.Stop();
         _saveTimer.Start();
     }
@@ -1372,7 +1370,6 @@ public partial class MusicView : UserControl, IRetainedPage
     private void FlushSettings()
     {
         _saveTimer.Stop();
-        _savePending = false;
         _service.Save();
     }
 }

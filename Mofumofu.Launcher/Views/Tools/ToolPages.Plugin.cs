@@ -90,7 +90,7 @@ internal static partial class ToolPages
         Button package = ToolUi.GhostButton(L.T("Creator.Plugin.Package", "打包 .nekoex"));
         Button button = ToolUi.GhostButton(L.T("Creator.Plugin.Copy", "复制 plugin.yaml"));
         Button button2 = ToolUi.GhostButton(L.T("Creator.Plugin.OpenFolder", "打开插件目录"));
-        string createdPluginDirectory = null;
+        string? createdPluginDirectory = null;
         button2.Click += (object? _, RoutedEventArgs _) =>
         {
             OpenFolder(createdPluginDirectory ?? PluginRoot);
@@ -104,7 +104,7 @@ internal static partial class ToolPages
             }
             else
             {
-                IStorageProvider storage = TopLevel.GetTopLevel(create)?.StorageProvider;
+                IStorageProvider? storage = TopLevel.GetTopLevel(create)?.StorageProvider;
                 if (storage == null)
                 {
                     Shell.Toast(L.T("Creator.Common.NoStorage", "文件对话框不可用"));
@@ -159,7 +159,7 @@ internal static partial class ToolPages
             }
             else
             {
-                IStorageProvider storage = TopLevel.GetTopLevel(package)?.StorageProvider;
+                IStorageProvider? storage = TopLevel.GetTopLevel(package)?.StorageProvider;
                 if (storage == null)
                 {
                     Shell.Toast(L.T("Creator.Common.NoStorage", "文件对话框不可用"));
@@ -168,7 +168,7 @@ internal static partial class ToolPages
                 {
                     string id = (idBox.Text ?? string.Empty).Trim();
                     string version = (string.IsNullOrWhiteSpace(Value(versionBox)) ? "1.0.0" : Value(versionBox));
-                    IStorageFile file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
+                    IStorageFile? file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
                     {
                         Title = L.T("Creator.Plugin.Package.Title", "打包插件"),
                         SuggestedFileName = SanitizeFileName(id) + "-" + SanitizeFileName(version) + ".nekoex",

@@ -337,7 +337,7 @@ internal static partial class ToolPages
     private static byte[] PngBytes(WriteableBitmap bitmap)
     {
         using var stream = new MemoryStream();
-        bitmap.Save(stream);
+        bitmap.Save(stream, PngBitmapEncoderOptions.Default);
         return stream.ToArray();
     }
 

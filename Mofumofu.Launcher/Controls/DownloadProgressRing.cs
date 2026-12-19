@@ -113,6 +113,7 @@ public sealed class DownloadProgressRing : Control
             center.Y + radius * Math.Sin(endAngle * toRadians));
 
         var figure = new PathFigure { StartPoint = start, IsClosed = false };
+        figure.Segments ??= [];
         figure.Segments.Add(new ArcSegment
         {
             Point = end,
@@ -123,6 +124,7 @@ public sealed class DownloadProgressRing : Control
             SweepDirection = SweepDirection.Clockwise,
         });
 
+        geometry.Figures ??= [];
         geometry.Figures.Add(figure);
         return geometry;
     }

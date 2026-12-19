@@ -109,7 +109,7 @@ public static class LogShareService
         if (string.IsNullOrWhiteSpace(crashReportPath)) return string.Empty;
         try
         {
-            string folder = Path.GetDirectoryName(Path.GetFullPath(crashReportPath));
+            string? folder = Path.GetDirectoryName(Path.GetFullPath(crashReportPath));
             if (string.IsNullOrEmpty(folder)) return string.Empty;
             if (!string.Equals(Path.GetFileName(folder), CrashReportFolder, StringComparison.OrdinalIgnoreCase))
             {
@@ -139,7 +139,7 @@ public static class LogShareService
         string reportPath = result.CrashReportPath;
         if (!File.Exists(reportPath))
         {
-            reportPath = FindLatestCrashReport(gameDirectory);
+            reportPath = FindLatestCrashReport(gameDirectory ?? string.Empty);
         }
 
         if (string.IsNullOrWhiteSpace(reportPath) || !File.Exists(reportPath))

@@ -218,7 +218,7 @@ namespace NekoUI.Controls {
             e.Handled = true;
         }
 
-        internal static Vector CoerceOffset(AvaloniaObject o, Vector offset) {
+        internal static new Vector CoerceOffset(AvaloniaObject o, Vector offset) {
             var scroller = (Scroller)o;
             var maxX = Math.Max(scroller.Extent.Width - scroller.Viewport.Width, 0);
             var maxY = Math.Max(scroller.Extent.Height - scroller.Viewport.Height, 0);

@@ -380,7 +380,7 @@ public sealed class StartMenuToolsTests
         using var frame = window.CaptureRenderedFrame();
         Assert.NotNull(frame);
         string path = Path.Combine(AppContext.BaseDirectory, fileName);
-        frame!.Save(path);
+        frame!.Save(path, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
         Assert.True(File.Exists(path));
     }
 

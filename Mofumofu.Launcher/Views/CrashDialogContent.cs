@@ -296,6 +296,7 @@ public static class CrashDialogContent
         for (int index = 0; index < finding.Decisions.Count; index++)
         {
             TextBlock step = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5 };
+            step.Inlines ??= new InlineCollection();
             step.Inlines.Add(new Run { Text = (index + 1) + ".  ", Foreground = AccentBrush, FontWeight = FontWeight.Bold });
             step.Inlines.Add(new Run { Text = finding.Decisions[index] });
             card.Children.Add(step);

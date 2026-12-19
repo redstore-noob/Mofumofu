@@ -45,7 +45,7 @@ public sealed class VersionBadgeBrushConverter : IValueConverter
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
         bool background = parameter as string == "bg";
-        return value as string switch
+        return (value as string) switch
         {
             "snapshot" => ThemeTokens.Brush(background ? "NekoDangerSoftBrush" : "NekoDangerBrush"),
             "old_beta" or "old_alpha" => ThemeTokens.Brush(background ? "NekoTextBrush" : "NekoSurfaceBrush"),

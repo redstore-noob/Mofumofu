@@ -3,6 +3,8 @@
         <OutputType>WinExe</OutputType>
         <TargetFramework>net10.0</TargetFramework>
         <Nullable>enable</Nullable>
+        <!-- LoginBrowserWindow 只能通过静态 Show 创建，不参与 Avalonia 运行时 XAML 加载器。 -->
+        <NoWarn>$(NoWarn);AVLN3001</NoWarn>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <ApplicationManifest>app.manifest</ApplicationManifest>
         <ApplicationIcon>appicon.ico</ApplicationIcon>
@@ -69,4 +71,10 @@
               Condition="'$(OS)' == 'Windows_NT'" />
     </Target>
 
+    <!-- 只用 WebView2 的 Core API，不引用 WPF/WinForms 程序集，避免拉入 WindowsBase 5.0 与 .NET 10 引用冲突。 -->
+    <Target Name="RemoveUnusedWebView2DesktopReferences" BeforeTargets="ResolveAssemblyReferences">
+        <ItemGroup>
+            <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'Microsoft.Web.WebView2.Wpf' or '%(Reference.Filename)' == 'Microsoft.Web.WebView2.WinForms'" />
+        </ItemGroup>
+    </Target>
 </Project>

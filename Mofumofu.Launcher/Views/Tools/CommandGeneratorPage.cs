@@ -913,7 +913,7 @@ public sealed class CommandGeneratorPage : UserControl
             RefreshOutput();
 
             if (!IsAttachedToPage(box)) return;
-            Refill(box.Text);
+            Refill(box.Text ?? string.Empty);
             popup.IsOpen = HasSuggestions();
         };
         box.LostFocus += (_, _) => Dispatcher.UIThread.Post(() => popup.IsOpen = false);
@@ -926,7 +926,7 @@ public sealed class CommandGeneratorPage : UserControl
                 return;
             }
 
-            Refill(box.Text);
+            Refill(box.Text ?? string.Empty);
             popup.IsOpen = HasSuggestions();
         };
 

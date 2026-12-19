@@ -80,7 +80,7 @@ public sealed class DownloadTasksPanelTests
                 DownloadTaskService.TryCancel(second.Id);
                 DownloadTaskService.RemoveFinished();
                 Pump();
-                Assert.Equal(1, panel.GetVisualDescendants().OfType<ProgressBar>().Count());
+                Assert.Single(panel.GetVisualDescendants().OfType<ProgressBar>());
 
                 // 完成：进度条满格，状态徽章变成「已完成」
                 task.Complete("下载完成");

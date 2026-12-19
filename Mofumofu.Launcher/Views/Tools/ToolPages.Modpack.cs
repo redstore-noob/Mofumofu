@@ -125,7 +125,7 @@ internal static partial class ToolPages
         Button button = ToolUi.GhostButton(L.T("Creator.Modpack.Browse", "选择目录"));
         button.Click += async (object? _, RoutedEventArgs _) =>
         {
-            IStorageProvider storage = TopLevel.GetTopLevel(button)?.StorageProvider;
+            IStorageProvider? storage = TopLevel.GetTopLevel(button)?.StorageProvider;
             if (storage != null)
             {
                 IReadOnlyList<IStorageFolder> folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions
@@ -162,7 +162,7 @@ internal static partial class ToolPages
                     {
                         if (solo)
                         {
-                            IStorageProvider storage = TopLevel.GetTopLevel(startButton)?.StorageProvider;
+                            IStorageProvider? storage = TopLevel.GetTopLevel(startButton)?.StorageProvider;
                             if (storage == null)
                             {
                                 status.Text = L.T("Creator.Common.NoStorage", "文件对话框不可用");
@@ -170,7 +170,7 @@ internal static partial class ToolPages
                             }
                             else
                             {
-                                IStorageFile file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
+                                IStorageFile? file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
                                 {
                                     Title = L.T("Creator.Solo.Export.Title", "生成 NekoSolo 包"),
                                     SuggestedFileName = SanitizeFileName(instance.Name) + "-solo-" + version + ".zip",
@@ -255,7 +255,7 @@ internal static partial class ToolPages
         {
             if (!busy)
             {
-                IStorageProvider storage = TopLevel.GetTopLevel(installButton)?.StorageProvider;
+                IStorageProvider? storage = TopLevel.GetTopLevel(installButton)?.StorageProvider;
                 if (storage == null)
                 {
                     Shell.Toast(L.T("Creator.Common.NoStorage", "文件对话框不可用"));
@@ -303,7 +303,7 @@ internal static partial class ToolPages
                                 Directory.CreateDirectory(instanceDirectory);
                                 if (!instanceExisted) task.RegisterCleanup(instanceDirectory);
 
-                                ModpackRequirements requirements = await ModrinthBundleInstall.ReadRequirementsAsync(mrpackPath);
+                                ModpackRequirements? requirements = await ModrinthBundleInstall.ReadRequirementsAsync(mrpackPath);
                                 if (requirements != null)
                                 {
                                     status.Text = L.T("Creator.Modpack.Install.Requirements", "检测到 {0} {1} / Minecraft {2}，开始安装…", requirements.LoaderName, requirements.LoaderVersion, requirements.MinecraftVersion);
@@ -1061,7 +1061,7 @@ internal static partial class ToolPages
             using (WriteableBitmap bitmap = CreatePackIconBitmap(ThemeTokens.Color("NekoAccentBrush"), 64))
             using (var memory = new MemoryStream())
             {
-                bitmap.Save(memory);
+                bitmap.Save(memory, PngBitmapEncoderOptions.Default);
                 icon = memory.ToArray();
             }
             IProgress<(int Done, int Total)> reporter = new Progress<(int Done, int Total)>(value =>
@@ -1120,7 +1120,7 @@ internal static partial class ToolPages
         {
             using WriteableBitmap writeableBitmap = CreatePackIconBitmap(accent, 64);
             using FileStream stream = File.Create(Path.Combine(directory, iconName));
-            writeableBitmap.Save(stream);
+            writeableBitmap.Save(stream, PngBitmapEncoderOptions.Default);
         }
         foreach (string styleFile in styleFiles)
         {
@@ -1131,7 +1131,7 @@ internal static partial class ToolPages
 
     private static (int Files, long Size) ZipDirectoryContents(string sourceDirectory, string zipPath)
     {
-        string directoryName = Path.GetDirectoryName(zipPath);
+        string? directoryName = Path.GetDirectoryName(zipPath);
         if (!string.IsNullOrWhiteSpace(directoryName))
         {
             Directory.CreateDirectory(directoryName);

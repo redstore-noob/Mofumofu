@@ -20,4 +20,10 @@
     <ProjectReference Include="..\..\Mofumofu.Launcher\Mofumofu.Launcher.csproj" />
     <ProjectReference Include="..\..\Mofumofu.RemoteProtocol\Mofumofu.RemoteProtocol.csproj" />
   </ItemGroup>
+  <!-- 只用 WebView2 的 Core API，去掉传递进来的 WPF/WinForms 程序集，避免 WindowsBase 5.0 与 .NET 10 的引用冲突。 -->
+  <Target Name="RemoveUnusedWebView2DesktopReferences" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'Microsoft.Web.WebView2.Wpf' or '%(Reference.Filename)' == 'Microsoft.Web.WebView2.WinForms'" />
+    </ItemGroup>
+  </Target>
 </Project>

@@ -139,6 +139,7 @@ public sealed class HoldBorderProgress : Control
         double remaining = total * Math.Clamp(fraction, 0, 1);
 
         var figure = new PathFigure { StartPoint = new Point(left + tl, top), IsClosed = false };
+        figure.Segments ??= [];
 
         void LineTo(double x, double y)
         {
@@ -200,6 +201,7 @@ public sealed class HoldBorderProgress : Control
         figure.IsClosed = fraction >= 1;
 
         var geometry = new PathGeometry();
+        geometry.Figures ??= [];
         geometry.Figures.Add(figure);
         return geometry;
     }

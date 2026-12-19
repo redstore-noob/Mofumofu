@@ -122,7 +122,7 @@ public class PageHeaderBackButtonTests
                 .FirstOrDefault(candidate => candidate.Name == name)
                 ?? throw new Xunit.Sdk.XunitException($"未找到返回按钮 {name}（{uiStyle}/{theme}）");
 
-            Assert.True(button.Classes.Contains("page-back"));
+            Assert.Contains("page-back", button.Classes);
             AssertButtonSurface(button, expectedBackground, expectedBorder, expectedThickness);
             Assert.Equal(expectedCorner, button.CornerRadius);
         }
@@ -151,7 +151,7 @@ public class PageHeaderBackButtonTests
                 .FirstOrDefault(candidate => candidate.Name == "BackButton")
                 ?? throw new Xunit.Sdk.XunitException($"未找到返回按钮（{uiStyle}/{theme}）");
 
-            Assert.True(button.Classes.Contains("page-back"));
+            Assert.Contains("page-back", button.Classes);
             AssertButtonSurface(button, expectedBackground, expectedBorder, expectedThickness);
         }
         finally

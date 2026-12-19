@@ -44,7 +44,9 @@ public sealed class LocalServerBackend : IServerBackend
     public ServerDescription CurrentDescription { get; private set; }
 
     public event EventHandler<ServerConsoleEventArgs>? ConsoleLine;
+#pragma warning disable CS0067 // 本地后端直接读本地控制台，没有远端事件流的重置通知
     public event EventHandler? ConsoleReset;
+#pragma warning restore CS0067
 
     public Task<ServerDescription> GetDescriptionAsync(CancellationToken cancellationToken = default)
     {

@@ -133,7 +133,7 @@ public class OreUiThemeTests
                 var frame = window.CaptureRenderedFrame();
                 Assert.NotNull(frame);
                 string outPath = Path.Combine(AppContext.BaseDirectory, "oreui-sample.png");
-                frame!.Save(outPath);
+                frame!.Save(outPath, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
                 Assert.True(File.Exists(outPath));
 
                 window.Close();
@@ -315,7 +315,7 @@ public class OreUiThemeTests
                 var frame = window.CaptureRenderedFrame();
                 Assert.NotNull(frame);
                 string outPath = Path.Combine(AppContext.BaseDirectory, "oreui-custom-sample.png");
-                frame!.Save(outPath);
+                frame!.Save(outPath, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
                 Assert.True(File.Exists(outPath));
 
                 window.Close();
@@ -347,17 +347,17 @@ public class OreUiThemeTests
                 Assert.Equal(true, OreTheme.VariantLight);
                 Assert.Equal(ThemeVariant.Light, Application.Current!.RequestedThemeVariant);
 
-                var accent = Assert.IsType<SolidColorBrush>(Application.Current.FindResource("NekoAccentBrush"));
+                var accent = Assert.IsType<SolidColorBrush>(Application.Current!.FindResource("NekoAccentBrush"));
                 Assert.Equal(Color.Parse("#387E24"), accent.Color);
-                var oreAccent = Assert.IsType<SolidColorBrush>(Application.Current.FindResource("OreAccentBrush"));
+                var oreAccent = Assert.IsType<SolidColorBrush>(Application.Current!.FindResource("OreAccentBrush"));
                 Assert.Equal(Color.Parse("#387E24"), oreAccent.Color);
 
-                var panel = Assert.IsType<SolidColorBrush>(Application.Current.FindResource("OrePanelBrush"));
+                var panel = Assert.IsType<SolidColorBrush>(Application.Current!.FindResource("OrePanelBrush"));
                 Assert.Equal(Color.Parse("#FFFFFF"), panel.Color);
-                var backdrop = Assert.IsType<SolidColorBrush>(Application.Current.FindResource("OreBackdropBrush"));
+                var backdrop = Assert.IsType<SolidColorBrush>(Application.Current!.FindResource("OreBackdropBrush"));
                 Assert.Equal(Color.Parse("#E7E9EC"), backdrop.Color);
                 Assert.Equal(new CornerRadius(0),
-                    Assert.IsType<CornerRadius>(Application.Current.FindResource("ShapeButton")));
+                    Assert.IsType<CornerRadius>(Application.Current!.FindResource("ShapeButton")));
 
                 // 切回深色：同一个画刷实例原地改色，代码里缓存过的引用也能跟着翻转。
                 settings.Theme = "dark";
@@ -366,9 +366,9 @@ public class OreUiThemeTests
                 Assert.False(ThemeManager.IsLight);
                 Assert.Equal(false, OreTheme.VariantLight);
                 Assert.Equal(ThemeVariant.Dark, Application.Current.RequestedThemeVariant);
-                Assert.Same(panel, Application.Current.FindResource("OrePanelBrush"));
+                Assert.Same(panel, Application.Current!.FindResource("OrePanelBrush"));
                 Assert.Equal(Color.Parse("#313233"), panel.Color);
-                Assert.Same(accent, Application.Current.FindResource("NekoAccentBrush"));
+                Assert.Same(accent, Application.Current!.FindResource("NekoAccentBrush"));
                 Assert.Equal(Color.Parse(OreGreen), accent.Color);
                 Assert.Equal(Color.Parse("#1E1E1F"), backdrop.Color);
             }
@@ -451,7 +451,7 @@ public class OreUiThemeTests
                 var orePanel = Assert.IsType<SolidColorBrush>(Application.Current!.FindResource("OrePanelBrush"));
                 Assert.Equal(orePanel.Color, Assert.IsType<SolidColorBrush>(card.Background).Color);
                 Assert.Equal(new CornerRadius(0),
-                    Assert.IsType<CornerRadius>(Application.Current.FindResource("ShapeButton")));
+                    Assert.IsType<CornerRadius>(Application.Current!.FindResource("ShapeButton")));
 
                 // 切回 NekoUI：已创建在窗口里的控件也要实时换回统一圆角按钮与圆角卡片。
                 settings.UiStyle = "neko";
@@ -460,10 +460,10 @@ public class OreUiThemeTests
 
                 Assert.Equal(new CornerRadius(8), button.CornerRadius);
                 Assert.Equal(new CornerRadius(8), card.CornerRadius);
-                var nekoCard = Assert.IsType<SolidColorBrush>(Application.Current.FindResource("NekoCardBrush"));
+                var nekoCard = Assert.IsType<SolidColorBrush>(Application.Current!.FindResource("NekoCardBrush"));
                 Assert.Equal(nekoCard.Color, Assert.IsType<SolidColorBrush>(card.Background).Color);
                 Assert.Equal(new CornerRadius(8),
-                    Assert.IsType<CornerRadius>(Application.Current.FindResource("ShapeButton")));
+                    Assert.IsType<CornerRadius>(Application.Current!.FindResource("ShapeButton")));
 
                 // 再切回 OreUI：同样即时生效，没有残留圆角。
                 settings.UiStyle = "oreui";
@@ -580,9 +580,9 @@ public class OreUiThemeTests
 
                 Assert.Equal(new CornerRadius(0), card.CornerRadius);
                 Assert.Equal(new Thickness(2), card.BorderThickness);
-                var orePanel = Assert.IsType<SolidColorBrush>(Application.Current.FindResource("OrePanelBrush"));
+                var orePanel = Assert.IsType<SolidColorBrush>(Application.Current!.FindResource("OrePanelBrush"));
                 Assert.Equal(orePanel.Color, Assert.IsType<SolidColorBrush>(card.Background).Color);
-                var oreBorder = Assert.IsType<SolidColorBrush>(Application.Current.FindResource("OreButtonBorderBrush"));
+                var oreBorder = Assert.IsType<SolidColorBrush>(Application.Current!.FindResource("OreButtonBorderBrush"));
                 Assert.Equal(oreBorder.Color, Assert.IsType<SolidColorBrush>(card.BorderBrush).Color);
 
                 window.Close();
@@ -885,8 +885,8 @@ public class OreUiThemeTests
                 Dispatcher.UIThread.RunJobs();
 
                 var oreButton = Assert.IsType<SolidColorBrush>(Application.Current!.FindResource("OreButtonBrush"));
-                var oreBorder = Assert.IsType<SolidColorBrush>(Application.Current.FindResource("OreButtonBorderBrush"));
-                var oreInk = Assert.IsType<SolidColorBrush>(Application.Current.FindResource("OreInkBrush"));
+                var oreBorder = Assert.IsType<SolidColorBrush>(Application.Current!.FindResource("OreButtonBorderBrush"));
+                var oreInk = Assert.IsType<SolidColorBrush>(Application.Current!.FindResource("OreInkBrush"));
 
                 // OreUI 模板在透明底上仍会画出底部阴影与顶部高光两条线，
                 // ghost / icon 必须落成与普通按钮一致的可读底色和文字颜色。
