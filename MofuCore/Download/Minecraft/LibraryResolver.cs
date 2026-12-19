@@ -145,7 +145,10 @@ public class LibraryResolver
                 ? InferMavenRepository(library.Name)
                 : library.Url;
             plans.Add(new LibraryDownloadPlan(relative,
-                repository.TrimEnd('/') + "/" + relative.Replace('\\', '/'), null, 0, false, "依赖库"));
+                repository.TrimEnd('/') + "/" + relative.Replace('\\', '/'),
+                string.IsNullOrWhiteSpace(library.Sha1) ? null : library.Sha1,
+                library.Size,
+                false, "依赖库"));
         }
 
         return plans;

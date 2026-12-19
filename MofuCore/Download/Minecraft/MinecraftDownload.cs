@@ -520,6 +520,8 @@ public sealed class MinecraftLibrary
 {
     [JsonPropertyName("name")] public string Name { get; set; } = string.Empty;
     [JsonPropertyName("url")] public string Url { get; set; } = string.Empty;
+    [JsonPropertyName("sha1")] public string? Sha1 { get; set; }
+    [JsonPropertyName("size")] public long Size { get; set; }
     [JsonPropertyName("natives")] public Dictionary<string, string>? Natives { get; set; }
     [JsonPropertyName("rules")] public List<MinecraftRule>? Rules { get; set; }
     [JsonPropertyName("downloads")] public MinecraftLibraryDownloads? Downloads { get; set; }
@@ -553,8 +555,8 @@ public sealed class MinecraftVersionJson
     [JsonPropertyName("minecraftArguments")] public string? MinecraftArguments { get; set; }
     [JsonPropertyName("jar")] public string? Jar { get; set; }
     [JsonPropertyName("type")] public string? Type { get; set; }
-    [JsonPropertyName("time")] public DateTimeOffset? Time { get; set; }
-    [JsonPropertyName("releaseTime")] public DateTimeOffset? ReleaseTime { get; set; }
+    [JsonPropertyName("time")] public string? Time { get; set; }
+    [JsonPropertyName("releaseTime")] public string? ReleaseTime { get; set; }
     [JsonPropertyName("libraries")] public List<MinecraftLibrary> Libraries { get; set; } = [];
     [JsonPropertyName("arguments")] public JsonElement? Arguments { get; set; }
     [JsonPropertyName("downloads")] public MinecraftDownloads? Downloads { get; set; }
@@ -677,7 +679,8 @@ public sealed record MinecraftSmallFileJob(
     string Url,
     string TargetPath,
     string? ExpectedSha1 = null,
-    string? ExpectedSha512 = null);
+    string? ExpectedSha512 = null,
+    long ExpectedSize = 0);
 
 public static class MinecraftFileHash
 {
@@ -925,6 +928,96 @@ public sealed class MinecraftDownload
         return new MinecraftGameFileVerifier(this).VerifyAndRepairAsync(versionId, hasCustomResolution, status, cancellationToken);
     }
 
+    /// <summary>只补全启动必需的缺失依赖库与客户端 JAR：不改写版本配置、不下载资源文件。</summary>
+    public async Task<int> RepairMissingLaunchFilesAsync(
+        string versionId,
+        string clientJarVersionId,
+        IReadOnlyDictionary<string, bool> features,
+        IProgress<string>? status = null,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateVersionId(versionId);
+        ValidateVersionId(clientJarVersionId);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        MinecraftVersionJson metadata = await LoadVersionJsonAsync(versionId, cancellationToken).ConfigureAwait(false);
+        List<MinecraftSmallFileJob> jobs = [];
+        HashSet<string> planned = new(StringComparer.OrdinalIgnoreCase);
+        string librariesRoot = MinecraftDirectoryLibraries;
+
+        foreach (LibraryDownloadPlan plan in new LibraryResolver().ResolveDownloads(metadata.Libraries, features))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(plan.RelativePath)) continue;
+            string target = ResolveRelativePath(librariesRoot, plan.RelativePath);
+            if (!planned.Add(target) || IsExistingLaunchFileValid(target, plan.Size)) continue;
+            if (string.IsNullOrWhiteSpace(plan.Url))
+            {
+                throw new InvalidOperationException($"缺失的依赖库没有下载地址，无法补全：{plan.RelativePath}");
+            }
+
+            jobs.Add(new MinecraftSmallFileJob(
+                plan.Native ? "原生依赖库" : Path.GetFileName(target),
+                plan.Url,
+                target,
+                string.IsNullOrWhiteSpace(plan.Sha1) ? null : plan.Sha1,
+                null,
+                plan.Size));
+        }
+
+        MinecraftDownloadInfo? client = metadata.Downloads?.Client;
+        if (client is not null && !string.IsNullOrWhiteSpace(client.Url))
+        {
+            string clientPath = Path.Combine(
+                MinecraftDirectory, "versions", clientJarVersionId, clientJarVersionId + ".jar");
+            if (planned.Add(clientPath) && !IsExistingLaunchFileValid(clientPath, client.Size))
+            {
+                jobs.Add(new MinecraftSmallFileJob(
+                    "Minecraft 客户端",
+                    client.Url,
+                    clientPath,
+                    string.IsNullOrWhiteSpace(client.Sha1) ? null : client.Sha1,
+                    null,
+                    client.Size));
+            }
+        }
+
+        if (jobs.Count == 0) return 0;
+
+        status?.Report($"正在补全 {jobs.Count} 个缺失的依赖文件…");
+        int workers = Math.Clamp(DownloadSettings.ParallelDownloads, 1, jobs.Count);
+        Exception?[] errors = await DownloadSmallFilesAsync(
+            jobs, workers, null, cancellationToken).ConfigureAwait(false);
+        if (cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+
+        List<string> failureMessages = [];
+        foreach (Exception? error in errors)
+        {
+            if (error is null) continue;
+            failureMessages.Add(error.InnerException is { } inner
+                ? $"{error.Message}（{inner.Message}）"
+                : error.Message);
+        }
+        if (failureMessages.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"依赖文件补全失败（{failureMessages.Count}/{jobs.Count}）：{string.Join("；", failureMessages.Take(3))}");
+        }
+
+        status?.Report($"已补全 {jobs.Count} 个缺失的依赖文件。");
+        return jobs.Count;
+    }
+
+    private static bool IsExistingLaunchFileValid(string path, long expectedSize)
+    {
+        FileInfo info = new(path);
+        if (!info.Exists || info.Length == 0) return false;
+        return expectedSize <= 0 || info.Length == expectedSize;
+    }
+
     public async Task<MinecraftVersionJson> LoadVersionJsonAsync(string versionId, CancellationToken cancellationToken = default)
     {
         ValidateVersionId(versionId);
@@ -1039,6 +1132,7 @@ public sealed class MinecraftDownload
                         Url = job.Url,
                         TargetPath = Path.GetFullPath(job.TargetPath),
                         Sha1 = job.ExpectedSha1,
+                        Size = job.ExpectedSize,
                         DisplayName = job.Name,
                     };
                     await DownloadOneFileAsync(file, _ => { }, null, cancellationToken, pauseGate).ConfigureAwait(false);

@@ -7,9 +7,11 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using MofuCore.Account;
+using MofuCore.Config;
 using MofuCore.Java;
 using MofuCore.Log;
 using LibraryResolver = MofuCore.Download.Minecraft.LibraryResolver;
+using MinecraftDownload = MofuCore.Download.Minecraft.MinecraftDownload;
 using ResolvedLibraries = MofuCore.Download.Minecraft.ResolvedLibraries;
 
 namespace MofuCore.Launch;
@@ -119,6 +121,21 @@ public class GameLaunch
 
             Dictionary<string, bool> features = MinecraftRuleEvaluator.CreateDefaultFeatures(
                 options.WindowWidth > 0 && options.WindowHeight > 0);
+            if (YamlRead.VerifyFilesBeforeLaunch)
+            {
+                MinecraftDownload download = new(minecraftDirectory);
+                int repaired = await download.RepairMissingLaunchFilesAsync(
+                    options.VersionId,
+                    profile.ClientJarVersionId,
+                    features,
+                    new LogProgress(options.LogCallback),
+                    cancellationToken).ConfigureAwait(false);
+                if (repaired > 0)
+                {
+                    options.LogCallback?.Invoke($"启动前已补全 {repaired} 个缺失的依赖文件。");
+                }
+            }
+
             ResolvedLibraries resolved = await _libraryResolver
                 .ResolveAsync(profile, minecraftDirectory, features, cancellationToken).ConfigureAwait(false);
             string nativeDirectory = await _libraryResolver
@@ -522,6 +539,11 @@ public class GameLaunch
     public static string CompactUuid(string uuid)
     {
         return (uuid ?? string.Empty).Trim().Replace("-", string.Empty, StringComparison.Ordinal);
+    }
+
+    private sealed class LogProgress(Action<string>? callback) : IProgress<string>
+    {
+        public void Report(string value) => callback?.Invoke(value);
     }
 }
 
