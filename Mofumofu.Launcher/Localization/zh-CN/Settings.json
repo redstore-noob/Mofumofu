@@ -162,7 +162,7 @@
   "Settings.About.AutoCheckDesc": "启动时自动检查新版本并提示",
   "Settings.About.AutoCheck.Found": "发现新版本 {0}，可到「设置 → 关于」下载。",
   "Settings.About.UpdateChannel": "更新通道",
-  "Settings.About.UpdateChannelHint": "Order 通道只接收正式版更新，Rise 通道只接收带 preview 的测试版本。",
+  "Settings.About.UpdateChannelHint": "Order 通道只接收正式版更新；Rise 通道接收测试版与更新的正式版，始终升级到最新版本。",
   "Settings.About.UpdateChannel.Stable": "Order 通道（release）",
   "Settings.About.UpdateChannel.Preview": "Rise 通道（preview）",
   "Settings.About.UpdateChannelEmpty": "当前通道没有可用的版本。",

@@ -160,7 +160,7 @@
   "Settings.About.AutoCheckDesc": "起動時に新しいバージョンを確認します",
   "Settings.About.AutoCheck.Found": "新しいバージョン {0} が見つかりました。「設定 → バージョン情報」からダウンロードできます。",
   "Settings.About.UpdateChannel": "更新チャンネル",
-  "Settings.About.UpdateChannelHint": "Order チャンネルは正式リリースのみ、Rise チャンネルは preview 付きのビルドのみを受け取ります。",
+  "Settings.About.UpdateChannelHint": "Order チャンネルは正式リリースのみを受け取ります。Rise チャンネルはプレビュー版と新しい正式版の両方を受け取り、常に最新バージョンへ更新します。",
   "Settings.About.UpdateChannel.Stable": "Order チャンネル（release）",
   "Settings.About.UpdateChannel.Preview": "Rise チャンネル（preview）",
   "Settings.About.UpdateChannelEmpty": "このチャンネルに利用できるバージョンがありません。",

@@ -87,6 +87,7 @@ public static class GitHubUpdater
     /// <summary>
     /// 取指定通道里版本号最高的已发布 release；通道里一个都没有时返回 null。
     /// 通道归属只看 tag 的版本号形态（纯数字=正式版，带 preview.x=预览版），不依赖 GitHub 的 prerelease 标记。
+    /// Order 通道只收正式版；Rise 通道两者都收、取版本号最高者，因此预览用户也能收到更新的正式版。
     /// 线路按「设置 → 关于 → 更新来源」选择：默认走 Cloudflare 代理，代理不可用时回退 GitHub 直连；
     /// 明确选 GitHub 直连时不经过代理。
     /// </summary>

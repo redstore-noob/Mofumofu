@@ -160,7 +160,7 @@
   "Settings.About.AutoCheckDesc": "Проверять наличие новых версий при запуске",
   "Settings.About.AutoCheck.Found": "Найдена новая версия {0}. Скачать можно в «Настройки → О программе».",
   "Settings.About.UpdateChannel": "Канал обновлений",
-  "Settings.About.UpdateChannelHint": "Канал Order получает только стабильные релизы, канал Rise — только сборки с preview.",
+  "Settings.About.UpdateChannelHint": "Канал Order получает только стабильные релизы; канал Rise получает и предварительные сборки, и более новые стабильные релизы — всегда до самой новой версии.",
   "Settings.About.UpdateChannel.Stable": "Канал Order (release)",
   "Settings.About.UpdateChannel.Preview": "Канал Rise (preview)",
   "Settings.About.UpdateChannelEmpty": "В этом канале нет доступных версий.",

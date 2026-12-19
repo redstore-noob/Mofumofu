@@ -122,15 +122,77 @@ public sealed class UpdateChannelTests
     }
 
     [Fact]
-    public void Channels_match_by_tag_shape()
+    public void Stable_channel_takes_only_stable_but_preview_channel_takes_both()
     {
         UpdateVersion stable = Parse("1.2.3");
         UpdateVersion preview = Parse("1.2.3-preview.1");
 
         Assert.True(UpdateChannels.Matches(stable, UpdateChannel.Stable));
-        Assert.False(UpdateChannels.Matches(stable, UpdateChannel.Preview));
+        Assert.True(UpdateChannels.Matches(stable, UpdateChannel.Preview)); // Rise 也收正式版
         Assert.True(UpdateChannels.Matches(preview, UpdateChannel.Preview));
         Assert.False(UpdateChannels.Matches(preview, UpdateChannel.Stable));
+    }
+
+    [Fact]
+    public void Rise_channel_picks_stable_when_it_beats_every_preview()
+    {
+        // 0.5.1 正式版高于一切 0.5.1-preview.x：Rise 用户应直接收到正式版
+        UpdateVersion? best = PickBest(UpdateChannel.Preview,
+            Parse("0.5.1-preview.3"),
+            Parse("0.5.1"),
+            Parse("0.5.0"),
+            Parse("0.5.1-preview.1"));
+
+        Assert.NotNull(best);
+        Assert.Equal(Parse("0.5.1"), best.Value);
+    }
+
+    [Fact]
+    public void Rise_channel_prefers_newer_preview_over_older_stable()
+    {
+        UpdateVersion? best = PickBest(UpdateChannel.Preview,
+            Parse("0.5.1"),
+            Parse("0.5.2-preview.1"));
+
+        Assert.NotNull(best);
+        Assert.Equal(Parse("0.5.2-preview.1"), best.Value);
+    }
+
+    [Fact]
+    public void Stable_channel_still_ignores_previews()
+    {
+        UpdateVersion? best = PickBest(UpdateChannel.Stable,
+            Parse("0.5.2-preview.1"),
+            Parse("0.5.1"));
+
+        Assert.NotNull(best);
+        Assert.Equal(Parse("0.5.1"), best.Value);
+    }
+
+    [Fact]
+    public void Rise_channel_never_downgrades_stable_user_to_older_preview()
+    {
+        // 已升到 0.5.1 正式版的 Rise 用户，不会被 0.5.1-preview.3 拉回去（IsNewer 语义）
+        UpdateVersion current = Parse("0.5.1");
+        UpdateVersion candidate = Parse("0.5.1-preview.3");
+
+        Assert.True(UpdateChannels.Matches(candidate, UpdateChannel.Preview));
+        Assert.False(candidate > current);
+    }
+
+    /// <summary>
+    /// 复刻 GitHubUpdater.GetLatestFromAsync 的挑选逻辑：先按通道过滤，再取版本号最高。
+    /// </summary>
+    private static UpdateVersion? PickBest(UpdateChannel channel, params UpdateVersion[] candidates)
+    {
+        UpdateVersion? best = null;
+        foreach (UpdateVersion candidate in candidates)
+        {
+            if (!UpdateChannels.Matches(candidate, channel)) continue;
+            if (best is not null && candidate <= best.Value) continue;
+            best = candidate;
+        }
+        return best;
     }
 
     private static UpdateVersion Parse(string tag)

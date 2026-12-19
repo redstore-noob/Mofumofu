@@ -4,7 +4,8 @@ using System.Text.RegularExpressions;
 namespace Mofumofu.Launcher.Services;
 
 /// <summary>
-/// 更新通道：正式版通道只收纯数字版本号，预览版通道只收带 preview.x 后缀的版本号。
+/// 更新通道：正式版通道只收纯数字版本号；预览版通道预览版与正式版都收，
+/// 由版本号比较挑最新（同版本号正式版高于预览版，不会把用户降回旧预览）。
 /// </summary>
 public enum UpdateChannel
 {
@@ -88,8 +89,13 @@ public static class UpdateChannels
     public static string ToStorage(UpdateChannel channel) =>
         channel == UpdateChannel.Preview ? "preview" : "stable";
 
+    /// <summary>
+    /// 通道过滤：Order（Stable）只收正式版；Rise（Preview）预览版与正式版都收，
+    /// 预览用户也能收到更新的正式版。最终推哪个由版本号比较决定（见 GitHubUpdater），
+    /// 同版本号正式版优先，已升正式版的用户不会被旧预览拉回去。
+    /// </summary>
     public static bool Matches(UpdateVersion version, UpdateChannel channel) =>
-        channel == UpdateChannel.Preview ? version.IsPreview : !version.IsPreview;
+        channel == UpdateChannel.Preview || !version.IsPreview;
 }
 
 /// <summary>

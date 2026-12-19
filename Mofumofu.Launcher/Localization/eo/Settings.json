@@ -160,7 +160,7 @@
   "Settings.About.AutoCheckDesc": "Kontroli novajn versiojn ĉe lanĉo",
   "Settings.About.AutoCheck.Found": "Nova versio {0} trovebla. Elŝutu ĝin en Agordoj → Prie.",
   "Settings.About.UpdateChannel": "Ĝisdatiga kanalo",
-  "Settings.About.UpdateChannelHint": "Order-kanalo ricevas nur stabilajn eldonojn; Rise-kanalo nur versiojn kun preview.",
+  "Settings.About.UpdateChannelHint": "Order-kanalo ricevas nur stabilajn eldonojn; Rise-kanalo ricevas kaj antaŭrigardajn versiojn kaj pli novajn stabilajn eldonojn, ĉiam ĝisdatigante al la plej nova versio.",
   "Settings.About.UpdateChannel.Stable": "Order-kanalo (release)",
   "Settings.About.UpdateChannel.Preview": "Rise-kanalo (preview)",
   "Settings.About.UpdateChannelEmpty": "Neniu versio disponebla en ĉi tiu kanalo.",
