@@ -97,6 +97,16 @@ jobs:
           -p:PublishTrimmed=${{ env.TRIM_SAFE }}
           -o publish/win-x64
 
+      - name: Verify PluginHost payload
+        shell: pwsh
+        run: |
+          $dir = "publish/win-x64/PluginHost"
+          foreach ($name in @("Mofumofu.PluginHost.exe", "Mofumofu.PluginHost.dll", "Mofumofu.PluginHost.runtimeconfig.json", "Mofumofu.ExtensionAPI.dll", "Mofumofu.PluginProtocol.dll", "coreclr.dll")) {
+            $path = Join-Path $dir $name
+            if (-not (Test-Path $path)) { throw "发布产物缺少 $path（插件工作进程没有随包发布）" }
+          }
+          if (Test-Path (Join-Path $dir "win-x64")) { throw "PluginHost 目录里多套了 RID 子目录" }
+
       # 内核用 NSIS 编译（makensis）；choco 装完就在 PATH 里
       - name: Install NSIS
         shell: pwsh
@@ -202,6 +212,23 @@ jobs:
           -p:SelfContained=true
           -p:DebugType=embedded
           -o publish/osx-arm64
+
+      - name: Verify PluginHost payload
+        shell: bash
+        run: |
+          for rid in osx-x64 osx-arm64; do
+            dir="publish/$rid/PluginHost"
+            for name in Mofumofu.PluginHost Mofumofu.PluginHost.dll Mofumofu.PluginHost.runtimeconfig.json Mofumofu.ExtensionAPI.dll Mofumofu.PluginProtocol.dll libcoreclr.dylib; do
+              if [ ! -f "$dir/$name" ]; then
+                echo "::error::缺少 $dir/$name（插件工作进程没有随包发布）"
+                exit 1
+              fi
+            done
+            if [ -d "$dir/$rid" ]; then
+              echo "::error::PluginHost 目录里多套了 RID 子目录 $rid"
+              exit 1
+            fi
+          done
 
       - name: Clean build intermediates
         shell: bash

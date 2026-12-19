@@ -53,7 +53,8 @@ jobs:
             os: ubuntu-latest
             python: python3
             project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj
-            filter: 'Category!=UI&Category!=Native'
+            # 插件相关用例在下面的 plugins 矩阵里按三平台分别跑（需要 bubblewrap / sandbox-exec）。
+            filter: 'Category!=UI&Category!=Native&FullyQualifiedName!~Plugin'
           # SeedMap 原生库由仓库 C 源码在各系统现场构建，三个平台都要过原生向量。
           - suite: launcher-native-linux
             os: ubuntu-latest
@@ -108,6 +109,93 @@ jobs:
           path: |
             TestResults/${{ matrix.suite }}/*.trx
             test-output.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  plugins:
+    name: Plugins ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+            worker_exe: Mofumofu.PluginHost
+            python: python3
+          - os: windows-latest
+            rid: win-x64
+            worker_exe: Mofumofu.PluginHost.exe
+            python: python
+          - os: macos-latest
+            rid: osx-x64
+            worker_exe: Mofumofu.PluginHost
+            python: python3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Restore NuGet cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'Mofumofu.slnx') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Install bubblewrap (Linux sandbox)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          # Ubuntu 24.04 默认限制非特权 user namespace；bwrap 需要它来创建挂载 / PID 命名空间。
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: Build sample plugin
+        shell: bash
+        run: dotnet build Mofumofu.Extension.MofuPulse/Mofumofu.Extension.MofuPulse.csproj -c Release --nologo
+      - name: Publish launcher and verify PluginHost layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet publish Mofumofu.Launcher/Mofumofu.Launcher.csproj -c Release -r "${{ matrix.rid }}" \
+            -p:SelfContained=false -p:DebugType=embedded -o publish/check
+          dir="publish/check/PluginHost"
+          test -f "$dir/${{ matrix.worker_exe }}"
+          test -f "$dir/Mofumofu.PluginHost.dll"
+          test -f "$dir/Mofumofu.PluginHost.runtimeconfig.json"
+          test -f "$dir/Mofumofu.ExtensionAPI.dll"
+          test -f "$dir/Mofumofu.PluginProtocol.dll"
+          if [ -d "$dir/${{ matrix.rid }}" ]; then
+            echo "::error::PluginHost 目录里多套了 RID 子目录 ${{ matrix.rid }}"
+            exit 1
+          fi
+      - name: Run plugin tests (malicious + normal usage)
+        shell: bash
+        run: |
+          set -o pipefail
+          dotnet test tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj -c Release \
+            --filter "FullyQualifiedName~Plugin" \
+            --logger "console;verbosity=normal" \
+            --logger "trx;LogFileName=plugin-tests.trx" \
+            --results-directory "${{ github.workspace }}/TestResults/plugins" \
+            2>&1 | tee plugin-test-output.log
+      - name: Summarize test results
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: >-
+          ${{ matrix.python }} .github/scripts/summarize_trx.py
+          --dir "TestResults/plugins"
+          --title "Plugins ${{ matrix.os }}"
+          --log plugin-test-output.log
+      - name: Upload plugin test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugins-${{ matrix.os }}-test-results
+          path: |
+            TestResults/plugins/*.trx
+            plugin-test-output.log
           if-no-files-found: warn
           retention-days: 7
 

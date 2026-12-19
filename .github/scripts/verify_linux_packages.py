@@ -11,13 +11,18 @@ import sys
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-DEB_DEPENDS = ["libwebkit2gtk-4.1-0", "libayatana-appindicator3-1", "libgbm1", "libgtk-3-0", "openssl"]
-RPM_DEPENDS = ["webkit2gtk4.1", "libayatana-appindicator-gtk3", "mesa-libgbm", "gtk3", "openssl-libs"]
-ARCH_DEPENDS = ["webkit2gtk-4.1", "libayatana-appindicator", "mesa", "gtk3", "openssl"]
+DEB_DEPENDS = ["libwebkit2gtk-4.1-0", "libayatana-appindicator3-1", "libgbm1", "libgtk-3-0", "openssl", "bubblewrap"]
+RPM_DEPENDS = ["webkit2gtk4.1", "libayatana-appindicator-gtk3", "mesa-libgbm", "gtk3", "openssl-libs", "bubblewrap"]
+ARCH_DEPENDS = ["webkit2gtk-4.1", "libayatana-appindicator", "mesa", "gtk3", "openssl", "bubblewrap"]
 REQUIRED_FILES = [
     "usr/bin/mofumofu",
     "usr/lib/mofumofu/Mofumofu.Launcher",
     "usr/lib/mofumofu/librzero_seedmap.so",
+    "usr/lib/mofumofu/PluginHost/Mofumofu.PluginHost",
+    "usr/lib/mofumofu/PluginHost/Mofumofu.PluginHost.dll",
+    "usr/lib/mofumofu/PluginHost/Mofumofu.PluginHost.runtimeconfig.json",
+    "usr/lib/mofumofu/PluginHost/Mofumofu.ExtensionAPI.dll",
+    "usr/lib/mofumofu/PluginHost/Mofumofu.PluginProtocol.dll",
     "usr/share/applications/mofumofu.desktop",
     "usr/share/icons/hicolor/512x512/apps/mofumofu.png",
     "usr/share/doc/mofumofu/LICENSE",
@@ -56,7 +61,7 @@ def require_files(label: str, listing: dict[str, str]) -> None:
     nested = [path for path in listing if path.startswith("mofumofu/")]
     if nested:
         raise AssertionError(f"{label} 安装树多套了一层：{nested[:3]}")
-    for path in ("usr/bin/mofumofu", "usr/lib/mofumofu/Mofumofu.Launcher"):
+    for path in ("usr/bin/mofumofu", "usr/lib/mofumofu/Mofumofu.Launcher", "usr/lib/mofumofu/PluginHost/Mofumofu.PluginHost"):
         mode = listing[path]
         if (
             not mode.startswith("-")

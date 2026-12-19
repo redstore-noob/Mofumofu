@@ -12,9 +12,9 @@ import sys
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-DEB_DEPENDS = ["libwebkit2gtk-4.1-0", "libayatana-appindicator3-1", "libgbm1", "libgtk-3-0", "openssl"]
-RPM_DEPENDS = ["webkit2gtk4.1", "libayatana-appindicator-gtk3", "mesa-libgbm", "gtk3", "openssl-libs"]
-ARCH_DEPENDS = ["webkit2gtk-4.1", "libayatana-appindicator", "mesa", "gtk3", "openssl"]
+DEB_DEPENDS = ["libwebkit2gtk-4.1-0", "libayatana-appindicator3-1", "libgbm1", "libgtk-3-0", "openssl", "bubblewrap"]
+RPM_DEPENDS = ["webkit2gtk4.1", "libayatana-appindicator-gtk3", "mesa-libgbm", "gtk3", "openssl-libs", "bubblewrap"]
+ARCH_DEPENDS = ["webkit2gtk-4.1", "libayatana-appindicator", "mesa", "gtk3", "openssl", "bubblewrap"]
 
 
 def render_config(template: str, version: str, release: str, depends: list[str]) -> str:

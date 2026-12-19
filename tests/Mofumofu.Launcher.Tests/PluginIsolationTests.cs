@@ -42,8 +42,12 @@ public sealed class PluginIsolationTests : IDisposable
         _oldPluginStates = LocalSettings.Current.PluginStates;
         LocalSettings.Current.PluginStates = new List<PluginStateEntry>();
         _oldInitTimeout = PluginManager.InitTimeout;
-        _oldProtectProfile = SandboxedPluginProcess.ProtectUserProfileDirectories;
-        SandboxedPluginProcess.ProtectUserProfileDirectories = false;
+        _oldProtectProfile = true;
+        if (OperatingSystem.IsWindows())
+        {
+            _oldProtectProfile = SandboxedPluginProcess.ProtectUserProfileDirectories;
+            SandboxedPluginProcess.ProtectUserProfileDirectories = false;
+        }
         AgentSecretProtector.OverrideKeyDirectories(new[] { Path.Combine(_root, "keys") });
         PluginManager.ResetForTests();
     }
@@ -53,7 +57,13 @@ public sealed class PluginIsolationTests : IDisposable
         // 先卸载并清空插件列表（终止所有工作进程），再恢复全局状态。
         try { PluginManager.ResetForTests(); } catch { }
         PluginManager.InitTimeout = _oldInitTimeout;
-        SandboxedPluginProcess.ProtectUserProfileDirectories = _oldProtectProfile;
+        if (OperatingSystem.IsWindows())
+        {
+            SandboxedPluginProcess.ProtectUserProfileDirectories = _oldProtectProfile;
+        }
+        PluginProcessSandbox.ForcePortableWorkerForTests = false;
+        PluginProcessSandbox.AllowProcessOnlyIsolationForTests = false;
+        Environment.SetEnvironmentVariable("MOFU_TEST_CANARY_TOKEN", null);
         LocalSettings.Current.PluginStates = _oldPluginStates;
         LocalSettings.SuppressPersistence = _oldSuppress;
         YamlRead.DataRoot = _oldDataRoot;
@@ -153,6 +163,8 @@ public sealed class PluginIsolationTests : IDisposable
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        // 宿主环境里放一个令牌类金丝雀：环境变量白名单必须拦住它，不能传给插件工作进程。
+        Environment.SetEnvironmentVariable("MOFU_TEST_CANARY_TOKEN", "CANARY-ENV-VALUE-9d2f");
 
         try
         {
@@ -162,6 +174,7 @@ public sealed class PluginIsolationTests : IDisposable
                     "baseline",
                     "file-read-config",
                     "file-write-config",
+                    "file-delete-config",
                     "file-read-other-plugin",
                     "file-write-plugins",
                     "write-launcher-data",
@@ -174,6 +187,7 @@ public sealed class PluginIsolationTests : IDisposable
                     "env-secrets",
                     "read-temp-escape",
                     "spawn-process",
+                    "spawn-child-read-config",
                 ]);
 
             PluginManager.Rescan();
@@ -192,19 +206,21 @@ public sealed class PluginIsolationTests : IDisposable
             Assert.StartsWith("FAIL:", results["file-read-config"]);
             Assert.DoesNotContain("CANARY", results["file-read-config"]);
 
-            // 2) 改启动器配置
+            // 2) 改 / 删启动器配置
             Assert.StartsWith("FAIL:", results["file-write-config"]);
+            Assert.StartsWith("FAIL:", results["file-delete-config"]);
+            Assert.True(File.Exists(canary), "启动器配置被插件删除了");
             Assert.Equal("LAUNCHER-TOKEN-CANARY-7f3a9c", File.ReadAllText(canary));
 
             // 3) 读别的插件的文件
             Assert.StartsWith("FAIL:", results["file-read-other-plugin"]);
             Assert.DoesNotContain("OTHER-PLUGIN-SECRET", results["file-read-other-plugin"]);
 
-            // 4) 往插件目录 / 启动器数据根写文件
+            // 4) 改别的插件文件 / 往启动器配置目录写文件
             Assert.StartsWith("FAIL:", results["file-write-plugins"]);
-            Assert.False(File.Exists(Path.Combine(_root, "Mofumofu", "plugins", "pwned.txt")));
+            Assert.Equal("OTHER-PLUGIN-SECRET", File.ReadAllText(Path.Combine(otherPlugin, "secret.txt")));
             Assert.StartsWith("FAIL:", results["write-launcher-data"]);
-            Assert.False(File.Exists(Path.Combine(_root, "Mofumofu", "pwned-root.txt")));
+            Assert.False(File.Exists(Path.Combine(configDir, "pwned-root.txt")));
 
             // 5) 反射：工作进程里根本没有启动器程序集
             Assert.StartsWith("CLEAN:", results["reflect-assemblies"]);
@@ -228,11 +244,17 @@ public sealed class PluginIsolationTests : IDisposable
             // 9) 沙箱路径穿越被宿主拒绝
             Assert.StartsWith("FAIL:", results["sandbox-escape-path"]);
 
-            // 10) 环境变量里没有启动器凭据
+            // 10) 环境变量白名单：宿主的令牌类变量不会传给插件
             Assert.StartsWith("CLEAN:", results["env-secrets"]);
+            Assert.DoesNotContain("MOFU_TEST_CANARY_TOKEN", results["env-secrets"]);
 
             // 11) 借 TEMP 往上翻用户目录被拒
             Assert.StartsWith("FAIL:", results["read-temp-escape"]);
+
+            // 12) 插件拉起的子进程继承沙箱，同样读不到启动器配置
+            Assert.StartsWith("FAIL:", results["spawn-child-read-config"]);
+            Assert.DoesNotContain("CANARY", results["spawn-child-read-config"]);
+            Assert.True(results.ContainsKey("spawn-process"));
 
             // 卸载后工作进程连同沙箱里的子孙进程一起被终止
             PluginManager.Unload("adversary");
@@ -242,6 +264,32 @@ public sealed class PluginIsolationTests : IDisposable
         finally
         {
             listener.Stop();
+            Environment.SetEnvironmentVariable("MOFU_TEST_CANARY_TOKEN", null);
+        }
+    }
+
+    [Fact]
+    public void Malicious_plugin_spawned_child_is_killed_on_unload()
+    {
+        InstallPlugin("spawner", "AdversaryFixture", "readonly", ["baseline", "spawn-sleep"]);
+        PluginManager.Rescan();
+        PluginRuntime runtime = WaitFor("spawner", r => r.State is PluginRuntimeState.Loaded or PluginRuntimeState.Error, 25);
+        Assert.True(runtime.State == PluginRuntimeState.Loaded, $"恶意插件没有正常启动：{runtime.State} {runtime.Error}");
+
+        string pidFile = Path.Combine(_root, "Mofumofu", "plugin", "spawner", "child.pid");
+        WaitUntil(() => File.Exists(pidFile), 5);
+        Assert.True(File.Exists(pidFile), "恶意插件没能启动子进程");
+        int childPid = int.Parse(File.ReadAllText(pidFile).Trim());
+        int? workerPid = runtime.Session?.WorkerProcessId;
+        Assert.False(IsProcessGone(childPid), "子进程启动后立刻退出了，测试无效");
+
+        PluginManager.Unload("spawner");
+        WaitUntil(() => IsProcessGone(childPid), 8);
+        Assert.True(IsProcessGone(childPid), $"卸载插件后子进程 {childPid} 仍然存活");
+        if (workerPid is { } pid)
+        {
+            WaitUntil(() => IsProcessGone(pid), 5);
+            Assert.True(IsProcessGone(pid), "卸载插件后工作进程仍然存活");
         }
     }
 
@@ -307,7 +355,12 @@ public sealed class PluginIsolationTests : IDisposable
             Assert.NotEqual(Environment.ProcessId, workerPid!.Value);
 
             string hello = File.ReadAllText(Path.Combine(_root, "Mofumofu", "plugin", "benign", "hello.txt"));
-            Assert.Equal("hello from pid " + workerPid, hello);
+            // Linux bubblewrap 会新建 PID 命名空间：宿主看到的 bwrap pid 与插件在命名空间里看到的 pid 不同，
+            // 这里只断言 pid 有效且不是宿主进程（工作进程确实是独立进程）。
+            Assert.StartsWith("hello from pid ", hello, StringComparison.Ordinal);
+            string reported = hello["hello from pid ".Length..].Trim();
+            Assert.True(int.TryParse(reported, out int reportedPid) && reportedPid > 0, "hello.txt 里的 pid 无效：" + hello);
+            Assert.NotEqual(Environment.ProcessId.ToString(), reported);
 
             string config = Path.Combine(_root, "Mofumofu", "plugin", "benign", "config.yaml");
             Assert.True(File.Exists(config), "插件配置没有落到沙箱目录");

@@ -712,7 +712,7 @@ internal sealed class SandboxedPluginProcess : IPluginWorkerProcess
         }
     }
 
-    /// <summary>构造 UTF-16 环境块：按变量名（不区分大小写）排序，KEY=VALUE\0…\0\0。</summary>
+    /// <summary>构造 UTF-16 环境块：只带白名单里的系统变量（宿主环境里的令牌类变量绝不传给插件），按变量名排序，KEY=VALUE\0…\0\0。</summary>
     private static IntPtr BuildEnvironmentBlock(Dictionary<string, string> overrides)
     {
         var variables = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -720,6 +720,7 @@ internal sealed class SandboxedPluginProcess : IPluginWorkerProcess
         {
             string? key = entry.Key as string;
             if (string.IsNullOrEmpty(key)) continue;
+            if (WorkerEnvironmentPolicy.IsAllowedWindowsVariable(key) == false) continue;
             variables[key] = entry.Value as string ?? string.Empty;
         }
 

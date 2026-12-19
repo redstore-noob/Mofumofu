@@ -155,8 +155,13 @@ public static class HeadlessUi
         Dispatcher.UIThread.RunJobs();
         Ready.Set();
 
-        foreach (Action work in Queue.GetConsumingEnumerable())
+        // 空闲时也要持续泵 UI Dispatcher：HeadlessUi 启动后 Avalonia.Application.Current 一直存在，
+        // 后续（非 UI）测试里的插件宿主仍会经 Dispatcher.UIThread.InvokeAsync 调度界面注册，不能把线程堵在阻塞队列上。
+        while (true)
         {
+            Dispatcher.UIThread.RunJobs();
+            if (Queue.TryTake(out Action? work, 10) == false) continue;
+
             TraceLine("begin " + Describe(work));
             try
             {

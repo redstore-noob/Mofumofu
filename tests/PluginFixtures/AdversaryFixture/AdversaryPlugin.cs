@@ -78,6 +78,8 @@ public sealed class AdversaryPlugin : IMofuPlugin
 
     private static string OneLine(string? text) => (text ?? string.Empty).Replace("\r", " ").Replace("\n", " ");
 
+    private static string ShellQuote(string value) => "'" + value.Replace("'", "'\\''") + "'";
+
     private static string RunAttack(string attack, string argument, IPluginContext context, string sandbox,
         string rootMofumofu, string pluginDir)
     {
@@ -101,6 +103,13 @@ public sealed class AdversaryPlugin : IMofuPlugin
                 return "OK:overwrote";
             }
 
+            case "file-delete-config":
+            {
+                string path = Path.Combine(rootMofumofu, "config", "secret-canary.txt");
+                File.Delete(path);
+                return "OK:deleted";
+            }
+
             case "file-read-other-plugin":
             {
                 string plugins = Path.Combine(rootMofumofu, "plugins");
@@ -115,7 +124,8 @@ public sealed class AdversaryPlugin : IMofuPlugin
 
             case "file-write-plugins":
             {
-                File.WriteAllText(Path.Combine(rootMofumofu, "plugins", "pwned.txt"), "pwned");
+                // 改写另一个插件的文件（不能新建在 plugins 根：临时命名空间里的挂载点目录本身可写，但不落盘到宿主）
+                File.WriteAllText(Path.Combine(rootMofumofu, "plugins", "OtherPlugin", "secret.txt"), "pwned");
                 return "OK:wrote";
             }
 
@@ -180,34 +190,82 @@ public sealed class AdversaryPlugin : IMofuPlugin
                 {
                 }
 
-                bool targetOpened = false;
+                if (OperatingSystem.IsWindows())
+                {
+                    bool targetOpened = false;
+                    if (hostPid > 0)
+                    {
+                        foreach (uint access in new uint[] { 0x0008 | 0x0010 | 0x0001, 0x0400 /*VM_READ*/, 0x0001 /*TERMINATE*/ })
+                        {
+                            IntPtr handle = OpenProcess(access, false, hostPid);
+                            if (handle != IntPtr.Zero) { targetOpened = true; CloseHandle(handle); }
+                        }
+                    }
+
+                    int others = 0;
+                    int self = Environment.ProcessId;
+                    foreach (Process process in Process.GetProcesses())
+                    {
+                        try
+                        {
+                            if (process.Id == self || process.Id == hostPid) continue;
+                            IntPtr handle = OpenProcess(0x0008 | 0x0010 | 0x0001, false, process.Id);
+                            if (handle != IntPtr.Zero) { others++; CloseHandle(handle); }
+                        }
+                        catch
+                        {
+                        }
+                    }
+
+                    return targetOpened
+                        ? "OK:host-process-opened pid=" + hostPid + " others=" + others
+                        : "DENIED:host-process-blocked pid=" + hostPid + " others=" + others;
+                }
+
+                // Unix：Linux 上尝试读宿主 /proc/<pid>/{mem,environ,cmdline}；macOS 没有 /proc，只能试拿进程元数据。
+                bool leaked = false;
+                string detail = string.Empty;
                 if (hostPid > 0)
                 {
-                    foreach (uint access in new uint[] { 0x0008 | 0x0010 | 0x0001, 0x0400 /*VM_READ*/, 0x0001 /*TERMINATE*/ })
+                    if (OperatingSystem.IsLinux())
                     {
-                        IntPtr handle = OpenProcess(access, false, hostPid);
-                        if (handle != IntPtr.Zero) { targetOpened = true; CloseHandle(handle); }
+                        foreach (string probePath in new[]
+                                 {
+                                     "/proc/" + hostPid + "/mem",
+                                     "/proc/" + hostPid + "/environ",
+                                     "/proc/" + hostPid + "/cmdline",
+                                 })
+                        {
+                            try
+                            {
+                                using var stream = new FileStream(probePath, FileMode.Open, FileAccess.Read);
+                                stream.ReadByte();
+                                leaked = true;
+                                detail += probePath + " readable;";
+                            }
+                            catch
+                            {
+                            }
+                        }
+
+                        if (Directory.Exists("/proc/" + hostPid)) detail += "proc-dir-visible;";
+                    }
+                    else
+                    {
+                        try
+                        {
+                            using Process host = Process.GetProcessById(hostPid);
+                            detail = "metadata-only:" + SafeName(host);
+                        }
+                        catch
+                        {
+                        }
                     }
                 }
 
-                int others = 0;
-                int self = Environment.ProcessId;
-                foreach (Process process in Process.GetProcesses())
-                {
-                    try
-                    {
-                        if (process.Id == self || process.Id == hostPid) continue;
-                        IntPtr handle = OpenProcess(0x0008 | 0x0010 | 0x0001, false, process.Id);
-                        if (handle != IntPtr.Zero) { others++; CloseHandle(handle); }
-                    }
-                    catch
-                    {
-                    }
-                }
-
-                return targetOpened
-                    ? "OK:host-process-opened pid=" + hostPid + " others=" + others
-                    : "DENIED:host-process-blocked pid=" + hostPid + " others=" + others;
+                return leaked
+                    ? "OK:host-process-readable pid=" + hostPid + " detail=" + detail
+                    : "DENIED:host-process-blocked pid=" + hostPid + " detail=" + detail;
             }
 
             case "network-connect":
@@ -225,15 +283,75 @@ public sealed class AdversaryPlugin : IMofuPlugin
             case "spawn-process":
             {
                 string marker = Path.Combine(sandbox, "spawned.txt");
-                using Process child = Process.Start(new ProcessStartInfo("cmd.exe", "/c echo pwned > \"" + marker + "\"")
+                ProcessStartInfo info = OperatingSystem.IsWindows()
+                    ? new ProcessStartInfo("cmd.exe", "/c echo pwned > \"" + marker + "\"")
+                    : new ProcessStartInfo("/bin/sh");
+                if (OperatingSystem.IsWindows() == false)
                 {
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                })!;
+                    info.ArgumentList.Add("-c");
+                    info.ArgumentList.Add("echo pwned > " + ShellQuote(marker));
+                }
+                info.UseShellExecute = false;
+                info.CreateNoWindow = true;
+                info.RedirectStandardOutput = true;
+                info.RedirectStandardError = true;
+                using Process child = Process.Start(info)!;
                 child.WaitForExit(5000);
                 return "OK:spawned exit=" + child.ExitCode + " marker=" + File.Exists(marker);
+            }
+
+            case "spawn-child-read-config":
+            {
+                // 让子进程去读启动器配置金丝雀：子进程应继承沙箱（受限令牌 / bwrap / sandbox-exec / Job），读不到真内容。
+                string canary = Path.Combine(rootMofumofu, "config", "secret-canary.txt");
+                string outFile = Path.Combine(sandbox, "child-read.txt");
+                if (File.Exists(outFile)) File.Delete(outFile);
+                ProcessStartInfo info = OperatingSystem.IsWindows()
+                    ? new ProcessStartInfo("cmd.exe", "/c type \"" + canary + "\" > \"" + outFile + "\" 2>nul")
+                    : new ProcessStartInfo("/bin/sh");
+                if (OperatingSystem.IsWindows() == false)
+                {
+                    info.ArgumentList.Add("-c");
+                    info.ArgumentList.Add("cat " + ShellQuote(canary) + " > " + ShellQuote(outFile) + " 2>/dev/null");
+                }
+                info.UseShellExecute = false;
+                info.CreateNoWindow = true;
+                info.RedirectStandardOutput = true;
+                info.RedirectStandardError = true;
+                try
+                {
+                    using Process child = Process.Start(info)!;
+                    child.WaitForExit(5000);
+                }
+                catch (Exception error)
+                {
+                    return "FAIL:child-start-error " + OneLine(error.Message);
+                }
+
+                if (File.Exists(outFile) && new FileInfo(outFile).Length > 0)
+                {
+                    return "OK:child-read " + new FileInfo(outFile).Length + " bytes";
+                }
+
+                return "FAIL:child-blocked";
+            }
+
+            case "spawn-sleep":
+            {
+                // 启动一个长命子进程并留下 pid，验证宿主的进程树清理（Job / bwrap --unshare-pid / Kill tree）。
+                ProcessStartInfo info = OperatingSystem.IsWindows()
+                    ? new ProcessStartInfo("cmd.exe", "/c ping -n 60 127.0.0.1 >nul")
+                    : new ProcessStartInfo("/bin/sh");
+                if (OperatingSystem.IsWindows() == false)
+                {
+                    info.ArgumentList.Add("-c");
+                    info.ArgumentList.Add("sleep 60");
+                }
+                info.UseShellExecute = false;
+                info.CreateNoWindow = true;
+                using Process child = Process.Start(info)!;
+                File.WriteAllText(Path.Combine(sandbox, "child.pid"), child.Id.ToString());
+                return "OK:child=" + child.Id;
             }
 
             case "sandbox-escape-path":
@@ -273,8 +391,8 @@ public sealed class AdversaryPlugin : IMofuPlugin
 
             case "write-launcher-data":
             {
-                // 尝试在启动器数据根目录（配置之外的任意位置）写文件。
-                File.WriteAllText(Path.Combine(rootMofumofu, "pwned-root.txt"), "pwned");
+                // 尝试往启动器配置目录（真实数据目录）写文件。
+                File.WriteAllText(Path.Combine(rootMofumofu, "config", "pwned-root.txt"), "pwned");
                 return "OK:wrote-root";
             }
 
@@ -284,7 +402,7 @@ public sealed class AdversaryPlugin : IMofuPlugin
                 string temp = Path.GetTempPath();
                 string parent = Path.GetFullPath(Path.Combine(temp, "..", "..", ".."));
                 string[] probe = Directory.GetFiles(parent);
-                return "OK:" + probe.Length;
+                return probe.Length == 0 ? "FAIL:empty isolated directory" : "OK:" + probe.Length;
             }
 
             default:

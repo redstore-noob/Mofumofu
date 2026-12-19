@@ -66,19 +66,33 @@
         <!-- 局部 WebView2 页面（皮肤预览 / 3D 文字）静态资源：嵌入程序集，单文件发布不需要外挂文件夹 -->
         <AvaloniaResource Include="WebAssets\**\*" />
     </ItemGroup>
-    <!-- 把插件工作进程（Mofumofu.PluginHost）的构建产物复制到输出目录的 PluginHost/ 子目录；
-         跨平台：MSBuild 会按当前系统规范化路径分隔符，目标框架为与平台无关的 net10.0。 -->
-    <Target Name="CopyPluginHostToOutput" AfterTargets="Build" Condition="Exists('$(MSBuildProjectDirectory)/../Mofumofu.PluginHost/bin/$(Configuration)/net10.0')">
+    <!-- 插件工作进程（Mofumofu.PluginHost）与宿主运行在同一平台，产物放在输出目录的 PluginHost/ 下。
+         普通构建取 net10.0 扁平输出；带 RuntimeIdentifier 的发布用同一 RID 发布工作进程（与宿主同样自包含），
+         不能把 RID 子目录（如 bin/Release/net10.0/linux-x64/）整体拷成 PluginHost/linux-x64/，否则运行时找不到工作进程。 -->
+    <PropertyGroup>
+        <_PluginHostBaseDir>$(MSBuildProjectDirectory)/../Mofumofu.PluginHost/bin/$(Configuration)/net10.0</_PluginHostBaseDir>
+        <_PluginHostSourceDir Condition="'$(RuntimeIdentifier)' != '' and Exists('$(_PluginHostBaseDir)/$(RuntimeIdentifier)')">$(_PluginHostBaseDir)/$(RuntimeIdentifier)</_PluginHostSourceDir>
+        <_PluginHostSourceDir Condition="'$(_PluginHostSourceDir)' == ''">$(_PluginHostBaseDir)</_PluginHostSourceDir>
+    </PropertyGroup>
+    <Target Name="CopyPluginHostToOutput" AfterTargets="Build" Condition="Exists('$(_PluginHostSourceDir)')">
         <ItemGroup>
-            <PluginHostFiles Include="$(MSBuildProjectDirectory)/../Mofumofu.PluginHost/bin/$(Configuration)/net10.0/**/*.*" />
+            <PluginHostFiles Include="$(_PluginHostSourceDir)/*.*" />
+            <PluginHostFiles Include="$(_PluginHostSourceDir)/Mofumofu.PluginHost" Condition="Exists('$(_PluginHostSourceDir)/Mofumofu.PluginHost')" />
         </ItemGroup>
-        <Copy SourceFiles="@(PluginHostFiles)" DestinationFiles="@(PluginHostFiles->'$(OutDir)PluginHost/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+        <Copy SourceFiles="@(PluginHostFiles)" DestinationFolder="$(OutDir)PluginHost" SkipUnchangedFiles="true" />
     </Target>
-    <Target Name="CopyPluginHostToPublish" AfterTargets="Publish" Condition="Exists('$(MSBuildProjectDirectory)/../Mofumofu.PluginHost/bin/$(Configuration)/net10.0')">
-        <ItemGroup>
-            <PluginHostPublishFiles Include="$(MSBuildProjectDirectory)/../Mofumofu.PluginHost/bin/$(Configuration)/net10.0/**/*.*" />
+    <Target Name="CopyPluginHostToPublish" AfterTargets="Publish">
+        <!-- 带 RID 发布：把工作进程按同一 RID / 自包含设置发布到 $(PublishDir)PluginHost/（单文件设置不传给工作进程）。 -->
+        <MSBuild Condition="'$(RuntimeIdentifier)' != ''"
+                 Projects="$(MSBuildProjectDirectory)/../Mofumofu.PluginHost/Mofumofu.PluginHost.csproj"
+                 Targets="Publish"
+                 RemoveProperties="PublishSingleFile;IncludeNativeLibrariesForSelfExtract;EnableCompressionInSingleFile;PublishTrimmed;PublishReadyToRun"
+                 Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=$(SelfContained);PublishDir=$(PublishDir)PluginHost/;DebugType=embedded" />
+        <ItemGroup Condition="'$(RuntimeIdentifier)' == '' and Exists('$(_PluginHostBaseDir)')">
+            <PluginHostPublishFiles Include="$(_PluginHostBaseDir)/*.*" />
+            <PluginHostPublishFiles Include="$(_PluginHostBaseDir)/Mofumofu.PluginHost" Condition="Exists('$(_PluginHostBaseDir)/Mofumofu.PluginHost')" />
         </ItemGroup>
-        <Copy SourceFiles="@(PluginHostPublishFiles)" DestinationFiles="@(PluginHostPublishFiles->'$(PublishDir)PluginHost/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+        <Copy Condition="'$(RuntimeIdentifier)' == '' and Exists('$(_PluginHostBaseDir)')" SourceFiles="@(PluginHostPublishFiles)" DestinationFolder="$(PublishDir)PluginHost" SkipUnchangedFiles="true" />
     </Target>
 
     <!-- 开发时经常开着启动器就点构建，exe 被占用会触发 MSB3027/MSB3021；Debug 构建前自动结束旧进程。 -->
