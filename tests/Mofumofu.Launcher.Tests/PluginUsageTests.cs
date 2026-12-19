@@ -241,6 +241,113 @@ public sealed class PluginUsageTests : IDisposable
         }
     }
 
+    [Fact]
+    public void Bubblewrap_arguments_hide_home_and_expose_only_needed_paths()
+    {
+        string root = Path.Combine(_root, "bb");
+        string home = Path.Combine(root, "home");
+        string worker = Path.Combine(home, "app", "PluginHost");
+        string plugin = Path.Combine(home, "data", "Mofumofu", "plugins", "p1");
+        string sandbox = Path.Combine(home, "data", "Mofumofu", "plugin", "p1");
+        string ipc = Path.Combine(Path.GetTempPath(), "mofu-ipc-test");
+        string dotnetRoot = Path.Combine(home, ".dotnet");
+        Directory.CreateDirectory(dotnetRoot);
+        string? previousDotnetRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
+        Environment.SetEnvironmentVariable("DOTNET_ROOT", dotnetRoot);
+        try
+        {
+            List<string> args = PortablePluginWorkerProcess.BuildBubblewrapArguments(
+                home, ipc, worker, plugin, sandbox, "/path/Mofumofu.PluginHost",
+                new[] { "--pipe", ipc + "/p", "--log", sandbox + "/worker.log" }, null);
+
+            Assert.Contains("--die-with-parent", args);
+            Assert.Contains("--unshare-net", args);
+            Assert.Contains("--unshare-pid", args);
+            AssertPair(args, "--tmpfs", home);
+            AssertPair(args, "--tmpfs", "/tmp");
+            AssertPair(args, "--bind", ipc);
+            AssertPair(args, "--ro-bind", worker);
+            AssertPair(args, "--ro-bind", plugin);
+            AssertPair(args, "--bind", sandbox);
+            // CI 装在用户主目录下的 .NET 运行时必须以只读重新挂回来（否则框架依赖的工作进程找不到运行时）。
+            AssertPair(args, "--ro-bind", dotnetRoot);
+
+            // 顺序：tmpfs 必须先于对应的 bind；主目录只能以 tmpfs 出现，不能被 --bind / --ro-bind 暴露。
+            int tmpfsHome = PairIndex(args, "--tmpfs", home);
+            int tmpfsTmp = PairIndex(args, "--tmpfs", "/tmp");
+            int ipcBind = PairIndex(args, "--bind", ipc);
+            int workerBind = PairIndex(args, "--ro-bind", worker);
+            int sandboxBind = PairIndex(args, "--bind", sandbox);
+            Assert.True(tmpfsHome >= 0 && tmpfsHome < workerBind && tmpfsHome < sandboxBind);
+            Assert.True(tmpfsTmp >= 0 && tmpfsTmp < ipcBind);
+            Assert.True(ipcBind < workerBind && workerBind < sandboxBind);
+            Assert.False(HasPair(args, "--bind", home) || HasPair(args, "--ro-bind", home));
+
+            // -- 之后是工作进程命令与参数。
+            int separator = args.IndexOf("--");
+            Assert.True(separator > 0);
+            Assert.Equal("/path/Mofumofu.PluginHost", args[separator + 1]);
+            Assert.Equal("--pipe", args[separator + 2]);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("DOTNET_ROOT", previousDotnetRoot);
+        }
+    }
+
+    [Fact]
+    public void Mac_sandbox_profile_denies_home_and_app_data_but_allows_plugin_dirs()
+    {
+        string root = Path.Combine(_root, "mac");
+        string home = Path.Combine(root, "home");
+        string dataRoot = Path.Combine(root, "data-root");
+        string worker = Path.Combine(home, "app", "PluginHost");
+        string plugin = Path.Combine(dataRoot, "Mofumofu", "plugins", "p1");
+        string sandbox = Path.Combine(dataRoot, "Mofumofu", "plugin", "p1");
+        string ipc = Path.Combine(Path.GetTempPath(), "mofu-ipc-mac");
+
+        string profile = PortablePluginWorkerProcess.BuildMacSandboxProfile(
+            worker, plugin, sandbox, ipc, home, null, dataRoot);
+
+        Assert.Contains("(version 1)", profile, StringComparison.Ordinal);
+        Assert.Contains("(allow default)", profile, StringComparison.Ordinal);
+        Assert.Contains($"(deny file-read* file-write* (subpath \"{EscapeMacPath(home)}\"))", profile, StringComparison.Ordinal);
+        Assert.Contains($"(deny file-read* file-write* (subpath \"{EscapeMacPath(dataRoot)}\"))", profile, StringComparison.Ordinal);
+        Assert.Contains($"(allow file-read* (subpath \"{EscapeMacPath(worker)}\"))", profile, StringComparison.Ordinal);
+        Assert.Contains($"(allow file-read* (subpath \"{EscapeMacPath(plugin)}\"))", profile, StringComparison.Ordinal);
+        Assert.Contains($"(allow file-read* file-write* (subpath \"{EscapeMacPath(sandbox)}\"))", profile, StringComparison.Ordinal);
+        Assert.Contains($"(allow file-read* file-write* (subpath \"{EscapeMacPath(ipc)}\"))", profile, StringComparison.Ordinal);
+
+        // Seatbelt 按顺序匹配、后匹配者生效：允许规则必须排在拒绝规则之后。
+        int denyHome = profile.IndexOf($"(deny file-read* file-write* (subpath \"{EscapeMacPath(home)}\"))", StringComparison.Ordinal);
+        int allowSandbox = profile.IndexOf($"(allow file-read* file-write* (subpath \"{EscapeMacPath(sandbox)}\"))", StringComparison.Ordinal);
+        Assert.True(denyHome >= 0 && allowSandbox > denyHome);
+    }
+
+    private static bool HasPair(List<string> args, string key, string value)
+    {
+        for (int i = 0; i + 1 < args.Count; i++)
+        {
+            if (args[i] == key && args[i + 1] == value) return true;
+        }
+        return false;
+    }
+
+    private static int PairIndex(List<string> args, string key, string value)
+    {
+        for (int i = 0; i + 1 < args.Count; i++)
+        {
+            if (args[i] == key && args[i + 1] == value) return i;
+        }
+        return -1;
+    }
+
+    private static void AssertPair(List<string> args, string key, string value) =>
+        Assert.True(HasPair(args, key, value), "参数里缺少 " + key + " " + value);
+
+    private static string EscapeMacPath(string path) =>
+        Path.GetFullPath(path).Replace("\\", "\\\\").Replace("\"", "\\\"");
+
     private static bool IsProcessAlive(int pid)
     {
         try

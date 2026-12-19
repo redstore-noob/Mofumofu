@@ -280,64 +280,12 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
                     WorkingDirectory = workerDirectory,
                 };
                 string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                startInfo.ArgumentList.Add("--die-with-parent");
-                startInfo.ArgumentList.Add("--unshare-net");
-                startInfo.ArgumentList.Add("--unshare-pid");
-                startInfo.ArgumentList.Add("--new-session");
-                startInfo.ArgumentList.Add("--ro-bind");
-                startInfo.ArgumentList.Add("/");
-                startInfo.ArgumentList.Add("/");
-                startInfo.ArgumentList.Add("--dev");
-                startInfo.ArgumentList.Add("/dev");
-                startInfo.ArgumentList.Add("--proc");
-                startInfo.ArgumentList.Add("/proc");
-                if (!string.IsNullOrEmpty(home) && Directory.Exists(home))
+                string? hiddenHome = string.IsNullOrEmpty(home) || Directory.Exists(home) == false ? null : home;
+                foreach (string argument in BuildBubblewrapArguments(hiddenHome, ipcDirectory, workerDirectory,
+                             pluginDirectory, sandboxDirectory, workerCommand, workerArguments, dotnetExecutable))
                 {
-                    // 用空 tmpfs 盖住用户主目录：启动器数据目录、账号令牌、其它插件的沙箱都在这里。
-                    startInfo.ArgumentList.Add("--tmpfs");
-                    startInfo.ArgumentList.Add(home);
+                    startInfo.ArgumentList.Add(argument);
                 }
-                startInfo.ArgumentList.Add("--tmpfs");
-                startInfo.ArgumentList.Add("/tmp");
-                // 如果 .NET 运行时装在用户主目录下（CI 的 setup-dotnet 常装在 ~/.dotnet），把它以只读重新挂回来，
-                // 否则框架依赖的工作进程会找不到运行时；只挂运行时目录，主目录其余内容仍然不可见。
-                foreach (string root in CandidateDotnetRoots(dotnetExecutable))
-                {
-                    string normalizedHome = string.IsNullOrEmpty(home) ? string.Empty : Path.GetFullPath(home).TrimEnd('/');
-                    string normalizedRoot = Path.GetFullPath(root).TrimEnd('/');
-                    if (normalizedHome.Length > 0 && normalizedRoot.StartsWith(normalizedHome + "/", StringComparison.Ordinal))
-                    {
-                        AddDirMountsUnderHome(startInfo, root, home);
-                        startInfo.ArgumentList.Add("--ro-bind");
-                        startInfo.ArgumentList.Add(root);
-                        startInfo.ArgumentList.Add(root);
-                    }
-                }
-                if (ipcDirectory is not null)
-                {
-                    // tmpfs /tmp 之后把私有管道目录重新挂回来，工作进程才能连上宿主。
-                    AddDirMounts(startInfo, ipcDirectory, "/tmp");
-                    startInfo.ArgumentList.Add("--bind");
-                    startInfo.ArgumentList.Add(ipcDirectory);
-                    startInfo.ArgumentList.Add(ipcDirectory);
-                }
-                AddDirMountsUnderHome(startInfo, workerDirectory, home);
-                startInfo.ArgumentList.Add("--ro-bind");
-                startInfo.ArgumentList.Add(workerDirectory);
-                startInfo.ArgumentList.Add(workerDirectory);
-                AddDirMountsUnderHome(startInfo, pluginDirectory, home);
-                startInfo.ArgumentList.Add("--ro-bind");
-                startInfo.ArgumentList.Add(pluginDirectory);
-                startInfo.ArgumentList.Add(pluginDirectory);
-                AddDirMountsUnderHome(startInfo, sandboxDirectory, home);
-                startInfo.ArgumentList.Add("--bind");
-                startInfo.ArgumentList.Add(sandboxDirectory);
-                startInfo.ArgumentList.Add(sandboxDirectory);
-                startInfo.ArgumentList.Add("--chdir");
-                startInfo.ArgumentList.Add(workerDirectory);
-                startInfo.ArgumentList.Add("--");
-                startInfo.ArgumentList.Add(workerCommand);
-                foreach (string argument in workerArguments) startInfo.ArgumentList.Add(argument);
             }
             else if (useSandboxExec)
             {
@@ -415,50 +363,132 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
         return Convert.ToHexString(hash, 0, 8).ToLowerInvariant();
     }
 
+    /// <summary>构造 Linux bubblewrap 参数（拆成纯函数便于在任意平台单测隔离规则）。</summary>
+    internal static List<string> BuildBubblewrapArguments(
+        string? hiddenHome, string? ipcDirectory, string workerDirectory, string pluginDirectory,
+        string sandboxDirectory, string workerCommand, IEnumerable<string> workerArguments, string? dotnetExecutable)
+    {
+        var args = new List<string>
+        {
+            "--die-with-parent",
+            "--unshare-net",
+            "--unshare-pid",
+            "--new-session",
+            "--ro-bind", "/", "/",
+            "--dev", "/dev",
+            "--proc", "/proc",
+        };
+
+        if (string.IsNullOrEmpty(hiddenHome) == false)
+        {
+            // 用空 tmpfs 盖住用户主目录：启动器数据目录、账号令牌、其它插件的沙箱都在这里。
+            args.Add("--tmpfs");
+            args.Add(hiddenHome);
+        }
+
+        args.Add("--tmpfs");
+        args.Add("/tmp");
+
+        // 如果 .NET 运行时装在用户主目录下（CI 的 setup-dotnet 常装在 ~/.dotnet），把它以只读重新挂回来，
+        // 否则框架依赖的工作进程会找不到运行时；只挂运行时目录，主目录其余内容仍然不可见。
+        if (string.IsNullOrEmpty(hiddenHome) == false)
+        {
+            foreach (string root in CandidateDotnetRoots(dotnetExecutable))
+            {
+                if (IsUnder(root, hiddenHome) == false) continue;
+                AddDirMountsUnderHome(args, root, hiddenHome);
+                args.Add("--ro-bind");
+                args.Add(root);
+                args.Add(root);
+            }
+        }
+
+        if (string.IsNullOrEmpty(ipcDirectory) == false)
+        {
+            // tmpfs /tmp 之后把私有管道目录重新挂回来，工作进程才能连上宿主。
+            AddDirMounts(args, ipcDirectory, "/tmp");
+            args.Add("--bind");
+            args.Add(ipcDirectory);
+            args.Add(ipcDirectory);
+        }
+
+        if (string.IsNullOrEmpty(hiddenHome) == false)
+        {
+            AddDirMountsUnderHome(args, workerDirectory, hiddenHome);
+        }
+        args.Add("--ro-bind");
+        args.Add(workerDirectory);
+        args.Add(workerDirectory);
+
+        if (string.IsNullOrEmpty(hiddenHome) == false)
+        {
+            AddDirMountsUnderHome(args, pluginDirectory, hiddenHome);
+        }
+        args.Add("--ro-bind");
+        args.Add(pluginDirectory);
+        args.Add(pluginDirectory);
+
+        if (string.IsNullOrEmpty(hiddenHome) == false)
+        {
+            AddDirMountsUnderHome(args, sandboxDirectory, hiddenHome);
+        }
+        args.Add("--bind");
+        args.Add(sandboxDirectory);
+        args.Add(sandboxDirectory);
+
+        args.Add("--chdir");
+        args.Add(workerDirectory);
+        args.Add("--");
+        args.Add(workerCommand);
+        args.AddRange(workerArguments);
+        return args;
+    }
+
+    private static bool IsUnder(string path, string root)
+    {
+        string normalizedPath = Path.GetFullPath(path).TrimEnd('/', '\\');
+        string normalizedRoot = Path.GetFullPath(root).TrimEnd('/', '\\');
+        if (normalizedPath.Length <= normalizedRoot.Length) return false;
+        if (normalizedPath.StartsWith(normalizedRoot, StringComparison.Ordinal) == false) return false;
+        char separator = normalizedPath[normalizedRoot.Length];
+        return separator == '/' || separator == '\\';
+    }
+
     /// <summary>bwrap 的 --dir 在指定前缀下逐级创建挂载点目录（被 tmpfs 盖住后原路径的父目录已不存在）。</summary>
-    private static void AddDirMounts(ProcessStartInfo info, string path, string prefix)
+    private static void AddDirMounts(List<string> args, string path, string prefix)
     {
         if (string.IsNullOrEmpty(prefix)) return;
-        string normalizedPrefix = prefix.TrimEnd('/');
-        string normalizedPath = Path.GetFullPath(path).TrimEnd('/');
-        if (normalizedPath.Equals(normalizedPrefix, StringComparison.Ordinal)) return;
-        if (normalizedPath.StartsWith(normalizedPrefix + "/", StringComparison.Ordinal) == false) return;
-
+        if (IsUnder(path, prefix) == false) return;
+        string normalizedPrefix = Path.GetFullPath(prefix).TrimEnd('/', '\\');
+        string normalizedPath = Path.GetFullPath(path).TrimEnd('/', '\\');
+        char separator = path.Contains('\\') ? '\\' : '/';
         string current = normalizedPrefix;
-        foreach (string part in normalizedPath[(normalizedPrefix.Length + 1)..].Split('/', StringSplitOptions.RemoveEmptyEntries))
+        foreach (string part in normalizedPath[(normalizedPrefix.Length + 1)..]
+                     .Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries))
         {
-            current += "/" + part;
-            info.ArgumentList.Add("--dir");
-            info.ArgumentList.Add(current);
+            current += separator + part;
+            args.Add("--dir");
+            args.Add(current);
         }
     }
 
-    private static void AddDirMountsUnderHome(ProcessStartInfo info, string path, string home)
+    private static void AddDirMountsUnderHome(List<string> args, string path, string home)
     {
         if (string.IsNullOrEmpty(home)) return;
-        string normalizedHome = Path.GetFullPath(home).TrimEnd('/');
-        string normalizedPath = Path.GetFullPath(path).TrimEnd('/');
-        if (normalizedPath.StartsWith(normalizedHome + "/", StringComparison.Ordinal) == false) return;
-
-        string current = normalizedHome;
-        foreach (string part in normalizedPath[(normalizedHome.Length + 1)..].Split('/', StringSplitOptions.RemoveEmptyEntries))
-        {
-            current += "/" + part;
-            info.ArgumentList.Add("--dir");
-            info.ArgumentList.Add(current);
-        }
+        if (IsUnder(path, home) == false) return;
+        AddDirMounts(args, path, home);
     }
 
     /// <summary>macOS Seatbelt（sandbox-exec）配置：默认放行，拒绝用户主目录、启动器数据目录，再按需放行本插件目录。</summary>
-    private static string BuildMacSandboxProfile(
+    internal static string BuildMacSandboxProfile(
         string workerDirectory, string pluginDirectory, string sandboxDirectory, string? ipcDirectory,
-        string home, string? dotnetExecutable)
+        string home, string? dotnetExecutable, string? dataRootOverride = null)
     {
         var deny = new List<string>();
         if (string.IsNullOrEmpty(home) == false) deny.Add(home);
         try
         {
-            string dataRoot = MofuCore.Config.YamlRead.DataRoot;
+            string dataRoot = dataRootOverride ?? MofuCore.Config.YamlRead.DataRoot;
             string mofuDir = Path.GetFullPath(Path.Combine(dataRoot, MofuCore.Config.YamlRead.DataDirectoryName));
             deny.Add(mofuDir);
             deny.Add(Path.GetFullPath(dataRoot));
