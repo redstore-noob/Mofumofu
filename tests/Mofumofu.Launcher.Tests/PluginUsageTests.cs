@@ -247,8 +247,9 @@ public sealed class PluginUsageTests : IDisposable
         string root = Path.Combine(_root, "bb");
         string home = Path.Combine(root, "home");
         string worker = Path.Combine(home, "app", "PluginHost");
-        string plugin = Path.Combine(home, "data", "Mofumofu", "plugins", "p1");
-        string sandbox = Path.Combine(home, "data", "Mofumofu", "plugin", "p1");
+        string dataRoot = Path.Combine(root, "data-root");
+        string plugin = Path.Combine(dataRoot, "Mofumofu", "plugins", "p1");
+        string sandbox = Path.Combine(dataRoot, "Mofumofu", "plugin", "p1");
         string ipc = Path.Combine(Path.GetTempPath(), "mofu-ipc-test");
         string dotnetRoot = Path.Combine(home, ".dotnet");
         Directory.CreateDirectory(dotnetRoot);
@@ -258,12 +259,14 @@ public sealed class PluginUsageTests : IDisposable
         {
             List<string> args = PortablePluginWorkerProcess.BuildBubblewrapArguments(
                 home, ipc, worker, plugin, sandbox, "/path/Mofumofu.PluginHost",
-                new[] { "--pipe", ipc + "/p", "--log", sandbox + "/worker.log" }, null);
+                new[] { "--pipe", ipc + "/p", "--log", sandbox + "/worker.log" }, null,
+                extraHiddenRoots: new[] { dataRoot });
 
             Assert.Contains("--die-with-parent", args);
             Assert.Contains("--unshare-net", args);
             Assert.Contains("--unshare-pid", args);
             AssertPair(args, "--tmpfs", home);
+            AssertPair(args, "--tmpfs", dataRoot);
             AssertPair(args, "--tmpfs", "/tmp");
             AssertPair(args, "--bind", ipc);
             AssertPair(args, "--ro-bind", worker);
@@ -278,9 +281,18 @@ public sealed class PluginUsageTests : IDisposable
             int ipcBind = PairIndex(args, "--bind", ipc);
             int workerBind = PairIndex(args, "--ro-bind", worker);
             int sandboxBind = PairIndex(args, "--bind", sandbox);
+            int tmpfsData = PairIndex(args, "--tmpfs", dataRoot);
             Assert.True(tmpfsHome >= 0 && tmpfsHome < workerBind && tmpfsHome < sandboxBind);
+            Assert.True(tmpfsData >= 0 && tmpfsData < sandboxBind);
             Assert.True(tmpfsTmp >= 0 && tmpfsTmp < ipcBind);
             Assert.True(ipcBind < workerBind && workerBind < sandboxBind);
+            // 数据目录被 tmpfs 盖住后，绑定点（在数据目录里）必须用 --dir 逐级补回挂载点。
+            bool hasMountPointUnderDataRoot = false;
+            for (int i = tmpfsData + 1; i < args.Count; i++)
+            {
+                if (args[i].StartsWith(dataRoot, StringComparison.OrdinalIgnoreCase)) { hasMountPointUnderDataRoot = true; break; }
+            }
+            Assert.True(hasMountPointUnderDataRoot, "数据目录被 tmpfs 盖住后没有为插件 / 沙箱路径补回挂载点目录");
             Assert.False(HasPair(args, "--bind", home) || HasPair(args, "--ro-bind", home));
 
             // -- 之后是工作进程命令与参数。
@@ -305,6 +317,9 @@ public sealed class PluginUsageTests : IDisposable
         string plugin = Path.Combine(dataRoot, "Mofumofu", "plugins", "p1");
         string sandbox = Path.Combine(dataRoot, "Mofumofu", "plugin", "p1");
         string ipc = Path.Combine(Path.GetTempPath(), "mofu-ipc-mac");
+        Directory.CreateDirectory(home);
+        Directory.CreateDirectory(dataRoot);
+        Directory.CreateDirectory(Path.Combine(dataRoot, "Mofumofu"));
 
         string profile = PortablePluginWorkerProcess.BuildMacSandboxProfile(
             worker, plugin, sandbox, ipc, home, null, dataRoot);

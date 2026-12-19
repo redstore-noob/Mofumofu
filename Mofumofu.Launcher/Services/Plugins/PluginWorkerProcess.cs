@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -266,6 +267,10 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
         workerArguments.Add("--log");
         workerArguments.Add(Path.Combine(sandboxDirectory, "worker.log"));
 
+        // 即使工作进程是自带 apphost（不是通过 dotnet xxx.dll 启动），也把找到的 .NET 运行时目录作为提示：
+        // 写进 DOTNET_ROOT 并在 bwrap / sandbox-exec 里放行，避免运行时装在用户主目录下被沙箱挡住。
+        string? dotnetRuntimeHint = dotnetExecutable ?? FindExecutable("dotnet") ?? FindDotnetInCommonLocations();
+
         string? sandboxExecPath = sandboxExec;
         string isolation = useBubblewrap ? "bubblewrap" : useSandboxExec ? "sandbox-exec" : "process-test";
 
@@ -281,8 +286,10 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
                 };
                 string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                 string? hiddenHome = string.IsNullOrEmpty(home) || Directory.Exists(home) == false ? null : home;
+                List<string> extraHiddenRoots = CollectExtraPrivacyRoots(hiddenHome, MofuCore.Config.YamlRead.DataRoot);
                 foreach (string argument in BuildBubblewrapArguments(hiddenHome, ipcDirectory, workerDirectory,
-                             pluginDirectory, sandboxDirectory, workerCommand, workerArguments, dotnetExecutable))
+                             pluginDirectory, sandboxDirectory, workerCommand, workerArguments, dotnetRuntimeHint,
+                             extraHiddenRoots))
                 {
                     startInfo.ArgumentList.Add(argument);
                 }
@@ -291,7 +298,7 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
             {
                 string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                 string profile = BuildMacSandboxProfile(workerDirectory, pluginDirectory, sandboxDirectory,
-                    ipcDirectory, home, dotnetExecutable);
+                    ipcDirectory, home, dotnetRuntimeHint);
                 startInfo = new ProcessStartInfo(sandboxExecPath!)
                 {
                     UseShellExecute = false,
@@ -312,7 +319,7 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
                 foreach (string argument in workerArguments) startInfo.ArgumentList.Add(argument);
             }
 
-            WorkerEnvironmentPolicy.ApplySafeEnvironment(startInfo, sandboxDirectory, tempDirectory, dotnetExecutable);
+            WorkerEnvironmentPolicy.ApplySafeEnvironment(startInfo, sandboxDirectory, tempDirectory, dotnetRuntimeHint);
 
             _process = Process.Start(startInfo)
                        ?? throw new InvalidOperationException("无法启动插件工作进程。");
@@ -366,8 +373,24 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
     /// <summary>构造 Linux bubblewrap 参数（拆成纯函数便于在任意平台单测隔离规则）。</summary>
     internal static List<string> BuildBubblewrapArguments(
         string? hiddenHome, string? ipcDirectory, string workerDirectory, string pluginDirectory,
-        string sandboxDirectory, string workerCommand, IEnumerable<string> workerArguments, string? dotnetExecutable)
+        string sandboxDirectory, string workerCommand, IEnumerable<string> workerArguments, string? dotnetExecutable,
+        IReadOnlyList<string>? extraHiddenRoots = null)
     {
+        var hiddenPrefixes = new List<string>();
+        string? normalizedHome = NormalizeRoot(hiddenHome);
+        if (normalizedHome is not null) hiddenPrefixes.Add(normalizedHome);
+        if (extraHiddenRoots is not null)
+        {
+            foreach (string root in extraHiddenRoots)
+            {
+                string? normalized = NormalizeRoot(root);
+                if (normalized is null) continue;
+                if (normalizedHome is not null && IsUnder(normalized, normalizedHome)) continue;
+                if (hiddenPrefixes.Contains(normalized, StringComparer.Ordinal)) continue;
+                hiddenPrefixes.Add(normalized);
+            }
+        }
+
         var args = new List<string>
         {
             "--die-with-parent",
@@ -379,59 +402,50 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
             "--proc", "/proc",
         };
 
-        if (string.IsNullOrEmpty(hiddenHome) == false)
+        foreach (string prefix in hiddenPrefixes)
         {
-            // 用空 tmpfs 盖住用户主目录：启动器数据目录、账号令牌、其它插件的沙箱都在这里。
+            // 用空 tmpfs 盖住用户主目录、启动器数据目录等隐私位置（ro-bind / 之后这些位置原本可读）。
             args.Add("--tmpfs");
-            args.Add(hiddenHome);
+            args.Add(prefix);
         }
 
         args.Add("--tmpfs");
         args.Add("/tmp");
 
-        // 如果 .NET 运行时装在用户主目录下（CI 的 setup-dotnet 常装在 ~/.dotnet），把它以只读重新挂回来，
-        // 否则框架依赖的工作进程会找不到运行时；只挂运行时目录，主目录其余内容仍然不可见。
-        if (string.IsNullOrEmpty(hiddenHome) == false)
+        // /tmp 是最后一个被隐藏的前缀，后续只放行精确需要的挂载点。
+        hiddenPrefixes.Add("/tmp");
+
+        // 如果 .NET 运行时装在被隐藏的位置（CI 的 setup-dotnet 常装在 ~/.dotnet），把它以只读重新挂回来，
+        // 否则框架依赖的工作进程会找不到运行时；只挂运行时目录，其余内容仍然不可见。
+        foreach (string root in CandidateDotnetRoots(dotnetExecutable))
         {
-            foreach (string root in CandidateDotnetRoots(dotnetExecutable))
-            {
-                if (IsUnder(root, hiddenHome) == false) continue;
-                AddDirMountsUnderHome(args, root, hiddenHome);
-                args.Add("--ro-bind");
-                args.Add(root);
-                args.Add(root);
-            }
+            if (IsUnderAnyPrefix(root, hiddenPrefixes) == false) continue;
+            AddMountpointDirs(args, root, hiddenPrefixes);
+            args.Add("--ro-bind");
+            args.Add(root);
+            args.Add(root);
         }
 
         if (string.IsNullOrEmpty(ipcDirectory) == false)
         {
             // tmpfs /tmp 之后把私有管道目录重新挂回来，工作进程才能连上宿主。
-            AddDirMounts(args, ipcDirectory, "/tmp");
+            AddMountpointDirs(args, ipcDirectory, hiddenPrefixes);
             args.Add("--bind");
             args.Add(ipcDirectory);
             args.Add(ipcDirectory);
         }
 
-        if (string.IsNullOrEmpty(hiddenHome) == false)
-        {
-            AddDirMountsUnderHome(args, workerDirectory, hiddenHome);
-        }
+        AddMountpointDirs(args, workerDirectory, hiddenPrefixes);
         args.Add("--ro-bind");
         args.Add(workerDirectory);
         args.Add(workerDirectory);
 
-        if (string.IsNullOrEmpty(hiddenHome) == false)
-        {
-            AddDirMountsUnderHome(args, pluginDirectory, hiddenHome);
-        }
+        AddMountpointDirs(args, pluginDirectory, hiddenPrefixes);
         args.Add("--ro-bind");
         args.Add(pluginDirectory);
         args.Add(pluginDirectory);
 
-        if (string.IsNullOrEmpty(hiddenHome) == false)
-        {
-            AddDirMountsUnderHome(args, sandboxDirectory, hiddenHome);
-        }
+        AddMountpointDirs(args, sandboxDirectory, hiddenPrefixes);
         args.Add("--bind");
         args.Add(sandboxDirectory);
         args.Add(sandboxDirectory);
@@ -442,6 +456,75 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
         args.Add(workerCommand);
         args.AddRange(workerArguments);
         return args;
+    }
+
+    private static string? NormalizeRoot(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        try
+        {
+            string full = Path.GetFullPath(path).TrimEnd('/', '\\');
+            if (full.Length == 0) return null;
+            string? volumeRoot = Path.GetPathRoot(full)?.TrimEnd('/', '\\');
+            if (volumeRoot is not null && string.Equals(full, volumeRoot, StringComparison.OrdinalIgnoreCase)) return null;
+            return full;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>除用户主目录外也要隐藏的隐私目录：启动器数据目录（配置 / 令牌）、用户配置目录里的 Mofumofu。</summary>
+    private static List<string> CollectExtraPrivacyRoots(string? hiddenHome, string dataRoot)
+    {
+        var candidates = new List<string>();
+        void Add(string? path, bool requireExists)
+        {
+            string? normalized = NormalizeRoot(path);
+            if (normalized is null) return;
+            if (requireExists && Directory.Exists(normalized) == false) return;
+            string? home = NormalizeRoot(hiddenHome);
+            if (home is not null && (string.Equals(normalized, home, StringComparison.OrdinalIgnoreCase) || IsUnder(normalized, home))) return;
+            candidates.Add(normalized);
+        }
+
+        Add(dataRoot, requireExists: true);
+        try
+        {
+            Add(Path.Combine(dataRoot, MofuCore.Config.YamlRead.DataDirectoryName), requireExists: true);
+            Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Mofumofu"), requireExists: true);
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            Add(Path.Combine(local, "Mofumofu"), requireExists: true);
+            Add(Path.Combine(local, "Mofumofu.Launcher"), requireExists: true);
+        }
+        catch
+        {
+        }
+
+        var result = new List<string>();
+        candidates.Sort((left, right) => left.Length.CompareTo(right.Length));
+        foreach (string candidate in candidates)
+        {
+            if (result.Exists(existing => IsUnder(candidate, existing))) continue;
+            if (result.Contains(candidate, StringComparer.OrdinalIgnoreCase)) continue;
+            result.Add(candidate);
+        }
+        return result;
+    }
+
+    private static bool IsUnderAnyPrefix(string path, List<string> prefixes) =>
+        prefixes.Exists(prefix => IsUnder(path, prefix));
+
+    private static void AddMountpointDirs(List<string> args, string path, List<string> hiddenPrefixes)
+    {
+        string? best = null;
+        foreach (string prefix in hiddenPrefixes)
+        {
+            if (IsUnder(path, prefix) == false) continue;
+            if (best is null || prefix.Length > best.Length) best = prefix;
+        }
+        if (best is not null) AddDirMounts(args, path, best);
     }
 
     private static bool IsUnder(string path, string root)
@@ -489,9 +572,10 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
         try
         {
             string dataRoot = dataRootOverride ?? MofuCore.Config.YamlRead.DataRoot;
-            string mofuDir = Path.GetFullPath(Path.Combine(dataRoot, MofuCore.Config.YamlRead.DataDirectoryName));
-            deny.Add(mofuDir);
-            deny.Add(Path.GetFullPath(dataRoot));
+            foreach (string root in CollectExtraPrivacyRoots(home, dataRoot))
+            {
+                if (deny.Contains(root, StringComparer.OrdinalIgnoreCase) == false) deny.Add(root);
+            }
         }
         catch
         {
