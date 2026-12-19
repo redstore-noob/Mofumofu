@@ -140,6 +140,31 @@ public class SeedMapTests
     }
 
 
+
+    [Fact]
+    public void SeedMap26StrongholdsAvoidDappledForest()
+    {
+        // 26.3 removed dappled_forest from stronghold biomes. Before porting the rule,
+        // 26.3 seed 0 placed a stronghold at (-16060, -12060), which is dappled_forest;
+        // seed 4 likewise placed strongholds at (2708, 10884) and (-20460, 1092) there.
+        SeedMapVersion v263 = SeedMapVersions.Resolve("26.3");
+        int dappledId = Sdk.Api.Biomes(v263.NativeId, 0).Single(biome => biome.Key == "dappled_forest").Id;
+        using (Sdk.Generator generator = Sdk.Api.Create(new Sdk.World(0, v263.NativeId, 0, 64)))
+        {
+            Assert.Equal(dappledId, Sdk.Api.Generate(generator, -16060, -12060, 1, 1, 1, 0)[0]);
+            Sdk.StructureHit[] strongholds = Sdk.Api.Strongholds(generator);
+            Assert.NotEmpty(strongholds);
+            Assert.DoesNotContain(strongholds, hit => hit.X == -16060 && hit.Z == -12060);
+        }
+        using (Sdk.Generator generator = Sdk.Api.Create(new Sdk.World(4, v263.NativeId, 0, 64)))
+        {
+            Sdk.StructureHit[] strongholds = Sdk.Api.Strongholds(generator);
+            Assert.NotEmpty(strongholds);
+            Assert.DoesNotContain(strongholds, hit => hit.X == 2708 && hit.Z == 10884);
+            Assert.DoesNotContain(strongholds, hit => hit.X == -20460 && hit.Z == 1092);
+        }
+    }
+
     [Fact]
     public void SeedMapSupportsJava26WorldGeneration()
     {
