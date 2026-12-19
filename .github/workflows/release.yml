@@ -180,8 +180,13 @@ jobs:
           set -euo pipefail
           VERSION="${{ steps.version.outputs.number }}"
           APP="dmgroot/Mofumofu.Launcher.app"
-          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" dist
-          cp -R publish/osx-x64/. "$APP/Contents/MacOS/"
+          mkdir -p "$APP/Contents" dist
+          # 发布产物已落在 publish/，构建目录里的 bin/obj 不再需要；
+          # 先清掉它们给 hdiutil 腾出镜像临时空间（runner 磁盘余量很紧）。
+          rm -rf */bin */obj tests/*/bin tests/*/obj
+          # 直接把发布目录搬进 .app，避免 cp 再复制一份同体积内容。
+          mv publish/osx-x64 "$APP/Contents/MacOS"
+          mkdir -p "$APP/Contents/Resources"
           {
             printf '<?xml version="1.0" encoding="UTF-8"?>\n'
             printf '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
@@ -200,21 +205,37 @@ jobs:
           ln -s /Applications dmgroot/Applications
           # 磁盘空间会直接影响 hdiutil：先把它记进日志，失败时才有据可查
           df -h . | tail -1
-          hdiutil create -volname "Mofumofu Launcher" \
-            -srcfolder dmgroot -format UDZO -o dist/Mofumofu-macOS-x64.dmg
+          for attempt in 1 2; do
+            if hdi_out=$(hdiutil create -volname "Mofumofu Launcher" \
+              -srcfolder dmgroot -format UDZO -o dist/Mofumofu-macOS-x64.dmg 2>&1); then
+              printf '%s\n' "$hdi_out"
+              break
+            fi
+            printf '%s\n' "$hdi_out"
+            if [ "$attempt" = 2 ]; then
+              hdi_one_line=$(printf '%s' "$hdi_out" | tr '\n' ' ' | cut -c1-400)
+              echo "::error title=macOS dmg failed::hdiutil create osx-x64 连续失败: $hdi_one_line"
+              df -h .
+              exit 1
+            fi
+            echo "hdiutil osx-x64 第 $attempt 次失败，清理残留后重试："
+            df -h .
+            rm -f dist/Mofumofu-macOS-x64.dmg
+            sleep 3
+          done
           du -sh dist/Mofumofu-macOS-x64.dmg
-          # 后面还要打 arm64 镜像：这里清掉 x64 的中间目录和发布输出。
-          # 两份自包含发布 + 两份 UDZO 同时躺在盘上会把 runner 空间吃干，
-          # 之前 osx-arm64 就是在 create 阶段直接失败。
-          rm -rf dmgroot publish/osx-x64
+          # 后面还要打 arm64 镜像：这里清掉 x64 的中间目录。
+          rm -rf dmgroot
 
       - name: Build dmg (osx-arm64)
         run: |
           set -euo pipefail
           VERSION="${{ steps.version.outputs.number }}"
           APP="dmgroot-arm/Mofumofu.Launcher.app"
-          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" dist
-          cp -R publish/osx-arm64/. "$APP/Contents/MacOS/"
+          mkdir -p "$APP/Contents" dist
+          rm -rf */bin */obj tests/*/bin tests/*/obj
+          mv publish/osx-arm64 "$APP/Contents/MacOS"
+          mkdir -p "$APP/Contents/Resources"
           {
             printf '<?xml version="1.0" encoding="UTF-8"?>\n'
             printf '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
@@ -233,8 +254,24 @@ jobs:
           ln -s /Applications dmgroot-arm/Applications
           df -h . | tail -1
           du -sh "$APP/Contents/MacOS"
-          hdiutil create -volname "Mofumofu Launcher" \
-            -srcfolder dmgroot-arm -format UDZO -o dist/Mofumofu-macOS-arm64.dmg
+          for attempt in 1 2; do
+            if hdi_out=$(hdiutil create -volname "Mofumofu Launcher" \
+              -srcfolder dmgroot-arm -format UDZO -o dist/Mofumofu-macOS-arm64.dmg 2>&1); then
+              printf '%s\n' "$hdi_out"
+              break
+            fi
+            printf '%s\n' "$hdi_out"
+            if [ "$attempt" = 2 ]; then
+              hdi_one_line=$(printf '%s' "$hdi_out" | tr '\n' ' ' | cut -c1-400)
+              echo "::error title=macOS dmg failed::hdiutil create osx-arm64 连续失败: $hdi_one_line"
+              df -h .
+              exit 1
+            fi
+            echo "hdiutil osx-arm64 第 $attempt 次失败，清理残留后重试："
+            df -h .
+            rm -f dist/Mofumofu-macOS-arm64.dmg
+            sleep 3
+          done
           du -sh dist/Mofumofu-macOS-arm64.dmg
 
       - name: Upload macOS artifacts
