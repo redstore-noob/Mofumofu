@@ -252,7 +252,7 @@ public sealed class PluginUsageTests : IDisposable
         string sandbox = Path.Combine(dataRoot, "Mofumofu", "plugin", "p1");
         string ipc = Path.Combine(Path.GetTempPath(), "mofu-ipc-test");
         string dotnetRoot = Path.Combine(home, ".dotnet");
-        Directory.CreateDirectory(dotnetRoot);
+        Directory.CreateDirectory(Path.Combine(dotnetRoot, "host"));
         string? previousDotnetRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
         Environment.SetEnvironmentVariable("DOTNET_ROOT", dotnetRoot);
         try

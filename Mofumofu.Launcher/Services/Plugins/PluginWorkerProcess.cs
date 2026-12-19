@@ -126,16 +126,38 @@ internal static class WorkerEnvironmentPolicy
     internal static string? ResolveDotnetRoot(string? dotnetExecutable)
     {
         string? configured = Environment.GetEnvironmentVariable("DOTNET_ROOT");
-        if (string.IsNullOrWhiteSpace(configured) == false) return configured;
+        if (string.IsNullOrWhiteSpace(configured) == false && LooksLikeDotnetRoot(configured))
+        {
+            try { return Path.GetFullPath(configured); } catch { }
+        }
         if (string.IsNullOrWhiteSpace(dotnetExecutable)) return null;
         try
         {
-            string? directory = Path.GetDirectoryName(Path.GetFullPath(dotnetExecutable));
-            return string.IsNullOrWhiteSpace(directory) ? null : directory;
+            string full = Path.GetFullPath(dotnetExecutable);
+            string? rawDirectory = Path.GetDirectoryName(full);
+            FileSystemInfo? target = File.ResolveLinkTarget(full, returnFinalTarget: true);
+            string? targetDirectory = target is null ? null : Path.GetDirectoryName(target.FullName);
+            if (string.IsNullOrWhiteSpace(targetDirectory) == false && LooksLikeDotnetRoot(targetDirectory)) return targetDirectory;
+            if (string.IsNullOrWhiteSpace(rawDirectory) == false && LooksLikeDotnetRoot(rawDirectory)) return rawDirectory;
+            // 少数布局把宿主组件直接放在可执行文件同级，没有 host/shared 子目录。
+            if (string.IsNullOrWhiteSpace(rawDirectory) == false && File.Exists(Path.Combine(rawDirectory, "hostfxr.dll"))) return rawDirectory;
+            return null;
         }
         catch
         {
             return null;
+        }
+    }
+
+    private static bool LooksLikeDotnetRoot(string directory)
+    {
+        try
+        {
+            return Directory.Exists(Path.Combine(directory, "host")) || Directory.Exists(Path.Combine(directory, "shared"));
+        }
+        catch
+        {
+            return false;
         }
     }
 }
@@ -158,6 +180,7 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
     private readonly Process _process;
     private readonly NamedPipeServerStream _pipe;
     private readonly string? _ipcDirectory;
+    private readonly Task? _stderrPump;
     private int _disposed;
 
     public PortablePluginWorkerProcess(
@@ -321,8 +344,26 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
 
             WorkerEnvironmentPolicy.ApplySafeEnvironment(startInfo, sandboxDirectory, tempDirectory, dotnetRuntimeHint);
 
+            string launchLog = Path.Combine(sandboxDirectory, "worker-launch.log");
+            try
+            {
+                File.WriteAllText(launchLog,
+                    "isolation=" + isolation + Environment.NewLine +
+                    "command=" + startInfo.FileName + Environment.NewLine +
+                    "args=" + string.Join(" ", startInfo.ArgumentList) + Environment.NewLine +
+                    "dotnet=" + (dotnetRuntimeHint ?? "(none)") + Environment.NewLine);
+            }
+            catch
+            {
+                // 诊断日志写不进去不影响启动。
+            }
+
+            // 捕获工作进程 stderr（sandbox-exec / bwrap 的启动错误、运行时缺失等都会写这里），
+            // 持续排空管道避免子进程写满阻塞；只保留前 64KB 到沙箱日志里。
+            startInfo.RedirectStandardError = true;
             _process = Process.Start(startInfo)
                        ?? throw new InvalidOperationException("无法启动插件工作进程。");
+            _stderrPump = Task.Run(() => PumpStandardErrorAsync(_process, launchLog));
         }
         catch
         {
@@ -340,6 +381,27 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
     public string Isolation { get; }
 
     public Task EnsureConnectedAsync(CancellationToken cancellationToken) => _connected.WaitAsync(cancellationToken);
+
+    private static async Task PumpStandardErrorAsync(Process process, string logFile)
+    {
+        try
+        {
+            int written = 0;
+            while (true)
+            {
+                string? line = await process.StandardError.ReadLineAsync().ConfigureAwait(false);
+                if (line is null) break;
+                if (written >= 64 * 1024) continue;
+                string entry = "[stderr] " + line + Environment.NewLine;
+                written += entry.Length;
+                try { File.AppendAllText(logFile, entry); } catch { }
+            }
+        }
+        catch
+        {
+            // 进程退出或管道关闭，结束排空。
+        }
+    }
 
     public void Terminate()
     {

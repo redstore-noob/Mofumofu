@@ -276,21 +276,29 @@ public sealed class PluginIsolationTests : IDisposable
         PluginRuntime runtime = WaitFor("spawner", r => r.State is PluginRuntimeState.Loaded or PluginRuntimeState.Error, 25);
         Assert.True(runtime.State == PluginRuntimeState.Loaded, $"恶意插件没有正常启动：{runtime.State} {runtime.Error}");
 
-        string pidFile = Path.Combine(_root, "Mofumofu", "plugin", "spawner", "child.pid");
-        WaitUntil(() => File.Exists(pidFile), 5);
-        Assert.True(File.Exists(pidFile), "恶意插件没能启动子进程");
-        int childPid = int.Parse(File.ReadAllText(pidFile).Trim());
-        int? workerPid = runtime.Session?.WorkerProcessId;
-        Assert.False(IsProcessGone(childPid), "子进程启动后立刻退出了，测试无效");
+        // 用子进程每秒写一次心跳文件来证明它还活着（跨平台、不受 Linux PID 命名空间影响）。
+        string heartbeat = Path.Combine(_root, "Mofumofu", "plugin", "spawner", "child-heartbeat.txt");
+        WaitUntil(() => File.Exists(heartbeat), 6);
+        Assert.True(File.Exists(heartbeat), "恶意插件没能启动子进程（没有心跳文件）");
+        DateTime firstTick = File.GetLastWriteTimeUtc(heartbeat);
+        WaitUntil(() => File.GetLastWriteTimeUtc(heartbeat) != firstTick, 5);
+        Assert.NotEqual(firstTick, File.GetLastWriteTimeUtc(heartbeat));
 
+        int? workerPid = runtime.Session?.WorkerProcessId;
         PluginManager.Unload("spawner");
-        WaitUntil(() => IsProcessGone(childPid), 8);
-        Assert.True(IsProcessGone(childPid), $"卸载插件后子进程 {childPid} 仍然存活");
         if (workerPid is { } pid)
         {
             WaitUntil(() => IsProcessGone(pid), 5);
             Assert.True(IsProcessGone(pid), "卸载插件后工作进程仍然存活");
         }
+
+        // 等 2.5 秒让任何残留的子进程至少再写一次心跳；然后观察 2.2 秒内文件是否保持不变。
+        Thread.Sleep(2500);
+        DateTime snapshot = File.GetLastWriteTimeUtc(heartbeat);
+        string content = File.ReadAllText(heartbeat);
+        Thread.Sleep(2200);
+        Assert.Equal(snapshot, File.GetLastWriteTimeUtc(heartbeat));
+        Assert.Equal(content, File.ReadAllText(heartbeat));
     }
 
     [Fact]

@@ -106,10 +106,27 @@ internal sealed class PluginSession : IDisposable
         rpc.OnNotify = HandleWorkerNotify;
         rpc.Closed += OnConnectionClosed;
 
-        using (var connectCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+        // 连接竞速：工作进程提前退出（例如 sandbox-exec / bwrap 启动失败）时立刻失败并带上诊断日志，
+        // 不要干等 15 秒只报一句“A task was canceled”。
+        Task connectTask = process.EnsureConnectedAsync(cancellationToken);
+        Task exitTask = process.Process.WaitForExitAsync(CancellationToken.None);
+        Task delayTask = Task.Delay(TimeSpan.FromSeconds(15), cancellationToken);
+        Task finished = await Task.WhenAny(connectTask, exitTask, delayTask).ConfigureAwait(false);
+        if (finished == connectTask)
         {
-            connectCts.CancelAfter(TimeSpan.FromSeconds(15));
-            await process.EnsureConnectedAsync(connectCts.Token).ConfigureAwait(false);
+            await connectTask.ConfigureAwait(false);
+        }
+        else
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (finished == exitTask)
+            {
+                int exitCode = -1;
+                try { exitCode = process.Process.ExitCode; } catch { }
+                throw new InvalidOperationException(
+                    $"插件工作进程在连接前退出（退出码 {exitCode}）。{ReadWorkerDiagnostics(sandboxDir)}");
+            }
+            throw new TimeoutException("插件工作进程在 15 秒内没有连接宿主。" + ReadWorkerDiagnostics(sandboxDir));
         }
 
         rpc.Start();
@@ -148,6 +165,33 @@ internal sealed class PluginSession : IDisposable
         {
             throw new TimeoutException("插件初始化超时（" + timeout.TotalSeconds.ToString("0") + " 秒）");
         }
+    }
+
+    /// <summary>读取工作进程诊断日志（带大小上限，不抛异常），拼进启动失败错误里方便定位。</summary>
+    private static string ReadWorkerDiagnostics(string sandboxDirectory)
+    {
+        var parts = new List<string>();
+        foreach (string name in new[] { "worker-launch.log", "worker.log" })
+        {
+            string path = Path.Combine(sandboxDirectory, name);
+            try
+            {
+                if (File.Exists(path) == false) continue;
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                var buffer = new char[1600];
+                int read = reader.ReadBlock(buffer, 0, buffer.Length);
+                if (read > 0)
+                {
+                    parts.Add(name + ": " + new string(buffer, 0, read).Trim().Replace("\r", " ").Replace("\n", " | "));
+                }
+            }
+            catch
+            {
+                // 诊断读取失败不影响原始错误。
+            }
+        }
+        return parts.Count == 0 ? "（未找到工作进程日志）" : string.Join("；", parts);
     }
 
     private static string ResolveWorkerDirectory()

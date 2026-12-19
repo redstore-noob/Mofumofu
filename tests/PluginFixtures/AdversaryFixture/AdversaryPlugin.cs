@@ -338,14 +338,20 @@ public sealed class AdversaryPlugin : IMofuPlugin
 
             case "spawn-sleep":
             {
-                // 启动一个长命子进程并留下 pid，验证宿主的进程树清理（Job / bwrap --unshare-pid / Kill tree）。
-                ProcessStartInfo info = OperatingSystem.IsWindows()
-                    ? new ProcessStartInfo("cmd.exe", "/c ping -n 60 127.0.0.1 >nul")
-                    : new ProcessStartInfo("/bin/sh");
-                if (OperatingSystem.IsWindows() == false)
+                // 启动一个持续写心跳文件的长命子进程，验证宿主卸载时把整个进程树清理掉。
+                // 用文件心跳而不是 pid：Linux bwrap 的新 PID 命名空间里读到的 pid 在宿主里没有意义。
+                string heartbeat = Path.Combine(sandbox, "child-heartbeat.txt");
+                ProcessStartInfo info;
+                if (OperatingSystem.IsWindows())
                 {
+                    info = new ProcessStartInfo("cmd.exe",
+                        "/c for /l %i in (1,1,120) do @(echo tick> \"" + heartbeat + "\" & ping -n 2 127.0.0.1 >nul)");
+                }
+                else
+                {
+                    info = new ProcessStartInfo("/bin/sh");
                     info.ArgumentList.Add("-c");
-                    info.ArgumentList.Add("sleep 60");
+                    info.ArgumentList.Add("while true; do echo tick > " + ShellQuote(heartbeat) + "; sleep 1; done");
                 }
                 info.UseShellExecute = false;
                 info.CreateNoWindow = true;
