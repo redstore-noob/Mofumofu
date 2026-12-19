@@ -321,8 +321,10 @@ internal sealed class PluginSession : IDisposable
             }
         }
 
-        try { _rpc?.Dispose(); } catch { }
+        // 先终止整个工作进程树，再关闭管道：反过来（先关管道）会让工作进程先正常退出，
+        // macOS 上根进程已退出时就无法枚举并清理它已经拉起、被重新挂到 launchd 的子孙进程。
         try { _process?.Dispose(); } catch { }
+        try { _rpc?.Dispose(); } catch { }
         _rpc = null;
         _process = null;
 
