@@ -275,18 +275,25 @@ public class MofuDialogHost : Panel
             }
         }
 
-        DispatcherTimer.RunOnce(
-            () =>
-            {
-                Children.Clear();
-                _card = null;
-                _scrimDim = null;
-                _popover = false;
-                IsVisible = false;
-                _closing = false;
-                Manager.RaiseDismissed();
-            },
-            TimeSpan.FromMilliseconds(160));
+        // 关闭动画被总开关关掉时直接收尾，不再空等 160ms 的收起计时器。
+        if (!UiAnimations.Enabled)
+        {
+            CompleteDismiss();
+            return;
+        }
+
+        DispatcherTimer.RunOnce(CompleteDismiss, TimeSpan.FromMilliseconds(160));
+    }
+
+    private void CompleteDismiss()
+    {
+        Children.Clear();
+        _card = null;
+        _scrimDim = null;
+        _popover = false;
+        IsVisible = false;
+        _closing = false;
+        Manager.RaiseDismissed();
     }
 
     protected override void OnKeyDown(KeyEventArgs e)

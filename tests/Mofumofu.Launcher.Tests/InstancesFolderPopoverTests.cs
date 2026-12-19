@@ -91,6 +91,8 @@ public sealed class InstancesFolderPopoverTests
             ViewSmokeTests.Prepare();
             using var folders = new MinecraftFolders();
 
+            bool previousAnimations = UiAnimations.Enabled;
+            UiAnimations.Enabled = false;
             var view = new InstancesView();
             var host = new MofuDialogHost();
             var window = new Window { Width = 1400, Height = 900, Content = new Panel { Children = { view, host } } };
@@ -106,7 +108,7 @@ public sealed class InstancesFolderPopoverTests
 
                 Assert.True(SamePath(folders.Extra, YamlRead.GameDirectory));
                 Assert.False(MofuPopover.IsOpen(popover));
-                PumpUntil(() => !host.IsVisible, "弹层应在收起动画结束后离开宿主");
+                PumpUntil(() => !host.IsVisible, "弹层应关闭并离开宿主");
                 Assert.Empty(host.GetVisualDescendants().OfType<GameDirectoryPopover>());
 
                 // 芯片和实例列表都换成新目录
@@ -118,6 +120,7 @@ public sealed class InstancesFolderPopoverTests
             {
                 window.Close();
                 Dispatcher.UIThread.RunJobs();
+                UiAnimations.Enabled = previousAnimations;
             }
         });
     }
