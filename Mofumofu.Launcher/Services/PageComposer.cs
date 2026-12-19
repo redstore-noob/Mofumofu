@@ -6,7 +6,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using MofuCore.Log;
-using Mofumofu.ExtensionAPI.Data;
+using Mofumofu.ExtensionAPI;
 
 namespace Mofumofu.Launcher.Services;
 

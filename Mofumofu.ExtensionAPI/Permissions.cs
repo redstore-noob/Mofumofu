@@ -18,8 +18,8 @@ public enum PluginPermission
 }
 
 /// <summary>
-/// 权限区名字符串常量。宿主按这些字符串比对 manifest 的 permissions 并做运行时校验，
-/// 插件应引用这里的常量而非自行拼写；字面值必须与宿主权限检查完全一致，请勿改动。
+/// 权限区名字符串常量。宿主按这些字符串比对清单的 permissions 并做运行时校验，
+/// 插件应引用这里的常量而非自行拼写；字面值必须与宿主权限检查完全一致。
 /// </summary>
 public static class PluginPermissionZones
 {
@@ -31,10 +31,9 @@ public static class PluginPermissionZones
     public const string Readonly = "readonly";
     public const string ServerStatus = "serverStatus";
     public const string InstanceWrite = "instanceWrite";
-    /// <summary>字面值与宿主 PluginPermissions.Launch 一致，请勿改动。</summary>
     public const string Launch = "launch";
 
-    /// <summary>不暴露内部可变数组。</summary>
+    /// <summary>全部权限区名字；不暴露内部可变数组。</summary>
     public static IReadOnlyList<string> All { get; } = Array.AsReadOnly(new[]
     {
         Notify, Widget, Network, NetworkReadonly, Storage, Readonly, ServerStatus, InstanceWrite, Launch,
@@ -44,7 +43,7 @@ public static class PluginPermissionZones
     public static bool IsKnown(string? zone) =>
         zone is not null && All.Contains(zone, StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>未在下表中列出的值一律抛异常，因此 null / 未知区名需先经 <see cref="Match"/> 过滤。</summary>
+    /// <summary>未在枚举中列出的值一律抛异常，因此 null / 未知区名需先经 <see cref="Match"/> 过滤。</summary>
     public static string NameOf(PluginPermission permission) => permission switch
     {
         PluginPermission.Notify => Notify,
@@ -63,22 +62,23 @@ public static class PluginPermissionZones
     public static PluginPermission? Match(string? zone)
     {
         foreach (PluginPermission value in Enum.GetValues<PluginPermission>())
+        {
             if (string.Equals(NameOf(value), zone, StringComparison.OrdinalIgnoreCase))
+            {
                 return value;
+            }
+        }
         return null;
     }
 }
 
 /// <summary>
 /// 插件调用了未声明或已被玩家关闭权限的能力时，宿主抛出本异常。
-/// 插件可在 manifest 声明 permissions 后重试，或引导玩家到 设置→插件 打开对应开关。
+/// 插件可在清单声明 permissions 后重试，或引导玩家到 插件页 打开对应开关。
 /// </summary>
 public sealed class PluginPermissionException : Exception
 {
-    /// <summary>
-    /// 所需权限区名；取值应为 <see cref="PluginPermissionZones"/> 中的常量。
-    /// 未知区名应按未授权处理（fail-closed），强类型判断用 <see cref="PermissionKind"/>。
-    /// </summary>
+    /// <summary>所需权限区名；取值应为 <see cref="PluginPermissionZones"/> 中的常量。</summary>
     public string Permission { get; }
 
     /// <summary>宿主下发未知区名时为 null。</summary>
@@ -93,5 +93,7 @@ public sealed class PluginPermissionException : Exception
 
     /// <summary>推荐用这个重载，避免裸字符串拼写错误。</summary>
     public PluginPermissionException(PluginPermission permission, string message)
-        : this(PluginPermissionZones.NameOf(permission), message) { }
+        : this(PluginPermissionZones.NameOf(permission), message)
+    {
+    }
 }

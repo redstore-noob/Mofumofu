@@ -6,6 +6,16 @@
 
 ## 0.5.2
 
+### 插件 API 1.0
+
+- **契约整合为 1.0**：删除原有 `UI / Data / Tools / Game / Downloads / Java / Actions / Sandbox` 子命名空间，全部类型收拢到单一命名空间 `Mofumofu.ExtensionAPI`，插件只需一句 `using Mofumofu.ExtensionAPI;`；契约库仍不依赖 Avalonia。
+- **按域分组的入口**：`IPluginContext` 提供 `UI`（`Popup / Pages / Widgets / Taskbar / Tray / Wallpaper / Styles / Theme / Icons`）、`Game`、`Instances`、`Downloads`、`Config`、`Sandbox`、`Host` 以及 `Log(string)`。
+- **入口与钩子重命名**：`IMofuPlugin.Type` 改为 `Kind`（枚举改名 `PluginType`，避免与 `System.Type` 撞名）；`ILaunchAction` 改为 `ILaunchHook`，`ILaunchContext` 用 `TryAddJvmArgument` 受控追加 JVM 参数；下载任务完成 / 失败由旧钩子接口改为 `IDownloads.TaskCompleted` / `TaskFailed` 事件（`networkReadonly` 权限）。
+- **版本规则写进契约**：新增 `PluginApi`（`Major = 1` / `Minor = 0` / `Patch = 0`、`Version`、`VersionText`）。破坏性变更主版本 +1（宿主只加载主版本一致的插件）；新增 API 次版本 +1（新增接口成员必须带默认实现，次版本高于宿主拒绝加载）；不改变契约的修正修订号 +1。宿主 `HostApiVersion` 直接引用 `PluginApi.Version`。
+- **权限与协议同步**：`PluginPermission` / `PluginPermissionZones` 保持 9 个权限区并加入强类型匹配；`PluginRpc`、`Mofumofu.PluginHost` 工作进程与宿主侧会话全部改写到 1.0 方法名与 DTO。
+- **官方示例重写**：`Mofumofu.Extension.MofuPulse` 改用 1.0 API（响应式小组件、沙箱配置与密钥、页面与创作中心工具、主题跟随），清单 `apiVersion` 改为 `1.0.0`。
+- **测试与文档**：测试夹具与兼容性用例改为 1.0（固化单命名空间、`IMofuPlugin` 五成员、版本门与权限区列表）；`docs/Extension_Guide` 全部章节与 README 同步到 API 1.0。
+
 ### preview1
 
 - **OreUI 设置页**：修复两套 UI 拆分后，OreUI 外观设置里仍显示 NekoUI 专属的「面板毛玻璃 / 面板不透明度 / 背景不透明度」三个无效开关的问题，现已在 OreUI 设计下隐藏，NekoUI 设置页保持可用。

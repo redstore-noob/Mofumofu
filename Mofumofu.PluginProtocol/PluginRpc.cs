@@ -1,71 +1,78 @@
 using System.Text.Json;
-using Mofumofu.ExtensionAPI.Data;
-using Mofumofu.ExtensionAPI.Tools;
-using Mofumofu.ExtensionAPI.UI;
+using Mofumofu.ExtensionAPI;
 
 namespace Mofumofu.PluginProtocol;
 
-/// <summary>插件工作进程 → 宿主 的请求方法名。</summary>
+/// <summary>插件工作进程 → 宿主 的请求方法名（API 1.0）。</summary>
 public static class PluginHostApi
 {
     public const string Log = "log";
-    public const string IconHas = "icon.has";
-    public const string IconKinds = "icon.kinds";
+    public const string IconHas = "icons.has";
+    public const string IconKinds = "icons.kinds";
+
     public const string PopupToast = "popup.toast";
     public const string PopupDialog = "popup.dialog";
-    public const string PageContentAdd = "pageContent.add";
-    public const string PageRegister = "page.register";
-    public const string CreatorToolRegister = "creatorTool.register";
-    public const string WidgetAdd = "widget.add";
-    public const string WidgetAddResponsive = "widget.addResponsive";
-    public const string WidgetTitleEdit = "widget.titleEdit";
-    public const string WidgetEdit = "widget.edit";
-    public const string WallpaperTakeover = "wallpaper.takeover";
-    public const string StyleEditXaml = "style.editXaml";
-    public const string StyleEditPath = "style.editPath";
-    public const string TaskbarAddWidget = "taskbar.addWidget";
+
+    public const string PagesInject = "pages.inject";
+    public const string PagesRegister = "pages.register";
+    public const string PagesRegisterTool = "pages.registerTool";
+
+    public const string WidgetsAdd = "widgets.add";
+    public const string WidgetsAddResponsive = "widgets.addResponsive";
+    public const string WidgetsEdit = "widgets.edit";
+    public const string WidgetsSetTitle = "widgets.setTitle";
+
+    public const string TaskbarAdd = "taskbar.add";
     public const string TaskbarNavigateTo = "taskbar.navigateTo";
-    public const string SystemTrayAddMenuItem = "systemTray.addMenuItem";
-    public const string SystemTrayNotify = "systemTray.notify";
+    public const string TrayAddMenuItem = "tray.addMenuItem";
+    public const string TrayNotify = "tray.notify";
+    public const string WallpaperTakeOver = "wallpaper.takeOver";
+    public const string StylesAddXaml = "styles.addXaml";
+    public const string StylesAddFile = "styles.addFile";
+
     public const string Dispose = "dispose";
+
     public const string ThemeGet = "theme.get";
     public const string ThemeSubscribe = "theme.subscribe";
+
     public const string GameGetInstances = "game.getInstances";
     public const string GameGetSelectedInstance = "game.getSelectedInstance";
     public const string GameLaunchSelected = "game.launchSelected";
     public const string GameIsRunning = "game.isRunning";
     public const string GameSubscribe = "game.subscribe";
-    public const string InstanceGetMods = "instance.getMods";
-    public const string InstanceSetModEnabled = "instance.setModEnabled";
-    public const string InstanceDeleteMod = "instance.deleteMod";
-    public const string DownloadGetVersions = "download.getVersions";
-    public const string DownloadGetLoaderVersions = "download.getLoaderVersions";
-    public const string DownloadInstance = "download.instance";
-    public const string ResourceSearch = "resource.search";
-    public const string ResourceGetFiles = "resource.getFiles";
-    public const string ResourceDownload = "resource.download";
-    public const string ResourceDownloadCurseForge = "resource.downloadCurseForge";
-    public const string JavaSupportedVersions = "java.supportedVersions";
-    public const string JavaGetAvailable = "java.getAvailable";
-    public const string JavaInstall = "java.install";
-    public const string JavaGetInstalled = "java.getInstalled";
-    public const string TaskGet = "task.get";
-    public const string TaskCancel = "task.cancel";
-    public const string TaskSetPaused = "task.setPaused";
-    public const string ConfigAdd = "config.add";
-    public const string ConfigRemove = "config.remove";
+
+    public const string InstancesGetMods = "instances.getMods";
+    public const string InstancesSetModEnabled = "instances.setModEnabled";
+    public const string InstancesDeleteMod = "instances.deleteMod";
+
+    public const string DownloadsGetVersions = "downloads.getVersions";
+    public const string DownloadsGetLoaderVersions = "downloads.getLoaderVersions";
+    public const string DownloadsInstallInstance = "downloads.installInstance";
+    public const string DownloadsSearchResources = "downloads.searchResources";
+    public const string DownloadsGetResourceFiles = "downloads.getResourceFiles";
+    public const string DownloadsDownloadResource = "downloads.downloadResource";
+    public const string DownloadsDownloadCurseForgeMod = "downloads.downloadCurseForgeMod";
+    public const string DownloadsSupportedJavaMajors = "downloads.supportedJavaMajors";
+    public const string DownloadsGetJavaRuntimes = "downloads.getJavaRuntimes";
+    public const string DownloadsInstallJava = "downloads.installJava";
+    public const string DownloadsGetInstalledJava = "downloads.getInstalledJava";
+    public const string TasksGet = "tasks.get";
+    public const string TasksCancel = "tasks.cancel";
+    public const string TasksSetPaused = "tasks.setPaused";
+    public const string TasksSubscribe = "tasks.subscribe";
+
     public const string ConfigGet = "config.get";
-    public const string LogWriteAdd = "logWrite.add";
-    public const string MemoryRemaining = "memory.remaining";
-    public const string ServerStatusGet = "serverStatus.get";
-    public const string SandboxId = "sandbox.id";
-    public const string SandboxDataDirectory = "sandbox.dataDirectory";
+    public const string ConfigSet = "config.set";
+    public const string ConfigRemove = "config.remove";
+
     public const string SandboxResolvePath = "sandbox.resolvePath";
     public const string SandboxContains = "sandbox.contains";
     public const string SandboxGetSecret = "sandbox.getSecret";
     public const string SandboxSetSecret = "sandbox.setSecret";
     public const string SandboxRemoveSecret = "sandbox.removeSecret";
+
     public const string HostInfo = "host.info";
+    public const string HostServerStatus = "host.serverStatus";
 }
 
 /// <summary>宿主 → 插件工作进程 的请求方法名。</summary>
@@ -100,11 +107,11 @@ public static class PluginNotify
     /// <summary>宿主 → 插件：启动钩子 - 游戏正常结束。</summary>
     public const string GameStopped = "hook.gameStopped";
 
-    /// <summary>宿主 → 插件：下载完成钩子。</summary>
-    public const string DownloadCompleted = "hook.downloadCompleted";
+    /// <summary>宿主 → 插件：下载任务完成。</summary>
+    public const string TaskCompleted = "downloads.taskCompleted";
 
-    /// <summary>宿主 → 插件：下载失败钩子。</summary>
-    public const string DownloadFailed = "hook.downloadFailed";
+    /// <summary>宿主 → 插件：下载任务失败。</summary>
+    public const string TaskFailed = "downloads.taskFailed";
 }
 
 // ---------------------------------------------------------------------------
@@ -112,9 +119,7 @@ public static class PluginNotify
 // ---------------------------------------------------------------------------
 
 public sealed class RpcLogArgs { public string Message { get; set; } = string.Empty; }
-
 public sealed class RpcKindArgs { public string Kind { get; set; } = string.Empty; }
-
 public sealed class RpcToastArgs { public string Message { get; set; } = string.Empty; }
 
 public sealed class RpcDialogArgs
@@ -123,7 +128,7 @@ public sealed class RpcDialogArgs
     public UiNode Content { get; set; } = new();
 }
 
-public sealed class RpcPageContentAddArgs
+public sealed class RpcPagesInjectArgs
 {
     public string PageId { get; set; } = string.Empty;
     public PageSlot Slot { get; set; }
@@ -131,15 +136,15 @@ public sealed class RpcPageContentAddArgs
     public string Handle { get; set; } = string.Empty;
 }
 
-public sealed class RpcPageRegisterArgs
+public sealed class RpcPagesRegisterArgs
 {
-    public string PageName { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
     public UiNode? Icon { get; set; }
     public bool IsTool { get; set; }
     public string Handle { get; set; } = string.Empty;
 }
 
-public sealed class RpcCreatorToolRegisterArgs
+public sealed class RpcPagesRegisterToolArgs
 {
     public string Id { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
@@ -148,32 +153,55 @@ public sealed class RpcCreatorToolRegisterArgs
     public string Handle { get; set; } = string.Empty;
 }
 
-public sealed class RpcWidgetAddArgs
+public sealed class RpcWidgetsAddArgs
 {
     public string Id { get; set; } = string.Empty;
-    public UiNode Widget { get; set; } = new();
+    public UiNode Content { get; set; } = new();
     public string Handle { get; set; } = string.Empty;
 }
 
-public sealed class RpcWidgetAddResponsiveArgs
+public sealed class RpcWidgetsAddResponsiveArgs
 {
     public string Id { get; set; } = string.Empty;
     public string Handle { get; set; } = string.Empty;
 }
 
-public sealed class RpcWidgetTitleEditArgs
+public sealed class RpcWidgetsEditArgs
 {
     public string Id { get; set; } = string.Empty;
-    public string NewTitle { get; set; } = string.Empty;
+    public UiNode Content { get; set; } = new();
 }
 
-public sealed class RpcWidgetEditArgs
+public sealed class RpcWidgetsSetTitleArgs
 {
     public string Id { get; set; } = string.Empty;
-    public UiNode Widget { get; set; } = new();
+    public string Title { get; set; } = string.Empty;
 }
 
-public sealed class RpcWallpaperTakeoverArgs
+public sealed class RpcTaskbarAddArgs
+{
+    public string Id { get; set; } = string.Empty;
+    public UiNode Icon { get; set; } = new();
+    public string CallbackId { get; set; } = string.Empty;
+    public string Handle { get; set; } = string.Empty;
+}
+
+public sealed class RpcNavigateArgs { public string PageId { get; set; } = string.Empty; }
+
+public sealed class RpcTrayMenuItemArgs
+{
+    public string Label { get; set; } = string.Empty;
+    public string CallbackId { get; set; } = string.Empty;
+    public string Handle { get; set; } = string.Empty;
+}
+
+public sealed class RpcTrayNotifyArgs
+{
+    public string Title { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
+}
+
+public sealed class RpcWallpaperArgs
 {
     public UiNode Content { get; set; } = new();
     public string Handle { get; set; } = string.Empty;
@@ -191,40 +219,16 @@ public sealed class RpcStylePathArgs
     public string Handle { get; set; } = string.Empty;
 }
 
-public sealed class RpcTaskbarAddArgs
-{
-    public string Id { get; set; } = string.Empty;
-    public UiNode Icon { get; set; } = new();
-    public string CallbackId { get; set; } = string.Empty;
-    public string Handle { get; set; } = string.Empty;
-}
-
-public sealed class RpcNavigateArgs { public string PageId { get; set; } = string.Empty; }
-
-public sealed class RpcMenuItemArgs
-{
-    public string Label { get; set; } = string.Empty;
-    public string CallbackId { get; set; } = string.Empty;
-    public string Handle { get; set; } = string.Empty;
-}
-
-public sealed class RpcNotificationArgs
-{
-    public string Title { get; set; } = string.Empty;
-    public string Message { get; set; } = string.Empty;
-}
-
 public sealed class RpcHandleArgs { public string Handle { get; set; } = string.Empty; }
 
 public sealed class RpcThemeState
 {
-    public string AccentColorHex { get; set; } = "#2F88FF";
-    public string ThemeMode { get; set; } = "dark";
+    public string AccentHex { get; set; } = "#2F88FF";
+    public string Mode { get; set; } = "dark";
     public bool IsLight { get; set; }
 }
 
 public sealed class RpcGameExitedArgs { public int ExitCode { get; set; } }
-
 public sealed class RpcInstanceArgs { public string InstanceId { get; set; } = string.Empty; }
 
 public sealed class RpcModSetArgs
@@ -246,13 +250,13 @@ public sealed class RpcLoaderVersionsArgs
     public string GameVersion { get; set; } = string.Empty;
 }
 
-public sealed class RpcInstanceDownloadArgs
+public sealed class RpcInstallInstanceArgs
 {
-    public InstanceDownloadRequest Request { get; set; } = new(string.Empty);
+    public InstanceInstallRequest Request { get; set; } = new(string.Empty);
     public string? ProgressId { get; set; }
 }
 
-public sealed class RpcResourceSearchArgs
+public sealed class RpcSearchResourcesArgs
 {
     public string Query { get; set; } = string.Empty;
     public ResourceKind Kind { get; set; }
@@ -269,7 +273,7 @@ public sealed class RpcResourceFilesArgs
     public string? Loader { get; set; }
 }
 
-public sealed class RpcResourceDownloadArgs
+public sealed class RpcDownloadResourceArgs
 {
     public string VersionId { get; set; } = string.Empty;
     public ResourceKind Kind { get; set; }
@@ -309,11 +313,8 @@ public sealed class RpcConfigSetArgs
 }
 
 public sealed class RpcConfigKeyArgs { public string Key { get; set; } = string.Empty; }
-
 public sealed class RpcServerStatusArgs { public string ServerUrl { get; set; } = string.Empty; }
-
 public sealed class RpcSandboxResolveArgs { public string RelativePath { get; set; } = string.Empty; }
-
 public sealed class RpcSandboxContainsArgs { public string Path { get; set; } = string.Empty; }
 
 public sealed class RpcSecretGetResult
@@ -337,6 +338,7 @@ public sealed class RpcHostInfoData
     public int InstanceCount { get; set; }
     public int AccountCount { get; set; }
     public string ThemeName { get; set; } = string.Empty;
+    public int RemainingMemoryMb { get; set; }
 }
 
 public sealed class RpcPluginInitArgs
@@ -355,8 +357,7 @@ public sealed class RpcPluginInitArgs
 public sealed class RpcPluginInitResult
 {
     public bool Accepted { get; set; }
-    public bool LaunchAction { get; set; }
-    public bool DownloadAction { get; set; }
+    public bool LaunchHook { get; set; }
     public string? ExtensionType { get; set; }
     public string? Error { get; set; }
 }
@@ -392,11 +393,10 @@ public sealed class RpcLaunchHookResult
     public string? Error { get; set; }
 }
 
-public sealed class RpcGameStoppedArgs { public GameSessionData Session { get; set; } = null!; }
-
+public sealed class RpcGameStoppedArgs { public GameSession Session { get; set; } = null!; }
 public sealed class RpcGameCrashedArgs { public string CrashedLog { get; set; } = string.Empty; }
 
-public sealed class RpcDownloadHookArgs
+public sealed class RpcTaskHookArgs
 {
     public int TaskNumber { get; set; }
     public string Title { get; set; } = string.Empty;

@@ -2,9 +2,6 @@ using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
 using Mofumofu.ExtensionAPI;
-using Mofumofu.ExtensionAPI.Actions;
-using Mofumofu.ExtensionAPI.Data;
-using Mofumofu.ExtensionAPI.UI;
 using Mofumofu.PluginProtocol;
 
 namespace Mofumofu.PluginHost;
@@ -19,11 +16,7 @@ internal sealed class CallbackRegistry
 
     public string Register(Action<CallbackArgs> handler)
     {
-        if (_handlers.Count >= MaxCallbacks)
-        {
-            throw new InvalidOperationException("回调数量超过上限。");
-        }
-
+        if (_handlers.Count >= MaxCallbacks) throw new InvalidOperationException("回调数量超过上限。");
         string id = "cb" + Interlocked.Increment(ref _next);
         _handlers[id] = handler;
         return id;
@@ -32,14 +25,8 @@ internal sealed class CallbackRegistry
     public void Invoke(string id, string? text, bool? flag)
     {
         if (!_handlers.TryGetValue(id, out Action<CallbackArgs>? handler)) return;
-        try
-        {
-            handler(new CallbackArgs(text, flag));
-        }
-        catch (Exception error)
-        {
-            Console.Error.WriteLine("[plugin] 回调异常：" + error);
-        }
+        try { handler(new CallbackArgs(text, flag)); }
+        catch (Exception error) { Console.Error.WriteLine("[plugin] 回调异常：" + error); }
     }
 }
 
@@ -79,14 +66,8 @@ internal sealed class PluginWorker
         string id = "p" + Interlocked.Increment(ref _nextProgress);
         _progress[id] = value =>
         {
-            try
-            {
-                progress.Report(parse(value));
-            }
-            catch (Exception error)
-            {
-                Console.Error.WriteLine("[plugin] 进度回调异常：" + error.Message);
-            }
+            try { progress.Report(parse(value)); }
+            catch (Exception error) { Console.Error.WriteLine("[plugin] 进度回调异常：" + error.Message); }
         };
         return id;
     }
@@ -108,10 +89,7 @@ internal sealed class PluginWorker
         lock (_factoriesGate) _responsiveFactories[handle] = factory;
     }
 
-    /// <summary>
-    /// 把节点树里的委托换成回调标识，并限制树的深度与节点数。
-    /// 返回的树只含纯数据，可以安全序列化后交给宿主渲染。
-    /// </summary>
+    /// <summary>把节点树里的委托换成回调标识，并限制树的深度与节点数；返回的树只含纯数据。</summary>
     public UiNode Bind(UiNode root)
     {
         if (root is null) throw new ArgumentNullException(nameof(root));
@@ -192,18 +170,12 @@ internal sealed class PluginWorker
         {
             string directory = Path.GetFullPath(args.PluginDirectory);
             string? dllPath = ResolveDllPath(directory);
-            if (dllPath is null)
-            {
-                return new RpcPluginInitResult { Accepted = false, Error = "插件目录里没有 DLL" };
-            }
+            if (dllPath is null) return new RpcPluginInitResult { Accepted = false, Error = "插件目录里没有 DLL" };
 
             var alc = new PluginAssemblyLoadContext(args.Id, directory);
             Assembly assembly = alc.LoadFromAssemblyPath(Path.GetFullPath(dllPath));
             Type? entryType = FindPluginEntry(assembly);
-            if (entryType is null)
-            {
-                return new RpcPluginInitResult { Accepted = false, Error = "extension.dll 中没有 IMofuPlugin 实现" };
-            }
+            if (entryType is null) return new RpcPluginInitResult { Accepted = false, Error = "extension.dll 中没有 IMofuPlugin 实现" };
 
             if (Activator.CreateInstance(entryType) is not IMofuPlugin instance)
             {
@@ -226,8 +198,7 @@ internal sealed class PluginWorker
                 return new RpcPluginInitResult
                 {
                     Accepted = false,
-                    LaunchAction = instance is ILaunchAction,
-                    DownloadAction = instance is IDownloadAction,
+                    LaunchHook = instance is ILaunchHook,
                     Error = error.Message,
                 };
             }
@@ -235,9 +206,8 @@ internal sealed class PluginWorker
             return new RpcPluginInitResult
             {
                 Accepted = accepted,
-                LaunchAction = instance is ILaunchAction,
-                DownloadAction = instance is IDownloadAction,
-                ExtensionType = instance.ExtensionType.ToString(),
+                LaunchHook = instance is ILaunchHook,
+                ExtensionType = instance.Kind.ToString(),
                 Error = accepted ? null : "插件 Init 返回 false，拒绝加载",
             };
         }
@@ -268,14 +238,8 @@ internal sealed class PluginWorker
     private static Type? FindPluginEntry(Assembly assembly)
     {
         Type[] types;
-        try
-        {
-            types = assembly.GetTypes();
-        }
-        catch (ReflectionTypeLoadException error)
-        {
-            types = error.Types.Where(t => t is not null).Select(t => t!).ToArray();
-        }
+        try { types = assembly.GetTypes(); }
+        catch (ReflectionTypeLoadException error) { types = error.Types.Where(t => t is not null).Select(t => t!).ToArray(); }
 
         return types.FirstOrDefault(t =>
             t is { IsAbstract: false, IsInterface: false } && typeof(IMofuPlugin).IsAssignableFrom(t));
@@ -315,10 +279,7 @@ internal sealed class PluginWorker
 
     private async Task<RpcLaunchHookResult> HandleLaunchHookAsync(RpcLaunchHookArgs args, CancellationToken cancellationToken)
     {
-        if (_instance is not ILaunchAction hook)
-        {
-            return new RpcLaunchHookResult { Allow = true };
-        }
+        if (_instance is not ILaunchHook hook) return new RpcLaunchHookResult { Allow = true };
 
         var context = new LaunchContextProxy(args);
         try
@@ -362,10 +323,7 @@ internal sealed class PluginWorker
                 case PluginNotify.Progress:
                 {
                     RpcProgressArgs? args = ProtocolJson.FromElement<RpcProgressArgs>(parameters);
-                    if (args is not null && _progress.TryGetValue(args.ProgressId, out Action<JsonElement>? sink))
-                    {
-                        sink(args.Value);
-                    }
+                    if (args is not null && _progress.TryGetValue(args.ProgressId, out Action<JsonElement>? sink)) sink(args.Value);
                     break;
                 }
 
@@ -383,44 +341,35 @@ internal sealed class PluginWorker
 
                 case PluginNotify.GameCrashed:
                 {
-                    if (_instance is ILaunchAction hook)
+                    if (_instance is ILaunchHook hook)
                     {
                         string log = ProtocolJson.FromElement<RpcGameCrashedArgs>(parameters)?.CrashedLog ?? string.Empty;
-                        HookGuard(() => hook.GameCrashedHook(log));
+                        HookGuard(() => hook.GameCrashed(log));
                     }
                     break;
                 }
 
                 case PluginNotify.GameStopped:
                 {
-                    if (_instance is ILaunchAction hook)
+                    if (_instance is ILaunchHook hook)
                     {
-                        GameSessionData? session = ProtocolJson.FromElement<RpcGameStoppedArgs>(parameters)?.Session;
-                        if (session is not null) HookGuard(() => hook.GameStoppedHook(session));
+                        GameSession? session = ProtocolJson.FromElement<RpcGameStoppedArgs>(parameters)?.Session;
+                        if (session is not null) HookGuard(() => hook.GameStopped(session));
                     }
                     break;
                 }
 
-                case PluginNotify.DownloadCompleted:
+                case PluginNotify.TaskCompleted:
                 {
-                    if (_instance is IDownloadAction action)
-                    {
-                        RpcDownloadHookArgs? args = ProtocolJson.FromElement<RpcDownloadHookArgs>(parameters);
-                        if (args is not null) HookGuard(() => action.DownloadCompletedHook(args.TaskNumber, args.Title));
-                    }
+                    RpcTaskHookArgs? args = ProtocolJson.FromElement<RpcTaskHookArgs>(parameters);
+                    if (args is not null) _context?.RaiseTaskCompleted(args.TaskNumber, args.Title);
                     break;
                 }
 
-                case PluginNotify.DownloadFailed:
+                case PluginNotify.TaskFailed:
                 {
-                    if (_instance is IDownloadAction action)
-                    {
-                        RpcDownloadHookArgs? args = ProtocolJson.FromElement<RpcDownloadHookArgs>(parameters);
-                        if (args is not null)
-                        {
-                            HookGuard(() => action.DownloadFailedHook(args.TaskNumber, args.Title, args.Reason ?? string.Empty));
-                        }
-                    }
+                    RpcTaskHookArgs? args = ProtocolJson.FromElement<RpcTaskHookArgs>(parameters);
+                    if (args is not null) _context?.RaiseTaskFailed(args.TaskNumber, args.Title, args.Reason ?? string.Empty);
                     break;
                 }
             }
@@ -433,19 +382,11 @@ internal sealed class PluginWorker
 
     private static void HookGuard(Action hook)
     {
-        try
-        {
-            hook();
-        }
-        catch (Exception error)
-        {
-            Console.Error.WriteLine("[plugin] 钩子异常：" + error.Message);
-        }
+        try { hook(); }
+        catch (Exception error) { Console.Error.WriteLine("[plugin] 钩子异常：" + error.Message); }
     }
 
-    /// <summary>
-    /// 插件侧的启动上下文：JVM 参数列表按白名单守卫（与宿主同规则），取消原因随结果回传宿主。
-    /// </summary>
+    /// <summary>插件侧的启动上下文：JVM 参数列表按白名单守卫（与宿主同规则），取消原因随结果回传宿主。</summary>
     private sealed class LaunchContextProxy : ILaunchContext
     {
         private readonly GuardedArguments _arguments;
@@ -456,13 +397,12 @@ internal sealed class PluginWorker
             VersionId = args.VersionId;
             GameDirectory = args.GameDirectory;
             _arguments = new GuardedArguments(args.JvmArguments ?? []);
-            JvmArguments = _arguments;
         }
 
         public string InstanceId { get; }
         public string VersionId { get; }
         public string GameDirectory { get; }
-        public IReadOnlyList<string> JvmArguments { get; }
+        public IReadOnlyList<string> JvmArguments => _arguments;
         public bool IsCancelled { get; private set; }
         public string CancelReason { get; private set; } = string.Empty;
 
@@ -510,10 +450,7 @@ internal sealed class PluginWorker
 
             public void RemoveAt(int index)
             {
-                if (index >= 0 && index < _inner.Count && JvmArgumentPolicy.IsAllowed(_inner[index]))
-                {
-                    _inner.RemoveAt(index);
-                }
+                if (index >= 0 && index < _inner.Count && JvmArgumentPolicy.IsAllowed(_inner[index])) _inner.RemoveAt(index);
             }
 
             System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
@@ -523,7 +460,7 @@ internal sealed class PluginWorker
 
 /// <summary>
 /// 插件专属加载上下文：系统程序集与契约 / 协议库回退到工作进程自己的那一份（保证接口类型同一性），
-/// 其它依赖只从插件目录加载。工作进程里不存在任何启动器程序集，插件无从"回退到宿主"。
+/// 其它依赖只从插件目录加载。工作进程里不存在任何启动器程序集，插件无从“回退到宿主”。
 /// </summary>
 internal sealed class PluginAssemblyLoadContext : AssemblyLoadContext
 {
@@ -542,7 +479,6 @@ internal sealed class PluginAssemblyLoadContext : AssemblyLoadContext
                || string.Equals(name, "Mofumofu.PluginProtocol", StringComparison.OrdinalIgnoreCase)
                || name.StartsWith("System", StringComparison.OrdinalIgnoreCase)
                || name.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase)
-               || name.StartsWith("Avalonia", StringComparison.OrdinalIgnoreCase)
                || name is "netstandard" or "mscorlib";
     }
 

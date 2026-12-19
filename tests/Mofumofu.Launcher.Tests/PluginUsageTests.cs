@@ -120,7 +120,7 @@ public sealed class PluginUsageTests : IDisposable
         Assert.True(File.Exists(dll), "缺少测试夹具：" + dll);
         File.Copy(dll, Path.Combine(dir, "extension.dll"), overwrite: true);
         File.WriteAllText(Path.Combine(dir, "plugin.yaml"),
-            $"id: {id}\nname: {id}\nversion: 1.0.0\nauthor: test\ndescription: test\napiVersion: 2.0.0\npermissions: readonly\n");
+            $"id: {id}\nname: {id}\nversion: 1.0.0\nauthor: test\ndescription: test\napiVersion: 1.0.0\npermissions: readonly\n");
         File.WriteAllText(Path.Combine(dir, "attack.txt"), string.Join("\n", attacks));
         File.WriteAllText(Path.Combine(dir, "target-pid.txt"), Environment.ProcessId.ToString());
         PluginManifest? manifest = PluginManifest.TryLoad(dir);
@@ -139,7 +139,7 @@ public sealed class PluginUsageTests : IDisposable
         string dir = InstallPluginFromDirectory("MofuPulse", sampleDir, "Mofumofu.Extension.MofuPulse.dll");
 
         PluginManifest manifest = PluginManifest.TryLoad(dir)!;
-        Assert.Equal("2.0.0", manifest.ApiVersion);
+        Assert.Equal("1.0.0", manifest.ApiVersion);
 
         PluginManager.Rescan();
         PluginRuntime runtime = WaitFor("MofuPulse",

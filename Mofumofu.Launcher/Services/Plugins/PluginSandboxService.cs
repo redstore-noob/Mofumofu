@@ -4,7 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Mofumofu.ExtensionAPI.Sandbox;
+using System.Threading;
+using System.Threading.Tasks;
+using Mofumofu.ExtensionAPI;
 using Mofumofu.Launcher.Services.Agent;
 
 namespace Mofumofu.Launcher.Services.Plugins;
@@ -54,6 +56,8 @@ public sealed class PluginSandbox : IPluginSandbox
         _secretsPath = Path.Combine(DataDirectory, SecretsFileName);
         EnsureDirectory();
     }
+
+    public string Id => SandboxId;
 
     public string SandboxId { get; }
 
@@ -338,7 +342,7 @@ public static class PluginSandboxRegistry
 /// <summary>
 /// 宿主概览：只给聚合数字与版本号，不含账号名、令牌、文件路径等真实数据。
 /// </summary>
-internal sealed class HostInfoImpl : Mofumofu.ExtensionAPI.Sandbox.IHostInfo
+internal sealed class HostInfoImpl : Mofumofu.ExtensionAPI.IHost
 {
     public string LauncherVersion => MofuCore.MofuCoreInfo.Version;
 
@@ -378,4 +382,17 @@ internal sealed class HostInfoImpl : Mofumofu.ExtensionAPI.Sandbox.IHostInfo
     }
 
     public string ThemeName => LocalSettings.Current.Theme;
+
+    public int RemainingMemoryMb
+    {
+        get
+        {
+            (long _, long availableBytes) = MofuCore.Tools.MemoryRead.ReadPhysicalMemory();
+            if (availableBytes <= 0) availableBytes = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+            return (int)Math.Clamp(availableBytes / (1024 * 1024), 0L, int.MaxValue);
+        }
+    }
+
+    public Task<ServerStatus> GetServerStatusAsync(string serverUrl, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("服务器状态查询由会话层实现。");
 }

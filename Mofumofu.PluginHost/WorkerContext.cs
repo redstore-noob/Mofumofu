@@ -1,106 +1,55 @@
 using System.Text;
 using System.Text.Json;
 using Mofumofu.ExtensionAPI;
-using Mofumofu.ExtensionAPI.Actions;
-using Mofumofu.ExtensionAPI.Data;
-using Mofumofu.ExtensionAPI.Downloads;
-using Mofumofu.ExtensionAPI.Game;
-using Mofumofu.ExtensionAPI.Java;
-using Mofumofu.ExtensionAPI.Sandbox;
-using Mofumofu.ExtensionAPI.Tools;
-using Mofumofu.ExtensionAPI.UI;
 using Mofumofu.PluginProtocol;
 
 namespace Mofumofu.PluginHost;
 
 /// <summary>
 /// 插件侧的 IPluginContext 实现：每个成员都是转发到宿主的 RPC 代理。
-/// 这里没有宿主对象、没有令牌、也没有宿主文件路径以外的任何东西；
-/// 所有权限校验、路径校验与真实操作都在宿主进程里完成。
+/// 这里没有宿主对象、没有令牌、也没有启动器程序集；所有权限校验、路径校验与真实操作都在宿主进程里完成。
 /// </summary>
 internal sealed class WorkerContext : IPluginContext
 {
     private readonly PluginWorker _worker;
-    private readonly PopupProxy _popup = null!;
-    private readonly PagesProxy _pages = null!;
-    private readonly PageRegisterProxy _pageRegister = null!;
-    private readonly CreatorToolProxy _creatorTools = null!;
-    private readonly WidgetProxy _widget = null!;
-    private readonly WallpaperProxy _wallpaper = null!;
-    private readonly StyleProxy _style = null!;
-    private readonly GameProxy _game = null!;
-    private readonly DownloadsProxy _downloads = null!;
-    private readonly DownloadActionProxy _downloadAction = null!;
-    private readonly ResourceDownloadProxy _resourceDownload = null!;
-    private readonly JavaProxy _java = null!;
-    private readonly InstanceActionProxy _instanceAction = null!;
-    private readonly TaskbarProxy _taskbar = null!;
-    private readonly ThemeProxy _theme = null!;
-    private readonly SystemTrayProxy _systemTray = null!;
-    private readonly ConfigProxy _config = null!;
-    private readonly ServerStatusProxy _serverStatus = null!;
-    private readonly LogWriteProxy _logWrite = null!;
-    private readonly MemoryInfoProxy _memoryInfo = null!;
-    private readonly SandboxProxy _sandbox = null!;
-    private readonly HostInfoProxy _host = null!;
+    private readonly WorkerUi _ui;
+    private readonly WorkerGame _game;
+    private readonly WorkerInstances _instances;
+    private readonly WorkerDownloads _downloads;
+    private readonly WorkerConfig _config;
+    private readonly WorkerSandbox _sandbox;
+    private readonly WorkerHost _host;
 
     public WorkerContext(PluginWorker worker, RpcPluginInitArgs init)
     {
         _worker = worker;
         PluginId = init.Id;
-        _popup = new PopupProxy(this);
-        _pages = new PagesProxy(this);
-        _pageRegister = new PageRegisterProxy(this);
-        _creatorTools = new CreatorToolProxy(this);
-        _widget = new WidgetProxy(this);
-        _wallpaper = new WallpaperProxy(this);
-        _style = new StyleProxy(this);
-        _game = new GameProxy(this);
-        _downloads = new DownloadsProxy(this);
-        _downloadAction = new DownloadActionProxy(this);
-        _resourceDownload = new ResourceDownloadProxy(this);
-        _java = new JavaProxy(this);
-        _instanceAction = new InstanceActionProxy(this);
-        _taskbar = new TaskbarProxy(this);
-        _theme = new ThemeProxy(this);
-        _systemTray = new SystemTrayProxy(this);
-        _config = new ConfigProxy(this);
-        _serverStatus = new ServerStatusProxy(this);
-        _logWrite = new LogWriteProxy(this);
-        _memoryInfo = new MemoryInfoProxy(this);
-        _sandbox = new SandboxProxy(this, init.Id, init.SandboxDirectory);
-        _host = new HostInfoProxy(this);
+        _ui = new WorkerUi(this);
+        _game = new WorkerGame(this);
+        _instances = new WorkerInstances(this);
+        _downloads = new WorkerDownloads(this);
+        _config = new WorkerConfig(this);
+        _sandbox = new WorkerSandbox(this, init.Id, init.SandboxDirectory);
+        _host = new WorkerHost(this);
     }
 
     internal string PluginId { get; }
 
     internal PluginWorker Worker => _worker;
 
-    // ---- IPluginContext ----
-    public IPopup Popup => _popup;
-    public IPageContentHost Pages => _pages;
-    public IPageRegister PageRegister => _pageRegister;
-    public ICreatorToolRegister CreatorTools => _creatorTools;
-    public IWidgetAdd Widget => _widget;
-    public IWallpaperEdit Wallpaper => _wallpaper;
-    public IStyleLoad Style => _style;
-    public IGameLaunch Game => _game;
-    public IInstanceDownload Downloads => _downloads;
-    public IDownloadAction DownloadAction => _downloadAction;
-    public IResourceDownload ResourceDownload => _resourceDownload;
-    public IJavaDownload Java => _java;
-    public IInstanceAction InstanceAction => _instanceAction;
-    public ITaskbarTray Taskbar => _taskbar;
-    public ITheme Theme => _theme;
-    public ISystemTray SystemTray => _systemTray;
+    public IUi UI => _ui;
+    public IGame Game => _game;
+    public IInstances Instances => _instances;
+    public IDownloads Downloads => _downloads;
     public IConfig Config => _config;
-    public IServerStatus ServerStatus => _serverStatus;
-    public ILogWrite LogWrite => _logWrite;
-    public IMemoryInfo MemoryInfo => _memoryInfo;
     public IPluginSandbox Sandbox => _sandbox;
-    public IHostInfo Host => _host;
+    public IHost Host => _host;
 
     public void Log(string message) => FireAndForget(PluginHostApi.Log, new RpcLogArgs { Message = message ?? string.Empty });
+
+    internal WorkerUi Ui => _ui;
+    internal WorkerGame GameState => _game;
+    internal WorkerDownloads DownloadsState => _downloads;
 
     internal void FireAndForget(string method, object? args)
     {
@@ -109,48 +58,6 @@ internal sealed class WorkerContext : IPluginContext
             try { await RequestRawAsync(method, args).ConfigureAwait(false); }
             catch { /* 日志等单向调用失败不影响插件 */ }
         });
-    }
-
-    public UiNode? CreateIcon(string kind, double size = 16)
-    {
-        if (string.IsNullOrEmpty(kind)) return null;
-        try
-        {
-            bool exists = RequestSync<bool>(PluginHostApi.IconHas, new RpcKindArgs { Kind = kind });
-            return exists ? new UiNode { Type = UiNodeTypes.Icon, Kind = kind, Size = size } : null;
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    public bool HasIcon(string kind)
-    {
-        if (string.IsNullOrEmpty(kind)) return false;
-        try
-        {
-            return RequestSync<bool>(PluginHostApi.IconHas, new RpcKindArgs { Kind = kind });
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    public IReadOnlyList<string> IconKinds
-    {
-        get
-        {
-            try
-            {
-                return RequestSync<string[]>(PluginHostApi.IconKinds) ?? [];
-            }
-            catch
-            {
-                return [];
-            }
-        }
     }
 
     // ---- 转发到宿主的基础设施 ----
@@ -201,11 +108,11 @@ internal sealed class WorkerContext : IPluginContext
         _ => new Exception(error.Message),
     };
 
-    // ---- 事件回调（由 PluginWorker 收到宿主通知后调用）----
-
-    internal void RaiseThemeChanged() => _theme.Raise();
+    internal void RaiseThemeChanged() => _ui.ThemeState.Raise();
     internal void RaiseGameLaunched() => _game.RaiseLaunched();
     internal void RaiseGameExited(int exitCode) => _game.RaiseExited(exitCode);
+    internal void RaiseTaskCompleted(int taskNumber, string title) => _downloads.RaiseTaskCompleted(taskNumber, title);
+    internal void RaiseTaskFailed(int taskNumber, string title, string reason) => _downloads.RaiseTaskFailed(taskNumber, title, reason);
 
     private sealed class HandleToken : IDisposable
     {
@@ -222,21 +129,51 @@ internal sealed class WorkerContext : IPluginContext
         public void Dispose()
         {
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-            try
-            {
-                _owner.RequestSyncVoid(PluginHostApi.Dispose, new RpcHandleArgs { Handle = _handle });
-            }
-            catch
-            {
-                // 宿主已断开 / 已回收，静默忽略。
-            }
+            try { _owner.RequestSyncVoid(PluginHostApi.Dispose, new RpcHandleArgs { Handle = _handle }); }
+            catch { /* 宿主已断开 / 已回收，静默忽略 */ }
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// UI 域
+// ---------------------------------------------------------------------------
+
+internal sealed class WorkerUi : IUi
+{
+    private readonly WorkerContext _ctx;
+    public WorkerUi(WorkerContext ctx)
+    {
+        _ctx = ctx;
+        Popup = new PopupProxy(ctx);
+        Pages = new PagesProxy(ctx);
+        Widgets = new WidgetsProxy(ctx);
+        Taskbar = new TaskbarProxy(ctx);
+        Tray = new TrayProxy(ctx);
+        Wallpaper = new WallpaperProxy(ctx);
+        Styles = new StylesProxy(ctx);
+        ThemeState = new ThemeProxy(ctx);
+        Icons = new IconsProxy(ctx);
+    }
+
+    public IPopup Popup { get; }
+    public IPages Pages { get; }
+    public IWidgets Widgets { get; }
+    public ITaskbar Taskbar { get; }
+    public ITray Tray { get; }
+    public IWallpaper Wallpaper { get; }
+    public IStyles Styles { get; }
+    public ITheme Theme => ThemeState;
+    public IIcons Icons { get; }
+    internal ThemeProxy ThemeState { get; }
 
     private sealed class PopupProxy : IPopup
     {
         private readonly WorkerContext _ctx;
         public PopupProxy(WorkerContext ctx) => _ctx = ctx;
+
+        public void Toast(string message) =>
+            _ctx.RequestSyncVoid(PluginHostApi.PopupToast, new RpcToastArgs { Message = message ?? string.Empty });
 
         public void Dialog(UiNode content, string title) =>
             _ctx.RequestSyncVoid(PluginHostApi.PopupDialog, new RpcDialogArgs
@@ -244,22 +181,19 @@ internal sealed class WorkerContext : IPluginContext
                 Title = title ?? string.Empty,
                 Content = _ctx.Bind(content ?? new UiNode()),
             });
-
-        public void Toast(string message) =>
-            _ctx.RequestSyncVoid(PluginHostApi.PopupToast, new RpcToastArgs { Message = message ?? string.Empty });
     }
 
-    private sealed class PagesProxy : IPageContentHost
+    private sealed class PagesProxy : IPages
     {
         private readonly WorkerContext _ctx;
         public PagesProxy(WorkerContext ctx) => _ctx = ctx;
 
-        public IDisposable Add(string pageId, PageSlot slot, Func<UiNode> factory, int order = 0)
+        public IDisposable Inject(string pageId, PageSlot slot, Func<UiNode> content, int order = 0)
         {
-            ArgumentNullException.ThrowIfNull(factory);
+            ArgumentNullException.ThrowIfNull(content);
             string handle = _ctx.Worker.NextHandle();
-            _ctx.Worker.RegisterFactory(handle, factory);
-            _ctx.RequestSyncVoid(PluginHostApi.PageContentAdd, new RpcPageContentAddArgs
+            _ctx.Worker.RegisterFactory(handle, content);
+            _ctx.RequestSyncVoid(PluginHostApi.PagesInject, new RpcPagesInjectArgs
             {
                 PageId = pageId ?? string.Empty,
                 Slot = slot,
@@ -268,40 +202,28 @@ internal sealed class WorkerContext : IPluginContext
             });
             return _ctx.TrackHandle(handle);
         }
-    }
 
-    private sealed class PageRegisterProxy : IPageRegister
-    {
-        private readonly WorkerContext _ctx;
-        public PageRegisterProxy(WorkerContext ctx) => _ctx = ctx;
-
-        public IDisposable RegisterPage(string pageName, Func<UiNode> createPage, UiNode? icon, bool isTool)
+        public IDisposable Register(string name, Func<UiNode> content, UiNode? icon = null, bool isTool = false)
         {
-            ArgumentNullException.ThrowIfNull(createPage);
+            ArgumentNullException.ThrowIfNull(content);
             string handle = _ctx.Worker.NextHandle();
-            _ctx.Worker.RegisterFactory(handle, createPage);
-            _ctx.RequestSyncVoid(PluginHostApi.PageRegister, new RpcPageRegisterArgs
+            _ctx.Worker.RegisterFactory(handle, content);
+            _ctx.RequestSyncVoid(PluginHostApi.PagesRegister, new RpcPagesRegisterArgs
             {
-                PageName = pageName ?? string.Empty,
+                Name = name ?? string.Empty,
                 Icon = icon is null ? null : _ctx.Bind(icon),
                 IsTool = isTool,
                 Handle = handle,
             });
             return _ctx.TrackHandle(handle);
         }
-    }
 
-    private sealed class CreatorToolProxy : ICreatorToolRegister
-    {
-        private readonly WorkerContext _ctx;
-        public CreatorToolProxy(WorkerContext ctx) => _ctx = ctx;
-
-        public IDisposable RegisterTool(string id, string title, string description, string iconKind, Func<UiNode> createPage)
+        public IDisposable RegisterTool(string id, string title, string description, string iconKind, Func<UiNode> content)
         {
-            ArgumentNullException.ThrowIfNull(createPage);
+            ArgumentNullException.ThrowIfNull(content);
             string handle = _ctx.Worker.NextHandle();
-            _ctx.Worker.RegisterFactory(handle, createPage);
-            _ctx.RequestSyncVoid(PluginHostApi.CreatorToolRegister, new RpcCreatorToolRegisterArgs
+            _ctx.Worker.RegisterFactory(handle, content);
+            _ctx.RequestSyncVoid(PluginHostApi.PagesRegisterTool, new RpcPagesRegisterToolArgs
             {
                 Id = id ?? string.Empty,
                 Title = title ?? string.Empty,
@@ -313,115 +235,62 @@ internal sealed class WorkerContext : IPluginContext
         }
     }
 
-    private sealed class WidgetProxy : IWidgetAdd
+    private sealed class WidgetsProxy : IWidgets
     {
         private readonly WorkerContext _ctx;
-        public WidgetProxy(WorkerContext ctx) => _ctx = ctx;
+        public WidgetsProxy(WorkerContext ctx) => _ctx = ctx;
 
-        public IDisposable WidgetAdd(string id, UiNode widget)
+        public IDisposable Add(string id, UiNode content)
         {
             string handle = _ctx.Worker.NextHandle();
-            _ctx.RequestSyncVoid(PluginHostApi.WidgetAdd, new RpcWidgetAddArgs
+            _ctx.RequestSyncVoid(PluginHostApi.WidgetsAdd, new RpcWidgetsAddArgs
             {
                 Id = id ?? string.Empty,
-                Widget = _ctx.Bind(widget ?? new UiNode()),
+                Content = _ctx.Bind(content ?? new UiNode()),
                 Handle = handle,
             });
             return _ctx.TrackHandle(handle);
         }
 
-        public void WidgetTitleEdit(string id, string newTitle) =>
-            _ctx.RequestSyncVoid(PluginHostApi.WidgetTitleEdit, new RpcWidgetTitleEditArgs
-            {
-                Id = id ?? string.Empty,
-                NewTitle = newTitle ?? string.Empty,
-            });
-
-        public void WidgetEdit(string id, UiNode newWidget) =>
-            _ctx.RequestSyncVoid(PluginHostApi.WidgetEdit, new RpcWidgetEditArgs
-            {
-                Id = id ?? string.Empty,
-                Widget = _ctx.Bind(newWidget ?? new UiNode()),
-            });
-
-        public IDisposable WidgetAddResponsive(string id, Func<WidgetLayoutContext, UiNode> factory)
+        public IDisposable AddResponsive(string id, Func<WidgetLayoutContext, UiNode> content)
         {
-            ArgumentNullException.ThrowIfNull(factory);
+            ArgumentNullException.ThrowIfNull(content);
             string handle = _ctx.Worker.NextHandle();
-            _ctx.Worker.RegisterResponsiveFactory(handle, factory);
-            _ctx.RequestSyncVoid(PluginHostApi.WidgetAddResponsive, new RpcWidgetAddResponsiveArgs
+            _ctx.Worker.RegisterResponsiveFactory(handle, content);
+            _ctx.RequestSyncVoid(PluginHostApi.WidgetsAddResponsive, new RpcWidgetsAddResponsiveArgs
             {
                 Id = id ?? string.Empty,
                 Handle = handle,
             });
             return _ctx.TrackHandle(handle);
         }
+
+        public void Edit(string id, UiNode content) =>
+            _ctx.RequestSyncVoid(PluginHostApi.WidgetsEdit, new RpcWidgetsEditArgs
+            {
+                Id = id ?? string.Empty,
+                Content = _ctx.Bind(content ?? new UiNode()),
+            });
+
+        public void SetTitle(string id, string title) =>
+            _ctx.RequestSyncVoid(PluginHostApi.WidgetsSetTitle, new RpcWidgetsSetTitleArgs
+            {
+                Id = id ?? string.Empty,
+                Title = title ?? string.Empty,
+            });
     }
 
-    private sealed class WallpaperProxy : IWallpaperEdit
-    {
-        private readonly WorkerContext _ctx;
-        public WallpaperProxy(WorkerContext ctx) => _ctx = ctx;
-
-        public IDisposable WallpaperTakeOver(UiNode wallpaperContent)
-        {
-            string handle = _ctx.Worker.NextHandle();
-            _ctx.RequestSyncVoid(PluginHostApi.WallpaperTakeover, new RpcWallpaperTakeoverArgs
-            {
-                Content = _ctx.Bind(wallpaperContent ?? new UiNode()),
-                Handle = handle,
-            });
-            return _ctx.TrackHandle(handle);
-        }
-    }
-
-    private sealed class StyleProxy : IStyleLoad
-    {
-        private readonly WorkerContext _ctx;
-        public StyleProxy(WorkerContext ctx) => _ctx = ctx;
-
-        public IDisposable StyleEdit(Stream xamlStream)
-        {
-            ArgumentNullException.ThrowIfNull(xamlStream);
-            using var memory = new MemoryStream();
-            xamlStream.CopyTo(memory);
-            return StyleEditXaml(Encoding.UTF8.GetString(memory.ToArray()));
-        }
-
-        public IDisposable StyleEdit(string xamlPath)
-        {
-            string handle = _ctx.Worker.NextHandle();
-            _ctx.RequestSyncVoid(PluginHostApi.StyleEditPath, new RpcStylePathArgs
-            {
-                Path = xamlPath ?? string.Empty,
-                Handle = handle,
-            });
-            return _ctx.TrackHandle(handle);
-        }
-
-        public IDisposable StyleEditXaml(string xaml)
-        {
-            string handle = _ctx.Worker.NextHandle();
-            _ctx.RequestSyncVoid(PluginHostApi.StyleEditXaml, new RpcStyleXamlArgs
-            {
-                Xaml = xaml ?? string.Empty,
-                Handle = handle,
-            });
-            return _ctx.TrackHandle(handle);
-        }
-    }
-
-    private sealed class TaskbarProxy : ITaskbarTray
+    private sealed class TaskbarProxy : ITaskbar
     {
         private readonly WorkerContext _ctx;
         public TaskbarProxy(WorkerContext ctx) => _ctx = ctx;
 
-        public IDisposable AddWidget(string id, UiNode icon, Action click)
+        public IDisposable Add(string id, UiNode icon, Action onClick)
         {
-            ArgumentNullException.ThrowIfNull(click);
-            string callbackId = _ctx.RegisterCallback(_ => click());
+            ArgumentNullException.ThrowIfNull(onClick);
+            string callbackId = _ctx.RegisterCallback(_ => onClick());
             string handle = _ctx.Worker.NextHandle();
-            _ctx.RequestSyncVoid(PluginHostApi.TaskbarAddWidget, new RpcTaskbarAddArgs
+            _ctx.RequestSyncVoid(PluginHostApi.TaskbarAdd, new RpcTaskbarAddArgs
             {
                 Id = id ?? string.Empty,
                 Icon = _ctx.Bind(icon ?? new UiNode()),
@@ -435,17 +304,17 @@ internal sealed class WorkerContext : IPluginContext
             _ctx.RequestSyncVoid(PluginHostApi.TaskbarNavigateTo, new RpcNavigateArgs { PageId = pageId ?? string.Empty });
     }
 
-    private sealed class SystemTrayProxy : ISystemTray
+    private sealed class TrayProxy : ITray
     {
         private readonly WorkerContext _ctx;
-        public SystemTrayProxy(WorkerContext ctx) => _ctx = ctx;
+        public TrayProxy(WorkerContext ctx) => _ctx = ctx;
 
-        public IDisposable AddMenuItem(string label, Action click)
+        public IDisposable AddMenuItem(string label, Action onClick)
         {
-            ArgumentNullException.ThrowIfNull(click);
-            string callbackId = _ctx.RegisterCallback(_ => click());
+            ArgumentNullException.ThrowIfNull(onClick);
+            string callbackId = _ctx.RegisterCallback(_ => onClick());
             string handle = _ctx.Worker.NextHandle();
-            _ctx.RequestSyncVoid(PluginHostApi.SystemTrayAddMenuItem, new RpcMenuItemArgs
+            _ctx.RequestSyncVoid(PluginHostApi.TrayAddMenuItem, new RpcTrayMenuItemArgs
             {
                 Label = label ?? string.Empty,
                 CallbackId = callbackId,
@@ -454,243 +323,224 @@ internal sealed class WorkerContext : IPluginContext
             return _ctx.TrackHandle(handle);
         }
 
-        public void ShowNotification(string title, string message) =>
-            _ctx.RequestSyncVoid(PluginHostApi.SystemTrayNotify, new RpcNotificationArgs
+        public void Notify(string title, string message) =>
+            _ctx.RequestSyncVoid(PluginHostApi.TrayNotify, new RpcTrayNotifyArgs
             {
                 Title = title ?? string.Empty,
                 Message = message ?? string.Empty,
             });
     }
 
-    private sealed class ThemeProxy : ITheme
+    private sealed class WallpaperProxy : IWallpaper
     {
         private readonly WorkerContext _ctx;
-        private event Action? Changed;
+        public WallpaperProxy(WorkerContext ctx) => _ctx = ctx;
+
+        public IDisposable TakeOver(UiNode content)
+        {
+            string handle = _ctx.Worker.NextHandle();
+            _ctx.RequestSyncVoid(PluginHostApi.WallpaperTakeOver, new RpcWallpaperArgs
+            {
+                Content = _ctx.Bind(content ?? new UiNode()),
+                Handle = handle,
+            });
+            return _ctx.TrackHandle(handle);
+        }
+    }
+
+    private sealed class StylesProxy : IStyles
+    {
+        private readonly WorkerContext _ctx;
+        public StylesProxy(WorkerContext ctx) => _ctx = ctx;
+
+        public IDisposable Add(string xaml)
+        {
+            string handle = _ctx.Worker.NextHandle();
+            _ctx.RequestSyncVoid(PluginHostApi.StylesAddXaml, new RpcStyleXamlArgs
+            {
+                Xaml = xaml ?? string.Empty,
+                Handle = handle,
+            });
+            return _ctx.TrackHandle(handle);
+        }
+
+        public IDisposable AddFile(string relativePath)
+        {
+            string handle = _ctx.Worker.NextHandle();
+            _ctx.RequestSyncVoid(PluginHostApi.StylesAddFile, new RpcStylePathArgs
+            {
+                Path = relativePath ?? string.Empty,
+                Handle = handle,
+            });
+            return _ctx.TrackHandle(handle);
+        }
+
+        public IDisposable Add(Stream xamlStream)
+        {
+            ArgumentNullException.ThrowIfNull(xamlStream);
+            using var memory = new MemoryStream();
+            xamlStream.CopyTo(memory);
+            return Add(Encoding.UTF8.GetString(memory.ToArray()));
+        }
+    }
+
+    internal sealed class ThemeProxy : ITheme
+    {
+        private readonly WorkerContext _ctx;
+        private event Action? Handlers;
 
         public ThemeProxy(WorkerContext ctx) => _ctx = ctx;
 
-        public string AccentColorHex => _ctx.RequestSync<RpcThemeState>(PluginHostApi.ThemeGet)?.AccentColorHex ?? "#2F88FF";
-        public string ThemeMode => _ctx.RequestSync<RpcThemeState>(PluginHostApi.ThemeGet)?.ThemeMode ?? "dark";
+        public string AccentHex => _ctx.RequestSync<RpcThemeState>(PluginHostApi.ThemeGet)?.AccentHex ?? "#2F88FF";
+        public string Mode => _ctx.RequestSync<RpcThemeState>(PluginHostApi.ThemeGet)?.Mode ?? "dark";
         public bool IsLight => _ctx.RequestSync<RpcThemeState>(PluginHostApi.ThemeGet)?.IsLight ?? false;
 
-        public event Action ThemeChanged
+        public event Action Changed
         {
             add
             {
-                bool first = Changed is null;
-                Changed += value;
+                bool first = Handlers is null;
+                Handlers += value;
                 if (first)
                 {
                     try { _ctx.RequestSyncVoid(PluginHostApi.ThemeSubscribe); } catch { }
                 }
             }
-            remove => Changed -= value;
+            remove => Handlers -= value;
         }
 
         internal void Raise()
         {
-            if (Changed is not { } handlers) return;
+            if (Handlers is not { } handlers) return;
             foreach (Delegate handler in handlers.GetInvocationList())
             {
                 try { ((Action)handler)(); }
-                catch (Exception error) { Console.Error.WriteLine("[plugin] ThemeChanged 回调异常：" + error.Message); }
+                catch (Exception error) { Console.Error.WriteLine("[plugin] Theme.Changed 回调异常：" + error.Message); }
             }
         }
     }
 
-    private sealed class GameProxy : IGameLaunch
+    private sealed class IconsProxy : IIcons
     {
         private readonly WorkerContext _ctx;
-        private event Action? Launched;
-        private event Action<int>? Exited;
-        private bool _subscribed;
+        public IconsProxy(WorkerContext ctx) => _ctx = ctx;
 
-        public GameProxy(WorkerContext ctx) => _ctx = ctx;
+        public IReadOnlyList<string> All => _ctx.RequestSync<string[]>(PluginHostApi.IconKinds) ?? [];
 
-        public async Task<IReadOnlyList<InstanceInfo>> GetInstancesAsync(CancellationToken cancellationToken = default)
+        public bool Exists(string kind)
         {
-            InstanceInfo[]? items = await _ctx.RequestAsync<InstanceInfo[]>(PluginHostApi.GameGetInstances, null, cancellationToken).ConfigureAwait(false);
-            return items ?? [];
+            if (string.IsNullOrEmpty(kind)) return false;
+            try { return _ctx.RequestSync<bool>(PluginHostApi.IconHas, new RpcKindArgs { Kind = kind }); }
+            catch { return false; }
         }
 
-        public async Task<InstanceInfo?> GetSelectedInstanceAsync(CancellationToken cancellationToken = default) =>
-            await _ctx.RequestAsync<InstanceInfo>(PluginHostApi.GameGetSelectedInstance, null, cancellationToken).ConfigureAwait(false);
-
-        public async Task LaunchSelectedAsync(CancellationToken cancellationToken = default) =>
-            await _ctx.RequestRawAsync(PluginHostApi.GameLaunchSelected, null, cancellationToken).ConfigureAwait(false);
-
-        public bool IsGameRunning => _ctx.RequestSync<bool>(PluginHostApi.GameIsRunning);
-
-        public event Action GameLaunched
+        public UiNode? Create(string kind, double size = 16)
         {
-            add
-            {
-                EnsureSubscribed();
-                Launched += value;
-            }
-            remove => Launched -= value;
-        }
-
-        public event Action<int> GameExited
-        {
-            add
-            {
-                EnsureSubscribed();
-                Exited += value;
-            }
-            remove => Exited -= value;
-        }
-
-        private void EnsureSubscribed()
-        {
-            if (_subscribed) return;
-            _subscribed = true;
-            _ = _ctx.RequestAsync<object>(PluginHostApi.GameSubscribe, null);
-        }
-
-        internal void RaiseLaunched()
-        {
-            if (Launched is not { } handlers) return;
-            foreach (Delegate handler in handlers.GetInvocationList())
-            {
-                try { ((Action)handler)(); }
-                catch (Exception error) { Console.Error.WriteLine("[plugin] GameLaunched 回调异常：" + error.Message); }
-            }
-        }
-
-        internal void RaiseExited(int exitCode)
-        {
-            if (Exited is not { } handlers) return;
-            foreach (Delegate handler in handlers.GetInvocationList())
-            {
-                try { ((Action<int>)handler)(exitCode); }
-                catch (Exception error) { Console.Error.WriteLine("[plugin] GameExited 回调异常：" + error.Message); }
-            }
+            if (string.IsNullOrEmpty(kind)) return null;
+            return Exists(kind) ? new UiNode { Type = UiNodeTypes.Icon, Kind = kind, Size = size } : null;
         }
     }
+}
 
-    private sealed class DownloadsProxy : IInstanceDownload
+// ---------------------------------------------------------------------------
+// 游戏 / 实例 / 下载 / 配置 / 沙箱 / 宿主
+// ---------------------------------------------------------------------------
+
+internal sealed class WorkerGame : IGame
+{
+    private readonly WorkerContext _ctx;
+    private event Action? LaunchedHandlers;
+    private event Action<int>? ExitedHandlers;
+    private bool _subscribed;
+
+    public WorkerGame(WorkerContext ctx) => _ctx = ctx;
+
+    public async Task<IReadOnlyList<InstanceInfo>> GetInstancesAsync(CancellationToken cancellationToken = default)
     {
-        private readonly WorkerContext _ctx;
-        public DownloadsProxy(WorkerContext ctx) => _ctx = ctx;
+        InstanceInfo[]? items = await _ctx.RequestAsync<InstanceInfo[]>(PluginHostApi.GameGetInstances, null, cancellationToken).ConfigureAwait(false);
+        return items ?? [];
+    }
 
-        public async Task<IReadOnlyList<DownloadableVersionInfo>> GetVersionsAsync(CancellationToken cancellationToken = default) =>
-            await _ctx.RequestAsync<DownloadableVersionInfo[]>(PluginHostApi.DownloadGetVersions, null, cancellationToken).ConfigureAwait(false) ?? [];
+    public async Task<InstanceInfo?> GetSelectedInstanceAsync(CancellationToken cancellationToken = default) =>
+        await _ctx.RequestAsync<InstanceInfo>(PluginHostApi.GameGetSelectedInstance, null, cancellationToken).ConfigureAwait(false);
 
-        public async Task<IReadOnlyList<LoaderVersionInfo>> GetLoaderVersionsAsync(ModLoaderType loader, string gameVersion, CancellationToken cancellationToken = default) =>
-            await _ctx.RequestAsync<LoaderVersionInfo[]>(PluginHostApi.DownloadGetLoaderVersions,
-                new RpcLoaderVersionsArgs { Loader = loader, GameVersion = gameVersion ?? string.Empty }, cancellationToken).ConfigureAwait(false) ?? [];
+    public async Task LaunchSelectedAsync(CancellationToken cancellationToken = default) =>
+        await _ctx.RequestRawAsync(PluginHostApi.GameLaunchSelected, null, cancellationToken).ConfigureAwait(false);
 
-        public async Task<InstanceInfo> DownloadAsync(InstanceDownloadRequest request, IProgress<InstanceDownloadProgress>? progress = null, CancellationToken cancellationToken = default)
+    public bool IsRunning => _ctx.RequestSync<bool>(PluginHostApi.GameIsRunning);
+
+    public event Action Launched
+    {
+        add { EnsureSubscribed(); LaunchedHandlers += value; }
+        remove => LaunchedHandlers -= value;
+    }
+
+    public event Action<int> Exited
+    {
+        add { EnsureSubscribed(); ExitedHandlers += value; }
+        remove => ExitedHandlers -= value;
+    }
+
+    private void EnsureSubscribed()
+    {
+        if (_subscribed) return;
+        _subscribed = true;
+        try { _ctx.RequestSyncVoid(PluginHostApi.GameSubscribe); } catch { }
+    }
+
+    internal void RaiseLaunched()
+    {
+        if (LaunchedHandlers is not { } handlers) return;
+        foreach (Delegate handler in handlers.GetInvocationList())
         {
-            string? progressId = _ctx.RegisterProgress(progress, el => el.Deserialize<InstanceDownloadProgress>(ProtocolJson.Options)!);
-            try
-            {
-                return await _ctx.RequestAsync<InstanceInfo>(PluginHostApi.DownloadInstance,
-                    new RpcInstanceDownloadArgs { Request = request, ProgressId = progressId }, cancellationToken).ConfigureAwait(false)
-                    ?? throw new InvalidOperationException("宿主没有返回安装结果。");
-            }
-            finally
-            {
-                _ctx.UnregisterProgress(progressId);
-            }
+            try { ((Action)handler)(); }
+            catch (Exception error) { Console.Error.WriteLine("[plugin] Game.Launched 回调异常：" + error.Message); }
         }
     }
 
-    private sealed class DownloadActionProxy : IDownloadAction
+    internal void RaiseExited(int exitCode)
     {
-        private readonly WorkerContext _ctx;
-        public DownloadActionProxy(WorkerContext ctx) => _ctx = ctx;
-
-        public async Task<DownloadTaskData?> GetTaskAsync(int taskNumber, CancellationToken cancellationToken = default) =>
-            await _ctx.RequestAsync<DownloadTaskData>(PluginHostApi.TaskGet, new RpcTaskNumberArgs { TaskNumber = taskNumber }, cancellationToken).ConfigureAwait(false);
-
-        public bool Cancel(int taskNumber) =>
-            _ctx.RequestSync<bool>(PluginHostApi.TaskCancel, new RpcTaskNumberArgs { TaskNumber = taskNumber });
-
-        public bool SetPaused(int taskNumber, bool paused) =>
-            _ctx.RequestSync<bool>(PluginHostApi.TaskSetPaused, new RpcTaskPauseArgs { TaskNumber = taskNumber, Paused = paused });
+        if (ExitedHandlers is not { } handlers) return;
+        foreach (Delegate handler in handlers.GetInvocationList())
+        {
+            try { ((Action<int>)handler)(exitCode); }
+            catch (Exception error) { Console.Error.WriteLine("[plugin] Game.Exited 回调异常：" + error.Message); }
+        }
     }
+}
 
-    private sealed class ResourceProgressDto
+internal sealed class WorkerInstances : IInstances
+{
+    private readonly WorkerContext _ctx;
+    public WorkerInstances(WorkerContext ctx) => _ctx = ctx;
+
+    public async Task<IReadOnlyList<ModFileInfo>> GetModsAsync(string instanceId, CancellationToken cancellationToken = default) =>
+        await _ctx.RequestAsync<ModFileInfo[]>(PluginHostApi.InstancesGetMods,
+            new RpcInstanceArgs { InstanceId = instanceId ?? string.Empty }, cancellationToken).ConfigureAwait(false) ?? [];
+
+    public async Task<bool> SetModEnabledAsync(string instanceId, string fileName, bool enabled) =>
+        await _ctx.RequestAsync<bool>(PluginHostApi.InstancesSetModEnabled, new RpcModSetArgs
+        {
+            InstanceId = instanceId ?? string.Empty,
+            FileName = fileName ?? string.Empty,
+            Enabled = enabled,
+        }).ConfigureAwait(false);
+
+    public async Task<bool> DeleteModAsync(string instanceId, string fileName) =>
+        await _ctx.RequestAsync<bool>(PluginHostApi.InstancesDeleteMod, new RpcModDeleteArgs
+        {
+            InstanceId = instanceId ?? string.Empty,
+            FileName = fileName ?? string.Empty,
+        }).ConfigureAwait(false);
+}
+
+internal sealed class WorkerDownloads : IDownloads
+{
+    private sealed class ProgressDto
     {
         public int Completed { get; set; }
         public int Total { get; set; }
         public string Detail { get; set; } = string.Empty;
-    }
-
-    private sealed class ResourceDownloadProxy : IResourceDownload
-    {
-        private readonly WorkerContext _ctx;
-        public ResourceDownloadProxy(WorkerContext ctx) => _ctx = ctx;
-
-        public async Task<IReadOnlyList<ResourceProject>> SearchAsync(string query, ResourceKind kind, string? gameVersion = null, string? loader = null, int limit = 20, int offset = 0, CancellationToken cancellationToken = default) =>
-            await _ctx.RequestAsync<ResourceProject[]>(PluginHostApi.ResourceSearch, new RpcResourceSearchArgs
-            {
-                Query = query ?? string.Empty,
-                Kind = kind,
-                GameVersion = gameVersion,
-                Loader = loader,
-                Limit = limit,
-                Offset = offset,
-            }, cancellationToken).ConfigureAwait(false) ?? [];
-
-        public async Task<IReadOnlyList<ResourceFileInfo>> GetFilesAsync(string projectId, string? gameVersion = null, string? loader = null, CancellationToken cancellationToken = default) =>
-            await _ctx.RequestAsync<ResourceFileInfo[]>(PluginHostApi.ResourceGetFiles, new RpcResourceFilesArgs
-            {
-                ProjectId = projectId ?? string.Empty,
-                GameVersion = gameVersion,
-                Loader = loader,
-            }, cancellationToken).ConfigureAwait(false) ?? [];
-
-        public async Task<ResourceDownloadResult> DownloadAsync(string versionId, ResourceKind kind, string instanceId, string? gameVersion = null, string? loader = null, bool includeDependencies = true, IProgress<(int Completed, int Total, string Detail)>? progress = null, CancellationToken cancellationToken = default)
-        {
-            string? progressId = _ctx.RegisterProgress(progress, el =>
-            {
-                ResourceProgressDto dto = el.Deserialize<ResourceProgressDto>(ProtocolJson.Options) ?? new ResourceProgressDto();
-                return (dto.Completed, dto.Total, dto.Detail);
-            });
-            try
-            {
-                return await _ctx.RequestAsync<ResourceDownloadResult>(PluginHostApi.ResourceDownload, new RpcResourceDownloadArgs
-                {
-                    VersionId = versionId ?? string.Empty,
-                    Kind = kind,
-                    InstanceId = instanceId ?? string.Empty,
-                    GameVersion = gameVersion,
-                    Loader = loader,
-                    IncludeDependencies = includeDependencies,
-                    ProgressId = progressId,
-                }, cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException("宿主没有返回下载结果。");
-            }
-            finally
-            {
-                _ctx.UnregisterProgress(progressId);
-            }
-        }
-
-        public async Task<ResourceDownloadResult> DownloadCurseForgeAsync(int modId, int fileId, string instanceId, IProgress<(int Completed, int Total, string Detail)>? progress = null, CancellationToken cancellationToken = default)
-        {
-            string? progressId = _ctx.RegisterProgress(progress, el =>
-            {
-                ResourceProgressDto dto = el.Deserialize<ResourceProgressDto>(ProtocolJson.Options) ?? new ResourceProgressDto();
-                return (dto.Completed, dto.Total, dto.Detail);
-            });
-            try
-            {
-                return await _ctx.RequestAsync<ResourceDownloadResult>(PluginHostApi.ResourceDownloadCurseForge, new RpcCurseForgeArgs
-                {
-                    ModId = modId,
-                    FileId = fileId,
-                    InstanceId = instanceId ?? string.Empty,
-                    ProgressId = progressId,
-                }, cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException("宿主没有返回下载结果。");
-            }
-            finally
-            {
-                _ctx.UnregisterProgress(progressId);
-            }
-        }
     }
 
     private sealed class JavaProgressDto
@@ -700,160 +550,252 @@ internal sealed class WorkerContext : IPluginContext
         public long TotalBytes { get; set; }
     }
 
-    private sealed class JavaProxy : IJavaDownload
+    private readonly WorkerContext _ctx;
+    private int[]? _supported;
+    private event Action<int, string>? Completed;
+    private event Action<int, string, string>? Failed;
+    private bool _subscribed;
+
+    public WorkerDownloads(WorkerContext ctx) => _ctx = ctx;
+
+    public async Task<IReadOnlyList<DownloadableVersionInfo>> GetVersionsAsync(CancellationToken cancellationToken = default) =>
+        await _ctx.RequestAsync<DownloadableVersionInfo[]>(PluginHostApi.DownloadsGetVersions, null, cancellationToken).ConfigureAwait(false) ?? [];
+
+    public async Task<IReadOnlyList<LoaderVersionInfo>> GetLoaderVersionsAsync(ModLoaderType loader, string gameVersion, CancellationToken cancellationToken = default) =>
+        await _ctx.RequestAsync<LoaderVersionInfo[]>(PluginHostApi.DownloadsGetLoaderVersions,
+            new RpcLoaderVersionsArgs { Loader = loader, GameVersion = gameVersion ?? string.Empty }, cancellationToken).ConfigureAwait(false) ?? [];
+
+    public async Task<InstanceInfo> InstallInstanceAsync(InstanceInstallRequest request, IProgress<InstanceInstallProgress>? progress = null, CancellationToken cancellationToken = default)
     {
-        private readonly WorkerContext _ctx;
-        private int[]? _supported;
-
-        public JavaProxy(WorkerContext ctx) => _ctx = ctx;
-
-        public IReadOnlyList<int> SupportedMajorVersions =>
-            _supported ??= _ctx.RequestSync<int[]>(PluginHostApi.JavaSupportedVersions) ?? [];
-
-        public async Task<IReadOnlyList<JavaRuntimeChoice>> GetAvailableAsync(CancellationToken cancellationToken = default) =>
-            await _ctx.RequestAsync<JavaRuntimeChoice[]>(PluginHostApi.JavaGetAvailable, null, cancellationToken).ConfigureAwait(false) ?? [];
-
-        public async Task<InstalledJavaInfo?> InstallAsync(int majorVersion, IProgress<(string Phase, long CompletedBytes, long TotalBytes)>? progress = null, CancellationToken cancellationToken = default)
+        string? progressId = _ctx.RegisterProgress(progress, el => el.Deserialize<InstanceInstallProgress>(ProtocolJson.Options)!);
+        try
         {
-            string? progressId = _ctx.RegisterProgress(progress, el =>
-            {
-                JavaProgressDto dto = el.Deserialize<JavaProgressDto>(ProtocolJson.Options) ?? new JavaProgressDto();
-                return (dto.Phase, dto.CompletedBytes, dto.TotalBytes);
-            });
-            try
-            {
-                return await _ctx.RequestAsync<InstalledJavaInfo>(PluginHostApi.JavaInstall, new RpcJavaInstallArgs
-                {
-                    MajorVersion = majorVersion,
-                    ProgressId = progressId,
-                }, cancellationToken).ConfigureAwait(false);
-            }
-            finally
-            {
-                _ctx.UnregisterProgress(progressId);
-            }
+            return await _ctx.RequestAsync<InstanceInfo>(PluginHostApi.DownloadsInstallInstance,
+                new RpcInstallInstanceArgs { Request = request, ProgressId = progressId }, cancellationToken).ConfigureAwait(false)
+                ?? throw new InvalidOperationException("宿主没有返回安装结果。");
         }
-
-        public async Task<IReadOnlyList<InstalledJavaInfo>> GetInstalledAsync(CancellationToken cancellationToken = default) =>
-            await _ctx.RequestAsync<InstalledJavaInfo[]>(PluginHostApi.JavaGetInstalled, null, cancellationToken).ConfigureAwait(false) ?? [];
+        finally
+        {
+            _ctx.UnregisterProgress(progressId);
+        }
     }
 
-    private sealed class InstanceActionProxy : IInstanceAction
+    public async Task<IReadOnlyList<ResourceProject>> SearchResourcesAsync(string query, ResourceKind kind, string? gameVersion = null, string? loader = null, int limit = 20, int offset = 0, CancellationToken cancellationToken = default) =>
+        await _ctx.RequestAsync<ResourceProject[]>(PluginHostApi.DownloadsSearchResources, new RpcSearchResourcesArgs
+        {
+            Query = query ?? string.Empty,
+            Kind = kind,
+            GameVersion = gameVersion,
+            Loader = loader,
+            Limit = limit,
+            Offset = offset,
+        }, cancellationToken).ConfigureAwait(false) ?? [];
+
+    public async Task<IReadOnlyList<ResourceFileInfo>> GetResourceFilesAsync(string projectId, string? gameVersion = null, string? loader = null, CancellationToken cancellationToken = default) =>
+        await _ctx.RequestAsync<ResourceFileInfo[]>(PluginHostApi.DownloadsGetResourceFiles, new RpcResourceFilesArgs
+        {
+            ProjectId = projectId ?? string.Empty,
+            GameVersion = gameVersion,
+            Loader = loader,
+        }, cancellationToken).ConfigureAwait(false) ?? [];
+
+    public async Task<ResourceDownloadResult> DownloadResourceAsync(string versionId, ResourceKind kind, string instanceId, string? gameVersion = null, string? loader = null, bool includeDependencies = true, IProgress<ResourceDownloadProgress>? progress = null, CancellationToken cancellationToken = default)
     {
-        private readonly WorkerContext _ctx;
-        public InstanceActionProxy(WorkerContext ctx) => _ctx = ctx;
-
-        public async Task<IReadOnlyList<ModFileInfo>> GetModsAsync(string instanceId, CancellationToken cancellationToken = default) =>
-            await _ctx.RequestAsync<ModFileInfo[]>(PluginHostApi.InstanceGetMods, new RpcInstanceArgs { InstanceId = instanceId ?? string.Empty }, cancellationToken).ConfigureAwait(false) ?? [];
-
-        public bool SetModEnabled(string instanceId, string fileName, bool enabled) =>
-            _ctx.RequestSync<bool>(PluginHostApi.InstanceSetModEnabled, new RpcModSetArgs
+        string? progressId = _ctx.RegisterProgress(progress, el =>
+        {
+            ProgressDto dto = el.Deserialize<ProgressDto>(ProtocolJson.Options) ?? new ProgressDto();
+            return new ResourceDownloadProgress(dto.Completed, dto.Total, dto.Detail);
+        });
+        try
+        {
+            return await _ctx.RequestAsync<ResourceDownloadResult>(PluginHostApi.DownloadsDownloadResource, new RpcDownloadResourceArgs
             {
+                VersionId = versionId ?? string.Empty,
+                Kind = kind,
                 InstanceId = instanceId ?? string.Empty,
-                FileName = fileName ?? string.Empty,
-                Enabled = enabled,
-            });
+                GameVersion = gameVersion,
+                Loader = loader,
+                IncludeDependencies = includeDependencies,
+                ProgressId = progressId,
+            }, cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException("宿主没有返回下载结果。");
+        }
+        finally
+        {
+            _ctx.UnregisterProgress(progressId);
+        }
+    }
 
-        public bool DeleteMod(string instanceId, string fileName) =>
-            _ctx.RequestSync<bool>(PluginHostApi.InstanceDeleteMod, new RpcModDeleteArgs
+    public async Task<ResourceDownloadResult> DownloadCurseForgeModAsync(int modId, int fileId, string instanceId, IProgress<ResourceDownloadProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        string? progressId = _ctx.RegisterProgress(progress, el =>
+        {
+            ProgressDto dto = el.Deserialize<ProgressDto>(ProtocolJson.Options) ?? new ProgressDto();
+            return new ResourceDownloadProgress(dto.Completed, dto.Total, dto.Detail);
+        });
+        try
+        {
+            return await _ctx.RequestAsync<ResourceDownloadResult>(PluginHostApi.DownloadsDownloadCurseForgeMod, new RpcCurseForgeArgs
             {
+                ModId = modId,
+                FileId = fileId,
                 InstanceId = instanceId ?? string.Empty,
-                FileName = fileName ?? string.Empty,
-            });
-    }
-
-    private sealed class ConfigProxy : IConfig
-    {
-        private readonly WorkerContext _ctx;
-        public ConfigProxy(WorkerContext ctx) => _ctx = ctx;
-
-        public bool ConfigAdd(string key, string value) =>
-            _ctx.RequestSync<bool>(PluginHostApi.ConfigAdd, new RpcConfigSetArgs { Key = key ?? string.Empty, Value = value ?? string.Empty });
-
-        public bool ConfigRemove(string key) =>
-            _ctx.RequestSync<bool>(PluginHostApi.ConfigRemove, new RpcConfigKeyArgs { Key = key ?? string.Empty });
-
-        public string ConfigGet(string key) =>
-            _ctx.RequestSync<string>(PluginHostApi.ConfigGet, new RpcConfigKeyArgs { Key = key ?? string.Empty }) ?? string.Empty;
-    }
-
-    private sealed class ServerStatusProxy : IServerStatus
-    {
-        private readonly WorkerContext _ctx;
-        public ServerStatusProxy(WorkerContext ctx) => _ctx = ctx;
-
-        public async Task<ServerStatus> GetServerStatus(string serverURL) =>
-            await _ctx.RequestAsync<ServerStatus>(PluginHostApi.ServerStatusGet,
-                new RpcServerStatusArgs { ServerUrl = serverURL ?? string.Empty }).ConfigureAwait(false)
-            ?? throw new InvalidOperationException("宿主没有返回服务器状态。");
-    }
-
-    private sealed class LogWriteProxy : ILogWrite
-    {
-        private readonly WorkerContext _ctx;
-        public LogWriteProxy(WorkerContext ctx) => _ctx = ctx;
-
-        public bool LogAdd(string message) =>
-            _ctx.RequestSync<bool>(PluginHostApi.LogWriteAdd, new RpcLogArgs { Message = message ?? string.Empty });
-    }
-
-    private sealed class MemoryInfoProxy : IMemoryInfo
-    {
-        private readonly WorkerContext _ctx;
-        public MemoryInfoProxy(WorkerContext ctx) => _ctx = ctx;
-
-        public int MemoryRemaining() => _ctx.RequestSync<int>(PluginHostApi.MemoryRemaining);
-    }
-
-    private sealed class SandboxProxy : IPluginSandbox
-    {
-        private readonly WorkerContext _ctx;
-
-        public SandboxProxy(WorkerContext ctx, string sandboxId, string dataDirectory)
-        {
-            _ctx = ctx;
-            SandboxId = sandboxId;
-            DataDirectory = dataDirectory;
+                ProgressId = progressId,
+            }, cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException("宿主没有返回下载结果。");
         }
-
-        public string SandboxId { get; }
-        public string DataDirectory { get; }
-
-        public string ResolvePath(string relativePath) =>
-            _ctx.RequestSync<string>(PluginHostApi.SandboxResolvePath, new RpcSandboxResolveArgs { RelativePath = relativePath ?? string.Empty })
-            ?? throw new InvalidOperationException("宿主没有返回解析结果。");
-
-        public bool Contains(string path) =>
-            _ctx.RequestSync<bool>(PluginHostApi.SandboxContains, new RpcSandboxContainsArgs { Path = path ?? string.Empty });
-
-        public bool TryGetSecret(string name, out string value)
+        finally
         {
-            RpcSecretGetResult result = _ctx.RequestSync<RpcSecretGetResult>(PluginHostApi.SandboxGetSecret, new RpcConfigKeyArgs { Key = name ?? string.Empty })
-                                        ?? new RpcSecretGetResult();
-            value = result.Value;
-            return result.Found;
+            _ctx.UnregisterProgress(progressId);
         }
-
-        public void SetSecret(string name, string value) =>
-            _ctx.RequestSyncVoid(PluginHostApi.SandboxSetSecret, new RpcSecretSetArgs { Name = name ?? string.Empty, Value = value ?? string.Empty });
-
-        public void RemoveSecret(string name) =>
-            _ctx.RequestSyncVoid(PluginHostApi.SandboxRemoveSecret, new RpcSecretRemoveArgs { Name = name ?? string.Empty });
     }
 
-    private sealed class HostInfoProxy : IHostInfo
+    public IReadOnlyList<int> SupportedJavaMajors =>
+        _supported ??= _ctx.RequestSync<int[]>(PluginHostApi.DownloadsSupportedJavaMajors) ?? [];
+
+    public async Task<IReadOnlyList<JavaRuntimeChoice>> GetJavaRuntimesAsync(CancellationToken cancellationToken = default) =>
+        await _ctx.RequestAsync<JavaRuntimeChoice[]>(PluginHostApi.DownloadsGetJavaRuntimes, null, cancellationToken).ConfigureAwait(false) ?? [];
+
+    public async Task<InstalledJavaInfo?> InstallJavaAsync(int majorVersion, IProgress<JavaInstallProgress>? progress = null, CancellationToken cancellationToken = default)
     {
-        private readonly WorkerContext _ctx;
-        private RpcHostInfoData? _cache;
-
-        public HostInfoProxy(WorkerContext ctx) => _ctx = ctx;
-
-        private RpcHostInfoData Data => _cache ??= _ctx.RequestSync<RpcHostInfoData>(PluginHostApi.HostInfo) ?? new RpcHostInfoData();
-
-        public string LauncherVersion => Data.LauncherVersion;
-        public string PluginApiVersion => Data.PluginApiVersion;
-        public int InstanceCount => Data.InstanceCount;
-        public int AccountCount => Data.AccountCount;
-        public string ThemeName => Data.ThemeName;
+        string? progressId = _ctx.RegisterProgress(progress, el =>
+        {
+            JavaProgressDto dto = el.Deserialize<JavaProgressDto>(ProtocolJson.Options) ?? new JavaProgressDto();
+            return new JavaInstallProgress(dto.Phase, dto.CompletedBytes, dto.TotalBytes);
+        });
+        try
+        {
+            return await _ctx.RequestAsync<InstalledJavaInfo>(PluginHostApi.DownloadsInstallJava, new RpcJavaInstallArgs
+            {
+                MajorVersion = majorVersion,
+                ProgressId = progressId,
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _ctx.UnregisterProgress(progressId);
+        }
     }
+
+    public async Task<IReadOnlyList<InstalledJavaInfo>> GetInstalledJavaAsync(CancellationToken cancellationToken = default) =>
+        await _ctx.RequestAsync<InstalledJavaInfo[]>(PluginHostApi.DownloadsGetInstalledJava, null, cancellationToken).ConfigureAwait(false) ?? [];
+
+    public async Task<DownloadTask?> GetTaskAsync(int taskNumber, CancellationToken cancellationToken = default) =>
+        await _ctx.RequestAsync<DownloadTask>(PluginHostApi.TasksGet, new RpcTaskNumberArgs { TaskNumber = taskNumber }, cancellationToken).ConfigureAwait(false);
+
+    public async Task<bool> CancelTaskAsync(int taskNumber) =>
+        await _ctx.RequestAsync<bool>(PluginHostApi.TasksCancel, new RpcTaskNumberArgs { TaskNumber = taskNumber }).ConfigureAwait(false);
+
+    public async Task<bool> SetTaskPausedAsync(int taskNumber, bool paused) =>
+        await _ctx.RequestAsync<bool>(PluginHostApi.TasksSetPaused, new RpcTaskPauseArgs { TaskNumber = taskNumber, Paused = paused }).ConfigureAwait(false);
+
+    public event Action<int, string> TaskCompleted
+    {
+        add { EnsureSubscribed(); Completed += value; }
+        remove => Completed -= value;
+    }
+
+    public event Action<int, string, string> TaskFailed
+    {
+        add { EnsureSubscribed(); Failed += value; }
+        remove => Failed -= value;
+    }
+
+    private void EnsureSubscribed()
+    {
+        if (_subscribed) return;
+        _subscribed = true;
+        try { _ctx.RequestSyncVoid(PluginHostApi.TasksSubscribe); } catch { }
+    }
+
+    internal void RaiseTaskCompleted(int taskNumber, string title)
+    {
+        if (Completed is not { } handlers) return;
+        foreach (Delegate handler in handlers.GetInvocationList())
+        {
+            try { ((Action<int, string>)handler)(taskNumber, title); }
+            catch (Exception error) { Console.Error.WriteLine("[plugin] Downloads.TaskCompleted 回调异常：" + error.Message); }
+        }
+    }
+
+    internal void RaiseTaskFailed(int taskNumber, string title, string reason)
+    {
+        if (Failed is not { } handlers) return;
+        foreach (Delegate handler in handlers.GetInvocationList())
+        {
+            try { ((Action<int, string, string>)handler)(taskNumber, title, reason); }
+            catch (Exception error) { Console.Error.WriteLine("[plugin] Downloads.TaskFailed 回调异常：" + error.Message); }
+        }
+    }
+}
+
+internal sealed class WorkerConfig : IConfig
+{
+    private readonly WorkerContext _ctx;
+    public WorkerConfig(WorkerContext ctx) => _ctx = ctx;
+
+    public string? Get(string key) =>
+        _ctx.RequestSync<string>(PluginHostApi.ConfigGet, new RpcConfigKeyArgs { Key = key ?? string.Empty });
+
+    public bool Set(string key, string value) =>
+        _ctx.RequestSync<bool>(PluginHostApi.ConfigSet, new RpcConfigSetArgs { Key = key ?? string.Empty, Value = value ?? string.Empty });
+
+    public bool Remove(string key) =>
+        _ctx.RequestSync<bool>(PluginHostApi.ConfigRemove, new RpcConfigKeyArgs { Key = key ?? string.Empty });
+}
+
+internal sealed class WorkerSandbox : IPluginSandbox
+{
+    private readonly WorkerContext _ctx;
+
+    public WorkerSandbox(WorkerContext ctx, string sandboxId, string dataDirectory)
+    {
+        _ctx = ctx;
+        Id = sandboxId;
+        DataDirectory = dataDirectory;
+    }
+
+    public string Id { get; }
+    public string DataDirectory { get; }
+
+    public string ResolvePath(string relativePath) =>
+        _ctx.RequestSync<string>(PluginHostApi.SandboxResolvePath, new RpcSandboxResolveArgs { RelativePath = relativePath ?? string.Empty })
+        ?? throw new InvalidOperationException("宿主没有返回解析结果。");
+
+    public bool Contains(string path) =>
+        _ctx.RequestSync<bool>(PluginHostApi.SandboxContains, new RpcSandboxContainsArgs { Path = path ?? string.Empty });
+
+    public bool TryGetSecret(string name, out string value)
+    {
+        RpcSecretGetResult result = _ctx.RequestSync<RpcSecretGetResult>(PluginHostApi.SandboxGetSecret, new RpcConfigKeyArgs { Key = name ?? string.Empty })
+                                    ?? new RpcSecretGetResult();
+        value = result.Value;
+        return result.Found;
+    }
+
+    public void SetSecret(string name, string value) =>
+        _ctx.RequestSyncVoid(PluginHostApi.SandboxSetSecret, new RpcSecretSetArgs { Name = name ?? string.Empty, Value = value ?? string.Empty });
+
+    public void RemoveSecret(string name) =>
+        _ctx.RequestSyncVoid(PluginHostApi.SandboxRemoveSecret, new RpcSecretRemoveArgs { Name = name ?? string.Empty });
+}
+
+internal sealed class WorkerHost : IHost
+{
+    private readonly WorkerContext _ctx;
+    private RpcHostInfoData? _cache;
+
+    public WorkerHost(WorkerContext ctx) => _ctx = ctx;
+
+    private RpcHostInfoData Data => _cache ??= _ctx.RequestSync<RpcHostInfoData>(PluginHostApi.HostInfo) ?? new RpcHostInfoData();
+
+    public string LauncherVersion => Data.LauncherVersion;
+    public string PluginApiVersion => Data.PluginApiVersion;
+    public int InstanceCount => Data.InstanceCount;
+    public int AccountCount => Data.AccountCount;
+    public string ThemeName => Data.ThemeName;
+    public int RemainingMemoryMb => Data.RemainingMemoryMb;
+
+    public async Task<ServerStatus> GetServerStatusAsync(string serverUrl, CancellationToken cancellationToken = default) =>
+        await _ctx.RequestAsync<ServerStatus>(PluginHostApi.HostServerStatus,
+            new RpcServerStatusArgs { ServerUrl = serverUrl ?? string.Empty }, cancellationToken).ConfigureAwait(false)
+        ?? throw new InvalidOperationException("宿主没有返回服务器状态。");
 }

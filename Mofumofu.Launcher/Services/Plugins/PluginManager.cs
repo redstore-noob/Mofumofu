@@ -4,8 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Mofumofu.ExtensionAPI;
-using Mofumofu.ExtensionAPI.Actions;
-using Mofumofu.ExtensionAPI.Data;
 using Mofumofu.PluginProtocol;
 
 namespace Mofumofu.Launcher.Services.Plugins;
@@ -42,15 +40,14 @@ public sealed class PluginRuntime
     /// <summary>插件自报的分类标签（来自工作进程里的 IMofuPlugin.ExtensionType）。</summary>
     public string ExtensionType { get; set; } = string.Empty;
 
-    internal bool LaunchAction { get; set; }
-
-    internal bool DownloadAction { get; set; }
+    internal bool LaunchHook { get; set; }
 }
 
 public static class PluginManager
 {
-    /// <summary>宿主实现的插件 API 版本；清单声明的主版本不一致或高于它则判不兼容。</summary>
-    public static readonly Version HostApiVersion = new(2, 0, 0);
+    /// <summary>宿主实现的插件 API 版本：与契约库的 <see cref="PluginApi.Version"/> 保持一致。
+    /// 清单声明的主版本不一致或高于它则判不兼容（主版本破坏性 +1、次版本新增 API +1）。</summary>
+    public static readonly Version HostApiVersion = PluginApi.Version;
 
     private static readonly object Gate = new();
     private static readonly List<PluginRuntime> Plugins = new();
@@ -174,7 +171,7 @@ public static class PluginManager
         lock (Gate)
         {
             hookPlugins = Plugins
-                .Where(p => p.State == PluginRuntimeState.Loaded && p.LaunchAction && p.Session is not null)
+                .Where(p => p.State == PluginRuntimeState.Loaded && p.LaunchHook && p.Session is not null)
                 .ToList();
         }
 
@@ -277,7 +274,7 @@ public static class PluginManager
             lock (Gate)
             {
                 hookPlugins = Plugins
-                    .Where(p => p.State == PluginRuntimeState.Loaded && p.LaunchAction && p.Session is not null)
+                    .Where(p => p.State == PluginRuntimeState.Loaded && p.LaunchHook && p.Session is not null)
                     .ToList();
             }
 
@@ -293,7 +290,7 @@ public static class PluginManager
                     }
                     else
                     {
-                        session.NotifyGameStopped(new GameSessionData(
+                        session.NotifyGameStopped(new GameSession(
                             instanceId,
                             instanceId,
                             versionId,
@@ -326,13 +323,14 @@ public static class PluginManager
 
             if (int.TryParse(snapshot.ShortId, out int taskNumber) == false) return;
 
-            // 锁内只取待派发列表；第三方回调一律移到锁外执行，避免单个插件阻塞/重入拖住插件管理。
+            // 锁内只取待派发列表；回调一律移到锁外执行，避免单个插件阻塞/重入拖住插件管理。
+            // 任务完成 / 失败事件需要 networkReadonly 权限（未声明 / 已关闭的插件不派发）。
             var targets = new List<(PluginSession Session, string Id)>();
             lock (Gate)
             {
                 foreach (var runtime in Plugins.Where(p => p.State == PluginRuntimeState.Loaded))
                 {
-                    if (runtime.DownloadAction == false || runtime.Session is not { } session) continue;
+                    if (runtime.Session is not { } session) continue;
                     try
                     {
                         PluginPermissions.Demand(runtime, PluginPermissions.NetworkReadonly);
@@ -357,16 +355,16 @@ public static class PluginManager
                 {
                     if (snapshot.State == Services.DownloadTaskState.Done)
                     {
-                        session.NotifyDownloadCompleted(taskNumber, snapshot.Title);
+                        session.NotifyTaskCompleted(taskNumber, snapshot.Title);
                     }
                     else
                     {
-                        session.NotifyDownloadFailed(taskNumber, snapshot.Title, snapshot.Detail);
+                        session.NotifyTaskFailed(taskNumber, snapshot.Title, snapshot.Detail);
                     }
                 }
                 catch (Exception error)
                 {
-                    PluginLog.Write(id, "下载通知钩子异常：" + error.Message);
+                    PluginLog.Write(id, "下载任务事件派发异常：" + error.Message);
                 }
             }
         };
@@ -552,8 +550,7 @@ public static class PluginManager
                 return;
             }
 
-            runtime.LaunchAction = result.LaunchAction;
-            runtime.DownloadAction = result.DownloadAction;
+            runtime.LaunchHook = result.LaunchHook;
             runtime.ExtensionType = result.ExtensionType ?? string.Empty;
             runtime.State = PluginRuntimeState.Loaded;
             PluginLog.Write(runtime.Manifest.Id, $"已加载 v{runtime.Manifest.Version}");
@@ -600,25 +597,39 @@ public static class PluginManager
     {
         if (string.IsNullOrWhiteSpace(manifest.ApiVersion))
         {
-            return "清单未声明 apiVersion（宿主为 " + HostApiVersion + "，需要 2.x）";
+            return "清单未声明 apiVersion（宿主为 " + HostApiVersion + "，需要 " + HostApiVersion.Major + ".x）";
         }
 
         if (Version.TryParse(manifest.ApiVersion.Trim().TrimStart('v', 'V').Split('+', '-')[0], out Version? declared) == false)
         {
-            return $"清单声明的 apiVersion \"{manifest.ApiVersion}\" 无法解析（宿主为 {HostApiVersion}，需要 2.x）";
+            return $"清单声明的 apiVersion \"{manifest.ApiVersion}\" 无法解析（宿主为 {HostApiVersion}，需要 {HostApiVersion.Major}.x）";
         }
 
+        // 版本规则：破坏性变更主版本 +1，新增 API 次版本 +1。宿主只加载主版本一致、次版本不高于宿主的插件。
         if (declared.Major != HostApiVersion.Major)
         {
             return $"清单声明 apiVersion {manifest.ApiVersion}，宿主为 {HostApiVersion}（仅支持 {HostApiVersion.Major}.x）";
         }
 
-        if (declared > HostApiVersion)
+        if (declared.Minor > HostApiVersion.Minor || (declared.Minor == HostApiVersion.Minor && declared.Build > HostApiVersion.Build))
         {
-            return $"清单声明 apiVersion {manifest.ApiVersion}，宿主为 {HostApiVersion}";
+            return $"清单声明 apiVersion {manifest.ApiVersion}，高于宿主支持的 {HostApiVersion}（请升级启动器）";
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// 测试用 / 守门用：清单里的 apiVersion 是否与当前宿主 API 兼容。
+    /// 规则：主版本必须一致（破坏性变更 +1 后老插件拒绝加载），次版本不能高于宿主（新增 API +1 后旧宿主拒绝新插件）。
+    /// </summary>
+    internal static bool IsApiVersionCompatible(string? apiVersion)
+    {
+        if (string.IsNullOrWhiteSpace(apiVersion)) return false;
+        if (Version.TryParse(apiVersion.Trim().TrimStart('v', 'V').Split('+', '-')[0], out Version? declared) == false) return false;
+        if (declared.Major != HostApiVersion.Major) return false;
+        if (declared.Minor > HostApiVersion.Minor) return false;
+        return declared.Minor < HostApiVersion.Minor || declared.Build <= HostApiVersion.Build;
     }
 
     internal static string? ResolveDllPath(PluginManifest manifest) =>
@@ -708,8 +719,7 @@ public static class PluginManager
             }
         }
 
-        runtime.LaunchAction = false;
-        runtime.DownloadAction = false;
+        runtime.LaunchHook = false;
 
         // 回收沙箱：释放资源归属登记，避免下次加载时残留别人的占用。
         PluginSandboxRegistry.Destroy(runtime.Manifest.Id);

@@ -2,6 +2,6 @@ id: MofuPulse
 name: Mofu 面板示例
 version: 1.0.0
 author: Mofumofu
-description: 官方示例插件：演示插件沙箱、宿主概览与按尺寸切换布局的响应式小组件。
-apiVersion: 2.0.0
+description: 官方示例插件：演示插件沙箱、宿主概览、响应式小组件、页面与创作中心工具。
+apiVersion: 1.0.0
 permissions: notify, widget, storage, readonly

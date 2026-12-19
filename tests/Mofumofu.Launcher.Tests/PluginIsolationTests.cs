@@ -82,7 +82,7 @@ public sealed class PluginIsolationTests : IDisposable
         }
     }
 
-    private string InstallPlugin(string id, string fixture, string permissions, string[]? attackLines = null, string apiVersion = "2.0.0")
+    private string InstallPlugin(string id, string fixture, string permissions, string[]? attackLines = null, string apiVersion = "1.0.0")
     {
         string dir = Path.Combine(_root, "Mofumofu", "plugins", id);
         Directory.CreateDirectory(dir);

@@ -7,7 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Mofumofu.ExtensionAPI.UI;
+using Mofumofu.ExtensionAPI;
 using NekoUI.Controls;
 
 namespace Mofumofu.Launcher.Services.Plugins;

@@ -18,16 +18,12 @@ using MofuCore.Download.Modrinth;
 using MofuCore.Java;
 using MofuCore.Launch;
 using Mofumofu.ExtensionAPI;
-using Mofumofu.ExtensionAPI.Data;
-using Mofumofu.ExtensionAPI.Sandbox;
-using Mofumofu.ExtensionAPI.Tools;
-using Mofumofu.ExtensionAPI.UI;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Views.Widgets;
 using Mofumofu.PluginProtocol;
 using NekoUI.Controls;
 using NekoUI.Services;
-using ApiBreakpoint = Mofumofu.ExtensionAPI.UI.WidgetBreakpoint;
+using ApiBreakpoint = Mofumofu.ExtensionAPI.WidgetBreakpoint;
 using CreatorToolModel = Mofumofu.Launcher.Models.CreatorTool;
 using HostBreakpoint = Mofumofu.Launcher.Views.Widgets.WidgetBreakpoint;
 
@@ -442,14 +438,14 @@ internal sealed class PluginSession : IDisposable
     public void NotifyGameCrashed(string crashedLog) =>
         FireNotify(PluginNotify.GameCrashed, new RpcGameCrashedArgs { CrashedLog = crashedLog ?? string.Empty });
 
-    public void NotifyGameStopped(GameSessionData session) =>
+    public void NotifyGameStopped(GameSession session) =>
         FireNotify(PluginNotify.GameStopped, new RpcGameStoppedArgs { Session = session });
 
-    public void NotifyDownloadCompleted(int taskNumber, string title) =>
-        FireNotify(PluginNotify.DownloadCompleted, new RpcDownloadHookArgs { TaskNumber = taskNumber, Title = title });
+    public void NotifyTaskCompleted(int taskNumber, string title) =>
+        FireNotify(PluginNotify.TaskCompleted, new RpcTaskHookArgs { TaskNumber = taskNumber, Title = title });
 
-    public void NotifyDownloadFailed(int taskNumber, string title, string reason) =>
-        FireNotify(PluginNotify.DownloadFailed, new RpcDownloadHookArgs { TaskNumber = taskNumber, Title = title, Reason = reason });
+    public void NotifyTaskFailed(int taskNumber, string title, string reason) =>
+        FireNotify(PluginNotify.TaskFailed, new RpcTaskHookArgs { TaskNumber = taskNumber, Title = title, Reason = reason });
 
     private void OnHostThemeChanged() => FireNotify(PluginNotify.ThemeChanged, null);
 
@@ -521,10 +517,10 @@ internal sealed class PluginSession : IDisposable
                     return null;
                 }
 
-                case PluginHostApi.PageContentAdd:
+                case PluginHostApi.PagesInject:
                 {
                     Demand(PluginPermissions.Widget);
-                    RpcPageContentAddArgs args = Req<RpcPageContentAddArgs>(parameters);
+                    RpcPagesInjectArgs args = Req<RpcPagesInjectArgs>(parameters);
                     string handle = args.Handle;
                     IDisposable registration = await OnUiAsync(() =>
                         PageComposer.Current.Add(args.PageId ?? string.Empty, args.Slot,
@@ -533,26 +529,26 @@ internal sealed class PluginSession : IDisposable
                     return null;
                 }
 
-                case PluginHostApi.PageRegister:
+                case PluginHostApi.PagesRegister:
                 {
                     Demand(PluginPermissions.Widget);
-                    RpcPageRegisterArgs args = Req<RpcPageRegisterArgs>(parameters);
+                    RpcPagesRegisterArgs args = Req<RpcPagesRegisterArgs>(parameters);
                     string handle = args.Handle;
                     string pageId = $"ext:{_pluginId}:{Guid.NewGuid():N}";
                     IDisposable registration = await OnUiAsync(() =>
                     {
                         Control icon = args.Icon is null ? CreateDefaultIcon() : _renderer.Render(args.Icon);
-                        return MainWindow.RegisterPluginPage(pageId, args.PageName ?? string.Empty, icon,
+                        return MainWindow.RegisterPluginPage(pageId, args.Name ?? string.Empty, icon,
                             () => CreateAsyncControl("page", handle, null), args.IsTool);
                     }).ConfigureAwait(false);
                     AddHandle(handle, registration);
                     return null;
                 }
 
-                case PluginHostApi.CreatorToolRegister:
+                case PluginHostApi.PagesRegisterTool:
                 {
                     Demand(PluginPermissions.Widget);
-                    RpcCreatorToolRegisterArgs args = Req<RpcCreatorToolRegisterArgs>(parameters);
+                    RpcPagesRegisterToolArgs args = Req<RpcPagesRegisterToolArgs>(parameters);
                     if (string.IsNullOrWhiteSpace(args.Id)) throw new ArgumentException("工具 id 不能为空。");
                     string handle = args.Handle;
                     IDisposable registration = await OnUiAsync(() =>
@@ -570,11 +566,11 @@ internal sealed class PluginSession : IDisposable
                     return null;
                 }
 
-                case PluginHostApi.WidgetAdd:
+                case PluginHostApi.WidgetsAdd:
                 {
                     Demand(PluginPermissions.Widget);
-                    RpcWidgetAddArgs args = Req<RpcWidgetAddArgs>(parameters);
-                    UiNode widget = args.Widget;
+                    RpcWidgetsAddArgs args = Req<RpcWidgetsAddArgs>(parameters);
+                    UiNode widget = args.Content;
                     IDisposable registration = await OnUiAsync(() =>
                     {
                         string uniqueId = ClaimResource(args.Id);
@@ -589,10 +585,10 @@ internal sealed class PluginSession : IDisposable
                     return null;
                 }
 
-                case PluginHostApi.WidgetAddResponsive:
+                case PluginHostApi.WidgetsAddResponsive:
                 {
                     Demand(PluginPermissions.Widget);
-                    RpcWidgetAddResponsiveArgs args = Req<RpcWidgetAddResponsiveArgs>(parameters);
+                    RpcWidgetsAddResponsiveArgs args = Req<RpcWidgetsAddResponsiveArgs>(parameters);
                     string handle = args.Handle;
                     IDisposable registration = await OnUiAsync(() =>
                     {
@@ -608,36 +604,36 @@ internal sealed class PluginSession : IDisposable
                     return null;
                 }
 
-                case PluginHostApi.WidgetTitleEdit:
+                case PluginHostApi.WidgetsSetTitle:
                 {
                     Demand(PluginPermissions.Widget);
-                    RpcWidgetTitleEditArgs args = Req<RpcWidgetTitleEditArgs>(parameters);
+                    RpcWidgetsSetTitleArgs args = Req<RpcWidgetsSetTitleArgs>(parameters);
                     string uniqueId = _pluginId + "." + args.Id;
-                    await OnUiAsync(() => WidgetRegistry.EditDynamicTitle(uniqueId, args.NewTitle)).ConfigureAwait(false);
+                    await OnUiAsync(() => WidgetRegistry.EditDynamicTitle(uniqueId, args.Title)).ConfigureAwait(false);
                     return null;
                 }
 
-                case PluginHostApi.WidgetEdit:
+                case PluginHostApi.WidgetsEdit:
                 {
                     Demand(PluginPermissions.Widget);
-                    RpcWidgetEditArgs args = Req<RpcWidgetEditArgs>(parameters);
+                    RpcWidgetsEditArgs args = Req<RpcWidgetsEditArgs>(parameters);
                     string uniqueId = _pluginId + "." + args.Id;
-                    UiNode widget = args.Widget;
+                    UiNode widget = args.Content;
                     await OnUiAsync(() => WidgetRegistry.EditDynamicContent(uniqueId, () => _renderer.Render(widget))).ConfigureAwait(false);
                     return null;
                 }
 
-                case PluginHostApi.WallpaperTakeover:
+                case PluginHostApi.WallpaperTakeOver:
                 {
                     Demand(PluginPermissions.Widget);
-                    RpcWallpaperTakeoverArgs args = Req<RpcWallpaperTakeoverArgs>(parameters);
+                    RpcWallpaperArgs args = Req<RpcWallpaperArgs>(parameters);
                     IDisposable registration = await OnUiAsync(() =>
                         MainWindow.TakeOverWallpaper(_renderer.Render(args.Content))).ConfigureAwait(false);
                     AddHandle(args.Handle, registration);
                     return null;
                 }
 
-                case PluginHostApi.StyleEditXaml:
+                case PluginHostApi.StylesAddXaml:
                 {
                     Demand(PluginPermissions.Widget);
                     RpcStyleXamlArgs args = Req<RpcStyleXamlArgs>(parameters);
@@ -646,7 +642,7 @@ internal sealed class PluginSession : IDisposable
                     return null;
                 }
 
-                case PluginHostApi.StyleEditPath:
+                case PluginHostApi.StylesAddFile:
                 {
                     Demand(PluginPermissions.Widget);
                     RpcStylePathArgs args = Req<RpcStylePathArgs>(parameters);
@@ -656,7 +652,7 @@ internal sealed class PluginSession : IDisposable
                     return null;
                 }
 
-                case PluginHostApi.TaskbarAddWidget:
+                case PluginHostApi.TaskbarAdd:
                 {
                     Demand(PluginPermissions.Widget);
                     RpcTaskbarAddArgs args = Req<RpcTaskbarAddArgs>(parameters);
@@ -679,10 +675,10 @@ internal sealed class PluginSession : IDisposable
                     return null;
                 }
 
-                case PluginHostApi.SystemTrayAddMenuItem:
+                case PluginHostApi.TrayAddMenuItem:
                 {
                     Demand(PluginPermissions.Widget);
-                    RpcMenuItemArgs args = Req<RpcMenuItemArgs>(parameters);
+                    RpcTrayMenuItemArgs args = Req<RpcTrayMenuItemArgs>(parameters);
                     string callbackId = args.CallbackId;
                     IDisposable registration = await OnUiAsync(() =>
                     {
@@ -694,10 +690,10 @@ internal sealed class PluginSession : IDisposable
                     return null;
                 }
 
-                case PluginHostApi.SystemTrayNotify:
+                case PluginHostApi.TrayNotify:
                 {
                     Demand(PluginPermissions.Notify);
-                    RpcNotificationArgs args = Req<RpcNotificationArgs>(parameters);
+                    RpcTrayNotifyArgs args = Req<RpcTrayNotifyArgs>(parameters);
                     await OnUiAsync(() => MainWindow.ShowPluginTrayNotification(args.Title, args.Message)).ConfigureAwait(false);
                     return null;
                 }
@@ -754,7 +750,7 @@ internal sealed class PluginSession : IDisposable
                     EnsureGameSubscription();
                     return null;
 
-                case PluginHostApi.InstanceGetMods:
+                case PluginHostApi.InstancesGetMods:
                 {
                     Demand(PluginPermissions.Readonly);
                     string instanceId = Req<RpcInstanceArgs>(parameters).InstanceId;
@@ -777,7 +773,7 @@ internal sealed class PluginSession : IDisposable
                     }, cancellationToken).ConfigureAwait(false);
                 }
 
-                case PluginHostApi.InstanceSetModEnabled:
+                case PluginHostApi.InstancesSetModEnabled:
                 {
                     Demand(PluginPermissions.InstanceWrite);
                     RpcModSetArgs args = Req<RpcModSetArgs>(parameters);
@@ -801,7 +797,7 @@ internal sealed class PluginSession : IDisposable
                     }
                 }
 
-                case PluginHostApi.InstanceDeleteMod:
+                case PluginHostApi.InstancesDeleteMod:
                 {
                     Demand(PluginPermissions.InstanceWrite);
                     RpcModDeleteArgs args = Req<RpcModDeleteArgs>(parameters);
@@ -823,14 +819,14 @@ internal sealed class PluginSession : IDisposable
                     }
                 }
 
-                case PluginHostApi.DownloadGetVersions:
+                case PluginHostApi.DownloadsGetVersions:
                 {
                     Demand(PluginPermissions.NetworkReadonly);
                     IReadOnlyList<MinecraftVersion> versions = await MinecraftDownload.GetVersionsAsync(cancellationToken).ConfigureAwait(false);
                     return versions.Select(v => new DownloadableVersionInfo(v.Id, v.Type, v.ReleaseTime.UtcDateTime)).ToList();
                 }
 
-                case PluginHostApi.DownloadGetLoaderVersions:
+                case PluginHostApi.DownloadsGetLoaderVersions:
                 {
                     Demand(PluginPermissions.NetworkReadonly);
                     RpcLoaderVersionsArgs args = Req<RpcLoaderVersionsArgs>(parameters);
@@ -839,13 +835,13 @@ internal sealed class PluginSession : IDisposable
                     return versions.Select(v => new LoaderVersionInfo(args.Loader, v.MinecraftVersion, v.LoaderVersion, v.IsStable)).ToList();
                 }
 
-                case PluginHostApi.DownloadInstance:
-                    return await DownloadInstanceAsync(Req<RpcInstanceDownloadArgs>(parameters), cancellationToken).ConfigureAwait(false);
+                case PluginHostApi.DownloadsInstallInstance:
+                    return await DownloadInstanceAsync(Req<RpcInstallInstanceArgs>(parameters), cancellationToken).ConfigureAwait(false);
 
-                case PluginHostApi.ResourceSearch:
+                case PluginHostApi.DownloadsSearchResources:
                 {
                     Demand(PluginPermissions.NetworkReadonly);
-                    RpcResourceSearchArgs args = Req<RpcResourceSearchArgs>(parameters);
+                    RpcSearchResourcesArgs args = Req<RpcSearchResourcesArgs>(parameters);
                     IReadOnlyList<ModrinthProject> hits = await ModrinthResourceSearch.SearchAsync(
                         args.Query, ToModrinthType(args.Kind), args.GameVersion,
                         string.IsNullOrWhiteSpace(args.Loader) ? null : [args.Loader!],
@@ -853,7 +849,7 @@ internal sealed class PluginSession : IDisposable
                     return hits.Select(ToResourceProject).ToList();
                 }
 
-                case PluginHostApi.ResourceGetFiles:
+                case PluginHostApi.DownloadsGetResourceFiles:
                 {
                     Demand(PluginPermissions.NetworkReadonly);
                     RpcResourceFilesArgs args = Req<RpcResourceFilesArgs>(parameters);
@@ -862,10 +858,10 @@ internal sealed class PluginSession : IDisposable
                     return versions.Select(ToResourceFileInfo).Where(info => info is not null).Select(info => info!).ToList();
                 }
 
-                case PluginHostApi.ResourceDownload:
+                case PluginHostApi.DownloadsDownloadResource:
                 {
                     Demand(PluginPermissions.Network);
-                    RpcResourceDownloadArgs args = Req<RpcResourceDownloadArgs>(parameters);
+                    RpcDownloadResourceArgs args = Req<RpcDownloadResourceArgs>(parameters);
                     string targetDirectory = ResolveInstanceSubDirectory(args.InstanceId, args.Kind);
                     Directory.CreateDirectory(targetDirectory);
                     // 用同步中继而不是 Progress<T>：RPC 处理线程没有同步上下文，进度直接转发给工作进程。
@@ -880,7 +876,7 @@ internal sealed class PluginSession : IDisposable
                     return new ResourceDownloadResult(targetDirectory, result.Files.Select(file => file.FilePath).ToList());
                 }
 
-                case PluginHostApi.ResourceDownloadCurseForge:
+                case PluginHostApi.DownloadsDownloadCurseForgeMod:
                 {
                     Demand(PluginPermissions.Network);
                     RpcCurseForgeArgs args = Req<RpcCurseForgeArgs>(parameters);
@@ -903,10 +899,10 @@ internal sealed class PluginSession : IDisposable
                     return new ResourceDownloadResult(targetDirectory, file is null ? [] : [file]);
                 }
 
-                case PluginHostApi.JavaSupportedVersions:
+                case PluginHostApi.DownloadsSupportedJavaMajors:
                     return VendorJavaInstaller.SupportedVersions.ToArray();
 
-                case PluginHostApi.JavaGetAvailable:
+                case PluginHostApi.DownloadsGetJavaRuntimes:
                 {
                     Demand(PluginPermissions.NetworkReadonly);
                     IReadOnlyList<MojangJavaRuntime> runtimes = await JavaDownload.GetAvailableAsync(null, cancellationToken).ConfigureAwait(false);
@@ -914,10 +910,10 @@ internal sealed class PluginSession : IDisposable
                         runtime.Component, runtime.VersionName, runtime.MajorVersion, runtime.Released)).ToList();
                 }
 
-                case PluginHostApi.JavaInstall:
+                case PluginHostApi.DownloadsInstallJava:
                     return await InstallJavaAsync(Req<RpcJavaInstallArgs>(parameters), cancellationToken).ConfigureAwait(false);
 
-                case PluginHostApi.JavaGetInstalled:
+                case PluginHostApi.DownloadsGetInstalledJava:
                 {
                     Demand(PluginPermissions.Readonly);
                     string? gameDirectory = MofuCore.Config.YamlRead.GameDirectory;
@@ -928,7 +924,7 @@ internal sealed class PluginSession : IDisposable
                         .ToList();
                 }
 
-                case PluginHostApi.TaskGet:
+                case PluginHostApi.TasksGet:
                 {
                     Demand(PluginPermissions.NetworkReadonly);
                     int taskNumber = Req<RpcTaskNumberArgs>(parameters).TaskNumber;
@@ -937,7 +933,7 @@ internal sealed class PluginSession : IDisposable
                     return snapshot is null ? null : ToTaskData(snapshot);
                 }
 
-                case PluginHostApi.TaskCancel:
+                case PluginHostApi.TasksCancel:
                 {
                     Demand(PluginPermissions.Network);
                     int taskNumber = Req<RpcTaskNumberArgs>(parameters).TaskNumber;
@@ -945,7 +941,7 @@ internal sealed class PluginSession : IDisposable
                     return id is not null && DownloadTaskService.TryCancel(id);
                 }
 
-                case PluginHostApi.TaskSetPaused:
+                case PluginHostApi.TasksSetPaused:
                 {
                     Demand(PluginPermissions.Network);
                     RpcTaskPauseArgs args = Req<RpcTaskPauseArgs>(parameters);
@@ -953,7 +949,7 @@ internal sealed class PluginSession : IDisposable
                     return id is not null && DownloadTaskService.TrySetPaused(id, args.Paused);
                 }
 
-                case PluginHostApi.ConfigAdd:
+                case PluginHostApi.ConfigSet:
                 {
                     Demand(PluginPermissions.Storage);
                     RpcConfigSetArgs args = Req<RpcConfigSetArgs>(parameters);
@@ -971,31 +967,20 @@ internal sealed class PluginSession : IDisposable
                 {
                     Demand(PluginPermissions.Storage);
                     string key = Req<RpcConfigKeyArgs>(parameters).Key;
-                    if (string.IsNullOrWhiteSpace(key)) return string.Empty;
+                    if (string.IsNullOrWhiteSpace(key)) return null;
                     try
                     {
                         Dictionary<string, string> values = PluginManifest.ParseYamlLines(_sandbox.ConfigPath);
-                        return values.TryGetValue(key, out string? value) ? value : string.Empty;
+                        return values.TryGetValue(key, out string? value) ? value : null;
                     }
                     catch (Exception error)
                     {
-                        PluginLog.Write(_pluginId, "ConfigGet(" + key + ") 失败：" + error.Message);
-                        return string.Empty;
+                        PluginLog.Write(_pluginId, "Config.Get(" + key + ") 失败：" + error.Message);
+                        return null;
                     }
                 }
 
-                case PluginHostApi.LogWriteAdd:
-                    PluginLog.Write(_pluginId, Req<RpcLogArgs>(parameters).Message);
-                    return true;
-
-                case PluginHostApi.MemoryRemaining:
-                {
-                    (long _, long availableBytes) = MofuCore.Tools.MemoryRead.ReadPhysicalMemory();
-                    if (availableBytes <= 0) availableBytes = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
-                    return (int)Math.Clamp(availableBytes / (1024 * 1024), 0L, int.MaxValue);
-                }
-
-                case PluginHostApi.ServerStatusGet:
+                case PluginHostApi.HostServerStatus:
                     return await GetServerStatusAsync(Req<RpcServerStatusArgs>(parameters).ServerUrl, cancellationToken).ConfigureAwait(false);
 
                 case PluginHostApi.SandboxResolvePath:
@@ -1020,6 +1005,9 @@ internal sealed class PluginSession : IDisposable
 
                 case PluginHostApi.SandboxRemoveSecret:
                     _sandbox.RemoveSecret(Req<RpcSecretRemoveArgs>(parameters).Name);
+                    return null;
+
+                case PluginHostApi.TasksSubscribe:
                     return null;
 
                 case PluginHostApi.HostInfo:
@@ -1224,8 +1212,8 @@ internal sealed class PluginSession : IDisposable
             .Hex ?? "#2F88FF";
         return new RpcThemeState
         {
-            AccentColorHex = accent,
-            ThemeMode = ThemeManager.CurrentTheme,
+            AccentHex = accent,
+            Mode = ThemeManager.CurrentTheme,
             IsLight = ThemeManager.IsLight,
         };
     }
@@ -1233,6 +1221,16 @@ internal sealed class PluginSession : IDisposable
     private static RpcHostInfoData ReadHostInfo()
     {
         var info = new HostInfoImpl();
+        int remaining = 0;
+        try
+        {
+            (long _, long availableBytes) = MofuCore.Tools.MemoryRead.ReadPhysicalMemory();
+            if (availableBytes <= 0) availableBytes = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+            remaining = (int)Math.Clamp(availableBytes / (1024 * 1024), 0L, int.MaxValue);
+        }
+        catch
+        {
+        }
         return new RpcHostInfoData
         {
             LauncherVersion = info.LauncherVersion,
@@ -1240,6 +1238,7 @@ internal sealed class PluginSession : IDisposable
             InstanceCount = info.InstanceCount,
             AccountCount = info.AccountCount,
             ThemeName = info.ThemeName,
+            RemainingMemoryMb = remaining,
         };
     }
 
@@ -1320,10 +1319,10 @@ internal sealed class PluginSession : IDisposable
         _ => ModLoaderKind.Forge,
     };
 
-    private async Task<InstanceInfo> DownloadInstanceAsync(RpcInstanceDownloadArgs args, CancellationToken cancellationToken)
+    private async Task<InstanceInfo> DownloadInstanceAsync(RpcInstallInstanceArgs args, CancellationToken cancellationToken)
     {
         Demand(PluginPermissions.Network);
-        InstanceDownloadRequest request = args.Request;
+        InstanceInstallRequest request = args.Request;
         string gameDirectory = MofuCore.Config.YamlRead.EnsureGameDirectory()
             ?? throw new InvalidOperationException("无法确定游戏目录。");
         string displayName = request.DisplayName ?? request.VersionId;
@@ -1349,7 +1348,7 @@ internal sealed class PluginSession : IDisposable
             IProgress<ModLoaderInstallProgress>? loaderProgress =
                 string.IsNullOrEmpty(args.ProgressId)
                     ? null
-                    : new RelayProgress<ModLoaderInstallProgress>(value => SendProgress(args.ProgressId, new InstanceDownloadProgress(
+                    : new RelayProgress<ModLoaderInstallProgress>(value => SendProgress(args.ProgressId, new InstanceInstallProgress(
                         value.StageName + (value.Detail.Length > 0 ? " · " + value.Detail : string.Empty),
                         value.CompletedBytes, value.TotalBytes, (long)value.BytesPerSecond, 0, 0)));
 
@@ -1369,7 +1368,7 @@ internal sealed class PluginSession : IDisposable
         IProgress<MinecraftInstallProgress>? installProgress =
             string.IsNullOrEmpty(args.ProgressId)
                 ? null
-                : new RelayProgress<MinecraftInstallProgress>(value => SendProgress(args.ProgressId, new InstanceDownloadProgress(
+                : new RelayProgress<MinecraftInstallProgress>(value => SendProgress(args.ProgressId, new InstanceInstallProgress(
                     value.StageName, value.CompletedBytes, value.TotalBytes, (long)value.BytesPerSecond, 0, 0)));
 
         await download.InstallAsync(request.VersionId, metadataUrl, installProgress, cancellationToken).ConfigureAwait(false);
@@ -1412,16 +1411,16 @@ internal sealed class PluginSession : IDisposable
         return file is null ? null : new ResourceFileInfo(version.Id, version.VersionNumber, file.Filename, file.Size);
     }
 
-    private static DownloadTaskData ToTaskData(DownloadTaskSnapshot snapshot) => new(
+    private static DownloadTask ToTaskData(DownloadTaskSnapshot snapshot) => new(
         int.Parse(snapshot.ShortId),
         snapshot.Title,
         snapshot.State switch
         {
-            DownloadTaskState.Downloading => Mofumofu.ExtensionAPI.Data.DownloadTaskState.Downloading,
-            DownloadTaskState.Paused => Mofumofu.ExtensionAPI.Data.DownloadTaskState.Paused,
-            DownloadTaskState.Done => Mofumofu.ExtensionAPI.Data.DownloadTaskState.Done,
-            DownloadTaskState.Cancelled => Mofumofu.ExtensionAPI.Data.DownloadTaskState.Cancelled,
-            _ => Mofumofu.ExtensionAPI.Data.DownloadTaskState.Failed,
+            DownloadTaskState.Downloading => Mofumofu.ExtensionAPI.DownloadTaskState.Downloading,
+            DownloadTaskState.Paused => Mofumofu.ExtensionAPI.DownloadTaskState.Paused,
+            DownloadTaskState.Done => Mofumofu.ExtensionAPI.DownloadTaskState.Done,
+            DownloadTaskState.Cancelled => Mofumofu.ExtensionAPI.DownloadTaskState.Cancelled,
+            _ => Mofumofu.ExtensionAPI.DownloadTaskState.Failed,
         },
         snapshot.Percent, snapshot.SpeedText, snapshot.SizeText, snapshot.CanPause);
 
@@ -1441,7 +1440,7 @@ internal sealed class PluginSession : IDisposable
         }
         catch (Exception error)
         {
-            PluginLog.Write(_pluginId, $"ConfigAdd({key}) 失败：{error.Message}");
+            PluginLog.Write(_pluginId, $"Config.Set({key}) 失败：{error.Message}");
             return false;
         }
     }
@@ -1459,7 +1458,7 @@ internal sealed class PluginSession : IDisposable
         }
         catch (Exception error)
         {
-            PluginLog.Write(_pluginId, $"ConfigRemove({key}) 失败：{error.Message}");
+            PluginLog.Write(_pluginId, $"Config.Remove({key}) 失败：{error.Message}");
             return false;
         }
     }

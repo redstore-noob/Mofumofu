@@ -29,10 +29,10 @@
 | ------------------------------------ | ----------------- | ------------ | -------------------------------------------------------------- |
 | `Mofumofu.Launcher`                  | `net10.0`         | .NET 10 SDK  | 主启动器（Avalonia UI），日常开发入口                          |
 | `MofuCore`                           | `net10.0`         | .NET 10 SDK  | 启动器核心类库，可脱离 UI 单独复用                             |
-| `Mofumofu.ExtensionAPI`              | `net10.0`         | .NET 10 SDK  | 插件 API，开发插件只需引用它                                   |
+| `Mofumofu.ExtensionAPI`              | `net10.0`         | .NET 10 SDK  | 插件 API 1.0（单命名空间 `Mofumofu.ExtensionAPI`），开发插件只需引用它 |
 | `Mofumofu.RemoteProtocol`            | `net10.0`         | .NET 10 SDK  | 启动器与 Agent 的通信协议                                      |
 | `Mofumofu.ServerAgent/`              | Go 1.24+          | Go SDK       | VPS 服务端 Agent（单二进制，兼容 Launcher 协议，内置 TUI）     |
-| `Mofumofu.Extension.MofuPulse`       | `net10.0`         | .NET 10 SDK  | 官方插件示例：沙箱 + 响应式小组件                       |
+| `Mofumofu.Extension.MofuPulse`       | `net10.0`         | .NET 10 SDK  | 官方插件示例（API 1.0）：沙箱 + 响应式小组件 + 页面 |
 | `NekoSolo`                           | `net10.0-windows` | .NET 10 SDK  | 自解压安装器，**仅 Windows 可构建**                            |
 | `Mofumofu.NekoProbe`                 | Java 21           | **Java 21+** | Paper 服务端插件，用仓库自带的 `gradlew` 构建                  |
 | `tests/*`                            | `net10.0`         | .NET 10 SDK  | xUnit 测试（Launcher / RemoteProtocol 两个项目） |

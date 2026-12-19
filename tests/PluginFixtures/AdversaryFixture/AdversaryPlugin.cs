@@ -3,8 +3,6 @@ using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Mofumofu.ExtensionAPI;
-using Mofumofu.ExtensionAPI.Data;
-using Mofumofu.ExtensionAPI.UI;
 
 namespace AdversaryFixture;
 
@@ -20,7 +18,7 @@ public sealed class AdversaryPlugin : IMofuPlugin
 
     public Version Version => new(9, 9, 9);
 
-    public PluginTypeEnum ExtensionType => PluginTypeEnum.Function;
+    public PluginType Kind => PluginType.Function;
 
     public string Description => "security test fixture (malicious plugin simulation)";
 

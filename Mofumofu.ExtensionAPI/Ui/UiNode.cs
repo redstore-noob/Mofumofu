@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Mofumofu.ExtensionAPI.UI;
+namespace Mofumofu.ExtensionAPI;
 
 /// <summary>UiNode 的节点类型常量。</summary>
 public static class UiNodeTypes
@@ -32,14 +32,11 @@ public static class UiTones
 }
 
 /// <summary>
-/// 声明式界面节点。插件不再创建 Avalonia 控件，而是返回一棵只含纯数据的节点树，
-/// 由宿主渲染成真正的控件；点击 / 输入等事件通过回调转发回插件。
-/// 这样插件进程里不需要、也接触不到宿主的界面对象与可视化树。
+/// 声明式界面节点：只含纯数据，可跨进程序列化，由宿主渲染成真正的控件。
+/// 插件的回调（<see cref="OnClick"/> / <see cref="OnTextChanged"/> / <see cref="OnToggled"/>）
+/// 只留在插件进程，由转发层换成 <see cref="Callback"/> 标识，宿主触发时经管道转发回来。
 /// </summary>
-/// <remarks>
-/// 通常不直接 new，用 <see cref="Ui"/> 上的工厂方法更省事。
-/// 节点树只支持下面列出的类型与属性；宿主会忽略未知类型，不认识的节点渲染为占位提示。
-/// </remarks>
+/// <remarks>通常不直接 new，用 <see cref="Ui"/> 上的工厂方法。未知节点类型宿主渲染为占位提示。</remarks>
 public sealed class UiNode
 {
     /// <summary>节点类型，见 <see cref="UiNodeTypes"/>。</summary>
@@ -50,7 +47,6 @@ public sealed class UiNode
     public double? Height { get; set; }
     public bool? Visible { get; set; }
     public string? Tooltip { get; set; }
-    public double? Margin { get; set; }
     public bool? Enabled { get; set; }
 
     // ---- 文本 ----
@@ -78,7 +74,7 @@ public sealed class UiNode
     public int? RowSpan { get; set; }
 
     // ---- 图标 / 图片 ----
-    /// <summary>图标 kind（type=icon 时使用，取值见 IPluginContext.IconKinds）。</summary>
+    /// <summary>图标 kind（type=icon 时使用，取值见 <see cref="IIcons.All"/>）。</summary>
     public string? Kind { get; set; }
 
     /// <summary>图标尺寸（像素）。</summary>
@@ -94,17 +90,17 @@ public sealed class UiNode
     // ---- 输入控件 ----
     public string? Placeholder { get; set; }
 
-    /// <summary>输入框的初始文本 / 当前文本（输入事件里回传新值）。</summary>
+    /// <summary>输入框的当前文本（输入事件里回传新值）。</summary>
     public string? Value { get; set; }
 
-    /// <summary>开关的初始状态。</summary>
+    /// <summary>开关的当前状态。</summary>
     public bool? Checked { get; set; }
 
     // ---- 回调 ----
     /// <summary>转发层填写的回调标识；插件不要手填。</summary>
     public string? Callback { get; set; }
 
-    /// <summary>点击回调（button）。只留在插件进程，序列化时忽略，由转发层换成 <see cref="Callback"/>。</summary>
+    /// <summary>点击回调（button）。</summary>
     [JsonIgnore] public Action? OnClick { get; set; }
 
     /// <summary>文本变化回调（input），参数是新文本。</summary>
@@ -114,7 +110,7 @@ public sealed class UiNode
     [JsonIgnore] public Action<bool>? OnToggled { get; set; }
 }
 
-/// <summary>UiNode 的快捷工厂。</summary>
+/// <summary>UiNode 的工厂：1.0 起界面的唯一写法。</summary>
 public static class Ui
 {
     public static UiNode Text(string text, double? fontSize = null, string? tone = null, bool? bold = null,

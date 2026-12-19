@@ -5,7 +5,7 @@ using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using MofuCore.Config;
-using Mofumofu.ExtensionAPI.Data;
+using Mofumofu.ExtensionAPI;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Views;
 using Xunit;
