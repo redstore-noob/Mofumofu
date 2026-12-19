@@ -407,11 +407,168 @@ internal sealed class PortablePluginWorkerProcess : IPluginWorkerProcess
     {
         try
         {
-            if (_process.HasExited == false) _process.Kill(entireProcessTree: true);
+            if (OperatingSystem.IsWindows())
+            {
+                if (_process.HasExited == false) _process.Kill(entireProcessTree: true);
+                return;
+            }
+
+            // 不用 Process.Kill(entireProcessTree: true)：.NET 在 Unix 上（尤其 macOS arm64）实测会偶发挂死
+            // （dotnet/runtime#131944，两阶段 SIGSTOP 枚举后再终止的实现）。这里自己从叶子到根终止整棵进程树：
+            // 先杀子孙再杀根，避免根先退出后子进程被挂到 launchd 上找不回来。
+            KillUnixTree(_process.Id);
+            if (_process.HasExited == false)
+            {
+                try { _process.Kill(); } catch { }
+            }
         }
         catch
         {
         }
+    }
+
+    /// <summary>终止一棵 Unix 进程树：先杀子孙再杀根（几轮重试覆盖父进程退出前刚 fork 出来的新子进程）。</summary>
+    internal static void KillUnixTree(int rootPid)
+    {
+        for (int round = 0; round < 4; round++)
+        {
+            Dictionary<int, List<int>> children;
+            try
+            {
+                children = ReadUnixProcessChildren();
+            }
+            catch
+            {
+                children = new Dictionary<int, List<int>>();
+            }
+
+            var descendants = new List<int>();
+            CollectDescendants(children, rootPid, descendants);
+
+            // 后收集的是更深的子孙，倒序先杀叶子，最后杀根。
+            for (int index = descendants.Count - 1; index >= 0; index--)
+            {
+                TryKillPid(descendants[index]);
+            }
+            TryKillPid(rootPid);
+
+            if (descendants.Count == 0)
+            {
+                bool rootGone = false;
+                try
+                {
+                    using Process root = Process.GetProcessById(rootPid);
+                    rootGone = root.HasExited;
+                }
+                catch (ArgumentException)
+                {
+                    rootGone = true;
+                }
+                catch
+                {
+                }
+                if (rootGone) break;
+            }
+        }
+    }
+
+    private static void CollectDescendants(Dictionary<int, List<int>> children, int parent, List<int> descendants)
+    {
+        if (children.TryGetValue(parent, out List<int>? direct) == false) return;
+        foreach (int child in direct)
+        {
+            if (child == parent || descendants.Contains(child)) continue;
+            descendants.Add(child);
+            CollectDescendants(children, child, descendants);
+        }
+    }
+
+    private static void TryKillPid(int pid)
+    {
+        if (pid <= 1 || pid == Environment.ProcessId) return;
+        try
+        {
+            using Process process = Process.GetProcessById(pid);
+            if (process.HasExited == false) process.Kill();
+        }
+        catch
+        {
+        }
+    }
+
+    private static Dictionary<int, List<int>> ReadUnixProcessChildren()
+    {
+        var map = new Dictionary<int, List<int>>();
+        if (OperatingSystem.IsLinux())
+        {
+            string proc = "/proc";
+            if (Directory.Exists(proc) == false) return map;
+            foreach (string directory in Directory.EnumerateDirectories(proc))
+            {
+                string name = Path.GetFileName(directory);
+                if (int.TryParse(name, out int pid) == false) continue;
+                string status = Path.Combine(directory, "status");
+                try
+                {
+                    if (File.Exists(status) == false) continue;
+                    foreach (string line in File.ReadLines(status))
+                    {
+                        if (line.StartsWith("PPid:", StringComparison.Ordinal) == false) continue;
+                        if (int.TryParse(line.AsSpan(5).Trim(), out int ppid) == false) continue;
+                        AddChild(map, ppid, pid);
+                        break;
+                    }
+                }
+                catch
+                {
+                    // 进程可能在枚举过程中退出，忽略。
+                }
+            }
+            return map;
+        }
+
+        // macOS / 其它 BSD：没有 /proc，用 ps 读取 pid 与 ppid。
+        try
+        {
+            var info = new ProcessStartInfo("/bin/ps")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            info.ArgumentList.Add("-ax");
+            info.ArgumentList.Add("-o");
+            info.ArgumentList.Add("pid=,ppid=");
+            using Process? ps = Process.Start(info);
+            if (ps is null) return map;
+            string output = ps.StandardOutput.ReadToEnd();
+            if (ps.WaitForExit(3000) == false)
+            {
+                try { ps.Kill(); } catch { }
+            }
+
+            foreach (string line in output.Split('\n'))
+            {
+                string[] parts = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 2) continue;
+                if (int.TryParse(parts[0], out int pid) && int.TryParse(parts[1], out int ppid)) AddChild(map, ppid, pid);
+            }
+        }
+        catch
+        {
+        }
+        return map;
+    }
+
+    private static void AddChild(Dictionary<int, List<int>> map, int parent, int child)
+    {
+        if (map.TryGetValue(parent, out List<int>? list) == false)
+        {
+            list = new List<int>();
+            map[parent] = list;
+        }
+        list.Add(child);
     }
 
     public void Dispose()
