@@ -60,7 +60,17 @@ jobs:
         shell: bash
         run: |
           if [ -f test-output.log ]; then
-            summary=$(tail -n 30 test-output.log | tr '\r' ' ' | tr '\n' ' ')
+            # 优先抽取挂掉的测试名与断言摘要，避免只截末尾 30 行时漏掉真正失败的用例。
+            failed=$(grep -aE '\[FAIL\]' test-output.log | head -n 20 | tr '\r\n' '  ')
+            if [ -z "$failed" ]; then
+              failed=$(grep -aE '(^|[[:space:]])(Failed|失败)[[:space:]]+Mofumofu' test-output.log | head -n 20 | tr '\r\n' '  ')
+            fi
+            detail=$(grep -aE 'Assert\.|Error Message:|Expected:|Actual:' test-output.log | head -n 20 | tr '\r\n' '  ')
+            summary="$failed $detail"
+            if [ -z "$(printf '%s' "$summary" | tr -d '[:space:]')" ]; then
+              summary=$(tail -n 30 test-output.log | tr '\r\n' '  ')
+            fi
+            summary=$(printf '%s' "$summary" | tr '%' ' ' | cut -c1-4000)
             echo "::error title=dotnet test failed::${summary}"
           fi
       - name: Upload test results
@@ -68,7 +78,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.suite }}-test-results
-          path: TestResults/${{ matrix.suite }}/*.trx
+          path: |
+            TestResults/${{ matrix.suite }}/*.trx
+            test-output.log
           if-no-files-found: warn
           retention-days: 7
 
