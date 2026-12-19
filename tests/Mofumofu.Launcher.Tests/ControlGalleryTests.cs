@@ -18,6 +18,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 调试页拆出的两个控件展示窗口回归：NekoUI 与 OreUI 各自使用窗口级样式隔离，
 /// 不受当前全局界面风格影响，两扇窗口可以同时打开并在全局切换风格时保持外观。
 /// </summary>
+[Trait("Category", "UI")]
 public class ControlGalleryTests
 {
     private const string NekoDarkAccent = "#3B6EF6";

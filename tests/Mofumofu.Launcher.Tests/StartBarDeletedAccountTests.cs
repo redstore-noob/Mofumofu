@@ -16,6 +16,8 @@ namespace Mofumofu.Launcher.Tests;
 /// 绝不能因为「游戏状态还记着它」就被重新加回芯片 / 选择列表（幽灵账号）。
 /// </summary>
 [Collection("AgentSettings")]
+[Trait("Category", "UI")]
+[Trait("Gate", "Smoke")]
 public sealed class StartBarDeletedAccountTests
 {
     [Fact]

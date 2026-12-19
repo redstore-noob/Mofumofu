@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Headless;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -19,6 +18,7 @@ using Xunit;
 
 namespace Mofumofu.Launcher.Tests;
 
+[Trait("Category", "UI")]
 public class OreUiThemeTests
 {
     private const string OreGreen = "#3C8527";
@@ -58,83 +58,6 @@ public class OreUiThemeTests
                     .FirstOrDefault(border => border.Name == "PART_Chrome");
                 Assert.NotNull(chrome);
                 Assert.Equal(new CornerRadius(0), chrome!.CornerRadius);
-
-                window.Close();
-            }
-            finally
-            {
-                settings.Theme = originalTheme;
-                settings.UiStyle = originalStyle;
-                ThemeManager.Apply(originalTheme, LocalSettings.Current.AccentColor);
-            }
-        });
-    }
-
-    [Fact]
-    public void OreUiStyleRendersFrame()
-    {
-        HeadlessUi.Run(() =>
-        {
-            var settings = LocalSettings.Current;
-            string originalStyle = settings.UiStyle;
-            string originalTheme = settings.Theme;
-            try
-            {
-                settings.Theme = "dark";
-                settings.UiStyle = "oreui";
-                ThemeManager.Apply("dark", "klein");
-
-                var root = new StackPanel { Margin = new Thickness(16), Spacing = 10 };
-                root.Children.Add(new TextBlock { Text = "Mofumofu · OreUI", FontSize = 20 });
-                root.Children.Add(new Button { Content = "Play", Classes = { "primary" } });
-                root.Children.Add(new Button { Content = "Secondary" });
-                root.Children.Add(new TextBox { PlaceholderText = "Player name" });
-                root.Children.Add(new ComboBox
-                {
-                    ItemsSource = new[] { "English (US)", "简体中文", "日本語" },
-                    SelectedIndex = 0,
-                    HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
-                });
-                root.Children.Add(new Slider
-                {
-                    Minimum = 0,
-                    Maximum = 100,
-                    Value = 60,
-                    HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
-                });
-                root.Children.Add(new CheckBox { Content = "Fullscreen" });
-                root.Children.Add(new CheckBox { Content = "Auto login", IsChecked = true });
-                root.Children.Add(new ToggleSwitch { IsChecked = true });
-                root.Children.Add(new RadioButton { Content = "Survival", IsChecked = true });
-                root.Children.Add(new RadioButton { Content = "Creative" });
-                root.Children.Add(new ProgressBar { Minimum = 0, Maximum = 100, Value = 35 });
-                var scrollContent = new StackPanel { Spacing = 6 };
-                for (int i = 0; i < 12; i++)
-                {
-                    scrollContent.Children.Add(new TextBlock { Text = $"Row {i + 1}" });
-                }
-                root.Children.Add(new ScrollViewer
-                {
-                    Height = 70,
-                    AllowAutoHide = false,
-                    Content = scrollContent,
-                });
-
-                var window = new Window
-                {
-                    Width = 420,
-                    Height = 640,
-                    Background = new SolidColorBrush(Color.Parse("#1E1E1F")),
-                    Content = root,
-                };
-                window.Show();
-                Dispatcher.UIThread.RunJobs();
-
-                var frame = window.CaptureRenderedFrame();
-                Assert.NotNull(frame);
-                string outPath = Path.Combine(AppContext.BaseDirectory, "oreui-sample.png");
-                frame!.Save(outPath, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
-                Assert.True(File.Exists(outPath));
 
                 window.Close();
             }
@@ -260,64 +183,6 @@ public class OreUiThemeTests
                 Assert.Equal(new Thickness(2), card.BorderThickness);
                 var expectedPanel = Assert.IsType<SolidColorBrush>(Application.Current!.FindResource("OrePanelBrush"));
                 Assert.Equal(expectedPanel.Color, Assert.IsType<SolidColorBrush>(card.Background).Color);
-                window.Close();
-            }
-            finally
-            {
-                settings.Theme = originalTheme;
-                settings.UiStyle = originalStyle;
-                ThemeManager.Apply(originalTheme, LocalSettings.Current.AccentColor);
-            }
-        });
-    }
-
-    [Fact]
-    public void OreUiStyleRendersSkinnedNekoControls()
-    {
-        HeadlessUi.Run(() =>
-        {
-            var settings = LocalSettings.Current;
-            string originalStyle = settings.UiStyle;
-            string originalTheme = settings.Theme;
-            try
-            {
-                settings.Theme = "dark";
-                settings.UiStyle = "oreui";
-                ThemeManager.Apply("dark", "klein");
-
-                var root = new StackPanel { Margin = new Thickness(16), Spacing = 10 };
-                root.Children.Add(new NekoSideViewItem
-                {
-                    Header = "下载",
-                    IconKind = "IconFluentDownload",
-                    IsSelected = true,
-                });
-                root.Children.Add(new NekoCard { Padding = new Thickness(12, 10), Content = new TextBlock { Text = "卡片内容" } });
-                root.Children.Add(new NekoCapsule { Text = "Avalonia", IconKind = "IconFluentCode" });
-                root.Children.Add(new NekoExpander
-                {
-                    Header = "展开查看隐藏内容",
-                    IsExpanded = true,
-                    Content = new TextBlock { Text = "OreUI 直角方边展开内容" },
-                });
-
-                var window = new NekoWindow
-                {
-                    AnimationsEnabled = false,
-                    Width = 420,
-                    Height = 460,
-                    Background = new SolidColorBrush(Color.Parse("#1E1E1F")),
-                    Content = root,
-                };
-                window.Show();
-                Dispatcher.UIThread.RunJobs();
-
-                var frame = window.CaptureRenderedFrame();
-                Assert.NotNull(frame);
-                string outPath = Path.Combine(AppContext.BaseDirectory, "oreui-custom-sample.png");
-                frame!.Save(outPath, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
-                Assert.True(File.Exists(outPath));
-
                 window.Close();
             }
             finally

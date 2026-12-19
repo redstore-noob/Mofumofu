@@ -10,6 +10,7 @@ namespace Mofumofu.Launcher.Tests;
 
 /// <summary>实例页左栏底部的排版回归：扫描状态独占一行，不再被「导入实例」按钮截断。</summary>
 [Collection("AgentSettings")]
+[Trait("Category", "UI")]
 public sealed class InstancesSidebarFooterTests
 {
     [Fact]

@@ -27,6 +27,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 壁纸与 NekoUI 毛玻璃的回归：两套界面风格下应用内壁纸必须都可见，
 /// 并发切换壁纸不能被加载锁吞掉，OreUI 切回 NekoUI 时毛玻璃要恢复。
 /// </summary>
+[Trait("Category", "UI")]
 public sealed class WallpaperGlassSurfaceTests
 {
     private const string LandscapePngBase64 =
@@ -387,6 +388,7 @@ public sealed class WallpaperGlassSurfaceTests
             }
         });
     }
+    [Trait("Gate", "Smoke")]
     [Fact]
     public void NekoPanelBlurToggleDisablesAndRestoresGlass()
     {

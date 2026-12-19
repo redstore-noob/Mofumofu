@@ -16,6 +16,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 危险操作压成「说明在左、删除在右」的一行。
 /// </summary>
 [Collection("AgentSettings")]
+[Trait("Category", "UI")]
 public sealed class InstancesManageTabTests
 {
     [Fact]

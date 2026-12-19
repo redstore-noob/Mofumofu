@@ -15,6 +15,7 @@ using Xunit;
 namespace Mofumofu.Launcher.Tests;
 
 [Collection("AgentSettings")]
+[Trait("Category", "UI")]
 public sealed class SettingsDesignTests
 {
     private static readonly string[] TabNames =
@@ -67,6 +68,7 @@ public sealed class SettingsDesignTests
         }
     }
 
+    [Trait("Gate", "Smoke")]
     [Fact]
     public void Both_designs_build_all_six_tabs_with_same_named_controls_and_support_search()
     {
@@ -153,6 +155,7 @@ public sealed class SettingsDesignTests
         });
     }
 
+    [Trait("Gate", "Smoke")]
     [Fact]
     public void Ore_design_switches_tabs_with_top_strip_and_updates_settings()
     {

@@ -16,6 +16,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 以前一点开就会因为宿主"先测量未入树的卡片"而抛 KeyNotFoundException 带崩整个应用。
 /// 这里直接走真实入口：构建 Rewind 弹窗内容 → 用弹窗宿主打开 → 确认不崩且开关都在。
 /// </summary>
+[Trait("Category", "UI")]
 public class RewindDialogTests
 {
     [Fact]

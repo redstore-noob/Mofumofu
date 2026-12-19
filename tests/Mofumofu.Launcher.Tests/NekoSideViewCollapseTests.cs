@@ -14,6 +14,7 @@ using Xunit;
 
 namespace Mofumofu.Launcher.Tests;
 
+[Trait("Category", "UI")]
 public sealed class NekoSideViewCollapseTests
 {
     [Fact]

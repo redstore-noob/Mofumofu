@@ -20,6 +20,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 页面级冒烟：创作中心工具列表与独立工具页（含模组版本修改工具的免责标注）、联机页（开房 / 进房 NekoTabControl）、
 /// 实例页（存档数量 / 上次游玩 / 游玩时间 + 全 SVG 示例图标）都在无头平台上真正构造、切换并布局一遍。
 /// </summary>
+[Trait("Category", "UI")]
 public class ViewSmokeTests
 {
     internal static void Prepare()
@@ -51,6 +52,7 @@ public class ViewSmokeTests
 
     private static string AllText(Visual root) => UiText.Of(root);
 
+    [Trait("Gate", "Smoke")]
     [Fact]
     public void EveryToolBuildsItsOwnIndependentPageWithBackButton()
     {
@@ -124,6 +126,7 @@ public class ViewSmokeTests
         });
     }
 
+    [Trait("Gate", "Smoke")]
     [Fact]
     public void PluginToolPageFactoryIsOnlyCalledWhenPageIsActuallyBuilt()
     {
@@ -196,6 +199,7 @@ public class ViewSmokeTests
     /// 首次向导是独立窗口，之前没有任何测试覆盖；这里只验证它能构造、能布局、能关闭，
     /// 覆盖本轮在 OobeWindow 里改动的计时器登记与设置读写路径。
     /// </summary>
+    [Trait("Gate", "Smoke")]
     [Fact]
     public void FirstRunWizardBuildsLaysOutAndCloses()
     {

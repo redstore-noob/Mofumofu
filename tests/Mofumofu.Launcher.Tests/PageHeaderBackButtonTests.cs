@@ -18,6 +18,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 页面左上角返回按钮的可读性回归：按钮本身必须有明确的不透明底色与可见描边，
 /// 不能再在 NekoUI / OreUI 任一套样式下把页面背景或壁纸直接透出来。
 /// </summary>
+[Trait("Category", "UI")]
 public class PageHeaderBackButtonTests
 {
     private static Color ColorOf(IBrush? brush) =>

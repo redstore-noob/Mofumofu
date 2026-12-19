@@ -15,6 +15,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 按钮文字裁切回归：OreUI 按钮模板自带 2px 底部阴影与 2px 描边，
 /// 沿用 NekoUI 的 16,8 / 13,6 内边距会让固定 Height=34 的按钮正文只剩 12px 而被裁切。
 /// </summary>
+[Trait("Category", "UI")]
 public sealed class ButtonTextClippingTests
 {
     [Fact]

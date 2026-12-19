@@ -19,6 +19,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 主页小组件默认布局回归：NekoUI 与 OreUI 共用同一份默认网格（20 列 × 9 行）
 /// 与同一份默认占位，两套界面下网格尺寸、组件位置和宿主边界必须完全一致。
 /// </summary>
+[Trait("Category", "UI")]
 public sealed class HomeWidgetLayoutTests
 {
     [Fact]

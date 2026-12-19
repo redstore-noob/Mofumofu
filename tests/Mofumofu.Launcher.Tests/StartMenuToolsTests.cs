@@ -27,8 +27,10 @@ namespace Mofumofu.Launcher.Tests;
 /// 普通开始菜单里「工具」是可展开 / 收起的下拉框，全屏开始菜单（启动台）里「工具」是一个文件夹，
 /// 两种入口点击具体工具后都直接打开工具页并选中对应工具。
 /// </summary>
+[Trait("Category", "UI")]
 public sealed class StartMenuToolsTests
 {
+    [Trait("Gate", "Smoke")]
     [Fact]
     public void NonFullscreenStartMenuUsesToolsDropdownAndOpensSelectedTool()
     {
@@ -126,6 +128,7 @@ public sealed class StartMenuToolsTests
         });
     }
 
+    [Trait("Gate", "Smoke")]
     [Fact]
     public void FullscreenLaunchpadShowsToolsAsFolderAndOpensSelectedTool()
     {
@@ -260,6 +263,7 @@ public sealed class StartMenuToolsTests
         });
     }
 
+    [Trait("Gate", "Smoke")]
     [Fact]
     public void RevokingPluginToolReleasesItsPageAndFallsBackHome()
     {

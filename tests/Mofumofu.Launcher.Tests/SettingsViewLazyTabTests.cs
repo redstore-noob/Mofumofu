@@ -13,6 +13,7 @@ using Xunit;
 namespace Mofumofu.Launcher.Tests;
 
 [Collection("AgentSettings")]
+[Trait("Category", "UI")]
 public sealed class SettingsViewLazyTabTests
 {
     [Fact]

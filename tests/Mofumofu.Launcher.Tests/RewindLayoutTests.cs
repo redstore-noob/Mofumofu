@@ -19,6 +19,7 @@ namespace Mofumofu.Launcher.Tests;
 ///    内容直接溢出卡片被裁掉（标题和路径看不见了）。
 /// 2. 内容不能被负外边距推到卡片外面去（内容左边界必须 >= 卡片左边界）。
 /// </summary>
+[Trait("Category", "UI")]
 public class RewindLayoutTests
 {
     private const double WindowWidth = 1400;

@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MofuCore.Config;
@@ -38,23 +39,48 @@ public class AgentViewSmokeTests
         return window;
     }
 
+    [Trait("Category", "UI")]
+    [Trait("Gate", "Smoke")]
     [Fact]
-    public void AgentChatViewBuildsAndLaysOut()
+    public void AgentChatViewBuildsAndRoutesEnterToTheComposer()
     {
         HeadlessUi.Run(() =>
         {
             IsolateDataRoot();
-
             var view = new AgentChatPage();
             Window window = Host(view);
+            try
+            {
+                var input = Assert.Single(view.GetVisualDescendants().OfType<TextBox>(),
+                    box => box.Classes.Contains("ag-composer-input"));
+                Assert.False(input.AcceptsReturn);
+                Assert.False(string.IsNullOrWhiteSpace(input.PlaceholderText));
+                Assert.NotEmpty(view.GetVisualDescendants().OfType<Button>());
 
-            Assert.True(view.GetVisualDescendants().OfType<TextBox>().Count() >= 2, "聊天页应包含搜索框与输入框");
-            Assert.True(view.GetVisualDescendants().OfType<Button>().Any(), "聊天页应包含按钮");
+                // 空消息只验证 Enter 被处理，不能真的向服务商发送请求。
+                input.Text = string.Empty;
+                var enter = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter };
+                input.RaiseEvent(enter);
+                Assert.True(enter.Handled);
+                Assert.True(string.IsNullOrEmpty(input.Text));
 
-            window.Close();
+                input.Text = "ab";
+                input.SelectionStart = input.SelectionEnd = 1;
+                input.RaiseEvent(new KeyEventArgs
+                {
+                    RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter, KeyModifiers = KeyModifiers.Shift,
+                });
+                Assert.Equal("a\nb", input.Text);
+                Assert.Equal(2, input.SelectionEnd);
+            }
+            finally
+            {
+                window.Close();
+            }
         });
     }
 
+    [Trait("Category", "UI")]
     [Fact]
     public void AgentSettingsPanelBuildsAndLaysOut()
     {
@@ -93,6 +119,7 @@ public class AgentViewSmokeTests
         Assert.True(AgentProviderPresets.IsOfficialEndpoint("https://codeflow.sh"));
     }
 
+    [Trait("Category", "UI")]
     [Fact]
     public void MarkdownRendererHandlesCommonSyntax()
     {
@@ -133,6 +160,7 @@ public class AgentViewSmokeTests
         });
     }
 
+    [Trait("Category", "UI")]
     [Fact]
     public void NekoSideViewSwitchesContentWithoutThrowing()
     {
@@ -153,6 +181,7 @@ public class AgentViewSmokeTests
         });
     }
 
+    [Trait("Category", "UI")]
     [Fact]
     public void MarkdownRendererSurvivesMalformedInputAndCoversInlineSyntax()
     {

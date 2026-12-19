@@ -56,6 +56,7 @@ public class SeedMapTests
         Assert.Equal("-123", MinecraftSeed.Format(-123));
     }
 
+    [Trait("Category", "Native")]
     [Fact]
     public void SeedMapNativeMatchesWindowsGoldenVectors()
     {
@@ -141,6 +142,7 @@ public class SeedMapTests
 
 
 
+    [Trait("Category", "Native")]
     [Fact]
     public void SeedMap26StrongholdsAvoidDappledForest()
     {
@@ -165,6 +167,7 @@ public class SeedMapTests
         }
     }
 
+    [Trait("Category", "Native")]
     [Fact]
     public void SeedMapSupportsJava26WorldGeneration()
     {
@@ -225,6 +228,7 @@ public class SeedMapTests
         Assert.Equal("Java 26.4.1", SeedMapVersions.Default.Label);
     }
 
+    [Trait("Category", "UI")]
     [Fact]
     public void SeedMapCatalogsCoverEveryVersionAndAreLocalized()
     {
@@ -280,6 +284,7 @@ public class SeedMapTests
         });
     }
 
+    [Trait("Category", "Native")]
     [Fact]
     public async Task SeedMapEngineMatchesSdkSamplesAndRendersTerrain()
     {
@@ -311,6 +316,7 @@ public class SeedMapTests
         Assert.Equal(image.Pixels, second.Pixels);
     }
 
+    [Trait("Category", "Native")]
     [Fact]
     public async Task SeedMapEngineQueriesStructuresStrongholdsSlimeAndSpawn()
     {
@@ -363,6 +369,7 @@ public class SeedMapTests
             Assert.Equal(SeedMapDimension.Nether, structure.Def.Dimension));
     }
 
+    [Trait("Category", "UI")]
     [Fact]
     public void SeedMapPageBuildsAndRendersMap()
     {

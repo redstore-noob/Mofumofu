@@ -15,6 +15,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 1. 3D 视口不能压到名称牌上（模型铺满整页时，脚会被名称牌盖住）。
 /// 2. 右侧外观卡不能超出窗口高度（窗口矮时卡片会被裁掉半截）。
 /// </summary>
+[Trait("Category", "UI")]
 public class AccountViewLayoutTests
 {
     private static (AccountView View, Window Window) Show(int width, int height)

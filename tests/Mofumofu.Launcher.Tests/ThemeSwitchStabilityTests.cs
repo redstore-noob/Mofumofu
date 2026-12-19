@@ -21,6 +21,8 @@ namespace Mofumofu.Launcher.Tests;
 /// 内容容器里的控件（如工具页里的 ToggleSwitch）不能在模板重建的空窗期丢掉隐式主题，
 /// 否则 Avalonia 会套上缺少 PART_MovingKnobs 的兜底模板，下一次测量直接抛 KeyNotFoundException。
 /// </summary>
+[Trait("Category", "UI")]
+[Trait("Gate", "Smoke")]
 public class ThemeSwitchStabilityTests
 {
     private static void WithSettings(Action<string> run)

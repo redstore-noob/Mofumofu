@@ -17,6 +17,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 2. 演示条目一律 IsReal=false —— 回滚 / 删除 / 新建都只能改内存，
 ///    绝不能去动玩家真实的存档目录。
 /// </summary>
+[Trait("Category", "UI")]
 public class RewindDemoTests
 {
     private static List<RewindDialogContent.SnapshotEntry> DemoEntries() =>

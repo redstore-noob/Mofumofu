@@ -23,6 +23,7 @@ namespace Mofumofu.Launcher.Tests;
 /// OreUI 真实主窗口的渲染证据：深 / 浅色、工具页、壁纸以及切回 NekoUI 后的外观。
 /// 每张截图写到测试输出目录，供人工复核 OreUI 是否接近官方界面而不是只看合成控件样本。
 /// </summary>
+[Trait("Category", "UI")]
 public sealed class OreUiShellRenderTests
 {
     [Fact]

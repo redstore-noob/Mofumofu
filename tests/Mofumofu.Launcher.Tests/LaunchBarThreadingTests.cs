@@ -6,6 +6,8 @@ using Xunit;
 namespace Mofumofu.Launcher.Tests;
 
 [Collection("AgentSettings")]
+[Trait("Category", "UI")]
+[Trait("Gate", "Smoke")]
 public sealed class LaunchBarThreadingTests
 {
     [Fact]

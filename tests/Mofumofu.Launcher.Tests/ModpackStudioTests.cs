@@ -60,6 +60,7 @@ public class ModpackStudioTests
 
     private static void Click(Control control) => control.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
+    [Trait("Category", "UI")]
     [Fact]
     public void ModpackStudioShowsInstanceContentAndHandlesCheckSearchAndFormats()
     {
@@ -166,6 +167,8 @@ public class ModpackStudioTests
         });
     }
 
+    [Trait("Category", "UI")]
+    [Trait("Gate", "Smoke")]
     [Fact]
     public void ModpackStudioExportsAllThreeFormats()
     {

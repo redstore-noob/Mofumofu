@@ -36,6 +36,7 @@ public class Md3ShapeTests
 
     private static double Radius(CornerRadius radius) => radius.TopLeft;
 
+    [Trait("Category", "UI")]
     [Fact]
     public void ShapeTokensResolveAndFollowUnifiedScale()
     {
@@ -89,6 +90,7 @@ public class Md3ShapeTests
         });
     }
 
+    [Trait("Category", "UI")]
     [Fact]
     public void ButtonsAndCardsUseUnifiedShape()
     {
@@ -117,6 +119,7 @@ public class Md3ShapeTests
         Assert.Equal(8d, NekoShape.Scale(24));
     }
 
+    [Trait("Category", "UI")]
     [Fact]
     public void ComboBoxDropDownUsesMenuShapeInsidePopup()
     {
@@ -140,6 +143,7 @@ public class Md3ShapeTests
         });
     }
 
+    [Trait("Category", "UI")]
     [Fact]
     public void MenuFlyoutUsesMenuPanelShapeInsidePopup()
     {
@@ -168,6 +172,7 @@ public class Md3ShapeTests
         });
     }
 
+    [Trait("Category", "UI")]
     [Fact]
     public void AccountListPopoverUsesMenuShape()
     {
@@ -183,6 +188,7 @@ public class Md3ShapeTests
         });
     }
 
+    [Trait("Category", "UI")]
     [Fact]
     public void CodeConstantsMatchXamlTokens()
     {
@@ -243,6 +249,7 @@ public class Md3ShapeTests
         });
     }
 
+    [Trait("Category", "UI")]
     [Fact]
     public void CardAsDirectWindowContentUsesStaticCardShape()
     {

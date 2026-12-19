@@ -18,6 +18,8 @@ namespace Mofumofu.Launcher.Tests;
 /// 下载内容独立页回归：点击版本 / 其他下载内容后隐藏下载首页，整页展示原布局，
 /// 左上角返回按钮回到原下载界面。
 /// </summary>
+[Trait("Category", "UI")]
+[Trait("Gate", "Smoke")]
 public sealed class DownloadDetailPageTests
 {
     [Fact]

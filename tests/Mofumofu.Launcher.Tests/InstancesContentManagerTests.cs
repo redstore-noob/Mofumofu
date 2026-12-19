@@ -21,6 +21,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 实例页接管 Replay 管理与投影文件管理：
 /// 两张工具卡从创作中心列表移除，入口与子页放进实例页，返回按钮回到实例列表。
 /// </summary>
+[Trait("Category", "UI")]
 public sealed class InstancesContentManagerTests
 {
     [Fact]

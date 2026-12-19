@@ -16,6 +16,7 @@ namespace Mofumofu.Launcher.Tests;
 /// NekoUI / OreUI 原生 ScrollBar 回归：两套主题都基于原生 Track + Thumb，
 /// 无过渡动画；Neko 是 12px 命中区 + 6px 胶囊，Ore 是 12px 方块轨道 + 8px 方块滑块。
 /// </summary>
+[Trait("Category", "UI")]
 public class ScrollBarThemeTests
 {
     private static ScrollViewer Viewer(Orientation orientation)

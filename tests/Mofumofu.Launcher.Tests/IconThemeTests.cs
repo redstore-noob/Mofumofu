@@ -16,6 +16,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 字形表在静态初始化时就要把路径解析成几何对象，这一步依赖 Avalonia 平台，
 /// 所以断言必须跑在无头 UI 线程里（HeadlessUi.Run）。
 /// </remarks>
+[Trait("Category", "UI")]
 public class IconThemeTests
 {
     /// <summary>旧 MDI 数据集里的 Kind 名，全部应当已被 IconPark 图形取代。</summary>

@@ -20,6 +20,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 用例会改写进程级的游戏目录配置，所以放进串行集合。
 /// </summary>
 [Collection("AgentSettings")]
+[Trait("Category", "UI")]
 public sealed class InstancesFolderPopoverTests
 {
     [Fact]
@@ -83,6 +84,7 @@ public sealed class InstancesFolderPopoverTests
         });
     }
 
+    [Trait("Gate", "Smoke")]
     [Fact]
     public void PickingAnotherFolderSwitchesToItAndClosesThePopover()
     {

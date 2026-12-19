@@ -16,6 +16,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 右上角的上次游玩写成相对时间，完整时间放进 ToolTip。
 /// </summary>
 [Collection("AgentSettings")]
+[Trait("Category", "UI")]
 public sealed class InstanceListRowTests
 {
     [Fact]

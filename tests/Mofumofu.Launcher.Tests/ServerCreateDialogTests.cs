@@ -23,6 +23,7 @@ public class ServerCreateDialogTests
 {
     private static readonly string[] CoreTags = ["Vanilla", "Paper", "Fabric", "NeoForge"];
 
+    [Trait("Category", "UI")]
     [Fact]
     public void CoreCardsUseBodyTextColorInsteadOfOnAccentWhite()
     {
@@ -53,6 +54,7 @@ public class ServerCreateDialogTests
         });
     }
 
+    [Trait("Category", "UI")]
     [Fact]
     public void CoreDescriptionsWrapInsteadOfBeingTrimmed()
     {

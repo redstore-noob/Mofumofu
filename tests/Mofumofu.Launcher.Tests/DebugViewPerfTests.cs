@@ -11,6 +11,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 这里不再重复构造整页——那份成本会让整个无头套件明显变慢。
 /// </summary>
 [Collection("AgentSettings")]
+[Trait("Category", "UI")]
 public sealed class DebugViewPerfTests
 {
     /// <summary>计时器登记表要能如实反映「有多少计时器还在跑」，否则诊断数字就是假的。</summary>

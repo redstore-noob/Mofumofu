@@ -19,6 +19,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 2. 弹窗打开期间进度要实时刷新；关闭后不再接收回调。
 /// </summary>
 [Collection("AgentSettings")]
+[Trait("Category", "UI")]
 public sealed class DownloadTasksPanelTests
 {
     private static void Pump()

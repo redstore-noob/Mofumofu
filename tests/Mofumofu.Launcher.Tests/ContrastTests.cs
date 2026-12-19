@@ -22,6 +22,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 这里直接量"文字自身前景色"和"它所在的不透明背景"的对比度，
 /// 按 WCAG 的 4.5:1（普通字号）/ 3:1（大字号）判定。
 /// </summary>
+[Trait("Category", "UI")]
 public class ContrastTests
 {
     private static double Luminance(Color c)
