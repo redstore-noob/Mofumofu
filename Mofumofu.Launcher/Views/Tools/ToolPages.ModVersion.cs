@@ -16,14 +16,14 @@ using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
 
-public partial class CreatorView
+internal static partial class ToolPages
 {
     /// <summary>
     /// 「模组版本修改」工具页：把模组 jar 里声明的 Minecraft 版本范围改掉，其余内容原样保留。
     /// 做法出自 MC 百科教程 https://www.mcmod.cn/post/5173.html —— 改 fabric.mod.json 的 depends.minecraft。
     /// 只改字符串，不动代码，所以页面上必须挂着免责说明。
     /// </summary>
-    private void BuildModVersionPage(Panel content)
+    private static void BuildModVersionPage(Panel content)
     {
         var pathBox = ToolUi.Input(string.Empty, L.T("Creator.ModVersion.PathPlaceholder", "选择一个 .jar 模组文件"));
         pathBox.Width = 420;
@@ -104,7 +104,7 @@ public partial class CreatorView
 
         async void OnPickClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
-            IStorageProvider? storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+            IStorageProvider? storage = TopLevel.GetTopLevel(sender as Control ?? pathBox)?.StorageProvider;
             if (storage is null)
             {
                 Shell.Toast(L.T("Creator.Common.NoStorage", "文件对话框不可用"));

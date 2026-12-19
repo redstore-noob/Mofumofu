@@ -8,8 +8,8 @@ namespace Mofumofu.Launcher.Services;
 
 /// <summary>
 /// 创作中心工具注册表：内置工具与插件注册的工具都走这里。
-/// 内置工具只登记元数据，页面由 <c>CreatorView</c> 自己按 id 构建；
-/// 插件工具自带页面工厂，CreatorView 直接用它建页——插件因此能把自建页面挂进工具侧栏。
+/// 内置工具只登记元数据，页面由 <c>ToolPages</c> 按 id 构建；
+/// 插件工具自带页面工厂，主窗口按 id 直接用它建页——插件因此能把自己的独立页面挂进开始菜单与任务栏。
 /// </summary>
 public static class CreatorToolCatalog
 {
@@ -24,7 +24,7 @@ public static class CreatorToolCatalog
     private static readonly object Sync = new();
     private static readonly List<Entry> Entries = [];
 
-    /// <summary>工具集合变化（插件注册 / 撤销）时触发，CreatorView 据此重建侧栏。</summary>
+    /// <summary>工具集合变化（插件注册 / 撤销）时触发，主窗口据此重建开始菜单并清理失效工具页。</summary>
     public static event Action? Changed;
 
     public static IReadOnlyList<CreatorTool> Tools
@@ -35,7 +35,7 @@ public static class CreatorToolCatalog
         }
     }
 
-    /// <summary>注册内置工具（页面由 CreatorView 按 id 构建）。</summary>
+    /// <summary>注册内置工具（页面由 <see cref="Mofumofu.Launcher.Views.ToolPages"/> 按 id 构建）。</summary>
     public static IDisposable Register(CreatorTool tool) => RegisterCore(new Entry { Tool = tool });
 
     /// <summary>注册自带页面工厂的工具（插件入口）。</summary>

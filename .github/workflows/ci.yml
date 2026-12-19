@@ -35,7 +35,7 @@ jobs:
           - suite: launcher-windows
             os: windows-latest
             project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj
-            filter: 'FullyQualifiedName~SeedMapTests|FullyQualifiedName~ViewSmokeTests.CreatorView|FullyQualifiedName~StartMenuToolsTests|FullyQualifiedName~OreUiShellRenderTests|FullyQualifiedName~ThemeSwitchStabilityTests.SwitchingUiStyleWithToolPageOpenDoesNotCrash'
+            filter: 'FullyQualifiedName~SeedMapTests|FullyQualifiedName~ViewSmokeTests.EveryTool|FullyQualifiedName~ViewSmokeTests.PluginToolPageFactory|FullyQualifiedName~StartMenuToolsTests|FullyQualifiedName~OreUiShellRenderTests|FullyQualifiedName~ThemeSwitchStabilityTests.SwitchingUiStyleWithToolPageOpenDoesNotCrash'
           - suite: launcher-macos
             os: macos-latest
             project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
@@ -25,6 +26,8 @@ public sealed class SeedMapPage : UserControl
     private const string DefaultSeed = "123456789";
 
     private readonly SeedMapCanvas _canvas = new();
+    private readonly Grid _bodyGrid = new();
+    private double _sideWidth = 360;
 
     private readonly TextBox _seedInput = ToolUi.Input(DefaultSeed, L.T("Creator.SeedMap.Seed.Placeholder", "数字种子或任意文字种子"));
     private readonly ComboBox _versionChoice = ToolUi.Choice();
@@ -70,7 +73,6 @@ public sealed class SeedMapPage : UserControl
     {
         _versionChoice.ItemsSource = SeedMapVersions.All.Select(version => version.Label).ToList();
         _versionChoice.SelectedIndex = 0;
-        _versionChoice.Width = 150;
 
         _dimensionChoice.ItemsSource = new List<string>
         {
@@ -79,12 +81,9 @@ public sealed class SeedMapPage : UserControl
             L.T("Creator.SeedMap.Dimension.End", "末地"),
         };
         _dimensionChoice.SelectedIndex = 0;
-        _dimensionChoice.Width = 120;
 
-        _seedInput.Width = 230;
-        _jumpX.Width = 110;
-        _jumpZ.Width = 110;
-        _nearestChoice.Width = 240;
+        _jumpX.Width = 92;
+        _jumpZ.Width = 92;
 
         _canvas.StructureNamer = StructureName;
         _canvas.SpawnLabel = L.T("Creator.SeedMap.Marker.Spawn", "出生点（估算）");
@@ -119,24 +118,17 @@ public sealed class SeedMapPage : UserControl
 
     private Control BuildLayout()
     {
-        var toolbar = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
-        AddToolbarChild(toolbar, _seedInput);
-        Button generateButton = ToolUi.PrimaryButton(L.T("Creator.SeedMap.Action.Generate", "生成地图"));
-        generateButton.Click += (_, _) => ApplySeed(resetView: true, resetZoom: true);
-        AddToolbarChild(toolbar, generateButton);
-        AddToolbarChild(toolbar, MakeButton(L.T("Creator.SeedMap.Action.Random", "随机种子"), () =>
-        {
-            _seedInput.Text = Random.Shared.NextInt64(0, long.MaxValue).ToString(CultureInfo.InvariantCulture);
-            ApplySeed(resetView: true, resetZoom: true);
-        }));
-        AddToolbarChild(toolbar, MakeButton(L.T("Creator.SeedMap.Action.CopySeed", "复制种子"), () =>
-        {
-            _ = CopyAsync(_seedInput.Text ?? string.Empty, L.T("Creator.SeedMap.Copy.SeedDone", "已复制种子。"));
-        }));
-        AddToolbarChild(toolbar, _versionChoice);
-        AddToolbarChild(toolbar, _dimensionChoice);
+        // 左侧是铺满剩余空间的大地图，右侧是可滚动的设置与工具面板。
+        _seedInput.Width = double.NaN;
+        _seedInput.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _versionChoice.Width = double.NaN;
+        _versionChoice.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _dimensionChoice.Width = double.NaN;
+        _dimensionChoice.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _nearestChoice.Width = double.NaN;
+        _nearestChoice.HorizontalAlignment = HorizontalAlignment.Stretch;
 
-        var mapLayer = new Grid { Height = 520, ClipToBounds = true };
+        var mapLayer = new Grid { ClipToBounds = true };
         mapLayer.Children.Add(_canvas);
 
         var hint = new Border
@@ -163,48 +155,46 @@ public sealed class SeedMapPage : UserControl
             ClipToBounds = true,
             BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
             BorderThickness = new Thickness(1),
+            MinHeight = 360,
             Child = mapLayer,
         };
 
-        var zoomIn = MakeButton("＋", () => _canvas.ZoomBy(1.5));
-        zoomIn.Margin = new Thickness(0, 4, 6, 0);
-        var zoomOut = MakeButton("－", () => _canvas.ZoomBy(1 / 1.5));
-        zoomOut.Margin = new Thickness(0, 4, 6, 0);
-        var resetView = MakeButton(L.T("Creator.SeedMap.Action.ResetView", "重置视野"), () => _canvas.ResetView());
-        resetView.Margin = new Thickness(0, 4, 6, 0);
-        var goSpawn = MakeButton(L.T("Creator.SeedMap.Action.GoSpawn", "出生点"), GoToSpawn);
-        goSpawn.Margin = new Thickness(0, 4, 0, 0);
+        Button generateButton = ToolUi.PrimaryButton(L.T("Creator.SeedMap.Action.Generate", "生成地图"));
+        generateButton.HorizontalAlignment = HorizontalAlignment.Left;
+        generateButton.Margin = new Thickness(0, 0, 6, 6);
+        generateButton.Click += (_, _) => ApplySeed(resetView: true, resetZoom: true);
 
-        var statusGrid = new Grid
+        var seedButtons = new WrapPanel { Orientation = Orientation.Horizontal };
+        seedButtons.Children.Add(generateButton);
+        seedButtons.Children.Add(MakeButton(L.T("Creator.SeedMap.Action.Random", "随机种子"), () =>
         {
-            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-            Margin = new Thickness(0, 10, 0, 0),
-        };
-        var statusText = new StackPanel { Spacing = 2 };
-        statusText.Children.Add(_cursorStatus);
-        statusText.Children.Add(_viewStatus);
-        Grid.SetColumn(statusText, 0);
-        statusGrid.Children.Add(statusText);
+            _seedInput.Text = Random.Shared.NextInt64(0, long.MaxValue).ToString(CultureInfo.InvariantCulture);
+            ApplySeed(resetView: true, resetZoom: true);
+        }));
+        seedButtons.Children.Add(MakeButton(L.T("Creator.SeedMap.Action.CopySeed", "复制种子"), () =>
+        {
+            _ = CopyAsync(_seedInput.Text ?? string.Empty, L.T("Creator.SeedMap.Copy.SeedDone", "已复制种子。"));
+        }));
+        foreach (Control child in seedButtons.Children.OfType<Control>())
+        {
+            child.Margin = new Thickness(0, 0, 6, 6);
+        }
 
-        var viewButtons = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
-        viewButtons.Children.Add(zoomIn);
-        viewButtons.Children.Add(zoomOut);
-        viewButtons.Children.Add(resetView);
-        viewButtons.Children.Add(goSpawn);
-        Grid.SetColumn(viewButtons, 1);
-        statusGrid.Children.Add(viewButtons);
-
-        var mapGroup = ToolUi.FullWidth(ToolUi.Group(
-            "IconFluentGlobe",
+        var seedSection = new StackPanel { Spacing = 8 };
+        seedSection.Children.Add(SectionTitle(
             L.T("Creator.SeedMap.Group.Map", "种子地图"),
-            L.T("Creator.SeedMap.Group.MapHint", "Java 版：生物群系、结构、出生点估算、史莱姆区块"),
-            toolbar,
-            mapBorder,
-            statusGrid,
-            _seedStatus,
-            _structureStatus));
+            L.T("Creator.SeedMap.Group.MapHint", "Java 版：生物群系、结构、出生点估算、史莱姆区块")));
+        seedSection.Children.Add(_seedInput);
+        seedSection.Children.Add(seedButtons);
 
-        var layerChecks = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        var choiceGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,10,*") };
+        choiceGrid.Children.Add(_versionChoice);
+        Grid.SetColumn(_dimensionChoice, 2);
+        choiceGrid.Children.Add(_dimensionChoice);
+        seedSection.Children.Add(choiceGrid);
+        seedSection.Children.Add(_seedStatus);
+
+        var layerChecks = new WrapPanel { Orientation = Orientation.Horizontal };
         layerChecks.Children.Add(_structuresCheck);
         layerChecks.Children.Add(_slimeCheck);
         layerChecks.Children.Add(_gridCheck);
@@ -224,12 +214,27 @@ public sealed class SeedMapPage : UserControl
             _canvas.InvalidateVisual();
         };
 
-        var layersGroup = ToolUi.Group(
-            "IconFluentLayers",
+        var layersSection = new StackPanel { Spacing = 8 };
+        layersSection.Children.Add(SectionTitle(
             L.T("Creator.SeedMap.Group.Layers", "图层"),
-            L.T("Creator.SeedMap.Group.LayersHint", "勾选要在地图上显示的结构标记"),
-            layerChecks,
-            _legendHost);
+            L.T("Creator.SeedMap.Group.LayersHint", "勾选要在地图上显示的结构标记")));
+        layersSection.Children.Add(layerChecks);
+        layersSection.Children.Add(_legendHost);
+        layersSection.Children.Add(_structureStatus);
+
+        var zoomIn = MakeButton("＋", () => _canvas.ZoomBy(1.5));
+        var zoomOut = MakeButton("－", () => _canvas.ZoomBy(1 / 1.5));
+        var resetView = MakeButton(L.T("Creator.SeedMap.Action.ResetView", "重置视野"), () => _canvas.ResetView());
+        var goSpawn = MakeButton(L.T("Creator.SeedMap.Action.GoSpawn", "出生点"), GoToSpawn);
+        var viewButtons = new WrapPanel { Orientation = Orientation.Horizontal };
+        viewButtons.Children.Add(zoomIn);
+        viewButtons.Children.Add(zoomOut);
+        viewButtons.Children.Add(resetView);
+        viewButtons.Children.Add(goSpawn);
+        foreach (Control child in viewButtons.Children.OfType<Control>())
+        {
+            child.Margin = new Thickness(0, 0, 6, 6);
+        }
 
         var jumpPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
         jumpPanel.Children.Add(new TextBlock
@@ -246,44 +251,108 @@ public sealed class SeedMapPage : UserControl
             Foreground = ThemeTokens.Brush("NekoMutedBrush"),
         });
         jumpPanel.Children.Add(_jumpZ);
-        jumpPanel.Children.Add(MakeButton(L.T("Creator.SeedMap.Action.Jump", "跳转"), JumpToInput));
+        var jumpButton = MakeButton(L.T("Creator.SeedMap.Action.Jump", "跳转"), JumpToInput);
+        jumpButton.Margin = new Thickness(0);
+        jumpPanel.Children.Add(jumpButton);
 
-        var nearestPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        var nearestPanel = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,Auto") };
         nearestPanel.Children.Add(_nearestChoice);
-        nearestPanel.Children.Add(MakeButton(L.T("Creator.SeedMap.Action.Nearest", "查找最近"), FindNearest));
+        var nearestButton = MakeButton(L.T("Creator.SeedMap.Action.Nearest", "查找最近"), FindNearest);
+        nearestButton.Margin = new Thickness(0);
+        Grid.SetColumn(nearestButton, 2);
+        nearestPanel.Children.Add(nearestButton);
 
         var copyPanel = new WrapPanel { Orientation = Orientation.Horizontal };
-        copyPanel.Children.Add(MakeButton(L.T("Creator.SeedMap.Action.CopyTp", "复制传送指令"), CopyTeleportCommand));
-        copyPanel.Children.Add(MakeButton(L.T("Creator.SeedMap.Action.CopyCoords", "复制坐标"), CopyCoordinates));
+        var copyTpButton = MakeButton(L.T("Creator.SeedMap.Action.CopyTp", "复制传送指令"), CopyTeleportCommand);
+        copyTpButton.Margin = new Thickness(0, 0, 6, 6);
+        copyPanel.Children.Add(copyTpButton);
+        var copyCoordsButton = MakeButton(L.T("Creator.SeedMap.Action.CopyCoords", "复制坐标"), CopyCoordinates);
+        copyCoordsButton.Margin = new Thickness(0, 0, 6, 6);
+        copyPanel.Children.Add(copyCoordsButton);
 
-        var coordinateGroup = ToolUi.Group(
-            "IconFluentLocation",
+        var coordinateSection = new StackPanel { Spacing = 8 };
+        coordinateSection.Children.Add(SectionTitle(
             L.T("Creator.SeedMap.Group.Coordinates", "坐标工具"),
-            L.T("Creator.SeedMap.Group.CoordinatesHint", "跳转视野、寻找最近结构、复制传送指令"),
-            ToolUi.Row(L.T("Creator.SeedMap.Row.Jump", "跳转到坐标"), L.T("Creator.SeedMap.Row.JumpHint", "X / Z 为世界坐标（格）"), jumpPanel),
-            ToolUi.Row(L.T("Creator.SeedMap.Row.Nearest", "最近结构"), L.T("Creator.SeedMap.Row.NearestHint", "以当前视野中心为起点"), nearestPanel),
-            ToolUi.Row(L.T("Creator.SeedMap.Row.Copy", "复制"), copyPanel),
-            _actionStatus);
+            L.T("Creator.SeedMap.Group.CoordinatesHint", "跳转视野、寻找最近结构、复制传送指令")));
+        coordinateSection.Children.Add(viewButtons);
+        coordinateSection.Children.Add(_cursorStatus);
+        coordinateSection.Children.Add(_viewStatus);
+        coordinateSection.Children.Add(jumpPanel);
+        coordinateSection.Children.Add(nearestPanel);
+        coordinateSection.Children.Add(copyPanel);
+        coordinateSection.Children.Add(_actionStatus);
 
-        return ToolUi.Page(
-            mapGroup,
-            layersGroup,
-            coordinateGroup);
+        var settings = new StackPanel { Spacing = 16, Margin = new Thickness(16, 14, 16, 18) };
+        settings.Children.Add(seedSection);
+        settings.Children.Add(Divider());
+        settings.Children.Add(layersSection);
+        settings.Children.Add(Divider());
+        settings.Children.Add(coordinateSection);
+
+        var rightCard = new Border
+        {
+            Classes = { "card" },
+            Padding = new Thickness(0),
+            ClipToBounds = true,
+            Child = new ScrollViewer
+            {
+                Content = settings,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            },
+        };
+
+        _bodyGrid.ColumnDefinitions = new ColumnDefinitions("*,360");
+        _bodyGrid.ColumnSpacing = 14;
+        _bodyGrid.Margin = new Thickness(2, 0, 10, 0);
+        _bodyGrid.Children.Add(mapBorder);
+        Grid.SetColumn(rightCard, 1);
+        _bodyGrid.Children.Add(rightCard);
+        _bodyGrid.SizeChanged += (_, e) => UpdateSideWidth(e.NewSize.Width);
+
+        return ToolUi.FrameWithBack(_bodyGrid);
     }
 
-    private static void AddToolbarChild(WrapPanel panel, Control child)
+    private void UpdateSideWidth(double width)
     {
-        if (child is TextBox or ComboBox)
+        double target = width >= 1180 ? 380 : width >= 980 ? 340 : 300;
+        if (Math.Abs(target - _sideWidth) < 0.5) return;
+        _sideWidth = target;
+        if (_bodyGrid.ColumnDefinitions.Count > 1)
         {
-            child.Margin = new Thickness(0, 0, 8, 0);
+            _bodyGrid.ColumnDefinitions[1].Width = new GridLength(target);
         }
-        else if (child is Button button)
-        {
-            button.Margin = new Thickness(0, 0, 8, 0);
-        }
-
-        panel.Children.Add(child);
     }
+
+    private static Control SectionTitle(string title, string? hint)
+    {
+        var panel = new StackPanel { Spacing = 2 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = 12.5,
+            FontWeight = FontWeight.Bold,
+            Foreground = ThemeTokens.Brush("NekoTextBrush"),
+        });
+        if (!string.IsNullOrWhiteSpace(hint))
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = hint,
+                FontSize = 11.5,
+                Foreground = ThemeTokens.Brush("NekoDimBrush"),
+                TextWrapping = TextWrapping.Wrap,
+            });
+        }
+        return panel;
+    }
+
+    private static Border Divider() => new()
+    {
+        Height = 1,
+        Background = ThemeTokens.Brush("NekoBorderBrush"),
+        Opacity = 0.6,
+    };
 
     private static Button MakeButton(string text, Action onClick)
     {

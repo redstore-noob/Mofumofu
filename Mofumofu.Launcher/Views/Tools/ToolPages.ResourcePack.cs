@@ -35,7 +35,7 @@ using Mofumofu.Launcher.Web;
 
 namespace Mofumofu.Launcher.Views;
 
-public partial class CreatorView
+internal static partial class ToolPages
 {
     private static readonly (string Version, int Format)[] PackFormats =
     {
@@ -43,7 +43,7 @@ public partial class CreatorView
         ("1.19.4", 13), ("1.18.2", 9), ("1.16.5", 6), ("1.12.2", 3),
     };
 
-    private void BuildResourcePackPage(Panel content)
+    private static void BuildResourcePackPage(Panel content)
     {
         var nameBox = ToolUi.Input("my-resource-pack", L.T("Creator.ResourcePack.NamePlaceholder", "例如 MofuPack"));
         nameBox.Width = 260;
@@ -183,7 +183,7 @@ public partial class CreatorView
         openButton.Click += (_, _) => OpenFolder(ResourcePackMake.DraftDirectory);
         importButton.Click += async (_, _) =>
         {
-            var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+            var storage = TopLevel.GetTopLevel(importButton)?.StorageProvider;
             if (storage is null)
             {
                 Shell.Toast(L.T("Creator.Common.NoStorage", "文件对话框不可用"));
@@ -242,7 +242,7 @@ public partial class CreatorView
                 return;
             }
 
-            var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+            var storage = TopLevel.GetTopLevel(exportButton)?.StorageProvider;
             if (storage is null)
             {
                 Shell.Toast(L.T("Creator.Common.NoStorage", "文件对话框不可用"));

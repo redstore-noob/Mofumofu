@@ -52,141 +52,84 @@ public class ViewSmokeTests
     private static string AllText(Visual root) => UiText.Of(root);
 
     [Fact]
-    public void CreatorViewShowsToolListAndOpensEveryToolAsItsOwnPage()
+    public void EveryToolBuildsItsOwnIndependentPageWithBackButton()
     {
         HeadlessUi.Run(() =>
         {
             Prepare();
 
-            var view = new CreatorView();
-            Window window = Host(view);
-
-            var listView = view.FindControl<Grid>("ListView")!;
-            var toolView = view.FindControl<Grid>("ToolView")!;
-            var toolGrid = view.FindControl<ToolCatalogGrid>("ToolGrid")!;
-            var toolBody = view.FindControl<ContentControl>("ToolBody")!;
-            var toolTitle = view.FindControl<TextBlock>("ToolTitle")!;
-            var back = view.FindControl<Button>("ToolBackButton")!;
-
-            // 默认停在工具列表页；每个工具一张可点击的卡片，不再用侧栏宿主
-            Assert.True(listView.IsVisible);
-            Assert.False(toolView.IsVisible);
-            Assert.Equal(CreatorToolCatalog.Tools.Count, toolGrid.Children.Count);
-            Assert.DoesNotContain(view.GetVisualDescendants(), visual => visual is NekoSideView);
-
-            for (int index = 0; index < toolGrid.Children.Count; index++)
-            {
-                var card = Assert.IsType<NekoCard>(toolGrid.Children[index]);
-                Assert.Contains("tool-card", card.Classes);
-                Assert.Equal(CreatorToolCatalog.Tools[index].Id, card.Tag);
-            }
+            Assert.Equal("tool:gradient", ToolPages.PageId("gradient"));
+            Assert.Equal("gradient", ToolPages.ToolIdOf("tool:gradient"));
+            Assert.Null(ToolPages.ToolIdOf("home"));
+            Assert.Null(ToolPages.Create("no-such-tool"));
 
             bool sawDisclaimer = false;
             var pages = new HashSet<Control>();
             foreach (var tool in CreatorToolCatalog.Tools)
             {
-                view.OpenToolById(tool.Id);
-                Relayout(window);
-
-                // 每个工具打开的是独立页面：列表隐藏、工具页显示、返回按钮可见
-                Assert.False(listView.IsVisible);
-                Assert.True(toolView.IsVisible);
-                Assert.True(back.IsVisible, "工具页返回按钮必须始终可见");
-                Assert.NotNull(toolBody.Content);
-                var page = Assert.IsAssignableFrom<Control>(toolBody.Content);
+                Control page = ToolPages.Create(tool.Id)
+                    ?? throw new InvalidOperationException($"工具 {tool.Id} 应该有自己的独立页面");
                 Assert.True(pages.Add(page), $"工具 {tool.Id} 应该有自己的页面对象");
-                Assert.Equal(
-                    Localization.Localization.T($"Creator.Tool.{tool.Id}.Title", tool.Title),
-                    toolTitle.Text);
 
-                if (AllText(view).Contains(ModVersionPatcher.Disclaimer, StringComparison.Ordinal))
+                Window window = Host(page);
+                try
                 {
-                    sawDisclaimer = true;
+                    Relayout(window);
+
+                    // 返回按钮由每个工具页自己的布局提供。
+                    Button? backButton = page.GetVisualDescendants().OfType<Button>()
+                        .FirstOrDefault(button => button.Name == "ToolPageBackButton");
+                    Assert.NotNull(backButton);
+                    Assert.True(backButton!.IsVisible, $"工具 {tool.Id} 页面内返回按钮必须可见");
+
+                    if (AllText(page).Contains(ModVersionPatcher.Disclaimer, StringComparison.Ordinal))
+                    {
+                        sawDisclaimer = true;
+                    }
+                }
+                finally
+                {
+                    window.Close();
                 }
             }
 
             Assert.True(sawDisclaimer, "模组版本修改工具页必须原样展示免责标注：" + ModVersionPatcher.Disclaimer);
 
-            // 工具页返回按钮直接请求回到主页，不再绕回工具列表
-            string? requestedPage = null;
-            void OnPageRequested(string page) => requestedPage = page;
-            Shell.PageRequested += OnPageRequested;
+            // 工具页页面内的返回按钮直接请求回到主页。
+            Control gradient = ToolPages.Create("gradient")!;
+            Window host = Host(gradient);
             try
             {
-                back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Relayout(window);
+                Relayout(host);
+                Button openBack = gradient.GetVisualDescendants().OfType<Button>()
+                    .First(button => button.Name == "ToolPageBackButton");
+                string? requestedPage = null;
+                void OnPageRequested(string page) => requestedPage = page;
+                Shell.PageRequested += OnPageRequested;
+                try
+                {
+                    openBack.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Relayout(host);
+                }
+                finally
+                {
+                    Shell.PageRequested -= OnPageRequested;
+                }
+                Assert.Equal("home", requestedPage);
             }
             finally
             {
-                Shell.PageRequested -= OnPageRequested;
+                host.Close();
             }
-            Assert.Equal("home", requestedPage);
-
-            // 重新进入工具列表后再验证整卡可点
-            view.ShowToolList();
-            Relayout(window);
-            Assert.True(listView.IsVisible);
-            Assert.False(toolView.IsVisible);
-            Assert.Null(toolBody.Content);
-
-            // 点卡片上的「打开」按钮与点整张卡片一样进入对应工具页
-            var firstTool = CreatorToolCatalog.Tools[0];
-            var firstCard = Assert.IsType<NekoCard>(toolGrid.Children[0]);
-            Button open = firstCard.GetVisualDescendants().OfType<Button>().First();
-            open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Relayout(window);
-            Assert.False(listView.IsVisible);
-            Assert.True(toolView.IsVisible);
-            Assert.Equal(
-                Localization.Localization.T($"Creator.Tool.{firstTool.Id}.Title", firstTool.Title),
-                toolTitle.Text);
-
-            window.Close();
         });
     }
 
     [Fact]
-    public void CreatorViewPrewarmsBuiltinToolPagesSoEntryIsInstant()
+    public void PluginToolPageFactoryIsOnlyCalledWhenPageIsActuallyBuilt()
     {
         HeadlessUi.Run(() =>
         {
             Prepare();
-
-            var view = new CreatorView();
-            Window window = Host(view);
-
-            // 让空闲预热（Background 优先级）把剩下的内置工具页建完。
-            Dispatcher.UIThread.RunJobs();
-
-            var pages = (Dictionary<string, Control>)typeof(CreatorView)
-                .GetField("_toolPages", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
-                .GetValue(view)!;
-
-            // 每个内置工具页都应已建好缓存：之后打开任何一个界面都不需要现建整棵页面树。
-            foreach (var tool in CreatorToolCatalog.Tools)
-            {
-                if (CreatorToolCatalog.FindFactory(tool.Id) is not null) continue;
-                Assert.True(pages.ContainsKey(tool.Id), $"内置工具 {tool.Id} 应在空闲时预热完成");
-            }
-
-            int built = pages.Count;
-            view.OpenToolById(CreatorToolCatalog.Tools[^1].Id);
-            Relayout(window);
-            Assert.Equal(built, pages.Count);
-
-            window.Close();
-        });
-    }
-
-    [Fact]
-    public void CreatorViewRebuildsListForPluginToolsAndOpensFactoryPageOnDemand()
-    {
-        HeadlessUi.Run(() =>
-        {
-            Prepare();
-
-            var view = new CreatorView();
-            Window window = Host(view);
 
             int factoryCalls = 0;
             var pluginPage = new Border();
@@ -196,45 +139,29 @@ public class ViewSmokeTests
                 "Plugin tool description",
                 "IconFluentPuzzle",
                 "#3FC6C1");
-            IDisposable registration = CreatorToolCatalog.Register(pluginTool, () =>
+            using IDisposable registration = CreatorToolCatalog.Register(pluginTool, () =>
             {
                 factoryCalls++;
                 return pluginPage;
             });
 
+            // 注册工具不会提前建页；真正按 id 创建工具页时才调用工厂。
+            Assert.Equal(0, factoryCalls);
+            Control page = ToolPages.Create(pluginTool.Id)!;
+            Assert.Equal(1, factoryCalls);
+            Assert.Equal(pluginTool.Id, ToolPages.ToolIdOf(ToolPages.PageId(pluginTool.Id)));
+
+            Window window = Host(page);
             try
             {
-                Dispatcher.UIThread.RunJobs();
-                Dispatcher.UIThread.RunJobs();
-
-                var toolGrid = view.FindControl<ToolCatalogGrid>("ToolGrid")!;
-                Assert.Equal(CreatorToolCatalog.Tools.Count, toolGrid.Children.Count);
-                Assert.Contains(toolGrid.Children.OfType<NekoCard>(), card => Equals(card.Tag, pluginTool.Id));
-                // 插件工具不参与空闲预热：页面工厂只在真正打开时才调用。
-                Assert.Equal(0, factoryCalls);
-
-                view.OpenToolById(pluginTool.Id);
                 Relayout(window);
-                Assert.Equal(1, factoryCalls);
-                Assert.Same(pluginPage, view.FindControl<ContentControl>("ToolBody")!.Content);
-                Assert.True(view.FindControl<Grid>("ToolView")!.IsVisible);
+                Assert.Contains(pluginPage, page.GetVisualDescendants());
+                Assert.Contains(page.GetVisualDescendants().OfType<Button>(), button => button.Name == "ToolPageBackButton");
             }
             finally
             {
-                registration.Dispose();
+                window.Close();
             }
-
-            Dispatcher.UIThread.RunJobs();
-            Dispatcher.UIThread.RunJobs();
-
-            // 撤销插件工具后列表重建；当前显示的工具被移除时自动回到列表页。
-            var grid = view.FindControl<ToolCatalogGrid>("ToolGrid")!;
-            Assert.Equal(CreatorToolCatalog.Tools.Count, grid.Children.Count);
-            Assert.DoesNotContain(grid.Children.OfType<NekoCard>(), card => Equals(card.Tag, pluginTool.Id));
-            Assert.True(view.FindControl<Grid>("ListView")!.IsVisible);
-            Assert.False(view.FindControl<Grid>("ToolView")!.IsVisible);
-
-            window.Close();
         });
     }
 

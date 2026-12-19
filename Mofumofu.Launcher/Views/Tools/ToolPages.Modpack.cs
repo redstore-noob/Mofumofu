@@ -36,9 +36,9 @@ using Mofumofu.Launcher.Web;
 
 namespace Mofumofu.Launcher.Views;
 
-public partial class CreatorView
+internal static partial class ToolPages
 {
-    private Control BuildModpackPage(bool solo)
+    private static Control BuildModpackPage(bool solo)
     {
         List<InstanceInfo> instances = RealInstances();
         string[] items = instances.Select((InstanceInfo instance) => instance.Name).ToArray();
@@ -70,6 +70,21 @@ public partial class CreatorView
             Content = manifest,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        };
+        var payloadPanel = new StackPanel { Spacing = 2, Margin = new Thickness(10, 0, 10, 12) };
+        var payloadCount = new TextBlock
+        {
+            FontSize = 13.5,
+            FontWeight = FontWeight.Bold,
+            Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var outputNameText = new TextBlock
+        {
+            FontSize = 11.5,
+            Foreground = ThemeTokens.Brush("NekoDimBrush"),
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(10, 0, 0, 0),
         };
         instanceCombo.SelectionChanged += (object? _, SelectionChangedEventArgs _) =>
         {
@@ -107,11 +122,10 @@ public partial class CreatorView
         {
             RefreshManifest();
         };
-        RefreshManifest();
         Button button = ToolUi.GhostButton(L.T("Creator.Modpack.Browse", "选择目录"));
         button.Click += async (object? _, RoutedEventArgs _) =>
         {
-            IStorageProvider storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+            IStorageProvider storage = TopLevel.GetTopLevel(button)?.StorageProvider;
             if (storage != null)
             {
                 IReadOnlyList<IStorageFolder> folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions
@@ -148,7 +162,7 @@ public partial class CreatorView
                     {
                         if (solo)
                         {
-                            IStorageProvider storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+                            IStorageProvider storage = TopLevel.GetTopLevel(startButton)?.StorageProvider;
                             if (storage == null)
                             {
                                 status.Text = L.T("Creator.Common.NoStorage", "文件对话框不可用");
@@ -241,7 +255,7 @@ public partial class CreatorView
         {
             if (!busy)
             {
-                IStorageProvider storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+                IStorageProvider storage = TopLevel.GetTopLevel(installButton)?.StorageProvider;
                 if (storage == null)
                 {
                     Shell.Toast(L.T("Creator.Common.NoStorage", "文件对话框不可用"));
@@ -360,62 +374,292 @@ public partial class CreatorView
         outputRow.Children.Add(outputBox);
         outputRow.Children.Add(button);
 
-        var rows = new List<Control>
+        // 工具栏：返回 + 实例选择 + 重新读取（与整合包导出页同款内联返回按钮）。
+        var toolbar = new StackPanel
         {
-            ToolUi.Row(L.T("Creator.Modpack.Instance", "实例"), instanceCombo),
-            ToolUi.Row(L.T("Creator.Modpack.Version", "版本号"), versionBox),
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            Margin = new Thickness(0, 12, 0, 12),
         };
+        toolbar.Children.Add(ToolUi.BackButton());
+        instanceCombo.Width = 280;
+        instanceCombo.Height = 36;
+        instanceCombo.FontSize = 13;
+        instanceCombo.HorizontalAlignment = HorizontalAlignment.Left;
+        instanceCombo.VerticalAlignment = VerticalAlignment.Center;
+        toolbar.Children.Add(instanceCombo);
+        Button reloadButton = ToolUi.GhostButton(L.T("Creator.ModpackStudio.Reload", "重新读取内容"));
+        reloadButton.Height = 34;
+        reloadButton.VerticalAlignment = VerticalAlignment.Center;
+        reloadButton.Click += (object? _, RoutedEventArgs _) => ReloadInstances();
+        toolbar.Children.Add(reloadButton);
+
+        // 左栏：打包内容清单（上，自适应占满）与打包清单预览（下）。
+        var contentHeader = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            Margin = new Thickness(16, 14, 16, 10),
+        };
+        var contentTitle = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        contentTitle.Children.Add(new TextBlock
+        {
+            Text = L.T("Creator.ModpackStudio.ContentTitle", "打包内容 · "),
+            FontSize = 13.5,
+            FontWeight = FontWeight.Bold,
+            Foreground = ThemeTokens.Brush("NekoTextBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        contentTitle.Children.Add(payloadCount);
+        contentHeader.Children.Add(contentTitle);
+        var payloadKind = new TextBlock
+        {
+            Text = "NekoSolo",
+            FontSize = 11.5,
+            Foreground = ThemeTokens.Brush("NekoDimBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        Grid.SetColumn(payloadKind, 1);
+        contentHeader.Children.Add(payloadKind);
+
+        var contentScroll = new ScrollViewer
+        {
+            Content = payloadPanel,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        };
+        var contentGrid = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+        contentGrid.Children.Add(contentHeader);
+        Grid.SetRow(contentScroll, 1);
+        contentGrid.Children.Add(contentScroll);
+        var contentCard = new Border
+        {
+            Classes = { "card" },
+            Padding = new Thickness(0),
+            ClipToBounds = true,
+            Child = contentGrid,
+        };
+
+        var manifestHeader = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            Margin = new Thickness(16, 14, 16, 10),
+        };
+        var manifestTitle = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        manifestTitle.Children.Add(new TextBlock
+        {
+            Text = solo ? L.T("Creator.Solo.Manifest", "打包清单") : "modrinth.index.json",
+            FontSize = 13.5,
+            FontWeight = FontWeight.Bold,
+            Foreground = ThemeTokens.Brush("NekoTextBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        manifestTitle.Children.Add(new TextBlock
+        {
+            Text = L.T("Creator.Modpack.Manifest", "导出前预览生成内容"),
+            FontSize = 11.5,
+            Foreground = ThemeTokens.Brush("NekoDimBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 0, 0),
+        });
+        manifestHeader.Children.Add(manifestTitle);
+        manifestScroll.MinHeight = 110;
+        manifestScroll.MaxHeight = 180;
+        var manifestBody = new Border
+        {
+            Classes = { "card-soft" },
+            Padding = new Thickness(12, 10),
+            Margin = new Thickness(10, 0, 10, 12),
+            Child = manifestScroll,
+        };
+        var manifestGrid = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+        manifestGrid.Children.Add(manifestHeader);
+        Grid.SetRow(manifestBody, 1);
+        manifestGrid.Children.Add(manifestBody);
+        var manifestCard = new Border
+        {
+            Classes = { "card" },
+            Padding = new Thickness(0),
+            ClipToBounds = true,
+            Child = manifestGrid,
+        };
+
+        var leftColumn = new Grid { RowDefinitions = new RowDefinitions("*,12,Auto") };
+        leftColumn.Children.Add(contentCard);
+        Grid.SetRow(manifestCard, 2);
+        leftColumn.Children.Add(manifestCard);
+
+        // 右栏：NekoSolo 设置、开关与打包入口。
+        StackPanel FieldBlock(string label, Control control) => new()
+        {
+            Spacing = 6,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = label,
+                    FontSize = 12,
+                    Foreground = ThemeTokens.Brush("NekoMutedBrush"),
+                    TextWrapping = TextWrapping.Wrap,
+                },
+                control,
+            },
+        };
+        Control SwitchRow(string label, ToggleSwitch toggle)
+        {
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            row.Children.Add(new TextBlock
+            {
+                Text = label,
+                FontSize = 12.5,
+                Foreground = ThemeTokens.Brush("NekoTextBrush"),
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 10, 0),
+            });
+            toggle.HorizontalAlignment = HorizontalAlignment.Right;
+            Grid.SetColumn(toggle, 1);
+            row.Children.Add(toggle);
+            return row;
+        }
+
+        versionBox.Width = double.NaN;
+        versionBox.HorizontalAlignment = HorizontalAlignment.Stretch;
+        updateLinkBox.Width = double.NaN;
+        updateLinkBox.HorizontalAlignment = HorizontalAlignment.Stretch;
+
+        var settings = new StackPanel { Spacing = 12, Margin = new Thickness(16, 16, 18, 18) };
+        settings.Children.Add(new StackPanel
+        {
+            Spacing = 2,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = solo ? L.T("Creator.Solo.Card.Title", "NekoSolo 设置") : L.T("Creator.Modpack.Card.Title", "整合包设置"),
+                    FontSize = 13.5,
+                    FontWeight = FontWeight.Bold,
+                    Foreground = ThemeTokens.Brush("NekoTextBrush"),
+                },
+                new TextBlock
+                {
+                    Text = L.T("Creator.Modpack.Card.Hint", "按实例导出，可勾选包含内容"),
+                    FontSize = 11.5,
+                    Foreground = ThemeTokens.Brush("NekoDimBrush"),
+                    TextWrapping = TextWrapping.Wrap,
+                },
+            },
+        });
         if (!solo)
         {
-            rows.Insert(1, ToolUi.Row(L.T("Creator.Modpack.Format", "格式"), field));
-            rows.Add(ToolUi.Row(L.T("Creator.Modpack.Output", "输出目录"), outputRow));
-            rows.Add(ToolUi.Row(L.T("Creator.Modpack.IncludeConfig", "包含 config 与 options 覆盖文件"), includeConfig));
-            rows.Add(ToolUi.Row(L.T("Creator.Modpack.IncludeMods", "包含模组清单"), includeMods));
+            field.Width = double.NaN;
+            field.HorizontalAlignment = HorizontalAlignment.Stretch;
+            settings.Children.Add(FieldBlock(L.T("Creator.Modpack.Format", "格式"), field));
+        }
+        settings.Children.Add(FieldBlock(L.T("Creator.Modpack.Version", "版本号"), versionBox));
+        if (!solo)
+        {
+            settings.Children.Add(FieldBlock(L.T("Creator.Modpack.Output", "输出目录"), outputRow));
+            settings.Children.Add(SwitchRow(L.T("Creator.Modpack.IncludeConfig", "包含 config 与 options 覆盖文件"), includeConfig));
+            settings.Children.Add(SwitchRow(L.T("Creator.Modpack.IncludeMods", "包含模组清单"), includeMods));
         }
         else
         {
-            rows.Add(ToolUi.Row(L.T("Creator.Solo.IncludeJava", "内嵌 Java 运行时"), includeJava));
-            rows.Add(ToolUi.Row(L.T("Creator.Solo.Silent", "静默安装：装完不进安装器界面，直接启动游戏"), silent));
-            rows.Add(ToolUi.Row(L.T("Creator.Solo.SimpleMode", "简单模式：安装器收起可改项，一键安装"), simpleMode));
-            rows.Add(ToolUi.Row(L.T("Creator.Solo.UpdateLink", "更新链接"), updateLinkBox));
+            settings.Children.Add(SwitchRow(L.T("Creator.Solo.IncludeJava", "内嵌 Java 运行时"), includeJava));
+            settings.Children.Add(SwitchRow(L.T("Creator.Solo.Silent", "静默安装：装完不进安装器界面，直接启动游戏"), silent));
+            settings.Children.Add(SwitchRow(L.T("Creator.Solo.SimpleMode", "简单模式：安装器收起可改项，一键安装"), simpleMode));
+            settings.Children.Add(FieldBlock(L.T("Creator.Solo.UpdateLink", "更新链接"), updateLinkBox));
         }
-
-        // 输出目录那一行（路径框 + 选择按钮）半宽放不下，整行给设置卡
-        var settingsGroup = ToolUi.FullWidth(ToolUi.Group(
-            solo ? "IconFluentDocument" : "IconFluentBox",
-            solo ? L.T("Creator.Solo.Card.Title", "NekoSolo 设置") : L.T("Creator.Modpack.Card.Title", "整合包设置"),
-            L.T("Creator.Modpack.Card.Hint", "按实例导出，可勾选包含内容"),
-            rows.ToArray()));
-
-        manifestScroll.MaxHeight = 320;
-        var manifestGroup = ToolUi.FullWidth(ToolUi.Group("IconFluentDocument",
-            solo ? L.T("Creator.Solo.Manifest", "打包清单") : "modrinth.index.json",
-            L.T("Creator.Modpack.Manifest", "导出前预览生成内容"),
-            ToolUi.SoftBlock(manifestScroll)));
+        settings.Children.Add(new Border
+        {
+            Classes = { "card-soft" },
+            Padding = new Thickness(10, 12),
+            Child = new TextBlock
+            {
+                Text = solo
+                    ? L.T("Creator.Solo.Status.Init", "生成含 manifest.json、icon.png 与 files/、minecraft/、jre/ 的 NekoSolo 载荷 zip（不含安装器 exe）。") + "\n" +
+                      L.T("Creator.Solo.Install.Hint", "安装：打开 Mofumofu 安装器，在「整合包文件」里选择这个 zip；命令行也可用 --solo-package 指定。")
+                    : L.T("Creator.Modpack.Install.Hint", "安装 .mrpack：选择本地整合包，会在 versions/ 下新建一个同名实例并解压进去。"),
+                FontSize = 11.5,
+                Foreground = ThemeTokens.Brush("NekoMutedBrush"),
+                TextWrapping = TextWrapping.Wrap,
+                LineHeight = 18,
+            },
+        });
 
         var actionRow = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 8,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(0, 8, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 4, 0, 0),
         };
-        if (!solo) actionRow.Children.Add(installButton);
         actionRow.Children.Add(startButton);
-
+        if (!solo) actionRow.Children.Add(installButton);
         progress.Margin = new Thickness(0, 6, 0, 0);
-        var actionChildren = new List<Control> { progress, status };
-        actionChildren.Add(ToolUi.Caption(solo
-            ? L.T("Creator.Solo.Install.Hint", "安装：打开 Mofumofu 安装器，在「整合包文件」里选择这个 zip；命令行也可用 --solo-package 指定。")
-            : L.T("Creator.Modpack.Install.Hint", "安装 .mrpack：选择本地整合包，会在 versions/ 下新建一个同名实例并解压进去。")));
-        actionChildren.Add(actionRow);
+        settings.Children.Add(progress);
+        settings.Children.Add(actionRow);
 
-        var actionGroup = ToolUi.FullWidth(ToolUi.Group("IconDownload",
-            solo ? L.T("Creator.Solo.Actions.Title", "打包") : L.T("Creator.Modpack.Actions.Title", "导出与安装"),
-            null,
-            actionChildren.ToArray()));
+        var settingsCard = new Border
+        {
+            Classes = { "card" },
+            Padding = new Thickness(0),
+            ClipToBounds = true,
+            Child = new ScrollViewer
+            {
+                Content = settings,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            },
+        };
 
-        return ToolUi.Page(settingsGroup, manifestGroup, actionGroup);
+        var mainGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,392"),
+            ColumnSpacing = 14,
+        };
+        mainGrid.Children.Add(leftColumn);
+        Grid.SetColumn(settingsCard, 1);
+        mainGrid.Children.Add(settingsCard);
+        double rightWidth = 392;
+        mainGrid.SizeChanged += (object? _, SizeChangedEventArgs e) =>
+        {
+            double target = e.NewSize.Width >= 1180 ? 392 : e.NewSize.Width >= 980 ? 340 : 300;
+            if (Math.Abs(target - rightWidth) < 0.5) return;
+            rightWidth = target;
+            if (mainGrid.ColumnDefinitions.Count > 1)
+                mainGrid.ColumnDefinitions[1].Width = new GridLength(target);
+        };
+
+        var statusBar = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            Margin = new Thickness(0, 10, 0, 0),
+        };
+        statusBar.Children.Add(status);
+        Grid.SetColumn(outputNameText, 1);
+        statusBar.Children.Add(outputNameText);
+
+        var root = new Grid
+        {
+            RowDefinitions = new RowDefinitions("Auto,*,Auto"),
+            Margin = new Thickness(2, 0, 10, 10),
+        };
+        root.Children.Add(toolbar);
+        Grid.SetRow(mainGrid, 1);
+        root.Children.Add(mainGrid);
+        Grid.SetRow(statusBar, 2);
+        root.Children.Add(statusBar);
+
+        RefreshManifest();
+        return root;
         void RefreshManifest()
         {
             if (instances.Count == 0)
@@ -460,6 +704,160 @@ public partial class CreatorView
                         : ModrinthBundleMake.BuildPreviewJson(options, contentDirectory);
                 }
             }
+
+            RefreshPayload();
+            UpdateOutputName();
+        }
+
+        void UpdateOutputName()
+        {
+            if (instances.Count == 0)
+            {
+                outputNameText.Text = string.Empty;
+                return;
+            }
+
+            int index = Math.Clamp(instanceCombo.SelectedIndex, 0, instances.Count - 1);
+            InstanceInfo info = instances[index];
+            string version = string.IsNullOrWhiteSpace(versionBox.Text) ? "1.0.0" : versionBox.Text.Trim();
+            string fileName = solo
+                ? SanitizeFileName(info.Name) + "-solo-" + version + ".zip"
+                : SanitizeFileName(info.Name) + "-" + version + (field.SelectedIndex == 1 ? ".zip" : ".mrpack");
+            outputNameText.Text = L.T("Creator.ModpackStudio.OutputName", "输出：{0}", fileName);
+        }
+
+        void RefreshPayload()
+        {
+            payloadPanel.Children.Clear();
+            if (instances.Count == 0)
+            {
+                payloadCount.Text = "—";
+                payloadPanel.Children.Add(new TextBlock
+                {
+                    Text = L.T("Creator.Modpack.NoInstances", "本机还没有 Minecraft 实例。"),
+                    FontSize = 12,
+                    Foreground = ThemeTokens.Brush("NekoDimBrush"),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(8, 18, 8, 18),
+                });
+                return;
+            }
+
+            int index = Math.Clamp(instanceCombo.SelectedIndex, 0, instances.Count - 1);
+            InstanceInfo info = instances[index];
+            payloadCount.Text = info.Name;
+
+            string instanceDirectory = FindInstanceContentDirectory(info) ?? string.Empty;
+            string versionId = instanceDirectory.Length > 0
+                ? Path.GetFileName(Path.TrimEndingDirectorySeparator(instanceDirectory))
+                : info.Name;
+            void AddRow(string icon, string title, string detail) =>
+                payloadPanel.Children.Add(PayloadRow(icon, title, detail));
+
+            AddRow("IconFluentDocument", "manifest.json", L.T("Creator.Solo.Payload.Manifest", "整合包标识、版本、加载器与安装开关"));
+            AddRow("IconFluentImage", "icon.png", L.T("Creator.Solo.Payload.Icon", "NekoSolo 图标"));
+            AddRow("IconFluentBox", "files/", L.T("Creator.Solo.Payload.Files", "Mofumofu 启动器与运行库"));
+            AddRow("IconFluentBox", "minecraft/versions/" + versionId + "/", L.T("Creator.Solo.Payload.Instance", "实例目录（mods、config、saves 等）"));
+
+            string gameDirectory = YamlRead.GameDirectory;
+            if (!string.IsNullOrWhiteSpace(gameDirectory))
+            {
+                string parent = (info.Version ?? string.Empty).Trim();
+                if (parent.Length > 0 && !string.Equals(parent, versionId, StringComparison.OrdinalIgnoreCase))
+                {
+                    AddRow("IconFluentBox", "minecraft/versions/" + parent + "/", L.T("Creator.Solo.Payload.Parent", "继承版本（仅元数据与客户端 jar）"));
+                }
+
+                AddRow("IconFluentBox", "minecraft/libraries/", L.T("Creator.Solo.Payload.Libraries", "游戏依赖库"));
+                AddRow("IconFluentBox", "minecraft/assets/", L.T("Creator.Solo.Payload.Assets", "游戏资源文件"));
+
+                foreach (string folder in new[] { "mods", "config", "defaultconfigs", "resourcepacks", "shaderpacks", "saves", "kubejs", "scripts" })
+                {
+                    bool shared = Directory.Exists(Path.Combine(gameDirectory, folder));
+                    bool inInstance = instanceDirectory.Length > 0 && Directory.Exists(Path.Combine(instanceDirectory, folder));
+                    if (!shared && !inInstance) continue;
+                    string detail = shared && inInstance
+                        ? L.T("Creator.Solo.Payload.FolderBoth", "游戏根目录共享目录与实例目录")
+                        : shared
+                            ? L.T("Creator.Solo.Payload.FolderGame", "游戏根目录共享目录")
+                            : L.T("Creator.Solo.Payload.FolderInstance", "仅实例目录");
+                    AddRow("IconFluentBox", "minecraft/" + folder + "/", detail);
+                }
+
+                foreach (string fileName in new[] { "options.txt", "servers.dat" })
+                {
+                    if (File.Exists(Path.Combine(gameDirectory, fileName)))
+                        AddRow("IconFluentDocument", "minecraft/" + fileName, L.T("Creator.Solo.Payload.GameFile", "游戏根目录文件"));
+                }
+            }
+
+            bool embedJava = includeJava.IsChecked == true;
+            AddRow("IconFluentCode", "jre/", embedJava
+                ? L.T("Creator.Solo.Payload.JavaOn", "内嵌 Java 运行时（写入包内）")
+                : L.T("Creator.Solo.Payload.JavaOff", "未内嵌，安装器将使用本机 Java"));
+        }
+
+        void ReloadInstances()
+        {
+            int previous = instanceCombo.SelectedIndex;
+            instances = RealInstances();
+            instanceCombo.ItemsSource = instances.Select((InstanceInfo instance) => instance.Name).ToList();
+            instanceCombo.SelectedIndex = instances.Count == 0 ? -1 : Math.Clamp(previous, 0, instances.Count - 1);
+            RefreshManifest();
+        }
+
+        static Control PayloadRow(string iconKind, string title, string detail)
+        {
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+            row.Children.Add(new Border
+            {
+                Width = 28,
+                Height = 28,
+                CornerRadius = UiShapes.IconContainer,
+                Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new IconParkIcon
+                {
+                    Kind = iconKind,
+                    Width = 14,
+                    Height = 14,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+            });
+
+            var text = new StackPanel
+            {
+                Spacing = 1,
+                Margin = new Thickness(10, 0, 8, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            text.Children.Add(new TextBlock
+            {
+                Text = title,
+                FontSize = 12.5,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = ThemeTokens.Brush("NekoTextBrush"),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            text.Children.Add(new TextBlock
+            {
+                Text = detail,
+                FontSize = 11,
+                Foreground = ThemeTokens.Brush("NekoDimBrush"),
+                TextWrapping = TextWrapping.Wrap,
+            });
+            Grid.SetColumn(text, 1);
+            row.Children.Add(text);
+
+            return new Border
+            {
+                Child = row,
+                Padding = new Thickness(8, 7),
+                CornerRadius = UiShapes.Button,
+                Background = Brushes.Transparent,
+            };
         }
     }
 
@@ -467,7 +865,7 @@ public partial class CreatorView
     /// 导出整合包：按勾选内容与格式真正生成 .mrpack 或 MultiMC/Prism 实例包。
     /// 勾选项来自 <see cref="ModrinthBundleMake.CollectContent"/>，不再传空清单（那样打包器会直接拒绝）。
     /// </summary>
-    private async Task<(bool Ok, string OutputPath, string Message)> TryExportModpackWithCoreAsync(
+    private static async Task<(bool Ok, string OutputPath, string Message)> TryExportModpackWithCoreAsync(
         InstanceInfo instance, string version, string? outputDirectory,
         bool includeConfig, bool includeMods, bool prismFormat,
         ProgressBar progressBar, TextBlock status)
@@ -557,7 +955,7 @@ public partial class CreatorView
     /// Forge 形如 <c>forge-1.21.4-54.0.0</c>，NeoForge 形如 <c>neoforge-21.8.54</c>。
     /// 读不出来就留空——索引里不写加载器依赖，安装方会提示需要手动装加载器。
     /// </summary>
-    private static string ResolveLoaderVersion(InstanceInfo instance)
+    internal static string ResolveLoaderVersion(InstanceInfo instance)
     {
         foreach (string candidate in new[] { instance.Name, instance.Version })
         {
@@ -629,7 +1027,7 @@ public partial class CreatorView
         return (text2.Length == 0) ? "mofumofu-pack" : text2;
     }
 
-    private async Task<(bool Ok, string Path, int Files, long Size, string Message)> CreateSoloPackageAsync(
+    private static async Task<(bool Ok, string Path, int Files, long Size, string Message)> CreateSoloPackageAsync(
         InstanceInfo instance, string version, string targetZipPath, bool hasJava, bool silent,
         bool simpleMode, string updateLink, ProgressBar progressBar, TextBlock status)
     {
@@ -758,7 +1156,7 @@ public partial class CreatorView
         return (Files: num, Size: new FileInfo(zipPath).Length);
     }
 
-    private static string? FindInstanceContentDirectory(InstanceInfo instance)
+    internal static string? FindInstanceContentDirectory(InstanceInfo instance)
     {
         try
         {
@@ -780,7 +1178,7 @@ public partial class CreatorView
         }
     }
 
-    private static List<InstanceInfo> RealInstances()
+    internal static List<InstanceInfo> RealInstances()
     {
         List<InstanceInfo> list = new List<InstanceInfo>();
         try

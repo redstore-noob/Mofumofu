@@ -162,13 +162,12 @@ public class ThemeSwitchStabilityTests
                 settings.CloseAction = "exit";
                 settings.Theme = "dark";
                 settings.UiStyle = "neko";
-                settings.CreatorToolId = "gradient";
                 ThemeManager.Apply("dark", "klein");
 
                 window = new MainWindow { AnimationsEnabled = false, Width = 1400, Height = 900 };
                 window.Show();
                 Dispatcher.UIThread.RunJobs();
-                window.Navigate("creator");
+                window.Navigate(ToolPages.PageId("gradient"));
                 Dispatcher.UIThread.RunJobs();
                 for (int i = 0; i < 30; i++) Dispatcher.UIThread.RunJobs();
 
@@ -187,11 +186,10 @@ public class ThemeSwitchStabilityTests
                     var pages = (Dictionary<string, Control>)typeof(MainWindow)
                         .GetField("_pageCache", BindingFlags.NonPublic | BindingFlags.Instance)!
                         .GetValue(window)!;
-                    var creator = Assert.IsType<CreatorView>(pages["creator"]);
-                    // 风格切换会释放并重建内置页面，重建后先回到工具列表页，再打开独立工具页
-                    Assert.True(creator.FindControl<Grid>("ListView")!.IsVisible);
-                    creator.OpenToolById("gradient");
+                    // 风格切换可能释放并重建页面缓存，重新导航到渐变工具页后再检查开关。
+                    window!.Navigate(ToolPages.PageId("gradient"));
                     Pump();
+                    Assert.True(pages.ContainsKey(ToolPages.PageId("gradient")));
 
                     var toggles = window.GetVisualDescendants().OfType<ToggleSwitch>().ToList();
                     Assert.NotEmpty(toggles);

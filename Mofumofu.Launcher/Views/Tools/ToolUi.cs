@@ -271,6 +271,36 @@ internal static class ToolUi
         return row;
     }
 
+    /// <summary>工具页自己的左上角返回按钮：点击回到桌面，由各工具页放进自己的页面布局。</summary>
+    public static Button BackButton()
+    {
+        var button = new Button
+        {
+            Name = "ToolPageBackButton",
+            Width = 34,
+            Height = 34,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Classes = { "round", "page-back" },
+            Content = new IconParkIcon { Kind = "IconArrowLeft", Width = 15, Height = 15 },
+        };
+        ToolTip.SetTip(button, L.T("Common.Back", "返回"));
+        button.Click += (_, _) => Shell.BackToDesktop();
+        return button;
+    }
+
+    /// <summary>给工具页套上它自己的返回按钮行：返回按钮随页面内容一起布局，由各工具页自己提供。</summary>
+    public static Control FrameWithBack(Control body)
+    {
+        var back = BackButton();
+        back.Margin = new Thickness(2, 0, 0, 8);
+        var root = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+        root.Children.Add(back);
+        Grid.SetRow(body, 1);
+        root.Children.Add(body);
+        return root;
+    }
+
     /// <summary>工具页骨架：卡片按两列网格排布（窄屏自动单列），整页可纵向滚动。</summary>
     public static ScrollViewer Page(params Control[] groups)
     {

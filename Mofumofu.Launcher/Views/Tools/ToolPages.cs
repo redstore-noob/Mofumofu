@@ -35,8 +35,66 @@ using Mofumofu.Launcher.Web;
 
 namespace Mofumofu.Launcher.Views;
 
-public partial class CreatorView
+internal static partial class ToolPages
 {
+    public const string PageIdPrefix = "tool:";
+
+    private const int MaxErrorMessages = 3;
+
+    public static string PageId(string toolId) => PageIdPrefix + toolId;
+
+    public static string? ToolIdOf(string pageId) =>
+        pageId.StartsWith(PageIdPrefix, StringComparison.Ordinal) ? pageId[PageIdPrefix.Length..] : null;
+
+    /// <summary>按工具 id 建独立工具页；未注册的工具返回 null。</summary>
+    public static Control? Create(string toolId)
+    {
+        if (CreatorToolCatalog.Find(toolId) is null) return null;
+        if (CreatorToolCatalog.FindFactory(toolId) is { } factory) return ToolUi.FrameWithBack(factory());
+
+        switch (toolId)
+        {
+            case "command":
+                return new CommandGeneratorPage();
+            case "modpack":
+                return new ModpackStudioPage();
+            case "seedmap":
+                return new SeedMapPage();
+        }
+
+        var content = new ToolCardGrid
+        {
+            Margin = new Thickness(2, 0, 10, 24),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        switch (toolId)
+        {
+            case "resourcepack":
+                BuildResourcePackPage(content);
+                break;
+            case "gradient":
+                BuildGradientPage(content);
+                break;
+            case "modversion":
+                BuildModVersionPage(content);
+                break;
+            case "solo":
+                return BuildModpackPage(solo: true);
+            case "plugin":
+                BuildPluginPage(content);
+                break;
+            default:
+                return null;
+        }
+
+        return ToolUi.FrameWithBack(new ScrollViewer
+        {
+            Content = content,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        });
+    }
+
     private static string CreatorDataRoot => Path.Combine(
         MofuCore.Config.YamlRead.DataRoot,
         MofuCore.Config.YamlRead.DataDirectoryName,
@@ -46,7 +104,7 @@ public partial class CreatorView
     private static string ModpackOutputRoot => Path.Combine(CreatorDataRoot, "modpacks");
     private static string SoloOutputRoot => Path.Combine(CreatorDataRoot, "solo");
 
-    private void OpenFolder(string path)
+    private static void OpenFolder(string path)
     {
         try
         {
@@ -88,42 +146,6 @@ public partial class CreatorView
         }
     }
 
-    private async void OnExportLogClick(object? sender, RoutedEventArgs e)
-    {
-        IStorageProvider storage = TopLevel.GetTopLevel(this)?.StorageProvider;
-        if (storage == null)
-        {
-            Shell.Toast(L.T("Creator.Common.NoStorage", "文件对话框不可用"));
-            return;
-        }
-        try
-        {
-            IStorageFile file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = L.T("Creator.Log.Export", "导出启动器日志"),
-                SuggestedFileName = $"Mofumofu-{DateTime.Now:yyyyMMdd-HHmmss}.log",
-                DefaultExtension = "log",
-                FileTypeChoices = new FilePickerFileType[1]
-                {
-                    new FilePickerFileType(L.T("Creator.Log.FileType", "日志文件"))
-                    {
-                        Patterns = new string[2] { "*.log", "*.txt" }
-                    }
-                }
-            });
-            if (file != null)
-            {
-                string path = file.Path.LocalPath;
-                Shell.Toast((await LogWrite.ExportCurrentAsync(path)) ? L.T("Creator.Log.Status.Exported", "日志已导出：{0}", path) : L.T("Creator.Log.Status.NoLog", "当前还没有日志文件"));
-            }
-        }
-        catch (Exception ex)
-        {
-            Shell.Toast(L.T("Creator.Log.Toast.ExportFailed", "导出日志失败：{0}", ex.Message));
-        }
-    }
-
-
     private static string Value(Control control) => control switch
     {
         TextBox box => (box.Text ?? string.Empty).Trim(),
@@ -140,9 +162,9 @@ public partial class CreatorView
             : ThemeTokens.Brush("NekoFieldBrush");
     }
 
-    private async Task CopyToClipboardAsync(string text)
+    private static async Task CopyToClipboardAsync(Control anchor, string text)
     {
-        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        var clipboard = TopLevel.GetTopLevel(anchor)?.Clipboard;
         if (clipboard is null) return;
         await clipboard.SetTextAsync(text);
     }

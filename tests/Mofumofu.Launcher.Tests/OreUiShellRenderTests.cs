@@ -47,20 +47,16 @@ public sealed class OreUiShellRenderTests
             Assert.True(ThemeManager.IsOreUI);
             SaveFrame(window, "oreui-shell-light.png");
 
-            // 切回深色后进入工具页，验证真实工具页在 OreUI 下的渲染。
+            // 切回深色后进入独立工具页，验证真实工具页在 OreUI 下的渲染。
             LocalSettings.Current.Theme = "dark";
             ThemeManager.Apply("dark", "klein");
             Dispatcher.UIThread.RunJobs();
-            window.Navigate("creator");
+            string toolPageId = ToolPages.PageId(CreatorToolCatalog.Tools[0].Id);
+            window.Navigate(toolPageId);
             Dispatcher.UIThread.RunJobs();
             var pages = RawField<Dictionary<string, Control>>(window, "_pageCache");
-            var creator = Assert.IsType<CreatorView>(pages["creator"]);
-            Assert.True(creator.FindControl<Grid>("ListView")!.IsVisible);
-            SaveFrame(window, "oreui-tools-list.png");
-
-            creator.OpenToolById(CreatorToolCatalog.Tools[0].Id);
-            Dispatcher.UIThread.RunJobs();
-            Assert.True(creator.FindControl<Grid>("ToolView")!.IsVisible);
+            Assert.True(pages.ContainsKey(toolPageId));
+            Assert.False(pages.ContainsKey("creator"));
             SaveFrame(window, "oreui-tools-page.png");
 
             // 回首页并开启壁纸：OreUI 壁纸分支在主窗口内生效，背景透明露出壁纸。

@@ -35,9 +35,9 @@ using Mofumofu.Launcher.Web;
 
 namespace Mofumofu.Launcher.Views;
 
-public partial class CreatorView
+internal static partial class ToolPages
 {
-    private void BuildPluginPage(Panel content)
+    private static void BuildPluginPage(Panel content)
     {
         TextBox idBox = ToolUi.Input("my-plugin", "my-plugin");
         idBox.Width = 220;
@@ -104,7 +104,7 @@ public partial class CreatorView
             }
             else
             {
-                IStorageProvider storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+                IStorageProvider storage = TopLevel.GetTopLevel(create)?.StorageProvider;
                 if (storage == null)
                 {
                     Shell.Toast(L.T("Creator.Common.NoStorage", "文件对话框不可用"));
@@ -159,7 +159,7 @@ public partial class CreatorView
             }
             else
             {
-                IStorageProvider storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+                IStorageProvider storage = TopLevel.GetTopLevel(package)?.StorageProvider;
                 if (storage == null)
                 {
                     Shell.Toast(L.T("Creator.Common.NoStorage", "文件对话框不可用"));
@@ -210,7 +210,7 @@ public partial class CreatorView
         };
         button.Click += async (object? _, RoutedEventArgs _) =>
         {
-            await CopyToClipboardAsync(yaml.Text ?? string.Empty);
+            await CopyToClipboardAsync(yaml, yaml.Text ?? string.Empty);
             Shell.Toast(L.T("Creator.Plugin.Toast.Copied", "plugin.yaml 已复制到剪贴板"));
         };
         StackPanel stackPanel2 = new StackPanel

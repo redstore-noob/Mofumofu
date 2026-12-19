@@ -126,7 +126,7 @@ public class ContrastTests
                 foreach (string page in new[]
                          {
                              "AccountView", "HomeView", "InstancesView", "ServersView", "SettingsView",
-                             "PluginsView", "DownloadView", "MusicView", "OnlineView", "CreatorView", "DebugView",
+                             "PluginsView", "DownloadView", "MusicView", "OnlineView", "DebugView",
                          })
                 {
                     Type? type = typeof(Views.AccountView).Assembly

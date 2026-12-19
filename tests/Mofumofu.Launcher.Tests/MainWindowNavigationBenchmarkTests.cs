@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Threading;
 using MofuCore.Config;
 using Mofumofu.Launcher.Services;
+using Mofumofu.Launcher.Views;
 using Xunit;
 
 namespace Mofumofu.Launcher.Tests;
@@ -46,7 +47,7 @@ public sealed class MainWindowNavigationBenchmarkTests
                     "{\"id\":\"1.20.1\",\"type\":\"release\",\"mainClass\":\"net.minecraft.client.main.Main\",\"libraries\":[]}");
                 YamlRead.SetPrimaryGameDirectory(gameDirectory);
 
-                string[] pages = ["download", "instances", "music", "settings", "creator", "home"];
+                string[] pages = ["download", "instances", "music", "settings", ToolPages.PageId("command"), "home"];
 
                 long startedAt = Stopwatch.GetTimestamp();
                 window = new MainWindow();

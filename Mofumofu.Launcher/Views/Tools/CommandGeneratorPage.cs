@@ -130,7 +130,7 @@ public sealed class CommandGeneratorPage : UserControl
 
         var page = new StackPanel
         {
-            Margin = new Thickness(2, 13, 10, 24),
+            Margin = new Thickness(2, 0, 10, 24),
             MaxWidth = 1000,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
@@ -139,12 +139,12 @@ public sealed class CommandGeneratorPage : UserControl
         page.Children.Add(outputCard);
         page.Children.Add(_historyCard);
 
-        Content = new ScrollViewer
+        Content = ToolUi.FrameWithBack(new ScrollViewer
         {
             Content = page,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        };
+        });
 
         this.AddHandler(KeyDownEvent, (_, e) =>
         {

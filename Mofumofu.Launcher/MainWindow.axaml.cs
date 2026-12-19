@@ -84,7 +84,6 @@ public partial class MainWindow : NekoWindow
         ("music", "音乐", "IconMusic", "本地音乐播放器"),
         ("online", "联机", "IconGlobe", "房间与公网联机"),
         ("servers", "服务器", "IconServer", "本机托管与收藏"),
-        ("creator", "工具", "IconCreator", "资源包、命令、文字与皮肤工具"),
         ("plugins", "插件", "IconPlugin", "扩展与权限"),
         ("mofuagent", "MofuAgent", "IconRobot", "内置智能体 · 会操作启动器"),
         ("settings", "设置", "IconSettings", "启动器选项"),
@@ -162,7 +161,7 @@ public partial class MainWindow : NekoWindow
         DownloadTaskService.Removed += OnDownloadTaskRemoved;
         DownloadTaskService.FinishedCleared += UpdateDownloadRing;
         Shell.DialogRequested += ShowDialog;
-        Shell.ToolRequested += OpenCreatorTool;
+        Shell.ToolRequested += OpenToolPage;
         Shell.ExitRequested += ExitApplication;
         PageComposer.Changed += OnPluginContentChanged;
         GameState.Changed += SyncLaunchState;
@@ -565,24 +564,32 @@ public partial class MainWindow : NekoWindow
     }
 #endif
 
-    private Control CreatePage(string id) => id switch
+    private Control CreatePage(string id)
     {
-        "home" => new HomeView(),
-        "account" => new AccountView(),
-        "download" => new DownloadView(),
-        "instances" => new InstancesView(),
-        "music" => new MusicView(),
-        "online" => new OnlineView(),
-        "servers" => new ServersView(),
-        "plugins" => new PluginsView(),
-        "mofuagent" => new AgentChatPage(),
-        "creator" => new CreatorView(),
-        "settings" => new SettingsView(),
-        "debug" => new DebugView(),
-        _ => PluginPages.TryGetValue(id, out var pluginPage)
-            ? pluginPage.Factory()
-            : new HomeView(),
-    };
+        // 工具都是主窗口里的独立页面：页面 id 形如 tool:<工具 id>。
+        if (ToolPages.ToolIdOf(id) is { } toolId)
+        {
+            return ToolPages.Create(toolId) ?? new HomeView();
+        }
+
+        return id switch
+        {
+            "home" => new HomeView(),
+            "account" => new AccountView(),
+            "download" => new DownloadView(),
+            "instances" => new InstancesView(),
+            "music" => new MusicView(),
+            "online" => new OnlineView(),
+            "servers" => new ServersView(),
+            "plugins" => new PluginsView(),
+            "mofuagent" => new AgentChatPage(),
+            "settings" => new SettingsView(),
+            "debug" => new DebugView(),
+            _ => PluginPages.TryGetValue(id, out var pluginPage)
+                ? pluginPage.Factory()
+                : new HomeView(),
+        };
+    }
 
     private string _currentPage = "home";
     private Control? _currentHost;
@@ -612,6 +619,9 @@ public partial class MainWindow : NekoWindow
     internal void Navigate(string pageId)
     {
         if (_navigationClosed) return;
+        // 旧的工具列表页已移除：每个工具都是独立页面，旧 id 一律回落到桌面。
+        if (pageId == "creator") pageId = "home";
+
         // 旧的独立 MofuAgent 设置页已并入「设置」页：旧页面 id 一律重定向到设置页的 MofuAgent 分栏。
         if (pageId == "mofuagent-settings")
         {
@@ -901,7 +911,7 @@ public partial class MainWindow : NekoWindow
 
         // 顺序按打开概率排；都是已实现保留停用的页面，预热后才能真正「热」起来。
         // 音乐页不预热：它的启用会扫描本地曲库并启动播放位置计时应答，放后台做反而抢 I/O。
-        string[] order = ["instances", "settings", "download", "creator"];
+        string[] order = ["instances", "settings", "download"];
         foreach (string id in order)
         {
             if (_navigationClosed) return;
@@ -970,7 +980,7 @@ public partial class MainWindow : NekoWindow
             var measurements = new List<(string Name, double Milliseconds)>();
             string[] pages = PerfTrace.ProbePages.Length > 0
                 ? PerfTrace.ProbePages
-                : ["download", "instances", "music", "settings", "creator", "home"];
+                : ["download", "instances", "music", "settings", ToolPages.PageId("command"), "home"];
 
             foreach (string page in pages)
                 measurements.Add(("cold:" + page, MeasureSwitch(page)));
@@ -1283,23 +1293,19 @@ public partial class MainWindow : NekoWindow
         foreach (var entry in PageRegistry)
         {
             if (entry.Id == "debug" && !DebugPageAvailable) continue;
-            // 工具页在普通开始菜单里收成一个可展开的下拉框：展开后直接列出全部工具。
-            if (entry.Id == "creator")
-            {
-                AddToolsMenuRow(PageLabel(entry.Id, entry.Label), entry.IconKey, entry.Id);
-                continue;
-            }
             AddMenuRow(entry.Id, PageLabel(entry.Id, entry.Label), entry.IconKey);
         }
+
+        // 工具都作为独立页面：开始菜单里收成一个可展开的下拉框，展开后直接列出全部工具。
+        AddToolsMenuRow(L.T("Shell.Page.Creator", "工具"), "IconCreator");
 
         foreach (var (pluginPageId, pluginPage) in PluginPages)
         {
             AddPluginMenuRow(pluginPageId, pluginPage.Label, pluginPage.Icon);
         }
 
-        if (LaunchpadFolderOpenPage is not null)
+        if (LaunchpadFolderBack is not null)
         {
-            LaunchpadFolderOpenPage.Content = L.T("Shell.Tools.OpenPage", "打开工具页");
             ToolTip.SetTip(LaunchpadFolderBack, L.T("Shell.Launchpad.FolderBack", "返回"));
         }
 
@@ -1455,10 +1461,11 @@ public partial class MainWindow : NekoWindow
     }
 
     /// <summary>
-    /// 普通开始菜单里的「工具」下拉框：点击主行展开 / 收起工具列表，列表项直接打开对应工具，
-    /// 末尾保留「打开工具页」入口。工具由插件动态注册时由 <see cref="OnCreatorToolCatalogChanged"/> 重建。
+    /// 普通开始菜单里的「工具」下拉框：点击主行展开 / 收起工具列表，
+    /// 每个工具都是一个独立页面，可直接打开，也可从右键菜单挂到 / 移出任务栏。
+    /// 工具由插件动态注册时由 <see cref="OnCreatorToolCatalogChanged"/> 重建。
     /// </summary>
-    private void AddToolsMenuRow(string label, string iconKey, string pageId)
+    private void AddToolsMenuRow(string label, string iconKey)
     {
         var rowContent = BuildMenuRowContent(label, iconKey);
         var chevron = new IconParkIcon
@@ -1477,7 +1484,6 @@ public partial class MainWindow : NekoWindow
         rowGrid.Children.Add(chevron);
 
         var header = new Button { Classes = { "neko-row" }, Content = rowGrid };
-        AttachTaskbarToggleMenu(header, pageId);
 
         var panel = new StackPanel
         {
@@ -1489,31 +1495,21 @@ public partial class MainWindow : NekoWindow
         foreach (Mofumofu.Launcher.Models.CreatorTool tool in CreatorToolCatalog.Tools)
         {
             string toolId = tool.Id;
+            string toolPageId = ToolPages.PageId(toolId);
             var toolRow = new Button
             {
                 Classes = { "neko-row" },
                 Content = BuildMenuRowContent(tool.Title, new IconParkIcon { Kind = tool.IconKey }),
             };
             ToolTip.SetTip(toolRow, tool.Description);
+            AttachTaskbarToggleMenu(toolRow, toolPageId);
             toolRow.Click += (_, _) =>
             {
                 ResetToolsDropdown();
-                OpenCreatorTool(toolId);
+                Navigate(toolPageId);
             };
             panel.Children.Add(toolRow);
         }
-
-        var openPageRow = new Button
-        {
-            Classes = { "neko-row" },
-            Content = BuildMenuRowContent(L.T("Shell.Tools.OpenPage", "打开工具页"), new IconParkIcon { Kind = iconKey }),
-        };
-        openPageRow.Click += (_, _) =>
-        {
-            ResetToolsDropdown();
-            OpenCreatorToolList();
-        };
-        panel.Children.Add(openPageRow);
 
         _toolsDropdownPanel = panel;
         _toolsDropdownChevron = chevron;
@@ -1549,7 +1545,19 @@ public partial class MainWindow : NekoWindow
             return;
         }
 
+        // 插件撤销后对应工具页不再可用：清掉缓存，正停在该页时回落到桌面。
+        var staleIds = _pageCache.Keys
+            .Where(id => ToolPages.ToolIdOf(id) is { } toolId && CreatorToolCatalog.Find(toolId) is null)
+            .ToList();
+        if (staleIds.Count > 0)
+        {
+            if (staleIds.Any(id => string.Equals(id, _currentPage, StringComparison.Ordinal)))
+                Navigate("home");
+            foreach (string staleId in staleIds) ReleasePage(staleId);
+        }
+
         if (StartMenuOverlay.IsVisible || LaunchpadOverlay.IsVisible) BuildStartMenu();
+        RebuildTaskbar();
     }
 
     private void AddMenuRow(string id, string label, string iconKey)
@@ -1646,6 +1654,7 @@ public partial class MainWindow : NekoWindow
     private static string? TaskbarIconKey(string id)
     {
         if (id == "home") return "IconHome";
+        if (ToolPages.ToolIdOf(id) is { } toolId) return CreatorToolCatalog.Find(toolId)?.IconKey;
         if (PluginPages.ContainsKey(id)) return "IconPlugin";
 
         foreach (var entry in PageRegistry)
@@ -1659,6 +1668,8 @@ public partial class MainWindow : NekoWindow
     private static string TaskbarLabel(string id)
     {
         if (id == "home") return PageLabel(id, "桌面");
+        if (ToolPages.ToolIdOf(id) is { } toolId && CreatorToolCatalog.Find(toolId) is { } tool)
+            return L.T($"Creator.Tool.{tool.Id}.Title", tool.Title);
         if (PluginPages.TryGetValue(id, out var pluginPage)) return pluginPage.Label;
 
         foreach (var entry in PageRegistry)
@@ -1873,23 +1884,16 @@ public partial class MainWindow : NekoWindow
             : L.T("Shell.Taskbar.Removed", "已从任务栏移除「{0}」", label));
     }
 
-    private void OpenCreatorTool(string toolId)
+    /// <summary>Shell.ToolRequested：打开对应工具的独立页面。</summary>
+    private void OpenToolPage(string toolId)
     {
-        Navigate("creator");
-        if (_pageCache.TryGetValue("creator", out var page) && page is CreatorView creator)
+        if (CreatorToolCatalog.Find(toolId) is null)
         {
-            creator.OpenToolById(toolId);
+            Navigate("home");
+            return;
         }
-    }
 
-    /// <summary>打开创作中心的工具列表页（开始菜单 / 启动台的「打开工具页」入口）。</summary>
-    private void OpenCreatorToolList()
-    {
-        Navigate("creator");
-        if (_pageCache.TryGetValue("creator", out var page) && page is CreatorView creator)
-        {
-            creator.ShowToolList();
-        }
+        Navigate(ToolPages.PageId(toolId));
     }
 
     private void ShowToast(string message)
@@ -3724,13 +3728,10 @@ public partial class MainWindow : NekoWindow
         foreach (var entry in PageRegistry)
         {
             if (entry.Id == "debug" && !DebugPageAvailable) continue;
-            if (entry.Id == "creator")
-            {
-                entries.Add(BuildToolsFolderEntry(PageLabel(entry.Id, entry.Label), entry.IconKey));
-                continue;
-            }
             entries.Add(new LaunchpadEntry(entry.Id, PageLabel(entry.Id, entry.Label), entry.IconKey));
         }
+
+        entries.Add(BuildToolsFolderEntry(L.T("Shell.Page.Creator", "工具"), "IconCreator"));
 
         // 插件页面只有一份图标控件实例，卡片菜单与启动台不能共用：这里统一用插件图标。
         foreach (var (pluginPageId, pluginPage) in PluginPages)
@@ -3863,8 +3864,6 @@ public partial class MainWindow : NekoWindow
         LayoutLaunchpad(animate: true);
         LaunchpadSearch?.Focus();
     }
-
-    private void OnLaunchpadFolderOpenPageClick(object? sender, RoutedEventArgs e) => OpenCreatorToolList();
 
     /// <summary>
     /// 一个启动台图标：底托 + 图标，下方跟一行居中的名称。
@@ -4003,7 +4002,7 @@ public partial class MainWindow : NekoWindow
             }
             if (entry.Kind == LaunchpadEntryKind.Tool && entry.ToolId is { } toolId)
             {
-                OpenCreatorTool(toolId);
+                Navigate(ToolPages.PageId(toolId));
                 return;
             }
             // 导航会把启动台收起（见 Navigate），这里不再叠一层淡出。
@@ -4112,7 +4111,7 @@ public partial class MainWindow : NekoWindow
         Shell.AgentTaskRequested -= OpenAgentTask;
         Shell.ToastRequested -= ShowToast;
         Shell.DialogRequested -= ShowDialog;
-        Shell.ToolRequested -= OpenCreatorTool;
+        Shell.ToolRequested -= OpenToolPage;
         Shell.ExitRequested -= ExitApplication;
         ResetClosePrompt();
         PageComposer.Changed -= OnPluginContentChanged;

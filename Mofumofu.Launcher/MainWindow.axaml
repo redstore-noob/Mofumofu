@@ -252,9 +252,9 @@
                                          TextChanged="OnLaunchpadSearchChanged" />
                             </Grid>
                         </Border>
-                        <!-- 工具文件夹标题栏：进入文件夹后出现，返回启动台根目录或打开完整工具页。 -->
+                        <!-- 工具文件夹标题栏：进入文件夹后出现，返回启动台根目录。 -->
                         <Grid x:Name="LaunchpadFolderHeader" Grid.Row="1" IsVisible="False"
-                              ColumnDefinitions="Auto,Auto,Auto" HorizontalAlignment="Center"
+                              ColumnDefinitions="Auto,Auto" HorizontalAlignment="Center"
                               Margin="0,18,0,0">
                             <Button x:Name="LaunchpadFolderBack" Classes="ghost icon" Width="34" Height="34"
                                     Click="OnLaunchpadFolderBackClick">
@@ -264,9 +264,6 @@
                                        FontSize="16" FontWeight="SemiBold"
                                        Foreground="{DynamicResource NekoTextBrush}"
                                        VerticalAlignment="Center" />
-                            <Button x:Name="LaunchpadFolderOpenPage" Grid.Column="2" Classes="ghost"
-                                    Padding="12,6" VerticalAlignment="Center"
-                                    Click="OnLaunchpadFolderOpenPageClick" />
                         </Grid>
                         <ScrollViewer Grid.Row="2" Margin="0,22,0,0"
                                       VerticalScrollBarVisibility="Auto"

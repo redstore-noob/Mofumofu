@@ -50,8 +50,8 @@ public sealed class StartMenuToolsTests
             var tools = CreatorToolCatalog.Tools;
             Assert.False(RawField<bool>(window, "_toolsDropdownExpanded"));
             Assert.False(panel.IsVisible);
-            // 下拉框里是全部工具 + 末尾的「打开工具页」入口。
-            Assert.Equal(tools.Count + 1, panel.Children.Count);
+            // 下拉框里是全部工具，不再有单独的「工具列表页」入口。
+            Assert.Equal(tools.Count, panel.Children.Count);
 
             var menu = window.FindControl<StackPanel>("StartMenuPanel")!;
             int index = menu.Children.IndexOf(panel);
@@ -76,17 +76,17 @@ public sealed class StartMenuToolsTests
             Assert.False(startOverlay.IsVisible);
             Assert.DoesNotContain("active", startButton.Classes);
 
+            string toolPageId = ToolPages.PageId(firstTool.Id);
+            Assert.Equal(toolPageId, RawField<string>(window, "_currentPage"));
             var pages = RawField<Dictionary<string, Control>>(window, "_pageCache");
-            Assert.True(pages.TryGetValue("creator", out Control? page));
-            var creator = Assert.IsType<CreatorView>(page);
-            Assert.Equal(firstTool.Id, RawField<string>(creator, "_currentToolId"));
-            Assert.True(creator.FindControl<Grid>("ToolView")!.IsVisible);
-            Assert.False(creator.FindControl<Grid>("ListView")!.IsVisible);
+            Assert.True(pages.TryGetValue(toolPageId, out Control? page));
+            Assert.NotNull(page);
+            Assert.False(pages.ContainsKey("creator"));
         });
     }
 
     [Fact]
-    public void NonFullscreenStartMenuOpenPageReturnsToToolListWhenToolIsAlreadyOpen()
+    public void NonFullscreenStartMenuReopensSameToolPageWithoutDuplicates()
     {
         HeadlessUi.Run(() =>
         {
@@ -95,41 +95,34 @@ public sealed class StartMenuToolsTests
 
             var startButton = window.FindControl<Button>("StartButton")!;
             var tools = CreatorToolCatalog.Tools;
+            string toolPageId = ToolPages.PageId(tools[0].Id);
+
+            void OpenFirstTool()
+            {
+                startButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                var panel = Assert.IsType<StackPanel>(RawField<object>(window, "_toolsDropdownPanel"));
+                var menu = window.FindControl<StackPanel>("StartMenuPanel")!;
+                int index = menu.Children.IndexOf(panel);
+                var header = Assert.IsType<Button>(menu.Children[index - 1]);
+                header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                var toolRow = Assert.IsType<Button>(panel.Children[0]);
+                toolRow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+            }
 
             // 先通过开始菜单进入第一个工具，作为“当前已经停在工具页”的前置状态。
-            startButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Dispatcher.UIThread.RunJobs();
-            var panel = Assert.IsType<StackPanel>(RawField<object>(window, "_toolsDropdownPanel"));
-            var menu = window.FindControl<StackPanel>("StartMenuPanel")!;
-            int index = menu.Children.IndexOf(panel);
-            var header = Assert.IsType<Button>(menu.Children[index - 1]);
-            header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Dispatcher.UIThread.RunJobs();
-            var toolRow = Assert.IsType<Button>(panel.Children[0]);
-            toolRow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Dispatcher.UIThread.RunJobs();
-
+            OpenFirstTool();
             var pages = RawField<Dictionary<string, Control>>(window, "_pageCache");
-            var creator = Assert.IsType<CreatorView>(pages["creator"]);
-            Assert.Equal(tools[0].Id, RawField<string>(creator, "_currentToolId"));
-            Assert.True(creator.FindControl<Grid>("ToolView")!.IsVisible);
+            Assert.True(pages.TryGetValue(toolPageId, out Control? firstPage));
+            Assert.Equal(toolPageId, RawField<string>(window, "_currentPage"));
 
-            // 再打开开始菜单，点下拉框末尾的「打开工具页」：必须回到工具列表页而不是保留上一个工具。
-            startButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Dispatcher.UIThread.RunJobs();
-            menu = window.FindControl<StackPanel>("StartMenuPanel")!;
-            index = menu.Children.IndexOf(panel);
-            header = Assert.IsType<Button>(menu.Children[index - 1]);
-            header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Dispatcher.UIThread.RunJobs();
-            var openPageRow = Assert.IsType<Button>(panel.Children[^1]);
-            openPageRow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Dispatcher.UIThread.RunJobs();
-
-            Assert.True(creator.FindControl<Grid>("ListView")!.IsVisible);
-            Assert.False(creator.FindControl<Grid>("ToolView")!.IsVisible);
-            Assert.Null(RawField<string?>(creator, "_currentToolId"));
-            Assert.Same(creator, pages["creator"]);
+            // 再次从开始菜单打开同一个工具：复用缓存里的页面，不会回到任何工具列表页。
+            OpenFirstTool();
+            Assert.Same(firstPage, pages[toolPageId]);
+            Assert.Equal(toolPageId, RawField<string>(window, "_currentPage"));
+            Assert.False(pages.ContainsKey("creator"));
         });
     }
 
@@ -183,14 +176,14 @@ public sealed class StartMenuToolsTests
             Assert.Null(RawField<string?>(window, "_launchpadOpenFolderId"));
             Assert.DoesNotContain("active", startButton.Classes);
 
+            string toolPageId = ToolPages.PageId(tools[0].Id);
+            Assert.Equal(toolPageId, RawField<string>(window, "_currentPage"));
             var pages = RawField<Dictionary<string, Control>>(window, "_pageCache");
-            Assert.True(pages.TryGetValue("creator", out Control? page));
-            var creator = Assert.IsType<CreatorView>(page);
-            Assert.Equal(tools[0].Id, RawField<string>(creator, "_currentToolId"));
-            Assert.True(creator.FindControl<Grid>("ToolView")!.IsVisible);
-            Assert.False(creator.FindControl<Grid>("ListView")!.IsVisible);
+            Assert.True(pages.TryGetValue(toolPageId, out Control? page));
+            Assert.NotNull(page);
+            Assert.False(pages.ContainsKey("creator"));
 
-            // 再打开启动台并进入工具文件夹，点文件夹标题栏的「打开工具页」应回到工具列表。
+            // 再打开启动台并进入工具文件夹：标题栏只有返回根目录按钮，不再有「打开工具页」入口。
             startButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
             entries = RawField<IEnumerable>(window, "_launchpadEntries").Cast<object>().ToList();
@@ -198,14 +191,17 @@ public sealed class StartMenuToolsTests
             Assert.True(folderIndex >= 0);
             Click(window, host.Children[folderIndex]);
             Dispatcher.UIThread.RunJobs();
-            var folderOpenPage = window.FindControl<Button>("LaunchpadFolderOpenPage")!;
-            folderOpenPage.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            Assert.True(folderHeader.IsVisible);
+            Assert.Null(window.FindControl<Button>("LaunchpadFolderOpenPage"));
+            var folderBack = window.FindControl<Button>("LaunchpadFolderBack");
+            Assert.NotNull(folderBack);
+            folderBack!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
 
-            Assert.False(launchpadOverlay.IsVisible);
-            Assert.True(creator.FindControl<Grid>("ListView")!.IsVisible);
-            Assert.False(creator.FindControl<Grid>("ToolView")!.IsVisible);
-            Assert.Null(RawField<string?>(creator, "_currentToolId"));
+            Assert.True(launchpadOverlay.IsVisible);
+            Assert.Null(RawField<string?>(window, "_launchpadOpenFolderId"));
+            Assert.False(folderHeader.IsVisible);
         });
     }
 
@@ -265,6 +261,54 @@ public sealed class StartMenuToolsTests
     }
 
     [Fact]
+    public void RevokingPluginToolReleasesItsPageAndFallsBackHome()
+    {
+        HeadlessUi.Run(() =>
+        {
+            using var env = new ShellWindowEnv(fullscreen: false);
+            MainWindow window = env.Window;
+
+            int factoryCalls = 0;
+            var pluginTool = new Mofumofu.Launcher.Models.CreatorTool(
+                "test-plugin-" + Guid.NewGuid().ToString("N"),
+                "Plugin tool",
+                "Plugin tool description",
+                "IconFluentPuzzle",
+                "#3FC6C1");
+            IDisposable? registration = CreatorToolCatalog.Register(pluginTool, () =>
+            {
+                factoryCalls++;
+                return new Border();
+            });
+
+            try
+            {
+                string toolPageId = ToolPages.PageId(pluginTool.Id);
+                window.Navigate(toolPageId);
+                Dispatcher.UIThread.RunJobs();
+
+                var pages = RawField<Dictionary<string, Control>>(window, "_pageCache");
+                Assert.True(pages.ContainsKey(toolPageId));
+                Assert.Equal(toolPageId, RawField<string>(window, "_currentPage"));
+                Assert.Equal(1, factoryCalls);
+
+                // 插件撤销后，缓存的工具页被释放，当前停在该页时回落到桌面首页。
+                registration.Dispose();
+                registration = null;
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.False(pages.ContainsKey(toolPageId));
+                Assert.Equal("home", RawField<string>(window, "_currentPage"));
+                Assert.IsType<HomeView>(pages["home"]);
+            }
+            finally
+            {
+                registration?.Dispose();
+            }
+        });
+    }
+
+    [Fact]
     public void ToolBackButtonReturnsDirectlyToHomeInsteadOfToolList()
     {
         HeadlessUi.Run(() =>
@@ -285,9 +329,12 @@ public sealed class StartMenuToolsTests
             toolRow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
 
+            PumpLayout(window);
+            string toolPageId = ToolPages.PageId(CreatorToolCatalog.Tools[0].Id);
             var pages = RawField<Dictionary<string, Control>>(window, "_pageCache");
-            var creator = Assert.IsType<CreatorView>(pages["creator"]);
-            Button back = creator.FindControl<Button>("ToolBackButton")!;
+            var page = Assert.IsAssignableFrom<Control>(pages[toolPageId]);
+            Button back = page.GetVisualDescendants().OfType<Button>()
+                .First(button => button.Name == "ToolPageBackButton");
             back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
             PumpLayout(window);

@@ -36,9 +36,9 @@ using NekoUI.Services;
 
 namespace Mofumofu.Launcher.Views;
 
-public partial class CreatorView
+internal static partial class ToolPages
 {
-    private void BuildGradientPage(Panel content)
+    private static void BuildGradientPage(Panel content)
     {
         string[] formatLabels =
         {
@@ -285,7 +285,7 @@ public partial class CreatorView
         var copy = ToolUi.PrimaryButton(L.T("Creator.Gradient.Copy", "复制颜色码"));
         copy.Click += async (_, _) =>
         {
-            await CopyToClipboardAsync(output.Text ?? string.Empty);
+            await CopyToClipboardAsync(output, output.Text ?? string.Empty);
             Shell.Toast(L.T("Creator.Gradient.Toast.Copied", "渐变颜色码已复制到剪贴板"));
         };
 

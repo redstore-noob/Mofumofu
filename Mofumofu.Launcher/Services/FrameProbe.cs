@@ -405,7 +405,7 @@ public static class FrameProbeRunner
         }
 
         // 页面数控制在缓存预算（默认 8 页）以内，热切页才是真的「热」。
-        string[] pages = ["instances", "download", "music", "settings", "creator", "account"];
+        string[] pages = ["instances", "download", "music", "settings", Mofumofu.Launcher.Views.ToolPages.PageId("command"), "account"];
 
         async Task<List<FrameProbe.NavInfo>> RunNavigationPass(FrameSampler sampler, List<double> switches)
         {
