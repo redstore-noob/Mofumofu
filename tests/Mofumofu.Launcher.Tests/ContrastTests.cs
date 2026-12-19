@@ -115,6 +115,43 @@ public class ContrastTests
     }
 
     [Fact]
+    public void GameDirectoryPopoverTextIsReadable()
+    {
+        HeadlessUi.Run(() =>
+        {
+            ThemeManager.Apply("light", "klein");
+
+            var primary = new GameDirectoryRow
+            {
+                Path = @"C:\games\a\.minecraft",
+                Display = "…\\a\\.minecraft",
+                CountText = "4 个实例",
+                IsPrimary = true,
+            };
+            var extra = new GameDirectoryRow
+            {
+                Path = @"C:\games\b\.minecraft",
+                Display = "…\\b\\.minecraft",
+                CountText = "2 个实例",
+            };
+            var popover = new GameDirectoryPopover(new[] { primary, extra });
+            var window = new Window { Width = 360, Height = 280, Content = popover };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.Measure(new Size(360, 280));
+            window.Arrange(new Rect(0, 0, 360, 280));
+            Dispatcher.UIThread.RunJobs();
+
+            var problems = FindWhiteOnLight(popover);
+            Assert.True(
+                problems.Count == 0,
+                "目录弹层里有白字落在浅色底上（浅色主题下看不见）：" + string.Join("; ", problems));
+
+            window.Close();
+        });
+    }
+
+    [Fact]
     public void MainPagesHaveNoWhiteOnLightText()
     {
         HeadlessUi.Run(() =>

@@ -101,18 +101,22 @@ public sealed class InstancesContentManagerTests
             var view = new InstancesView();
             var template = Assert.IsAssignableFrom<IDataTemplate>(view.FindResource("InstanceItemTemplate"));
             var root = Assert.IsType<Grid>(template.Build(null));
-            Assert.Equal(2, root.RowDefinitions.Count);
-            Assert.Equal(3, root.ColumnDefinitions.Count);
 
-            var children = root.Children;
-            Assert.Equal(4, children.Count);
-            Border icon = children.OfType<Border>().Single();
-            Assert.Equal(2, Grid.GetRowSpan(icon));
+            // 图标独占左边一列、不跨行：固定高度的元素跨两行会把第一行撑高，行高压不下来
+            Border icon = root.Children.OfType<Border>().Single();
+            Assert.Equal(0, Grid.GetColumn(icon));
+            Assert.Equal(1, Grid.GetRowSpan(icon));
 
-            var name = children.OfType<TextBlock>().Single(block => Grid.GetRow(block) == 0 && Grid.GetColumn(block) == 1);
-            var date = children.OfType<TextBlock>().Single(block => Grid.GetRow(block) == 0 && Grid.GetColumn(block) == 2);
+            // 右边是两行文字：名称 + 上次游玩占第一行，版本 / 加载器独占第二行
+            var text = Assert.IsType<Grid>(root.Children.Single(child => child is Grid && !ReferenceEquals(child, root)));
+            Assert.Equal(2, text.RowDefinitions.Count);
+            Assert.Equal(2, text.ColumnDefinitions.Count);
+
+            var children = text.Children;
+            Assert.Equal(3, children.Count);
+            var name = children.OfType<TextBlock>().Single(block => Grid.GetRow(block) == 0 && Grid.GetColumn(block) == 0);
+            var date = children.OfType<TextBlock>().Single(block => Grid.GetRow(block) == 0 && Grid.GetColumn(block) == 1);
             var details = children.OfType<StackPanel>().Single(panel => Grid.GetRow(panel) == 1);
-            Assert.Equal(1, Grid.GetColumn(details));
             Assert.Equal(2, Grid.GetColumnSpan(details));
             Assert.True(name.MaxLines == 1);
             Assert.True(date.MaxLines == 1);

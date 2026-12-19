@@ -13,38 +13,43 @@
         <views:InstanceIconConverter x:Key="InstanceIcon" />
 
         <DataTemplate x:Key="InstanceItemTemplate">
-            <!-- 名称 + 上次游玩占第一行，版本 / 加载器独占第二行：窄列表里时间不会挤掉版本信息 -->
-            <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto"
-                  ColumnSpacing="10" Margin="0,5">
-                <Border Grid.RowSpan="2" Width="38" Height="38"
+            <!-- 图标独占左边一列并垂直居中，右边是两行文字：名称 + 上次游玩占第一行，版本 / 加载器独占第二行，
+                 窄列表里时间不会挤掉版本信息。图标不跨行：Avalonia 12 的 Grid 里固定高度的元素跨两行 Auto，
+                 会把第一行莫名撑高好几像素，行高压不下来。
+                 上次游玩只写相对时间（今天 / 昨天 / 3 天前 / 月日），把宽度让给名称，完整时间在 ToolTip 里 -->
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="0,2">
+                <Border Width="36" Height="36"
                         VerticalAlignment="Center"
                         CornerRadius="{DynamicResource ShapeIconContainer}"
                         Background="{DynamicResource NekoFieldBrush}">
-                    <Image Width="27" Height="27"
+                    <Image Width="26" Height="26"
                            Source="{Binding Icon, Converter={StaticResource InstanceIcon}}" />
                 </Border>
-                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Name}"
-                           FontSize="13" FontWeight="SemiBold"
-                           Foreground="{DynamicResource NekoTextBrush}"
-                           TextTrimming="CharacterEllipsis" MaxLines="1"
-                           VerticalAlignment="Center" />
-                <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding LastPlayed}"
-                           FontSize="10.5" Foreground="{DynamicResource NekoDimBrush}"
-                           MaxLines="1" HorizontalAlignment="Right"
-                           VerticalAlignment="Center" />
-                <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2"
-                            Orientation="Horizontal" Spacing="4" Margin="0,3,0,0">
-                    <TextBlock Text="{Binding Version}" Classes="caption"
-                               Foreground="{DynamicResource NekoDimBrush}"
-                               IsVisible="{Binding HasDistinctVersion}"
-                               MaxLines="1" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="·" Classes="caption"
-                               Foreground="{DynamicResource NekoDimBrush}"
-                               IsVisible="{Binding HasDistinctVersion}" />
-                    <TextBlock Text="{Binding Loader}" Classes="caption"
-                               Foreground="{DynamicResource NekoDimBrush}"
-                               MaxLines="1" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
+                <Grid Grid.Column="1" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Name}"
+                               FontSize="13" FontWeight="SemiBold"
+                               Foreground="{DynamicResource NekoTextBrush}"
+                               TextTrimming="CharacterEllipsis" MaxLines="1"
+                               VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding LastPlayed}"
+                               FontSize="10.5" Foreground="{DynamicResource NekoDimBrush}"
+                               MaxLines="1" Margin="8,0,0,0"
+                               VerticalAlignment="Center"
+                               ToolTip.Tip="{Binding LastPlayedExact}" />
+                    <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+                                Orientation="Horizontal" Spacing="4" Margin="0,3,0,0">
+                        <TextBlock Text="{Binding Version}" Classes="caption"
+                                   Foreground="{DynamicResource NekoDimBrush}"
+                                   IsVisible="{Binding HasDistinctVersion}"
+                                   MaxLines="1" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="·" Classes="caption"
+                                   Foreground="{DynamicResource NekoDimBrush}"
+                                   IsVisible="{Binding HasDistinctVersion}" />
+                        <TextBlock Text="{Binding Loader}" Classes="caption"
+                                   Foreground="{DynamicResource NekoDimBrush}"
+                                   MaxLines="1" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Grid>
             </Grid>
         </DataTemplate>
 
@@ -193,6 +198,11 @@
                 </Transitions>
             </Setter>
         </Style>
+        <!-- 实例列表的行：主题默认的行内边距（12,8）是给菜单用的，这里的行自带两行文字，
+             收紧到 6,3 后一屏能多看一个实例 -->
+        <Style Selector="ListBox#InstanceList ListBoxItem">
+            <Setter Property="Padding" Value="6,3" />
+        </Style>
         <Style Selector="Button.pill /template/ ContentPresenter">
             <Setter Property="Transitions">
                 <Transitions>
@@ -209,6 +219,35 @@
         <Style Selector="Button.danger:pointerover /template/ ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource NekoDangerBrush}" />
             <Setter Property="Opacity" Value="0.9" />
+        </Style>
+        <!-- 「管理」页的操作格：沿用 ghost 的描边与悬停，只是放大成「图标 + 名称 + 一句说明」的格子 -->
+        <Style Selector="Button.manage-tile">
+            <Setter Property="Height" Value="56" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="Border.manage-tile-icon">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconContainer}" />
+            <Setter Property="Background" Value="{DynamicResource NekoFieldBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.manage-tile-title">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+            <Setter Property="MaxLines" Value="1" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style Selector="TextBlock.manage-tile-hint">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoDimBrush}" />
+            <Setter Property="MaxLines" Value="1" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
     </UserControl.Styles>
 
@@ -257,38 +296,20 @@
                             HorizontalContentAlignment="Stretch"
                             VerticalContentAlignment="Stretch">
                 <Grid RowDefinitions="Auto,Auto,*,Auto">
-                    <!-- 游戏目录：下拉列出所有已登记的 Minecraft 文件夹，下面的按钮负责新增 / 管理 -->
-                    <StackPanel Grid.Row="0" Spacing="8" Margin="2,0,2,10">
-                        <ComboBox x:Name="GameDirCombo" Height="34" HorizontalAlignment="Stretch"
-                                  SelectionChanged="OnGameDirChanged">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid ToolTip.Tip="{Binding Path}">
-                                        <TextBlock Text="{Binding Display}" FontSize="12"
-                                                   TextTrimming="CharacterEllipsis" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-                            <Button Classes="ghost" Height="32" Padding="10,0"
-                                    Click="OnAddFolderDirectoryClick"
-                                    ToolTip.Tip="{DynamicResource L.Instances.Folders.PickTitle}">
-                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                    <neko:IconParkIcon Kind="IconFolder" Width="13" Height="13" />
-                                    <TextBlock Text="{DynamicResource L.Instances.Action.AddFolderDirectory}" FontSize="12" />
-                                </StackPanel>
-                            </Button>
-                            <Button Classes="ghost" Height="32" Padding="10,0"
-                                    Click="OnManageDirectoriesClick"
-                                    ToolTip.Tip="{DynamicResource L.Instances.Folders.Title}">
-                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                    <neko:IconParkIcon Kind="IconSettings" Width="13" Height="13" />
-                                    <TextBlock Text="{DynamicResource L.Instances.Action.ManageFolders}" FontSize="12" />
-                                </StackPanel>
-                            </Button>
-                        </WrapPanel>
-                    </StackPanel>
+                    <!-- 游戏目录：一颗芯片显示当前文件夹，切换 / 新增 / 移除都收进点开的目录弹层 -->
+                    <Button x:Name="GameDirChip" Grid.Row="0" Classes="ghost" Height="36" Margin="2,0,2,10"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            Click="OnGameDirChipClick">
+                        <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                            <neko:IconParkIcon Kind="IconFolder" Width="14" Height="14"
+                                               VerticalAlignment="Center" />
+                            <TextBlock x:Name="GameDirName" Grid.Column="1" Margin="8,0" FontSize="12"
+                                       MaxLines="1" TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" />
+                            <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
+                                               VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
 
                     <!-- 实例计数 + 搜索：计数可截断，搜索框贴着右侧，卡片变窄时不会互相压住 -->
                     <Grid Grid.Row="1" Margin="2,0,2,10" ColumnDefinitions="Auto,*">
@@ -313,24 +334,27 @@
                                    IsVisible="False" IsHitTestVisible="False" />
                     </Grid>
 
-                    <!-- 底部：扫描状态 / 磁盘占用 / 导入实例（从别的启动器复制实例到当前目录） -->
-                    <Grid Grid.Row="3" Margin="2,10,2,0" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
-                        <StackPanel Spacing="2" VerticalAlignment="Center">
-                            <TextBlock x:Name="ScanStatusText"
-                                       Text="{DynamicResource L.Instances.Scan.Placeholder}"
-                                       Classes="caption" TextTrimming="CharacterEllipsis" />
+                    <!-- 底部：扫描状态独占一行（窄窗口或长文案时换行，不再被按钮截断），
+                         下面一行是磁盘占用 + 导入实例（从别的启动器复制实例到当前目录） -->
+                    <StackPanel Grid.Row="3" Margin="2,10,2,0" Spacing="4">
+                        <TextBlock x:Name="ScanStatusText"
+                                   Text="{DynamicResource L.Instances.Scan.Placeholder}"
+                                   Classes="caption" MaxLines="2" TextWrapping="Wrap"
+                                   TextTrimming="CharacterEllipsis" />
+                        <Grid ColumnDefinitions="*,Auto">
                             <TextBlock x:Name="DiskUsageText" Text="—" Classes="caption"
-                                       MaxLines="1" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
-                        <Button Grid.Column="1" Classes="ghost" Height="30" Padding="10,0"
-                                Click="OnImportClick"
-                                ToolTip.Tip="{DynamicResource L.Instances.Import.PickFolder}">
-                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <neko:IconParkIcon Kind="IconFolder" Width="13" Height="13" />
-                                <TextBlock Text="{DynamicResource L.Instances.Action.ImportInstances}" FontSize="12" />
-                            </StackPanel>
-                        </Button>
-                    </Grid>
+                                       MaxLines="1" TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <Button x:Name="ImportButton" Grid.Column="1" Classes="ghost" Height="28" Padding="10,0"
+                                    Click="OnImportClick"
+                                    ToolTip.Tip="{DynamicResource L.Instances.Import.PickFolder}">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <neko:IconParkIcon Kind="IconFolder" Width="13" Height="13" />
+                                    <TextBlock Text="{DynamicResource L.Instances.Action.ImportInstances}" FontSize="12" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                    </StackPanel>
                 </Grid>
             </neko:NekoCard>
 
@@ -873,64 +897,113 @@
 
                             <StackPanel x:Name="ManagePanel" IsVisible="False" Spacing="12"
                                         Margin="0,0,4,8">
+                                <!-- 实例操作：一格一个动作（图标 + 名称 + 一句说明），固定三列把整宽排满；
+                                     以前是一排幽灵按钮，换行后右侧留一截空白，也看不出每个操作是干什么的 -->
                                 <Border Classes="card-soft" Padding="14">
                                     <StackPanel Spacing="12">
                                         <TextBlock Text="{DynamicResource L.Instances.Manage.Title}" Classes="section-title" />
-                                        <WrapPanel>
-                                            <Button Classes="ghost" Margin="0,0,8,8"
+                                        <UniformGrid Columns="3" Margin="0,0,-8,-8">
+                                            <Button Classes="ghost manage-tile" Margin="0,0,8,8"
                                                     Click="OnUpdateInstanceClick">
-                                                <StackPanel Orientation="Horizontal" Spacing="7">
-                                                    <neko:IconParkIcon Kind="IconRefresh"
-                                                              Width="14" Height="14" />
-                                                    <TextBlock Text="{DynamicResource L.Instances.Manage.Update}" FontSize="12" />
-                                                </StackPanel>
+                                                <Grid ColumnDefinitions="Auto,*">
+                                                    <Border Classes="manage-tile-icon">
+                                                        <neko:IconParkIcon Kind="IconRefresh" Width="15" Height="15"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Spacing="2" Margin="10,0,0,0"
+                                                                VerticalAlignment="Center">
+                                                        <TextBlock Text="{DynamicResource L.Instances.Manage.Update}"
+                                                                   Classes="manage-tile-title" />
+                                                        <TextBlock Text="{DynamicResource L.Instances.Manage.UpdateHint}"
+                                                                   Classes="manage-tile-hint" />
+                                                    </StackPanel>
+                                                </Grid>
                                             </Button>
-                                            <Button Classes="ghost" Margin="0,0,8,8"
+                                            <Button Classes="ghost manage-tile" Margin="0,0,8,8"
                                                     Click="OnRenameInstanceClick">
-                                                <StackPanel Orientation="Horizontal" Spacing="7">
-                                                    <neko:IconParkIcon Kind="IconCreator"
-                                                              Width="14" Height="14" />
-                                                    <TextBlock Text="{DynamicResource L.Instances.Manage.Rename}" FontSize="12" />
-                                                </StackPanel>
+                                                <Grid ColumnDefinitions="Auto,*">
+                                                    <Border Classes="manage-tile-icon">
+                                                        <neko:IconParkIcon Kind="IconCreator" Width="15" Height="15"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Spacing="2" Margin="10,0,0,0"
+                                                                VerticalAlignment="Center">
+                                                        <TextBlock Text="{DynamicResource L.Instances.Manage.Rename}"
+                                                                   Classes="manage-tile-title" />
+                                                        <TextBlock Text="{DynamicResource L.Instances.Manage.RenameHint}"
+                                                                   Classes="manage-tile-hint" />
+                                                    </StackPanel>
+                                                </Grid>
                                             </Button>
-                                            <Button Classes="ghost" Margin="0,0,8,8"
+                                            <Button Classes="ghost manage-tile" Margin="0,0,8,8"
                                                     Click="OnDuplicateInstanceClick">
-                                                <StackPanel Orientation="Horizontal" Spacing="7">
-                                                    <neko:IconParkIcon Kind="IconRestore"
-                                                              Width="14" Height="14" />
-                                                    <TextBlock Text="{DynamicResource L.Instances.Manage.Duplicate}" FontSize="12" />
-                                                </StackPanel>
+                                                <Grid ColumnDefinitions="Auto,*">
+                                                    <Border Classes="manage-tile-icon">
+                                                        <neko:IconParkIcon Kind="IconRestore" Width="15" Height="15"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Spacing="2" Margin="10,0,0,0"
+                                                                VerticalAlignment="Center">
+                                                        <TextBlock Text="{DynamicResource L.Instances.Manage.Duplicate}"
+                                                                   Classes="manage-tile-title" />
+                                                        <TextBlock Text="{DynamicResource L.Instances.Manage.DuplicateHint}"
+                                                                   Classes="manage-tile-hint" />
+                                                    </StackPanel>
+                                                </Grid>
                                             </Button>
-                                            <Button Classes="ghost" Margin="0,0,8,8"
+                                            <Button Classes="ghost manage-tile" Margin="0,0,8,8"
                                                     Click="OnOpenFolderClick">
-                                                <StackPanel Orientation="Horizontal" Spacing="7">
-                                                    <neko:IconParkIcon Kind="IconFolder"
-                                                              Width="14" Height="14" />
-                                                    <TextBlock Text="{DynamicResource L.Instances.Manage.OpenFolder}" FontSize="12" />
-                                                </StackPanel>
+                                                <Grid ColumnDefinitions="Auto,*">
+                                                    <Border Classes="manage-tile-icon">
+                                                        <neko:IconParkIcon Kind="IconFolder" Width="15" Height="15"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Spacing="2" Margin="10,0,0,0"
+                                                                VerticalAlignment="Center">
+                                                        <TextBlock Text="{DynamicResource L.Instances.Manage.OpenFolder}"
+                                                                   Classes="manage-tile-title" />
+                                                        <TextBlock Text="{DynamicResource L.Instances.Manage.OpenFolderHint}"
+                                                                   Classes="manage-tile-hint" />
+                                                    </StackPanel>
+                                                </Grid>
                                             </Button>
-                                            <Button Classes="ghost" Margin="0,0,8,8"
+                                            <Button Classes="ghost manage-tile" Margin="0,0,8,8"
                                                     Click="OnExportModpackClick">
-                                                <StackPanel Orientation="Horizontal" Spacing="7">
-                                                    <neko:IconParkIcon Kind="IconDownload"
-                                                              Width="14" Height="14" />
-                                                    <TextBlock Text="{DynamicResource L.Instances.Manage.ExportModpack}" FontSize="12" />
-                                                </StackPanel>
+                                                <Grid ColumnDefinitions="Auto,*">
+                                                    <Border Classes="manage-tile-icon">
+                                                        <neko:IconParkIcon Kind="IconDownload" Width="15" Height="15"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Spacing="2" Margin="10,0,0,0"
+                                                                VerticalAlignment="Center">
+                                                        <TextBlock Text="{DynamicResource L.Instances.Manage.ExportModpack}"
+                                                                   Classes="manage-tile-title" />
+                                                        <TextBlock Text="{DynamicResource L.Instances.Manage.ExportModpackHint}"
+                                                                   Classes="manage-tile-hint" />
+                                                    </StackPanel>
+                                                </Grid>
                                             </Button>
-                                        </WrapPanel>
+                                        </UniformGrid>
                                     </StackPanel>
                                 </Border>
 
-                                <Border Classes="card-soft" Padding="14">
-                                    <StackPanel Spacing="10">
-                                        <TextBlock Text="{DynamicResource L.Instances.Manage.Danger}" Classes="section-title"
-                                                   Foreground="{DynamicResource NekoDangerBrush}" />
-                                        <TextBlock Text="{DynamicResource L.Instances.Manage.DangerHint}"
-                                                   Classes="caption" />
-                                        <Button Classes="danger" HorizontalAlignment="Left"
-                                                Content="{DynamicResource L.Instances.Manage.Delete}"
-                                                Click="OnDeleteInstanceClick" />
-                                    </StackPanel>
+                                <!-- 危险操作：说明在左、删除在右，一行放下；左侧一道红条把它和上面的操作区分开。
+                                     红条上下各缩进一段，够不到卡片的圆角 -->
+                                <Border Classes="card-soft" Padding="0">
+                                    <Grid ColumnDefinitions="3,*">
+                                        <Border Background="{DynamicResource NekoDangerBrush}" Margin="0,12" />
+                                        <Grid Grid.Column="1" ColumnDefinitions="*,Auto" Margin="14,12">
+                                            <StackPanel Spacing="3" Margin="0,0,12,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource L.Instances.Manage.Danger}" Classes="section-title"
+                                                           Foreground="{DynamicResource NekoDangerBrush}" />
+                                                <TextBlock Text="{DynamicResource L.Instances.Manage.DangerHint}"
+                                                           Classes="caption" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Classes="danger" VerticalAlignment="Center"
+                                                    Content="{DynamicResource L.Instances.Manage.Delete}"
+                                                    Click="OnDeleteInstanceClick" />
+                                        </Grid>
+                                    </Grid>
                                 </Border>
                             </StackPanel>
                         </Grid>

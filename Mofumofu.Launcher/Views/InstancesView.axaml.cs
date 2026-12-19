@@ -74,19 +74,6 @@ public sealed class InstalledJavaEntry
     public bool IsSavedOnly { get; init; }
 }
 
-/// <summary>游戏目录下拉里的一项：一个已登记的 Minecraft 文件夹。</summary>
-public sealed class GameDirectoryEntry
-{
-    public string Path { get; init; } = string.Empty;
-
-    public string Display { get; init; } = string.Empty;
-
-    public bool IsPrimary { get; init; }
-
-    /// <summary>下拉没套上模板时也显示短路径，而不是类型名。</summary>
-    public override string ToString() => Display;
-}
-
 public partial class InstancesView : UserControl, IRetainedPage
 {
     private bool _pageActive;
@@ -96,13 +83,15 @@ public partial class InstancesView : UserControl, IRetainedPage
     /// <summary>新建实例对话框里「加载器」下拉中 NeoForge 所在的下标。</summary>
     private const int NeoForgeLoaderIndex = 4;
 
+    /// <summary>目录弹层的最小宽度：左栏收窄后芯片只有两百多像素，行里要放得下路径和「主目录」标记。</summary>
+    private const double MinDirectoryPopoverWidth = 280;
+
     private readonly List<Control> _tabPanels = new();
 
     private InstanceInfo? _current;
     private bool _ready;
     private bool _initializationStarted;
     private bool _suppressSelection;
-    private bool _suppressDirectorySelection;
     private int _activeTabIndex;
     private int _lastInstanceIndex;
     private List<InstalledJavaEntry> _installedJava = new();
@@ -160,7 +149,7 @@ public partial class InstancesView : UserControl, IRetainedPage
             local ? L.T("Instances.Scan.JustNow", "刚刚") : L.T("Instances.Scan.NotScanned", "尚未扫描"));
         _ = UpdateDiskUsageAsync(_gameDirectory);
         JavaListStatus.Text = L.T("Instances.Java.Detecting", "正在检测本机 Java 运行时…");
-        RefreshGameDirectoryItems();
+        RefreshGameDirectoryChip();
 
         InstanceList.ItemsSource = _instances;
         InstanceCountText.Text = $"{_instances.Count} / {_instances.Count}";
@@ -297,7 +286,7 @@ public partial class InstancesView : UserControl, IRetainedPage
                     if (facts is null) continue;
 
                     string icon = InstanceIconFor(facts.Loader, facts.Version, facts.Type);
-                    string lastPlayed = facts.LastPlayed.ToString("yyyy-MM-dd HH:mm");
+                    string lastPlayed = FormatLastPlayed(facts.LastPlayed, DateTime.Now, out string lastPlayedExact);
 
                     _instances.Add(new InstanceInfo(
                         id,
@@ -310,7 +299,10 @@ public partial class InstancesView : UserControl, IRetainedPage
                         string.IsNullOrWhiteSpace(defaultJava) ? string.Empty : defaultJava,
                         launch.MaximumMemoryMb,
                         facts.ModCount,
-                        CountDirectories(Path.Combine(InstanceRoot(id), "saves")) + CountDirectories(Path.Combine(_gameDirectory, "saves"))));
+                        CountDirectories(Path.Combine(InstanceRoot(id), "saves")) + CountDirectories(Path.Combine(_gameDirectory, "saves")))
+                    {
+                        LastPlayedExact = lastPlayedExact,
+                    });
                 }
                 catch (Exception)
                 {
@@ -326,6 +318,27 @@ public partial class InstancesView : UserControl, IRetainedPage
         return YamlRead.DefaultVersionIsolation
             ? Path.Combine(_gameDirectory, "versions", id)
             : _gameDirectory;
+    }
+
+    /// <summary>
+    /// 实例列表右侧的上次游玩：列表很窄，这里只写相对时间——今天 / 昨天带时刻，一周内写几天前，
+    /// 同年只留月日，跨年才带年份；完整时间由 <paramref name="exact"/> 带出去放进 ToolTip。
+    /// </summary>
+    internal static string FormatLastPlayed(DateTime time, DateTime now, out string exact)
+    {
+        exact = time.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        double days = (now.Date - time.Date).TotalDays;
+        // 时钟被拨到未来：只显示日期，不出现「-3 天前」
+        if (days < 0) return time.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        string clock = time.ToString("HH:mm", CultureInfo.InvariantCulture);
+        if (days == 0) return L.T("Instances.List.LastPlayedToday", "今天 {0}", clock);
+        if (days == 1) return L.T("Instances.List.LastPlayedYesterday", "昨天 {0}", clock);
+        if (days < 7) return L.T("Instances.List.LastPlayedDaysAgo", "{0} 天前", (int)days);
+
+        return time.Year == now.Year
+            ? time.ToString("MM-dd", CultureInfo.InvariantCulture)
+            : time.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
     private string ContentDirectoryFor(string id, string name)
@@ -1265,24 +1278,6 @@ public partial class InstancesView : UserControl, IRetainedPage
         UiAnimations.FadeSlideIn(InstancesHome);
     }
 
-    private void OnGameDirChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (!_ready) return;
-        if (_suppressDirectorySelection) return;
-        if (BlockInstanceMutationWhileUpdating())
-        {
-            RefreshGameDirectoryItems();
-            return;
-        }
-
-        var entry = GameDirCombo.SelectedItem as GameDirectoryEntry;
-        if (entry is null) return;
-        if (string.IsNullOrWhiteSpace(entry.Path)) return;
-        if (string.Equals(entry.Path, _gameDirectory, StringComparison.OrdinalIgnoreCase)) return;
-
-        ApplyPrimaryDirectory(entry.Path, notify: true);
-    }
-
     /// <summary>把某个已登记的 Minecraft 文件夹设成当前主目录，并刷新整页。</summary>
     private void ApplyPrimaryDirectory(string path, bool notify)
     {
@@ -1290,7 +1285,7 @@ public partial class InstancesView : UserControl, IRetainedPage
         YamlRead.SetPrimaryGameDirectory(path);
         // 游戏目录变了：共享快照必须失效，否则开始栏 / 插件还会拿旧目录的实例列表。
         InstanceCatalog.Invalidate();
-        RefreshGameDirectoryItems();
+        RefreshGameDirectoryChip();
         RefreshInstanceList();
         if (notify)
         {
@@ -1298,42 +1293,44 @@ public partial class InstancesView : UserControl, IRetainedPage
         }
     }
 
-    /// <summary>重新填充游戏目录下拉：主目录排最前面，其余按登记顺序。</summary>
-    private void RefreshGameDirectoryItems()
+    /// <summary>刷新目录芯片：显示当前主目录的短路径，完整路径进 ToolTip。</summary>
+    private void RefreshGameDirectoryChip()
     {
-        List<GameDirectoryEntry> entries = [];
         string primary = YamlRead.GameDirectory;
+        if (string.IsNullOrWhiteSpace(primary)) primary = _gameDirectory;
+        GameDirName.Text = DisplayPath(primary);
+        ToolTip.SetTip(GameDirChip, primary);
+    }
+
+    /// <summary>目录弹层里的行：主目录排最前面，其余按登记顺序；一个都没登记时退回主目录。</summary>
+    private List<GameDirectoryRow> BuildDirectoryRows()
+    {
+        var rows = new List<GameDirectoryRow>();
+        string primary = YamlRead.GameDirectory;
+
         foreach (string path in InstanceCatalog.ResolveGameDirectories())
         {
             if (string.IsNullOrWhiteSpace(path)) continue;
-            entries.Add(new GameDirectoryEntry
-            {
-                Path = path,
-                Display = DisplayPath(path),
-                IsPrimary = string.Equals(path, primary, StringComparison.OrdinalIgnoreCase),
-            });
+            rows.Add(BuildDirectoryRow(path, primary));
         }
 
-        if (entries.Count == 0 && !string.IsNullOrWhiteSpace(primary))
+        if (rows.Count == 0 && !string.IsNullOrWhiteSpace(primary))
         {
-            entries.Add(new GameDirectoryEntry
-            {
-                Path = primary,
-                Display = DisplayPath(primary),
-                IsPrimary = true,
-            });
+            rows.Add(BuildDirectoryRow(primary, primary));
         }
 
-        _suppressDirectorySelection = true;
-        try
+        return rows;
+    }
+
+    private static GameDirectoryRow BuildDirectoryRow(string path, string primary)
+    {
+        return new GameDirectoryRow
         {
-            GameDirCombo.ItemsSource = entries;
-            GameDirCombo.SelectedItem = entries.FirstOrDefault(entry => entry.IsPrimary) ?? entries.FirstOrDefault();
-        }
-        finally
-        {
-            _suppressDirectorySelection = false;
-        }
+            Path = path,
+            Display = DisplayPath(path),
+            CountText = L.T("Instances.Folders.InstanceCount", "{0} 个实例", InstanceCatalog.CountInstances(path)),
+            IsPrimary = string.Equals(path, primary, StringComparison.OrdinalIgnoreCase),
+        };
     }
 
     /// <summary>下拉里显示的短路径：太长时只留最后两级，完整路径放在 ToolTip 里。</summary>
@@ -1353,8 +1350,55 @@ public partial class InstancesView : UserControl, IRetainedPage
         return path;
     }
 
+    /// <summary>目录芯片：贴着芯片弹出目录弹层，切换 / 新增 / 移除都在里面。</summary>
+    private void OnGameDirChipClick(object? sender, RoutedEventArgs e)
+    {
+        // 弹层宽度跟着芯片走，与芯片右缘对齐；窄窗口下也不少于放得下一行路径的宽度
+        var popover = new GameDirectoryPopover(BuildDirectoryRows())
+        {
+            Width = Math.Max(MinDirectoryPopoverWidth, GameDirChip.Bounds.Width),
+        };
+        popover.PickRequested += (_, row) => SwitchGameDirectory(row, popover);
+        popover.RemoveRequested += (_, row) => RemoveGameDirectory(row, popover);
+        popover.AddRequested += (_, _) =>
+        {
+            // 文件夹选择器是系统窗口：先把弹层收起，选完再按结果刷新
+            MofuPopover.Close(popover);
+            _ = AddGameDirectoryAsync();
+        };
+        MofuPopover.Show(GameDirChip, popover, true);
+    }
+
+    /// <summary>点弹层里的一行：切到该文件夹并收起弹层；点的就是当前目录时只收起。</summary>
+    private void SwitchGameDirectory(GameDirectoryRow row, GameDirectoryPopover popover)
+    {
+        if (BlockInstanceMutationWhileUpdating()) return;
+
+        MofuPopover.Close(popover);
+        if (string.IsNullOrWhiteSpace(row.Path)) return;
+        if (string.Equals(row.Path, _gameDirectory, StringComparison.OrdinalIgnoreCase)) return;
+
+        ApplyPrimaryDirectory(row.Path, notify: true);
+    }
+
+    /// <summary>移除弹层里的一个文件夹：只动登记表，不碰磁盘；弹层原地刷新，可以接着移除下一个。</summary>
+    private void RemoveGameDirectory(GameDirectoryRow row, GameDirectoryPopover popover)
+    {
+        if (row.IsPrimary) return;
+
+        if (!YamlRead.UnregisterGameDirectory(row.Path))
+        {
+            Shell.Toast(L.T("Instances.Folders.RemoveFailed", "移除 Minecraft 文件夹失败：{0}", row.Path));
+            return;
+        }
+
+        Shell.Toast(L.T("Instances.Folders.Removed", "已移除 Minecraft 文件夹：{0}", row.Path));
+        InstanceCatalog.Invalidate();
+        popover.Rows = BuildDirectoryRows();
+    }
+
     /// <summary>「新增文件夹目录」：挑一个已有的 Minecraft 根目录登记进来，并切过去。</summary>
-    private async void OnAddFolderDirectoryClick(object? sender, RoutedEventArgs e)
+    private async Task AddGameDirectoryAsync()
     {
         if (BlockInstanceMutationWhileUpdating()) return;
 
@@ -1371,172 +1415,6 @@ public partial class InstancesView : UserControl, IRetainedPage
         }
 
         ApplyPrimaryDirectory(root, notify: false);
-    }
-
-    /// <summary>「管理」：弹层里列出所有已登记的 Minecraft 文件夹，可新增 / 移除 / 设为主目录。</summary>
-    private void OnManageDirectoriesClick(object? sender, RoutedEventArgs e)
-    {
-        var list = new StackPanel { Spacing = 8 };
-        var content = new StackPanel { Spacing = 12, Width = 440 };
-        content.Children.Add(MofuDialog.Message(L.T("Instances.Folders.Hint",
-            "这里列出启动器登记的所有 Minecraft 文件夹，可以新增、移除或设为主目录。")));
-        content.Children.Add(list);
-
-        void Rebuild()
-        {
-            list.Children.Clear();
-            IReadOnlyList<string> directories = InstanceCatalog.ResolveGameDirectories();
-            if (directories.Count == 0)
-            {
-                list.Children.Add(new TextBlock
-                {
-                    Text = L.T("Instances.Folders.Empty", "还没有登记任何 Minecraft 文件夹"),
-                    FontSize = 12,
-                    Foreground = ThemeTokens.Brush("NekoDimBrush"),
-                });
-                return;
-            }
-
-            foreach (string path in directories)
-            {
-                list.Children.Add(BuildDirectoryRow(path, Rebuild));
-            }
-        }
-
-        Rebuild();
-        Shell.Dialog(content, L.T("Instances.Folders.Title", "管理 Minecraft 文件夹"), sender as Control);
-    }
-
-    /// <summary>管理弹层里的一行：路径、主目录标记、实例数量，以及设主目录 / 移除两个操作。</summary>
-    private Control BuildDirectoryRow(string path, Action rebuild)
-    {
-        bool isPrimary = string.Equals(path, YamlRead.GameDirectory, StringComparison.OrdinalIgnoreCase);
-        int count = InstanceCatalog.CountInstances(path);
-
-        var iconBox = new Border
-        {
-            Width = 34,
-            Height = 34,
-            CornerRadius = UiShapes.IconContainer,
-            Background = ThemeTokens.Brush("NekoFieldBrush"),
-            Child = new NekoUI.Controls.IconParkIcon
-            {
-                Kind = "IconFolder",
-                Width = 15,
-                Height = 15,
-                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
-                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            },
-        };
-
-        var pathText = new TextBlock
-        {
-            Text = path,
-            FontSize = 12.5,
-            MaxLines = 1,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = ThemeTokens.Brush("NekoTextBrush"),
-        };
-        ToolTip.SetTip(pathText, path);
-
-        var meta = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
-        meta.Children.Add(new TextBlock
-        {
-            Text = L.T("Instances.Folders.InstanceCount", "{0} 个实例", count),
-            FontSize = 11,
-            Foreground = ThemeTokens.Brush("NekoDimBrush"),
-        });
-        if (isPrimary)
-        {
-            meta.Children.Add(new Border
-            {
-                CornerRadius = UiShapes.Chip,
-                Padding = new Thickness(6, 1),
-                Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
-                Child = new TextBlock
-                {
-                    Text = L.T("Instances.Folders.Primary", "主目录"),
-                    FontSize = 10,
-                    Foreground = ThemeTokens.Brush("NekoAccentBrush"),
-                },
-            });
-        }
-
-        var text = new StackPanel
-        {
-            Spacing = 2,
-            Margin = new Thickness(10, 0),
-            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-        };
-        text.Children.Add(pathText);
-        text.Children.Add(meta);
-
-        var actions = new StackPanel
-        {
-            Orientation = Avalonia.Layout.Orientation.Horizontal,
-            Spacing = 6,
-            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-        };
-
-        if (!isPrimary)
-        {
-            var primaryButton = BuildDirectoryActionButton(L.T("Instances.Folders.UseAsPrimary", "设为主目录"));
-            primaryButton.Click += (_, _) =>
-            {
-                ApplyPrimaryDirectory(path, notify: false);
-                Shell.Toast(L.T("Instances.Folders.SetPrimary", "已设为主目录：{0}", path));
-                rebuild();
-            };
-            actions.Children.Add(primaryButton);
-        }
-
-        var removeButton = BuildDirectoryActionButton(L.T("Instances.Folders.Remove", "移除"));
-        removeButton.IsVisible = !isPrimary;
-        removeButton.Click += (_, _) =>
-        {
-            if (!YamlRead.UnregisterGameDirectory(path))
-            {
-                Shell.Toast(L.T("Instances.Folders.RemoveFailed", "移除 Minecraft 文件夹失败：{0}", path));
-                return;
-            }
-
-            Shell.Toast(L.T("Instances.Folders.Removed", "已移除 Minecraft 文件夹：{0}", path));
-            InstanceCatalog.Invalidate();
-            rebuild();
-        };
-        actions.Children.Add(removeButton);
-
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
-        Grid.SetColumn(iconBox, 0);
-        Grid.SetColumn(text, 1);
-        Grid.SetColumn(actions, 2);
-        grid.Children.Add(iconBox);
-        grid.Children.Add(text);
-        grid.Children.Add(actions);
-
-        return new Border
-        {
-            Background = ThemeTokens.Brush("NekoCardSoftBrush"),
-            BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = UiShapes.Card,
-            Padding = new Thickness(12, 10),
-            Child = grid,
-        };
-    }
-
-    private static Button BuildDirectoryActionButton(string text)
-    {
-        var button = new Button
-        {
-            Content = text,
-            Height = 30,
-            MinWidth = 0,
-            Padding = new Thickness(10, 0),
-            FontSize = 12,
-        };
-        button.Classes.Add("dialog-secondary");
-        return button;
     }
 
     /// <summary>挑一个 Minecraft 根目录：目录里要有 versions（也接受 .minecraft 子目录）。</summary>

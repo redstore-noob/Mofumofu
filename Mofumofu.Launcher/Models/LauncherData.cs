@@ -22,6 +22,9 @@ public sealed record InstanceInfo(
 {
     /// <summary>实例名与版本号相同时第二行只显示加载器，避免重复信息占宽。</summary>
     public bool HasDistinctVersion => !string.Equals(Version, Name, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>上次游玩的完整时间：实例列表里只显示相对时间（<see cref="LastPlayed"/>），完整时间进 ToolTip。</summary>
+    public string LastPlayedExact { get; init; } = string.Empty;
 }
 
 public sealed record GameVersion(

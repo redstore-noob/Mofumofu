@@ -1,0 +1,136 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
+             x:Class="Mofumofu.Launcher.Controls.GameDirectoryPopover">
+
+    <UserControl.Styles>
+        <!-- 行内「移除」：默认隐去把宽度让给路径，悬停整行或键盘聚焦到行内时才显形 -->
+        <Style Selector="StackPanel.row-actions">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.16" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Button.instance-row:pointerover StackPanel.row-actions">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.instance-row:focus-within StackPanel.row-actions">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+
+        <Style Selector="Button.row-action">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.row-action:pointerover /template/ Border#PART_RootBorder">
+            <Setter Property="Background" Value="{DynamicResource NekoFieldBrush}" />
+        </Style>
+        <Style Selector="Button.row-action.danger:pointerover /template/ Border#PART_RootBorder">
+            <Setter Property="Background" Value="{DynamicResource NekoDangerSoftBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Border Background="{DynamicResource NekoCardBrush}"
+            BorderBrush="{DynamicResource NekoBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="{DynamicResource ShapeMenu}"
+            ClipToBounds="True"
+            Padding="10">
+        <Grid RowDefinitions="Auto,Auto,Auto">
+            <TextBlock Text="{DynamicResource L.Instances.Folders.Title}" Classes="section-title"
+                       VerticalAlignment="Center" Margin="2,0,2,8" />
+
+            <ScrollViewer Grid.Row="1" MaxHeight="320"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <ItemsControl x:Name="FolderRows">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Classes="instance-row" Classes.selected="{Binding IsPrimary}"
+                                        Margin="0,0,0,4" Click="OnPickClick"
+                                        ToolTip.Tip="{Binding Path}">
+                                    <!-- Panel 再叠一层：当前主目录的左侧指示条要从内容区向左探出 -->
+                                    <Panel>
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <Border Width="30" Height="30" VerticalAlignment="Center"
+                                                    CornerRadius="{DynamicResource ShapeIconContainer}"
+                                                    Background="{DynamicResource NekoFieldBrush}">
+                                                <neko:IconParkIcon Kind="IconFolder" Width="15" Height="15"
+                                                                   HorizontalAlignment="Center"
+                                                                   VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="10,0,6,0" Spacing="3"
+                                                        VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Display}" FontSize="13" MaxLines="1"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Foreground="{DynamicResource NekoTextBrush}" />
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <TextBlock Text="{Binding CountText}" FontSize="11"
+                                                               VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource NekoDimBrush}" />
+                                                    <Border CornerRadius="{DynamicResource ShapeChip}" Padding="6,1"
+                                                            Background="{DynamicResource NekoAccentSoftBrush}"
+                                                            VerticalAlignment="Center"
+                                                            IsVisible="{Binding IsPrimary}">
+                                                        <TextBlock Text="{DynamicResource L.Instances.Folders.Primary}"
+                                                                   FontSize="10"
+                                                                   Foreground="{DynamicResource NekoAccentBrush}" />
+                                                    </Border>
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Classes="row-actions"
+                                                        VerticalAlignment="Center"
+                                                        IsVisible="{Binding CanRemove}">
+                                                <Button Classes="row-action danger"
+                                                        ToolTip.Tip="{DynamicResource L.Instances.Folders.Remove}"
+                                                        Click="OnRemoveClick">
+                                                    <neko:IconParkIcon Kind="IconFluentDismiss"
+                                                                       Width="13" Height="13" />
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+                                        <Border Width="3" Height="18"
+                                                CornerRadius="{DynamicResource ShapeIndicator}"
+                                                Background="{DynamicResource NekoAccentBrush}"
+                                                HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                Margin="-5,0,0,0"
+                                                IsVisible="{Binding IsPrimary}"
+                                                IsHitTestVisible="False" />
+                                    </Panel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock x:Name="EmptyHint" Text="{DynamicResource L.Instances.Folders.Empty}"
+                               Classes="caption" Margin="2,4,2,8" IsVisible="False" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- 新增与列表之间用分隔线隔开：它作用于整个列表，不属于任何一行 -->
+            <Border Grid.Row="2" Margin="0,6,0,0" Padding="0,8,0,0"
+                    BorderBrush="{DynamicResource NekoBorderBrush}"
+                    BorderThickness="0,1,0,0">
+                <Button Classes="dialog-action dialog-secondary" Height="34" MinWidth="0" FontSize="12"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        Click="OnAddClick">
+                    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                        <neko:IconParkIcon Kind="IconFolder" Width="13" Height="13"
+                                           VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource L.Instances.Action.AddFolderDirectory}"
+                                   FontSize="12" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>
