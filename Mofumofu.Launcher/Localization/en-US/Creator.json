@@ -627,6 +627,7 @@
   "Creator.SeedMap.Map.Hint": "Drag to pan · scroll to zoom · click a structure for its coordinates",
   "Creator.SeedMap.Map.Loading": "Loading map…",
   "Creator.SeedMap.Map.Error": "Failed to load the map",
+  "Creator.SeedMap.Map.BlocksUnit": "blocks",
   "Creator.SeedMap.Structures.Failed": "Structure query failed; markers may be missing from the map.",
   "Creator.SeedMap.Structures.Limited": "The current view is too large, so structure results may be incomplete. Zoom in to refresh them.",
   "Creator.SeedMap.Status.View": "Center  X {0}  Z {1} · {2} blocks per pixel",

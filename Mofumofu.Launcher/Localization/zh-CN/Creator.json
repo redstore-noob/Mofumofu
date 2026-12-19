@@ -627,6 +627,7 @@
   "Creator.SeedMap.Map.Hint": "拖动平移 · 滚轮缩放 · 点击结构查看坐标",
   "Creator.SeedMap.Map.Loading": "正在加载地图…",
   "Creator.SeedMap.Map.Error": "地图加载失败",
+  "Creator.SeedMap.Map.BlocksUnit": "格",
   "Creator.SeedMap.Structures.Failed": "结构查询失败，地图上可能缺少结构标记。",
   "Creator.SeedMap.Structures.Limited": "当前视野过大，结构结果可能不完整，请放大查看。",
   "Creator.SeedMap.Status.View": "中心  X {0}  Z {1} · 每像素 {2} 格",

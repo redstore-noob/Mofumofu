@@ -182,52 +182,118 @@ public sealed class SeedMapEngine : IDisposable
         double originX = centerX - pixelWidth / 2.0 * blocksPerPixel;
         double originZ = centerZ - pixelHeight / 2.0 * blocksPerPixel;
 
-        for (int y0 = 0; y0 < pixelHeight; y0 += TerrainCellSize)
+        // Per-pixel sampling from the fetched biome tiles keeps every biome border crisp
+        // regardless of zoom level; the tile probe coordinates are precomputed per column/row.
+        var tileXs = new int[pixelWidth];
+        var sampleXs = new int[pixelWidth];
+        for (int x = 0; x < pixelWidth; x++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            int y1 = Math.Min(y0 + TerrainCellSize, pixelHeight);
-            int cellHeight = y1 - y0;
-            for (int x0 = 0; x0 < pixelWidth; x0 += TerrainCellSize)
+            double worldX = originX + (x + 0.5) * blocksPerPixel;
+            long clampedX = (long)Math.Clamp(Math.Floor(worldX), -WorldLimit, WorldLimit - 1);
+            int tileX = (int)FloorDiv(clampedX, tileBlocks);
+            long localX = clampedX - (long)tileX * tileBlocks;
+            tileXs[x] = tileX;
+            sampleXs[x] = (int)Math.Clamp(localX / step, 0, 127);
+        }
+
+        var tileZs = new int[pixelHeight];
+        var sampleZs = new int[pixelHeight];
+        for (int y = 0; y < pixelHeight; y++)
+        {
+            double worldZ = originZ + (y + 0.5) * blocksPerPixel;
+            long clampedZ = (long)Math.Clamp(Math.Floor(worldZ), -WorldLimit, WorldLimit - 1);
+            int tileZ = (int)FloorDiv(clampedZ, tileBlocks);
+            long localZ = clampedZ - (long)tileZ * tileBlocks;
+            tileZs[y] = tileZ;
+            sampleZs[y] = (int)Math.Clamp(localZ / step, 0, 127);
+        }
+
+        int[] biomeIds = new int[pixelWidth * pixelHeight];
+        for (int y = 0; y < pixelHeight; y++)
+        {
+            if ((y & 31) == 0)
             {
-                int x1 = Math.Min(x0 + TerrainCellSize, pixelWidth);
-                int cellWidth = x1 - x0;
-                double worldX = originX + (x0 + cellWidth / 2.0) * blocksPerPixel;
-                double worldZ = originZ + (y0 + cellHeight / 2.0) * blocksPerPixel;
-                long clampedX = (long)Math.Clamp(Math.Floor(worldX), -WorldLimit, WorldLimit - 1);
-                long clampedZ = (long)Math.Clamp(Math.Floor(worldZ), -WorldLimit, WorldLimit - 1);
-                int tileX = (int)FloorDiv(clampedX, tileBlocks);
-                int tileZ = (int)FloorDiv(clampedZ, tileBlocks);
-                long localX = clampedX - (long)tileX * tileBlocks;
-                long localZ = clampedZ - (long)tileZ * tileBlocks;
-                int sampleX = (int)Math.Clamp(localX / step, 0, 127);
-                int sampleZ = (int)Math.Clamp(localZ / step, 0, 127);
-                int biomeId = 0;
-                if (tiles.TryGetValue((tileX, tileZ), out int[]? tile))
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            int tileZ = tileZs[y];
+            int sampleZ = sampleZs[y];
+            int row = y * pixelWidth;
+            int activeTileX = int.MinValue;
+            int[]? activeTile = null;
+            for (int x = 0; x < pixelWidth; x++)
+            {
+                int tileX = tileXs[x];
+                if (tileX != activeTileX)
                 {
-                    biomeId = tile[sampleZ * 128 + sampleX];
+                    activeTileX = tileX;
+                    activeTile = tiles.TryGetValue((tileX, tileZ), out int[]? found) ? found : null;
+                }
+
+                int biomeId;
+                if (activeTile is not null)
+                {
+                    biomeId = activeTile[sampleZ * 128 + sampleXs[x]];
                 }
                 else
                 {
-                    biomeId = GetBiomeIdAt(worldX, worldZ);
+                    biomeId = GetBiomeIdAt(
+                        originX + (x + 0.5) * blocksPerPixel,
+                        originZ + (y + 0.5) * blocksPerPixel);
                 }
 
-                uint rgb = GetBiomeInfo(biomeId).Rgb;
-                double shade = 0.94 + (CellHash(clampedX / 4, clampedZ / 4) & 15) * (0.10 / 15.0);
-                byte red = (byte)Math.Clamp((int)((rgb >> 16 & 0xFF) * shade), 0, 255);
-                byte green = (byte)Math.Clamp((int)((rgb >> 8 & 0xFF) * shade), 0, 255);
-                byte blue = (byte)Math.Clamp((int)((rgb & 0xFF) * shade), 0, 255);
-                for (int y = y0; y < y1; y++)
+                biomeIds[row + x] = biomeId;
+            }
+        }
+
+        // Palette lookup cache so per-pixel shading does not re-resolve biome colors.
+        var palette = new Dictionary<int, (int Red, int Green, int Blue)>();
+        for (int y = 0; y < pixelHeight; y++)
+        {
+            if ((y & 31) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            double worldZ = originZ + (y + 0.5) * blocksPerPixel;
+            int row = y * pixelWidth;
+            for (int x = 0; x < pixelWidth; x++)
+            {
+                int biomeId = biomeIds[row + x];
+                if (!palette.TryGetValue(biomeId, out (int Red, int Green, int Blue) color))
                 {
-                    int row = y * pixelWidth;
-                    for (int x = x0; x < x1; x++)
-                    {
-                        int offset = (row + x) * 4;
-                        pixels[offset] = blue;
-                        pixels[offset + 1] = green;
-                        pixels[offset + 2] = red;
-                        pixels[offset + 3] = 255;
-                    }
+                    uint rgb = GetBiomeInfo(biomeId).Rgb;
+                    color = ((int)(rgb >> 16 & 0xFF), (int)(rgb >> 8 & 0xFF), (int)(rgb & 0xFF));
+                    palette[biomeId] = color;
                 }
+
+                double worldX = originX + (x + 0.5) * blocksPerPixel;
+                // Soft value-noise relief: gentle brightness drift plus a light-from-top-left
+                // emboss so large flat regions do not look like a solid paint bucket.
+                double noise = ValueNoise(worldX / 112.0, worldZ / 112.0);
+                double noiseRight = ValueNoise((worldX + 12.0) / 112.0, worldZ / 112.0);
+                double noiseDown = ValueNoise(worldX / 112.0, (worldZ + 12.0) / 112.0);
+                double shade = 0.955
+                    + (noise - 0.5) * 0.055
+                    + ((noiseRight - noise) * 0.45 + (noiseDown - noise) * 0.85) * 0.65;
+
+                // A single-side 1px border line where the biome changes like a cartographic outline.
+                bool border = (x + 1 < pixelWidth && biomeIds[row + x + 1] != biomeId)
+                    || (y + 1 < pixelHeight && biomeIds[row + pixelWidth + x] != biomeId);
+                if (border)
+                {
+                    shade *= 0.82;
+                }
+
+                shade = Math.Clamp(shade, 0.78, 1.05);
+                byte red = (byte)Math.Clamp((int)(color.Red * shade), 0, 255);
+                byte green = (byte)Math.Clamp((int)(color.Green * shade), 0, 255);
+                byte blue = (byte)Math.Clamp((int)(color.Blue * shade), 0, 255);
+                int offset = (row + x) * 4;
+                pixels[offset] = blue;
+                pixels[offset + 1] = green;
+                pixels[offset + 2] = red;
+                pixels[offset + 3] = 255;
             }
         }
 
@@ -631,12 +697,34 @@ public sealed class SeedMapEngine : IDisposable
         return quotient;
     }
 
-    private static int CellHash(long x, long z)
+    private static double ValueNoise(double x, double z)
+    {
+        double floorX = Math.Floor(x);
+        double floorZ = Math.Floor(z);
+        int cellX = (int)floorX;
+        int cellZ = (int)floorZ;
+        double tx = x - floorX;
+        double tz = z - floorZ;
+        tx = tx * tx * (3.0 - 2.0 * tx);
+        tz = tz * tz * (3.0 - 2.0 * tz);
+        double topLeft = Hash01(cellX, cellZ);
+        double topRight = Hash01(cellX + 1, cellZ);
+        double bottomLeft = Hash01(cellX, cellZ + 1);
+        double bottomRight = Hash01(cellX + 1, cellZ + 1);
+        return topLeft
+            + (topRight - topLeft) * tx
+            + (bottomLeft - topLeft) * tz
+            + (topLeft - topRight - bottomLeft + bottomRight) * tx * tz;
+    }
+
+    private static double Hash01(int x, int z)
     {
         unchecked
         {
-            long hash = x * 73856093L ^ z * 19349663L;
-            return (int)(hash ^ (hash >> 32));
+            uint hash = (uint)x * 374761393u + (uint)z * 668265263u;
+            hash = (hash ^ (hash >> 13)) * 1274126177u;
+            hash ^= hash >> 16;
+            return (hash & 0xFFFFFF) / 16777216.0;
         }
     }
 

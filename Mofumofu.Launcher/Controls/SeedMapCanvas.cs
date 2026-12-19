@@ -134,6 +134,9 @@ public sealed class SeedMapCanvas : Control
 
     public string ErrorLabel { get; set; } = "Map unavailable";
 
+    /// <summary>比例尺单位文案（由页面按当前语言注入）。</summary>
+    public string ScaleUnit { get; set; } = "blocks";
+
     /// <summary>结构名称解析器，用于悬停提示；为空时显示结构关键字。</summary>
     public Func<SeedMapStructureDef, string>? StructureNamer { get; set; }
 
@@ -352,6 +355,8 @@ public sealed class SeedMapCanvas : Control
 
             DrawOriginMarker(context, width, height);
             DrawSpawnMarker(context, width, height);
+            DrawVignette(context, width, height);
+            DrawScaleBar(context, width, height);
             DrawHoverTooltip(context, width, height);
             DrawLoadingBadge(context);
         }
@@ -728,6 +733,164 @@ public sealed class SeedMapCanvas : Control
                 context.DrawLine(pen, new Point(0, sz), new Point(width, sz));
             }
         }
+
+        DrawGridLabels(context, minX, maxX, minZ, maxZ, width, height);
+    }
+
+    private void DrawGridLabels(DrawingContext context, double minX, double maxX, double minZ, double maxZ,
+        double width, double height)
+    {
+        double step = SelectLabelStep(BlocksPerPixel);
+        if (step / BlocksPerPixel < 88)
+        {
+            return;
+        }
+
+        var typeface = new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.Medium);
+        IBrush textBrush = ThemeTokens.WithAlpha("NekoTextBrush", 0.78);
+        IBrush chipBrush = ThemeTokens.WithAlpha("NekoCardBrush", 0.68);
+
+        double firstX = Math.Floor(minX / step) * step;
+        for (double x = firstX; x <= maxX; x += step)
+        {
+            double sx = WorldToScreen(x, 0).X;
+            if (sx < 8 || sx > width - 44)
+            {
+                continue;
+            }
+
+            var text = new FormattedText(
+                FormatAxisValue(x),
+                CultureInfo.CurrentUICulture,
+                FlowDirection.LeftToRight,
+                typeface,
+                10,
+                textBrush);
+            var box = new Rect(sx + 4, 8, text.Width + 8, text.Height + 4);
+            context.DrawRectangle(chipBrush, null, box, 4, 4);
+            context.DrawText(text, new Point(box.X + 4, box.Y + 2));
+        }
+
+        double firstZ = Math.Floor(minZ / step) * step;
+        for (double z = firstZ; z <= maxZ; z += step)
+        {
+            double sz = WorldToScreen(0, z).Y;
+            if (sz < 34 || sz > height - 44)
+            {
+                continue;
+            }
+
+            var text = new FormattedText(
+                FormatAxisValue(z),
+                CultureInfo.CurrentUICulture,
+                FlowDirection.LeftToRight,
+                typeface,
+                10,
+                textBrush);
+            var box = new Rect(8, sz + 4, text.Width + 8, text.Height + 4);
+            context.DrawRectangle(chipBrush, null, box, 4, 4);
+            context.DrawText(text, new Point(box.X + 4, box.Y + 2));
+        }
+    }
+
+    private static double SelectLabelStep(double blocksPerPixel)
+    {
+        foreach (double candidate in new[] { 512.0, 1024.0, 2048.0, 4096.0, 8192.0, 16384.0, 32768.0 })
+        {
+            if (candidate / blocksPerPixel >= 88)
+            {
+                return candidate;
+            }
+        }
+
+        return 65536;
+    }
+
+    private static string FormatAxisValue(double value) =>
+        value.ToString("0", CultureInfo.InvariantCulture);
+
+    private void DrawScaleBar(DrawingContext context, double width, double height)
+    {
+        if (width < 200 || height < 130)
+        {
+            return;
+        }
+
+        double maxPixels = Math.Clamp(width * 0.20, 64, 150);
+        double targetBlocks = maxPixels * BlocksPerPixel;
+        double chosen = 16;
+        foreach (double candidate in new[]
+                 {
+                     16.0, 32.0, 64.0, 128.0, 256.0, 512.0, 1024.0, 2048.0, 4096.0, 8192.0, 16384.0, 32768.0,
+                 })
+        {
+            if (candidate > targetBlocks)
+            {
+                break;
+            }
+
+            chosen = candidate;
+        }
+
+        double barPixels = Math.Max(20, chosen / BlocksPerPixel);
+        string label = $"{chosen.ToString("0", CultureInfo.InvariantCulture)} {ScaleUnit}".Trim();
+        var text = new FormattedText(
+            label,
+            CultureInfo.CurrentUICulture,
+            FlowDirection.LeftToRight,
+            new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold),
+            10.5,
+            ThemeTokens.Brush("NekoTextBrush"));
+        double boxWidth = Math.Max(barPixels, text.Width) + 20;
+        double boxHeight = text.Height + 25;
+        var box = new Rect(width - boxWidth - 12, height - boxHeight - 12, boxWidth, boxHeight);
+        context.DrawRectangle(
+            ThemeTokens.WithAlpha("NekoCardBrush", 0.88),
+            new Pen(ThemeTokens.Brush("NekoBorderBrush"), 1),
+            box,
+            7,
+            7);
+        double barX = box.X + 10;
+        double barY = box.Y + box.Height - 10;
+        var pen = new Pen(ThemeTokens.Brush("NekoTextBrush"), 1.6);
+        context.DrawLine(pen, new Point(barX, barY), new Point(barX + barPixels, barY));
+        context.DrawLine(pen, new Point(barX, barY - 4), new Point(barX, barY + 1));
+        context.DrawLine(pen, new Point(barX + barPixels, barY - 4), new Point(barX + barPixels, barY + 1));
+        context.DrawText(text, new Point(box.X + 10, box.Y + 5));
+    }
+
+    private static void DrawVignette(DrawingContext context, double width, double height)
+    {
+        double depth = Math.Min(30, Math.Min(width, height) * 0.12);
+        if (depth < 6)
+        {
+            return;
+        }
+
+        var edge = Color.FromArgb(38, 0, 0, 0);
+        var clear = Color.FromArgb(0, 0, 0, 0);
+        context.FillRectangle(VignetteBrush(edge, clear, horizontal: false, reverse: false),
+            new Rect(0, 0, width, depth));
+        context.FillRectangle(VignetteBrush(edge, clear, horizontal: false, reverse: true),
+            new Rect(0, height - depth, width, depth));
+        context.FillRectangle(VignetteBrush(edge, clear, horizontal: true, reverse: false),
+            new Rect(0, 0, depth, height));
+        context.FillRectangle(VignetteBrush(edge, clear, horizontal: true, reverse: true),
+            new Rect(width - depth, 0, depth, height));
+    }
+
+    private static LinearGradientBrush VignetteBrush(Color edge, Color clear, bool horizontal, bool reverse)
+    {
+        var start = horizontal
+            ? new RelativePoint(reverse ? 1 : 0, 0, RelativeUnit.Relative)
+            : new RelativePoint(0, reverse ? 1 : 0, RelativeUnit.Relative);
+        var end = horizontal
+            ? new RelativePoint(reverse ? 0 : 1, 0, RelativeUnit.Relative)
+            : new RelativePoint(0, reverse ? 0 : 1, RelativeUnit.Relative);
+        var brush = new LinearGradientBrush { StartPoint = start, EndPoint = end };
+        brush.GradientStops.Add(new GradientStop(edge, 0));
+        brush.GradientStops.Add(new GradientStop(clear, 1));
+        return brush;
     }
 
     private void DrawSlimeChunks(DrawingContext context, double minX, double maxX, double minZ, double maxZ)
@@ -753,7 +916,8 @@ public sealed class SeedMapCanvas : Control
             return;
         }
 
-        var brush = new SolidColorBrush(Color.FromArgb(70, 124, 252, 0));
+        var fill = new SolidColorBrush(Color.FromArgb(64, 124, 252, 0));
+        var border = new Pen(new SolidColorBrush(Color.FromArgb(104, 140, 255, 96)), 1);
         for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++)
         {
             for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++)
@@ -764,8 +928,9 @@ public sealed class SeedMapCanvas : Control
                 }
 
                 Point topLeft = WorldToScreen(chunkX * 16, chunkZ * 16);
-                double size = chunkPixels;
-                context.FillRectangle(brush, new Rect(topLeft.X, topLeft.Y, size, size));
+                var cell = new Rect(topLeft.X, topLeft.Y, chunkPixels, chunkPixels);
+                context.FillRectangle(fill, cell);
+                context.DrawRectangle(null, border, cell);
             }
         }
     }

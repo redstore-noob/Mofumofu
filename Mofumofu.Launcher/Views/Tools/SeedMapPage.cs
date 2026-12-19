@@ -89,6 +89,7 @@ public sealed class SeedMapPage : UserControl
         _canvas.SpawnLabel = L.T("Creator.SeedMap.Marker.Spawn", "出生点（估算）");
         _canvas.LoadingLabel = L.T("Creator.SeedMap.Map.Loading", "正在加载地图…");
         _canvas.ErrorLabel = L.T("Creator.SeedMap.Map.Error", "地图加载失败");
+        _canvas.ScaleUnit = L.T("Creator.SeedMap.Map.BlocksUnit", "格");
         _canvas.CursorMoved += OnCursorMoved;
         _canvas.ViewChanged += OnViewChanged;
         _canvas.MapClicked += OnMapClicked;
@@ -443,9 +444,11 @@ public sealed class SeedMapPage : UserControl
         {
             var dot = new Border
             {
-                Width = 10,
-                Height = 10,
-                CornerRadius = UiShapes.Small,
+                Width = 11,
+                Height = 11,
+                CornerRadius = new CornerRadius(6),
+                BorderThickness = new Thickness(1.5),
+                BorderBrush = ThemeTokens.WithAlpha("NekoTextBrush", 0.85),
                 Background = new SolidColorBrush(Color.FromRgb(
                     (byte)(def.Rgb >> 16),
                     (byte)(def.Rgb >> 8),
