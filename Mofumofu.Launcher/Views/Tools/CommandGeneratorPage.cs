@@ -46,9 +46,13 @@ public sealed class CommandGeneratorPage : UserControl
 
     private readonly List<string> _outputLines = new();
     private bool _historyTabFavorites;
+    private bool _includeNamespace = true;
+    private Action? _refreshComponents;
+    private double _leftColumnWidth = 244;
+    private double _rightColumnWidth = 340;
 
     private readonly TextBox _searchBox = new();
-    private readonly StackPanel _categoryHost = new() { Orientation = Orientation.Horizontal };
+    private readonly WrapPanel _categoryHost = new() { Orientation = Orientation.Horizontal };
     private readonly StackPanel _listHost = new();
     private readonly StackPanel _formHost = new();
     private readonly StackPanel _fieldsHost = new();
@@ -57,14 +61,23 @@ public sealed class CommandGeneratorPage : UserControl
     private readonly TextBlock _specHead = new();
     private readonly TextBlock _specSubtitle = new();
     private readonly TextBlock _lengthChip = new();
+    private readonly TextBlock _countChip = new();
+    private readonly TextBlock _statusLeft = new();
+    private readonly TextBlock _statusRight = new();
     private readonly StackPanel _historyHost = new();
     private readonly Border _historyCard = new();
     private readonly StackPanel _tabsHost = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly Dictionary<string, Control> _fieldPanels = new();
+    private readonly CheckBox _namespaceCheck = new();
+    private readonly Button _resetButton = new();
+    private readonly Button _copyButton = new();
+    private readonly Button _favoriteButton = new();
+    private readonly Grid _mainGrid = new();
 
     private readonly Border _listCard = new();
     private readonly Border _formCard = new();
     private readonly ScrollViewer _listScroll = new();
+    private readonly ScrollViewer _formScroll = new();
 
     public CommandGeneratorPage()
     {
@@ -109,42 +122,38 @@ public sealed class CommandGeneratorPage : UserControl
         _listScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         _listScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
 
-        _listCard.Classes.Add("setting-group");
-        _listScroll.MaxHeight = 260;
-        var listPanel = new StackPanel { Spacing = 9 };
-        listPanel.Children.Add(ToolUi.Header("IconFluentCode",
-            L.T("Creator.Command.Catalog.Title", "选择命令"), null));
-        listPanel.Children.Add(_searchBox);
-        listPanel.Children.Add(_categoryHost);
-        listPanel.Children.Add(_listScroll);
-        _listCard.Child = listPanel;
+        BuildCatalogCard();
+        BuildWorkspaceCard();
 
-        _formCard.Classes.Add("setting-group");
-        var formPanel = new StackPanel();
-        formPanel.Children.Add(ToolUi.Header("IconFluentSettings",
-            L.T("Creator.Command.Form.Title", "参数"), null));
-        formPanel.Children.Add(_formHost);
-        _formCard.Child = formPanel;
+        var rail = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), RowSpacing = 12 };
+        rail.Children.Add(BuildOutputCard());
+        Grid.SetRow(_historyCard, 1);
+        rail.Children.Add(_historyCard);
 
-        var outputCard = BuildOutputCard();
+        _mainGrid.Name = "CommandMainGrid";
+        _mainGrid.ColumnDefinitions = new ColumnDefinitions("244,*,340");
+        _mainGrid.ColumnSpacing = 12;
+        _mainGrid.Children.Add(_listCard);
+        Grid.SetColumn(_formCard, 1);
+        _mainGrid.Children.Add(_formCard);
+        Grid.SetColumn(rail, 2);
+        _mainGrid.Children.Add(rail);
 
-        var page = new StackPanel
+        var root = new Grid
         {
-            Margin = new Thickness(2, 0, 10, 24),
-            MaxWidth = 1000,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Name = "CommandGeneratorRoot",
+            RowDefinitions = new RowDefinitions("Auto,*,Auto"),
+            Margin = new Thickness(2, 0, 10, 10),
         };
-        page.Children.Add(_listCard);
-        page.Children.Add(_formCard);
-        page.Children.Add(outputCard);
-        page.Children.Add(_historyCard);
+        root.Children.Add(BuildToolbar());
+        Grid.SetRow(_mainGrid, 1);
+        root.Children.Add(_mainGrid);
+        var status = BuildStatusBar();
+        Grid.SetRow(status, 2);
+        root.Children.Add(status);
+        root.SizeChanged += (_, e) => UpdateResponsiveLayout(e.NewSize.Width);
 
-        Content = ToolUi.FrameWithBack(new ScrollViewer
-        {
-            Content = page,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        });
+        Content = root;
 
         this.AddHandler(KeyDownEvent, (_, e) =>
         {
@@ -156,7 +165,99 @@ public sealed class CommandGeneratorPage : UserControl
         }, RoutingStrategies.Tunnel);
     }
 
-    private Border BuildOutputCard()
+    /// <summary>
+    /// 工作室式顶栏：返回按钮 + 标题/副标题 + 常驻的主操作（复制当前命令）。
+    /// </summary>
+    private Control BuildToolbar()
+    {
+        var titleStack = new StackPanel
+        {
+            Spacing = 1,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = L.T("Creator.Command.Title", "指令生成器"),
+                    FontSize = 16,
+                    FontWeight = FontWeight.Bold,
+                    Foreground = ThemeTokens.Brush("NekoTextBrush"),
+                },
+                new TextBlock
+                {
+                    Text = L.T("Creator.Command.Subtitle", "选择命令、填写参数，实时生成可直接执行的指令"),
+                    FontSize = 11.5,
+                    Foreground = ThemeTokens.Brush("NekoDimBrush"),
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                },
+            },
+        };
+
+        _copyButton.Name = "CommandToolbarCopy";
+        _copyButton.Content = L.T("Creator.Command.Copy", "复制命令");
+        _copyButton.Classes.Add("primary");
+        _copyButton.Height = 34;
+        _copyButton.Padding = new Thickness(14, 0);
+        _copyButton.VerticalAlignment = VerticalAlignment.Center;
+        ToolTip.SetTip(_copyButton, L.T("Creator.Command.Shortcut", "Ctrl + Enter 复制"));
+        _copyButton.Click += (_, _) => CopyCurrent();
+
+        var toolbar = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+            ColumnSpacing = 10,
+            Margin = new Thickness(0, 12, 0, 12),
+        };
+        toolbar.Children.Add(ToolUi.BackButton());
+        Grid.SetColumn(titleStack, 1);
+        toolbar.Children.Add(titleStack);
+        Grid.SetColumn(_copyButton, 2);
+        toolbar.Children.Add(_copyButton);
+        return toolbar;
+    }
+
+    /// <summary>左侧命令库：标题 + 数量、搜索、可换行的分类胶囊、可滚动的命令列表。</summary>
+    private void BuildCatalogCard()
+    {
+        _countChip.Name = "CommandCatalogCount";
+        _countChip.Classes.Add("caption");
+        _countChip.VerticalAlignment = VerticalAlignment.Center;
+        _countChip.Margin = new Thickness(8, 0, 0, 8);
+        _countChip.Foreground = ThemeTokens.Brush("NekoMutedBrush");
+
+        var header = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            Margin = new Thickness(14, 12, 14, 0),
+        };
+        header.Children.Add(ToolUi.Header("IconFluentCode",
+            L.T("Creator.Command.Catalog.Title", "选择命令"), null));
+        Grid.SetColumn(_countChip, 1);
+        header.Children.Add(_countChip);
+
+        _searchBox.Margin = new Thickness(12, 0, 12, 8);
+        _searchBox.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _categoryHost.Margin = new Thickness(12, 0, 7, 0);
+
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*") };
+        grid.Children.Add(header);
+        Grid.SetRow(_searchBox, 1);
+        grid.Children.Add(_searchBox);
+        Grid.SetRow(_categoryHost, 2);
+        grid.Children.Add(_categoryHost);
+        _listScroll.Padding = new Thickness(12, 2, 4, 10);
+        Grid.SetRow(_listScroll, 3);
+        grid.Children.Add(_listScroll);
+
+        _listCard.Name = "CommandCatalogCard";
+        _listCard.Classes.Add("card");
+        _listCard.Padding = new Thickness(0);
+        _listCard.ClipToBounds = true;
+        _listCard.Child = grid;
+    }
+
+    /// <summary>中间参数工作区：命令标题/用法/重置按钮固定在上方，参数面板独立滚动。</summary>
+    private void BuildWorkspaceCard()
     {
         _specHead.FontFamily = ThemeTokens.MonoFont;
         _specHead.FontSize = 20;
@@ -168,85 +269,221 @@ public sealed class CommandGeneratorPage : UserControl
         _usageText.Classes.Add("caption");
         _usageText.FontFamily = ThemeTokens.MonoFont;
         _usageText.Margin = new Thickness(0, 1, 0, 0);
+        _usageText.TextWrapping = TextWrapping.Wrap;
 
+        var specInfo = new StackPanel
+        {
+            Spacing = 1,
+            Children = { _specHead, _specSubtitle, _usageText },
+        };
+
+        _resetButton.Name = "CommandResetButton";
+        _resetButton.Content = L.T("Creator.Command.Reset", "重置参数");
+        _resetButton.Classes.Add("ghost");
+        _resetButton.Height = 30;
+        _resetButton.Padding = new Thickness(13, 0);
+        _resetButton.FontSize = 11.5;
+        _resetButton.VerticalAlignment = VerticalAlignment.Top;
+        _resetButton.Click += (_, _) => ResetCurrent();
+
+        var header = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            ColumnSpacing = 12,
+            Margin = new Thickness(16, 12, 14, 10),
+        };
+        header.Children.Add(specInfo);
+        Grid.SetColumn(_resetButton, 1);
+        header.Children.Add(_resetButton);
+
+        var divider = new Border { Classes = { "divider" }, Opacity = 0.7 };
+
+        _formHost.Spacing = 12;
+        _formScroll.Name = "CommandFormScroll";
+        _formScroll.Content = _formHost;
+        _formScroll.Padding = new Thickness(16, 12, 10, 16);
+        _formScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+        _formScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*") };
+        grid.Children.Add(header);
+        Grid.SetRow(divider, 1);
+        grid.Children.Add(divider);
+        Grid.SetRow(_formScroll, 2);
+        grid.Children.Add(_formScroll);
+
+        _formCard.Name = "CommandWorkspaceCard";
+        _formCard.Classes.Add("card");
+        _formCard.Padding = new Thickness(0);
+        _formCard.ClipToBounds = true;
+        _formCard.Child = grid;
+    }
+
+    private Control BuildStatusBar()
+    {
+        _statusLeft.Classes.Add("caption");
+        _statusLeft.FontSize = 11.5;
+        _statusLeft.TextTrimming = TextTrimming.CharacterEllipsis;
+        _statusLeft.VerticalAlignment = VerticalAlignment.Center;
+        _statusLeft.Text = L.T("Creator.Command.StatusHint", "修改参数会实时更新右侧预览");
+
+        _statusRight.Classes.Add("caption");
+        _statusRight.FontSize = 11.5;
+        _statusRight.Margin = new Thickness(10, 0, 2, 0);
+        _statusRight.VerticalAlignment = VerticalAlignment.Center;
+        _statusRight.Text = L.T("Creator.Command.Shortcut", "Ctrl + Enter 复制");
+
+        var bar = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            Margin = new Thickness(0, 6, 2, 0),
+        };
+        bar.Children.Add(_statusLeft);
+        Grid.SetColumn(_statusRight, 1);
+        bar.Children.Add(_statusRight);
+        return bar;
+    }
+
+    /// <summary>
+    /// 按可用宽度收紧两侧栏，中间参数区始终保留自适应宽度；两侧栏在窗口最小宽度下仍然可见。
+    /// </summary>
+    private void UpdateResponsiveLayout(double width)
+    {
+        double left, right;
+        if (width >= 1200) { left = 244; right = 340; }
+        else if (width >= 1040) { left = 228; right = 316; }
+        else if (width >= 920) { left = 208; right = 292; }
+        else { left = 188; right = 268; }
+
+        if (Math.Abs(left - _leftColumnWidth) < 0.5 && Math.Abs(right - _rightColumnWidth) < 0.5) return;
+
+        _leftColumnWidth = left;
+        _rightColumnWidth = right;
+        _mainGrid.ColumnDefinitions[0].Width = new GridLength(left, GridUnitType.Pixel);
+        _mainGrid.ColumnDefinitions[2].Width = new GridLength(right, GridUnitType.Pixel);
+    }
+
+    private void ResetCurrent()
+    {
+        SelectSpec(_spec, animate: false);
+        Shell.Toast(L.T("Creator.Command.Toast.Reset", "参数已重置"));
+    }
+
+    /// <summary>右侧输出栏：实时预览 + 长度提示 + 命名空间开关 + 复制/收藏。</summary>
+    private Border BuildOutputCard()
+    {
+        _outputBlock.Name = "CommandOutputText";
         _outputBlock.TextWrapping = TextWrapping.Wrap;
         _outputBlock.FontFamily = ThemeTokens.MonoFont;
         _outputBlock.FontSize = 13;
 
         _lengthChip.Classes.Add("caption");
         _lengthChip.HorizontalAlignment = HorizontalAlignment.Right;
-        _lengthChip.VerticalAlignment = VerticalAlignment.Top;
 
         var outputSurface = new Border
         {
             Classes = { "card-soft" },
             Padding = new Thickness(12, 11),
-            MinHeight = 64,
-            Child = _outputBlock,
+            MinHeight = 84,
+            Child = new StackPanel
+            {
+                Spacing = 8,
+                Children = { _outputBlock, _lengthChip },
+            },
         };
+
+        _namespaceCheck.Name = "CommandNamespaceCheck";
+        _namespaceCheck.Content = L.T("Creator.Command.Namespace", "带 minecraft:");
+        _namespaceCheck.IsChecked = _includeNamespace;
+        _namespaceCheck.FontSize = 11.5;
+        _namespaceCheck.VerticalAlignment = VerticalAlignment.Center;
+        _namespaceCheck.Click += (_, _) =>
+        {
+            _includeNamespace = _namespaceCheck.IsChecked == true;
+            _values["__ns"] = _includeNamespace ? "1" : "0";
+            if (_refreshComponents is not null) _refreshComponents();
+            else RefreshOutput();
+        };
+
+        _favoriteButton.Name = "CommandFavoriteButton";
+        _favoriteButton.Classes.Add("ghost");
+        _favoriteButton.Height = 34;
+        _favoriteButton.Padding = new Thickness(12, 0);
+        _favoriteButton.VerticalAlignment = VerticalAlignment.Center;
+        _favoriteButton.Click += (_, _) => ToggleFavorite(CurrentCommandText());
+        UpdateFavoriteState();
 
         var copy = new Button
         {
+            Name = "CommandOutputCopy",
             Content = L.T("Creator.Command.Copy", "复制命令"),
             Classes = { "primary" },
-            Height = 32,
-            Padding = new Thickness(16, 0),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            Height = 34,
+            Padding = new Thickness(14, 0),
         };
+        ToolTip.SetTip(copy, L.T("Creator.Command.Shortcut", "Ctrl + Enter 复制"));
         copy.Click += (_, _) => CopyCurrent();
 
-        var star = new Button
+        var buttons = new Grid
         {
-            Content = "★ " + L.T("Creator.Command.Star", "收藏"),
-            Classes = { "ghost" },
-            Height = 32,
-            Padding = new Thickness(13, 0),
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            ColumnSpacing = 8,
         };
-        star.Click += (_, _) => ToggleFavorite(CurrentCommandText());
-
-        var nsCheck = new CheckBox
-        {
-            Content = L.T("Creator.Command.Namespace", "带 minecraft:"),
-            IsChecked = true,
-            FontSize = 11.5,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        nsCheck.Click += (_, _) =>
-        {
-            _values["__ns"] = nsCheck.IsChecked == true ? "1" : "0";
-            RefreshOutput();
-        };
-
-        var buttons = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-        };
-        buttons.Children.Add(nsCheck);
-        buttons.Children.Add(star);
         buttons.Children.Add(copy);
-
-        var headerRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        headerRow.Children.Add(new StackPanel
-        {
-            Spacing = 2,
-            Children = { _specHead, _specSubtitle },
-        });
-        Grid.SetColumn(_lengthChip, 1);
-        headerRow.Children.Add(_lengthChip);
+        Grid.SetColumn(_favoriteButton, 1);
+        buttons.Children.Add(_favoriteButton);
 
         var panel = new StackPanel { Spacing = 9 };
         panel.Children.Add(ToolUi.Header("IconFluentFlash",
             L.T("Creator.Command.Result", "实时生成"), null));
-        panel.Children.Add(headerRow);
-        panel.Children.Add(_usageText);
         panel.Children.Add(outputSurface);
+        panel.Children.Add(_namespaceCheck);
         panel.Children.Add(buttons);
 
         return new Border
         {
-            Classes = { "setting-group" },
+            Name = "CommandOutputCard",
+            Classes = { "card" },
             VerticalAlignment = VerticalAlignment.Top,
             Child = panel,
+        };
+    }
+
+    private void UpdateFavoriteState()
+    {
+        var command = CurrentCommandText();
+        var starred = command.Length > 0 && _store.Favorites.Any(fav => fav.Command == command);
+        _favoriteButton.Content = MakeIconText(
+            starred ? "IconFluentStarFilled" : "IconFluentStar",
+            starred ? L.T("Creator.Command.Starred", "已收藏") : L.T("Creator.Command.Star", "收藏"));
+    }
+
+    private static StackPanel MakeIconText(string icon, string text, double iconSize = 14, double fontSize = 12.5)
+    {
+        return new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 7,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new IconParkIcon
+                {
+                    Kind = icon,
+                    Width = iconSize,
+                    Height = iconSize,
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+                new TextBlock
+                {
+                    Text = text,
+                    FontSize = fontSize,
+                    Foreground = ThemeTokens.Brush("NekoTextBrush"),
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+            },
         };
     }
 
@@ -273,7 +510,7 @@ public sealed class CommandGeneratorPage : UserControl
             {
                 CornerRadius = UiShapes.Chip,
                 Padding = new Thickness(10, 4),
-                Margin = new Thickness(0, 0, 5, 0),
+                Margin = new Thickness(0, 0, 5, 5),
                 Background = selected
                     ? ThemeTokens.Brush("NekoAccentSoftBrush")
                     : ThemeTokens.Brush("NekoFieldBrush"),
@@ -323,6 +560,7 @@ public sealed class CommandGeneratorPage : UserControl
         _listHost.Children.Clear();
 
         var visible = CommandSpecs.All.Where(Matches).ToList();
+        _countChip.Text = L.T("Creator.Command.CatalogCount", "{0} 条命令", visible.Count);
         var grouped = visible
             .GroupBy(spec => spec.Category)
             .OrderBy(group => Array.IndexOf(CommandSpecs.Categories, group.Key));
@@ -444,7 +682,7 @@ public sealed class CommandGeneratorPage : UserControl
         _selectorBase = spec.DefaultTarget.Length > 0 ? spec.DefaultTarget : "@a";
         _selectorFilters.Clear();
         _values.Clear();
-        _values["__ns"] = "1";
+        _values["__ns"] = _includeNamespace ? "1" : "0";
         _componentsEnabled = false;
         _nbtEnabled = false;
         _enchants.Clear();
@@ -452,6 +690,7 @@ public sealed class CommandGeneratorPage : UserControl
         RebuildCategories();
         RebuildList();
         BuildForm();
+        _formScroll.Offset = new Vector(0, 0);
 
         _specHead.Text = "/" + spec.Command;
         _specSubtitle.Text = L.T($"Creator.Command.T.{spec.Id}", spec.Title);
@@ -466,6 +705,7 @@ public sealed class CommandGeneratorPage : UserControl
         _formHost.Children.Clear();
         _fieldsHost.Children.Clear();
         _fieldPanels.Clear();
+        _refreshComponents = null;
 
         if (_spec.NeedsTarget)
             _formHost.Children.Add(BuildTargetSection());
@@ -477,28 +717,23 @@ public sealed class CommandGeneratorPage : UserControl
             _fieldsHost.Children.Add(panel);
         }
 
-        _formHost.Children.Add(_fieldsHost);
+        if (_spec.Fields.Length > 0)
+            _formHost.Children.Add(_fieldsHost);
 
+        var hasAdvanced = _spec.Id is "give" or "summon";
         if (_spec.Id == "give") _formHost.Children.Add(BuildComponentsSection());
         if (_spec.Id == "summon") _formHost.Children.Add(BuildNbtSection());
 
-        var reset = new Button
+        if (_spec.Fields.Length == 0 && !hasAdvanced)
         {
-            Content = L.T("Creator.Command.Reset", "重置参数"),
-            Classes = { "ghost" },
-            Height = 30,
-            Padding = new Thickness(13, 0),
-            HorizontalAlignment = HorizontalAlignment.Left,
-        };
-        reset.Click += (_, _) =>
-        {
-            var keep = _values.TryGetValue("__ns", out var ns) ? ns : "1";
-            SelectSpec(_spec, animate: false);
-            _values["__ns"] = keep;
-            RefreshOutput();
-            Shell.Toast(L.T("Creator.Command.Toast.Reset", "参数已重置"));
-        };
-        _formHost.Children.Add(reset);
+            _formHost.Children.Add(new TextBlock
+            {
+                Text = L.T("Creator.Command.NoParams", "这个命令没有额外参数，直接在右侧复制即可。"),
+                Classes = { "muted" },
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 4, 0, 0),
+            });
+        }
 
         ApplyVisibility();
     }
@@ -724,6 +959,7 @@ public sealed class CommandGeneratorPage : UserControl
                 Classes = { "caption" },
                 FontSize = 10.5,
                 Opacity = 0.85,
+                TextWrapping = TextWrapping.Wrap,
             });
         }
 
@@ -745,7 +981,12 @@ public sealed class CommandGeneratorPage : UserControl
             FontSize = 12.5,
             Height = 32,
         };
-        box.TextChanged += (_, _) => _values[field.Key] = box.Text ?? string.Empty;
+        box.TextChanged += (_, _) =>
+        {
+            _values[field.Key] = box.Text ?? string.Empty;
+            ApplyVisibility();
+            RefreshOutput();
+        };
         _values[field.Key] = field.Default;
         return box;
     }
@@ -815,17 +1056,6 @@ public sealed class CommandGeneratorPage : UserControl
             option is null ? new Control() : BuildOptionRow(option), supportsRecycling: true);
         var popup = new Popup
         {
-            Child = new Border
-            {
-                Classes = { "card-soft" },
-                Padding = new Thickness(4),
-                MinWidth = 240,
-                Child = new ScrollViewer
-                {
-                    Content = list,
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                },
-            },
             PlacementTarget = box,
             Placement = PlacementMode.Bottom,
         };
@@ -840,17 +1070,24 @@ public sealed class CommandGeneratorPage : UserControl
                 Classes = { "caption" },
                 Margin = new Thickness(6, 4, 6, 2),
             });
-            popupContent.Children.Add(new ScrollViewer
-            {
-                Content = list,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            });
+            // ListBox 自己就带滚动，再套一层 ScrollViewer 会让建议项量到 0 高（只剩标题）。
+            popupContent.Children.Add(list);
             popup.Child = new Border
             {
                 Classes = { "card-soft" },
                 Padding = new Thickness(4),
                 MinWidth = 240,
                 Child = popupContent,
+            };
+        }
+        else
+        {
+            popup.Child = new Border
+            {
+                Classes = { "card-soft" },
+                Padding = new Thickness(4),
+                MinWidth = 240,
+                Child = list,
             };
         }
 
@@ -912,7 +1149,9 @@ public sealed class CommandGeneratorPage : UserControl
             _values[field.Key] = box.Text ?? string.Empty;
             RefreshOutput();
 
-            if (!IsAttachedToPage(box)) return;
+            // 首次挂载/模板应用时 TextBox 也会触发一次 TextChanged，此时还没有焦点：
+            // 只在用户正在输入时才弹出建议层，避免页面一打开就被下拉列表遮住表单。
+            if (!IsAttachedToPage(box) || !box.IsFocused) return;
             Refill(box.Text ?? string.Empty);
             popup.IsOpen = HasSuggestions();
         };
@@ -1105,6 +1344,7 @@ public sealed class CommandGeneratorPage : UserControl
 
         RenderRows();
         RebuildComponents();
+        _refreshComponents = RebuildComponents;
 
         return new Border
         {
@@ -1239,6 +1479,7 @@ public sealed class CommandGeneratorPage : UserControl
         ToolTip.SetTip(_lengthChip, tooLong
             ? L.T("Creator.Command.ChatTooLongTip", "命令超过聊天栏 256 字符上限，请放入命令方块执行。")
             : L.T("Creator.Command.ChatOkTip", "长度在聊天栏 256 字符限制内，可直接粘贴执行。"));
+        UpdateFavoriteState();
     }
 
     private static IBrush BrushOfToken(CommandSpecs.TokenType type) => type switch
@@ -1315,29 +1556,50 @@ public sealed class CommandGeneratorPage : UserControl
             SaveStore();
             RenderTabs();
             RenderHistory();
+            UpdateFavoriteState();
             Shell.Toast(L.T("Creator.Command.Toast.Cleared", "已清空"));
         };
 
+        var headerHost = new Border
+        {
+            Padding = new Thickness(14, 12, 14, 4),
+            Child = ToolUi.Header("IconFluentHistory",
+                L.T("Creator.Command.History.Title", "历史与收藏"), null),
+        };
+
+        _tabsHost.VerticalAlignment = VerticalAlignment.Center;
+        var header = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            Margin = new Thickness(14, 0, 12, 8),
+        };
+        header.Children.Add(_tabsHost);
+        clear.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(clear, 1);
+        header.Children.Add(clear);
+
         var scroll = new ScrollViewer
         {
+            Name = "CommandHistoryScroll",
             Content = _historyHost,
-            MaxHeight = 300,
+            Padding = new Thickness(14, 2, 6, 12),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
         };
 
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { _tabsHost, clear } };
-        Grid.SetColumn(clear, 1);
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*") };
+        grid.Children.Add(headerHost);
+        Grid.SetRow(header, 1);
+        grid.Children.Add(header);
+        Grid.SetRow(scroll, 2);
+        grid.Children.Add(scroll);
 
-        var cardPanel = new StackPanel { Spacing = 8 };
-        cardPanel.Children.Add(ToolUi.Header("IconFluentHistory",
-            L.T("Creator.Command.History.Title", "历史与收藏"), null));
-        cardPanel.Children.Add(header);
-        cardPanel.Children.Add(scroll);
-
-        _historyCard.Classes.Add("setting-group");
-        _historyCard.VerticalAlignment = VerticalAlignment.Top;
-        _historyCard.Child = cardPanel;
+        _historyCard.Name = "CommandHistoryCard";
+        _historyCard.Classes.Add("card");
+        _historyCard.Padding = new Thickness(0);
+        _historyCard.ClipToBounds = true;
+        _historyCard.VerticalAlignment = VerticalAlignment.Stretch;
+        _historyCard.Child = grid;
 
         RenderTabs();
         RenderHistory();
@@ -1460,6 +1722,7 @@ public sealed class CommandGeneratorPage : UserControl
                 else _store.History.Remove(captured);
                 SaveStore();
                 RenderHistory();
+                UpdateFavoriteState();
             };
 
             var left = new StackPanel
@@ -1558,6 +1821,7 @@ public sealed class CommandGeneratorPage : UserControl
 
         SaveStore();
         RenderHistory();
+        UpdateFavoriteState();
     }
 
     private async void CopyCurrent()
