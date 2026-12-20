@@ -29,7 +29,7 @@ public static class WallpaperStore
                 var parsed = Deserializer.Deserialize<WallpaperSettings>(File.ReadAllText(SettingsPath));
                 if (parsed is not null)
                 {
-                    return UpgradeDefaults(Normalize(parsed));
+                    return PurgeRetiredDefaults(UpgradeDefaults(Normalize(parsed)));
                 }
             }
             catch
@@ -112,6 +112,49 @@ public static class WallpaperStore
             Save(settings);
         }
 
+        return settings;
+    }
+
+    /// <summary>
+    /// 清掉已经下线的默认壁纸：从播放列表里摘掉，并把之前释放到壁纸目录里的文件删掉。
+    /// 只碰壁纸目录里那几个固定文件名的默认壁纸，用户自己的图不受影响。
+    /// </summary>
+    private static WallpaperSettings PurgeRetiredDefaults(WallpaperSettings settings)
+    {
+        bool changed = false;
+
+        int removed = settings.Images.RemoveAll(WallpaperDefaults.IsRetiredDefaultPath);
+        if (removed > 0)
+        {
+            changed = true;
+            // 列表变了，轮换进度从头来，避免指向已经不存在的那张。
+            settings.LastIndex = -1;
+        }
+
+        if (WallpaperDefaults.IsRetiredDefaultPath(settings.Current))
+        {
+            settings.Current = settings.Images.FirstOrDefault() ?? string.Empty;
+            changed = true;
+        }
+
+        foreach (string name in WallpaperDefaults.RetiredDefaults)
+        {
+            string path = Path.Combine(WallpaperDefaults.WallpaperDirectory, name);
+            try
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                    changed = true;
+                }
+            }
+            catch
+            {
+                // 文件被占用 / 权限不足时跳过，下次启动再试。
+            }
+        }
+
+        if (changed) Save(settings);
         return settings;
     }
 

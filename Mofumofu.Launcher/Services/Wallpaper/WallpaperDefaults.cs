@@ -19,16 +19,23 @@ public static class WallpaperDefaults
         ("Wallpapers/default-mofu-04.png", "default-mofu-04.png"),
         ("Wallpapers/default-mofu-05.png", "default-mofu-05.png"),
         ("Wallpapers/default-mofu-06.png", "default-mofu-06.png"),
-        ("Wallpapers/default-mofu-07.png", "default-mofu-07.png"),
-        ("Wallpapers/default-mofu-08.png", "default-mofu-08.png"),
-        ("Wallpapers/default-mofu-09.png", "default-mofu-09.png"),
-        ("Wallpapers/default-mofu-10.png", "default-mofu-10.png"),
-        ("Wallpapers/default-mofu-11.png", "default-mofu-11.png"),
         ("Wallpapers/default-mofu-12.png", "default-mofu-12.png"),
         ("Wallpapers/default-mofu-13.png", "default-mofu-13.png"),
         ("Wallpapers/default-mofu-14.png", "default-mofu-14.png"),
         ("Wallpapers/default-mofu-15.png", "default-mofu-15.png"),
     ];
+
+    /// <summary>已经下线的默认壁纸文件名：老版本释放到壁纸目录里的这几张，升级时从播放列表与磁盘一并清掉。</summary>
+    private static readonly string[] RetiredFileNames =
+    [
+        "default-mofu-07.png",
+        "default-mofu-08.png",
+        "default-mofu-09.png",
+        "default-mofu-10.png",
+        "default-mofu-11.png",
+    ];
+
+    internal static IReadOnlyList<string> RetiredDefaults => RetiredFileNames;
 
     public static string WallpaperDirectory => Path.Combine(
         MofuCore.Config.YamlRead.DataRoot,
@@ -77,6 +84,42 @@ public static class WallpaperDefaults
         }
 
         return seeded;
+    }
+
+    /// <summary>路径是否指向已下线的默认壁纸（壁纸目录里已不再随启动器发行的那些文件名）。</summary>
+    public static bool IsRetiredDefaultPath(string path)
+    {
+        if (TryFileNameInWallpaperDirectory(path, out string name) == false) return false;
+        foreach (string retired in RetiredFileNames)
+        {
+            if (string.Equals(name, retired, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>取出路径指向壁纸目录里的哪个文件名；路径不在壁纸目录里时返回 false。</summary>
+    private static bool TryFileNameInWallpaperDirectory(string path, out string name)
+    {
+        name = string.Empty;
+        if (string.IsNullOrWhiteSpace(path)) return false;
+
+        string directory;
+        try
+        {
+            directory = Path.GetDirectoryName(path) ?? string.Empty;
+            name = Path.GetFileName(path);
+        }
+        catch
+        {
+            return false;
+        }
+
+        if (name.Length == 0) return false;
+        return string.Equals(
+            directory.TrimEnd(Path.DirectorySeparatorChar),
+            WallpaperDirectory.TrimEnd(Path.DirectorySeparatorChar),
+            StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>路径是否指向壁纸目录里的某张默认壁纸（用来判断配置是否仍是「没动过的默认状态」）。</summary>
