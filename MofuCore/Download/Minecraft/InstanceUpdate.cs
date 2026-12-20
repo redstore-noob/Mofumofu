@@ -333,13 +333,20 @@ public sealed class InstanceUpdate
             throw new InvalidOperationException("实例版本配置的根节点不是 JSON 对象。");
         }
 
-        string inheritsFrom = ReadString(root, "inheritsFrom");
-        string declaredId = ReadString(root, "id");
-        string minecraftVersion = inheritsFrom.Length > 0
-            ? inheritsFrom
-            : declaredId.Length > 0 ? declaredId : instanceId;
-        ModLoaderKind loaderKind = DetectCurrentLoader(root, inheritsFrom);
+        string minecraftVersion = ResolveBaseMinecraftVersion(root, instanceId);
+        ModLoaderKind loaderKind = DetectCurrentLoader(root);
         return new CurrentInstanceInfo(minecraftVersion, loaderKind);
+    }
+
+    /// <summary>旧的双目录实例以 inheritsFrom 为基础版本，自包含实例则读取 clientVersion。</summary>
+    internal static string ResolveBaseMinecraftVersion(JsonElement root, string instanceId)
+    {
+        string inheritsFrom = ReadString(root, "inheritsFrom");
+        if (inheritsFrom.Length > 0) return inheritsFrom;
+        string clientVersion = ReadString(root, "clientVersion");
+        if (clientVersion.Length > 0) return clientVersion;
+        string declaredId = ReadString(root, "id");
+        return declaredId.Length > 0 ? declaredId : instanceId;
     }
 
     private static void ValidateTarget(
@@ -393,8 +400,10 @@ public sealed class InstanceUpdate
         }
     }
 
-    private static ModLoaderKind DetectCurrentLoader(JsonElement root, string inheritsFrom)
+    internal static ModLoaderKind DetectCurrentLoader(JsonElement root)
     {
+        string inheritsFrom = ReadString(root, "inheritsFrom");
+        string clientVersion = ReadString(root, "clientVersion");
         string json = root.GetRawText();
         bool optifine = json.Contains("optifine", StringComparison.OrdinalIgnoreCase);
         bool quilt = json.Contains("org.quiltmc.loader", StringComparison.OrdinalIgnoreCase) ||
@@ -421,6 +430,7 @@ public sealed class InstanceUpdate
         if (optifine) return ModLoaderKind.OptiFine;
 
         if (inheritsFrom.Length > 0 ||
+            clientVersion.Length > 0 ||
             json.Contains("liteloader", StringComparison.OrdinalIgnoreCase) ||
             json.Contains("net.minecraft.launchwrapper", StringComparison.OrdinalIgnoreCase))
         {
@@ -593,11 +603,17 @@ public sealed class InstanceUpdate
             throw new InvalidOperationException("更新后的启动档案不完整。");
         }
 
-        if (loader is not null &&
-            !string.Equals(profile.InheritsFrom, targetMinecraftVersion, StringComparison.OrdinalIgnoreCase))
+        if (loader is not null)
         {
-            throw new InvalidOperationException(
-                $"更新后的加载器仍指向 Minecraft {profile.InheritsFrom}，而不是 {targetMinecraftVersion}。");
+            // 自包含实例没有 inheritsFrom，基础版本保留在 clientVersion；旧的双目录实例仍以 inheritsFrom 为准。
+            string baseMinecraftVersion = !string.IsNullOrWhiteSpace(profile.InheritsFrom)
+                ? profile.InheritsFrom
+                : profile.ClientVersion;
+            if (!string.Equals(baseMinecraftVersion, targetMinecraftVersion, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    $"更新后的加载器仍指向 Minecraft {baseMinecraftVersion}，而不是 {targetMinecraftVersion}。");
+            }
         }
 
         MinecraftDownload download = new(_gameDirectory);

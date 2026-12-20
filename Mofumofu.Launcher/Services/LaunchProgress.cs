@@ -807,13 +807,15 @@ internal static class LaunchRequestResolver
             }
 
             if (profile is null) return null;
-            string probe = (profile.InheritsFrom + " " + profile.SourceId + " " + id).ToLowerInvariant();
+            string probe = (profile.InheritsFrom + " " + profile.MainClass + " " + profile.SourceId + " " + id).ToLowerInvariant();
             string loader = probe.Contains("neoforge") ? "NeoForge"
                 : probe.Contains("quilt") ? "Quilt"
                 : probe.Contains("fabric") ? "Fabric"
                 : probe.Contains("forge") ? "Forge"
                 : "Vanilla";
-            string version = string.IsNullOrWhiteSpace(profile.InheritsFrom) ? id : profile.InheritsFrom;
+            string version = !string.IsNullOrWhiteSpace(profile.InheritsFrom)
+                ? profile.InheritsFrom
+                : !string.IsNullOrWhiteSpace(profile.ClientVersion) ? profile.ClientVersion : id;
 
             return new InstanceInfo(
                 id,

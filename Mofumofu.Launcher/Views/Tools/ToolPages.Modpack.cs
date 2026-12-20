@@ -1209,7 +1209,7 @@ internal static partial class ToolPages
                     try
                     {
                         MofuCore.Launch.LaunchProfile launchProfile = new MofuCore.Launch.VersionLoader().Load(text, fileName);
-                        string text3 = (launchProfile.InheritsFrom + " " + launchProfile.SourceId + " " + fileName).ToLowerInvariant();
+                        string text3 = (launchProfile.InheritsFrom + " " + launchProfile.MainClass + " " + launchProfile.SourceId + " " + fileName).ToLowerInvariant();
                         string loader;
                         if (text3.Contains("neoforge"))
                         {
@@ -1227,7 +1227,9 @@ internal static partial class ToolPages
                         {
                             loader = (text3.Contains("forge") ? "Forge" : "Vanilla");
                         }
-                        string version = (string.IsNullOrWhiteSpace(launchProfile.InheritsFrom) ? fileName : launchProfile.InheritsFrom);
+                        string version = !string.IsNullOrWhiteSpace(launchProfile.InheritsFrom)
+                            ? launchProfile.InheritsFrom
+                            : !string.IsNullOrWhiteSpace(launchProfile.ClientVersion) ? launchProfile.ClientVersion : fileName;
                         int count = realModNames(text2).Count;
                         list.Add(new InstanceInfo(fileName, fileName, version, loader, InstanceIcons.AssetPath("vanilla"), File.GetLastWriteTime(path2).ToString("yyyy-MM-dd HH:mm"), string.Empty, YamlRead.JavaExecutable, maximumMemoryMb, count, 0));
                     }

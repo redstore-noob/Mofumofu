@@ -83,6 +83,32 @@ public sealed class InstanceCatalogPerformanceTests : IDisposable
     }
 
     [Fact]
+    public void Self_contained_loader_instance_with_client_version_hides_existing_vanilla_base()
+    {
+        const string baseId = "1.21.9";
+        WriteVersion(_root, baseId, BuildVersionJson(baseId, "net.minecraft.client.main.Main", 4, "release", null));
+        WriteVersion(_root, "my-fabric",
+            "{\"id\":\"my-fabric\",\"clientVersion\":\"1.21.9\",\"type\":\"release\"," +
+            "\"mainClass\":\"net.fabricmc.loader.impl.launch.knot.KnotClient\"," +
+            "\"libraries\":[{\"name\":\"net.fabricmc:fabric-loader:0.15.0\"}]}");
+        InstanceCatalog.ClearCaches();
+
+        IReadOnlyList<InstanceSnapshot> snapshots = InstanceCatalog.ScanDirectory(_root);
+
+        Assert.DoesNotContain(snapshots, item => item.Id == baseId);
+        InstanceSnapshot fabric = snapshots.Single(item => item.Id == "my-fabric");
+        Assert.Equal("1.21.9", fabric.Version);
+        Assert.Equal("Fabric", fabric.Loader);
+        Assert.Equal(TotalInstances + 1, snapshots.Count);
+        Assert.Equal(TotalInstances + 1, InstanceCatalog.CountInstances(_root));
+
+        InstanceFacts? facts = InstanceCatalog.ReadInstanceFacts(_root, "my-fabric");
+        Assert.NotNull(facts);
+        Assert.Equal("1.21.9", facts!.Version);
+        Assert.Equal("Fabric", facts.Loader);
+    }
+
+    [Fact]
     public void ReadInstanceFacts_matches_the_shared_scan()
     {
         InstanceSnapshot scanned = InstanceCatalog.ScanDirectory(_root)

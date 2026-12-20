@@ -106,12 +106,20 @@ internal static class WidgetBackend
                         var inherits = root.TryGetProperty("inheritsFrom", out var parentElement)
                             ? parentElement.GetString()
                             : null;
+                        var clientVersion = root.TryGetProperty("clientVersion", out var clientVersionElement)
+                            ? clientVersionElement.GetString()
+                            : null;
+                        var mainClass = root.TryGetProperty("mainClass", out var mainClassElement)
+                            ? mainClassElement.GetString()
+                            : null;
                         var type = root.TryGetProperty("type", out var typeElement)
                             ? typeElement.GetString() ?? "release"
                             : "release";
 
-                        var loader = DetectLoader(inherits, id);
-                        var displayVersion = string.IsNullOrWhiteSpace(inherits) ? version : inherits!;
+                        var loader = DetectLoader(inherits, id, mainClass);
+                        var displayVersion = !string.IsNullOrWhiteSpace(inherits)
+                            ? inherits!
+                            : !string.IsNullOrWhiteSpace(clientVersion) ? clientVersion! : version;
                         var icon = InstanceIconFor(loader, displayVersion, type);
                         var lastWrite = File.GetLastWriteTime(jsonPath);
 
@@ -473,9 +481,9 @@ internal static class WidgetBackend
         return total;
     }
 
-    private static string DetectLoader(string? inheritsFrom, string id)
+    private static string DetectLoader(string? inheritsFrom, string id, string? mainClass = null)
     {
-        var probe = (inheritsFrom ?? string.Empty) + " " + id;
+        var probe = (inheritsFrom ?? string.Empty) + " " + id + " " + (mainClass ?? string.Empty);
         if (probe.Contains("fabric", StringComparison.OrdinalIgnoreCase)) return "Fabric";
         if (probe.Contains("quilt", StringComparison.OrdinalIgnoreCase)) return "Quilt";
         if (probe.Contains("neoforge", StringComparison.OrdinalIgnoreCase)) return "NeoForge";

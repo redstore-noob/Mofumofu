@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using MofuCore.Config;
 using MofuCore.Java;
+using MofuCore.Launch;
 
 namespace MofuCore.Download.Minecraft;
 
@@ -813,6 +814,15 @@ public static class ModLoaderInstaller
         string name = string.IsNullOrWhiteSpace(instanceName)
             ? DefaultInstanceName(version.Kind, version.MinecraftVersion, version.LoaderVersion)
             : instanceName.Trim();
+        string minecraftVersion = FabricDownload.RequireMinecraftVersion(version.MinecraftVersion);
+        if (string.Equals(name, minecraftVersion, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"实例名称不能与原版版本号相同（{minecraftVersion}），请换一个名称。");
+        }
+
+        string vanillaJsonPath = Path.Combine(
+            root, "versions", minecraftVersion, minecraftVersion + ".json");
         string lockKey = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         SemaphoreSlim installationLock = InstallationLocks.GetOrAdd(
             lockKey, _ => new SemaphoreSlim(1, 1));
@@ -823,20 +833,70 @@ public static class ModLoaderInstaller
             string processLockPath = InstanceUpdate.GetCrossProcessLockPath(root, "loader-installer");
             processLock = await InstanceUpdate.AcquireCrossProcessLockAsync(
                 processLockPath, true, cancellationToken).ConfigureAwait(false);
-            return await (version.Kind switch
+            // 记录原版本体是否原本存在：只有本次为加载器自动补装的本体才允许在合并后清理。
+            bool vanillaExisted = File.Exists(vanillaJsonPath);
+            string installedId;
+            try
             {
-                ModLoaderKind.Fabric => FabricDownload.InstallAsync(version, root, name, progress, cancellationToken),
-                ModLoaderKind.Quilt => QuiltLoaderDownload.InstallAsync(version, root, name, progress, cancellationToken),
-                ModLoaderKind.Forge => ForgeDownload.InstallAsync(version, root, name, progress, cancellationToken),
-                ModLoaderKind.NeoForge => NeoforgeLoaderDownload.InstallAsync(version, root, name, progress, cancellationToken),
-                ModLoaderKind.OptiFine => OptifineInstaller.InstallAsync(version, root, name, progress, cancellationToken),
-                _ => throw new InvalidOperationException("不支持的加载器类型。"),
-            }).ConfigureAwait(false);
+                installedId = await (version.Kind switch
+                {
+                    ModLoaderKind.Fabric => FabricDownload.InstallAsync(version, root, name, progress, cancellationToken),
+                    ModLoaderKind.Quilt => QuiltLoaderDownload.InstallAsync(version, root, name, progress, cancellationToken),
+                    ModLoaderKind.Forge => ForgeDownload.InstallAsync(version, root, name, progress, cancellationToken),
+                    ModLoaderKind.NeoForge => NeoforgeLoaderDownload.InstallAsync(version, root, name, progress, cancellationToken),
+                    ModLoaderKind.OptiFine => OptifineInstaller.InstallAsync(version, root, name, progress, cancellationToken),
+                    _ => throw new InvalidOperationException("不支持的加载器类型。"),
+                }).ConfigureAwait(false);
+                await FlattenInstalledVersionAsync(root, installedId, progress, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch
+            {
+                if (!vanillaExisted) TryRemoveAutoInstalledVanilla(root, minecraftVersion);
+                throw;
+            }
+
+            if (!vanillaExisted) TryRemoveAutoInstalledVanilla(root, minecraftVersion);
+            Report(progress, 100, "安装完成", $"{installedId} 已合并为单文件夹实例");
+            return installedId;
         }
         finally
         {
             processLock?.Dispose();
             installationLock.Release();
+        }
+    }
+
+    /// <summary>把加载器实例的 inheritsFrom 链合并进实例自己的版本 JSON，并让客户端 JAR 落在实例目录内。</summary>
+    private static async Task FlattenInstalledVersionAsync(
+        string root,
+        string installedId,
+        IProgress<ModLoaderInstallProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        Report(progress, 100, "整理实例", "正在把原版与加载器配置合并为自包含实例…");
+        MinecraftVersionJsonFlattener flattener = new();
+        await flattener.FlattenAsync(root, installedId, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 清理本次为加载器自动补装的原版本体目录。
+    /// 仍被其他版本通过 inheritsFrom / jar 引用（或无法确认）时保留，避免破坏旧的双目录实例。
+    /// </summary>
+    internal static bool TryRemoveAutoInstalledVanilla(string root, string minecraftVersion)
+    {
+        string vanillaDirectory = Path.Combine(root, "versions", minecraftVersion);
+        if (!Directory.Exists(vanillaDirectory)) return false;
+
+        try
+        {
+            if (new MinecraftVersionJsonFlattener().IsVersionReferenced(root, minecraftVersion)) return false;
+            Directory.Delete(vanillaDirectory, recursive: true);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 

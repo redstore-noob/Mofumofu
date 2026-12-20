@@ -11,6 +11,9 @@ public class LaunchProfile
 
     public string InheritsFrom { get; set; } = string.Empty;
 
+    /// <summary>自包含版本 JSON 中记录的基础 Minecraft 版本（合并 inheritsFrom 链后保留的 clientVersion）。</summary>
+    public string ClientVersion { get; set; } = string.Empty;
+
     public string MainClass { get; set; } = string.Empty;
 
     /// <summary>显式 jar 字段优先于链上含 downloads.client 的节点。</summary>

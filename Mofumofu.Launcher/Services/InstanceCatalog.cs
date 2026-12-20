@@ -38,8 +38,8 @@ public sealed record InstanceSnapshot(
     }
 }
 
-/// <summary>单个实例的稳定部分（版本名 / 加载器 / 版本类型 / 继承的父版本），只在 version.json 变化时重算。</summary>
-internal sealed record InstanceSummary(string Version, string Loader, string Type, string InheritsFrom);
+/// <summary>单个实例的稳定部分（版本名 / 加载器 / 版本类型 / 继承的父版本 / 自包含实例记录的基础原版版本），只在 version.json 变化时重算。</summary>
+internal sealed record InstanceSummary(string Version, string Loader, string Type, string InheritsFrom, string ClientVersion);
 
 /// <summary>versions 下的一个版本目录及其解析出的摘要。</summary>
 internal sealed record VersionCatalogEntry(string Id, string JsonPath, long Stamp, InstanceSummary Summary);
@@ -364,8 +364,8 @@ public static class InstanceCatalog
     }
 
     /// <summary>
-    /// 找出需要隐藏的基础版本：某个加载器版本继承了它，且它自己不是加载器版本。
-    /// 例如 fabric-loader-1.21 的 inheritsFrom 指向 1.21，就只保留 fabric 实例，隐藏 1.21 本体。
+    /// 找出需要隐藏的基础版本：某个加载器版本继承了它（或自包含实例的 clientVersion 指向它），且它自己不是加载器版本。
+    /// 例如 fabric-loader-1.21 的 inheritsFrom/clientVersion 指向 1.21，就只保留 fabric 实例，隐藏 1.21 本体。
     /// </summary>
     private static HashSet<string> FindHiddenBaseVersionIds(IReadOnlyList<VersionCatalogEntry> entries)
     {
@@ -380,7 +380,9 @@ public static class InstanceCatalog
 
         foreach (VersionCatalogEntry entry in entries)
         {
-            string parentId = entry.Summary.InheritsFrom;
+            string parentId = !string.IsNullOrWhiteSpace(entry.Summary.InheritsFrom)
+                ? entry.Summary.InheritsFrom
+                : entry.Summary.ClientVersion;
             if (string.IsNullOrWhiteSpace(parentId)) continue;
             if (string.Equals(entry.Summary.Loader, "Vanilla", StringComparison.OrdinalIgnoreCase)) continue;
             if (!byId.TryGetValue(parentId, out VersionCatalogEntry? parent)) continue;
@@ -494,7 +496,7 @@ public static class InstanceCatalog
             summary = LoadInheritedSummary(versionLoader, root, id);
         }
 
-        summary ??= new InstanceSummary(id, "Vanilla", "release", string.Empty);
+        summary ??= new InstanceSummary(id, "Vanilla", "release", string.Empty, string.Empty);
         if (failed) return summary;
 
         lock (SummaryGate)
@@ -522,22 +524,25 @@ public static class InstanceCatalog
 
         string declaredId = ReadString(root, "id");
         string inheritsFrom = ReadString(root, "inheritsFrom");
+        string clientVersion = ReadString(root, "clientVersion");
         string mainClass = ReadString(root, "mainClass");
         string type = ReadString(root, "type");
 
         var source = string.IsNullOrWhiteSpace(declaredId) ? id : declaredId;
-        string version = string.IsNullOrWhiteSpace(inheritsFrom) ? source : inheritsFrom;
+        string version = !string.IsNullOrWhiteSpace(inheritsFrom)
+            ? inheritsFrom
+            : !string.IsNullOrWhiteSpace(clientVersion) ? clientVersion : source;
         if (string.IsNullOrWhiteSpace(type)) type = "release";
 
         if (string.IsNullOrWhiteSpace(mainClass))
         {
             // 自己的 JSON 只做了继承声明：加载器信息在父版本里，必须走完整链。
             needsFullLoad = true;
-            return new InstanceSummary(version, "Vanilla", type, inheritsFrom);
+            return new InstanceSummary(version, "Vanilla", type, inheritsFrom, clientVersion);
         }
 
         string loader = DetectLoader(mainClass, EnumerateLibraryNames(root));
-        return new InstanceSummary(version, loader, type, inheritsFrom);
+        return new InstanceSummary(version, loader, type, inheritsFrom, clientVersion);
     }
 
     private static InstanceSummary LoadInheritedSummary(VersionLoader versionLoader, string root, string id)
@@ -545,17 +550,20 @@ public static class InstanceCatalog
         try
         {
             var profile = versionLoader.TryLoad(root, id);
-            if (profile is null) return new InstanceSummary(id, "Vanilla", "release", string.Empty);
+            if (profile is null) return new InstanceSummary(id, "Vanilla", "release", string.Empty, string.Empty);
 
             var source = string.IsNullOrWhiteSpace(profile.SourceId) ? id : profile.SourceId;
-            var version = string.IsNullOrWhiteSpace(profile.InheritsFrom) ? source : profile.InheritsFrom;
+            var clientVersion = profile.ClientVersion?.Trim() ?? string.Empty;
+            var version = !string.IsNullOrWhiteSpace(profile.InheritsFrom)
+                ? profile.InheritsFrom
+                : !string.IsNullOrWhiteSpace(clientVersion) ? clientVersion : source;
             var type = string.IsNullOrWhiteSpace(profile.VersionType) ? "release" : profile.VersionType;
             return new InstanceSummary(version, DetectLoader(profile), type,
-                profile.InheritsFrom?.Trim() ?? string.Empty);
+                profile.InheritsFrom?.Trim() ?? string.Empty, clientVersion);
         }
         catch (Exception)
         {
-            return new InstanceSummary(id, "Vanilla", "release", string.Empty);
+            return new InstanceSummary(id, "Vanilla", "release", string.Empty, string.Empty);
         }
     }
 

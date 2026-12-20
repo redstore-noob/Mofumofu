@@ -2179,8 +2179,10 @@ public sealed class MinecraftVersionJsonFlattener
                 }
 
                 if (root is not null &&
-                    string.Equals(TryGetNodeString(root, "inheritsFrom"), versionId,
-                        StringComparison.OrdinalIgnoreCase))
+                    (string.Equals(TryGetNodeString(root, "inheritsFrom"), versionId,
+                         StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(TryGetNodeString(root, "jar"), versionId,
+                         StringComparison.OrdinalIgnoreCase)))
                 {
                     return true;
                 }

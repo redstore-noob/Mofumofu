@@ -109,6 +109,7 @@ public class VersionLoader
                 Id = checkedVersionId,
                 SourceId = string.IsNullOrWhiteSpace(declaredId) ? checkedVersionId : declaredId.Trim(),
                 InheritsFrom = (TryGetString(root, "inheritsFrom") ?? string.Empty).Trim(),
+                ClientVersion = (TryGetString(root, "clientVersion") ?? string.Empty).Trim(),
                 VersionType = TryGetString(root, "type") ?? "release",
                 MinecraftDirectory = Path.GetFullPath(minecraftDirectory),
                 IsPartial = true,
@@ -168,6 +169,7 @@ public class VersionLoader
     {
         string mainClass = string.Empty;
         string clientJarVersionId = string.Empty;
+        string clientVersion = string.Empty;
         string assetsId = string.Empty;
         string versionType = string.Empty;
         string legacyArguments = string.Empty;
@@ -199,6 +201,12 @@ public class VersionLoader
             if (!string.IsNullOrWhiteSpace(declaredParent))
             {
                 inheritsFrom = declaredParent.Trim();
+            }
+
+            string? declaredClientVersion = TryGetString(root, "clientVersion");
+            if (!string.IsNullOrWhiteSpace(declaredClientVersion))
+            {
+                clientVersion = declaredClientVersion.Trim();
             }
 
             if (root.TryGetProperty("assetIndex", out JsonElement assetIndex) &&
@@ -284,6 +292,7 @@ public class VersionLoader
             Id = requestedVersionId,
             SourceId = string.IsNullOrWhiteSpace(sourceId) ? requestedVersionId : sourceId,
             InheritsFrom = inheritsFrom,
+            ClientVersion = clientVersion,
             MainClass = mainClass,
             ClientJarVersionId = clientJarVersionId,
             AssetsId = string.IsNullOrWhiteSpace(assetsId) ? "legacy" : assetsId,
