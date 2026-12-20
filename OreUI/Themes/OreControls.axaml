@@ -39,17 +39,9 @@
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="0">
                             <Panel>
-                                <!-- 顶部高光用自身底色透出的半透明白色渐变：叠在哪个状态的底色上，
-                                     就提亮成哪个颜色的浅色版本，并向下自然淡出，不再是一条硬白线。 -->
-                                <Border x:Name="PART_Highlight" Height="12" VerticalAlignment="Top" Margin="2,2,2,0">
-                                    <Border.Background>
-                                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                                            <GradientStop Offset="0" Color="#66FFFFFF"/>
-                                            <GradientStop Offset="0.45" Color="#1FFFFFFF"/>
-                                            <GradientStop Offset="1" Color="#00FFFFFF"/>
-                                        </LinearGradientBrush>
-                                    </Border.Background>
-                                </Border>
+                                <!-- 设计稿里的按钮是硬边像素质感：顶部一条提亮线，底部一条压暗线。 -->
+                                <Border x:Name="PART_Highlight" Height="2" VerticalAlignment="Top" Background="#66FFFFFF"/>
+                                <Border x:Name="PART_BottomBevel" Height="3" VerticalAlignment="Bottom" Background="#33000000"/>
                                 <ContentPresenter x:Name="PART_ContentPresenter"
                                                   Content="{TemplateBinding Content}"
                                                   ContentTemplate="{TemplateBinding ContentTemplate}"
@@ -75,9 +67,9 @@
 
         <!-- ============================== TextBox ============================== -->
         <ControlTheme x:Key="{x:Type TextBox}" TargetType="TextBox">
-            <Setter Property="Background" Value="{DynamicResource OreFieldBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource OreFieldBorderBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource OreInputBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource OreInputInkBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource OreInputBorderBrush}"/>
             <Setter Property="BorderThickness" Value="2"/>
             <Setter Property="CornerRadius" Value="0"/>
             <Setter Property="Padding" Value="10,6"/>
@@ -85,10 +77,10 @@
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}"/>
             <Setter Property="FontSize" Value="13.5"/>
-            <Setter Property="CaretBrush" Value="{DynamicResource OreInkBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource OreInputInkBrush}"/>
             <Setter Property="SelectionBrush" Value="{DynamicResource OreAccentHoverBrush}"/>
-            <Setter Property="SelectionForegroundBrush" Value="{DynamicResource OreInkBrush}"/>
-            <Setter Property="PlaceholderForeground" Value="{DynamicResource OreInkDimBrush}"/>
+            <Setter Property="SelectionForegroundBrush" Value="{DynamicResource OreAccentOnBrush}"/>
+            <Setter Property="PlaceholderForeground" Value="{DynamicResource OreInputPlaceholderBrush}"/>
             <Setter Property="FocusAdorner" Value="{x:Null}"/>
             <Setter Property="Template">
                 <ControlTemplate>
@@ -260,9 +252,9 @@
 
         <!-- ============================== ComboBox ============================== -->
         <ControlTheme x:Key="{x:Type ComboBox}" TargetType="ComboBox">
-            <Setter Property="Background" Value="{DynamicResource OreButtonBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource OrePanelBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource OreGrayDarkBrush}"/>
             <Setter Property="BorderThickness" Value="2"/>
             <Setter Property="CornerRadius" Value="0"/>
             <Setter Property="Padding" Value="10,5"/>
@@ -414,15 +406,23 @@
                                 </RepeatButton>
                             </Track.IncreaseButton>
                             <Thumb x:Name="PART_Thumb"
-                                   Width="14"
-                                   Height="18"
+                                   Width="20"
+                                   Height="20"
+                                   BorderBrush="Transparent"
+                                   BorderThickness="1"
                                    Background="{DynamicResource OreInkBrush}">
                                 <Thumb.Template>
                                     <ControlTemplate>
-                                        <Border Background="{TemplateBinding Background}"
-                                                BorderBrush="{DynamicResource OreButtonBorderBrush}"
-                                                BorderThickness="2"
-                                                CornerRadius="0"/>
+                                        <!-- 外圈留给键盘焦点描边；内圈保持设计稿的深色方框。 -->
+                                        <Border BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="{TemplateBinding BorderThickness}"
+                                                Padding="1"
+                                                CornerRadius="0">
+                                            <Border Background="{TemplateBinding Background}"
+                                                    BorderBrush="{DynamicResource OreButtonBorderBrush}"
+                                                    BorderThickness="2"
+                                                    CornerRadius="0"/>
+                                        </Border>
                                     </ControlTemplate>
                                 </Thumb.Template>
                             </Thumb>
@@ -434,12 +434,12 @@
 
         <!-- ============================== ToolTip ============================== -->
         <ControlTheme x:Key="{x:Type ToolTip}" TargetType="ToolTip">
-            <Setter Property="Background" Value="{DynamicResource OrePanelDeepBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}"/>
-            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="Background" Value="{DynamicResource OreInfoBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource OreAccentOnBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource OreInfoBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="CornerRadius" Value="0"/>
-            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="Padding" Value="8,4"/>
             <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}"/>
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="Template">
@@ -970,6 +970,9 @@
     <Style Selector="Button.small, Button.primary, Button.language-card, Button.pill, Button.round">
         <Setter Property="CornerRadius" Value="0"/>
     </Style>
+    <Style Selector="Button:focus-visible">
+        <Setter Property="BorderBrush" Value="{DynamicResource OreInkBrush}"/>
+    </Style>
     <Style Selector="Button /template/ ContentPresenter">
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="CornerRadius" Value="0"/>
@@ -1055,20 +1058,21 @@
     <!-- ============================== TextBox 状态 ============================== -->
     <Style Selector="TextBox">
         <Setter Property="CornerRadius" Value="0"/>
-        <Setter Property="Background" Value="{DynamicResource OreFieldBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource OreFieldBorderBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource OreInputBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OreInputBorderBrush}"/>
     </Style>
     <Style Selector="TextBox:pointerover">
-        <Setter Property="Background" Value="{DynamicResource OreFieldHoverBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource OreGrayMidBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource OreInputHoverBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OreInputBorderBrush}"/>
     </Style>
     <Style Selector="TextBox:focus">
-        <Setter Property="Background" Value="{DynamicResource OreFieldHoverBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource OreAccentHoverBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource OreInputFocusBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OreInkBrush}"/>
     </Style>
     <Style Selector="TextBox:disabled">
-        <Setter Property="Background" Value="{DynamicResource OreButtonDisabledBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource OreInkDimBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource OreInputDisabledBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OreInputPlaceholderBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OreInputBorderBrush}"/>
     </Style>
 
     <!-- ============================== CheckBox 状态 ============================== -->
@@ -1110,13 +1114,23 @@
 
     <!-- ============================== ComboBox 状态 ============================== -->
     <Style Selector="ComboBox:pointerover /template/ Border#PART_Border">
-        <Setter Property="Background" Value="{DynamicResource OreButtonHoverBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource OrePanelLightBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OreGrayMidBrush}"/>
     </Style>
     <Style Selector="ComboBox:pressed /template/ Border#PART_Border, ComboBox:dropdownopen /template/ Border#PART_Border">
-        <Setter Property="Background" Value="{DynamicResource OreButtonPressedBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource OrePanelDeepBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OreInkBrush}"/>
+    </Style>
+    <Style Selector="ComboBox:focus-visible /template/ Border#PART_Border">
+        <Setter Property="BorderBrush" Value="{DynamicResource OreInkBrush}"/>
     </Style>
     <Style Selector="ComboBox:disabled">
-        <Setter Property="Opacity" Value="0.55"/>
+        <Setter Property="Opacity" Value="1"/>
+        <Setter Property="Foreground" Value="{DynamicResource OreInputInkBrush}"/>
+    </Style>
+    <Style Selector="ComboBox:disabled /template/ Border#PART_Border">
+        <Setter Property="Background" Value="{DynamicResource OreInputDisabledBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OreInputBorderBrush}"/>
     </Style>
 
     <!-- ComboBoxItem 状态 -->
@@ -1137,6 +1151,9 @@
     </Style>
     <Style Selector="Slider:pressed /template/ Thumb#PART_Thumb">
         <Setter Property="Background" Value="{DynamicResource OreAccentHoverBrush}"/>
+    </Style>
+    <Style Selector="Slider:focus-visible /template/ Thumb#PART_Thumb">
+        <Setter Property="BorderBrush" Value="{DynamicResource OreInkBrush}"/>
     </Style>
     <Style Selector="Slider:disabled">
         <Setter Property="Opacity" Value="0.5"/>

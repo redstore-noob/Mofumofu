@@ -122,6 +122,15 @@ public static class OrePalette
             ["OreFieldHoverBrush"] = [light ? "#F4F6F9" : PanelDeep],
             ["OreFieldBorderBrush"] = [light ? "#6D6E70" : GrayMid],
 
+            // 输入框与禁用选择框使用浅灰面板 + 深色文字，对齐 OreUI 设计稿里的表单控件。
+            ["OreInputBrush"] = [light ? "#F4F6F9" : "#D0D1D4"],
+            ["OreInputHoverBrush"] = [light ? "#FFFFFF" : "#F4F6F9"],
+            ["OreInputFocusBrush"] = [light ? "#FFFFFF" : "#D0D1D4"],
+            ["OreInputDisabledBrush"] = [light ? "#E7E9EC" : "#B1B2B5"],
+            ["OreInputBorderBrush"] = [light ? "#6D6E70" : "#1E1E1F"],
+            ["OreInputInkBrush"] = ["#1E1E1F"],
+            ["OreInputPlaceholderBrush"] = [light ? "#6D6E70" : "#58585A"],
+
             ["OreListHoverBrush"] = [light ? "#E7E9EC" : Panel],
             ["OreListSelectedBrush"] = [light ? LightAccentSoft : AccentSoft],
 
