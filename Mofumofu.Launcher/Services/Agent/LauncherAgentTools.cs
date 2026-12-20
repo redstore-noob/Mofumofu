@@ -168,9 +168,11 @@ internal static class LauncherAgentTools
             string versions = Path.Combine(root, "versions");
             if (!Directory.Exists(versions)) return result;
 
+            HashSet<string> hiddenBaseIds = InstanceCatalog.GetHiddenBaseVersionIds(root);
             foreach (string directory in Directory.GetDirectories(versions))
             {
                 string id = Path.GetFileName(directory);
+                if (hiddenBaseIds.Contains(id)) continue;
                 string manifest = Path.Combine(directory, id + ".json");
                 if (!File.Exists(manifest)) continue;
 

@@ -1,10 +1,14 @@
 using System;
+using System.IO;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using MofuCore.Config;
+using Mofumofu.Launcher.Models;
+using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Views;
 using Xunit;
 using static Mofumofu.Launcher.Tests.InstancesPageFixture;
@@ -74,6 +78,59 @@ public sealed class InstanceListRowTests
             {
                 window.Close();
                 Dispatcher.UIThread.RunJobs();
+            }
+        });
+    }
+
+    [Fact]
+    public void BaseVersionInheritedByLoaderIsNotShownAsASecondInstance()
+    {
+        HeadlessUi.Run(() =>
+        {
+            ViewSmokeTests.Prepare();
+            string root = Path.Combine(AppContext.BaseDirectory, "test-data", "loader-base-" + Guid.NewGuid().ToString("N"));
+            string baseDirectory = Path.Combine(root, "versions", "1.20.1");
+            string loaderDirectory = Path.Combine(root, "versions", "fabric-1.20.1");
+            Directory.CreateDirectory(baseDirectory);
+            Directory.CreateDirectory(loaderDirectory);
+            File.WriteAllText(
+                Path.Combine(baseDirectory, "1.20.1.json"),
+                "{\"id\":\"1.20.1\",\"type\":\"release\",\"mainClass\":\"net.minecraft.client.main.Main\",\"libraries\":[]}");
+            File.WriteAllText(
+                Path.Combine(loaderDirectory, "fabric-1.20.1.json"),
+                "{\"id\":\"fabric-1.20.1\",\"type\":\"release\",\"inheritsFrom\":\"1.20.1\"," +
+                "\"mainClass\":\"net.fabricmc.loader.impl.launch.knot.KnotClient\"," +
+                "\"libraries\":[{\"name\":\"net.fabricmc:fabric-loader:0.16.0\"}]}");
+            YamlRead.SetPrimaryGameDirectory(root);
+            InstanceCatalog.ClearCaches();
+
+            var view = new InstancesView();
+            var window = new Window { Width = 1400, Height = 900, Content = view };
+            try
+            {
+                Show(window);
+                PumpUntilReady(view);
+
+                ListBox list = view.FindControl<ListBox>("InstanceList")!;
+                InstanceInfo instance = Assert.Single(list.Items.Cast<InstanceInfo>());
+                Assert.Equal("fabric-1.20.1", instance.Id);
+                Assert.Equal("Fabric", instance.Loader);
+            }
+            finally
+            {
+                window.Close();
+                Dispatcher.UIThread.RunJobs();
+                InstanceCatalog.ClearCaches();
+                try
+                {
+                    if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+                }
+                catch (IOException)
+                {
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
             }
         });
     }

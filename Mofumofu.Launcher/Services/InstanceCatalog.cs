@@ -38,8 +38,11 @@ public sealed record InstanceSnapshot(
     }
 }
 
-/// <summary>单个实例的稳定部分（版本名 / 加载器 / 版本类型），只在 version.json 变化时重算。</summary>
-internal sealed record InstanceSummary(string Version, string Loader, string Type);
+/// <summary>单个实例的稳定部分（版本名 / 加载器 / 版本类型 / 继承的父版本），只在 version.json 变化时重算。</summary>
+internal sealed record InstanceSummary(string Version, string Loader, string Type, string InheritsFrom);
+
+/// <summary>versions 下的一个版本目录及其解析出的摘要。</summary>
+internal sealed record VersionCatalogEntry(string Id, string JsonPath, long Stamp, InstanceSummary Summary);
 
 /// <summary>实例页需要的轻量事实：与底栏快照共用同一份解析缓存。</summary>
 public sealed record InstanceFacts(
@@ -281,48 +284,39 @@ public static class InstanceCatalog
         }
     }
 
-    /// <summary>统计某个游戏目录里大致有多少个实例：只看 versions 下带版本 JSON 的目录。</summary>
+    /// <summary>统计某个游戏目录里有多少个可见实例：只看 versions 下带版本 JSON 的目录，并隐藏被加载器继承的原版基础版本。</summary>
     public static int CountInstances(string root)
     {
         if (string.IsNullOrWhiteSpace(root)) return 0;
 
-        string versionsRoot;
-        try
-        {
-            versionsRoot = Path.Combine(root, "versions");
-            if (!Directory.Exists(versionsRoot)) return 0;
-        }
-        catch (Exception)
-        {
-            return 0;
-        }
+        List<VersionCatalogEntry> entries = LoadVersionEntries(root, new VersionLoader());
+        if (entries.Count == 0) return 0;
 
+        HashSet<string> hidden = FindHiddenBaseVersionIds(entries);
         int count = 0;
-        try
+        foreach (VersionCatalogEntry entry in entries)
         {
-            foreach (string directory in Directory.EnumerateDirectories(versionsRoot))
-            {
-                string id = Path.GetFileName(directory);
-                if (string.IsNullOrWhiteSpace(id)) continue;
-                if (id.StartsWith(".mofu-update-", StringComparison.OrdinalIgnoreCase)) continue;
-                if (!File.Exists(Path.Combine(directory, id + ".json"))) continue;
-                count++;
-            }
-        }
-        catch (Exception)
-        {
-            return count;
+            if (!hidden.Contains(entry.Id)) count++;
         }
 
         return count;
     }
 
-    /// <summary>扫描指定游戏目录下的实例。</summary>
-    public static IReadOnlyList<InstanceSnapshot> ScanDirectory(string root)
+    /// <summary>
+    /// 被加载器版本通过 inheritsFrom 引用的原版基础版本 ID（大小写不敏感）。
+    /// 这些目录只是加载器实例的依赖本体，不应作为独立实例再展示一份。
+    /// </summary>
+    internal static HashSet<string> GetHiddenBaseVersionIds(string root)
     {
-        var result = new List<InstanceSnapshot>();
-        if (string.IsNullOrWhiteSpace(root)) return result;
+        if (string.IsNullOrWhiteSpace(root)) return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        List<VersionCatalogEntry> entries = LoadVersionEntries(root, new VersionLoader());
+        return FindHiddenBaseVersionIds(entries);
+    }
+
+    private static List<VersionCatalogEntry> LoadVersionEntries(string root, VersionLoader versionLoader)
+    {
+        var result = new List<VersionCatalogEntry>();
         string versionsRoot;
         try
         {
@@ -344,14 +338,13 @@ public static class InstanceCatalog
             return result;
         }
 
-        var versionLoader = new VersionLoader();
         foreach (string directory in directories)
         {
-            var id = Path.GetFileName(directory);
+            string id = Path.GetFileName(directory);
             if (string.IsNullOrWhiteSpace(id)) continue;
             if (id.StartsWith(".mofu-update-", StringComparison.OrdinalIgnoreCase)) continue;
 
-            var jsonPath = Path.Combine(directory, id + ".json");
+            string jsonPath = Path.Combine(directory, id + ".json");
             long stamp;
             try
             {
@@ -364,14 +357,63 @@ public static class InstanceCatalog
             }
 
             InstanceSummary summary = ResolveSummary(versionLoader, root, id, jsonPath, stamp);
+            result.Add(new VersionCatalogEntry(id, jsonPath, stamp, summary));
+        }
 
+        return result;
+    }
+
+    /// <summary>
+    /// 找出需要隐藏的基础版本：某个加载器版本继承了它，且它自己不是加载器版本。
+    /// 例如 fabric-loader-1.21 的 inheritsFrom 指向 1.21，就只保留 fabric 实例，隐藏 1.21 本体。
+    /// </summary>
+    private static HashSet<string> FindHiddenBaseVersionIds(IReadOnlyList<VersionCatalogEntry> entries)
+    {
+        var hidden = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (entries.Count == 0) return hidden;
+
+        var byId = new Dictionary<string, VersionCatalogEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (VersionCatalogEntry entry in entries)
+        {
+            byId[entry.Id] = entry;
+        }
+
+        foreach (VersionCatalogEntry entry in entries)
+        {
+            string parentId = entry.Summary.InheritsFrom;
+            if (string.IsNullOrWhiteSpace(parentId)) continue;
+            if (string.Equals(entry.Summary.Loader, "Vanilla", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!byId.TryGetValue(parentId, out VersionCatalogEntry? parent)) continue;
+            if (string.Equals(parent.Id, entry.Id, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!string.Equals(parent.Summary.Loader, "Vanilla", StringComparison.OrdinalIgnoreCase)) continue;
+            hidden.Add(parent.Id);
+        }
+
+        return hidden;
+    }
+
+    /// <summary>扫描指定游戏目录下的实例，被加载器继承的原版基础版本不会重复出现在结果里。</summary>
+    public static IReadOnlyList<InstanceSnapshot> ScanDirectory(string root)
+    {
+        var result = new List<InstanceSnapshot>();
+        if (string.IsNullOrWhiteSpace(root)) return result;
+
+        List<VersionCatalogEntry> entries = LoadVersionEntries(root, new VersionLoader());
+        if (entries.Count == 0) return result;
+
+        HashSet<string> hidden = FindHiddenBaseVersionIds(entries);
+        foreach (VersionCatalogEntry entry in entries)
+        {
+            if (hidden.Contains(entry.Id)) continue;
+
+            InstanceSummary summary = entry.Summary;
             result.Add(new InstanceSnapshot(
-                id,
-                id,
+                entry.Id,
+                entry.Id,
                 summary.Version,
                 summary.Loader,
-                SafeLastWriteTime(jsonPath),
-                CountFiles(ContentDirectoryFor(root, id, "mods")),
+                SafeLastWriteTime(entry.JsonPath),
+                CountFiles(ContentDirectoryFor(root, entry.Id, "mods")),
                 IconUriFor(summary.Loader)));
         }
 
@@ -452,7 +494,7 @@ public static class InstanceCatalog
             summary = LoadInheritedSummary(versionLoader, root, id);
         }
 
-        summary ??= new InstanceSummary(id, "Vanilla", "release");
+        summary ??= new InstanceSummary(id, "Vanilla", "release", string.Empty);
         if (failed) return summary;
 
         lock (SummaryGate)
@@ -491,11 +533,11 @@ public static class InstanceCatalog
         {
             // 自己的 JSON 只做了继承声明：加载器信息在父版本里，必须走完整链。
             needsFullLoad = true;
-            return new InstanceSummary(version, "Vanilla", type);
+            return new InstanceSummary(version, "Vanilla", type, inheritsFrom);
         }
 
         string loader = DetectLoader(mainClass, EnumerateLibraryNames(root));
-        return new InstanceSummary(version, loader, type);
+        return new InstanceSummary(version, loader, type, inheritsFrom);
     }
 
     private static InstanceSummary LoadInheritedSummary(VersionLoader versionLoader, string root, string id)
@@ -503,16 +545,17 @@ public static class InstanceCatalog
         try
         {
             var profile = versionLoader.TryLoad(root, id);
-            if (profile is null) return new InstanceSummary(id, "Vanilla", "release");
+            if (profile is null) return new InstanceSummary(id, "Vanilla", "release", string.Empty);
 
             var source = string.IsNullOrWhiteSpace(profile.SourceId) ? id : profile.SourceId;
             var version = string.IsNullOrWhiteSpace(profile.InheritsFrom) ? source : profile.InheritsFrom;
             var type = string.IsNullOrWhiteSpace(profile.VersionType) ? "release" : profile.VersionType;
-            return new InstanceSummary(version, DetectLoader(profile), type);
+            return new InstanceSummary(version, DetectLoader(profile), type,
+                profile.InheritsFrom?.Trim() ?? string.Empty);
         }
         catch (Exception)
         {
-            return new InstanceSummary(id, "Vanilla", "release");
+            return new InstanceSummary(id, "Vanilla", "release", string.Empty);
         }
     }
 

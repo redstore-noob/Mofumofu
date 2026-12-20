@@ -25,8 +25,8 @@ public sealed class InstanceCatalogPerformanceTests : IDisposable
     private const int ModdedInstances = 8;
     private const int ParentLibraryCount = 600;
 
-    /// <summary>父版本本身也是一个可启动实例，扫描结果里会带上它。</summary>
-    private const int TotalInstances = VanillaInstances + ModdedInstances + 1;
+    /// <summary>父版本被加载器实例继承，只作为基础本体，不再单独计为一个可见实例。</summary>
+    private const int TotalInstances = VanillaInstances + ModdedInstances;
 
     private readonly string _root;
     private readonly string _previousDataRoot;
@@ -69,6 +69,8 @@ public sealed class InstanceCatalogPerformanceTests : IDisposable
         IReadOnlyList<InstanceSnapshot> snapshots = InstanceCatalog.ScanDirectory(_root);
 
         Assert.Equal(TotalInstances, snapshots.Count);
+        Assert.DoesNotContain(snapshots, item => item.Id == "1.20.1");
+        Assert.Equal(TotalInstances, InstanceCatalog.CountInstances(_root));
 
         InstanceSnapshot fabric = snapshots.Single(item => item.Id == "fabric-0");
         Assert.Equal("1.20.1", fabric.Version);

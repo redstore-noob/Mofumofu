@@ -85,11 +85,13 @@ internal static class WidgetBackend
                 var versionsRoot = Path.Combine(GameDirectory, "versions");
                 if (!Directory.Exists(versionsRoot)) return result;
 
+                var hiddenBaseIds = InstanceCatalog.GetHiddenBaseVersionIds(GameDirectory);
                 foreach (var directory in Directory.GetDirectories(versionsRoot))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
 
                     var id = Path.GetFileName(directory);
+                    if (hiddenBaseIds.Contains(id)) continue;
                     var jsonPath = Path.Combine(directory, id + ".json");
                     if (!File.Exists(jsonPath)) continue;
 

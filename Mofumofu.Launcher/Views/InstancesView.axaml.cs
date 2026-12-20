@@ -272,11 +272,14 @@ public partial class InstancesView : UserControl, IRetainedPage
                 return false;
             }
 
+            // 加载器版本会继承原版本体目录；本体只是依赖，不再作为独立实例展示。
+            HashSet<string> hiddenBaseIds = InstanceCatalog.GetHiddenBaseVersionIds(_gameDirectory);
             string unknown = L.T("Instances.Detail.Unknown", "未记录");
             foreach (string directory in directories)
             {
                 string id = Path.GetFileName(directory);
                 if (id.StartsWith(".mofu-update-", StringComparison.OrdinalIgnoreCase)) continue;
+                if (hiddenBaseIds.Contains(id)) continue;
 
                 try
                 {

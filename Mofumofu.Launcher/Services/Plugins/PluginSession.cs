@@ -1252,10 +1252,12 @@ internal sealed class PluginSession : IDisposable
             string versions = Path.Combine(gameRoot, "versions");
             if (Directory.Exists(versions) == false) return result;
 
+            HashSet<string> hiddenBaseIds = InstanceCatalog.GetHiddenBaseVersionIds(gameRoot);
             foreach (string directory in Directory.GetDirectories(versions))
             {
                 string id = Path.GetFileName(directory);
-                if (string.IsNullOrWhiteSpace(id) || !File.Exists(Path.Combine(directory, id + ".json"))) continue;
+                if (string.IsNullOrWhiteSpace(id) || hiddenBaseIds.Contains(id)) continue;
+                if (!File.Exists(Path.Combine(directory, id + ".json"))) continue;
                 result.Add(new InstanceInfo(id, id, id, string.Empty, null, TimeSpan.Zero, 0, 0, 0));
             }
         }

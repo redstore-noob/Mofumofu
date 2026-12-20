@@ -1194,11 +1194,12 @@ internal static partial class ToolPages
                 return list;
             }
             int maximumMemoryMb = YamlRead.LoadGlobalLaunchSettings().MaximumMemoryMb;
+            HashSet<string> hiddenBaseIds = InstanceCatalog.GetHiddenBaseVersionIds(text);
             string[] directories = Directory.GetDirectories(path);
             foreach (string text2 in directories)
             {
                 string fileName = Path.GetFileName(text2);
-                if (string.IsNullOrWhiteSpace(fileName))
+                if (string.IsNullOrWhiteSpace(fileName) || hiddenBaseIds.Contains(fileName))
                 {
                     continue;
                 }
