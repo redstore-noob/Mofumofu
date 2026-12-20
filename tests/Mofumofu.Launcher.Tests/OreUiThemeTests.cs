@@ -3,6 +3,8 @@ using System.IO;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -11,6 +13,7 @@ using MofuCore.Config;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Wallpaper;
 using Mofumofu.Launcher.Views;
+using Mofumofu.Launcher.Views.ControlGallery;
 using NekoUI.Controls;
 using NekoUI.Services;
 using OreUI.Services;
@@ -773,6 +776,73 @@ public class OreUiThemeTests
                 Assert.True(icon.Background is null or ISolidColorBrush { Color.A: 0 });
                 Assert.Equal(new Thickness(0), icon.BorderThickness);
 
+                window.Close();
+            }
+            finally
+            {
+                settings.Theme = originalTheme;
+                settings.UiStyle = originalStyle;
+                ThemeManager.Apply(originalTheme, LocalSettings.Current.AccentColor);
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData("dark", false)]
+    [InlineData("light", true)]
+    public void OreUiButtonHighlightIsATintFadeInsteadOfAnOpaqueLine(string theme, bool light)
+    {
+        HeadlessUi.Run(() =>
+        {
+            var settings = LocalSettings.Current;
+            string originalStyle = settings.UiStyle;
+            string originalTheme = settings.Theme;
+            try
+            {
+                settings.Theme = theme;
+                settings.UiStyle = "oreui";
+                ThemeManager.Apply(theme, "klein");
+
+                NekoWindow window = ControlGalleryWindows.CreateOreGalleryWindow(light);
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                window.Measure(new Size(1080, 780));
+                window.Arrange(new Rect(0, 0, 1080, 780));
+                Dispatcher.UIThread.RunJobs();
+
+                var buttons = window.GetVisualDescendants().OfType<Button>().ToList();
+                Button primary = buttons.Single(button => button.Name == "SamplePrimaryButton");
+                Button normal = buttons.Single(button => Equals(button.Content, "默认按钮"));
+                Button danger = buttons.Single(button => Equals(button.Content, "Danger"));
+                ToggleButton checkedToggle = window.GetVisualDescendants().OfType<ToggleButton>()
+                    .Single(button => Equals(button.Content, "已选中"));
+
+                foreach (Button button in new Button[] { primary, normal, danger, checkedToggle })
+                {
+                    Border highlight = button.GetVisualDescendants().OfType<Border>()
+                        .Single(border => border.Name == "PART_Highlight");
+                    LinearGradientBrush fade = Assert.IsType<LinearGradientBrush>(highlight.Background);
+                    Assert.Equal(3, fade.GradientStops.Count);
+
+                    Color top = fade.GradientStops[0].Color;
+                    Color middle = fade.GradientStops[1].Color;
+                    Color bottom = fade.GradientStops[2].Color;
+                    // 白色只作为半透明提亮层：叠在按钮当前底色上会得到该色系的浅色，而不是实心白条。
+                    Assert.Equal(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF), top);
+                    Assert.Equal(Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF), middle);
+                    Assert.Equal(Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF), bottom);
+                    Assert.Equal(0d, fade.GradientStops[0].Offset, 3);
+                    Assert.Equal(0.45d, fade.GradientStops[1].Offset, 3);
+                    Assert.Equal(1d, fade.GradientStops[2].Offset, 3);
+                    Assert.True(highlight.Bounds.Height > 2,
+                        "高光应有足够高度显示由亮到透明的过渡，而不是停留在原来的 2px 细线。");
+                }
+
+                using var frame = window.CaptureRenderedFrame();
+                Assert.NotNull(frame);
+                frame!.Save(
+                    Path.Combine(AppContext.BaseDirectory, $"oreui-highlight-{theme}.png"),
+                    Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
                 window.Close();
             }
             finally

@@ -117,7 +117,6 @@ public static class OrePalette
             ["OreButtonPressedBrush"] = [light ? "#8C8D90" : Panel],
             ["OreButtonDisabledBrush"] = [light ? "#E7E9EC" : "#2A2B2C"],
             ["OreButtonBorderBrush"] = [light ? "#59595B" : Backdrop],
-            ["OreButtonHighlightBrush"] = [light ? "#F4F6F9" : "#6A6B6D"],
 
             ["OreFieldBrush"] = [light ? "#FFFFFF" : Backdrop],
             ["OreFieldHoverBrush"] = [light ? "#F4F6F9" : PanelDeep],

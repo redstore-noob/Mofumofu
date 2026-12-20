@@ -39,8 +39,17 @@
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="0">
                             <Panel>
-                                <Border x:Name="PART_Highlight" Height="2" VerticalAlignment="Top" Margin="2,2,2,0"
-                                        Background="{DynamicResource OreButtonHighlightBrush}"/>
+                                <!-- 顶部高光用自身底色透出的半透明白色渐变：叠在哪个状态的底色上，
+                                     就提亮成哪个颜色的浅色版本，并向下自然淡出，不再是一条硬白线。 -->
+                                <Border x:Name="PART_Highlight" Height="12" VerticalAlignment="Top" Margin="2,2,2,0">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                                            <GradientStop Offset="0" Color="#66FFFFFF"/>
+                                            <GradientStop Offset="0.45" Color="#1FFFFFFF"/>
+                                            <GradientStop Offset="1" Color="#00FFFFFF"/>
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
                                 <ContentPresenter x:Name="PART_ContentPresenter"
                                                   Content="{TemplateBinding Content}"
                                                   ContentTemplate="{TemplateBinding ContentTemplate}"
