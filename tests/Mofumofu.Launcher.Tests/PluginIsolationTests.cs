@@ -329,6 +329,47 @@ public sealed class PluginIsolationTests : IDisposable
         Assert.Null(runtime.Session);
     }
 
+    /// <summary>
+    /// 工作进程必须关掉系统的崩溃接管。
+    /// Windows 错误报告（WER）接管崩溃后会克隆一份工作进程映像去读崩溃进程的内存，
+    /// 那份克隆体既杀不掉（taskkill 报「拒绝访问」），又会一直占着 Mofumofu.PluginHost.dll 的文件锁，
+    /// 结果是 dotnet build 复制不了工作进程产物（MSB3021 / MSB3027）、安装器也覆盖不掉旧文件。
+    /// </summary>
+    [Fact]
+    public void Worker_disables_the_system_crash_handler()
+    {
+        if (OperatingSystem.IsWindows() == false) return;
+
+        InstallPlugin("crashmode", "AdversaryFixture", "readonly", ["baseline"]);
+        PluginManager.Rescan();
+        PluginRuntime runtime = WaitFor("crashmode",
+            r => r.State is PluginRuntimeState.Loaded or PluginRuntimeState.Error, 25);
+        Assert.True(runtime.State == PluginRuntimeState.Loaded, $"工作进程没有正常启动：{runtime.State} {runtime.Error}");
+
+        string log = Path.Combine(_root, "Mofumofu", "plugin", "crashmode", "worker.log");
+        Assert.True(File.Exists(log), "工作进程没有写出启动日志");
+        Assert.Contains("crashhandler=disabled", File.ReadAllText(log));
+    }
+
+    /// <summary>
+    /// 硬崩溃（栈溢出）之后不能留下把工作进程产物锁住的残留进程。
+    /// 锁还在的话，dotnet build 复制不了 PluginHost 目录、安装器也覆盖不掉旧文件。
+    /// </summary>
+    [Fact]
+    public void Hard_crash_does_not_lock_the_worker_payload()
+    {
+        if (OperatingSystem.IsWindows() == false) return;
+
+        InstallPlugin("hardcrash", "AdversaryFixture", "readonly", ["crash-stackoverflow"]);
+        PluginManager.Rescan();
+        PluginRuntime runtime = WaitFor("hardcrash", r => r.State == PluginRuntimeState.Error, 25);
+        Assert.Equal(PluginRuntimeState.Error, runtime.State);
+
+        // 错误报告要过几秒才会克隆出那份残留映像，它一出现就会锁住工作进程产物。
+        Thread.Sleep(6000);
+        Assert.False(WorkerPayloadIsLocked(), "崩溃后工作进程产物仍被残留进程锁住");
+    }
+
     [Fact]
     public void Plugin_stuck_in_init_is_killed_by_timeout_and_marked_error()
     {
@@ -439,6 +480,26 @@ public sealed class PluginIsolationTests : IDisposable
         catch
         {
             return 0;
+        }
+    }
+
+    /// <summary>工作进程产物是不是还被别的进程锁着（残留的崩溃克隆体会锁住它，导致构建 / 安装失败）。</summary>
+    private static bool WorkerPayloadIsLocked()
+    {
+        string payload = Path.Combine(AppContext.BaseDirectory, "PluginHost", "Mofumofu.PluginHost.dll");
+        if (File.Exists(payload) == false) return false;
+        try
+        {
+            using FileStream stream = new FileStream(payload, FileMode.Open, FileAccess.Write, FileShare.None);
+            return false;
+        }
+        catch (IOException)
+        {
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 }

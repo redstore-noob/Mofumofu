@@ -579,15 +579,20 @@ public static class PluginManager
         void Apply()
         {
             PluginRuntime? runtime = ById(session.PluginId);
-            if (runtime is null || ReferenceEquals(runtime.Session, session) == false) return;
+            if (runtime is not null && ReferenceEquals(runtime.Session, session))
+            {
+                runtime.Session = null;
+                runtime.State = PluginRuntimeState.Error;
+                runtime.Error = reason;
+                PluginLog.Host($"{session.PluginId} 工作进程结束：{reason}");
+                PluginsChanged?.Invoke();
+            }
 
-            runtime.Session = null;
-            runtime.State = PluginRuntimeState.Error;
-            runtime.Error = reason;
+            // 会话一定要回收，哪怕运行时已经换掉了这个会话（插件重装 / 重扫）：
+            // 早退的话工作进程的 Job 句柄会一直留在宿主里，
+            // 插件自己拉起的子孙进程与系统错误报告克隆体就永远等不到「关掉 Job 即终止」。
             session.Terminated -= OnSessionTerminated;
-            PluginLog.Host($"{session.PluginId} 工作进程结束：{reason}");
             TryDispose(session);
-            PluginsChanged?.Invoke();
         }
 
         PluginUiDispatch.PostOrRun(Apply);

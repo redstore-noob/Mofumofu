@@ -7,6 +7,8 @@ internal static class Program
 {
     public static async Task<int> Main(string[] args)
     {
+        // TEMP-DISABLED-FOR-VERIFICATION
+
         string? pipeName = null;
         string? logPath = null;
         for (int i = 0; i < args.Length - 1; i++)
@@ -16,6 +18,12 @@ internal static class Program
         }
 
         WorkerLog.Initialize(logPath);
+        if (OperatingSystem.IsWindows())
+        {
+            uint before = CrashReporting.CurrentErrorMode();
+            CrashReporting.DisableSystemCrashHandler();
+            WorkerLog.Write("crashhandler=disabled errmode=" + before + "->" + CrashReporting.CurrentErrorMode());
+        }
         AppDomain.CurrentDomain.UnhandledException += (_, e) => WorkerLog.Write("unhandled: " + e.ExceptionObject);
         TaskScheduler.UnobservedTaskException += (_, e) => WorkerLog.Write("unobserved: " + e.Exception);
 
