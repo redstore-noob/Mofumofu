@@ -28,44 +28,10 @@ public partial class AccountView
     {
         _accounts.Clear();
         string selected = LocalSettings.Current.SelectedAccountName;
-        HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
 
         try
         {
-            var handle = new MinecraftTokenHandle();
-            foreach (MicrosoftAccount account in handle.LoadMicrosoftAccounts())
-            {
-                if (string.IsNullOrWhiteSpace(account.Username) || !names.Add(account.Username)) continue;
-                _accounts.Add(new AccountRow(account.Username, true, false)
-                {
-                    Uuid = account.Uuid,
-                    CustomSkinPath = SkinTextureService.ExistingCustomSkin(account.Username),
-                    LocalCapePath = SkinTextureService.ExistingCape(account.Username),
-                });
-            }
-
-            foreach (AuthlibCredential credential in handle.LoadAuthlibCredentials())
-            {
-                string name = string.IsNullOrWhiteSpace(credential.ProfileName)
-                    ? credential.Username
-                    : credential.ProfileName;
-                if (string.IsNullOrWhiteSpace(name) || !names.Add(name)) continue;
-                _accounts.Add(new AccountRow(name, false, false)
-                {
-                    CustomSkinPath = SkinTextureService.ExistingCustomSkin(name),
-                    LocalCapePath = SkinTextureService.ExistingCape(name),
-                });
-            }
-
-            foreach (string name in handle.LoadOfflineAccounts())
-            {
-                if (string.IsNullOrWhiteSpace(name) || !names.Add(name)) continue;
-                _accounts.Add(new AccountRow(name, false, false)
-                {
-                    CustomSkinPath = SkinTextureService.ExistingCustomSkin(name),
-                    LocalCapePath = SkinTextureService.ExistingCape(name),
-                });
-            }
+            foreach (AccountRow row in AccountDirectory.Load()) _accounts.Add(row);
         }
         catch (Exception error)
         {

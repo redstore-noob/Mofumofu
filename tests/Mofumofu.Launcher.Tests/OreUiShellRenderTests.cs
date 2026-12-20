@@ -11,9 +11,11 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MofuCore.Config;
 using Mofumofu.Launcher.Localization;
+using Mofumofu.Launcher.Models;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Wallpaper;
 using Mofumofu.Launcher.Views;
+using Mofumofu.Skin3D;
 using NekoUI.Controls;
 using Xunit;
 
@@ -97,6 +99,75 @@ public sealed class OreUiShellRenderTests
         });
     }
 
+    [Fact]
+    public void HomeSkinWidgetShowsSelectedAccountInOreUiDarkAndLight()
+    {
+        HeadlessUi.Run(() =>
+        {
+            using var env = new RenderEnv("OrePreview");
+            var originalSnapshot = SelectedSkinState.Current;
+            try
+            {
+                byte[] png = File.ReadAllBytes(AssetPath("alex.png"));
+                var texture = new SkinTexture(
+                    "OrePreview",
+                    "data:image/png;base64," + Convert.ToBase64String(png),
+                    null,
+                    Slim: true,
+                    Source: "oreui-render-test");
+                SelectedSkinState.Publish("OrePreview", texture, modelOverride: true);
+
+                MainWindow window = env.Window;
+                Assert.True(WaitForSkin(window), "主页皮肤小组件应加载并显示当前所选账号的 3D 皮肤");
+
+                var viewer = window.GetVisualDescendants().OfType<SkinView3D>().Single(v => v.HasSkin);
+                Assert.Equal(SkinModel.Slim, viewer.ResolvedModel);
+                Assert.True(viewer.IsVisible);
+                Assert.True(viewer.Bounds.Width > 80 && viewer.Bounds.Height > 80);
+                Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "OrePreview");
+                Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "纤细模型");
+                SaveFrame(window, "oreui-home-skin-dark.png");
+
+                LocalSettings.Current.Theme = "light";
+                ThemeManager.Apply("light", "klein");
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(WaitForSkin(window), "浅色主题重建小组件后应仍显示当前账号的 3D 皮肤");
+                var lightViewer = window.GetVisualDescendants().OfType<SkinView3D>().Single(v => v.HasSkin);
+                Assert.Equal(SkinModel.Slim, lightViewer.ResolvedModel);
+                Assert.True(lightViewer.IsVisible);
+                SaveFrame(window, "oreui-home-skin-light.png");
+            }
+            finally
+            {
+                if (originalSnapshot is null) SelectedSkinState.Clear();
+                else SelectedSkinState.Publish(originalSnapshot.AccountName, originalSnapshot.Texture,
+                    originalSnapshot.ModelOverride);
+            }
+        });
+    }
+
+    private static string AssetPath(string fileName)
+    {
+        for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (!File.Exists(Path.Combine(dir.FullName, "Mofumofu.slnx"))) continue;
+            return Path.Combine(dir.FullName, "Mofumofu.Launcher", "Assets", "Skins", fileName);
+        }
+        throw new FileNotFoundException("找不到仓库根目录或内置皮肤：" + fileName);
+    }
+
+    private static bool WaitForSkin(MainWindow window)
+    {
+        for (int attempt = 0; attempt < 120; attempt++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            if (window.GetVisualDescendants().OfType<SkinView3D>().Any(viewer => viewer.HasSkin))
+                return true;
+            Thread.Sleep(50);
+        }
+        return false;
+    }
+
     private static Color SolidColorOf(IBrush? brush) =>
         Assert.IsAssignableFrom<ISolidColorBrush>(brush).Color;
 
@@ -151,9 +222,17 @@ public sealed class OreUiShellRenderTests
         private readonly int _wLast;
         private readonly bool _wShuffle;
         private readonly List<string> _wImages;
+        private readonly int _originalLayoutVersion;
+        private readonly int _originalActivePage;
+        private readonly int _originalGridColumns;
+        private readonly int _originalGridRows;
+        private readonly bool _originalFreeScroll;
+        private readonly string _originalSelectedAccount;
+        private readonly List<DesktopWidgetPage> _originalPages;
+        private readonly List<DesktopWidgetPlacement> _originalWidgets;
         public MainWindow Window { get; }
 
-        public RenderEnv()
+        public RenderEnv(string? previewAccount = null)
         {
             _settings = LocalSettings.Current;
             _originalStyle = _settings.UiStyle;
@@ -175,6 +254,16 @@ public sealed class OreUiShellRenderTests
             _wLast = _wallpaper.LastIndex;
             _wShuffle = _wallpaper.Shuffle;
             _wImages = _wallpaper.Images.ToList();
+            _originalLayoutVersion = _settings.DesktopLayoutVersion;
+            _originalActivePage = _settings.ActiveDesktopWidgetPage;
+            _originalGridColumns = _settings.HomeGridColumns;
+            _originalGridRows = _settings.HomeGridRows;
+            _originalFreeScroll = _settings.HomeFreeScroll;
+            _originalSelectedAccount = _settings.SelectedAccountName;
+            _originalPages = ClonePages(_settings.DesktopWidgetPages);
+            _originalWidgets = ClonePlacements(_settings.DesktopWidgets);
+            _settings.DesktopWidgetPages = ClonePages(_originalPages);
+            _settings.DesktopWidgets = ClonePlacements(_originalWidgets);
 
             _root = Directory.CreateDirectory(Path.Combine(
                 AppContext.BaseDirectory, "test-data", "oreui-shell-" + Guid.NewGuid().ToString("N")));
@@ -191,6 +280,27 @@ public sealed class OreUiShellRenderTests
             _settings.UiStyle = "oreui";
             _settings.Theme = "dark";
             ThemeManager.Apply("dark", "klein");
+
+            if (previewAccount is not null)
+            {
+                var widgets = new List<DesktopWidgetPlacement>
+                {
+                    new() { Id = "clock", X = 16, Y = 0, W = 4, H = 2 },
+                    new() { Id = "calendar", X = 11, Y = 0, W = 5, H = 4 },
+                    new() { Id = "countdown", X = 1, Y = 4, W = 4, H = 3 },
+                    new() { Id = "luck", X = 16, Y = 3, W = 4, H = 3 },
+                    new() { Id = "skin", X = 5, Y = 4, W = 4, H = 4 },
+                };
+                _settings.DesktopWidgetPages = new List<DesktopWidgetPage>
+                {
+                    new() { Id = "page-1", Name = "1", Widgets = widgets },
+                };
+                _settings.DesktopWidgets = widgets;
+                _settings.ActiveDesktopWidgetPage = 0;
+                _settings.DesktopLayoutVersion = 5;
+                _settings.SelectedAccountName = previewAccount;
+                GameState.ClearAccount();
+            }
 
             Window = new MainWindow { AnimationsEnabled = false, Width = 1400, Height = 900 };
             Window.Show();
@@ -217,6 +327,15 @@ public sealed class OreUiShellRenderTests
             _settings.UiStyle = _originalStyle;
             _settings.Theme = _originalTheme;
             _settings.UiAnimations = _originalUiAnimations;
+            _settings.DesktopLayoutVersion = _originalLayoutVersion;
+            _settings.ActiveDesktopWidgetPage = _originalActivePage;
+            _settings.HomeGridColumns = _originalGridColumns;
+            _settings.HomeGridRows = _originalGridRows;
+            _settings.HomeFreeScroll = _originalFreeScroll;
+            _settings.SelectedAccountName = _originalSelectedAccount;
+            _settings.DesktopWidgetPages = ClonePages(_originalPages);
+            _settings.DesktopWidgets = ClonePlacements(_originalWidgets);
+            GameState.ClearAccount();
             ThemeManager.Apply(_originalTheme, _settings.AccentColor);
             _wallpaper.Enabled = _wEnabled;
             _wallpaper.Mode = _wMode;
@@ -233,5 +352,23 @@ public sealed class OreUiShellRenderTests
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+
+        private static List<DesktopWidgetPage> ClonePages(IEnumerable<DesktopWidgetPage> pages) =>
+            pages.Select(page => new DesktopWidgetPage
+            {
+                Id = page.Id,
+                Name = page.Name,
+                Widgets = ClonePlacements(page.Widgets),
+            }).ToList();
+
+        private static List<DesktopWidgetPlacement> ClonePlacements(IEnumerable<DesktopWidgetPlacement> widgets) =>
+            widgets.Select(widget => new DesktopWidgetPlacement
+            {
+                Id = widget.Id,
+                X = widget.X,
+                Y = widget.Y,
+                W = widget.W,
+                H = widget.H,
+            }).ToList();
     }
 }

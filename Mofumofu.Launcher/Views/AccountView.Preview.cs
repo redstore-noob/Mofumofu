@@ -33,6 +33,7 @@ public partial class AccountView
         _nativeSkinSource = null;
         _nativeCapeSource = null;
         NativeSkinViewer.Clear();
+        SelectedSkinState.Publish(string.Empty, null, null);
         UpdateCapeSwitch();
     }
 
@@ -51,6 +52,8 @@ public partial class AccountView
 
         // 解析期间保留上一张皮肤，但立即切换名称和部件状态。
         _skinTexture = null;
+        // 旧贴图 / 模型选择不再是当前已提交的外观；首页不能继续命中过期快照。
+        SelectedSkinState.Clear();
         PushSkinInfo();
 
         SkinTexture? texture = null;
@@ -186,6 +189,8 @@ public partial class AccountView
         }
 
         PushCapeState();
+        // 首页组件与账户页共用一次成功解析的贴图，也同步模型下拉仅存在于本页会话的选择。
+        SelectedSkinState.Publish(row.Name, _skinTexture, _modelChoice);
     }
 
     // ---------------- 皮肤操作按钮 ----------------
