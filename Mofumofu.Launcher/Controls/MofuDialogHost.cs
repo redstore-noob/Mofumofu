@@ -21,6 +21,9 @@ public class MofuDialogHost : Panel
     private bool _dismissOnBackdrop;
     private bool _closing;
     private bool _popover;
+    // 每次展示 / 开始关闭都递增；延迟收尾只在版本仍匹配时生效，
+    // 防止旧弹层的 160ms 收尾计时器把紧接着弹出的新弹层一起清掉。
+    private int _lifecycle;
     private RelativePoint _origin = new(0.5, 0.5, RelativeUnit.Relative);
 
     public DialogManager Manager { get; }
@@ -38,6 +41,7 @@ public class MofuDialogHost : Panel
     internal void Present(Control card, bool dismissOnBackdrop, Control? anchor = null)
     {
         Children.Clear();
+        _lifecycle++;
         _closing = false;
         _dismissOnBackdrop = dismissOnBackdrop;
         _card = card;
@@ -146,6 +150,7 @@ public class MofuDialogHost : Panel
         if (hostWidth <= 0 || hostHeight <= 0) return false;
 
         Children.Clear();
+        _lifecycle++;
         _closing = false;
         _dismissOnBackdrop = dismissOnBackdrop;
         _card = card;
@@ -260,6 +265,7 @@ public class MofuDialogHost : Panel
     {
         if (!IsVisible || _closing) return;
         _closing = true;
+        int lifecycle = ++_lifecycle;
 
         // 简单淡出：只淡出压暗层，让模糊层保持稳定；浮层与居中弹窗都缩回弹出原点。
         if (_scrimDim is not null) _scrimDim.Opacity = 0;
@@ -278,15 +284,18 @@ public class MofuDialogHost : Panel
         // 关闭动画被总开关关掉时直接收尾，不再空等 160ms 的收起计时器。
         if (!UiAnimations.Enabled)
         {
-            CompleteDismiss();
+            CompleteDismiss(lifecycle);
             return;
         }
 
-        DispatcherTimer.RunOnce(CompleteDismiss, TimeSpan.FromMilliseconds(160));
+        DispatcherTimer.RunOnce(() => CompleteDismiss(lifecycle), TimeSpan.FromMilliseconds(160));
     }
 
-    private void CompleteDismiss()
+    private void CompleteDismiss(int lifecycle)
     {
+        // 关闭动画期间宿主已被新弹层复用：这次收尾作废，不能清掉新内容。
+        if (lifecycle != _lifecycle || !_closing) return;
+
         Children.Clear();
         _card = null;
         _scrimDim = null;
