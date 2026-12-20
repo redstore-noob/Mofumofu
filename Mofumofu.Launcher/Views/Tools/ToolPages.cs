@@ -60,6 +60,8 @@ internal static partial class ToolPages
                 return new ModpackStudioPage();
             case "seedmap":
                 return new SeedMapPage();
+            case "resourcepack":
+                return new ResourcePackStudioPage();
         }
 
         var content = new ToolCardGrid
@@ -69,9 +71,6 @@ internal static partial class ToolPages
         };
         switch (toolId)
         {
-            case "resourcepack":
-                BuildResourcePackPage(content);
-                break;
             case "gradient":
                 BuildGradientPage(content);
                 break;

@@ -19,7 +19,7 @@ public class ResourcePackMake
     public const string PackMetaName = "pack.mcmeta";
     public const string PackIconName = "pack.png";
 
-    private static readonly byte[] PngMagic = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    internal static readonly byte[] PngMagic = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     private static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -55,6 +55,9 @@ public class ResourcePackMake
     public static string DraftDirectory => Path.Combine(__dataRoot, "Mofumofu", "resourcepack-draft");
 
     public static string DraftFilePath => Path.Combine(DraftDirectory, "draft.json");
+
+    /// <summary>多草稿槽目录：每个槽是一个 {id}.json。</summary>
+    public static string DraftsDirectory => Path.Combine(__dataRoot, "Mofumofu", "resourcepack-drafts");
 
     public static ResourcePackProject CreateDraft(string name = DefaultPackName)
     {
@@ -323,7 +326,12 @@ public class ResourcePackMake
         ResourcePackDraft draft = new()
         {
             Found = true,
+            DraftId = project.DraftId,
             Name = project.Name,
+            Description = project.Description,
+            PackFormat = project.PackFormat,
+            MinimumFormat = project.MinimumFormat,
+            Resolution = project.Resolution,
             SavedAt = DateTimeOffset.Now.ToString("O"),
             Files = project.Files,
         };
@@ -386,6 +394,399 @@ public class ResourcePackMake
         }
 
         return Task.CompletedTask;
+    }
+
+    // ---------------- 多草稿槽 ----------------
+
+    public static string NewDraftId() =>
+        DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..6];
+
+    /// <summary>只允许字母、数字、连字符与下划线，拒绝任何路径逃逸。</summary>
+    public static string NormalizeDraftId(string? draftId)
+    {
+        string id = (draftId ?? string.Empty).Trim();
+        if (id.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        if (id.Length > 80)
+        {
+            throw new InvalidOperationException("草稿 ID 过长。");
+        }
+
+        foreach (char c in id)
+        {
+            if (!char.IsAsciiLetterOrDigit(c) && c != '-' && c != '_')
+            {
+                throw new InvalidOperationException("草稿 ID 不合法：" + draftId);
+            }
+        }
+
+        return id;
+    }
+
+    public static string DraftSlotPath(string draftId)
+    {
+        string id = NormalizeDraftId(draftId);
+        if (id.Length == 0)
+        {
+            throw new InvalidOperationException("草稿 ID 不能为空。");
+        }
+
+        return Path.Combine(DraftsDirectory, id + ".json");
+    }
+
+    public static async Task<string> SaveDraftSlotAsync(
+        ResourcePackProject project,
+        string? draftId = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        if (project.Files.Count > MaximumFiles)
+        {
+            throw new InvalidOperationException($"草稿文件数超过上限（{MaximumFiles}）。");
+        }
+
+        string id = NormalizeDraftId(draftId);
+        if (id.Length == 0)
+        {
+            id = NewDraftId();
+        }
+
+        ResourcePackDraft draft = new()
+        {
+            Found = true,
+            DraftId = id,
+            Name = project.Name,
+            Description = project.Description,
+            PackFormat = project.PackFormat,
+            MinimumFormat = project.MinimumFormat,
+            Resolution = project.Resolution,
+            SavedAt = DateTimeOffset.Now.ToString("O"),
+            Files = project.Files,
+        };
+        byte[] raw = JsonSerializer.SerializeToUtf8Bytes(draft, DraftJsonOptions);
+        if (raw.Length > MaximumDraftBytes)
+        {
+            throw new InvalidOperationException($"草稿序列化后超过上限（{MaximumDraftBytes >> 20} MB）。");
+        }
+
+        Directory.CreateDirectory(DraftsDirectory);
+        string target = DraftSlotPath(id);
+        string temporary = target + ".tmp-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            await File.WriteAllBytesAsync(temporary, raw, cancellationToken).ConfigureAwait(false);
+            File.Move(temporary, target, overwrite: true);
+            project.DraftId = id;
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(temporary))
+                {
+                    File.Delete(temporary);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        return id;
+    }
+
+    public static async Task<ResourcePackDraft> LoadDraftSlotAsync(
+        string draftId,
+        CancellationToken cancellationToken = default)
+    {
+        string id = NormalizeDraftId(draftId);
+        if (id.Length == 0)
+        {
+            return new ResourcePackDraft();
+        }
+
+        string path = DraftSlotPath(id);
+        if (!File.Exists(path))
+        {
+            return new ResourcePackDraft();
+        }
+
+        byte[] raw = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ResourcePackDraft draft = JsonSerializer.Deserialize<ResourcePackDraft>(raw, DraftJsonOptions)
+                                      ?? new ResourcePackDraft();
+            draft.Files ??= [];
+            draft.DraftId = id;
+            draft.PackFormat = draft.PackFormat <= 0 ? 34 : draft.PackFormat;
+            draft.Resolution = draft.Resolution <= 0 ? 16 : draft.Resolution;
+            draft.Found = true;
+            return draft;
+        }
+        catch (JsonException e)
+        {
+            throw new InvalidOperationException("资源包草稿已损坏：" + e.Message, e);
+        }
+    }
+
+    public static async Task<IReadOnlyList<ResourcePackDraftInfo>> ListDraftSlotsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        List<ResourcePackDraftInfo> result = [];
+        if (!Directory.Exists(DraftsDirectory))
+        {
+            return result;
+        }
+
+        foreach (string path in Directory.EnumerateFiles(DraftsDirectory, "*.json"))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                FileInfo info = new(path);
+                if (info.Length > MaximumDraftBytes)
+                {
+                    continue;
+                }
+
+                byte[] raw = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+                ResourcePackDraft? draft = JsonSerializer.Deserialize<ResourcePackDraft>(raw, DraftJsonOptions);
+                if (draft is null)
+                {
+                    continue;
+                }
+
+                string id = Path.GetFileNameWithoutExtension(path);
+                result.Add(new ResourcePackDraftInfo
+                {
+                    Id = id,
+                    Name = string.IsNullOrWhiteSpace(draft.Name) ? DefaultPackName : draft.Name,
+                    Description = draft.Description ?? string.Empty,
+                    SavedAt = draft.SavedAt ?? string.Empty,
+                    FileCount = draft.Files?.Count ?? 0,
+                    PackFormat = draft.PackFormat <= 0 ? 34 : draft.PackFormat,
+                    Resolution = draft.Resolution <= 0 ? 16 : draft.Resolution,
+                });
+            }
+            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+            {
+                // 损坏或读不到的草稿槽不影响其它槽
+            }
+        }
+
+        return result
+            .OrderByDescending(item => item.SavedAt, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    public static Task DeleteDraftSlotAsync(string draftId, CancellationToken cancellationToken = default)
+    {
+        string id = NormalizeDraftId(draftId);
+        if (id.Length > 0)
+        {
+            string path = DraftSlotPath(id);
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public static ResourcePackProject ProjectFromDraft(ResourcePackDraft draft)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        return new ResourcePackProject
+        {
+            DraftId = draft.DraftId ?? string.Empty,
+            Name = string.IsNullOrWhiteSpace(draft.Name) ? DefaultPackName : draft.Name,
+            Description = draft.Description ?? string.Empty,
+            PackFormat = draft.PackFormat <= 0 ? 34 : draft.PackFormat,
+            MinimumFormat = draft.MinimumFormat,
+            Resolution = draft.Resolution <= 0 ? 16 : draft.Resolution,
+            Files = draft.Files ?? [],
+        };
+    }
+
+    // ---------------- 读回与检查 ----------------
+
+    public static byte[] ReadFileBytes(ResourcePackProject project, string path)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ResourcePackFile file = GetFile(project, path)
+            ?? throw new InvalidOperationException("资源包里没有这个文件：" + path);
+        return DecodeFilePayload(file);
+    }
+
+    /// <summary>从 pack.mcmeta 读回版本与描述；读取失败返回 false，不抛异常。</summary>
+    public static bool TryReadPackMeta(
+        ResourcePackProject project,
+        out int packFormat,
+        out string description,
+        out int? minimumFormat)
+    {
+        packFormat = 34;
+        description = string.Empty;
+        minimumFormat = null;
+        ArgumentNullException.ThrowIfNull(project);
+        ResourcePackFile? file = GetFile(project, PackMetaName);
+        if (file is null)
+        {
+            return false;
+        }
+
+        byte[] bytes;
+        try
+        {
+            bytes = DecodeFilePayload(file);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(bytes);
+            if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                !document.RootElement.TryGetProperty("pack", out JsonElement pack) ||
+                pack.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            if (pack.TryGetProperty("pack_format", out JsonElement format) &&
+                format.ValueKind == JsonValueKind.Number &&
+                format.TryGetInt32(out int parsed) && parsed > 0)
+            {
+                packFormat = parsed;
+            }
+
+            if (pack.TryGetProperty("description", out JsonElement desc) &&
+                desc.ValueKind == JsonValueKind.String)
+            {
+                description = desc.GetString() ?? string.Empty;
+            }
+
+            if (pack.TryGetProperty("supported_formats", out JsonElement supported) &&
+                supported.ValueKind == JsonValueKind.Object &&
+                supported.TryGetProperty("min_inclusive", out JsonElement min) &&
+                min.ValueKind == JsonValueKind.Number &&
+                min.TryGetInt32(out int minimum) && minimum > 0)
+            {
+                minimumFormat = minimum;
+            }
+
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>统计文件数、体积与分类数量，用于工作台检查面板。</summary>
+    public static ResourcePackStats Inspect(ResourcePackProject project)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ResourcePackStats stats = new() { FileCount = project.Files.Count };
+        foreach (ResourcePackFile file in project.Files)
+        {
+            stats.TotalBytes += MeasurePayloadBytes(file);
+            string path = file.Path.ToLowerInvariant();
+            if (path == PackMetaName)
+            {
+                stats.HasPackMeta = true;
+                continue;
+            }
+
+            if (path == PackIconName)
+            {
+                stats.HasIcon = true;
+                continue;
+            }
+
+            if (path.EndsWith(".png", StringComparison.Ordinal))
+            {
+                stats.TextureCount++;
+            }
+            else if (path.StartsWith("assets/", StringComparison.Ordinal) &&
+                     path.Contains("/models/", StringComparison.Ordinal) &&
+                     path.EndsWith(".json", StringComparison.Ordinal))
+            {
+                stats.ModelCount++;
+            }
+            else if (string.Equals(file.Kind, "text", StringComparison.OrdinalIgnoreCase))
+            {
+                stats.TextCount++;
+            }
+            else
+            {
+                stats.BinaryCount++;
+            }
+        }
+
+        return stats;
+    }
+
+    private static long MeasurePayloadBytes(ResourcePackFile file)
+    {
+        if (!string.IsNullOrWhiteSpace(file.PngBase64))
+        {
+            return Base64ByteLength(file.PngBase64);
+        }
+
+        if (!string.IsNullOrWhiteSpace(file.Base64))
+        {
+            return Base64ByteLength(file.Base64);
+        }
+
+        return Encoding.UTF8.GetByteCount(file.Text ?? string.Empty);
+    }
+
+    private static long Base64ByteLength(string encoded)
+    {
+        string data = encoded.Trim();
+        int separator = data.IndexOf(',');
+        if (separator >= 0 && data.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            data = data[(separator + 1)..];
+        }
+
+        long characters = 0;
+        int padding = 0;
+        foreach (char c in data)
+        {
+            if (char.IsWhiteSpace(c))
+            {
+                continue;
+            }
+
+            if (c == '=')
+            {
+                padding++;
+                continue;
+            }
+
+            characters++;
+        }
+
+        long bytes = characters / 4 * 3;
+        int remainder = (int)(characters % 4);
+        if (remainder == 2)
+        {
+            bytes += 1;
+        }
+        else if (remainder == 3)
+        {
+            bytes += 2;
+        }
+
+        return Math.Max(0, bytes - padding);
     }
 
     /// <summary>拒绝绝对路径与 .. 逃逸。</summary>
@@ -781,7 +1182,7 @@ public class ResourcePackMake
         return png.ToArray();
     }
 
-    private static void WriteChunk(Stream target, string type, byte[] data)
+    internal static void WriteChunk(Stream target, string type, byte[] data)
     {
         byte[] length = new byte[4];
         WriteBigEndian(length, 0, (uint)data.Length);
@@ -798,7 +1199,7 @@ public class ResourcePackMake
         target.Write(crc);
     }
 
-    private static void WriteBigEndian(byte[] buffer, int offset, uint value)
+    internal static void WriteBigEndian(byte[] buffer, int offset, uint value)
     {
         buffer[offset] = (byte)(value >> 24);
         buffer[offset + 1] = (byte)(value >> 16);
@@ -806,7 +1207,7 @@ public class ResourcePackMake
         buffer[offset + 3] = (byte)value;
     }
 
-    private static uint Crc32(byte[] data)
+    internal static uint Crc32(byte[] data)
     {
         uint[] table = _crcTable ??= BuildCrcTable();
         uint crc = 0xFFFFFFFFu;
@@ -851,9 +1252,19 @@ public class ResourcePackFile
 
 public class ResourcePackProject
 {
+    public string DraftId { get; set; } = string.Empty;
+
     public string Name { get; set; } = string.Empty;
 
     public string Root { get; set; } = string.Empty;
+
+    public string Description { get; set; } = string.Empty;
+
+    public int PackFormat { get; set; } = 34;
+
+    public int MinimumFormat { get; set; }
+
+    public int Resolution { get; set; } = 16;
 
     public List<ResourcePackFile> Files { get; set; } = [];
 
@@ -864,11 +1275,57 @@ public class ResourcePackDraft
 {
     public bool Found { get; set; }
 
+    public string DraftId { get; set; } = string.Empty;
+
     public string Name { get; set; } = string.Empty;
+
+    public string Description { get; set; } = string.Empty;
+
+    public int PackFormat { get; set; } = 34;
+
+    public int MinimumFormat { get; set; }
+
+    public int Resolution { get; set; } = 16;
 
     public string SavedAt { get; set; } = string.Empty;
 
     public List<ResourcePackFile> Files { get; set; } = [];
+}
+
+public class ResourcePackDraftInfo
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public string Description { get; set; } = string.Empty;
+
+    public string SavedAt { get; set; } = string.Empty;
+
+    public int FileCount { get; set; }
+
+    public int PackFormat { get; set; } = 34;
+
+    public int Resolution { get; set; } = 16;
+}
+
+public class ResourcePackStats
+{
+    public int FileCount { get; set; }
+
+    public long TotalBytes { get; set; }
+
+    public int TextureCount { get; set; }
+
+    public int ModelCount { get; set; }
+
+    public int TextCount { get; set; }
+
+    public int BinaryCount { get; set; }
+
+    public bool HasPackMeta { get; set; }
+
+    public bool HasIcon { get; set; }
 }
 
 public class ResourcePackMeta

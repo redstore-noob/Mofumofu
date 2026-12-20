@@ -88,7 +88,7 @@ public static class CreatorToolCatalog
 
     static CreatorToolCatalog()
     {
-        Register(new CreatorTool("resourcepack", "资源包编辑器", "新建/编辑资源包，管理贴图与 pack.mcmeta。", "IconFluentImage", "#3FC6C1"));
+        Register(new CreatorTool("resourcepack", "资源包编辑器", "像素画板绘制贴图、从 client jar 解包原版物品、多草稿与打包导出。", "IconFluentImage", "#3FC6C1"));
         Register(new CreatorTool("command", "命令生成器", "17 种常用命令实时生成：give / summon / effect… 支持选择器、物品组件与 NBT。", "IconFluentCode", "#8B7CF6"));
         Register(new CreatorTool("gradient", "渐变文字", "生成 Minecraft 渐变文字与彩色文本。", "IconFluentFont", "#F2AE49"));
         Register(new CreatorTool("modversion", "模组版本修改", "改写模组 jar 里声明的 Minecraft 版本范围，仅作字符串修改。", "IconFluentBox", "#F2994A"));
