@@ -25,22 +25,28 @@
 
 项目目前跨的技术栈十分的多，代码量相对庞大，所以贡献者与参阅者可能会面对同时看到.NET与Java代码的问题。
 
-| 组件                                 | 目标框架          | 需要安装     | 说明                                                           |
-| ------------------------------------ | ----------------- | ------------ | -------------------------------------------------------------- |
-| `Mofumofu.Launcher`                  | `net10.0`         | .NET 10 SDK  | 主启动器（Avalonia UI），日常开发入口                          |
-| `MofuCore`                           | `net10.0`         | .NET 10 SDK  | 启动器核心类库，可脱离 UI 单独复用                             |
-| `Mofumofu.ExtensionAPI`              | `net10.0`         | .NET 10 SDK  | 插件 API 1.0（单命名空间 `Mofumofu.ExtensionAPI`），开发插件只需引用它 |
-| `Mofumofu.RemoteProtocol`            | `net10.0`         | .NET 10 SDK  | 启动器与 Agent 的通信协议                                      |
-| `Mofumofu.ServerAgent/`              | Go 1.24+          | Go SDK       | VPS 服务端 Agent（单二进制，兼容 Launcher 协议，内置 TUI）     |
-| `Mofumofu.Extension.MofuPulse`       | `net10.0`         | .NET 10 SDK  | 官方插件示例（API 1.0）：沙箱 + 响应式小组件 + 页面 |
-| `NekoSolo`                           | `net10.0-windows` | .NET 10 SDK  | 自解压安装器，**仅 Windows 可构建**                            |
-| `Mofumofu.NekoProbe`                 | Java 21           | **Java 21+** | Paper 服务端插件，用仓库自带的 `gradlew` 构建                  |
-| `tests/*`                            | `net10.0`         | .NET 10 SDK  | xUnit 测试（Launcher / RemoteProtocol 两个项目） |
+| 组件                             | 目标框架             | 需要安装                | 说明                                                          |
+| ------------------------------ | ---------------- | ------------------- | ----------------------------------------------------------- |
+| `Mofumofu.Launcher`            | `net10.0`        | .NET 10 SDK         | 主启动器（Avalonia UI），日常开发入口                                    |
+| `MofuCore`                     | `net10.0`        | .NET 10 SDK         | 启动器核心类库，可脱离 UI 单独复用                                         |
+| `Mofumofu.ExtensionAPI`        | `net10.0`        | .NET 10 SDK         | 插件 API 1.0（单命名空间 `Mofumofu.ExtensionAPI`），开发插件只需引用它         |
+| `Mofumofu.PluginProtocol`      | `net10.0`        | .NET 10 SDK         | 插件宿主 ↔ 工作进程之间的 RPC 协议与 DTO                                  |
+| `Mofumofu.PluginHost`          | `net10.0`        | .NET 10 SDK         | 插件工作进程：插件代码只在它的操作系统沙箱里运行                                    |
+| `Mofumofu.RemoteProtocol`      | `net10.0`        | .NET 10 SDK         | 启动器与 Agent 的通信协议                                            |
+| `Mofumofu.ServerAgent/`        | Go 1.24+         | Go SDK              | VPS 服务端 Agent（单二进制，兼容 Launcher 协议，内置 TUI）                   |
+| `NekoUI/`                      | `net10.0`        | .NET 10 SDK         | 内部 UI 控件库与主题（控件、样式、主题资源）                                    |
+| `OreUI/`                       | `net10.0`        | .NET 10 SDK         | 内部动效与配色库（动效曲线、主题色板）                                         |
+| `Mofumofu.Skin3D/`             | `net10.0`        | .NET 10 SDK         | 3D 皮肤预览与纹理捕获                                                |
+| `Mofumofu.SeedMap/`            | `net10.0` + C    | .NET 10 SDK + C 编译器 | 种子地图：cubiomes 原生库与 .NET 封装                                  |
+| `Mofumofu.Extension.MofuPulse` | `net10.0`        | .NET 10 SDK         | 官方插件示例（API 1.0）：沙箱 + 响应式小组件 + 页面                            |
+| `Installer/`                   | Rust 1.89 / NSIS | Rust 工具链 + NSIS     | 自解压安装器：CPUI 外壳 + NSIS 内核（`NekoSolo` 整合包格式）                  |
+| `Mofumofu.NekoProbe`           | Java 21          | **Java 21+**        | Paper 服务端插件，用仓库自带的 `gradlew` 构建                             |
+| `tests/*`                      | `net10.0`        | .NET 10 SDK         | xUnit 测试（`MofuCore.Tests` / `Mofumofu.Launcher.Tests` 两个项目） |
 
 
 ### 项目构建
 
-> 构建前确保电脑中至少有.NET10+SDK，如果你需要构建所有组件，你可能还需要Java 21+。
+> 构建前确保电脑中至少有 .NET 10 SDK；按需构建其它组件还需要 Go SDK、Rust 工具链与 NSIS（安装器）、Java 21+（服务端插件）。
 
 ```bash
 dotnet run --project Mofumofu.Launcher/Mofumofu.Launcher.csproj #just Launcher
@@ -48,6 +54,9 @@ dotnet run --project Mofumofu.Launcher/Mofumofu.Launcher.csproj #just Launcher
 
 cd Mofumofu.NekoProbe #当你需要构建服务器插件时
 ./gradlew build          # Windows: gradlew.bat build
+
+
+pwsh Installer/scripts/build_installer.ps1 #当你需要构建 Windows 安装器时
 ```
 
 
@@ -83,4 +92,3 @@ cd Mofumofu.NekoProbe #当你需要构建服务器插件时
 🟢线路3：[官方QQ群](https://qm.qq.com/q/D3AIX6xZdK)
 
 ![点击前往地狱♿️](img/qrcode.png)
-
