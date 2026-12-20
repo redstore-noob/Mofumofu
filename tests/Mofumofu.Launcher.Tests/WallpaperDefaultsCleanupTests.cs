@@ -77,18 +77,23 @@ public sealed class WallpaperDefaultsCleanupTests : IDisposable
         };
         WallpaperStore.Save(settings);
 
-        WallpaperSettings loaded = WallpaperStore.Load();
+        // 补齐默认壁纸需要经 Avalonia 的 AssetLoader 读取内嵌壁纸；逻辑测试不会自动启动
+        // 无头应用，必须先切到无头 UI 线程，否则结果取决于别的测试有没有碰巧先初始化过 Avalonia。
+        HeadlessUi.Run(() =>
+        {
+            WallpaperSettings loaded = WallpaperStore.Load();
 
-        // 整组换过之后，旧默认壁纸从播放列表与磁盘一并清掉。
-        Assert.DoesNotContain(loaded.Images, path => FileNameIs(path, "default-mofu-01.png"));
-        Assert.False(File.Exists(retired));
+            // 整组换过之后，旧默认壁纸从播放列表与磁盘一并清掉。
+            Assert.DoesNotContain(loaded.Images, path => FileNameIs(path, "default-mofu-01.png"));
+            Assert.False(File.Exists(retired));
 
-        // 「没动过默认状态」的老配置换成新的一组默认壁纸，而不是被清成空列表。
-        Assert.Equal(12, loaded.Images.Count);
-        Assert.True(FileNameIs(loaded.Images[0], "1.png"));
-        Assert.True(FileNameIs(loaded.Images[^1], "12.png"));
-        Assert.True(FileNameIs(loaded.Current, "1.png"));
-        Assert.Equal(WallpaperStore.CurrentDefaultsVersion, loaded.DefaultsVersion);
+            // 「没动过默认状态」的老配置换成新的一组默认壁纸，而不是被清成空列表。
+            Assert.Equal(12, loaded.Images.Count);
+            Assert.True(FileNameIs(loaded.Images[0], "1.png"));
+            Assert.True(FileNameIs(loaded.Images[^1], "12.png"));
+            Assert.True(FileNameIs(loaded.Current, "1.png"));
+            Assert.Equal(WallpaperStore.CurrentDefaultsVersion, loaded.DefaultsVersion);
+        });
     }
 
     private static bool FileNameIs(string path, string name) =>
