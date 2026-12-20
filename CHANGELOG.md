@@ -6,18 +6,6 @@
 
 ## 0.5.2
 
-### 插件 API 1.0
-
-- **契约整合为 1.0**：删除原有 `UI / Data / Tools / Game / Downloads / Java / Actions / Sandbox` 子命名空间，全部类型收拢到单一命名空间 `Mofumofu.ExtensionAPI`，插件只需一句 `using Mofumofu.ExtensionAPI;`；契约库仍不依赖 Avalonia。
-- **按域分组的入口**：`IPluginContext` 提供 `UI`（`Popup / Pages / Widgets / Taskbar / Tray / Wallpaper / Styles / Theme / Icons`）、`Game`、`Instances`、`Downloads`、`Config`、`Sandbox`、`Host` 以及 `Log(string)`。
-- **入口与钩子重命名**：`IMofuPlugin.Type` 改为 `Kind`（枚举改名 `PluginType`，避免与 `System.Type` 撞名）；`ILaunchAction` 改为 `ILaunchHook`，`ILaunchContext` 用 `TryAddJvmArgument` 受控追加 JVM 参数；下载任务完成 / 失败由旧钩子接口改为 `IDownloads.TaskCompleted` / `TaskFailed` 事件（`networkReadonly` 权限）。
-- **版本规则写进契约**：新增 `PluginApi`（`Major = 1` / `Minor = 0` / `Patch = 0`、`Version`、`VersionText`）。破坏性变更主版本 +1（宿主只加载主版本一致的插件）；新增 API 次版本 +1（新增接口成员必须带默认实现，次版本高于宿主拒绝加载）；不改变契约的修正修订号 +1。宿主 `HostApiVersion` 直接引用 `PluginApi.Version`。
-- **权限与协议同步**：`PluginPermission` / `PluginPermissionZones` 保持 9 个权限区并加入强类型匹配；`PluginRpc`、`Mofumofu.PluginHost` 工作进程与宿主侧会话全部改写到 1.0 方法名与 DTO。
-- **官方示例重写**：`Mofumofu.Extension.MofuPulse` 改用 1.0 API（响应式小组件、沙箱配置与密钥、页面与创作中心工具、主题跟随），清单 `apiVersion` 改为 `1.0.0`。
-- **测试与文档**：测试夹具与兼容性用例改为 1.0（固化单命名空间、`IMofuPlugin` 五成员、版本门与权限区列表）；`docs/Extension_Guide` 全部章节与 README 同步到 API 1.0。
-
-### preview1
-
 - **OreUI 设置页**：修复两套 UI 拆分后，OreUI 外观设置里仍显示 NekoUI 专属的「面板毛玻璃 / 面板不透明度 / 背景不透明度」三个无效开关的问题，现已在 OreUI 设计下隐藏，NekoUI 设置页保持可用。
 - **首次启动向导**：精简向导中的冗余设置项，界面风格选择纳入外观步骤；右侧步骤切换改为淡入淡出过渡；OreUI 风格下隐藏不适用的主题色设置与摘要行。
 - **OreUI 按钮**：修复 ghost / icon 按钮在 OreUI 透明底上叠加阴影与高光导致文字难以辨认的问题，统一改为普通按钮的底色、2px 描边与文字颜色，并补齐悬停 / 按下 / 禁用状态；NekoUI 保持原有透明设计。
@@ -30,6 +18,16 @@
 - **壁纸库**：移除五张默认壁纸（`default-mofu-07`～`11`），老配置里残留的这几张会从播放列表与壁纸目录中自动清理。
 - **壁纸库**：整组更换默认壁纸——原先随启动器发行的 11 张（`default-mofu.png` 与 `default-mofu-01`～`06`、`12`～`15`）全部下线，改发行新的一组 12 张（文件名就用编号 `1.png`～`12.png`）；升级时老配置里残留的旧壁纸会从播放列表与壁纸目录中一并清掉，「没动过默认设置」的老配置直接换成新的一组并按每次启动切换显示。
 
+### 插件 API 1.0
+
+- **契约整合为 1.0**：删除原有 `UI / Data / Tools / Game / Downloads / Java / Actions / Sandbox` 子命名空间，全部类型收拢到单一命名空间 `Mofumofu.ExtensionAPI`，插件只需一句 `using Mofumofu.ExtensionAPI;`；契约库仍不依赖 Avalonia。
+- **按域分组的入口**：`IPluginContext` 提供 `UI`（`Popup / Pages / Widgets / Taskbar / Tray / Wallpaper / Styles / Theme / Icons`）、`Game`、`Instances`、`Downloads`、`Config`、`Sandbox`、`Host` 以及 `Log(string)`。
+- **入口与钩子重命名**：`IMofuPlugin.Type` 改为 `Kind`（枚举改名 `PluginType`，避免与 `System.Type` 撞名）；`ILaunchAction` 改为 `ILaunchHook`，`ILaunchContext` 用 `TryAddJvmArgument` 受控追加 JVM 参数；下载任务完成 / 失败由旧钩子接口改为 `IDownloads.TaskCompleted` / `TaskFailed` 事件（`networkReadonly` 权限）。
+- **版本规则写进契约**：新增 `PluginApi`（`Major = 1` / `Minor = 0` / `Patch = 0`、`Version`、`VersionText`）。破坏性变更主版本 +1（宿主只加载主版本一致的插件）；新增 API 次版本 +1（新增接口成员必须带默认实现，次版本高于宿主拒绝加载）；不改变契约的修正修订号 +1。宿主 `HostApiVersion` 直接引用 `PluginApi.Version`。
+- **权限与协议同步**：`PluginPermission` / `PluginPermissionZones` 保持 9 个权限区并加入强类型匹配；`PluginRpc`、`Mofumofu.PluginHost` 工作进程与宿主侧会话全部改写到 1.0 方法名与 DTO。
+- **官方示例重写**：`Mofumofu.Extension.MofuPulse` 改用 1.0 API（响应式小组件、沙箱配置与密钥、页面与创作中心工具、主题跟随），清单 `apiVersion` 改为 `1.0.0`。
+- **测试与文档**：测试夹具与兼容性用例改为 1.0（固化单命名空间、`IMofuPlugin` 五成员、版本门与权限区列表）；`docs/Extension_Guide` 全部章节与 README 同步到 API 1.0。
+
 ## 0.5.1
 
 - **工具页**：工具页左上角返回按钮直接回主页，不再绕回工具列表；Replay 管理与投影文件管理从工具列表移除，入口与独立子页移入实例页（左上角返回按钮回到实例列表）。
@@ -41,37 +39,23 @@
 - **模组加载器**：修复 Fabric / Quilt 版本列表把几乎所有正式版标成"测试版"的问题：原判定误用了接口里只标记"最新稳定推荐版"的字段，现按版本号的预发布标记（beta / pre / rc / alpha）判断，默认选中与排序不变。
 - **下载弹窗**：开始栏下载环点开的任务弹窗从一次性静态文字改为实时进度面板：每个任务一条进度条，带百分比、状态徽章、速度与大小，下载期间实时刷新，任务新增、完成或移除即时跟随，关闭弹窗自动停止订阅。
 - **更新通道**：Rise（preview）通道现在也接收正式版：检查更新时在预览版与正式版里挑版本号最高的推送，预览用户能直接升到更新的正式版；同版本号正式版优先，已升正式版的用户不会被旧预览拉回去。Order 通道行为不变。
-
-### preview3
-
 - **主题与壁纸**：修复切换界面风格时 `ToggleSwitch` 报 `PART_MovingKnobs` 崩溃；恢复主页网格原有分格比例；修复外观设置零值导致某一套 UI 壁纸不加载；NekoUI 恢复毛玻璃与背景黑白遮罩，页面面板与返回按钮（含账户页与 MofuAgent 顶栏）恢复可见底色。
 - **滚动条**：两套 UI 的原生滚动条重写为简洁原生样式并去掉滑动动画。
 - **设置与圆角**：NekoUI 与 OreUI 设置页拆成两套独立设计；NekoUI 圆角收敛并统一为 4 / 8 两档，OreUI 保持直角硬边。
 - **调试页**：拆成 NekoUI 控件展示与 OreUI 控件展示两个独立窗口。
 - **开始菜单**：非全屏开始菜单点击其他位置收起；全屏启动台失焦或点任务栏关闭；工具入口在开始菜单为下拉框、全屏启动台为文件夹。
 - **创作中心**：完全拆分工具页为工具列表页 + 独立工具页，每个工具拥有独立页面与返回按钮，工具卡片按窗口宽度自动排 1~4 列；进入创作中心默认展示工具列表，开始菜单与启动台的「打开工具页」直达列表，点具体工具进入对应工具页。
-
-
-### preview2
-
-- **反复切页**：主页与创作页也改成保留挂载（离开时只隐藏、不摘掉控件树）。这两页再次打开从 58～60 ms 降到 0.4～0.6 ms，切页不再出现「点了要等一下」。
+- **反复切页**：设置、下载、实例和音乐页在缓存预算内保持挂载，离开时暂停页面自身的刷新，切回时不必重新挂载整棵控件树；主页与创作页也改成保留挂载（离开时只隐藏、不摘掉控件树），这两页再次打开从 58～60 ms 降到 0.4～0.6 ms，切页不再出现「点了要等一下」。保留原有转场，后台下载和音乐播放照常进行。
 - **首次打开**：首帧之后用空闲时间按 instances → settings → download → creator 的顺序预热页面，用户第一次点开时走的也是「已挂载」路径：实例页首次打开从 101.7 ms 降到 1 ms 量级。预热只在页面缓存预算充足时启用（默认 8；内存压力、轻量档或游戏模式下自动跳过），并给真实导航留一个空位；音乐页（要扫本地曲库）与账号页（持有 WebView2 子窗口）不预热。
 - **切页转场**：转场期间给新页挂位图缓存、结束后撤销。冷切页 P50 31.9 → 17.3 ms，热切页 24.4 → 16.6 ms，抓帧对比与原转场一致；转场被打断时会还原缓存，不会把页面冻住。
 - **停用页**：页面被隐藏时清掉焦点，键盘输入不会再打到看不见的控件上。
 - **性能探针**：新增逐帧帧率探针（`--perf-frames`），可量静止、切页、滚动、3D 预览和缩放；滚动改由渲染帧驱动，并补充 CPU/帧成本与每块毛玻璃面的归因，测量口径的修正记录在 `docs/PERFORMANCE_OPTIMIZATION.md` 第 15 节。
-
-### preview1
-
-> 该版本是preview通道的第一个版本。
-
 - **启动与开始栏**：启动时只读取一次设置，旧日志清理、插件解包和清单读取移到后台。启动动画播放期间并行扫描实例、预读本地账号列表；数据没读完也不会挡住主窗口。开始栏的账号和实例分别刷新。
 - **实例扫描**：开始栏与实例页复用扫描结果，合并并发扫描请求，并增量更新版本摘要和模组计数，避免重复读盘和解析。
 - **首次打开页面**：设置页六个分栏、下载页四个资源分栏改为按需创建；打开任务分栏时才生成下载任务卡。下载版本缓存读取和本地目录检查移到后台。
-- **反复切页**：设置、下载、实例和音乐页在缓存预算内保持挂载，离开时暂停页面自身的刷新，切回时不必重新挂载整棵控件树。保留原有转场，后台下载和音乐播放照常进行。
 - **界面与缓存**：毛玻璃复用背景缓存，首次开页只处理新页面；仅打开设置、不改配置，不再触发全窗口外观刷新。调试日志只为可见行创建控件，页面和图片缓存按预算淘汰旧条目。
 - **后台资源占用**：新增「精美 / 均衡 / 轻量 / 游戏」四档性能策略。最小化或收进托盘时暂停装饰动画和壁纸轮播；运行 Minecraft 时自动收紧缓存、降低后台轮询频率，退出后恢复。下载进度通知按 100 ms 窗口合并，完成、失败或取消仍立即通知。
 - **性能诊断**：调试页新增可关闭的性能诊断，可查看启动耗时、内存、GC、活跃计时器和缓存数量，也可通过命令行生成性能报告。
-
 
 ## 0.5.0
 
