@@ -13,6 +13,9 @@ namespace Mofumofu.Launcher.Tests;
 [Trait("Category", "UI")]
 public sealed class DownloadViewPerfTests
 {
+    /// <summary>下载任务是进程级全局状态：每个用例都从空列表开始，免得被别的用例留下的任务影响断言。</summary>
+    public DownloadViewPerfTests() => DownloadTaskService.ResetForTests();
+
     [Fact]
     public void Resource_tabs_create_one_tree_per_visit_and_preserve_search_state()
     {

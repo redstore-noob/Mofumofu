@@ -130,6 +130,20 @@ public static class DownloadTaskService
 
     /// <summary>立即把未完成任务落盘（退出前调用）。</summary>
     public static void Flush() => Core.Persist();
+
+    /// <summary>
+    /// 测试用：把全局下载任务状态清空（任务列表 + 订阅者），回到「刚启动」的样子。
+    /// 下载任务是进程级单例：一个用例留下的已完成任务会让下一个用例数到多出来的进度条，
+    /// 所以用例之间必须显式清场，不能靠执行顺序。
+    /// </summary>
+    internal static void ResetForTests()
+    {
+        Core.Reset();
+        Added = null;
+        Changed = null;
+        Removed = null;
+        FinishedCleared = null;
+    }
 }
 
 internal sealed class DownloadTaskCore
@@ -563,6 +577,31 @@ internal sealed class DownloadTaskCore
                 if (entry.CleanupPaths.Contains(trimmed, StringComparer.OrdinalIgnoreCase)) continue;
                 entry.CleanupPaths.Add(trimmed);
             }
+        }
+    }
+
+    /// <summary>测试用：清空任务列表，进行中的任务一并取消掉。</summary>
+    public void Reset()
+    {
+        List<Entry> entries;
+        lock (_sync)
+        {
+            entries = [.. _tasks];
+            _tasks.Clear();
+        }
+
+        foreach (Entry entry in entries)
+        {
+            try { entry.Cancellation?.Cancel(); } catch { }
+            try { entry.Cancellation?.Dispose(); } catch { }
+            try { entry.Gate.Resume(); } catch { }
+        }
+
+        lock (_notifySync)
+        {
+            _pendingNotify = null;
+            _notifyScheduled = false;
+            _lastNotifyTick = 0;
         }
     }
 

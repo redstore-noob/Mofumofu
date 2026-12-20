@@ -22,6 +22,10 @@ namespace Mofumofu.Launcher.Tests;
 [Trait("Category", "UI")]
 public sealed class DownloadTasksPanelTests
 {
+    /// <summary>下载任务是进程级全局状态：每个用例都从空列表开始，
+    /// 否则别的用例（更新中心下载会往里塞任务）留下的已完成任务会让这里数到多出来的进度条。</summary>
+    public DownloadTasksPanelTests() => DownloadTaskService.ResetForTests();
+
     private static void Pump()
     {
         Dispatcher.UIThread.RunJobs();

@@ -50,6 +50,8 @@ public sealed class UpdateCenterTests : IDisposable
     public void Dispose()
     {
         UpdateCenter.ResetForTests();
+        // 更新下载会往全局下载任务服务里塞任务：不清场的话，后面的用例会数到多出来的任务卡片。
+        DownloadTaskService.ResetForTests();
         LocalSettings.Current.SkippedUpdateTag = _oldSkipped;
         LocalSettings.Current.UpdateChannel = _oldChannel;
         LocalSettings.Current.LastUpdateCheckAt = _oldLastCheck;
