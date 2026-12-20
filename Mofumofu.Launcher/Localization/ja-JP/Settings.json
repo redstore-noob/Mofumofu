@@ -47,8 +47,6 @@
   "Settings.General.Window.CloseActionExit": "ランチャーを終了",
   "Settings.General.Window.CloseActionAsk": "毎回確認",
   "Settings.General.Window.SingleInstance": "単一インスタンスで実行",
-  "Settings.General.Window.PerformanceMode": "パフォーマンスモード",
-  "Settings.General.Window.PerformanceModeHint": "高いプロセス優先度を要求し、EcoQoS の省電力制限を無効にします",
   "Settings.General.Window.PerformanceProfile": "パフォーマンス方針",
   "Settings.General.Window.PerformanceProfileHint": "高品質はすべての演出を維持、バランスはキャッシュを抑制、軽量は装飾アニメを停止、ゲームは Minecraft にリソースを譲ります",
   "Settings.General.Window.PerformanceProfile.Beautiful": "高品質（既定）",

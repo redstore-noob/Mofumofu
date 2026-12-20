@@ -47,8 +47,6 @@
   "Settings.General.Window.CloseActionExit": "Выйти из лаунчера",
   "Settings.General.Window.CloseActionAsk": "Спрашивать каждый раз",
   "Settings.General.Window.SingleInstance": "Один экземпляр лаунчера",
-  "Settings.General.Window.PerformanceMode": "Режим производительности",
-  "Settings.General.Window.PerformanceModeHint": "Запросить высокий приоритет процесса и отключить ограничение EcoQoS",
   "Settings.General.Window.PerformanceProfile": "Профиль производительности",
   "Settings.General.Window.PerformanceProfileHint": "Красиво сохраняет всю анимацию, Сбалансированно экономит кэш, Легко отключает декор, Игра отдаёт ресурсы Minecraft",
   "Settings.General.Window.PerformanceProfile.Beautiful": "Красиво (по умолчанию)",

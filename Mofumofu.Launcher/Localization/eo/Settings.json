@@ -47,8 +47,6 @@
   "Settings.General.Window.CloseActionExit": "Eliri el la lanĉilo",
   "Settings.General.Window.CloseActionAsk": "Ĉiam demandi",
   "Settings.General.Window.SingleInstance": "Ruligi kiel unuopan instancon",
-  "Settings.General.Window.PerformanceMode": "Agada reĝimo",
-  "Settings.General.Window.PerformanceModeHint": "Peti altan procezan prioritaton kaj malŝalti EcoQoS-limigon",
   "Settings.General.Window.PerformanceProfile": "Agada profilo",
   "Settings.General.Window.PerformanceProfileHint": "Bela konservas ĉiujn animaciojn, Ekvilibra ŝparas kaŝmemoron, Malpeza paŭzigas ornamojn, Ludo cedas resursojn al Minecraft",
   "Settings.General.Window.PerformanceProfile.Beautiful": "Bela (defaŭlta)",

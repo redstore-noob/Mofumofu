@@ -259,17 +259,6 @@
 
                                 <Grid ColumnDefinitions="Auto,*,Auto">
                                     <StackPanel Spacing="2" VerticalAlignment="Center">
-                                        <TextBlock Text="性能模式" FontSize="12.5"
-                                                   Foreground="{DynamicResource NekoTextBrush}" />
-                                        <TextBlock x:Name="PerformanceHintText" Classes="debug-section-desc" />
-                                    </StackPanel>
-                                    <ToggleSwitch Grid.Column="2" x:Name="PerformanceModeToggle" Width="54"
-                                                  VerticalAlignment="Center"
-                                                  IsCheckedChanged="OnPerformanceModeChanged" />
-                                </Grid>
-
-                                <Grid ColumnDefinitions="Auto,*,Auto">
-                                    <StackPanel Spacing="2" VerticalAlignment="Center">
                                         <TextBlock Text="跳过启动动画" FontSize="12.5"
                                                    Foreground="{DynamicResource NekoTextBrush}" />
                                         <TextBlock Text="下次启动不显示启动页，直接进主窗口（省掉约 1.7s）"

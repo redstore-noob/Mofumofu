@@ -47,8 +47,6 @@
   "Settings.General.Window.CloseActionExit": "Launcher beenden",
   "Settings.General.Window.CloseActionAsk": "Jedes Mal nachfragen",
   "Settings.General.Window.SingleInstance": "Nur eine Instanz zulassen",
-  "Settings.General.Window.PerformanceMode": "Leistungsmodus",
-  "Settings.General.Window.PerformanceModeHint": "Hohe Prozesspriorität anfordern und EcoQoS-Drosselung deaktivieren",
   "Settings.General.Window.PerformanceProfile": "Leistungsprofil",
   "Settings.General.Window.PerformanceProfileHint": "Schön behält alle Animationen, Ausgewogen spart Caches, Leicht pausiert Dekorationen, Spiel gibt Ressourcen an Minecraft ab",
   "Settings.General.Window.PerformanceProfile.Beautiful": "Schön (Standard)",

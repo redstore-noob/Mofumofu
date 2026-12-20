@@ -47,8 +47,6 @@
   "Settings.General.Window.CloseActionExit": "退出啟動器",
   "Settings.General.Window.CloseActionAsk": "每次詢問",
   "Settings.General.Window.SingleInstance": "單實例執行",
-  "Settings.General.Window.PerformanceMode": "效能模式",
-  "Settings.General.Window.PerformanceModeHint": "向系統申請高處理程序優先級，並關閉 EcoQoS 節能節流",
   "Settings.General.Window.PerformanceProfile": "效能策略",
   "Settings.General.Window.PerformanceProfileHint": "精緻保留全部動效；均衡略收快取；輕量暫停裝飾動畫；遊戲讓出資源給 Minecraft",
   "Settings.General.Window.PerformanceProfile.Beautiful": "精緻（預設）",

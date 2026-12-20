@@ -98,10 +98,6 @@ class Program
 
         try
         {
-            // 在进入 Avalonia 消息循环前申请系统调度资源；失败只写日志，不阻塞启动。
-            Services.PerformanceTuning.Apply();
-            PerfTrace.Mark("performance-tuning");
-
             // 历史日志清理纯属维护工作：放到后台线程，别占启动路径上的同步 IO。
             if (!probe)
             {

@@ -78,12 +78,10 @@ public partial class DebugView : UserControl
 
         _loading = true;
         DebugBlurToggle.IsChecked = GlassEffects.Enabled;
-        PerformanceModeToggle.IsChecked = LocalSettings.Current.PerformanceMode;
         SkipSplashToggle.IsChecked = LocalSettings.Current.SkipSplash;
         PerfDiagnosticsToggle.IsChecked = LocalSettings.Current.PerfDiagnostics;
         _loading = false;
         UpdateBlurStatus();
-        UpdatePerformanceStatus();
 
         LoadLogFiles();
         ReloadLog();
@@ -96,7 +94,6 @@ public partial class DebugView : UserControl
             Dispatcher.UIThread.Post(UpdateRenderInfo, DispatcherPriority.Loaded);
             _logTimer?.Start();
             GlassEffects.Refresh();
-            UpdatePerformanceStatus();
             if (FpsOverlayToggle.IsChecked == true) StartFpsSampling();
             if (PerfDiagnosticsToggle.IsChecked == true) StartPerfDiagnostics();
         };
@@ -240,13 +237,6 @@ public partial class DebugView : UserControl
         Shell.Go("home");
     }
 
-    private void UpdatePerformanceStatus()
-    {
-        PerformanceHintText.Text = LocalSettings.Current.PerformanceMode
-            ? PerformanceTuning.Status
-            : "已关闭：使用系统默认调度";
-    }
-
     private void UpdateBlurStatus()
     {
         bool active = GlassEffects.BlurActive;
@@ -265,7 +255,6 @@ public partial class DebugView : UserControl
         ReloadLog();
         GlassEffects.Refresh();
         UpdateBlurStatus();
-        UpdatePerformanceStatus();
         Shell.Toast("调试页已刷新");
     }
 
@@ -292,21 +281,6 @@ public partial class DebugView : UserControl
         }
 
         UpdateBlurStatus();
-    }
-
-    private void OnPerformanceModeChanged(object? sender, RoutedEventArgs e)
-    {
-        if (_loading) return;
-
-        bool enabled = PerformanceModeToggle.IsChecked == true;
-        LocalSettings.Current.PerformanceMode = enabled;
-        if (enabled)
-            PerformanceTuning.Apply();
-        else
-            PerformanceTuning.Disable();
-
-        UpdatePerformanceStatus();
-        LocalSettings.Save();
     }
 
     private void OnSkipSplashChanged(object? sender, RoutedEventArgs e)

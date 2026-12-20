@@ -322,15 +322,15 @@ AI 流式输出（70 ms 定时器）与启动进度本来就是节流实现，�
 - **默认档位是「精美」**，即旧版本的行为与观感完全一致；老配置没有该键时按「精美」处理，不会静默降级。
 - 每个档位的预算对用户可见（设置页文案说明），切换立即生效并持久化到 `settings.yaml` 的 `PerformanceProfile`。
 - 设置页新增「性能策略」下拉（精美 / 均衡 / 轻量 / 游戏），7 种语言全部补齐文案；
-  原有的「性能模式」（系统调度优先级）开关**保持不变**，两者互不覆盖。
+  原先并存的「性能模式」（系统调度优先级）开关已随该功能下线，启动器不再向系统申请高进程优先级。
 - 游戏模式：`GameState.Start()` → `PerformancePolicy.EnterGameSession()`，
   `GameState.Stop()`（含启动失败 / 取消 / 异常退出，由 `LaunchController.OnCompleted` 统一触发）→ `LeaveGameSession()`。
   进入游戏后页面缓存压到 2、图片缓存收缩、壁纸轮播暂停、后台采样降频；游戏退出后回到用户选择的档位。
   用户选择的档位在游戏期间不会被改写（`Profile` 保持不变，只是叠加 `GameSessionActive`）。
 - 按现有架构，启动器同一时刻只托管一个启动会话（`LaunchController` 是单例串行启动），
   因此「多实例游戏」不涉及本进程的状态计数；玩家自己另开的游戏本就不在跟踪范围内。
-- 优先级（`SetPriorityClass` / EcoQoS / QoS / nice）仍然只作为「性能模式」这一个独立开关存在，
-  **没有**用它冒充本轮优化的主力。
+- 优先级（`SetPriorityClass` / EcoQoS / QoS / nice）随「性能模式」一起下线：
+  启动器不再申请高进程优先级，也不再关闭 EcoQoS 节流，本轮优化的主力始终是档位预算。
 
 ---
 
@@ -429,7 +429,7 @@ dotnet build Mofumofu.slnx -c Release   0 个错误
 ## 11. 兼容性影响
 
 - **配置兼容**：`settings.yaml` 只新增 `PerformanceProfile` 与 `PerfDiagnostics` 两个键；老配置缺失时按默认值处理，
-  不改变任何既有行为。`PerformanceMode`（系统优先级）语义不变。
+  不改变任何既有行为。`PerformanceMode`（系统优先级）键已随功能下线移除，老配置里残留的该键会被忽略。
 - **插件 API**：`InstanceCatalog` 的公开方法（`Scan` / `ScanDirectory` / `CountInstances` / `ResolveGameDirectories`）
   签名与语义保持不变，插件侧无需改动；新增的 `ScanAsync` / `Cached` / `Invalidate` / `ReadInstanceFacts` 为增量 API。
   `PluginManager.Initialize()` 仍可用，`InitializeAsync()` 是新增入口。

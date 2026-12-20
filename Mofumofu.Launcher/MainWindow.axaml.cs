@@ -420,18 +420,6 @@ public partial class MainWindow : NekoWindow
             GlassEffects.SetEnabled(true);
         }
 
-        string? performance = DebugArgument("--performance");
-        if (string.Equals(performance, "off", StringComparison.OrdinalIgnoreCase))
-        {
-            LocalSettings.Current.PerformanceMode = false;
-            PerformanceTuning.Disable();
-        }
-        else if (string.Equals(performance, "on", StringComparison.OrdinalIgnoreCase))
-        {
-            LocalSettings.Current.PerformanceMode = true;
-            PerformanceTuning.Apply();
-        }
-
         string? page = DebugArgument("--page");
         if (!string.IsNullOrWhiteSpace(page)) Navigate(page);
 

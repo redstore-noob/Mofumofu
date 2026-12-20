@@ -49,8 +49,6 @@
   "Settings.General.Window.CloseActionExit": "Exit launcher",
   "Settings.General.Window.CloseActionAsk": "Ask every time",
   "Settings.General.Window.SingleInstance": "Single instance",
-  "Settings.General.Window.PerformanceMode": "Performance mode",
-  "Settings.General.Window.PerformanceModeHint": "Request high process priority and disable EcoQoS throttling",
   "Settings.General.Window.PerformanceProfile": "Performance profile",
   "Settings.General.Window.PerformanceProfileHint": "Beautiful keeps every animation; Balanced trims caches; Lightweight pauses ambient motion; Game frees resources for Minecraft",
   "Settings.General.Window.PerformanceProfile.Beautiful": "Beautiful (default)",

@@ -889,16 +889,6 @@
                                         </ComboBox>
                                     </Grid>
                                 </Border>
-                                <Border Classes="setting-row" Tag="性能 performance 优先级 priority cpu 算力 ecoqos 节流 throttle high">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="2" Margin="0,0,16,0">
-                                            <TextBlock Text="{DynamicResource L.Settings.General.Window.PerformanceMode}" Classes="row-label" />
-                                            <TextBlock Text="{DynamicResource L.Settings.General.Window.PerformanceModeHint}" Classes="row-hint" />
-                                        </StackPanel>
-                                        <ToggleSwitch Grid.Column="1" x:Name="PerformanceModeToggle"
-                                                      IsCheckedChanged="OnPerformanceModeChanged" />
-                                    </Grid>
-                                </Border>
                             </StackPanel>
                         </neko:NekoCard>
 
@@ -2056,16 +2046,6 @@
                                             <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.PerformanceProfile.Lightweight}" />
                                             <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.PerformanceProfile.Game}" />
                                         </ComboBox>
-                                    </Grid>
-                                </Border>
-                                <Border Classes="setting-row ore-row" Tag="性能 performance 优先级 priority cpu 算力 ecoqos 节流 throttle high">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="2" Margin="0,0,16,0">
-                                            <TextBlock Text="{DynamicResource L.Settings.General.Window.PerformanceMode}" Classes="row-label" />
-                                            <TextBlock Text="{DynamicResource L.Settings.General.Window.PerformanceModeHint}" Classes="row-hint" />
-                                        </StackPanel>
-                                        <ToggleSwitch Grid.Column="1" x:Name="PerformanceModeToggle"
-                                                      IsCheckedChanged="OnPerformanceModeChanged" />
                                     </Grid>
                                 </Border>
                             </StackPanel>

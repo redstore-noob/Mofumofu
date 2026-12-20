@@ -107,9 +107,6 @@ public sealed class LocalSettings
     /// <summary>关于页 5 连点版本号后解锁。CI 构建默认不显示调试入口。</summary>
     public bool DebugModeEnabled { get; set; }
 
-    /// <summary>向系统申请高性能调度（Windows 高优先级 / 关闭 EcoQoS，macOS 高 QoS）。</summary>
-    public bool PerformanceMode { get; set; } = true;
-
     /// <summary>
     /// 性能策略档位：Beautiful / Balanced / Lightweight / Game。
     /// 旧配置没有这个键时按「精美」处理，外观与动画和以前完全一致。
