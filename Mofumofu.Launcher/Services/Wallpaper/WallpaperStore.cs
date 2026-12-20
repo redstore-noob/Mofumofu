@@ -8,7 +8,7 @@ namespace Mofumofu.Launcher.Services.Wallpaper;
 public static class WallpaperStore
 {
     /// <summary>每追加一批默认壁纸或改一次设置结构就 +1，用来触发一次性的补齐。</summary>
-    public const int CurrentDefaultsVersion = 4;
+    public const int CurrentDefaultsVersion = 5;
 
     private static readonly YamlDotNet.Serialization.ISerializer Serializer =
         new YamlDotNet.Serialization.SerializerBuilder().WithIndentedSequences().Build();
@@ -74,13 +74,15 @@ public static class WallpaperStore
     /// <summary>
     /// 给「从没改动过」的老配置补齐后来新增的默认壁纸，并把模式换成每次启动切换。
     /// 用户自定义过（自己换过图 / 改过模式）的配置只标记版本号，内容不动。
+    /// 默认壁纸整组换过之后，老配置里那批旧默认壁纸也算「没动过的默认状态」，
+    /// 这样升级时会换成新的一组，而不是被清成空列表。
     /// </summary>
     private static WallpaperSettings UpgradeDefaults(WallpaperSettings settings)
     {
         if (settings.DefaultsVersion < CurrentDefaultsVersion)
         {
             bool untouched = settings.Images.Count > 0
-                             && settings.Images.All(WallpaperDefaults.IsDefaultPath)
+                             && settings.Images.All(WallpaperDefaults.IsDefaultOrRetiredPath)
                              && settings.Mode is WallpaperModes.Image or WallpaperModes.Rotate;
 
             if (untouched)

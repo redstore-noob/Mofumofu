@@ -64,7 +64,7 @@ public sealed class OreUiShellRenderTests
             window.Navigate("home");
             Dispatcher.UIThread.RunJobs();
             WallpaperDefaults.EnsureSeeded();
-            string imagePath = Path.Combine(WallpaperDefaults.WallpaperDirectory, "default-mofu-01.png");
+            string imagePath = Path.Combine(WallpaperDefaults.WallpaperDirectory, "1.png");
             Assert.True(File.Exists(imagePath), "内置默认壁纸应释放到数据目录：" + imagePath);
             var wallpaper = WallpaperService.Instance;
             var ws = wallpaper.Settings;

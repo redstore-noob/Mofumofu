@@ -31,9 +31,9 @@ public sealed class WallpaperDefaultsCleanupTests : IDisposable
     {
         string library = WallpaperDefaults.WallpaperDirectory;
         Directory.CreateDirectory(library);
-        string keep = Path.Combine(library, "default-mofu-01.png");
-        string retired = Path.Combine(library, "default-mofu-07.png");
-        string retiredOther = Path.Combine(library, "default-mofu-11.png");
+        string keep = Path.Combine(library, "1.png");
+        string retired = Path.Combine(library, "default-mofu-01.png");
+        string retiredOther = Path.Combine(library, "default-mofu-13.png");
         File.WriteAllText(keep, "keep");
         File.WriteAllText(retired, "retired");
         File.WriteAllText(retiredOther, "retired");
@@ -50,12 +50,47 @@ public sealed class WallpaperDefaultsCleanupTests : IDisposable
 
         WallpaperSettings loaded = WallpaperStore.Load();
 
-        Assert.DoesNotContain(loaded.Images, path => path.EndsWith("default-mofu-07.png", StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain(loaded.Images, path => path.EndsWith("default-mofu-11.png", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(loaded.Images, path => path.EndsWith("default-mofu-01.png", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains("default-mofu-01.png", loaded.Current, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(loaded.Images, path => FileNameIs(path, "default-mofu-01.png"));
+        Assert.DoesNotContain(loaded.Images, path => FileNameIs(path, "default-mofu-13.png"));
+        Assert.Contains(loaded.Images, path => FileNameIs(path, "1.png"));
+        Assert.True(FileNameIs(loaded.Current, "1.png"));
         Assert.False(File.Exists(retired));
         Assert.False(File.Exists(retiredOther));
         Assert.True(File.Exists(keep));
     }
+
+    [Fact]
+    public void Load_replaces_retired_default_wallpapers_with_the_current_default_set()
+    {
+        string library = WallpaperDefaults.WallpaperDirectory;
+        Directory.CreateDirectory(library);
+        string retired = Path.Combine(library, "default-mofu-01.png");
+        File.WriteAllText(retired, "retired");
+
+        var settings = new WallpaperSettings
+        {
+            Enabled = true,
+            Mode = WallpaperModes.Rotate,
+            Images = { retired },
+            Current = retired,
+            DefaultsVersion = 3,
+        };
+        WallpaperStore.Save(settings);
+
+        WallpaperSettings loaded = WallpaperStore.Load();
+
+        // 整组换过之后，旧默认壁纸从播放列表与磁盘一并清掉。
+        Assert.DoesNotContain(loaded.Images, path => FileNameIs(path, "default-mofu-01.png"));
+        Assert.False(File.Exists(retired));
+
+        // 「没动过默认状态」的老配置换成新的一组默认壁纸，而不是被清成空列表。
+        Assert.Equal(12, loaded.Images.Count);
+        Assert.True(FileNameIs(loaded.Images[0], "1.png"));
+        Assert.True(FileNameIs(loaded.Images[^1], "12.png"));
+        Assert.True(FileNameIs(loaded.Current, "1.png"));
+        Assert.Equal(WallpaperStore.CurrentDefaultsVersion, loaded.DefaultsVersion);
+    }
+
+    private static bool FileNameIs(string path, string name) =>
+        string.Equals(Path.GetFileName(path), name, StringComparison.OrdinalIgnoreCase);
 }
