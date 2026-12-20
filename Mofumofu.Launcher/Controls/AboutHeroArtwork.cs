@@ -42,6 +42,30 @@ public sealed class AboutHeroArtwork : Control
         Color accent = ResolveColor("NekoAccentBrush", Color.Parse("#8296E6"));
         Color info = ResolveColor("NekoInfoBrush", Color.Parse("#5AA9E6"));
 
+        // 背景图上的可读性遮罩：深色主题压暗左侧给品牌文字留对比度，浅色主题铺一层雾白；
+        // 遮罩向右逐级减弱，让 CRT 画面从品牌文案与更新面板之间透出来。
+        bool light = ThemeManager.IsLight;
+        Color veil = light ? Color.Parse("#F2F6FA") : Color.Parse("#0B111B");
+        byte a0 = (byte)(light ? 0xEE : 0xEB);
+        byte a1 = (byte)(light ? 0xE2 : 0xD9);
+        byte a2 = (byte)(light ? 0xB8 : 0xA6);
+        byte a3 = (byte)(light ? 0x5C : 0x4D);
+        byte a4 = (byte)(light ? 0x3A : 0x33);
+        var scrim = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
+            GradientStops =
+            {
+                new GradientStop(Color.FromArgb(a0, veil.R, veil.G, veil.B), 0),
+                new GradientStop(Color.FromArgb(a1, veil.R, veil.G, veil.B), 0.34),
+                new GradientStop(Color.FromArgb(a2, veil.R, veil.G, veil.B), 0.48),
+                new GradientStop(Color.FromArgb(a3, veil.R, veil.G, veil.B), 0.64),
+                new GradientStop(Color.FromArgb(a4, veil.R, veil.G, veil.B), 1),
+            },
+        };
+        context.DrawRectangle(scrim, null, new Rect(0, 0, w, h));
+
         // 左侧主光晕 + 右下副光晕，透明度压得很低，保证文字始终可读。
         DrawGlow(context, new Point(w * 0.16, h * 0.20), Math.Max(w, h) * 0.62, accent, 0.30);
         DrawGlow(context, new Point(w * 0.92, h * 1.02), Math.Max(w, h) * 0.55, info, 0.16);
