@@ -79,7 +79,10 @@ pub fn parse_cli<I: IntoIterator<Item = String>>(args: I) -> CliOptions {
 /// 返回 Some(退出码) 表示本进程只是「提权跳板」，应当立刻退出；
 /// 返回 None 表示本进程已经是管理员（或被要求跳过提权），继续往下跑。
 pub fn ensure_elevated(raw_args: &[String], options: &CliOptions) -> Option<i32> {
-    if installer::is_elevated() || options.elevated || options.no_elevate || installer::skip_elevation()
+    if installer::is_elevated()
+        || options.elevated
+        || options.no_elevate
+        || installer::skip_elevation()
     {
         return None;
     }
@@ -159,7 +162,10 @@ pub fn run_headless(options: &CliOptions) -> Option<i32> {
     }
     let root = PathBuf::from(&dir);
 
-    let owner = options.owner.clone().or_else(installer::current_user_account);
+    let owner = options
+        .owner
+        .clone()
+        .or_else(installer::current_user_account);
     let install_options = InstallOptions {
         shortcuts: !options.no_shortcuts,
         files_only: options.files_only,
@@ -174,10 +180,7 @@ pub fn run_headless(options: &CliOptions) -> Option<i32> {
         && !installer::skip_elevation()
         && !options.files_only
     {
-        let mut arguments = format!(
-            "--silent --files-only --dir {}",
-            installer::quote_arg(&dir)
-        );
+        let mut arguments = format!("--silent --files-only --dir {}", installer::quote_arg(&dir));
         if let Some(owner) = &owner {
             arguments.push_str(&format!(" --owner {}", installer::quote_arg(owner)));
         }
@@ -387,7 +390,11 @@ mod tests {
 
     #[test]
     fn elevated_arguments_do_not_duplicate_owner() {
-        let args = vec!["--silent".to_string(), "--owner".to_string(), "MOSS\\someone".to_string()];
+        let args = vec![
+            "--silent".to_string(),
+            "--owner".to_string(),
+            "MOSS\\someone".to_string(),
+        ];
         let options = parse_cli(args.clone());
         let line = elevated_arguments(&args, &options);
 

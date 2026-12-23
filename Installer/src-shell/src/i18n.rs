@@ -1,8 +1,9 @@
 //! 界面文案：中英双语，原样照搬旧前端的字典。
 
 /// 界面语言
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Lang {
+    #[default]
     ZhCn,
     EnUs,
 }
@@ -25,12 +26,6 @@ impl Lang {
     }
 }
 
-impl Default for Lang {
-    fn default() -> Lang {
-        Lang::ZhCn
-    }
-}
-
 static ZH: &[(&str, &str)] = &[
     ("app.title", "Mofumofu 安装器"),
     ("cap.lang", "切换语言"),
@@ -45,21 +40,30 @@ static ZH: &[(&str, &str)] = &[
     ("license.switch.toTranslated", "查看中文译文"),
     ("license.missing", "未能读取许可文本"),
     ("path.title", "选择安装位置"),
-    ("path.lead", "软件将安装到以下目录，你也可以点击浏览进行更改。"),
+    (
+        "path.lead",
+        "软件将安装到以下目录，你也可以点击浏览进行更改。",
+    ),
     ("path.label", "安装目录"),
     ("path.browse", "浏览…"),
     ("path.need", "所需空间"),
     ("path.free", "可用空间"),
     ("path.spaceLabel", "磁盘占用"),
     ("path.err.empty", "请输入安装目录"),
-    ("path.err.absolute", "请输入完整的绝对路径，例如 C:\\Program Files\\Mofumofu"),
+    (
+        "path.err.absolute",
+        "请输入完整的绝对路径，例如 C:\\Program Files\\Mofumofu",
+    ),
     ("path.err.illegal", "路径中包含非法字符"),
     ("path.err.trailing", "路径不能以空格或句点结尾"),
     ("path.err.long", "路径过长"),
     ("install.title", "正在安装"),
     ("install.lead", "请稍候，我们正在为你配置 Mofumofu…"),
     ("install.failedTitle", "安装失败"),
-    ("install.failedLead", "安装过程中出现了问题，你可以重试或返回上一步修改安装目录。"),
+    (
+        "install.failedLead",
+        "安装过程中出现了问题，你可以重试或返回上一步修改安装目录。",
+    ),
     ("install.progressLabel", "安装进度"),
     ("status.preparing", "正在准备…"),
     ("status.checkDir", "检查安装目录…"),
@@ -86,15 +90,27 @@ static ZH: &[(&str, &str)] = &[
     ("pack.portable", "便携模式"),
     ("pack.launch", "安装完成后启动启动器"),
     ("pack.embedded", "使用安装器内嵌的整合包"),
-    ("pack.external", "未找到内嵌整合包，请选择一个 .zip 整合包或从 GitHub 下载"),
+    (
+        "pack.external",
+        "未找到内嵌整合包，请选择一个 .zip 整合包或从 GitHub 下载",
+    ),
     ("pack.downloading", "正在从 GitHub 下载整合包…"),
     ("pack.downloadOk", "整合包已下载"),
     ("pack.downloadFail", "整合包下载失败"),
     ("pack.softwareLabel", "软件安装位置"),
-    ("pack.installed", "已检测到本机已安装 Mofumofu，本次只安装整合包。"),
-    ("pack.notInstalled", "本机尚未安装 Mofumofu，将先安装启动器，再安装整合包。"),
+    (
+        "pack.installed",
+        "已检测到本机已安装 Mofumofu，本次只安装整合包。",
+    ),
+    (
+        "pack.notInstalled",
+        "本机尚未安装 Mofumofu，将先安装启动器，再安装整合包。",
+    ),
     ("pack.needPackage", "请先选择整合包文件"),
-    ("pack.simpleHint", "作者为这个整合包启用了简单模式：按推荐设置安装，装完直接启动。"),
+    (
+        "pack.simpleHint",
+        "作者为这个整合包启用了简单模式：按推荐设置安装，装完直接启动。",
+    ),
     ("step.check", "检查安装包"),
     ("step.verify", "校验安装包"),
     ("step.extract", "释放启动器"),

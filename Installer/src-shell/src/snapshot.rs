@@ -39,11 +39,17 @@ pub fn run(out_dir: &str) -> Result<(), String> {
     }
 
     // 清单开关生效后的两页：简单模式收起可改项，完成页多出更新入口
-    let manifest = solo::SoloManifest::parse(SIMPLE_MANIFEST).map_err(|e| format!("演示清单解析失败：{e}"))?;
+    let manifest =
+        solo::SoloManifest::parse(SIMPLE_MANIFEST).map_err(|e| format!("演示清单解析失败：{e}"))?;
     shell.set_pack_manifest_for_snapshot(solo::SoloManifestSummary::from(&manifest));
     for step in [2usize, 4] {
         shell.prepare_pack_snapshot(step);
-        render(&mut shell, theme, dir, &format!("step{step}-pack-simple.png"))?;
+        render(
+            &mut shell,
+            theme,
+            dir,
+            &format!("step{step}-pack-simple.png"),
+        )?;
     }
     Ok(())
 }
@@ -69,7 +75,11 @@ fn render(shell: &mut Shell, theme: Theme, dir: &Path, name: &str) -> Result<(),
 fn write_png(path: &Path, snapshot: &Snapshot, background: Color) -> Result<(), String> {
     let (width, height) = (snapshot.width as usize, snapshot.height as usize);
     let to_byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
-    let bg = [to_byte(background.r), to_byte(background.g), to_byte(background.b)];
+    let bg = [
+        to_byte(background.r),
+        to_byte(background.g),
+        to_byte(background.b),
+    ];
 
     // 每行前面加一个过滤器字节（0 = None）
     let mut raw = Vec::with_capacity(height * (1 + width * 4));

@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cpui::{
-    Appearance, App, BaseColor, Bitmap, Color, FileDialog, IconName, Options, Style, Theme, Ui,
+    App, Appearance, BaseColor, Bitmap, Color, FileDialog, IconName, Options, Style, Theme, Ui,
     Waker, Window,
 };
 
@@ -185,8 +185,7 @@ fn corner_squares(ui: &mut Ui<'_>) {
                         // 离右下角越远越淡
                         let dx = (SQUARE_COLS - 1 - col) as f32;
                         let dy = (SQUARE_ROWS - 1 - row) as f32;
-                        let falloff =
-                            1.0 - (dx + dy) / (SQUARE_COLS + SQUARE_ROWS - 2) as f32;
+                        let falloff = 1.0 - (dx + dy) / (SQUARE_COLS + SQUARE_ROWS - 2) as f32;
                         // 固定的伪随机：同一个格子每帧画出来都一样
                         let seed = (row * 7 + col * 13 + row * col * 3) % 11;
                         let (color, alpha) = match seed {
@@ -241,10 +240,7 @@ fn run_install(
             percent: 5,
             message: "等待管理员授权…".into(),
         });
-        let mut arguments = format!(
-            "--silent --files-only --dir {}",
-            installer::quote_arg(path)
-        );
+        let mut arguments = format!("--silent --files-only --dir {}", installer::quote_arg(path));
         if let Some(owner) = installer::current_user_account() {
             arguments.push_str(&format!(" --owner {}", installer::quote_arg(&owner)));
         }
@@ -338,9 +334,15 @@ impl Shell {
         let software_installed = pack.software_installed;
         let pack_path = pack.default_pack_dir.clone();
         // 简单模式＝作者替玩家选好设置：装完直接启动，界面上不再给这些开关
-        let simple_mode = pack.manifest.as_ref().is_some_and(|manifest| manifest.simple_mode);
+        let simple_mode = pack
+            .manifest
+            .as_ref()
+            .is_some_and(|manifest| manifest.simple_mode);
 
-        let owner = options.owner.clone().or_else(installer::current_user_account);
+        let owner = options
+            .owner
+            .clone()
+            .or_else(installer::current_user_account);
 
         // 安装器自己是什么类型由载荷说了算：带整合包（自身尾部 NKSOLO1 尾标，或 --solo-package 指定的 ZIP）
         // 就是整合包安装器，否则就是只装启动器的安装器。界面上不再给切换入口。
@@ -550,7 +552,11 @@ impl Shell {
     /// 清单里的简单模式：作者要求一键安装，界面收起可改项，也不顺带装软件
     fn simple_mode(&self) -> bool {
         self.mode == Mode::Pack
-            && self.pack.manifest.as_ref().is_some_and(|manifest| manifest.simple_mode)
+            && self
+                .pack
+                .manifest
+                .as_ref()
+                .is_some_and(|manifest| manifest.simple_mode)
     }
 
     /// 换了整合包文件就重读载荷状态：清单（简单模式 / 更新链接）与默认目录都跟着变
@@ -1004,13 +1010,14 @@ impl Shell {
         ui.container(Style::stack().fill().p(32)).children(|ui| {
             corner_squares(ui);
 
-            ui.container(Style::column().fill().gap(16)).children(|ui| match self.step {
-                0 => self.view_hero(ui),
-                1 => self.view_license(ui),
-                2 => self.view_path(ui),
-                3 => self.view_install(ui),
-                _ => self.view_done(ui),
-            });
+            ui.container(Style::column().fill().gap(16))
+                .children(|ui| match self.step {
+                    0 => self.view_hero(ui),
+                    1 => self.view_license(ui),
+                    2 => self.view_path(ui),
+                    3 => self.view_install(ui),
+                    _ => self.view_done(ui),
+                });
         });
     }
 
@@ -1037,12 +1044,23 @@ impl Shell {
 
         ui.container(Style::row().w_fill().px(22).py(14).gap(10).items_center())
             .children(|ui| {
-                if show_back && ui.button(back_label).outline().disabled(back_disabled).clicked() {
+                if show_back
+                    && ui
+                        .button(back_label)
+                        .outline()
+                        .disabled(back_disabled)
+                        .clicked()
+                {
                     self.step = step.saturating_sub(1);
                     self.disk_known = false;
                 }
                 ui.spacer();
-                if ui.button(next_label).primary().disabled(next_disabled).clicked() {
+                if ui
+                    .button(next_label)
+                    .primary()
+                    .disabled(next_disabled)
+                    .clicked()
+                {
                     self.on_next();
                 }
             });
@@ -1241,11 +1259,12 @@ impl Shell {
                     ui.text(package_hint).muted().text_sm();
                 }
 
-                ui.container(Style::column().w_fill().gap(6)).children(|ui| {
-                    ui.checkbox(&mut self.pack_shortcut, shortcut_label);
-                    ui.checkbox(&mut self.pack_portable, portable_label);
-                    ui.checkbox(&mut self.pack_launch, pack_launch_label);
-                });
+                ui.container(Style::column().w_fill().gap(6))
+                    .children(|ui| {
+                        ui.checkbox(&mut self.pack_shortcut, shortcut_label);
+                        ui.checkbox(&mut self.pack_portable, portable_label);
+                        ui.checkbox(&mut self.pack_launch, pack_launch_label);
+                    });
             }
         }
 
@@ -1280,9 +1299,7 @@ impl Shell {
                 });
                 ui.progress(usage);
                 if over_capacity {
-                    ui.text(space_label.clone())
-                        .text_color(danger)
-                        .text_sm();
+                    ui.text(space_label.clone()).text_color(danger).text_sm();
                 }
             });
 
@@ -1338,7 +1355,9 @@ impl Shell {
         ui.container(Style::row().w_fill().gap(8).items_center())
             .children(|ui| {
                 ui.text(status).muted().text_sm().w_fill();
-                ui.text(format!("{}%", percent)).text_sm().tabular_nums(true);
+                ui.text(format!("{}%", percent))
+                    .text_sm()
+                    .tabular_nums(true);
             });
 
         if self.solo_active {
@@ -1347,37 +1366,42 @@ impl Shell {
             let detail = self.solo_detail.clone();
             let cancel = self.t("btn.cancel");
 
-            ui.container(Style::column().w_fill().gap(6)).children(|ui| {
-                for (index, key) in SOLO_STEPS.iter().enumerate() {
-                    let label = tr(self.lang, key);
-                    let done = index < current;
-                    let active = index == current;
-                    let color = if done {
-                        theme.success
-                    } else if active {
-                        theme.accent
-                    } else {
-                        theme.muted_foreground
-                    };
-                    let icon = if done {
-                        IconName::Check
-                    } else {
-                        IconName::Loader
-                    };
-                    let step_detail = if active { detail.clone() } else { String::new() };
-                    ui.container(Style::row().w_fill().gap(8).items_center())
-                        .children(|ui| {
-                            ui.icon(icon).text_color(color);
-                            ui.text(label).text_color(if active {
-                                theme.foreground
-                            } else {
-                                theme.muted_foreground
+            ui.container(Style::column().w_fill().gap(6))
+                .children(|ui| {
+                    for (index, key) in SOLO_STEPS.iter().enumerate() {
+                        let label = tr(self.lang, key);
+                        let done = index < current;
+                        let active = index == current;
+                        let color = if done {
+                            theme.success
+                        } else if active {
+                            theme.accent
+                        } else {
+                            theme.muted_foreground
+                        };
+                        let icon = if done {
+                            IconName::Check
+                        } else {
+                            IconName::Loader
+                        };
+                        let step_detail = if active {
+                            detail.clone()
+                        } else {
+                            String::new()
+                        };
+                        ui.container(Style::row().w_fill().gap(8).items_center())
+                            .children(|ui| {
+                                ui.icon(icon).text_color(color);
+                                ui.text(label).text_color(if active {
+                                    theme.foreground
+                                } else {
+                                    theme.muted_foreground
+                                });
+                                ui.spacer();
+                                ui.text(step_detail).muted().text_sm();
                             });
-                            ui.spacer();
-                            ui.text(step_detail).muted().text_sm();
-                        });
-                }
-            });
+                    }
+                });
 
             if !self.solo_log.is_empty() {
                 let lines = self.solo_log.clone();
@@ -1458,11 +1482,12 @@ impl Shell {
                 });
         }
 
-        if self.mode == Mode::Pack && !update_link.is_empty() {
-            if ui.button(update_label).outline().clicked() {
-                if let Err(error) = installer::open_url(&update_link) {
-                    self.done_warning = error;
-                }
+        if self.mode == Mode::Pack
+            && !update_link.is_empty()
+            && ui.button(update_label).outline().clicked()
+        {
+            if let Err(error) = installer::open_url(&update_link) {
+                self.done_warning = error;
             }
         }
 

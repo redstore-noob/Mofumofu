@@ -422,6 +422,30 @@ jobs:
         working-directory: Mofumofu.ServerAgent
         run: CGO_ENABLED=1 go test -race -count=1 -timeout=5m ./...
 
+  rust-installer:
+    name: Installer shell (Rust)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Installer/src-shell
+      - name: cargo fmt --check
+        working-directory: Installer/src-shell
+        run: cargo fmt --check
+      - name: cargo clippy
+        working-directory: Installer/src-shell
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: cargo test
+        working-directory: Installer/src-shell
+        run: cargo test --locked -- --test-threads=4
+
   lint:
     name: Workflows and scripts
     runs-on: ubuntu-latest

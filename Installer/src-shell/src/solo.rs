@@ -165,7 +165,8 @@ impl SoloManifest {
     /// 解析 manifest.json。字段缺失一律拒绝（fail-closed）。
     pub fn parse(json: &str) -> Result<Self, String> {
         let text = json.trim_start_matches('\u{feff}');
-        let root: Value = serde_json::from_str(text).map_err(|e| format!("manifest.json 解析失败：{e}"))?;
+        let root: Value =
+            serde_json::from_str(text).map_err(|e| format!("manifest.json 解析失败：{e}"))?;
         let obj = root
             .as_object()
             .ok_or_else(|| "manifest.json 根节点必须是对象".to_string())?;
@@ -183,9 +184,16 @@ impl SoloManifest {
             pack_name: validate_identifier(&pack_name, "packName")?,
             pack_version: validate_identifier(&pack_version, "packVersion")?,
             author: validate_identifier(&optional_text(obj, &["author", "Author"]), "author")?,
-            description: validate_text(&optional_text(obj, &["description", "Description"]), "description", true)?,
+            description: validate_text(
+                &optional_text(obj, &["description", "Description"]),
+                "description",
+                true,
+            )?,
             mc_version: validate_identifier(&mc_version, "mcVersion")?,
-            loader_name: validate_identifier(&optional_text(obj, &["loaderName", "LoaderName"]), "loaderName")?,
+            loader_name: validate_identifier(
+                &optional_text(obj, &["loaderName", "LoaderName"]),
+                "loaderName",
+            )?,
             loader_version: validate_identifier(
                 &optional_text(obj, &["loaderVersion", "LoaderVersion"]),
                 "loaderVersion",
@@ -193,9 +201,16 @@ impl SoloManifest {
             version_id: validate_identifier(&version_id, "versionId")?,
             simple_mode: optional_bool(obj, &["simpleMode", "SimpleMode"]).unwrap_or(false),
             has_java: optional_bool(obj, &["hasJava", "HasJava"]).unwrap_or(false),
-            icon_path: validate_zip_path(&optional_text(obj, &["iconPath", "IconPath"]), "iconPath")?,
+            icon_path: validate_zip_path(
+                &optional_text(obj, &["iconPath", "IconPath"]),
+                "iconPath",
+            )?,
             silent: optional_bool(obj, &["silent", "Silent"]).unwrap_or(false),
-            update_link: validate_text(&optional_text(obj, &["updateLink", "UpdateLink"]), "updateLink", false)?,
+            update_link: validate_text(
+                &optional_text(obj, &["updateLink", "UpdateLink"]),
+                "updateLink",
+                false,
+            )?,
         };
         Ok(manifest)
     }
@@ -283,10 +298,7 @@ fn optional_i64(obj: &serde_json::Map<String, Value>, names: &[&str]) -> Option<
 }
 
 /// 按候选名字查找字段（先精确匹配，再忽略大小写）
-fn lookup<'a>(
-    obj: &'a serde_json::Map<String, Value>,
-    names: &[&str],
-) -> Option<&'a Value> {
+fn lookup<'a>(obj: &'a serde_json::Map<String, Value>, names: &[&str]) -> Option<&'a Value> {
     for name in names {
         if let Some(value) = obj.get(*name) {
             return Some(value);
@@ -497,8 +509,7 @@ pub fn resolve_payload(explicit: Option<&Path>) -> Result<PayloadKind, String> {
         });
     }
 
-    let exe = std::env::current_exe()
-        .map_err(|e| format!("无法确定当前程序路径：{e}"))?;
+    let exe = std::env::current_exe().map_err(|e| format!("无法确定当前程序路径：{e}"))?;
     match read_trailer(&exe) {
         Ok(Some((offset, length, crc32))) => Ok(PayloadKind::Embedded {
             exe,
@@ -628,9 +639,7 @@ fn open_payload_reader(payload: &PayloadKind) -> Result<Box<dyn ReadSeek>, Strin
 }
 
 /// 从载荷里读出 manifest.json
-fn read_manifest(
-    archive: &mut zip::ZipArchive<Box<dyn ReadSeek>>,
-) -> Result<SoloManifest, String> {
+fn read_manifest(archive: &mut zip::ZipArchive<Box<dyn ReadSeek>>) -> Result<SoloManifest, String> {
     let mut index = None;
     for i in 0..archive.len() {
         let entry = archive
@@ -649,10 +658,7 @@ fn read_manifest(
         .by_index(index)
         .map_err(|e| format!("读取 manifest.json 失败：{e}"))?;
     if entry.size() > MANIFEST_MAX_BYTES {
-        return Err(format!(
-            "manifest.json 体积超过上限：{} 字节",
-            entry.size()
-        ));
+        return Err(format!("manifest.json 体积超过上限：{} 字节", entry.size()));
     }
 
     let mut buffer = Vec::new();
@@ -662,7 +668,8 @@ fn read_manifest(
     if buffer.len() as u64 > MANIFEST_MAX_BYTES {
         return Err("manifest.json 体积超过上限".to_string());
     }
-    let json = String::from_utf8(buffer).map_err(|_| "manifest.json 不是合法的 UTF-8".to_string())?;
+    let json =
+        String::from_utf8(buffer).map_err(|_| "manifest.json 不是合法的 UTF-8".to_string())?;
     SoloManifest::parse(&json)
 }
 
@@ -819,7 +826,7 @@ fn install_steps(
     options: &SoloInstallOptions,
     target: &Path,
     started: Instant,
-    mut tracker: &mut StageTracker,
+    tracker: &mut StageTracker,
     log_lines: &mut Vec<String>,
     on_progress: &mut dyn FnMut(SoloProgress),
     report: &mut SoloInstallReport,
@@ -850,8 +857,8 @@ fn install_steps(
     log_lines.push(format!("payload: {}", payload.source()));
 
     let reader = open_payload_reader(&payload)?;
-    let mut archive = zip::ZipArchive::new(reader)
-        .map_err(|e| format!("整合包不是有效的 ZIP：{e}"))?;
+    let mut archive =
+        zip::ZipArchive::new(reader).map_err(|e| format!("整合包不是有效的 ZIP：{e}"))?;
     let manifest = read_manifest(&mut archive)?;
     report.pack_id = manifest.pack_id.clone();
     report.pack_name = manifest.display_name();
@@ -876,7 +883,7 @@ fn install_steps(
         crc32,
     } = &payload
     {
-        let actual = verify_crc32(exe, *offset, *length, on_progress, &log_lines)?;
+        let actual = verify_crc32(exe, *offset, *length, on_progress, log_lines)?;
         if actual != *crc32 {
             return Err(format!(
                 "整合包 CRC32 校验失败（期望 0x{:08X}，实际 0x{:08X}）",
@@ -892,7 +899,7 @@ fn install_steps(
         log_lines.push(format!("zip: OK（{size} 字节）"));
     }
 
-    verify_entries(&mut archive, on_progress, &log_lines)?;
+    verify_entries(&mut archive, on_progress, log_lines)?;
     let prefix = launcher_prefix(&mut archive)?;
     log_lines.push(format!("launcher: {prefix}{LAUNCHER_FILE_NAME}"));
     progress!(1.0, "");
@@ -904,9 +911,9 @@ fn install_steps(
         &mut archive,
         &prefix,
         target,
-        &mut tracker,
+        tracker,
         on_progress,
-        &log_lines,
+        log_lines,
     )?;
     if count == 0 {
         return Err("整合包没有可释放的启动器文件".to_string());
@@ -942,9 +949,9 @@ fn install_steps(
         &mut archive,
         "minecraft/",
         &mc_target,
-        &mut tracker,
+        tracker,
         on_progress,
-        &log_lines,
+        log_lines,
     )?;
     file_count += mc_count;
     written_bytes += mc_bytes;
@@ -962,9 +969,9 @@ fn install_steps(
         &mut archive,
         "jre/",
         &jre_target,
-        &mut tracker,
+        tracker,
         on_progress,
-        &log_lines,
+        log_lines,
     )?;
     file_count += jre_count;
     written_bytes += jre_bytes;
@@ -1151,7 +1158,9 @@ fn check_entry_name(name: &str) -> Result<(), String> {
     if normalized.is_empty()
         || normalized.starts_with('/')
         || normalized.contains(':')
-        || normalized.split('/').any(|part| part == ".." || part == ".")
+        || normalized
+            .split('/')
+            .any(|part| part == ".." || part == ".")
         || normalized.chars().any(|ch| ch.is_control())
     {
         return Err(format!("整合包条目路径非法：{name}"));
@@ -1326,7 +1335,8 @@ fn write_solo_json(
     };
 
     // serde_json 默认不转义非 ASCII，中文包名会原样写进文件
-    let text = serde_json::to_string_pretty(&config).map_err(|e| format!("序列化 solo.json 失败：{e}"))?;
+    let text =
+        serde_json::to_string_pretty(&config).map_err(|e| format!("序列化 solo.json 失败：{e}"))?;
     std::fs::write(path, text.as_bytes()).map_err(|e| format!("写入 solo.json 失败：{e}"))
 }
 
@@ -1412,7 +1422,9 @@ impl StageTracker {
                 }
             }
             if cleaned > 0 {
-                log_lines.push(format!("cleanup: 清理上次未完成安装残留的 {cleaned} 个文件"));
+                log_lines.push(format!(
+                    "cleanup: 清理上次未完成安装残留的 {cleaned} 个文件"
+                ));
             }
             let _ = std::fs::remove_file(&marker_path);
         }
@@ -1499,7 +1511,9 @@ fn emit_progress(
     let ratio = ratio.clamp(0.0, 1.0);
     let index = step as usize;
     // 全局百分比：阶段序号 + 阶段内比例折算成 0..100
-    let percent = (((index as f32 + ratio) / 6.0) * 100.0).round().clamp(0.0, 100.0) as u8;
+    let percent = (((index as f32 + ratio) / 6.0) * 100.0)
+        .round()
+        .clamp(0.0, 100.0) as u8;
     on_progress(SoloProgress {
         step: index as u8,
         step_name: step.title().to_string(),
@@ -1636,7 +1650,8 @@ pub fn download_release_pack(
         detail: "查询 GitHub Releases…".to_string(),
     });
     let body = http_get_text(&url)?;
-    let release: Value = serde_json::from_str(&body).map_err(|e| format!("解析 Release 失败：{e}"))?;
+    let release: Value =
+        serde_json::from_str(&body).map_err(|e| format!("解析 Release 失败：{e}"))?;
 
     let assets = release
         .get("assets")
@@ -1672,9 +1687,8 @@ pub fn download_release_pack(
         break;
     }
 
-    let asset = selected.ok_or_else(|| {
-        "Release 里没有名字含 nekosolo 的 .zip 整合包".to_string()
-    })?;
+    let asset =
+        selected.ok_or_else(|| "Release 里没有名字含 nekosolo 的 .zip 整合包".to_string())?;
 
     // digest 缺失或格式非法就无法校验完整性，直接拒绝
     let expected = parse_sha256_digest(&asset.digest)?;
@@ -1780,8 +1794,8 @@ fn download_asset(
         }
     }
 
-    let mut file = File::create(target)
-        .map_err(|e| format!("无法创建下载文件 {}：{e}", target.display()))?;
+    let mut file =
+        File::create(target).map_err(|e| format!("无法创建下载文件 {}：{e}", target.display()))?;
     let mut hasher = Sha256::new();
     let mut received: u64 = 0;
     let mut buffer = vec![0u8; 128 * 1024];
@@ -1812,8 +1826,7 @@ fn download_asset(
             detail: format!("已下载 {received} 字节"),
         });
     }
-    file.flush()
-        .map_err(|e| format!("写入下载文件失败：{e}"))?;
+    file.flush().map_err(|e| format!("写入下载文件失败：{e}"))?;
 
     if let Some(total) = content_length {
         if received != total {
@@ -1890,9 +1903,7 @@ fn validate_download_url(url: &str, is_initial: bool) -> Result<(), String> {
     let rest = url
         .strip_prefix("https://")
         .ok_or_else(|| "整合包下载地址必须使用 HTTPS".to_string())?;
-    let authority_end = rest
-        .find(['/', '?', '#'])
-        .unwrap_or(rest.len());
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let authority = &rest[..authority_end];
     if authority.is_empty() {
         return Err("整合包下载地址缺少主机名".to_string());
@@ -1926,6 +1937,25 @@ fn validate_download_url(url: &str, is_initial: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// 解析相对重定向地址
+fn resolve_url(base: &str, location: &str) -> Result<String, String> {
+    let location = location.trim();
+    if location.is_empty() {
+        return Err("整合包下载重定向缺少 Location".to_string());
+    }
+    if location.starts_with("https://") || location.starts_with("http://") {
+        return Ok(location.to_string());
+    }
+    if location.starts_with('/') {
+        let authority_end = base
+            .strip_prefix("https://")
+            .and_then(|rest| rest.find('/').map(|index| index + "https://".len()))
+            .unwrap_or("https://".len());
+        return Ok(format!("{}{}", &base[..authority_end], location));
+    }
+    Err(format!("无法解析的重定向地址：{location}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1956,10 +1986,7 @@ mod tests {
                 .expect("写入条目失败");
             writer.write_all(data).expect("写入条目内容失败");
         }
-        writer
-            .finish()
-            .expect("结束 ZIP 失败")
-            .into_inner()
+        writer.finish().expect("结束 ZIP 失败").into_inner()
     }
 
     fn write_package(dir: &Path, entries: &[(&str, &[u8])]) -> PathBuf {
@@ -1994,9 +2021,7 @@ mod tests {
         let target = dir.join("install");
 
         let mut events: Vec<SoloProgress> = Vec::new();
-        let report = install(&options(&target, &package), &mut |event| {
-            events.push(event)
-        });
+        let report = install(&options(&target, &package), &mut |event| events.push(event));
         assert!(report.success, "安装应当成功：{}", report.message);
 
         // files/ → 安装目录
@@ -2093,7 +2118,8 @@ mod tests {
 
         // CRC32 全量校验：包没坏就对得上，坏一个字节就对不上
         let mut events: Vec<SoloProgress> = Vec::new();
-        let actual = verify_crc32(&exe, offset, length, &mut |event| events.push(event), &[]).unwrap();
+        let actual =
+            verify_crc32(&exe, offset, length, &mut |event| events.push(event), &[]).unwrap();
         assert_eq!(actual, crc);
         assert!(!events.is_empty(), "校验过程要回报进度");
 
@@ -2132,11 +2158,17 @@ mod tests {
         let written = root.join("written.txt");
         std::fs::write(&written, b"x").expect("写入文件失败");
         tracker.track(&written);
-        assert!(root.join(".nekosolo-installing").is_file(), "阶段清单应当存在");
+        assert!(
+            root.join(".nekosolo-installing").is_file(),
+            "阶段清单应当存在"
+        );
 
         tracker.rollback(&mut logs);
         assert!(!written.exists(), "回滚后文件必须被删掉");
-        assert!(!root.join(".nekosolo-installing").exists(), "回滚后清单必须被删掉");
+        assert!(
+            !root.join(".nekosolo-installing").exists(),
+            "回滚后清单必须被删掉"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2175,11 +2207,9 @@ mod tests {
         assert!(validate_download_url("https://github.com/o/r/releases/x.zip", true).is_ok());
         assert!(validate_download_url("https://evil.com/x.zip", true).is_err());
         assert!(validate_download_url("http://github.com/x.zip", true).is_err());
-        assert!(validate_download_url(
-            "https://objects.githubusercontent.com/x.zip",
-            false
-        )
-        .is_ok());
+        assert!(
+            validate_download_url("https://objects.githubusercontent.com/x.zip", false).is_ok()
+        );
         assert!(validate_download_url("https://evil.com/x.zip", false).is_err());
     }
 
@@ -2284,12 +2314,18 @@ mod tests {
         let dir = temp_dir("silent-yes");
         let json = MANIFEST.replace("\"silent\":false", "\"silent\":true");
         let package = write_package(&dir, &[("manifest.json", json.as_bytes())]);
-        assert!(manifest_silent(Some(&package)), "清单声明 silent 时必须走静默安装");
+        assert!(
+            manifest_silent(Some(&package)),
+            "清单声明 silent 时必须走静默安装"
+        );
         let _ = std::fs::remove_dir_all(&dir);
 
         let dir = temp_dir("silent-no");
         let package = write_package(&dir, &[("manifest.json", MANIFEST.as_bytes())]);
-        assert!(!manifest_silent(Some(&package)), "没声明 silent 就不能悄悄装");
+        assert!(
+            !manifest_silent(Some(&package)),
+            "没声明 silent 就不能悄悄装"
+        );
         let _ = std::fs::remove_dir_all(&dir);
 
         // 读不到清单一律按非静默：宁可开界面，也不能跳过用户确认
@@ -2321,9 +2357,15 @@ mod tests {
     #[test]
     fn silent_pack_asks_the_launcher_to_autostart() {
         let mut manifest = SoloManifest::parse(MANIFEST).expect("解析清单失败");
-        assert!(launcher_arguments(&manifest).is_empty(), "非静默包不该自动进游戏");
+        assert!(
+            launcher_arguments(&manifest).is_empty(),
+            "非静默包不该自动进游戏"
+        );
         manifest.silent = true;
-        assert_eq!(launcher_arguments(&manifest), vec!["--solo-autostart".to_string()]);
+        assert_eq!(
+            launcher_arguments(&manifest),
+            vec!["--solo-autostart".to_string()]
+        );
     }
 
     #[test]
@@ -2331,7 +2373,10 @@ mod tests {
         let json = MANIFEST
             .replace("\"silent\":false", "\"silent\":true")
             .replace("\"simpleMode\":false", "\"simpleMode\":true")
-            .replace("\"updateLink\":\"\"", "\"updateLink\":\"https://example.com/pack\"");
+            .replace(
+                "\"updateLink\":\"\"",
+                "\"updateLink\":\"https://example.com/pack\"",
+            );
         let manifest = SoloManifest::parse(&json).expect("解析清单失败");
         let summary = SoloManifestSummary::from(&manifest);
         assert!(summary.silent);
@@ -2344,7 +2389,10 @@ mod tests {
         let dir = temp_dir("switches");
         let json = MANIFEST
             .replace("\"silent\":false", "\"silent\":true")
-            .replace("\"updateLink\":\"\"", "\"updateLink\":\"https://example.com/pack\"");
+            .replace(
+                "\"updateLink\":\"\"",
+                "\"updateLink\":\"https://example.com/pack\"",
+            );
         let package = write_package(
             &dir,
             &[
@@ -2358,30 +2406,14 @@ mod tests {
 
         // 启动器 SoloInstallation.cs 读的是 PascalCase 的 Silent
         let text = std::fs::read_to_string(target.join("solo.json")).expect("读取 solo.json 失败");
-        let value: serde_json::Value = serde_json::from_str(&text).expect("solo.json 不是合法 JSON");
+        let value: serde_json::Value =
+            serde_json::from_str(&text).expect("solo.json 不是合法 JSON");
         assert_eq!(value["Silent"], serde_json::json!(true));
         assert_eq!(value["SimpleMode"], serde_json::json!(false));
-        assert_eq!(value["UpdateLink"], serde_json::json!("https://example.com/pack"));
+        assert_eq!(
+            value["UpdateLink"],
+            serde_json::json!("https://example.com/pack")
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
-}
-
-
-/// 解析相对重定向地址
-fn resolve_url(base: &str, location: &str) -> Result<String, String> {
-    let location = location.trim();
-    if location.is_empty() {
-        return Err("整合包下载重定向缺少 Location".to_string());
-    }
-    if location.starts_with("https://") || location.starts_with("http://") {
-        return Ok(location.to_string());
-    }
-    if location.starts_with('/') {
-        let authority_end = base
-            .strip_prefix("https://")
-            .and_then(|rest| rest.find('/').map(|index| index + "https://".len()))
-            .unwrap_or("https://".len());
-        return Ok(format!("{}{}", &base[..authority_end], location));
-    }
-    Err(format!("无法解析的重定向地址：{location}"))
 }

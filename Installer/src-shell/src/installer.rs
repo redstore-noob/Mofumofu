@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 pub struct AppConfig {
     pub name: &'static str,
     pub version: &'static str,
+    /// 预留元数据；卸载注册项的 DisplayPublisher 目前由 NSIS 内核写入。
+    #[allow(dead_code)]
     pub publisher: &'static str,
     pub exe_name: &'static str,
 }
@@ -209,7 +211,10 @@ pub fn install(
 ) -> InstallReport {
     let root = PathBuf::from(target_dir);
 
-    on_progress(ProgressPayload { percent: 5, message: "检查安装目录…".into() });
+    on_progress(ProgressPayload {
+        percent: 5,
+        message: "检查安装目录…".into(),
+    });
     if let Err(e) = ensure_directory(&root) {
         return fail(format!("无法创建安装目录：{}", e));
     }
@@ -228,7 +233,10 @@ pub fn install(
     // 升级前先读旧清单，装完用它清掉「上一版有、这一版没有」的文件
     let old_files = read_manifest(&root).map(|m| m.files).unwrap_or_default();
 
-    on_progress(ProgressPayload { percent: 8, message: "准备安装内核…".into() });
+    on_progress(ProgressPayload {
+        percent: 8,
+        message: "准备安装内核…".into(),
+    });
     let workspace = match KernelWorkspace::create() {
         Ok(workspace) => workspace,
         Err(e) => return fail(e),
@@ -276,7 +284,10 @@ pub fn install(
         ));
     }
 
-    on_progress(ProgressPayload { percent: 90, message: "清理旧版本文件…".into() });
+    on_progress(ProgressPayload {
+        percent: 90,
+        message: "清理旧版本文件…".into(),
+    });
     let new_files = read_manifest(&root).map(|m| m.files).unwrap_or_default();
     let removed = remove_stale_files(&root, &old_files, &new_files);
     if removed > 0 {
@@ -288,7 +299,10 @@ pub fn install(
     // 现在启动就提权，整趟安装都在管理员进程里跑，所以只要是提权进程装用户级目录就要还。
     if (options.files_only || is_elevated()) && scope == IntegrationScope::User {
         if let Some(owner) = options.owner.as_deref() {
-            on_progress(ProgressPayload { percent: 94, message: "归还文件权限…".into() });
+            on_progress(ProgressPayload {
+                percent: 94,
+                message: "归还文件权限…".into(),
+            });
             if let Err(e) = grant_owner_access(&root, owner) {
                 let text = format!("未能把安装目录的权限授予 {owner}（{e}）");
                 eprintln!("[installer] {text}");
@@ -297,7 +311,10 @@ pub fn install(
         }
     }
 
-    on_progress(ProgressPayload { percent: 100, message: "安装完成".into() });
+    on_progress(ProgressPayload {
+        percent: 100,
+        message: "安装完成".into(),
+    });
     InstallReport {
         success: true,
         message: format!("已安装到 {}", root.display()),
@@ -501,7 +518,10 @@ fn prune_empty_dirs(root: &Path) {
 /// 有文件删不掉（多半是启动器还开着）时整体失败并保留清单与卸载程序，
 /// 用户关掉程序后可以再点一次卸载。
 pub fn uninstall(root: &Path, on_progress: &mut dyn FnMut(ProgressPayload)) -> InstallReport {
-    on_progress(ProgressPayload { percent: 5, message: "读取安装记录…".into() });
+    on_progress(ProgressPayload {
+        percent: 5,
+        message: "读取安装记录…".into(),
+    });
     let Some(manifest) = read_manifest(root) else {
         return fail(format!(
             "未在 {} 找到安装记录（{}），无法自动卸载",
@@ -510,13 +530,22 @@ pub fn uninstall(root: &Path, on_progress: &mut dyn FnMut(ProgressPayload)) -> I
         ));
     };
 
-    on_progress(ProgressPayload { percent: 20, message: "删除快捷方式…".into() });
+    on_progress(ProgressPayload {
+        percent: 20,
+        message: "删除快捷方式…".into(),
+    });
     remove_shortcuts();
 
-    on_progress(ProgressPayload { percent: 35, message: "移除卸载信息…".into() });
+    on_progress(ProgressPayload {
+        percent: 35,
+        message: "移除卸载信息…".into(),
+    });
     remove_uninstall_entry();
 
-    on_progress(ProgressPayload { percent: 50, message: "删除程序文件…".into() });
+    on_progress(ProgressPayload {
+        percent: 50,
+        message: "删除程序文件…".into(),
+    });
     let mut locked = Vec::new();
     for rel in &manifest.files {
         // 卸载程序自己正在运行，交给最后的自删除脚本处理
@@ -547,10 +576,16 @@ pub fn uninstall(root: &Path, on_progress: &mut dyn FnMut(ProgressPayload)) -> I
     let _ = std::fs::remove_file(manifest_path(root));
     prune_empty_dirs(root);
 
-    on_progress(ProgressPayload { percent: 90, message: "正在完成卸载…".into() });
+    on_progress(ProgressPayload {
+        percent: 90,
+        message: "正在完成卸载…".into(),
+    });
     schedule_self_delete(root);
 
-    on_progress(ProgressPayload { percent: 100, message: "卸载完成".into() });
+    on_progress(ProgressPayload {
+        percent: 100,
+        message: "卸载完成".into(),
+    });
     InstallReport {
         success: true,
         message: format!("已从 {} 卸载 Mofumofu", root.display()),
@@ -641,8 +676,7 @@ pub fn is_elevated() -> bool {
 #[cfg(windows)]
 pub fn confirm_uninstall(root: &Path) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{
-        MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONQUESTION, MB_SETFOREGROUND, MB_TOPMOST,
-        MB_YESNO,
+        MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONQUESTION, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO,
     };
 
     let text = to_wide(&format!(
@@ -777,6 +811,8 @@ fn query_disk_space(_dir: &Path) -> Option<(u64, u64)> {
 }
 
 /// 覆盖安装时目标文件可能带只读属性，std::fs::copy 会直接失败，先清掉
+// Windows 下清只读位不影响其他权限位（clippy 的 Unix 世界可写警告在这里不适用）。
+#[allow(clippy::permissions_set_readonly_false)]
 fn clear_readonly(path: &Path) {
     let Ok(meta) = std::fs::metadata(path) else {
         return;
@@ -830,7 +866,9 @@ pub fn launch_program(exe: &Path, working_dir: &Path, arguments: &[String]) -> R
     if is_elevated() && !skip_elevation() {
         match launch_deelevated(exe, working_dir, arguments) {
             Ok(()) => return Ok(()),
-            Err(e) => eprintln!("[installer] 降权启动失败（{e}），改为直接启动（将以管理员身份运行）"),
+            Err(e) => {
+                eprintln!("[installer] 降权启动失败（{e}），改为直接启动（将以管理员身份运行）")
+            }
         }
     }
 
@@ -1072,7 +1110,11 @@ pub fn relaunch_elevated_wait(arguments: &str, show_window: bool) -> Result<i32,
             lpVerb: windows::core::PCWSTR(verb_w.as_ptr()),
             lpFile: windows::core::PCWSTR(exe_w.as_ptr()),
             lpParameters: windows::core::PCWSTR(args_w.as_ptr()),
-            nShow: if show_window { SW_SHOWNORMAL.0 } else { SW_HIDE.0 },
+            nShow: if show_window {
+                SW_SHOWNORMAL.0
+            } else {
+                SW_HIDE.0
+            },
             ..Default::default()
         };
 
@@ -1213,9 +1255,11 @@ pub fn machine_uninstall_entry_exists() -> bool {
 }
 
 #[cfg(windows)]
-fn known_folder_path(folder_id: &windows::core::GUID) -> Result<PathBuf, Box<dyn std::error::Error>> {
+fn known_folder_path(
+    folder_id: &windows::core::GUID,
+) -> Result<PathBuf, Box<dyn std::error::Error>> {
     use windows::Win32::System::Com::CoTaskMemFree;
-    use windows::Win32::UI::Shell::{KNOWN_FOLDER_FLAG, SHGetKnownFolderPath};
+    use windows::Win32::UI::Shell::{SHGetKnownFolderPath, KNOWN_FOLDER_FLAG};
 
     let path = unsafe { SHGetKnownFolderPath(folder_id, KNOWN_FOLDER_FLAG(0), None)? };
     let text = unsafe { path.to_string() };
@@ -1280,7 +1324,9 @@ fn read_install_location(hive: windows::Win32::System::Registry::HKEY) -> Option
         }
 
         let length = (size as usize / 2).saturating_sub(1);
-        let text = String::from_utf16_lossy(&buffer[..length]).trim().to_string();
+        let text = String::from_utf16_lossy(&buffer[..length])
+            .trim()
+            .to_string();
         if text.is_empty() {
             None
         } else {
@@ -1351,8 +1397,8 @@ pub fn create_user_desktop_shortcut(
         return Err(format!("找不到 {}", target_exe.display()));
     }
 
-    let desktop = known_folder_path(&FOLDERID_Desktop)
-        .map_err(|e| format!("无法定位桌面目录：{e}"))?;
+    let desktop =
+        known_folder_path(&FOLDERID_Desktop).map_err(|e| format!("无法定位桌面目录：{e}"))?;
     let link_path = desktop.join(format!("{}.lnk", sanitize_file_name(name)));
     write_shortcut(&link_path, target_exe, working_dir, "", name)
 }
@@ -1368,8 +1414,8 @@ fn write_shortcut(
 ) -> Result<(), String> {
     use windows::core::Interface;
     use windows::Win32::System::Com::{
-        CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED,
-        IPersistFile,
+        CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_ALL,
+        COINIT_APARTMENTTHREADED,
     };
     use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
 
@@ -1428,122 +1474,6 @@ fn sanitize_file_name(name: &str) -> String {
     }
 }
 
-/// 权限模型的回归测试：默认用户级安装不弹 UAC，只有 Program Files 才提权。
-#[cfg(test)]
-mod permission_tests {
-    use super::*;
-    use std::path::{Path, PathBuf};
-
-    /// 测试只能在仓库里写：target 目录已被 git 忽略。
-    fn workspace_temp(name: &str) -> PathBuf {
-        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("target")
-            .join("permission-tests")
-            .join(name);
-        std::fs::create_dir_all(&dir).expect("创建测试目录");
-        dir
-    }
-
-    #[test]
-    fn default_install_path_is_user_scope() {
-        let path = default_install_path();
-        assert!(
-            path.to_lowercase().ends_with(&format!("programs\\{}", CONFIG.name.to_lowercase())),
-            "默认路径应落在 %LOCALAPPDATA%\\Programs 下：{path}"
-        );
-        assert_eq!(scope_for(Path::new(&path)), IntegrationScope::User);
-
-        // needs_elevation 必须与"最近的已存在父目录能不能写"一致。
-        // 受限沙箱里仓库外的目录可能写不进去，那种情况下两者都应为 true；
-        // 正常机器上默认目录可写，两者都应为 false（也就是全程不弹 UAC）。
-        let mut nearest = PathBuf::from(&path);
-        while !nearest.is_dir() {
-            if !nearest.pop() {
-                break;
-            }
-        }
-
-        assert_eq!(
-            needs_elevation(Path::new(&path)),
-            !is_writable_dir(&nearest),
-            "提权判定与实际可写性不一致：{}",
-            nearest.display()
-        );
-    }
-
-    #[test]
-    fn workspace_directory_is_user_scope_and_writable() {
-        let dir = workspace_temp("user-scope");
-        assert_eq!(scope_for(&dir), IntegrationScope::User);
-        assert!(!needs_elevation(&dir));
-
-        // 目录还不存在时，应往上找到已存在的可写父目录
-        let deep = dir.join("a").join("b").join("c");
-        assert!(!needs_elevation(&deep));
-    }
-
-    #[test]
-    fn program_files_is_machine_scope() {
-        let Some(pf) = program_files_dir() else {
-            return;
-        };
-
-        let target = pf.join(CONFIG.name);
-        assert_eq!(scope_for(&target), IntegrationScope::Machine);
-
-        // 用户手输的路径大小写可能不同：c:\program files\... 也必须算机器级，
-        // 否则会写进 HKCU 与个人桌面，装出来的并不是机器级安装。
-        let shouted = PathBuf::from(pf.to_string_lossy().to_uppercase()).join(CONFIG.name);
-        assert_eq!(
-            scope_for(&shouted),
-            IntegrationScope::Machine,
-            "Program Files 判定必须忽略大小写：{}",
-            shouted.display()
-        );
-    }
-
-    #[test]
-    fn program_files_needs_elevation_for_normal_user() {
-        let Some(pf) = program_files_dir() else {
-            return;
-        };
-        if is_elevated() {
-            // 管理员进程本来就能写 Program Files
-            return;
-        }
-
-        assert!(
-            needs_elevation(&pf.join(CONFIG.name)),
-            "非管理员装进 Program Files 必须提权"
-        );
-    }
-
-    #[test]
-    fn quote_arg_follows_msvc_rules() {
-        assert_eq!(quote_arg("simple"), "simple");
-        assert_eq!(quote_arg(""), "\"\"");
-        assert_eq!(
-            quote_arg("C:\\Program Files\\Mofumofu"),
-            "\"C:\\Program Files\\Mofumofu\""
-        );
-        assert_eq!(quote_arg("a\"b"), "\"a\\\"b\"");
-        // 结尾反斜杠在引号前要翻倍，否则会转义掉收尾引号
-        assert_eq!(quote_arg("C:\\my dir\\"), "\"C:\\my dir\\\\\"");
-    }
-
-    #[test]
-    fn current_user_account_is_domain_qualified() {
-        let Some(account) = current_user_account() else {
-            return;
-        };
-
-        assert!(!account.trim().is_empty());
-        if std::env::var("USERDOMAIN").map(|d| !d.trim().is_empty()).unwrap_or(false) {
-            assert!(account.contains('\\'), "有域信息时应返回 DOMAIN\\user：{account}");
-        }
-    }
-}
-
 // ---------------------------------------------------------------------------
 // NSIS 内核
 // ---------------------------------------------------------------------------
@@ -1559,7 +1489,11 @@ pub struct EmbeddedPayload {
 
 /// 内核来源：正式包里在自身 exe 尾部，开发构建放在 exe 同级的 kernel/ 目录
 enum KernelSource {
-    Embedded { exe: PathBuf, offset: u64, size: u64 },
+    Embedded {
+        exe: PathBuf,
+        offset: u64,
+        size: u64,
+    },
     File(PathBuf),
 }
 
@@ -1620,13 +1554,15 @@ impl KernelWorkspace {
             Some(KernelSource::File(path)) => {
                 std::fs::copy(&path, &kernel).map_err(|e| format!("无法复制安装内核：{}", e))?;
             }
-            None => {
-                return Err("未找到安装内核（安装器未内嵌 NSIS 内核），请重新下载安装器".into())
-            }
+            None => return Err("未找到安装内核（安装器未内嵌 NSIS 内核），请重新下载安装器".into()),
         }
 
         let status = dir.join("status.txt");
-        Ok(Self { dir, kernel, status })
+        Ok(Self {
+            dir,
+            kernel,
+            status,
+        })
     }
 }
 
@@ -1717,14 +1653,26 @@ pub fn integrate_with_kernel(target_dir: &str, shortcuts: bool) -> InstallReport
     };
 
     let scope = scope_for(&root);
-    let code = match run_kernel(&workspace, &root, scope, false, true, shortcuts, &mut |_| {}) {
+    let code = match run_kernel(
+        &workspace,
+        &root,
+        scope,
+        false,
+        true,
+        shortcuts,
+        &mut |_| {},
+    ) {
         Ok(code) => code,
         Err(e) => return fail(e),
     };
 
     let message = format!("已补写 {} 的卸载信息与快捷方式", root.display());
     match code {
-        0 => InstallReport { success: true, message, warning: None },
+        0 => InstallReport {
+            success: true,
+            message,
+            warning: None,
+        },
         KERNEL_EXIT_INTEGRATE_FAILED => InstallReport {
             success: true,
             message,
@@ -1737,4 +1685,127 @@ pub fn integrate_with_kernel(target_dir: &str, shortcuts: bool) -> InstallReport
 /// 清理旧文件时必须留下的：NSIS 卸载器与安装标记
 fn is_protected(rel: &str) -> bool {
     rel.eq_ignore_ascii_case(UNINSTALLER_NAME) || rel.eq_ignore_ascii_case(INSTALL_MARKER)
+}
+
+/// 权限模型的回归测试：默认用户级安装不弹 UAC，只有 Program Files 才提权。
+#[cfg(test)]
+mod permission_tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+
+    /// 测试只能在仓库里写：target 目录已被 git 忽略。
+    fn workspace_temp(name: &str) -> PathBuf {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("permission-tests")
+            .join(name);
+        std::fs::create_dir_all(&dir).expect("创建测试目录");
+        dir
+    }
+
+    #[test]
+    fn default_install_path_is_user_scope() {
+        let path = default_install_path();
+        assert!(
+            path.to_lowercase()
+                .ends_with(&format!("programs\\{}", CONFIG.name.to_lowercase())),
+            "默认路径应落在 %LOCALAPPDATA%\\Programs 下：{path}"
+        );
+        assert_eq!(scope_for(Path::new(&path)), IntegrationScope::User);
+
+        // needs_elevation 必须与"最近的已存在父目录能不能写"一致。
+        // 受限沙箱里仓库外的目录可能写不进去，那种情况下两者都应为 true；
+        // 正常机器上默认目录可写，两者都应为 false（也就是全程不弹 UAC）。
+        let mut nearest = PathBuf::from(&path);
+        while !nearest.is_dir() {
+            if !nearest.pop() {
+                break;
+            }
+        }
+
+        assert_eq!(
+            needs_elevation(Path::new(&path)),
+            !is_writable_dir(&nearest),
+            "提权判定与实际可写性不一致：{}",
+            nearest.display()
+        );
+    }
+
+    #[test]
+    fn workspace_directory_is_user_scope_and_writable() {
+        let dir = workspace_temp("user-scope");
+        assert_eq!(scope_for(&dir), IntegrationScope::User);
+        assert!(!needs_elevation(&dir));
+
+        // 目录还不存在时，应往上找到已存在的可写父目录
+        let deep = dir.join("a").join("b").join("c");
+        assert!(!needs_elevation(&deep));
+    }
+
+    #[test]
+    fn program_files_is_machine_scope() {
+        let Some(pf) = program_files_dir() else {
+            return;
+        };
+
+        let target = pf.join(CONFIG.name);
+        assert_eq!(scope_for(&target), IntegrationScope::Machine);
+
+        // 用户手输的路径大小写可能不同：c:\program files\... 也必须算机器级，
+        // 否则会写进 HKCU 与个人桌面，装出来的并不是机器级安装。
+        let shouted = PathBuf::from(pf.to_string_lossy().to_uppercase()).join(CONFIG.name);
+        assert_eq!(
+            scope_for(&shouted),
+            IntegrationScope::Machine,
+            "Program Files 判定必须忽略大小写：{}",
+            shouted.display()
+        );
+    }
+
+    #[test]
+    fn program_files_needs_elevation_for_normal_user() {
+        let Some(pf) = program_files_dir() else {
+            return;
+        };
+        if is_elevated() {
+            // 管理员进程本来就能写 Program Files
+            return;
+        }
+
+        assert!(
+            needs_elevation(&pf.join(CONFIG.name)),
+            "非管理员装进 Program Files 必须提权"
+        );
+    }
+
+    #[test]
+    fn quote_arg_follows_msvc_rules() {
+        assert_eq!(quote_arg("simple"), "simple");
+        assert_eq!(quote_arg(""), "\"\"");
+        assert_eq!(
+            quote_arg("C:\\Program Files\\Mofumofu"),
+            "\"C:\\Program Files\\Mofumofu\""
+        );
+        assert_eq!(quote_arg("a\"b"), "\"a\\\"b\"");
+        // 结尾反斜杠在引号前要翻倍，否则会转义掉收尾引号
+        assert_eq!(quote_arg("C:\\my dir\\"), "\"C:\\my dir\\\\\"");
+    }
+
+    #[test]
+    fn current_user_account_is_domain_qualified() {
+        let Some(account) = current_user_account() else {
+            return;
+        };
+
+        assert!(!account.trim().is_empty());
+        if std::env::var("USERDOMAIN")
+            .map(|d| !d.trim().is_empty())
+            .unwrap_or(false)
+        {
+            assert!(
+                account.contains('\\'),
+                "有域信息时应返回 DOMAIN\\user：{account}"
+            );
+        }
+    }
 }
