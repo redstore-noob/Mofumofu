@@ -112,6 +112,30 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  dependency-audit:
+    name: NuGet vulnerability audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Restore NuGet cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'Mofumofu.slnx') }}
+          restore-keys: nuget-${{ runner.os }}-
+      # High(NU1903) / Critical(NU1904) 安全公告直接失败，含传递依赖（NuGetAuditMode=all）。
+      # %3B 是 MSBuild 的分号转义，避免多个值被拆成独立开关（MSB1006）。
+      - name: Fail on High/Critical NuGet advisories
+        shell: bash
+        run: >-
+          dotnet restore Mofumofu.slnx
+          -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=high
+          "-p:WarningsAsErrors=NU1903%3BNU1904"
+
   plugins:
     name: Plugins ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
