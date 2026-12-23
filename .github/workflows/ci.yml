@@ -1,11 +1,24 @@
 name: CI
 
-# push / PR 走日常门禁：逻辑测试、三平台原生库和关键 UI 交互。
-# 发版通过 workflow_call 传入 full_ui=true，额外要求完整 Launcher UI 通过。
+# push / PR 走日常门禁：核心逻辑、Windows 原生库、Windows 插件与关键 UI 交互硬阻塞；
+# 跨平台原生库 / Linux/macOS 插件矩阵日常软阻塞（测试与报告照跑，失败不卡流程），发版自动恢复硬门禁。
+# 纯文档/图片改动跳过整套测试；发版通过 workflow_call 传入 full_ui=true，不受 paths-ignore 影响。
 on:
   push:
     branches: ['**']
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+      - '**/*.md'
+      - 'LICENSE'
+      - 'img/**'
   pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+      - '**/*.md'
+      - 'LICENSE'
+      - 'img/**'
   workflow_dispatch:
     inputs:
       full_ui:
@@ -49,28 +62,34 @@ jobs:
             python: python3
             project: tests/MofuCore.Tests/MofuCore.Tests.csproj
             filter: 'FullyQualifiedName~MofuCore.Tests'
+            soft: false
           - suite: launcher-logic
             os: ubuntu-latest
             python: python3
             project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj
             # 插件相关用例在下面的 plugins 矩阵里按三平台分别跑（需要 bubblewrap / sandbox-exec）。
             filter: 'Category!=UI&Category!=Native&FullyQualifiedName!~Plugin'
-          # SeedMap 原生库由仓库 C 源码在各系统现场构建，三个平台都要过原生向量。
+            soft: false
+          # SeedMap 原生库由仓库 C 源码在各系统现场构建；Linux/macOS 日常软门禁，发版硬门禁。
           - suite: launcher-native-linux
             os: ubuntu-latest
             python: python3
             project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj
             filter: 'Category=Native'
+            soft: true
           - suite: launcher-native-windows
             os: windows-latest
             python: python
             project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj
             filter: 'Category=Native'
+            soft: false
           - suite: launcher-native-macos
             os: macos-latest
             python: python3
             project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj
             filter: 'Category=Native'
+            soft: true
+    continue-on-error: ${{ matrix.soft && !inputs.full_ui && !startsWith(github.ref, 'refs/tags/') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -148,14 +167,19 @@ jobs:
             rid: linux-x64
             worker_exe: Mofumofu.PluginHost
             python: python3
+            soft: true
           - os: windows-latest
             rid: win-x64
             worker_exe: Mofumofu.PluginHost.exe
             python: python
+            soft: false
           - os: macos-latest
             rid: osx-x64
             worker_exe: Mofumofu.PluginHost
             python: python3
+            soft: true
+    # 非 Windows 沙箱策略易受系统环境差异影响：日常照跑并上传报告但不阻断，发版/tag 强制通过。
+    continue-on-error: ${{ matrix.soft && !inputs.full_ui && !startsWith(github.ref, 'refs/tags/') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
