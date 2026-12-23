@@ -6,7 +6,11 @@ using Xunit;
 
 namespace Mofumofu.Launcher.Tests;
 
+// 内嵌默认壁纸经 AssetLoader 读取，依赖完整初始化的 Avalonia 环境；放进 UI 冒烟套件
+// （日常每次 push 也跑），避免在纯逻辑套件里受其他测试初始化 Avalonia 顺序影响而拿到 0 张壁纸。
 [Collection("AgentSettings")]
+[Trait("Category", "UI")]
+[Trait("Gate", "Smoke")]
 public sealed class WallpaperDefaultsCleanupTests : IDisposable
 {
     private readonly string _previousRoot;
