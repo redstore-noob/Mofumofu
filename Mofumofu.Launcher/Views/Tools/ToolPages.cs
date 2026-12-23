@@ -58,6 +58,8 @@ internal static partial class ToolPages
                 return new CommandGeneratorPage();
             case "gradient":
                 return new GradientTextPage();
+            case "plugin":
+                return new PluginManifestPage();
             case "modpack":
                 return new ModpackStudioPage();
             case "seedmap":
@@ -78,9 +80,6 @@ internal static partial class ToolPages
                 break;
             case "solo":
                 return BuildModpackPage(solo: true);
-            case "plugin":
-                BuildPluginPage(content);
-                break;
             default:
                 return null;
         }
