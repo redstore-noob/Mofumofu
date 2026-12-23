@@ -220,5 +220,10 @@
   "Instances.Detail.Playtime": "遊玩時間",
   "Instances.Playtime.LessThanMinute": "不足 1 分鐘",
   "Instances.Playtime.Minutes": "{0} 分鐘",
-  "Instances.Playtime.HoursMinutes": "{0} 小時 {1} 分"
+  "Instances.Playtime.HoursMinutes": "{0} 小時 {1} 分",
+  "Instances.Launch.JvmTuning": "JVM 調優",
+  "Instances.Launch.JvmTuning.Default": "預設",
+  "Instances.Launch.JvmTuning.Off": "關閉",
+  "Instances.Launch.JvmTuning.Aggressive": "激進",
+  "Instances.Toast.JvmArgsInvalid": "JVM 引數無法解析：{0}"
 }

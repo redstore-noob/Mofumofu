@@ -48,11 +48,10 @@
   "Settings.General.Window.CloseActionAsk": "每次詢問",
   "Settings.General.Window.SingleInstance": "單實例執行",
   "Settings.General.Window.PerformanceProfile": "效能策略",
-  "Settings.General.Window.PerformanceProfileHint": "精緻保留全部動效；均衡略收快取；輕量暫停裝飾動畫；遊戲讓出資源給 Minecraft",
-  "Settings.General.Window.PerformanceProfile.Beautiful": "精緻（預設）",
-  "Settings.General.Window.PerformanceProfile.Balanced": "均衡",
-  "Settings.General.Window.PerformanceProfile.Lightweight": "輕量",
-  "Settings.General.Window.PerformanceProfile.Game": "遊戲",
+  "Settings.General.Window.PerformanceProfileHint": "精緻保留全部動效；關閉停用全部動效；動態在遊戲執行時自動關閉，結束後恢復",
+  "Settings.General.Window.PerformanceProfile.Beautiful": "精緻（所有動效）",
+  "Settings.General.Window.PerformanceProfile.Off": "關閉",
+  "Settings.General.Window.PerformanceProfile.Dynamic": "動態（遊戲執行時關閉）",
   "Settings.General.Language.Title": "語言",
   "Settings.General.Language.Select": "介面語言",
   "Settings.General.Language.Changed": "已切换介面語言",
@@ -264,5 +263,10 @@
   "Settings.About.UpdateAvailableHint": "發現新版本 {0}，點「立即更新」即可下載安裝。",
   "Settings.About.UpdateDownloadingHint": "正在下載 {0}：{1:0}%（可隨時取消）",
   "Settings.About.UpdateReadyHint2": "新版本 {0} 已下載，點「重啟並安裝」完成更新。",
-  "Settings.About.Update.InstallShort": "重啟並安裝"
+  "Settings.About.Update.InstallShort": "重啟並安裝",
+  "Settings.Game.TrustVersionJvm": "信任版本自帶的 JVM 引數",
+  "Settings.Game.TrustVersionJvm.Desc": "預設只放行白名單內的引數；整合包確實需要 -javaagent 之類的引數時再開啟，存在執行外部程式碼的風險。",
+  "Settings.About.NukeSuperTitle": "熱核戰爭",
+  "Settings.About.NukeSuperContinue": "別了",
+  "Settings.About.UpdateAvailableManualHint": "發現新版本 {0}，當前平臺請到釋出頁下載對應安裝包。"
 }

@@ -268,5 +268,6 @@
   "Settings.About.UpdateAvailableHint": "Version {0} is available. Click Update now to download and install it.",
   "Settings.About.UpdateDownloadingHint": "Downloading {0}: {1:0}% (you can cancel anytime)",
   "Settings.About.UpdateReadyHint2": "Version {0} has been downloaded. Click Restart and install to finish.",
-  "Settings.About.Update.InstallShort": "Restart and install"
+  "Settings.About.Update.InstallShort": "Restart and install",
+  "Settings.About.UpdateAvailableManualHint": "Version {0} is available. Please download the installer for your platform from the release page."
 }

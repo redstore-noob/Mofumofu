@@ -72,5 +72,16 @@
   "Oobe.SummarySource": "下載源",
   "Oobe.Account.Ok": "這個名字可以用。",
   "Oobe.Account.Invalid": "只能用 1-16 位字母、數字和下劃線。",
-  "Oobe.Account.Later": "現在不登入也沒關係，之後可以在「帳戶」頁新增。"
+  "Oobe.Account.Later": "現在不登入也沒關係，之後可以在「帳戶」頁新增。",
+  "Oobe.Hardware.Title": "已按你的電腦配置預設",
+  "Oobe.Hardware.Detail": "顯示卡：{0} · 記憶體 {1} GB · {2} 執行緒",
+  "Oobe.Hardware.Unknown": "未能識別",
+  "Oobe.Hardware.Result": "判定「{0}」：毛玻璃 {1}，控制元件輝光 {2}",
+  "Oobe.Hardware.Tier.Low": "低",
+  "Oobe.Hardware.Tier.Medium": "中",
+  "Oobe.Hardware.Tier.High": "高",
+  "Oobe.Hardware.On": "開",
+  "Oobe.Hardware.Off": "關",
+  "Oobe.Hardware.Applied": "首次執行自動預設，之後不再改動；下面可以當場改。",
+  "Oobe.Hardware.Kept": "這是首次執行時採用的依據，你現在的選擇不會被自動改寫。"
 }

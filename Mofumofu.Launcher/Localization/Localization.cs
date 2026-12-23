@@ -16,6 +16,7 @@ public static class Localization
     private const string ResourcePrefix = "L.";
     public const string DefaultLanguage = "zh-CN";
     public const string FallbackLanguage = "zh-CN";
+    public const string IntermediateFallbackLanguage = "en-US";
     public const string SystemLanguage = "system";
 
     private static readonly Dictionary<string, Dictionary<string, string>> Tables =
@@ -71,10 +72,12 @@ public static class Localization
 
         lock (Gate)
         {
-            if (Tables.TryGetValue(CurrentLanguage, out var table) && table.TryGetValue(key, out var value))
-                return value;
-            if (Tables.TryGetValue(FallbackLanguage, out var fallback) && fallback.TryGetValue(key, out var zh))
-                return zh;
+            LoadTables();
+            foreach (string language in FallbackChain(CurrentLanguage))
+            {
+                if (Tables.TryGetValue(language, out var table) && table.TryGetValue(key, out var value))
+                    return value;
+            }
         }
 
         return key;
@@ -95,6 +98,7 @@ public static class Localization
     {
         lock (Gate)
         {
+            LoadTables();
             foreach (var table in Tables.Values)
             {
                 if (table.ContainsKey(key)) return true;
@@ -147,23 +151,17 @@ public static class Localization
 
                     AppliedKeys.Clear();
 
-                    foreach (var language in new[] { resolved, FallbackLanguage })
+                    // 按回退链从前到后补缺：主语言先写，后面的回退语言只补缺、不覆盖前面的值。
+                    foreach (string language in FallbackChain(resolved))
                     {
                         if (!Tables.TryGetValue(language, out var table)) continue;
 
                         foreach (var (key, value) in table)
                         {
                             var resourceKey = ResourcePrefix + key;
-                            // 主语言先写；回退语言只补缺，不覆盖主语言
-                            if (app.Resources.ContainsKey(resourceKey) && language != resolved) continue;
+                            if (app.Resources.ContainsKey(resourceKey)) continue;
                             app.Resources[resourceKey] = value;
-                            if (language == resolved) AppliedKeys.Add(key);
-                        }
-
-                        if (language != resolved) continue;
-                        foreach (var (key, _) in table)
-                        {
-                            if (!AppliedKeys.Contains(key)) AppliedKeys.Add(key);
+                            AppliedKeys.Add(key);
                         }
                     }
 
@@ -179,20 +177,41 @@ public static class Localization
         }
     }
 
+    /// <summary>
+    /// 缺键回退顺序：外语先回退英文（避免界面里突然蹦出中文），英文也缺才回退简体中文；
+    /// 繁体中文缺键优先回退简体中文，再退英文。
+    /// </summary>
+    internal static IReadOnlyList<string> FallbackChain(string resolved)
+    {
+        if (resolved.Equals(DefaultLanguage, StringComparison.OrdinalIgnoreCase))
+            return [DefaultLanguage];
+        if (resolved.StartsWith("zh-", StringComparison.OrdinalIgnoreCase))
+            return resolved.Equals("zh-TW", StringComparison.OrdinalIgnoreCase)
+                ? [resolved, DefaultLanguage, IntermediateFallbackLanguage]
+                : [resolved, DefaultLanguage];
+        if (resolved.Equals(IntermediateFallbackLanguage, StringComparison.OrdinalIgnoreCase))
+            return [IntermediateFallbackLanguage, FallbackLanguage];
+        return [resolved, IntermediateFallbackLanguage, FallbackLanguage];
+    }
+
     private static string Resolve(string? code)
     {
-        if (string.IsNullOrWhiteSpace(code)) return DefaultLanguage;
-        if (code.Equals(SystemLanguage, StringComparison.OrdinalIgnoreCase)) return DetectSystemLanguage();
-
-        if (Tables.ContainsKey(code)) return code;
-
-        var twoLetter = code.Length >= 2 ? code[..2] : code;
-        foreach (var known in Tables.Keys)
+        lock (Gate)
         {
-            if (known.StartsWith(twoLetter, StringComparison.OrdinalIgnoreCase)) return known;
-        }
+            LoadTables();
+            if (string.IsNullOrWhiteSpace(code)) return DefaultLanguage;
+            if (code.Equals(SystemLanguage, StringComparison.OrdinalIgnoreCase)) return DetectSystemLanguage();
 
-        return DefaultLanguage;
+            if (Tables.ContainsKey(code)) return code;
+
+            var twoLetter = code.Length >= 2 ? code[..2] : code;
+            foreach (var known in Tables.Keys)
+            {
+                if (known.StartsWith(twoLetter, StringComparison.OrdinalIgnoreCase)) return known;
+            }
+
+            return DefaultLanguage;
+        }
     }
 
     private static string DetectSystemLanguage()
@@ -220,19 +239,19 @@ public static class Localization
             // 语言表来自嵌入资源，运行期不会变化；重复 Initialize 不必反复解析 100+ 个 JSON。
             if (_tablesLoaded) return;
 
-            Tables.Clear();
-
+            var loaded = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
             foreach (var option in Languages)
             {
                 if (option.Code == SystemLanguage) continue;
-                Tables[option.Code] = LoadLanguage(option.Code);
+                loaded[option.Code] = LoadLanguage(option.Code);
             }
 
-            if (!Tables.ContainsKey(DefaultLanguage))
-            {
-                Tables[DefaultLanguage] = new Dictionary<string, string>(StringComparer.Ordinal);
-            }
+            // Avalonia 资源系统尚未就绪（例如启动早期/后台线程先调了 T）时 LoadLanguage 会拿到空表。
+            // 这种情况不能缓存为“已加载”，否则整个进程后续所有翻译都会退回键名；留待下次调用重试。
+            if (!loaded.TryGetValue(DefaultLanguage, out var zh) || zh.Count == 0) return;
 
+            Tables.Clear();
+            foreach (var (code, table) in loaded) Tables[code] = table;
             _tablesLoaded = true;
         }
     }

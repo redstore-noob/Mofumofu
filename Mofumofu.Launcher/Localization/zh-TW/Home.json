@@ -197,5 +197,10 @@
   "Home.Servers.GoDownload": "前往下載頁",
   "Home.Servers.InstanceMeta": "{0} · {1}",
   "Home.Servers.NameLabel": "顯示名稱",
-  "Home.Servers.AddressLabel": "伺服器位址"
+  "Home.Servers.AddressLabel": "伺服器位址",
+  "Home.Page.ManageTitle": "頁面",
+  "Home.Page.Count": "{0} 個頁面",
+  "Home.Page.SwitchTip": "切換到頁面 {0}",
+  "Home.Page.DeleteCurrent": "刪除當前頁面",
+  "Home.Page.DeleteTarget": "頁面 {0}"
 }

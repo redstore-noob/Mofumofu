@@ -264,5 +264,6 @@
   "Settings.About.UpdateAvailableHint": "Version {0} ist verfügbar. Klicke auf „Jetzt aktualisieren“, um sie herunterzuladen und zu installieren.",
   "Settings.About.UpdateDownloadingHint": "{0} wird heruntergeladen: {1:0}% (jederzeit abbrechbar)",
   "Settings.About.UpdateReadyHint2": "Version {0} wurde heruntergeladen. Klicke auf „Neu starten und installieren“, um abzuschließen.",
-  "Settings.About.Update.InstallShort": "Neu starten und installieren"
+  "Settings.About.Update.InstallShort": "Neu starten und installieren",
+  "Settings.About.UpdateAvailableManualHint": "Version {0} ist verfügbar. Bitte lade das passende Paket von der Release-Seite herunter."
 }

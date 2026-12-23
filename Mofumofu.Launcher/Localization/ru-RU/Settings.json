@@ -264,5 +264,6 @@
   "Settings.About.UpdateAvailableHint": "Доступна версия {0}. Нажмите «Обновить сейчас», чтобы скачать и установить её.",
   "Settings.About.UpdateDownloadingHint": "Загрузка {0}: {1:0}% (можно отменить в любой момент)",
   "Settings.About.UpdateReadyHint2": "Версия {0} загружена. Нажмите «Перезапустить и установить», чтобы завершить.",
-  "Settings.About.Update.InstallShort": "Перезапустить и установить"
+  "Settings.About.Update.InstallShort": "Перезапустить и установить",
+  "Settings.About.UpdateAvailableManualHint": "Доступна версия {0}. Скачайте пакет для вашей платформы на странице релиза."
 }

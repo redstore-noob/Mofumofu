@@ -264,5 +264,6 @@
   "Settings.About.UpdateAvailableHint": "Versio {0} haveblas. Klaku «Ĝisdatigi nun» por elŝuti kaj instali ĝin.",
   "Settings.About.UpdateDownloadingHint": "Elŝutante {0}: {1:0}% (vi povas nuligi iam ajn)",
   "Settings.About.UpdateReadyHint2": "Versio {0} elŝutita. Klaku «Restartigi kaj instali» por fini.",
-  "Settings.About.Update.InstallShort": "Restartigi kaj instali"
+  "Settings.About.Update.InstallShort": "Restartigi kaj instali",
+  "Settings.About.UpdateAvailableManualHint": "Versio {0} estas havebla. Bonvolu elŝuti la taŭgan pakaĵon de la eldona paĝo."
 }

@@ -264,5 +264,6 @@
   "Settings.About.UpdateAvailableHint": "新しいバージョン {0} があります。「今すぐ更新」でダウンロードとインストールができます。",
   "Settings.About.UpdateDownloadingHint": "{0} をダウンロード中：{1:0}%（いつでもキャンセルできます）",
   "Settings.About.UpdateReadyHint2": "バージョン {0} をダウンロードしました。「再起動してインストール」で更新を完了します。",
-  "Settings.About.Update.InstallShort": "再起動してインストール"
+  "Settings.About.Update.InstallShort": "再起動してインストール",
+  "Settings.About.UpdateAvailableManualHint": "新しいバージョン {0} があります。このプラットフォームではリリースページから対応するインストーラーをダウンロードしてください。"
 }
