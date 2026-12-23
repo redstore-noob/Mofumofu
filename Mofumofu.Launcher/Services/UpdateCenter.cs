@@ -85,6 +85,16 @@ public static class UpdatePresentation
                     true,
                     true);
             case UpdateStage.Available:
+                // 没有匹配当前平台的自更新包（如 macOS / Linux）：只引导去发布页手动下载。
+                if (snapshot.Release?.AssetUrl is null)
+                {
+                    return new UpdateStatusView(
+                        L.T("Settings.About.UpdateAvailableManualHint", "发现新版本 {0}，当前平台请到发布页下载对应安装包。", tag),
+                        L.T("Settings.About.Update.OpenRelease", "打开发布页"),
+                        true,
+                        false);
+                }
+
                 return new UpdateStatusView(
                     L.T("Settings.About.UpdateAvailableHint", "发现新版本 {0}，点「立即更新」即可下载安装。", tag),
                     L.T("Settings.About.Update.DownloadNow", "立即更新"),
@@ -215,7 +225,7 @@ public static class UpdateCenter
     public static async Task DownloadAsync(CancellationToken cancellationToken = default)
     {
         GitHubUpdater.ReleaseInfo? release = Current.Release;
-        if (release is null || Current.Stage == UpdateStage.Downloading) return;
+        if (release is null || release.AssetUrl is null || Current.Stage == UpdateStage.Downloading) return;
 
         // 旧包和旧记录一起清掉：新版本到手后，旧包已经没有用处。
         UpdatePackageStore.Clear(PackageDirectoryOverride);

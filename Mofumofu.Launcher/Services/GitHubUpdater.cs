@@ -200,6 +200,10 @@ public static class GitHubUpdater
 
     private static (string? Url, string? Name, long Size, string? Digest) PickWindowsAsset(JsonElement root, bool installed)
     {
+        // 自动下载/替换只实现了 Windows exe（便携覆盖 + cmd 脚本 / NSIS 安装器）。
+        // macOS / Linux 只挑 release 信息，AssetUrl 留空，由界面引导去发布页手动下载。
+        if (!OperatingSystem.IsWindows()) return (null, null, 0, null);
+
         if (!root.TryGetProperty("assets", out var assets) || assets.GetArrayLength() == 0)
         {
             return (null, null, 0, null);

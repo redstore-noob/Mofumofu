@@ -118,6 +118,39 @@ public sealed class UpdateCenterTests : IDisposable
     }
 
     [Fact]
+    public void Available_without_platform_asset_offers_release_page_and_skips_download() => RunOnUi(async () =>
+    {
+        Assert.True(UpdateVersion.TryParse("v99.0.0", out UpdateVersion version));
+        var manual = new GitHubUpdater.ReleaseInfo(
+            "v99.0.0", "Release v99.0.0", "notes", null, null, 0)
+        {
+            Version = version,
+            HtmlUrl = "https://github.com/redstore-noob/Mofumofu/releases/tag/v99.0.0",
+        };
+        UseFakeRelease(manual);
+        bool downloadCalled = false;
+        UpdateCenter.DownloadProvider = (_, _, _) =>
+        {
+            downloadCalled = true;
+            return Task.FromResult(string.Empty);
+        };
+
+        await UpdateCenter.CheckAsync();
+
+        Assert.Equal(UpdateStage.Available, UpdateCenter.Current.Stage);
+        UpdateStatusView view = UpdatePresentation.Describe(UpdateCenter.Current, "1.0.0", snapshotBuild: false);
+        Assert.True(view.ButtonEnabled);
+        Assert.False(view.Warning);
+        Assert.Equal(
+            Localization.Localization.T("Settings.About.Update.OpenRelease", "打开发布页"),
+            view.ActionLabel);
+
+        await UpdateCenter.DownloadAsync();
+        Assert.False(downloadCalled);
+        Assert.Equal(UpdateStage.Available, UpdateCenter.Current.Stage);
+    });
+
+    [Fact]
     public void New_version_goes_available_then_ready_and_survives_restart() => RunOnUi(async () =>
     {
         UseFakeRelease(Release("v9.9.9"));
@@ -335,7 +368,10 @@ public sealed class UpdatePresentationStateTests : IDisposable
         if (tag is not null)
         {
             Assert.True(UpdateVersion.TryParse(tag, out UpdateVersion version));
-            release = new GitHubUpdater.ReleaseInfo(tag, tag, string.Empty, null, null, 0) { Version = version };
+            release = new GitHubUpdater.ReleaseInfo(
+                tag, tag, string.Empty,
+                "https://github.com/redstore-noob/Mofumofu/releases/download/" + tag + "/Mofumofu-win-x64.exe",
+                "Mofumofu-win-x64.exe", 0) { Version = version };
         }
 
         return new UpdateSnapshot(stage, release, percent, null, error);
@@ -407,6 +443,22 @@ public sealed class UpdatePresentationStateTests : IDisposable
         Assert.True(view.ButtonEnabled);
         Assert.Contains("0.4.0", view.Hint);
         Assert.DoesNotContain("v0.4.0", view.Hint);
+    }
+
+    [Fact]
+    public void Available_without_platform_asset_offers_manual_release_page()
+    {
+        var release = new GitHubUpdater.ReleaseInfo("v0.4.0", "v0.4.0", string.Empty, null, null, 0);
+        var snapshot = new UpdateSnapshot(UpdateStage.Available, release, 0, null, null);
+
+        UpdateStatusView view = UpdatePresentation.Describe(snapshot, Current, snapshotBuild: false);
+
+        Assert.Equal(
+            Localization.Localization.T("Settings.About.Update.OpenRelease", "打开发布页"),
+            view.ActionLabel);
+        Assert.DoesNotContain("立即更新", view.Hint);
+        Assert.True(view.ButtonEnabled);
+        Assert.False(view.Warning);
     }
 
     [Fact]
