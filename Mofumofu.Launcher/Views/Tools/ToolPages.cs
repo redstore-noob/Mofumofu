@@ -56,6 +56,8 @@ internal static partial class ToolPages
         {
             case "command":
                 return new CommandGeneratorPage();
+            case "gradient":
+                return new GradientTextPage();
             case "modpack":
                 return new ModpackStudioPage();
             case "seedmap":
@@ -71,9 +73,6 @@ internal static partial class ToolPages
         };
         switch (toolId)
         {
-            case "gradient":
-                BuildGradientPage(content);
-                break;
             case "modversion":
                 BuildModVersionPage(content);
                 break;
@@ -155,7 +154,7 @@ internal static partial class ToolPages
 
     private static IBrush TryColorBrush(string? text)
     {
-        var normalized = NormalizeHex(text ?? string.Empty);
+        var normalized = Services.Creator.GradientTextEngine.NormalizeHex(text ?? string.Empty);
         return normalized.Length > 0
             ? new SolidColorBrush(Color.Parse(normalized))
             : ThemeTokens.Brush("NekoFieldBrush");
