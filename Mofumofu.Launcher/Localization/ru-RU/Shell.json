@@ -69,5 +69,10 @@
   "Shell.Download.State.Paused": "Приостановлено",
   "Shell.Download.State.Done": "Готово",
   "Shell.Download.State.Cancelled": "Отменено",
-  "Shell.Download.State.Failed": "Ошибка"
+  "Shell.Download.State.Failed": "Ошибка",
+  "Shell.Christmas.Open": "Открыть рождественскую открытку",
+  "Shell.Christmas.Title": "С Рождеством, ня!",
+  "Shell.Christmas.Message": "Снег уже идёт — пусть каждый блок будет полон чудес и тепла.",
+  "Shell.Christmas.Accept": "Принять пожелание",
+  "Shell.Christmas.Dismiss": "Закрыть открытку"
 }

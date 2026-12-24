@@ -191,6 +191,7 @@ public partial class MainWindow : NekoWindow
         InitializeTrayIcon();
         ApplyAppearanceSettings();
         UpdateBetaBadge();
+        InitializeChristmasEgg();
         Closing += OnWindowClosing;
         // 模板/视觉树要到窗口打开后才完整，壁纸开启时再补一次透明处理。
         // 某些启动方式 / 第二实例激活会把窗口留在最小化状态，首帧强制恢复，
@@ -267,7 +268,11 @@ public partial class MainWindow : NekoWindow
             // 失焦时装饰性动画降帧（约 30fps）；页面 / 侧栏等交互动画不受影响。
             UiAnimations.WindowActive = false;
         };
-        Activated += (_, _) => UiAnimations.WindowActive = true;
+        Activated += (_, _) =>
+        {
+            UiAnimations.WindowActive = true;
+            UpdateChristmasEggAvailability();
+        };
     }
 
     private string _dropPreviewKey = string.Empty;
@@ -4078,6 +4083,13 @@ public partial class MainWindow : NekoWindow
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && _christmasCardOpen)
+        {
+            CloseChristmasCard();
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.Escape)
         {
             if (LaunchpadOverlay.IsVisible)

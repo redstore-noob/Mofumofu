@@ -69,5 +69,10 @@
   "Shell.Download.State.Paused": "Pausiert",
   "Shell.Download.State.Done": "Fertig",
   "Shell.Download.State.Cancelled": "Abgebrochen",
-  "Shell.Download.State.Failed": "Fehlgeschlagen"
+  "Shell.Download.State.Failed": "Fehlgeschlagen",
+  "Shell.Christmas.Open": "Weihnachtskarte öffnen",
+  "Shell.Christmas.Title": "Frohe Weihnachten, nya!",
+  "Shell.Christmas.Message": "Der Schnee fällt – möge jeder Block voller Staunen und Wärme sein.",
+  "Shell.Christmas.Accept": "Wunsch behalten",
+  "Shell.Christmas.Dismiss": "Karte schließen"
 }

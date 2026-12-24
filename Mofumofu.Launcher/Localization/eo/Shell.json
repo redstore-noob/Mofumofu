@@ -69,5 +69,10 @@
   "Shell.Download.State.Paused": "Paŭzita",
   "Shell.Download.State.Done": "Farita",
   "Shell.Download.State.Cancelled": "Nuligita",
-  "Shell.Download.State.Failed": "Malsukcesis"
+  "Shell.Download.State.Failed": "Malsukcesis",
+  "Shell.Christmas.Open": "Malfermi kristnaskan karton",
+  "Shell.Christmas.Title": "Ĝojan Kristnaskon, nja!",
+  "Shell.Christmas.Message": "Neĝas — ĉiu bloko pleniĝu per miro kaj varmo.",
+  "Shell.Christmas.Accept": "Akcepti la deziron",
+  "Shell.Christmas.Dismiss": "Fermi la karton"
 }

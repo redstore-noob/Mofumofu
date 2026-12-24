@@ -69,5 +69,10 @@
   "Shell.Download.State.Paused": "已暫停",
   "Shell.Download.State.Done": "已完成",
   "Shell.Download.State.Cancelled": "已取消",
-  "Shell.Download.State.Failed": "失敗"
+  "Shell.Download.State.Failed": "失敗",
+  "Shell.Christmas.Open": "開啟聖誕賀卡",
+  "Shell.Christmas.Title": "聖誕快樂，喵！",
+  "Shell.Christmas.Message": "雪落下來啦，願每一格方塊都盛滿驚喜與溫柔。",
+  "Shell.Christmas.Accept": "收下祝福",
+  "Shell.Christmas.Dismiss": "關上賀卡"
 }

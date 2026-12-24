@@ -13,10 +13,19 @@
                   WindowStartupLocation="CenterScreen">
 
     <neko:NekoWindow.TitleBarExtra>
-        <Border x:Name="BetaBadge" Classes="beta-badge" IsVisible="False"
-                VerticalAlignment="Center">
-            <TextBlock Text="BETA" FontSize="10" FontWeight="Bold" LetterSpacing="1" />
-        </Border>
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Border x:Name="BetaBadge" Classes="beta-badge" IsVisible="False"
+                    VerticalAlignment="Center">
+                <TextBlock Text="BETA" FontSize="10" FontWeight="Bold" LetterSpacing="1" />
+            </Border>
+            <!-- 圣诞彩蛋：只在节日期间出现在标题栏，点开是一张会飘雪的贺卡。 -->
+            <Button x:Name="ChristmasEggButton" Classes="icon" Width="28" Height="26"
+                    Padding="0" IsVisible="False"
+                    ToolTip.Tip="{DynamicResource L.Shell.Christmas.Open}"
+                    Click="OnChristmasEggClick">
+                <controls:ChristmasOrnamentIcon Width="22" Height="22" />
+            </Button>
+        </StackPanel>
     </neko:NekoWindow.TitleBarExtra>
 
     <Window.Styles>
@@ -315,5 +324,61 @@
         </Grid>
 
         <controls:LanguageTransitionOverlay x:Name="LanguageTransition" IsVisible="False" />
+
+        <!-- 圣诞彩蛋：标题栏水晶球打开后的冬夜贺卡。飘雪只是装饰，不拦截指针。 -->
+        <Grid x:Name="ChristmasOverlay" IsVisible="False">
+            <Border x:Name="ChristmasBackdrop" Background="#BC0B1526"
+                    PointerPressed="OnChristmasBackdropPressed" />
+            <controls:ChristmasSnowfall x:Name="ChristmasSnow" />
+            <Border x:Name="ChristmasCard" Width="520" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Margin="20" CornerRadius="22" ClipToBounds="True"
+                    Background="{DynamicResource NekoDialogBrush}"
+                    BorderBrush="#4DFFFFFF" BorderThickness="1"
+                    BoxShadow="0 24 64 0 #99000000">
+                <Grid RowDefinitions="230,*">
+                    <Border Grid.Row="0" Height="230" CornerRadius="21,21,0,0" ClipToBounds="True">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#0D1E44" Offset="0" />
+                                <GradientStop Color="#294E84" Offset="0.58" />
+                                <GradientStop Color="#6F91BA" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Panel>
+                            <controls:ChristmasScene Height="230" />
+                            <controls:ChristmasSnowfall FlakeCount="24" />
+                        </Panel>
+                    </Border>
+
+                    <Button x:Name="ChristmasDismissButton" Grid.Row="0"
+                            Width="32" Height="32" Padding="0" CornerRadius="16"
+                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,12,0"
+                            Background="#38071120" BorderBrush="#4DFFFFFF" BorderThickness="1"
+                            Foreground="#F4FAFF"
+                            ToolTip.Tip="{DynamicResource L.Shell.Christmas.Dismiss}"
+                            Click="OnChristmasDismissClick">
+                        <neko:IconParkIcon Kind="IconClose" Width="13" Height="13" />
+                    </Button>
+
+                    <StackPanel Grid.Row="1" Margin="34,5,34,28" Spacing="9">
+                        <TextBlock Text="{DynamicResource L.Shell.Christmas.Title}"
+                                   FontSize="27" FontWeight="Bold"
+                                   Foreground="{DynamicResource NekoTextBrush}"
+                                   HorizontalAlignment="Center" TextAlignment="Center" />
+                        <TextBlock Text="{DynamicResource L.Shell.Christmas.Message}"
+                                   FontSize="14" LineHeight="22" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource NekoMutedBrush}"
+                                   HorizontalAlignment="Center" TextAlignment="Center"
+                                   MaxWidth="418" />
+                        <Border Height="1" Margin="46,6,46,1" Background="#26FFFFFF" />
+                        <Button x:Name="ChristmasAcceptButton" Classes="primary"
+                                Height="40" MinWidth="180" Padding="24,0"
+                                HorizontalAlignment="Center" Margin="0,4,0,0"
+                                Click="OnChristmasDismissClick"
+                                Content="{DynamicResource L.Shell.Christmas.Accept}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
     </Panel>
 </neko:NekoWindow>
