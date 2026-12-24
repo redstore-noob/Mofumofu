@@ -66,30 +66,13 @@ internal static partial class ToolPages
                 return new SeedMapPage();
             case "resourcepack":
                 return new ResourcePackStudioPage();
-        }
-
-        var content = new ToolCardGrid
-        {
-            Margin = new Thickness(2, 0, 10, 24),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
-        switch (toolId)
-        {
             case "modversion":
-                BuildModVersionPage(content);
-                break;
+                return new ModVersionStudioPage();
             case "solo":
                 return BuildModpackPage(solo: true);
             default:
                 return null;
         }
-
-        return ToolUi.FrameWithBack(new ScrollViewer
-        {
-            Content = content,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        });
     }
 
     private static string CreatorDataRoot => Path.Combine(
