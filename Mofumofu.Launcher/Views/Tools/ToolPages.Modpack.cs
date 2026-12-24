@@ -79,6 +79,18 @@ internal static partial class ToolPages
             Foreground = ThemeTokens.Brush("NekoAccentBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         };
+        var soloChecklistButton = ToolUi.GhostButton(L.T("Creator.Solo.Checklist.OpenCount", "查看打包内容清单（{0} 项）", 0));
+        soloChecklistButton.Name = "SoloChecklistButton";
+        soloChecklistButton.HorizontalAlignment = HorizontalAlignment.Left;
+        soloChecklistButton.Click += (object? _, RoutedEventArgs _) => ShowChecklistDialog();
+        var soloChecklistHint = new TextBlock
+        {
+            Name = "SoloChecklistHint",
+            FontSize = 12,
+            Foreground = ThemeTokens.Brush("NekoMutedBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            LineHeight = 19,
+        };
         var outputNameText = new TextBlock
         {
             FontSize = 11.5,
@@ -425,16 +437,32 @@ internal static partial class ToolPages
         Grid.SetColumn(payloadKind, 1);
         contentHeader.Children.Add(payloadKind);
 
-        var contentScroll = new ScrollViewer
+        Control contentBody;
+        if (solo)
         {
-            Content = payloadPanel,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        };
-        var contentGrid = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+            var checklistEntry = new StackPanel
+            {
+                Spacing = 10,
+                Margin = new Thickness(16, 0, 16, 16),
+            };
+            checklistEntry.Children.Add(soloChecklistHint);
+            checklistEntry.Children.Add(soloChecklistButton);
+            contentBody = checklistEntry;
+        }
+        else
+        {
+            contentBody = new ScrollViewer
+            {
+                Content = payloadPanel,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            };
+        }
+
+        var contentGrid = new Grid { RowDefinitions = new RowDefinitions(solo ? "Auto,Auto" : "Auto,*") };
         contentGrid.Children.Add(contentHeader);
-        Grid.SetRow(contentScroll, 1);
-        contentGrid.Children.Add(contentScroll);
+        Grid.SetRow(contentBody, 1);
+        contentGrid.Children.Add(contentBody);
         var contentCard = new Border
         {
             Classes = { "card" },
@@ -471,7 +499,7 @@ internal static partial class ToolPages
         });
         manifestHeader.Children.Add(manifestTitle);
         manifestScroll.MinHeight = 110;
-        manifestScroll.MaxHeight = 180;
+        manifestScroll.MaxHeight = solo ? double.PositiveInfinity : 180;
         var manifestBody = new Border
         {
             Classes = { "card-soft" },
@@ -491,7 +519,7 @@ internal static partial class ToolPages
             Child = manifestGrid,
         };
 
-        var leftColumn = new Grid { RowDefinitions = new RowDefinitions("*,12,Auto") };
+        var leftColumn = new Grid { RowDefinitions = new RowDefinitions(solo ? "Auto,12,*" : "*,12,Auto") };
         leftColumn.Children.Add(contentCard);
         Grid.SetRow(manifestCard, 2);
         leftColumn.Children.Add(manifestCard);
@@ -732,6 +760,12 @@ internal static partial class ToolPages
             if (instances.Count == 0)
             {
                 payloadCount.Text = "—";
+                if (solo)
+                {
+                    soloChecklistButton.IsEnabled = false;
+                    soloChecklistButton.Content = L.T("Creator.Solo.Checklist.OpenCount", "查看打包内容清单（{0} 项）", 0);
+                    soloChecklistHint.Text = L.T("Creator.Modpack.NoInstances", "本机还没有 Minecraft 实例。");
+                }
                 payloadPanel.Children.Add(new TextBlock
                 {
                     Text = L.T("Creator.Modpack.NoInstances", "本机还没有 Minecraft 实例。"),
@@ -747,13 +781,26 @@ internal static partial class ToolPages
             int index = Math.Clamp(instanceCombo.SelectedIndex, 0, instances.Count - 1);
             InstanceInfo info = instances[index];
             payloadCount.Text = info.Name;
+            int payloadRows = FillPayloadRows(payloadPanel);
+            if (solo)
+            {
+                soloChecklistButton.IsEnabled = true;
+                soloChecklistButton.Content = L.T("Creator.Solo.Checklist.OpenCount", "查看打包内容清单（{0} 项）", payloadRows);
+                soloChecklistHint.Text = L.T("Creator.Solo.Checklist.Hint", "按当前实例与设置生成；点击查看将写入 NekoSolo 包的条目。");
+            }
+        }
+
+        int FillPayloadRows(StackPanel target)
+        {
+            int index = Math.Clamp(instanceCombo.SelectedIndex, 0, instances.Count - 1);
+            InstanceInfo info = instances[index];
 
             string instanceDirectory = FindInstanceContentDirectory(info) ?? string.Empty;
             string versionId = instanceDirectory.Length > 0
                 ? Path.GetFileName(Path.TrimEndingDirectorySeparator(instanceDirectory))
                 : info.Name;
             void AddRow(string icon, string title, string detail) =>
-                payloadPanel.Children.Add(PayloadRow(icon, title, detail));
+                target.Children.Add(PayloadRow(icon, title, detail));
 
             AddRow("IconFluentDocument", "manifest.json", L.T("Creator.Solo.Payload.Manifest", "整合包标识、版本、加载器与安装开关"));
             AddRow("IconFluentImage", "icon.png", L.T("Creator.Solo.Payload.Icon", "NekoSolo 图标"));
@@ -796,6 +843,43 @@ internal static partial class ToolPages
             AddRow("IconFluentCode", "jre/", embedJava
                 ? L.T("Creator.Solo.Payload.JavaOn", "内嵌 Java 运行时（写入包内）")
                 : L.T("Creator.Solo.Payload.JavaOff", "未内嵌，安装器将使用本机 Java"));
+            return target.Children.Count;
+        }
+
+        void ShowChecklistDialog()
+        {
+            if (instances.Count == 0) return;
+
+            int index = Math.Clamp(instanceCombo.SelectedIndex, 0, instances.Count - 1);
+            InstanceInfo info = instances[index];
+            var rows = new StackPanel { Spacing = 2, Name = "SoloChecklistRows" };
+            int count = FillPayloadRows(rows);
+
+            var dialog = MofuDialog.Stack(600, 12);
+            dialog.Name = "SoloChecklistDialog";
+            dialog.Children.Add(MofuDialog.Message(L.T(
+                "Creator.Solo.Checklist.Summary",
+                "当前实例「{0}」将写入以下 {1} 项内容：",
+                info.Name, count)));
+            dialog.Children.Add(new Border
+            {
+                Name = "SoloChecklistList",
+                Classes = { "card-soft" },
+                Padding = new Thickness(10, 8, 10, 8),
+                Child = new ScrollViewer
+                {
+                    Name = "SoloChecklistScroll",
+                    Content = rows,
+                    MaxHeight = 380,
+                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                },
+            });
+            Button close = MofuDialog.Secondary(L.T("Common.Close", "关闭"), () => { });
+            close.Click += (object? _, RoutedEventArgs _) => MofuDialog.Close(close);
+            dialog.Children.Add(MofuDialog.Footer(close));
+
+            Shell.Dialog(dialog, L.T("Creator.Solo.Checklist.Title", "打包内容清单"), soloChecklistButton);
         }
 
         void ReloadInstances()

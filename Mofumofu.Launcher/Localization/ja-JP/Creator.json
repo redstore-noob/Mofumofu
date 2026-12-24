@@ -844,5 +844,22 @@
   "Creator.ModVersionStudio.PresetAny": "任意のバージョン",
   "Creator.ModVersionStudio.PresetWildcard": "小バージョン一致",
   "Creator.ModVersionStudio.PresetRange": "バージョン範囲",
-  "Creator.ModVersionStudio.PresetAtLeast": "以上"
+  "Creator.ModVersionStudio.PresetAtLeast": "以上",
+  "Creator.Solo.Checklist.OpenCount": "パッケージ内容を表示（{0} 項目）",
+  "Creator.Solo.Checklist.Hint": "現在のインスタンスと設定から生成されます。クリックすると NekoSolo パッケージに書き込まれる項目を表示します。",
+  "Creator.Solo.Checklist.Title": "パッケージ内容",
+  "Creator.Solo.Checklist.Summary": "現在のインスタンス「{0}」は以下の {1} 項目を書き込みます：",
+  "Creator.Solo.Payload.Manifest": "パッケージの識別情報、バージョン、ローダー、インストール設定",
+  "Creator.Solo.Payload.Icon": "NekoSolo アイコン",
+  "Creator.Solo.Payload.Files": "Mofumofu ランチャーとランタイム",
+  "Creator.Solo.Payload.Instance": "インスタンスフォルダ（mods、config、saves など）",
+  "Creator.Solo.Payload.Parent": "継承バージョン（メタデータとクライアント jar のみ）",
+  "Creator.Solo.Payload.Libraries": "ゲームライブラリ",
+  "Creator.Solo.Payload.Assets": "ゲームアセット",
+  "Creator.Solo.Payload.FolderBoth": "ゲームルート共有フォルダとインスタンスフォルダ",
+  "Creator.Solo.Payload.FolderGame": "ゲームルート共有フォルダ",
+  "Creator.Solo.Payload.FolderInstance": "インスタンスフォルダのみ",
+  "Creator.Solo.Payload.GameFile": "ゲームルートのファイル",
+  "Creator.Solo.Payload.JavaOn": "同梱 Java ランタイム（パッケージに書き込み）",
+  "Creator.Solo.Payload.JavaOff": "同梱なし。インストーラーはローカルの Java を使用します"
 }

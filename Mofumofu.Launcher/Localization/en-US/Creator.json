@@ -1062,5 +1062,22 @@
   "Creator.ModVersionStudio.PresetAny": "Any version",
   "Creator.ModVersionStudio.PresetWildcard": "Patch wildcard",
   "Creator.ModVersionStudio.PresetRange": "Version range",
-  "Creator.ModVersionStudio.PresetAtLeast": "Or later"
+  "Creator.ModVersionStudio.PresetAtLeast": "Or later",
+  "Creator.Solo.Checklist.OpenCount": "View package contents ({0} items)",
+  "Creator.Solo.Checklist.Hint": "Generated from the current instance and settings; click to see the entries written to the NekoSolo package.",
+  "Creator.Solo.Checklist.Title": "Package contents",
+  "Creator.Solo.Checklist.Summary": "“{0}” will write the following {1} entries to the NekoSolo package:",
+  "Creator.Solo.Payload.Manifest": "Pack identity, version, loader and install toggles",
+  "Creator.Solo.Payload.Icon": "NekoSolo icon",
+  "Creator.Solo.Payload.Files": "Mofumofu launcher and runtime",
+  "Creator.Solo.Payload.Instance": "Instance folder (mods, config, saves, etc.)",
+  "Creator.Solo.Payload.Parent": "Parent version (metadata and client jar only)",
+  "Creator.Solo.Payload.Libraries": "Game libraries",
+  "Creator.Solo.Payload.Assets": "Game assets",
+  "Creator.Solo.Payload.FolderBoth": "Shared game-root and instance folders",
+  "Creator.Solo.Payload.FolderGame": "Shared game-root folder",
+  "Creator.Solo.Payload.FolderInstance": "Instance folder only",
+  "Creator.Solo.Payload.GameFile": "Game-root file",
+  "Creator.Solo.Payload.JavaOn": "Bundled Java runtime (written into the package)",
+  "Creator.Solo.Payload.JavaOff": "Not bundled; the installer will use the local Java"
 }

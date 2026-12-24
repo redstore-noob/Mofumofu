@@ -844,5 +844,22 @@
   "Creator.ModVersionStudio.PresetAny": "Beliebige Version",
   "Creator.ModVersionStudio.PresetWildcard": "Patch-Platzhalter",
   "Creator.ModVersionStudio.PresetRange": "Versionsbereich",
-  "Creator.ModVersionStudio.PresetAtLeast": "Oder höher"
+  "Creator.ModVersionStudio.PresetAtLeast": "Oder höher",
+  "Creator.Solo.Checklist.OpenCount": "Paketinhalt anzeigen ({0} Einträge)",
+  "Creator.Solo.Checklist.Hint": "Aus der aktuellen Instanz und den Einstellungen erzeugt; klicken zum Anzeigen der Einträge, die in das NekoSolo-Paket geschrieben werden.",
+  "Creator.Solo.Checklist.Title": "Paketinhalt",
+  "Creator.Solo.Checklist.Summary": "Die aktuelle Instanz „{0}“ schreibt folgende {1} Einträge in das NekoSolo-Paket:",
+  "Creator.Solo.Payload.Manifest": "Paketkennung, Version, Loader und Installationsoptionen",
+  "Creator.Solo.Payload.Icon": "NekoSolo-Symbol",
+  "Creator.Solo.Payload.Files": "Mofumofu-Launcher und Laufzeitumgebung",
+  "Creator.Solo.Payload.Instance": "Instanzordner (mods, config, saves usw.)",
+  "Creator.Solo.Payload.Parent": "Übergeordnete Version (nur Metadaten und Client-JAR)",
+  "Creator.Solo.Payload.Libraries": "Spielebibliotheken",
+  "Creator.Solo.Payload.Assets": "Spielressourcen",
+  "Creator.Solo.Payload.FolderBoth": "Gemeinsame Spielstamm- und Instanzordner",
+  "Creator.Solo.Payload.FolderGame": "Gemeinsamer Spielstammordner",
+  "Creator.Solo.Payload.FolderInstance": "Nur Instanzordner",
+  "Creator.Solo.Payload.GameFile": "Datei im Spielstamm",
+  "Creator.Solo.Payload.JavaOn": "Eingebettete Java-Laufzeit (wird ins Paket geschrieben)",
+  "Creator.Solo.Payload.JavaOff": "Nicht eingebettet; der Installer verwendet das lokale Java"
 }

@@ -844,5 +844,22 @@
   "Creator.ModVersionStudio.PresetAny": "Любая версия",
   "Creator.ModVersionStudio.PresetWildcard": "Шаблон патча",
   "Creator.ModVersionStudio.PresetRange": "Диапазон версий",
-  "Creator.ModVersionStudio.PresetAtLeast": "И выше"
+  "Creator.ModVersionStudio.PresetAtLeast": "И выше",
+  "Creator.Solo.Checklist.OpenCount": "Показать содержимое пакета (пунктов: {0})",
+  "Creator.Solo.Checklist.Hint": "Формируется по текущему экземпляру и настройкам; нажмите, чтобы увидеть записи, которые будут записаны в пакет NekoSolo.",
+  "Creator.Solo.Checklist.Title": "Содержимое пакета",
+  "Creator.Solo.Checklist.Summary": "Текущий экземпляр «{0}» запишет следующие {1} записей в пакет NekoSolo:",
+  "Creator.Solo.Payload.Manifest": "Идентификатор, версия, загрузчик и параметры установки пакета",
+  "Creator.Solo.Payload.Icon": "Значок NekoSolo",
+  "Creator.Solo.Payload.Files": "Лаунчер Mofumofu и среда выполнения",
+  "Creator.Solo.Payload.Instance": "Папка экземпляра (mods, config, saves и т. д.)",
+  "Creator.Solo.Payload.Parent": "Родительская версия (только метаданные и клиентский jar)",
+  "Creator.Solo.Payload.Libraries": "Библиотеки игры",
+  "Creator.Solo.Payload.Assets": "Ресурсы игры",
+  "Creator.Solo.Payload.FolderBoth": "Общие папки корня игры и экземпляра",
+  "Creator.Solo.Payload.FolderGame": "Общая папка корня игры",
+  "Creator.Solo.Payload.FolderInstance": "Только папка экземпляра",
+  "Creator.Solo.Payload.GameFile": "Файл в корне игры",
+  "Creator.Solo.Payload.JavaOn": "Встроенная среда Java (записывается в пакет)",
+  "Creator.Solo.Payload.JavaOff": "Не встроена; установщик будет использовать локальную Java"
 }

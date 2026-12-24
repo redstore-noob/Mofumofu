@@ -1062,5 +1062,22 @@
   "Creator.ModVersionStudio.PresetAny": "任意版本",
   "Creator.ModVersionStudio.PresetWildcard": "小版本通配",
   "Creator.ModVersionStudio.PresetRange": "版本区间",
-  "Creator.ModVersionStudio.PresetAtLeast": "及以上"
+  "Creator.ModVersionStudio.PresetAtLeast": "及以上",
+  "Creator.Solo.Checklist.OpenCount": "查看打包内容清单（{0} 项）",
+  "Creator.Solo.Checklist.Hint": "按当前实例与设置生成；点击查看将写入 NekoSolo 包的条目。",
+  "Creator.Solo.Checklist.Title": "打包内容清单",
+  "Creator.Solo.Checklist.Summary": "当前实例「{0}」将写入以下 {1} 项内容：",
+  "Creator.Solo.Payload.Manifest": "整合包标识、版本、加载器与安装开关",
+  "Creator.Solo.Payload.Icon": "NekoSolo 图标",
+  "Creator.Solo.Payload.Files": "Mofumofu 启动器与运行库",
+  "Creator.Solo.Payload.Instance": "实例目录（mods、config、saves 等）",
+  "Creator.Solo.Payload.Parent": "继承版本（仅元数据与客户端 jar）",
+  "Creator.Solo.Payload.Libraries": "游戏依赖库",
+  "Creator.Solo.Payload.Assets": "游戏资源文件",
+  "Creator.Solo.Payload.FolderBoth": "游戏根目录共享目录与实例目录",
+  "Creator.Solo.Payload.FolderGame": "游戏根目录共享目录",
+  "Creator.Solo.Payload.FolderInstance": "仅实例目录",
+  "Creator.Solo.Payload.GameFile": "游戏根目录文件",
+  "Creator.Solo.Payload.JavaOn": "内嵌 Java 运行时（写入包内）",
+  "Creator.Solo.Payload.JavaOff": "未内嵌，安装器将使用本机 Java"
 }

@@ -844,5 +844,22 @@
   "Creator.ModVersionStudio.PresetAny": "Ajna versio",
   "Creator.ModVersionStudio.PresetWildcard": "Flika ĵokero",
   "Creator.ModVersionStudio.PresetRange": "Versiona intervalo",
-  "Creator.ModVersionStudio.PresetAtLeast": "Aŭ pli alta"
+  "Creator.ModVersionStudio.PresetAtLeast": "Aŭ pli alta",
+  "Creator.Solo.Checklist.OpenCount": "Montri la enhavon de la paketo ({0} eroj)",
+  "Creator.Solo.Checklist.Hint": "Generita el la nuna kazo kaj agordoj; alklaku por vidi la erojn skribotajn al la NekoSolo-pako.",
+  "Creator.Solo.Checklist.Title": "Enhavo de la paketo",
+  "Creator.Solo.Checklist.Summary": "La nuna kazo “{0}” skribos la sekvajn {1} erojn al la NekoSolo-pako:",
+  "Creator.Solo.Payload.Manifest": "Paka identigo, versio, lanĉilo kaj instalaj agordoj",
+  "Creator.Solo.Payload.Icon": "NekoSolo-ikono",
+  "Creator.Solo.Payload.Files": "Mofumofu-lanĉilo kaj rultempo",
+  "Creator.Solo.Payload.Instance": "Kazdosierujo (mods, config, saves k. a.)",
+  "Creator.Solo.Payload.Parent": "Gepatra versio (nur metadatenoj kaj klienta jar)",
+  "Creator.Solo.Payload.Libraries": "Ludaj bibliotekoj",
+  "Creator.Solo.Payload.Assets": "Ludaj rimedoj",
+  "Creator.Solo.Payload.FolderBoth": "Komunaj radikaj kaj kazdosierujoj",
+  "Creator.Solo.Payload.FolderGame": "Komuna radika dosierujo de la ludo",
+  "Creator.Solo.Payload.FolderInstance": "Nur kazdosierujo",
+  "Creator.Solo.Payload.GameFile": "Dosiero en la luda radiko",
+  "Creator.Solo.Payload.JavaOn": "Ena Java-rultempo (skribita en la paketon)",
+  "Creator.Solo.Payload.JavaOff": "Ne ena; la instalilo uzos la lokan Java"
 }
