@@ -13,19 +13,10 @@
                   WindowStartupLocation="CenterScreen">
 
     <neko:NekoWindow.TitleBarExtra>
-        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <Border x:Name="BetaBadge" Classes="beta-badge" IsVisible="False"
-                    VerticalAlignment="Center">
-                <TextBlock Text="BETA" FontSize="10" FontWeight="Bold" LetterSpacing="1" />
-            </Border>
-            <!-- 圣诞彩蛋：只在节日期间出现在标题栏，点开是一张会飘雪的贺卡。 -->
-            <Button x:Name="ChristmasEggButton" Classes="icon" Width="28" Height="26"
-                    Padding="0" IsVisible="False"
-                    ToolTip.Tip="{DynamicResource L.Shell.Christmas.Open}"
-                    Click="OnChristmasEggClick">
-                <controls:ChristmasOrnamentIcon Width="22" Height="22" />
-            </Button>
-        </StackPanel>
+        <Border x:Name="BetaBadge" Classes="beta-badge" IsVisible="False"
+                VerticalAlignment="Center">
+            <TextBlock Text="BETA" FontSize="10" FontWeight="Bold" LetterSpacing="1" />
+        </Border>
     </neko:NekoWindow.TitleBarExtra>
 
     <Window.Styles>
@@ -325,7 +316,7 @@
 
         <controls:LanguageTransitionOverlay x:Name="LanguageTransition" IsVisible="False" />
 
-        <!-- 圣诞彩蛋：标题栏水晶球打开后的冬夜贺卡。飘雪只是装饰，不拦截指针。 -->
+        <!-- 圣诞彩蛋：在桌面日历里点 12 月 25 日打开的冬夜贺卡。飘雪只是装饰，不拦截指针。 -->
         <Grid x:Name="ChristmasOverlay" IsVisible="False">
             <Border x:Name="ChristmasBackdrop" Background="#BC0B1526"
                     PointerPressed="OnChristmasBackdropPressed" />

@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -474,6 +475,9 @@ internal static partial class WidgetCards
                     HorizontalAlignment = HorizontalAlignment.Center,
                 };
 
+                if (inMonth && date is { Month: 12, Day: 25 })
+                    cell.PointerPressed += OnCalendarChristmasPressed;
+
                 Grid.SetRow(cell, 1 + index / 7);
                 Grid.SetColumn(cell, index % 7);
                 grid.Children.Add(cell);
@@ -504,6 +508,13 @@ internal static partial class WidgetCards
         content.Children.Add(grid);
 
         return WidgetChrome.Card(content);
+    }
+
+    private static void OnCalendarChristmasPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Border cell || !e.GetCurrentPoint(cell).Properties.IsLeftButtonPressed) return;
+        Shell.RequestChristmasCard();
+        e.Handled = true;
     }
 
     private static readonly string[] CalendarWeekdayKeys =

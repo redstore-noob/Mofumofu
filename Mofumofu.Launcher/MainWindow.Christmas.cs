@@ -1,4 +1,4 @@
-using System;
+using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -9,29 +9,13 @@ namespace Mofumofu.Launcher;
 public partial class MainWindow
 {
     private bool _christmasCardOpen;
+    private IInputElement? _christmasReturnFocus;
 
-    /// <summary>整个十二月，以及跨年后的十二夜，都是这只水晶球会出现的时节。</summary>
-    private static bool IsChristmasSeason(DateTime now) =>
-        now.Month == 12 || (now.Month == 1 && now.Day <= 6);
-
-    private void InitializeChristmasEgg()
-    {
-        UpdateChristmasEggAvailability();
-    }
-
-    private void UpdateChristmasEggAvailability()
-    {
-        bool visible = IsChristmasSeason(DateTime.Now);
-        if (ChristmasEggButton.IsVisible == visible) return;
-
-        ChristmasEggButton.IsVisible = visible;
-        if (!visible && _christmasCardOpen) CloseChristmasCard();
-    }
-
-    private void OnChristmasEggClick(object? sender, RoutedEventArgs e)
+    private void OpenChristmasCard()
     {
         if (_christmasCardOpen) return;
 
+        _christmasReturnFocus = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
         _christmasCardOpen = true;
         ChristmasOverlay.IsVisible = true;
         UiAnimations.PopIn(ChristmasCard, 0.94, 12, 220);
@@ -57,6 +41,10 @@ public partial class MainWindow
         _christmasCardOpen = false;
         ChristmasOverlay.IsVisible = false;
         UiAnimations.Reset(ChristmasCard);
-        if (ChristmasEggButton.IsVisible) ChristmasEggButton.Focus();
+        var focus = TopLevel.GetTopLevel(this)?.FocusManager;
+        var previous = _christmasReturnFocus;
+        _christmasReturnFocus = null;
+        if (previous is not InputElement { Focusable: true } target || !target.Focus())
+            focus?.Focus(null, NavigationMethod.Unspecified, KeyModifiers.None);
     }
 }

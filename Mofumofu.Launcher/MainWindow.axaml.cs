@@ -163,6 +163,7 @@ public partial class MainWindow : NekoWindow
         Shell.DialogRequested += ShowDialog;
         Shell.ToolRequested += OpenToolPage;
         Shell.ExitRequested += ExitApplication;
+        Shell.ChristmasCardRequested += OpenChristmasCard;
         PageComposer.Changed += OnPluginContentChanged;
         GameState.Changed += SyncLaunchState;
         AccountsChanged.Changed += OnAccountsChanged;
@@ -191,7 +192,6 @@ public partial class MainWindow : NekoWindow
         InitializeTrayIcon();
         ApplyAppearanceSettings();
         UpdateBetaBadge();
-        InitializeChristmasEgg();
         Closing += OnWindowClosing;
         // 模板/视觉树要到窗口打开后才完整，壁纸开启时再补一次透明处理。
         // 某些启动方式 / 第二实例激活会把窗口留在最小化状态，首帧强制恢复，
@@ -271,7 +271,6 @@ public partial class MainWindow : NekoWindow
         Activated += (_, _) =>
         {
             UiAnimations.WindowActive = true;
-            UpdateChristmasEggAvailability();
         };
     }
 
@@ -4113,6 +4112,7 @@ public partial class MainWindow : NekoWindow
         Shell.DialogRequested -= ShowDialog;
         Shell.ToolRequested -= OpenToolPage;
         Shell.ExitRequested -= ExitApplication;
+        Shell.ChristmasCardRequested -= OpenChristmasCard;
         ResetClosePrompt();
         PageComposer.Changed -= OnPluginContentChanged;
         GameState.Changed -= SyncLaunchState;

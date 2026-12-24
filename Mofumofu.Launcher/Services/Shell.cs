@@ -14,6 +14,7 @@ public static class Shell
     public static event Action<string>? ToolRequested;
     public static event Func<AgentTaskDraft, bool>? AgentTaskRequested;
     public static event Action? ExitRequested;
+    public static event Action? ChristmasCardRequested;
 
     public static void Go(string pageId) => PageRequested?.Invoke(pageId);
 
@@ -24,6 +25,8 @@ public static class Shell
     public static void Toast(string message) => ToastRequested?.Invoke(message);
 
     public static void Exit() => ExitRequested?.Invoke();
+
+    public static void RequestChristmasCard() => ChristmasCardRequested?.Invoke();
 
     public static void Dialog(object content) => Dialog(content, "提示", null);
 
