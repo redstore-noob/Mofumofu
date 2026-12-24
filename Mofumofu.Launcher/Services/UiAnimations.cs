@@ -36,6 +36,7 @@ public static class UiAnimations
     private static bool _enabled = true;
     private static bool _suspended;
     private static bool _windowActive = true;
+    private static bool _engineOn = true;
 
     /// <summary>
     /// 主窗口当前是否处于激活状态。失焦时装饰性动画降到约 30fps，
@@ -48,25 +49,27 @@ public static class UiAnimations
     }
 
     /// <summary>
-    /// 装饰性动画的帧间隔（毫秒）：窗口失焦、轻量档、游戏模式下降到 33ms（约 30fps），
+    /// 装饰性动画的帧间隔（毫秒）：窗口失焦或性能策略不允许动效时下降到 33ms（约 30fps），
     /// 其余情况保持 16ms。持续旋转类控件按这个间隔跳帧即可，不必改计时器本身。
     /// </summary>
     public static int DecorativeFrameMilliseconds =>
-        !_windowActive || PerformancePolicy.AmbientMotionEnabled == false ? 33 : 16;
+        !_windowActive || !PerformancePolicy.AnimationsAllowed ? 33 : 16;
 
     /// <summary>动画总开关变化。持续动画控件用它暂停 / 恢复，避免关掉动画后仍在后台空转。</summary>
     public static event Action? EnabledChanged;
 
-    /// <summary>动画总开关。同时镜像到 NekoUI 的荡入 / 荡出与推页引擎。</summary>
+    /// <summary>
+    /// 动画是否实际生效：用户开关、最小化挂起与性能策略三者都允许才会播放。
+    /// 设置原始开关不会改写性能策略；关闭 / 动态档下读到的始终是 false。
+    /// </summary>
     public static bool Enabled
     {
-        get => _enabled && !_suspended;
+        get => _enabled && !_suspended && PerformancePolicy.AnimationsAllowed;
         set
         {
             if (_enabled == value) return;
             _enabled = value;
-            SyncEngines();
-            EnabledChanged?.Invoke();
+            RefreshEngines();
         }
     }
 
@@ -81,14 +84,24 @@ public static class UiAnimations
         {
             if (_suspended == value) return;
             _suspended = value;
-            SyncEngines();
-            EnabledChanged?.Invoke();
+            RefreshEngines();
         }
     }
 
-    private static void SyncEngines()
+    /// <summary>性能策略变化后重新同步引擎与订阅者（由 PerformancePolicy 在 UI 线程调用）。</summary>
+    internal static void RefreshPolicy() => RefreshEngines();
+
+    private static void RefreshEngines()
     {
-        bool on = _enabled && !_suspended;
+        bool on = Enabled;
+        SyncEngines(on);
+        if (on == _engineOn) return;
+        _engineOn = on;
+        EnabledChanged?.Invoke();
+    }
+
+    private static void SyncEngines(bool on)
+    {
         NekoSwing.Enabled = on;
         NekoPush.Enabled = on;
         OreMotion.Enabled = on;

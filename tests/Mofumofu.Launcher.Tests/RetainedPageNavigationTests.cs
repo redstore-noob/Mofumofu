@@ -42,19 +42,22 @@ public sealed class RetainedPageNavigationTests
             string oldRoot = YamlRead.DataRoot;
             var previousProfile = PerformancePolicy.Profile;
             bool? pressure = PerformancePolicy.MemoryPressureOverride;
+            int? pageBudget = PerformancePolicy.PageCacheBudgetOverride;
             bool suspended = UiAnimations.Suspended;
             bool windowActive = UiAnimations.WindowActive;
             var closeAction = LocalSettings.Current.CloseAction;
             var root = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "test-data", "retained-cache-" + Guid.NewGuid().ToString("N")));
             MainWindow? window = null;
             UiAnimations.Suspended = false;
+            // 在「精美」下 Enabled 才是用户原始开关；先记录它，结束时连同策略一起恢复。
+            PerformancePolicy.SetProfile(PerformanceProfile.Beautiful, persist: false);
             bool animations = UiAnimations.Enabled;
             try
             {
                 YamlRead.DataRoot = root.FullName;
                 YamlRead.SetPrimaryGameDirectory(root.CreateSubdirectory("game").FullName);
                 PerformancePolicy.MemoryPressureOverride = false;
-                PerformancePolicy.SetProfile(PerformanceProfile.Game, persist: false);
+                PerformancePolicy.PageCacheBudgetOverride = 2;
                 LocalSettings.Current.CloseAction = "exit";
                 window = new MainWindow();
                 window.Show();
@@ -101,6 +104,7 @@ public sealed class RetainedPageNavigationTests
                 UiAnimations.WindowActive = windowActive;
                 UiAnimations.Enabled = animations;
                 UiAnimations.Suspended = suspended;
+                PerformancePolicy.PageCacheBudgetOverride = pageBudget;
                 PerformancePolicy.MemoryPressureOverride = pressure;
                 PerformancePolicy.SetProfile(previousProfile, persist: false);
                 YamlRead.DataRoot = oldRoot;
@@ -123,19 +127,22 @@ public sealed class RetainedPageNavigationTests
             string oldRoot = YamlRead.DataRoot;
             var previousProfile = PerformancePolicy.Profile;
             bool? pressure = PerformancePolicy.MemoryPressureOverride;
+            int? pageBudget = PerformancePolicy.PageCacheBudgetOverride;
             bool suspended = UiAnimations.Suspended;
             bool windowActive = UiAnimations.WindowActive;
             var closeAction = LocalSettings.Current.CloseAction;
             var root = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "test-data", "retained-rapid-" + Guid.NewGuid().ToString("N")));
             MainWindow? window = null;
             UiAnimations.Suspended = false;
+            // 在「精美」下 Enabled 才是用户原始开关；先记录它，结束时连同策略一起恢复。
+            PerformancePolicy.SetProfile(PerformanceProfile.Beautiful, persist: false);
             bool animations = UiAnimations.Enabled;
             try
             {
                 YamlRead.DataRoot = root.FullName;
                 YamlRead.SetPrimaryGameDirectory(root.CreateSubdirectory("game").FullName);
                 PerformancePolicy.MemoryPressureOverride = false;
-                PerformancePolicy.SetProfile(PerformanceProfile.Game, persist: false);
+                PerformancePolicy.PageCacheBudgetOverride = 2;
                 LocalSettings.Current.CloseAction = "exit";
                 window = new MainWindow();
                 window.Show();
@@ -179,6 +186,7 @@ public sealed class RetainedPageNavigationTests
                 UiAnimations.WindowActive = windowActive;
                 UiAnimations.Enabled = animations;
                 UiAnimations.Suspended = suspended;
+                PerformancePolicy.PageCacheBudgetOverride = pageBudget;
                 PerformancePolicy.MemoryPressureOverride = pressure;
                 PerformancePolicy.SetProfile(previousProfile, persist: false);
                 YamlRead.DataRoot = oldRoot;
@@ -213,19 +221,22 @@ public sealed class RetainedPageNavigationTests
             string oldRoot = YamlRead.DataRoot;
             var previousProfile = PerformancePolicy.Profile;
             bool? pressure = PerformancePolicy.MemoryPressureOverride;
+            int? pageBudget = PerformancePolicy.PageCacheBudgetOverride;
             bool suspended = UiAnimations.Suspended;
             bool windowActive = UiAnimations.WindowActive;
             var closeAction = LocalSettings.Current.CloseAction;
             var root = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "test-data", "retained-focus-" + Guid.NewGuid().ToString("N")));
             MainWindow? window = null;
             UiAnimations.Suspended = false;
+            // 在「精美」下 Enabled 才是用户原始开关；先记录它，结束时连同策略一起恢复。
+            PerformancePolicy.SetProfile(PerformanceProfile.Beautiful, persist: false);
             bool animations = UiAnimations.Enabled;
             try
             {
                 YamlRead.DataRoot = root.FullName;
                 YamlRead.SetPrimaryGameDirectory(root.CreateSubdirectory("game").FullName);
                 PerformancePolicy.MemoryPressureOverride = false;
-                PerformancePolicy.SetProfile(PerformanceProfile.Game, persist: false);
+                PerformancePolicy.PageCacheBudgetOverride = 2;
                 LocalSettings.Current.CloseAction = "exit";
                 window = new MainWindow { AnimationsEnabled = false };
                 window.Show();
@@ -261,6 +272,7 @@ public sealed class RetainedPageNavigationTests
                 UiAnimations.WindowActive = windowActive;
                 UiAnimations.Enabled = animations;
                 UiAnimations.Suspended = suspended;
+                PerformancePolicy.PageCacheBudgetOverride = pageBudget;
                 PerformancePolicy.MemoryPressureOverride = pressure;
                 PerformancePolicy.SetProfile(previousProfile, persist: false);
                 YamlRead.DataRoot = oldRoot;
@@ -279,20 +291,22 @@ public sealed class RetainedPageNavigationTests
             string oldRoot = YamlRead.DataRoot;
             var previousProfile = PerformancePolicy.Profile;
             bool? pressure = PerformancePolicy.MemoryPressureOverride;
+            int? pageBudget = PerformancePolicy.PageCacheBudgetOverride;
             bool suspended = UiAnimations.Suspended;
             bool windowActive = UiAnimations.WindowActive;
             var closeAction = LocalSettings.Current.CloseAction;
             var root = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "test-data", "retained-" + Guid.NewGuid().ToString("N")));
             MainWindow? window = null;
-            // Enabled 是用户开关与 !Suspended 的组合值，先解除挂起才读得到原开关。
+            // Enabled 是用户开关、!Suspended 与策略的组合值；先解除挂起并临时切到精美才读得到原开关。
             UiAnimations.Suspended = false;
+            PerformancePolicy.SetProfile(PerformanceProfile.Beautiful, persist: false);
             bool animations = UiAnimations.Enabled;
             try
             {
                 YamlRead.DataRoot = root.FullName;
                 YamlRead.SetPrimaryGameDirectory(root.CreateSubdirectory("game").FullName);
                 PerformancePolicy.MemoryPressureOverride = false;
-                PerformancePolicy.SetProfile(PerformanceProfile.Game, persist: false);
+                PerformancePolicy.PageCacheBudgetOverride = 2;
                 using var plugin = PageComposer.Current.Add("wrapped", PageSlot.Footer, () => new Border());
                 LocalSettings.Current.CloseAction = "exit";
                 window = new MainWindow { AnimationsEnabled = false };
@@ -314,7 +328,7 @@ public sealed class RetainedPageNavigationTests
                 var b = new Probe();
                 pages.Add("b", b);
                 window.Navigate("b");
-                // 这时候缓存预算（Game 档 = 2）已经超了，停用中的主页会被淘汰，才真正摘挂。
+                // 这时候缓存预算（测试覆盖为 2 页）已经超了，停用中的主页会被淘汰，才真正摘挂。
                 Assert.Equal(1, homeDetached);
                 Assert.False(pages.ContainsKey("home"));
                 Assert.Equal(1, a.Paused);
@@ -344,7 +358,7 @@ public sealed class RetainedPageNavigationTests
                 // 「页面是否还在转场中」因此是竞态：转场中的页面受保护不会被淘汰，
                 // 已经收尾的停用页可以被淘汰。为了让断言确定，先把缓存预算放宽，
                 // 让这几个页面都能活到各自的转场收尾，最后再切回紧预算验证淘汰。
-                PerformancePolicy.SetProfile(PerformanceProfile.Beautiful, persist: false);
+                PerformancePolicy.PageCacheBudgetOverride = null;
                 UiAnimations.Enabled = true;
                 var c = new Probe();
                 var d = new Probe();
@@ -368,7 +382,7 @@ public sealed class RetainedPageNavigationTests
                 try { Dispatcher.UIThread.MainLoop(wait.Token); }
                 finally { completion.Stop(); }
                 // 切回紧预算：超出预算的页面按 LRU 物理淘汰。
-                PerformancePolicy.SetProfile(PerformanceProfile.Game, persist: false);
+                PerformancePolicy.PageCacheBudgetOverride = 2;
                 Assert.Equal(2, pages.Count);
                 Assert.True(a.IsEffectivelyVisible);
                 Assert.Equal(1, a.Attached);
@@ -387,6 +401,7 @@ public sealed class RetainedPageNavigationTests
                 UiAnimations.WindowActive = windowActive;
                 UiAnimations.Enabled = animations;
                 UiAnimations.Suspended = suspended;
+                PerformancePolicy.PageCacheBudgetOverride = pageBudget;
                 PerformancePolicy.MemoryPressureOverride = pressure;
                 PerformancePolicy.SetProfile(previousProfile, persist: false);
                 YamlRead.DataRoot = oldRoot;

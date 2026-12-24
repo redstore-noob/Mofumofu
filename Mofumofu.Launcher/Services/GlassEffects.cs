@@ -227,6 +227,16 @@ public static class GlassEffects
         PreBlurGlass.EvaluateTree(root);
     }
 
+    /// <summary>
+    /// 窗口外壳上常驻的毛玻璃表面：标题栏、底栏、主页页签胶囊。它们面积大、背后的内容几乎不动，
+    /// 用 Retained 会让 Avalonia 常驻整块背景快照；改用 Volatile 只在重绘时采样。
+    /// 卡片与弹层内容变化频繁，仍用 <see cref="NekoGlass.RetainedCache"/>。
+    /// </summary>
+    private static readonly BackdropEffectCache VolatileCache = BackdropEffectCache.Parse("Volatile")!;
+
+    private static bool IsChromeSurface(Border border) =>
+        border.Name is "PART_TitleBar" or "StartBar" or "WidgetPageCapsule";
+
     /// <summary>半径没变就不重新赋值：换一个新实例会让整张表面白白重绘一次。</summary>
     private static void SetBlur(Border border, bool active)
     {
@@ -236,7 +246,7 @@ public static class GlassEffects
             return;
         }
 
-        border.BackdropEffectCache = NekoGlass.RetainedCache;
+        border.BackdropEffectCache = IsChromeSurface(border) ? VolatileCache : NekoGlass.RetainedCache;
         if (border.BackdropEffect is BlurEffect existing && Math.Abs(existing.Radius - BlurRadius) < 0.01) return;
         border.BackdropEffect = new BlurEffect { Radius = BlurRadius };
     }

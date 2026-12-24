@@ -50,7 +50,8 @@ public partial class App : Application
 
         // 全局外观开关必须在创建任何 NekoWindow 前落地；Oobe / 主窗口 / 登录窗都继承这组默认值。
         UiAnimations.Enabled = LocalSettings.Current.UiAnimations;
-        NekoWindow.GlobalAnimationsEnabled = LocalSettings.Current.WindowAnimations;
+        NekoWindow.GlobalAnimationsEnabled =
+            LocalSettings.Current.WindowAnimations && PerformancePolicy.AnimationsAllowed;
         NekoWindow.GlobalCustomChrome = LocalSettings.Current.CustomWindowChrome;
 
         try
@@ -78,7 +79,7 @@ public partial class App : Application
         IconParkIcon.PaletteMode = LocalSettings.Current.IconPalette;
         PerfTrace.Mark("localization-theme");
 
-        // 性能档位必须在建任何窗口前套用：页面缓存预算、图片缓存预算都按它算。
+        // 性能策略必须在建任何窗口前套用：动效开关、壁纸轮播与缓存预算都以它为准。
         PerformancePolicy.Load();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)

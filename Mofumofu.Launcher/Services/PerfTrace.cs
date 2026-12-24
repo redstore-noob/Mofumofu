@@ -33,6 +33,12 @@ public static class PerfTrace
     public static string[] ProbePages { get; private set; } = [];
 
     /// <summary>
+    /// 探针切完页面后的静置时长（<c>--perf-hold ms</c>）。
+    /// 异步加载、转场动画收尾和延迟的 GC 都落定后内存才是稳态，样本之间的离散度也会小很多。
+    /// </summary>
+    public static int ProbeHoldMs { get; private set; }
+
+    /// <summary>
     /// 页面缓存条目数的取值回调：由 <see cref="MainWindow"/> 在构造时注册。
     /// 诊断设施不直接引用窗口类型，避免在没有 UI 的宿主里把整条窗口初始化链拉起来。
     /// </summary>
@@ -76,6 +82,12 @@ public static class PerfTrace
             {
                 ProbePages = args[i + 1]
                     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            }
+            else if (string.Equals(args[i], "--perf-hold", StringComparison.OrdinalIgnoreCase) &&
+                     i + 1 < args.Length &&
+                     int.TryParse(args[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int hold))
+            {
+                ProbeHoldMs = Math.Clamp(hold, 0, 60_000);
             }
         }
 

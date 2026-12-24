@@ -165,7 +165,7 @@ public sealed class InAppWallpaperSurface : Panel
     }
 
     /// <summary>
-    /// 暂停 / 恢复轮播：游戏运行或进入轻量档时停掉定时换图，
+    /// 暂停 / 恢复轮播：关闭动效，或动态档在游戏运行中，停掉定时换图；
     /// 当前这张仍然留在屏幕上，不会变成空白。
     /// </summary>
     public void SetAmbientPaused(bool paused)

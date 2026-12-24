@@ -63,12 +63,12 @@ public static class CoverCache
         return bitmap;
     }
 
-    /// <summary>把缓存压回当前档位预算（切换档位 / 进入游戏 / 内存吃紧时调用）。</summary>
+    /// <summary>把缓存压回当前预算（进入游戏会话 / 最小化 / 内存吃紧时调用）。</summary>
     public static void TrimToBudget() => TrimToLimit();
 
     private static void TrimToLimit()
     {
-        // 容量预算跟随性能档位：进入游戏模式后会明显回收封面缓存。
+        // 容量预算固定，只在系统内存吃紧时减半。
         int limit = PerformancePolicy.CoverCacheBudget;
         if (Cache.Count <= limit) return;
         foreach (var pair in Cache

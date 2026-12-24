@@ -44,7 +44,7 @@ public static class ResourceIconCache
 
     private sealed record CacheEntry(string Key, Bitmap Bitmap);
 
-    /// <summary>把内存缓存压回当前档位预算（切换档位 / 进入游戏 / 内存吃紧时调用）。</summary>
+    /// <summary>把内存缓存压回当前预算（进入游戏会话 / 最小化 / 内存吃紧时调用）。</summary>
     public static void TrimToBudget()
     {
         int capacity = PerformancePolicy.IconCacheBudget;
@@ -328,7 +328,7 @@ public static class ResourceIconCache
             var node = Lru.AddFirst(new CacheEntry(key, bitmap));
             Memory[key] = node;
 
-            // 容量随性能档位变化：轻量 / 游戏档会明显回收图标缓存。
+            // 容量预算固定，只在系统内存吃紧时减半。
             int capacity = PerformancePolicy.IconCacheBudget;
             while (Memory.Count > capacity && Lru.Last is { } last)
             {

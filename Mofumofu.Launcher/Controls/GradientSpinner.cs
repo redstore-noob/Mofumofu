@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
@@ -46,7 +46,7 @@ public sealed class GradientSpinner : UserControl
                 return;
             }
 
-            // 失焦 / 轻量档 / 游戏模式下装饰动画降帧：按策略间隔跳帧，计时器本身不动。
+            // 失焦或动效策略停用装饰动画时降帧：按策略间隔跳帧，计时器本身不动。
             long now = Environment.TickCount64;
             if (now - _lastFrameAt < UiAnimations.DecorativeFrameMilliseconds) return;
             _lastFrameAt = now;

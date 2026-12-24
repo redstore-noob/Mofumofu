@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -333,7 +333,8 @@ public partial class DebugView : UserControl
 
         var builder = new StringBuilder();
         builder.Append("性能档位 ").Append(PerformancePolicy.Profile.ToString());
-        if (PerformancePolicy.GameSessionActive) builder.Append("（游戏运行中：让出资源）");
+        if (PerformancePolicy.GameSessionActive) builder.Append("（游戏运行中）");
+        builder.Append(" · 动效 ").Append(PerformancePolicy.AnimationsAllowed ? "播放中" : "已停用");
         builder.Append(" · 页面缓存预算 ").Append(PerformancePolicy.PageCacheBudget);
         builder.AppendLine();
 

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -74,8 +74,8 @@ internal static partial class WidgetCards
             }
         }
 
-        // 真实采样：每 2 秒一次（按性能档位放大间隔）；组件不可见（在组件盒里 / 被盖住）时跳过，避免白跑 IO
-        var timer = AmbientTimers.Create(PerformancePolicy.ScalePollInterval(TimeSpan.FromSeconds(2)));
+        // 真实采样：每 2 秒一次；组件不可见（在组件盒里 / 被盖住）时跳过，避免白跑 IO
+        var timer = AmbientTimers.Create(TimeSpan.FromSeconds(2));
         timer.Tick += (_, _) =>
         {
             if (card.IsEffectivelyVisible) Refresh();
@@ -185,7 +185,7 @@ internal static partial class WidgetCards
             }
         }
 
-        var timer = AmbientTimers.Create(PerformancePolicy.ScalePollInterval(TimeSpan.FromSeconds(2)));
+        var timer = AmbientTimers.Create(TimeSpan.FromSeconds(2));
         timer.Tick += (_, _) =>
         {
             if (card.IsEffectivelyVisible) Refresh();

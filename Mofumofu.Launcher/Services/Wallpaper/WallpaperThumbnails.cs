@@ -10,7 +10,7 @@ namespace Mofumofu.Launcher.Services.Wallpaper;
 /// 壁纸缩略图缓存：按「解码宽度 + 路径 + 修改时间」缓存结果，
 /// 壁纸列表反复刷新时不用每次都重新解码整张原图。
 ///
-/// 有界 LRU：容量跟随性能档位，超过预算时只淘汰最久没用的条目，
+/// 有界 LRU：容量预算固定（系统内存吃紧时减半），超过预算时只淘汰最久没用的条目，
 /// 不再像以前那样整表清空（清空会让下一次滚动重新解码所有可见缩略图）。
 /// </summary>
 public static class WallpaperThumbnails
@@ -88,13 +88,13 @@ public static class WallpaperThumbnails
         return bitmap;
     }
 
-    /// <summary>把缓存压回当前档位预算（切换档位 / 进入游戏 / 内存吃紧时调用）。</summary>
+    /// <summary>把缓存压回当前预算（进入游戏会话 / 最小化 / 内存吃紧时调用）。</summary>
     public static void TrimToBudget()
     {
         lock (Gate) TrimToBudgetCore();
     }
 
-    /// <summary>超出当前档位预算时淘汰最久未使用的缩略图引用（不 Dispose，可能仍被界面引用）。</summary>
+    /// <summary>超出当前预算时淘汰最久未使用的缩略图引用（不 Dispose，可能仍被界面引用）。</summary>
     private static void TrimToBudgetCore()
     {
         int budget = Math.Max(8, PerformancePolicy.WallpaperThumbnailBudget);

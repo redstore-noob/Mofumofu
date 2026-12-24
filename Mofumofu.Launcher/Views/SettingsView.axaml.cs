@@ -965,9 +965,8 @@ public partial class SettingsView : UserControl, IRetainedPage
 
         var profile = PerformanceProfileCombo.SelectedIndex switch
         {
-            1 => PerformanceProfile.Balanced,
-            2 => PerformanceProfile.Lightweight,
-            3 => PerformanceProfile.Game,
+            1 => PerformanceProfile.Off,
+            2 => PerformanceProfile.Dynamic,
             _ => PerformanceProfile.Beautiful,
         };
 
@@ -1465,7 +1464,7 @@ public partial class SettingsView : UserControl, IRetainedPage
 
         bool enabled = WindowAnimationsToggle.IsChecked == true;
         LocalSettings.Current.WindowAnimations = enabled;
-        NekoWindow.GlobalAnimationsEnabled = enabled;
+        NekoWindow.GlobalAnimationsEnabled = enabled && PerformancePolicy.AnimationsAllowed;
         LocalSettings.Save();
     }
 

@@ -108,7 +108,7 @@ public sealed class LocalSettings
     public bool DebugModeEnabled { get; set; }
 
     /// <summary>
-    /// 性能策略档位：Beautiful / Balanced / Lightweight / Game。
+    /// 性能策略档位：Beautiful（精美）/ Off（关闭）/ Dynamic（动态，游戏运行时关闭）。
     /// 旧配置没有这个键时按「精美」处理，外观与动画和以前完全一致。
     /// </summary>
     public string PerformanceProfile { get; set; } = "Beautiful";

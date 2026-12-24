@@ -312,6 +312,12 @@ public partial class HomeView : UserControl, IRetainedPage
                 // 否则会和玻璃卡的边框叠成「卡中卡」。
                 border.Background = Brushes.Transparent;
                 border.BorderThickness = new Thickness(0);
+                // 小组件工厂（WidgetChrome.Card）会给每张卡挂一层原生背影模糊。
+                // 外层 NekoCard 已经负责毛玻璃，这层内层模糊藏在透明底后面看不见，
+                // 却会让 Avalonia 为每张小组件多留一份 Retained 背景快照。实测去掉后
+                // 稳态工作集少约三十兆，详见 docs/PERFORMANCE_OPTIMIZATION.md 第 21 节。
+                border.BackdropEffect = null;
+                border.BackdropEffectCache = null;
             }
 
             return inner;

@@ -106,7 +106,7 @@ public partial class MainWindow : NekoWindow
     private readonly Dictionary<string, Control> _pageCache = new();
     private readonly Dictionary<string, Control> _hostCache = new();
 
-    /// <summary>页面最近使用顺序：超出档位预算时按它做 LRU 回收。</summary>
+    /// <summary>页面最近使用顺序：超出缓存预算时按它做 LRU 回收。</summary>
     private readonly PageCacheLru _pageLru = new();
 
     private readonly Dictionary<string, Button> _navButtons = new();
@@ -129,7 +129,8 @@ public partial class MainWindow : NekoWindow
         PerfTrace.Mark("main-window-ctor-start");
         // 主窗口创建前先把全局开关同步给 NekoWindow；base 构造已经注册了当前窗口实例。
         UiAnimations.Enabled = LocalSettings.Current.UiAnimations;
-        NekoWindow.GlobalAnimationsEnabled = LocalSettings.Current.WindowAnimations;
+        NekoWindow.GlobalAnimationsEnabled =
+            LocalSettings.Current.WindowAnimations && PerformancePolicy.AnimationsAllowed;
         NekoWindow.GlobalCustomChrome = LocalSettings.Current.CustomWindowChrome;
 
         InitializeComponent();
@@ -741,21 +742,20 @@ public partial class MainWindow : NekoWindow
                 $"页面切换 {pageId} 同步耗时 {elapsedMs:F1} ms（新建页面={created}）");
         }
 
-        // 超出档位预算时回收最久没打开的页面，避免访问过的页面永久占着整棵控件树。
+        // 超出缓存预算时回收最久没打开的页面，避免访问过的页面永久占着整棵控件树。
         // 过渡动画中的旧页面还挂在 PageHost 上，TrimPageCache 会跳过它们。
         if (created) TrimPageCache();
     }
 
-    /// <summary>策略切换 / 进出游戏模式时重新评估页面缓存预算。</summary>
+    /// <summary>策略切换 / 进出游戏会话 / 页面缓存预算被覆盖时，重新评估缓存与壁纸动效。</summary>
     private void OnPerformancePolicyChanged()
     {
         TrimPageCache();
-        PerformancePolicy.TrimCaches();
         ApplyWallpaperBackdrop();
     }
 
     /// <summary>
-    /// 按 LRU 把页面缓存压回当前档位预算：
+    /// 按 LRU 把页面缓存压回当前预算：
     /// 当前页、Agent 页面（持有进行中的会话）和仍在过渡动画里的宿主都不回收。
     /// </summary>
     private void TrimPageCache()
@@ -895,7 +895,7 @@ public partial class MainWindow : NekoWindow
         // 无头测试 / 设计器里没有桌面生命周期：预热只会拖慢测试并干扰页面缓存断言。
         if (Application.Current?.ApplicationLifetime is not Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)
             return;
-        // 预算太小（内存压力 / 轻量档 / 游戏模式）时预热没有意义：
+        // 预算太小（内存压力使预算减半）时预热没有意义：
         // 预热好的页面下一次导航就会被挤掉，白花一次挂树的时间。
         int budget = PerformancePolicy.PageCacheBudget;
         if (budget < 6) return;
@@ -979,8 +979,18 @@ public partial class MainWindow : NekoWindow
             foreach (string page in pages)
                 measurements.Add(("warm:" + page, MeasureSwitch(page)));
 
-            PerfTrace.WriteProbeReport(measurements);
-            Environment.Exit(0);
+            void Finish()
+            {
+                PerfTrace.WriteProbeReport(measurements);
+                Environment.Exit(0);
+            }
+
+            // --perf-hold：切页后先静置一段时间再写报告，让异步加载 / 转场 / GC 落定，
+            // 这样量到的是稳态内存而不是切页瞬间的峰值。
+            if (PerfTrace.ProbeHoldMs > 0)
+                DispatcherTimer.RunOnce(Finish, TimeSpan.FromMilliseconds(PerfTrace.ProbeHoldMs));
+            else
+                Finish();
         }, TimeSpan.FromMilliseconds(900));
     }
 
@@ -1192,7 +1202,7 @@ public partial class MainWindow : NekoWindow
                 InAppWallpaper.IsVisible = oreInApp;
                 InAppWallpaper.Opacity = 1;
                 InAppWallpaper.SetBlurPercent(oreInApp ? oreBlur : 0);
-                InAppWallpaper.SetAmbientPaused(oreInApp && !PerformancePolicy.AmbientMotionEnabled);
+                InAppWallpaper.SetAmbientPaused(oreInApp && !PerformancePolicy.AnimationsAllowed);
                 WallpaperDimLayer.IsVisible = oreInApp;
                 WallpaperDimLayer.Opacity = oreInApp ? WallpaperService.EffectiveDimOpacity(oreDim) : 0;
                 BackdropLayer.IsVisible = false;
@@ -1232,8 +1242,8 @@ public partial class MainWindow : NekoWindow
             int blurPercent = WallpaperService.Instance.BlurPercent;
             int dimPercent = WallpaperService.Instance.DimPercent;
             InAppWallpaper.SetBlurPercent(inApp ? blurPercent : 0);
-            // 游戏运行 / 轻量档：暂停轮播换图，当前这张保持显示。
-            InAppWallpaper.SetAmbientPaused(inApp && !PerformancePolicy.AmbientMotionEnabled);
+            // 关闭 / 动态档且游戏运行中：暂停轮播换图，当前这张保持显示。
+            InAppWallpaper.SetAmbientPaused(inApp && !PerformancePolicy.AnimationsAllowed);
             WallpaperDimLayer.IsVisible = on;
             WallpaperDimLayer.Opacity = on ? WallpaperService.EffectiveDimOpacity(dimPercent) : 0;
             BackdropLayer.IsVisible = !on;
@@ -2292,7 +2302,8 @@ public partial class MainWindow : NekoWindow
     public void ApplyAppearanceSettings()
     {
         UiAnimations.Enabled = LocalSettings.Current.UiAnimations;
-        NekoWindow.GlobalAnimationsEnabled = LocalSettings.Current.WindowAnimations;
+        NekoWindow.GlobalAnimationsEnabled =
+            LocalSettings.Current.WindowAnimations && PerformancePolicy.AnimationsAllowed;
         NekoWindow.GlobalCustomChrome = LocalSettings.Current.CustomWindowChrome;
         CustomChrome = LocalSettings.Current.CustomWindowChrome;
         // 背景不透明度统一在 ApplyWallpaperBackdrop 里套（连带窗口透明切换）
@@ -3202,7 +3213,7 @@ public partial class MainWindow : NekoWindow
     {
         bool idle = WindowState == WindowState.Minimized || !IsVisible;
         UiAnimations.Suspended = idle;
-        WallpaperSurface.SetAmbientPaused(idle || !PerformancePolicy.AmbientMotionEnabled);
+        WallpaperSurface.SetAmbientPaused(idle || !PerformancePolicy.AnimationsAllowed);
 
         // 最小化 / 托盘是回收内存的好时机：把图片缓存压回当前预算，用户看不见但立刻省内存。
         if (idle) PerformancePolicy.TrimCaches();

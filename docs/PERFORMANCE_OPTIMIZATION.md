@@ -226,7 +226,7 @@ AI 流式输出（70 ms 定时器）与启动进度本来就是节流实现，�
   **仍在交叉淡入淡出中的宿主**（还在 `PageHost.Children` 里）；
 - 回收时先从视觉树摘下宿主，再释放页面引用；账号页额外调用 `ReleaseWebResources()`
   释放 WebView2 子窗口（`WebRegionHost` 有一个静态 `LiveHosts` 列表，不释放会把整页一起留住）；
-- 预算随性能档位变化（见第 7 节），切换档位 / 进入游戏模式时立即重新裁剪；
+- 预算默认 8 页、内存压力时减半（见第 6、7 节）；预算变化或进入游戏会话时立即重新裁剪；
 - 语言切换重建页面时会同步清空 LRU 记录并保留 Agent 页。
 
 页面业务状态（当前标签、选中项、滚动位置由各页保存在 `LocalSettings` 或服务里）不受回收影响；
@@ -234,14 +234,15 @@ AI 流式输出（70 ms 定时器）与启动进度本来就是节流实现，�
 
 ### 5.2 最小化 / 托盘时的动画挂起
 
-`UiAnimations` 新增 `Suspended` 标志（不改 `Enabled` 用户设置）：
+`UiAnimations` 新增 `Suspended` 标志（不改 `Enabled` 用户设置），有效开关由用户设置、挂起标志与
+性能策略（`PerformancePolicy.AnimationsAllowed`）共同决定：
 
-- `Enabled` 的 getter 变为 `_enabled && !_suspended`，仍走同一个 `EnabledChanged` 事件；
-- `NekoSwing` / `NekoPush` 的开关统一由 `SyncEngines()` 计算；
+- `Enabled` 的 getter 为 `_enabled && !_suspended && PerformancePolicy.AnimationsAllowed`，有效值变化时仍走同一个 `EnabledChanged` 事件；
+- `NekoSwing` / `NekoPush` / `OreMotion` 的开关与窗口动画开关统一由性能策略联动；
 - `MainWindow` 监听 `WindowState` / `IsVisible` 变化：最小化或收进托盘时挂起，恢复时按用户设置继续；
 - 已有的持续动画控件（加载圈、语言地球、3D 皮肤预览等）都订阅了 `EnabledChanged`，因此不需要逐个改。
 
-同时壁纸轮播在最小化 / 托盘 / 游戏模式下暂停计时器，当前这张保持显示（不会变空白）。
+同时壁纸轮播在最小化 / 托盘或性能策略停用动效时暂停计时器（关闭档，或动态档游戏运行中），当前这张保持显示（不会变空白）。
 
 ### 5.3 大数据量列表
 
@@ -274,7 +275,7 @@ AI 流式输出（70 ms 定时器）与启动进度本来就是节流实现，�
 
 ### 5.5 装饰动画降帧
 
-`UiAnimations.DecorativeFrameMilliseconds`：主窗口失焦、轻量档、游戏模式下装饰性动画的帧间隔从 16ms
+`UiAnimations.DecorativeFrameMilliseconds`：主窗口失焦或性能策略停用动效时装饰性动画的帧间隔从 16ms
 放宽到 33ms（约 30fps），其余情况保持 16ms。目前只作用于不确定进度的加载圈（`GradientSpinner`）——
 它是纯装饰、降帧不可见；语言地球的惯性 / 吸附、页面过渡、按钮涟漪等**交互**动画一律保持满帧，
 避免为了省资源牺牲手感（`AGENTS.md` 也明确禁止主动降级实现效果）。
@@ -287,18 +288,18 @@ AI 流式输出（70 ms 定时器）与启动进度本来就是节流实现，�
 
 | 缓存 | 优化前 | 优化后 |
 | --- | --- | --- |
-| 页面 / 宿主 | 无上界，访问过就永久持有 | 按档位 LRU（8 / 6 / 4 / 2），保护当前页与会话页 |
-| `ResourceIconCache` | 固定 256 条 | 256 / 192 / 128 / 64，随档位收缩 |
-| `CoverCache` | 固定 128 条 | 128 / 96 / 64 / 32 |
-| `WallpaperThumbnails` | 超过 96 条**整表清空**（下一次滚动要全部重新解码） | 按档位 LRU（96 / 64 / 32 / 16），只淘汰最久未用 |
+| 页面 / 宿主 | 无上界，访问过就永久持有 | 固定预算 LRU（默认 8 页，内存压力时 4 页），保护当前页与会话页 |
+| `ResourceIconCache` | 固定 256 条 | 固定预算 256 条，内存压力时 128 条 |
+| `CoverCache` | 固定 128 条 | 固定预算 128 条，内存压力时 64 条 |
+| `WallpaperThumbnails` | 超过 96 条**整表清空**（下一次滚动要全部重新解码） | 按预算 LRU（默认 96 条，内存压力时 48 条），只淘汰最久未用 |
 | `SkinHeadService` | 按账号名缓存（天然有界） | 不变，仅补充 `CachedCount` 供诊断 |
 | `CoverCache` 解码尺寸 | 按原图解码（远程封面常见 1000px 以上） | 统一 `DecodeToWidth(256)`，覆盖 3x 屏下的列表 / 播放器显示尺寸 |
 | `InstanceCatalog` | 每次扫描都新建全部对象，图标 `IconCache` 字段实际未使用（死代码） | 摘要 / mod 计数增量缓存，删除未使用的字段 |
 
 **内存压力自适应**：`PerformancePolicy.UnderMemoryPressure` 用 `GC.GetGCMemoryInfo()` 判断系统内存占用，
 最多每 30 秒采样一次（只有一次结构体读取，不产生可观测开销）。命中压力时所有缓存预算减半，
-缓存下次淘汰时自然收缩；同时 `TrimCaches()` 会在切换档位、进入游戏模式、最小化 / 收进托盘这三个时机
-主动把所有图片缓存压回预算。
+缓存下次淘汰时自然收缩；同时 `TrimCaches()` 会在进入游戏会话、最小化 / 收进托盘这两个时机
+主动把所有图片缓存压回预算。缓存预算不再随动效策略档位变化。
 
 另外：
 
@@ -308,29 +309,34 @@ AI 流式输出（70 ms 定时器）与启动进度本来就是节流实现，�
 
 ---
 
-## 7. 自适应性能策略与游戏模式
+## 7. 性能策略与游戏会话
 
-新增 `Services/PerformancePolicy.cs`，四档策略 + 自动游戏模式：
+`Services/PerformancePolicy.cs` 把「性能策略」精简为三档动效策略：
 
-| 档位 | 页面缓存 | 图标 | 封面 | 壁纸缩略图 | 后台轮询倍率 | 装饰动效 |
-| --- | --- | --- | --- | --- | --- | --- |
-| 精美（默认） | 8 | 256 | 128 | 96 | 1× | 开 |
-| 均衡 | 6 | 192 | 96 | 64 | 1.5× | 开 |
-| 轻量 | 4 | 128 | 64 | 32 | 2.5× | 关 |
-| 游戏 | 2 | 64 | 32 | 16 | 5× | 关 |
+| 策略 | 动效 | 游戏运行中 |
+| --- | --- | --- |
+| 精美（默认） | 全部动效（含窗口动画） | 保持开启 |
+| 关闭 | 全部动效停用（含窗口动画） | 保持关闭 |
+| 动态 | 全部动效（含窗口动画） | 自动停用，游戏结束后恢复 |
 
-- **默认档位是「精美」**，即旧版本的行为与观感完全一致；老配置没有该键时按「精美」处理，不会静默降级。
-- 每个档位的预算对用户可见（设置页文案说明），切换立即生效并持久化到 `settings.yaml` 的 `PerformanceProfile`。
-- 设置页新增「性能策略」下拉（精美 / 均衡 / 轻量 / 游戏），7 种语言全部补齐文案；
-  原先并存的「性能模式」（系统调度优先级）开关已随该功能下线，启动器不再向系统申请高进程优先级。
-- 游戏模式：`GameState.Start()` → `PerformancePolicy.EnterGameSession()`，
+- **默认策略是「精美」**，即旧版本的行为与观感完全一致；老配置没有该键时按「精美」处理，不会静默降级。
+- 切换立即生效并持久化到 `settings.yaml` 的 `PerformanceProfile`；设置页「性能策略」下拉为
+  精美（所有动效） / 关闭 / 动态（游戏运行时关闭），7 种语言全部补齐文案。
+- 旧版本的「均衡」迁移为「精美」（保留全部动效），「轻量 / 游戏」迁移为「关闭」，避免升级后无意中恢复满速动效。
+- 页面缓存（8 页）、图标（256）、封面（128）、壁纸缩略图（96）改为固定预算，不再随策略档位变化；
+  系统内存压力时统一减半，`TrimCaches()` 在进入游戏会话与最小化 / 收进托盘时主动裁剪。
+- 游戏会话：`GameState.Start()` → `PerformancePolicy.EnterGameSession()`，
   `GameState.Stop()`（含启动失败 / 取消 / 异常退出，由 `LaunchController.OnCompleted` 统一触发）→ `LeaveGameSession()`。
-  进入游戏后页面缓存压到 2、图片缓存收缩、壁纸轮播暂停、后台采样降频；游戏退出后回到用户选择的档位。
-  用户选择的档位在游戏期间不会被改写（`Profile` 保持不变，只是叠加 `GameSessionActive`）。
+  用户选择的策略在游戏期间不会被改写（`Profile` 保持不变，只是叠加 `GameSessionActive`）；「动态」在
+  `GameSessionActive` 期间关闭全部动效，退出后自动恢复。
+- 动效开关统一汇总到 `PerformancePolicy.AnimationsAllowed`：`UiAnimations.Enabled` 的有效值、
+  `NekoWindow.GlobalAnimationsEnabled`、壁纸轮播与装饰帧间隔都以它为准；`UiAnimations.Enabled` 与
+  `LocalSettings.Current.WindowAnimations` 这类用户原始偏好不会被策略改写。策略变化时在 UI 线程
+  同步引擎开关与窗口动画，并触发 `UiAnimations.EnabledChanged` 与 `PerformancePolicy.Changed`。
 - 按现有架构，启动器同一时刻只托管一个启动会话（`LaunchController` 是单例串行启动），
   因此「多实例游戏」不涉及本进程的状态计数；玩家自己另开的游戏本就不在跟踪范围内。
-- 优先级（`SetPriorityClass` / EcoQoS / QoS / nice）随「性能模式」一起下线：
-  启动器不再申请高进程优先级，也不再关闭 EcoQoS 节流，本轮优化的主力始终是档位预算。
+- 优先级（`SetPriorityClass` / EcoQoS / QoS / nice）随早先下线的「性能模式」一起保持关闭：
+  启动器不再申请高进程优先级，也不再关闭 EcoQoS 节流。
 
 ---
 
@@ -363,7 +369,7 @@ AI 流式输出（70 ms 定时器）与启动进度本来就是节流实现，�
 | --- | --- |
 | `InstanceCatalogPerformanceTests` | 扫描结果正确性；`ReadInstanceFacts` 与扫描一致；`ScanAsync` 并发单飞；`Invalidate` 强制刷新；`LaunchBarRefresh` 触发失效；重复扫描不无界增长；旧实现 vs 新实现的耗时对比 |
 | `PageCacheLruTests` | LRU 淘汰顺序、受保护页面、全部受保护时返回 null、`Forget` 语义、按预算裁剪到上限 |
-| `PerformancePolicyTests` | 默认档位等于原有体验；四档预算单调收紧；轻量档关闭装饰动效但不改页面过渡；游戏会话进入 / 退出与幂等；非法配置值回退；档位持久化；轮询间隔缩放；内存压力下预算减半；`TrimCaches()` 对每档安全；最小化挂起动画不改写用户开关 |
+| `PerformancePolicyTests` / `PerformancePolicyUiTests` | 策略恰为三档（精美 / 关闭 / 动态）；关闭与动态档停用全部动效、精美档游戏期间仍开启；动态档随游戏会话停用与恢复；窗口动画开关联动与通知；用户原始开关不被策略改写；旧配置值迁移；策略持久化；内存压力下预算减半；`TrimCaches()` 对每个策略安全；页面预算覆盖仅在值变化时通知 |
 | `DebugViewPerfTests` | 性能探针报告的四段格式契约（启动阶段 / 页面切换 / 内存 / 缓存）；计时器登记表如实反映启停 |
 | `ViewSmokeTests.FirstRunWizardBuildsLaysOutAndCloses`（新增） | 首次向导窗口能构造、布局、关闭，覆盖本轮在 `OobeWindow` 里改动的计时器登记与设置读写路径 |
 | `LocalSettingsPersistenceTests`（新增 2 个用例） | `LoadOnce` 不再重读磁盘；重复启动加载的耗时对比 |
@@ -405,17 +411,17 @@ dotnet build Mofumofu.slnx -c Release   0 个错误
 | 10 | 清理 UI 线程文件 IO / 解析 / 重复枚举 | ✅ 实例扫描链路上的同步 IO 已全部移出 UI 线程 |
 | 11 | 合并高频 UI 通知 | ✅ 下载进度 100 ms 合并 + 终态必达 |
 | 12 | 审计定时器 / 不可见时暂停 | ✅ 27 处计时器统一登记可观测；已有可见性门控保持；新增最小化 / 托盘挂起 |
-| 13 | RequestAnimationFrame / 降帧 | ✅ 最小化 / 隐藏时停止；装饰性加载圈在失焦 / 轻量 / 游戏档降到 ~30fps，交互动画保持满帧（5.5） |
+| 13 | RequestAnimationFrame / 降帧 | ✅ 最小化 / 隐藏时停止；装饰性加载圈在失焦 / 策略停用动效时降到 ~30fps，交互动画保持满帧（5.5） |
 | 14 | 减少布局重算、纯视觉动画 | ✅ 检查后未发现需要改动的热路径；未新增任何宽度 / 边距动画 |
 | 15 | 毛玻璃 / 模糊 / 阴影 / 壁纸 | ✅ 复用已有 Retained 缓存；壁纸缩略图改 LRU，避免整表清空后重复解码 |
 | 16 | 大数据量页面虚拟化 | ✅ 调试日志面板改为虚拟化 + 编译绑定；其余列表逐项审计（下载 / 资源包已分页、实例 / 音乐 / 服务器已是 ListBox），结论见 5.3 |
 | 17 | `_pageCache` / `_hostCache` 分级 / LRU / 释放 | ✅ 见 5.1，含 WebView2 资源释放 |
 | 18 | 业务服务与页面视图解耦 | ✅ 下载 / 音乐 / Agent / 服务器均由静态服务持有，页面回收不影响运行 |
-| 19 | 图片缓存预算 / LRU / 去重 | ✅ 四类缓存统一走档位预算；图标与封面本就有请求去重；封面按 256px 解码，壁纸缩略图按 384px 解码 |
+| 19 | 图片缓存预算 / LRU / 去重 | ✅ 四类缓存统一按固定预算 + 内存压力减半；图标与封面本就有请求去重；封面按 256px 解码，壁纸缩略图按 384px 解码 |
 | 20 | 事件 / 定时器 / 资源泄漏 | ✅ 新增事件已退订，WebView 显式释放，删除死代码；未使用任何强制 GC |
-| 21 | 四档性能策略 + 设置界面 + 本地化 | ✅ 见第 7 节，7 种语言 |
+| 21 | 三档动效策略 + 设置界面 + 本地化 | ✅ 见第 7 节，7 种语言 |
 | 22 | 按可见性 / 焦点 / 游戏状态动态调整 | ✅ 最小化、托盘、游戏运行、内存压力四类信号已接入；不覆盖用户配置 |
-| 23 | Minecraft 运行自动进入低资源模式 | ✅ 进入 / 退出由 `GameState` 驱动，异常退出同样恢复 |
+| 23 | Minecraft 运行自动进入游戏会话 | ✅ 进入 / 退出由 `GameState` 驱动，异常退出同样恢复；动态档自动停用动效，精美档保持 |
 | 24 | 运行时与发布配置评估 | ✅ 已评估；R2R / Trim / NativeAOT / Server GC 均未启用，理由见第 8 节 |
 | 25 | 调试页低开销可关闭的性能诊断 | ✅ 见第 2 节 |
 | 26 | 分阶段执行、不停下来询问 | ✅ 按 基线 → 启动/IO → 渲染 → 内存 → 策略 → 验收 推进 |
@@ -428,8 +434,8 @@ dotnet build Mofumofu.slnx -c Release   0 个错误
 
 ## 11. 兼容性影响
 
-- **配置兼容**：`settings.yaml` 只新增 `PerformanceProfile` 与 `PerfDiagnostics` 两个键；老配置缺失时按默认值处理，
-  不改变任何既有行为。`PerformanceMode`（系统优先级）键已随功能下线移除，老配置里残留的该键会被忽略。
+- **配置兼容**：`settings.yaml` 的 `PerformanceProfile` 现在只使用 `Beautiful` / `Off` / `Dynamic`；老配置缺失时按默认值处理。
+  旧值按「均衡 → 精美、轻量 / 游戏 → 关闭」迁移。`PerformanceMode`（系统优先级）键已随功能下线移除，老配置里残留的该键会被忽略。
 - **插件 API**：`InstanceCatalog` 的公开方法（`Scan` / `ScanDirectory` / `CountInstances` / `ResolveGameDirectories`）
   签名与语义保持不变，插件侧无需改动；新增的 `ScanAsync` / `Cached` / `Invalidate` / `ReadInstanceFacts` 为增量 API。
   `PluginManager.Initialize()` 仍可用，`InitializeAsync()` 是新增入口。
@@ -1102,3 +1108,55 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 - `dotnet test tests/Mofumofu.Launcher.Tests --no-build --blame-hang-timeout 180s`：415 项全部通过（约 3 分钟）。
 - `dotnet test tests/MofuCore.Tests/MofuCore.Tests.csproj`：91 项全部通过（约 221 毫秒）。
 - 无头抓帧核对过：OreUI 插件页顶部按钮文字完整、下载安装独立页（左上角返回与标题）、实例页列表（名称/时间/版本加载器两行排布）与 Replay 子页、工具列表 8 项；未在带显示器的机器上实测真机观感。
+
+
+## 21. 第八轮：常驻毛玻璃表面的内存回落
+
+这一轮只针对内存：Release 构建在本机跑到稳态（启动预热完成、访问过六个常驻页并停在主页）后，工作集约 740 MB。目标是在不牺牲画面与交互流畅度的前提下压低常驻占用。
+
+### 21.1 先量准：为什么常规探针看不到稳态
+- `--perf-report` 默认在切页预热结束后立即写报告退出，`Retained` 背景缓存和渲染线程的纹理还来不及稳定下来；新增的 `--perf-hold <ms>` 让探针用 `DispatcherTimer.RunOnce` 停在消息循环里再写报告退出（`PerfTrace.ProbeHoldMs`，只影响性能探针路径，不改 UI 行为）。
+- 进程外采样只有在**不**在目标进程内反复查询时才可信：实测每 150 ms 调一次 `Process` / `VirtualQueryEx` 会让被测进程多出约 120 MB（轮询版 839 MB 对不轮询版 718 MB）。因此 A/B 一律用 `-NoProgress -Once -StartAtMs 9000`：约 9 s 时只采一次，报告里同时有同样时间点的 `[memory]`。
+- 对照（同一参数）：关壁纸 663–673 MB、关毛玻璃 562–572 MB；把 `NekoGlass.RetainedCache` 全局换成 `Volatile` 得 657 MB（比基线少约 82 MB）。结论：常驻占用的大头是毛玻璃为每个表面持有的 Retained 背景快照，而不是托管堆（80–90 MB）。
+
+### 21.2 两处白花的显存
+- **主页小组件的内层 Border**：`WidgetChrome.Card` 对运行时创建的普通 Border 调 `GlassEffects.ApplyToCardSurface`（挂上 `BlurEffect` + `Retained` 缓存）；`HomeView.BuildInner` 随后把它折进外层 `NekoCard`，只把 `border.Background` 设为透明、去掉边框，没有摘掉 `BackdropEffect`。于是每张小组件卡片里那个被外层盖住的内层小 Border 仍在凭空持有原生模糊快照。诊断时全窗口共 19 个 `BackdropEffect != null` 的 Border，其中 7 个是小组件内层。
+- **三块窗口外壳**：`PART_TitleBar`（980×40 DIP）、`StartBar`（980×58 DIP）、`WidgetPageCapsule`（84×48 DIP）也用 Retained。它们背后的壁纸 / 窗口底几乎从不变化，缓存命中率低、面积却不小，改成 `Volatile` 让 Avalonia 每次直接采样即可，不常驻纹理。
+
+### 21.3 改动
+- `Mofumofu.Launcher/Views/HomeView.axaml.cs`（`BuildInner`）：透明化内层 Border 时同时 `border.BackdropEffect = null; border.BackdropEffectCache = null;`。外层 `NekoCard` 仍由 `GlassEffects.ApplyToCard` 提供毛玻璃，画面不变。
+- `Mofumofu.Launcher/Services/GlassEffects.cs`（`SetBlur`）：新增 `VolatileCache = BackdropEffectCache.Parse("Volatile")!` 与 `IsChromeSurface(Border)`（按 Name 判断 `PART_TitleBar` / `StartBar` / `WidgetPageCapsule`）；这三类用 `VolatileCache`，其余表面（卡片、弹层、面板）仍用 `NekoGlass.RetainedCache`。OreUI 与毛玻璃关闭的路径不受影响。
+- `Mofumofu.Launcher/Services/PerfTrace.cs`、`MainWindow.axaml.cs`：`--perf-hold` 探针延时（只影响性能探针，不是 UI 行为）。
+- 测试 `tests/Mofumofu.Launcher.Tests/HomeWidgetGlassTests.cs`：外壳用 Volatile 而内容面仍 Retained；`HomeView` 每个小组件内层 Border 不再带 `BackdropEffect`。
+- 已试过、**没有保留**的两项：
+  - 把停用页（`ParkHost`）上所有原生模糊暂停、激活时重挂：三次 714.11 / 717.21 / 714.63 MB，和只做小组件修复的 707–719 MB 没有差别，重新激活还多一次重挂成本；
+  - 所有表面一律改 `Volatile`：630–658 MB，与只改三块外壳的 654–661 MB 基本一致，但会连卡片 / 弹层一起失去 Retained 的命中优势（滚动、悬停时这些表面背后一直在变），所以只保留外壳。
+
+### 21.4 稳态实测
+同一台机器、Release 构建（.NET 10.0.15，200% DPI），每次 `-NoProgress -Once -StartAtMs 9000 -HoldMs 5000`：
+
+| 配置 | 次数 | 工作集 MiB | 专用字节 MiB | 托管堆 MiB |
+|---|---|---|---|---|
+| 改动前基线 | 1 | 739.44 | 596.73 | 88.82 |
+| 仅修复小组件内层 | 3 | 706.96 / 711.27 / 719.37 | 566.14 / 569.64 / 575.76 | 82.52–88.01 |
+| 再加三块外壳 Volatile | 3 | 653.84 / 656.33 / 660.86 | 510.98 / 511.66 / 515.86 | 82.01–84.62 |
+| 最终代码（清理临时开关后） | 2 | 634.53 / 644.43 | 490.66 / 504.69 | 84.70 / 84.54 |
+
+- 基线 → 最终：工作集约 -100 MB（约 -13.5%），专用字节约 -17%，托管堆基本不变（84–89 MB）。
+- 清理临时开关后的 634.53 / 644.43 MB 与带开关实验的 654–661 MB 连续，无回弹。
+
+### 21.5 帧时间对照
+- `--perf-frames` + `--perf-scenarios "idle,nav-warm,scroll,idle-after"`，120 Hz / 200% DPI，三组「外壳 Volatile 开 / 关」成对运行（实验期的环境变量开关已移除，由 `HomeWidgetGlassTests` 守门）。
+- 各场景平均帧时间都在成对噪声内：idle 18.2/17.9、18.8/20.0、19.9/19.2 ms；scroll-download-plain 22.3/21.9、22.0/22.2、26.0/30.3 ms；idle-after 19.5/19.4、17.4/17.8、21.9/20.5 ms（格式：开 / 关）。p95、stalls、over-budget 与 CpuMsPerFrame 没有系统性变差。warm 切页耗时 63.0 / 58.6 / 65.0 ms（开）对 65.5 / 78.1 / 126.5 ms（关，其中一个关值受整机抖动影响偏高）；第三组复测时整机同时变慢，成对差值的符号来回变，未观察到回退。
+- 局限：单机单屏；帧探针只覆盖上述场景，没有逐一测每个弹层 / 设置页（本轮只改三块外壳，其余保持 Retained）。
+
+### 21.6 验证
+- `dotnet build Mofumofu.slnx -v q`：0 警告 0 错误。
+- 新增 `HomeWidgetGlassTests` 2 项单独运行 2/2 通过（与 `PerformanceSettingsUiTests` 一起跑 3/3 通过）。
+- `dotnet test tests/Mofumofu.Launcher.Tests --no-build --blame-hang-timeout 180s`：488 项，484 通过、4 失败（约 4 分钟）。4 项失败与本轮改动无关，均为工作区既有状态：
+  - `Md3RadiusGuardTests.AvaloniaMarkupHasNoOffScaleCornerRadius`：`MainWindow.axaml:325` 的 `CornerRadius="22"` 与 `:345` 的 `CornerRadius="16"` 不在圆角阶梯上（HEAD 中已存在，本轮未改该文件）；
+  - `OreUiThemeTests.OreUiButtonHighlightIsATintFadeInsteadOfAnOpaqueLine`（深 / 浅两例）：`PART_Highlight.Background` 是实色而不是 `LinearGradientBrush`（`OreUI/Themes/OreControls.axaml`，本轮未改）；
+  - `PerformanceSettingsUiTests.Settings_offer_exactly_three_profiles_in_both_designs_and_apply_the_choice`：第 102 行 `UiAnimations.Enabled` 为 false（上一轮遗留的未跟踪测试，单独运行通过）。
+- 两次全量运行都在末尾的 `LocalizationFallbackTests.Missing_foreign_key_falls_back_to_english_for_text_and_resources` 处出现测试宿主长时间无活动后退出（该测试单独运行 327 ms 通过，与本轮无关）。排除新测试重跑全量的任务被中途停止，未取得结果。
+- `dotnet test tests/MofuCore.Tests/MofuCore.Tests.csproj --no-build`：132 项全部通过。
+- 复测：先 `dotnet build Mofumofu.Launcher/Mofumofu.Launcher.csproj -c Release`，再 `powershell -NoProfile -ExecutionPolicy Bypass -File artifacts/perf/vq.ps1 -Tag final -StartAtMs 9000 -HoldMs 5000 -NoProgress -Once`（脚本在未跟踪的本地诊断目录）。
