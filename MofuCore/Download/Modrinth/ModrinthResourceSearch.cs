@@ -166,11 +166,6 @@ internal static class ModrinthApiClient
     private const long MaximumDownloadBytes = MofuCore.Config.SizeLimits.BundleEntryMaximumBytes;
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(8);
     private static readonly HttpClient Client = CreateClient();
-    // 文件下载专用：禁用自动重定向，交给 DownloadUrlGuard 逐跳校验；API 请求仍用上面的 Client
-    private static readonly HttpClient DownloadClient = new(new HttpClientHandler { AllowAutoRedirect = false })
-    {
-        Timeout = Timeout.InfiniteTimeSpan,
-    };
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
     private static readonly object Gate = new();
 
@@ -413,7 +408,13 @@ internal static class ModrinthApiClient
             $"Modrinth 接口访问失败（{HostOf(OfficialApiRoot)}）：{primaryError.Message}。请检查网络或代理后重试", primaryError);
     }
 
-    public static async Task DownloadToFileAsync(string url, string targetPath, IProgress<long>? progress, CancellationToken cancellationToken)
+    public static async Task DownloadToFileAsync(
+        string url,
+        string targetPath,
+        IProgress<long>? progress,
+        CancellationToken cancellationToken,
+        long expectedSize = 0,
+        string? expectedSha1 = null)
     {
         if (!IsAllowedDownloadUrl(url))
         {
@@ -426,40 +427,42 @@ internal static class ModrinthApiClient
         string temporary = targetPath + ".mofu-download-" + Guid.NewGuid().ToString("N");
         try
         {
-            // 逐跳校验（含 DNS 私网拦截），最终 RequestUri 也会兜底校验
-            using HttpResponseMessage response = await DownloadUrlGuard
-                .SendWithRedirectGuardAsync(DownloadClient, url, cancellationToken)
-                .ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            await using Stream source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            await using FileStream destination = new(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, true);
-            byte[] buffer = new byte[128 * 1024];
+            // 统一走高速下载器：逐跳 HTTPS/DNS 私网校验、单文件体积上限、大小/SHA-1 校验、重试与分段。
+            // IsAllowedDownloadUrl 的字面预检仍保留在上面；临时文件仍由本方法 finally 清理。
             long downloaded = 0;
-            while (true)
-            {
-                int read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-                if (read <= 0) break;
-                downloaded += read;
-                if (downloaded > MaximumDownloadBytes)
+            await FastDownloader.DownloadFileAsync(
+                new FastDownloadItem(
+                    url,
+                    temporary,
+                    expectedSize > 0 ? expectedSize : 0,
+                    string.IsNullOrWhiteSpace(expectedSha1) ? null : expectedSha1.Trim(),
+                    MaxBytes: MaximumDownloadBytes,
+                    GuardRedirects: true),
+                4,
+                delta =>
                 {
-                    throw new InvalidOperationException("下载文件超过单文件体积上限。");
-                }
-                await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                progress?.Report(downloaded);
-            }
-            await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
-            destination.Close();
+                    long value = Interlocked.Add(ref downloaded, delta);
+                    long ceiling = expectedSize > 0 ? expectedSize : MaximumDownloadBytes;
+                    progress?.Report(Math.Clamp(value, 0, ceiling));
+                },
+                cancellationToken).ConfigureAwait(false);
 
             File.Move(temporary, targetPath, true);
         }
         finally
         {
-            try
+            // 下载器分段失败/取消时会保留 .partN 以便续传；这里每次都是新的唯一临时名，
+            // 无法跨次续传，所以必须把临时文件和所有分段一起清掉。
+            for (int partIndex = -1; partIndex < 8; partIndex++)
             {
-                if (File.Exists(temporary)) File.Delete(temporary);
-            }
-            catch (IOException)
-            {
+                try
+                {
+                    string candidate = partIndex < 0 ? temporary : temporary + ".part" + partIndex;
+                    if (File.Exists(candidate)) File.Delete(candidate);
+                }
+                catch (IOException)
+                {
+                }
             }
         }
     }

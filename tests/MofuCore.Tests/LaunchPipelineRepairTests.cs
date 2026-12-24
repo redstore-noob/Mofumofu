@@ -9,6 +9,7 @@ using Xunit;
 namespace MofuCore.Tests;
 
 /// <summary>启动前补全：父版本配置、哈希校验、资源索引/日志配置/资源对象，以及损坏索引的明确报错。</summary>
+[Collection("MinecraftDownloadSharedState")]
 public sealed class LaunchPipelineRepairTests : IDisposable
 {
     private readonly string _root = Path.Combine(
@@ -198,6 +199,36 @@ public sealed class LaunchPipelineRepairTests : IDisposable
                 "badindex", "badindex", MofuCore.Launch.MinecraftRuleEvaluator.CreateDefaultFeatures(true)));
 
         Assert.Contains("资源索引对象缺少 hash：bad.png", error.Message);
+    }
+
+    [Fact]
+    public async Task Valid_local_library_without_download_url_passes_verification()
+    {
+        byte[] libraryBytes = Encoding.UTF8.GetBytes("local-only library");
+        string librarySha1 = Convert.ToHexStringLower(SHA1.HashData(libraryBytes));
+        byte[] clientBytes = Encoding.UTF8.GetBytes("local client jar");
+        string clientSha1 = Convert.ToHexStringLower(SHA1.HashData(clientBytes));
+        WriteFile(Path.Combine(
+            _root, "libraries", "org", "example", "local", "1.0", "local-1.0.jar"), libraryBytes);
+        WriteFile(Path.Combine(_root, "versions", "local-url", "local-url.jar"), clientBytes);
+        WriteVersion("local-url", """
+        {"id":"local-url","mainClass":"net.minecraft.client.Main","libraries":[{"name":"org.example:local:1.0","downloads":{"artifact":{"path":"org/example/local/1.0/local-1.0.jar","sha1":"__SHA1__","size":__SIZE__}}}],
+         "downloads":{"client":{"url":"https://piston-data.mojang.com/v1/objects/aa/local-url.jar","sha1":"__CLIENT_SHA1__","size":__CLIENT_SIZE__}}}
+        """
+            .Replace("__SHA1__", librarySha1)
+            .Replace("__SIZE__", libraryBytes.Length.ToString())
+            .Replace("__CLIENT_SHA1__", clientSha1)
+            .Replace("__CLIENT_SIZE__", clientBytes.Length.ToString()));
+
+        MinecraftDownload download = new(_root);
+        IReadOnlyList<string> missing = await download.FindMissingOrInvalidInstallationFilesAsync(
+            "local-url", true, "local-url");
+        Assert.Empty(missing);
+        Assert.Equal(0, await download.VerifyAndRepairAsync("local-url"));
+
+        // 同一份有效本地文件也不能因为缺少 url 被补全流程拒绝。
+        Assert.Equal(0, await download.RepairMissingLaunchFilesAsync(
+            "local-url", "local-url", MofuCore.Launch.MinecraftRuleEvaluator.CreateDefaultFeatures(true)));
     }
 
     private void UseTestManifestSource()

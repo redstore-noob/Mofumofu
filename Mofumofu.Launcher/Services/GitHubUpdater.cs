@@ -3,18 +3,16 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using MofuCore.Download;
 using MofuCore.Log;
 
 namespace Mofumofu.Launcher.Services;
 
 public static class GitHubUpdater
 {
-    private const int StreamCopyBufferSize = 81920;
-
     public const string Repo = "redstore-noob/Mofumofu";
 
     /// <summary>本项目 Cloudflare Worker 代理基址（源码见仓库 deploy/worker，国内直连 GitHub 慢时走这里）。</summary>
@@ -53,7 +51,6 @@ public static class GitHubUpdater
     private const string InstallMarkerName = "mofumofu.install.json";
 
     private static readonly HttpClient ApiClient = CreateClient(TimeSpan.FromSeconds(30));
-    private static readonly HttpClient DownloadClient = CreateClient(Timeout.InfiniteTimeSpan);
 
     private static HttpClient CreateClient(TimeSpan timeout)
     {
@@ -356,63 +353,87 @@ public static class GitHubUpdater
         }
 
         string targetPath = Path.Combine(directory, assetName);
-
-        using var response = await DownloadClient.GetAsync(
-            release.AssetUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-        EnsureOk(response);
-
-        long? total = response.Content.Headers.ContentLength;
-        await using var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        long expectedSize = release.AssetSize > 0 ? release.AssetSize : 0;
+        long receivedBytes = 0;
         try
         {
-            long written = 0;
-            await using (var target = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.None))
-            {
-                var buffer = new byte[StreamCopyBufferSize];
-                int read;
-                while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+            // 统一交给高速下载器：分段/Range 续传/重试，并按 release 大小与 SHA256 摘要强校验。
+            // 初始地址白名单与 digest fail-closed 预检仍保留在上方。
+            await FastDownloader.DownloadFileAsync(
+                new FastDownloadItem(
+                    release.AssetUrl,
+                    targetPath,
+                    expectedSize,
+                    Sha256: expectedDigest),
+                4,
+                delta =>
                 {
-                    await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                    written += read;
-                    if (progress is not null && total is > 0)
-                    {
-                        progress.Report(Math.Clamp(written * 100.0 / total.Value, 0, 100));
-                    }
-                }
-                await target.FlushAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            // 落盘后校验：写入字节数必须同时匹配 release 绑定大小与响应 Content-Length
-            if (release.AssetSize > 0 && written != release.AssetSize)
-            {
-                throw new UpdateException(UpdateErrorKind.SizeMismatch, "更新包大小与 release 记录不一致，已中止下载。");
-            }
-            if (total is > 0 && written != total.Value)
-            {
-                throw new UpdateException(UpdateErrorKind.SizeMismatch, "更新包下载不完整，已中止下载。");
-            }
-
-            // 落盘后按 release 绑定的 SHA256 摘要校验（摘要缺失/非法已在下载前 fail-closed 拦截）。
-            await using var verify = new FileStream(targetPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            byte[] hash = await SHA256.HashDataAsync(verify, cancellationToken).ConfigureAwait(false);
-            if (!string.Equals(Convert.ToHexString(hash), expectedDigest, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new UpdateException(UpdateErrorKind.ChecksumMismatch, "更新包 SHA256 校验失败，已中止下载。");
-            }
-
+                    if (progress is null || expectedSize <= 0) return;
+                    long received = Interlocked.Add(ref receivedBytes, delta);
+                    progress.Report(Math.Clamp(received * 100.0 / expectedSize, 0, 100));
+                },
+                cancellationToken).ConfigureAwait(false);
             return targetPath;
+        }
+        catch (InvalidOperationException ex)
+        {
+            DeleteDownloadArtifacts(targetPath);
+            throw TranslateDownloadFailure(ex);
         }
         catch
         {
-            // 任何失败都删除未通过校验的临时文件，绝不让损坏包进入安装流程
+            // 取消/异常也不把半成品留在更新目录（与旧行为一致）。
+            DeleteDownloadArtifacts(targetPath);
+            throw;
+        }
+    }
+
+    /// <summary>把 FastDownloader 的校验/网络失败还原为更新流程可分类的 <see cref="UpdateException"/>。</summary>
+    private static UpdateException TranslateDownloadFailure(InvalidOperationException error)
+    {
+        string details = error.ToString();
+        if (details.Contains("SHA-256 校验失败", StringComparison.Ordinal) ||
+            details.Contains("SHA-512 校验失败", StringComparison.Ordinal))
+        {
+            return new UpdateException(UpdateErrorKind.ChecksumMismatch, "更新包 SHA256 校验失败，已中止下载。", error);
+        }
+        if (details.Contains("大小不匹配", StringComparison.Ordinal))
+        {
+            return new UpdateException(UpdateErrorKind.SizeMismatch, "更新包大小与 release 记录不一致，已中止下载。", error);
+        }
+        for (Exception? current = error; current is not null; current = current.InnerException)
+        {
+            if (current is HttpRequestException http)
+            {
+                return new UpdateException(UpdateErrorText.FromStatus(http.StatusCode), error.Message, error);
+            }
+            if (current is OperationCanceledException or TimeoutException)
+            {
+                return new UpdateException(UpdateErrorKind.Network, "更新包下载超时。", error);
+            }
+        }
+        return new UpdateException(UpdateErrorKind.Unknown, error.Message, error);
+    }
+
+    private static void DeleteDownloadArtifacts(string targetPath)
+    {
+        try
+        {
+            if (File.Exists(targetPath)) File.Delete(targetPath);
+        }
+        catch
+        {
+        }
+        for (int part = 0; part < 8; part++)
+        {
             try
             {
-                if (File.Exists(targetPath)) File.Delete(targetPath);
+                string partPath = targetPath + ".part" + part;
+                if (File.Exists(partPath)) File.Delete(partPath);
             }
             catch
             {
             }
-            throw;
         }
     }
 

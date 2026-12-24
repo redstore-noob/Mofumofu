@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 
 using MofuCore.Config;
 using MofuCore.Download.Minecraft;
+using MofuCore.Server;
 
 namespace MofuCore.Download;
 
@@ -19,7 +20,11 @@ public sealed record FastDownloadItem(
     string TargetPath,
     long Size = 0,
     string? Sha1 = null,
-    IReadOnlyList<string>? FallbackUrls = null);
+    IReadOnlyList<string>? FallbackUrls = null,
+    string? Sha256 = null,
+    string? Sha512 = null,
+    long MaxBytes = 0,
+    bool GuardRedirects = false);
 
 public sealed record FastDownloadProgress(
     int CompletedFiles,
@@ -36,7 +41,16 @@ public static class FastDownloader
 
     private static readonly HttpClient Http = CreateHttpClient();
 
-    private static HttpClient CreateHttpClient()
+    // 逐跳校验使用单独客户端关闭自动重定向，避免 302 跳到回环 / 私网地址。
+    private static readonly HttpClient GuardedHttp = CreateHttpClient(allowAutoRedirect: false);
+
+    private static volatile HttpClient? _testHttp;
+    private static HttpClient ActiveHttp => _testHttp ?? Http;
+    private static HttpClient ActiveGuardedHttp => _testHttp ?? GuardedHttp;
+
+    internal static void SetHttpForTests(HttpClient? client) => _testHttp = client;
+
+    private static HttpClient CreateHttpClient(bool allowAutoRedirect = true)
     {
         var handler = new SocketsHttpHandler
         {
@@ -44,7 +58,7 @@ public static class FastDownloader
             MaxConnectionsPerServer = 1024,
             PooledConnectionLifetime = TimeSpan.FromMinutes(10),
             ConnectTimeout = NetworkDefaults.ConnectTimeout,
-            AllowAutoRedirect = true,
+            AllowAutoRedirect = allowAutoRedirect,
         };
 
         var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
@@ -160,14 +174,16 @@ public static class FastDownloader
                     var segmented = item.Size >= MinSegmentedSize &&
                                     segments > 1 &&
                                     await TryDownloadSegmentedAsync(
-                                        url, item.TargetPath, item.Size, segments, countedOnBytes, attemptCts.Token, pauseGate)
+                                        url, item.TargetPath, item.Size, segments, countedOnBytes, attemptCts.Token, pauseGate,
+                                        item.MaxBytes, item.GuardRedirects)
                                         .ConfigureAwait(false);
 
                     if (!segmented)
                     {
                         // 分段不可用回退单连接：先扣回分段阶段已计入的字节，避免重复累计
                         RollbackAttemptProgress(onBytes, ref attemptBytes);
-                        await DownloadSingleAsync(url, item.TargetPath, countedOnBytes, attemptCts.Token, pauseGate)
+                        await DownloadSingleAsync(url, item.TargetPath, countedOnBytes, attemptCts.Token, pauseGate,
+                            item.MaxBytes, item.GuardRedirects)
                             .ConfigureAwait(false);
                     }
 
@@ -181,10 +197,27 @@ public static class FastDownloader
                         }
                     }
 
+                    if (item.MaxBytes > 0 && new FileInfo(item.TargetPath).Length > item.MaxBytes)
+                    {
+                        throw new DownloadValidationException($"下载文件超过单文件体积上限：{item.TargetPath}");
+                    }
+
                     if (!string.IsNullOrWhiteSpace(item.Sha1) &&
-                        !await MatchesSha1Async(item.TargetPath, item.Sha1!, attemptCts.Token).ConfigureAwait(false))
+                        !await MatchesHashAsync(item.TargetPath, item.Sha1!, HashAlgorithmName.SHA1, attemptCts.Token).ConfigureAwait(false))
                     {
                         throw new DownloadValidationException($"下载文件校验失败：{item.TargetPath}");
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(item.Sha256) &&
+                        !await MatchesHashAsync(item.TargetPath, item.Sha256!, HashAlgorithmName.SHA256, attemptCts.Token).ConfigureAwait(false))
+                    {
+                        throw new DownloadValidationException($"下载文件 SHA-256 校验失败：{item.TargetPath}");
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(item.Sha512) &&
+                        !await MatchesHashAsync(item.TargetPath, item.Sha512!, HashAlgorithmName.SHA512, attemptCts.Token).ConfigureAwait(false))
+                    {
+                        throw new DownloadValidationException($"下载文件 SHA-512 校验失败：{item.TargetPath}");
                     }
 
                     return;
@@ -228,15 +261,16 @@ public static class FastDownloader
         string targetPath,
         Action<long>? onBytes,
         CancellationToken cancellationToken,
-        PauseGate? pauseGate)
+        PauseGate? pauseGate,
+        long maxBytes,
+        bool guardRedirects)
     {
         long existing = File.Exists(targetPath) ? new FileInfo(targetPath).Length : 0;
 
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         if (existing > 0) request.Headers.Range = new RangeHeaderValue(existing, null);
 
-        using HttpResponseMessage response = await Http
-            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+        using HttpResponseMessage response = await SendAsync(request, guardRedirects, cancellationToken)
             .ConfigureAwait(false);
 
         if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
@@ -250,6 +284,18 @@ public static class FastDownloader
         // 服务器忽略 Range 直接回整包时不能追加，否则会拼出坏文件。
         bool append = existing > 0 && response.StatusCode == HttpStatusCode.PartialContent;
 
+        // 206 也可能是服务端返回了错误区间（例如始终从 0 开始）；必须确认起点与本地文件长度一致，
+        // 否则追加会把两段内容拼在一起，且无哈希/大小校验的调用方会接受损坏文件。
+        if (append)
+        {
+            ContentRangeHeaderValue? contentRange = response.Content.Headers.ContentRange;
+            if (contentRange is null || !contentRange.HasRange || contentRange.From != existing)
+            {
+                throw new DownloadValidationException(
+                    $"断点续传的 Content-Range 起点与本地文件不一致：{targetPath}");
+            }
+        }
+
         await using Stream source = await response.Content
             .ReadAsStreamAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -262,12 +308,20 @@ public static class FastDownloader
         if (append) onBytes?.Invoke(existing);
 
         byte[] buffer = new byte[BufferSize];
+        long total = append ? existing : 0;
         while (true)
         {
             await WaitIfPausedAsync(pauseGate, cancellationToken).ConfigureAwait(false);
+            int chunkSize = DownloadSpeedLimiter.PermitReadSize(buffer.Length);
+            await DownloadSpeedLimiter.AcquireAsync(chunkSize, cancellationToken).ConfigureAwait(false);
 
-            int read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            int read = await source.ReadAsync(buffer.AsMemory(0, chunkSize), cancellationToken).ConfigureAwait(false);
             if (read <= 0) break;
+            total += read;
+            if (maxBytes > 0 && total > maxBytes)
+            {
+                throw new DownloadValidationException($"下载文件超过单文件体积上限：{targetPath}");
+            }
 
             await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
             onBytes?.Invoke(read);
@@ -283,7 +337,9 @@ public static class FastDownloader
         int segments,
         Action<long>? onBytes,
         CancellationToken cancellationToken,
-        PauseGate? pauseGate)
+        PauseGate? pauseGate,
+        long maxBytes,
+        bool guardRedirects)
     {
         if (size <= 0) return false;
 
@@ -293,6 +349,7 @@ public static class FastDownloader
 
         var partPaths = new string[actualSegments];
         var tasks = new Task[actualSegments];
+        ByteBudget? budget = maxBytes > 0 ? new ByteBudget(maxBytes) : null;
 
         try
         {
@@ -304,7 +361,7 @@ public static class FastDownloader
                 partPaths[i] = partPath;
 
                 int index = i;
-                tasks[i] = DownloadRangeAsync(url, partPath, start, end, onBytes, cancellationToken, pauseGate);
+                tasks[i] = DownloadRangeAsync(url, partPath, start, end, onBytes, cancellationToken, pauseGate, budget, guardRedirects);
             }
 
             await Task.WhenAll(tasks).ConfigureAwait(false);
@@ -355,7 +412,9 @@ public static class FastDownloader
         long end,
         Action<long>? onBytes,
         CancellationToken cancellationToken,
-        PauseGate? pauseGate)
+        PauseGate? pauseGate,
+        ByteBudget? budget,
+        bool guardRedirects)
     {
         long expected = end - start + 1;
         long existing = File.Exists(partPath) ? new FileInfo(partPath).Length : 0;
@@ -369,6 +428,7 @@ public static class FastDownloader
         if (existing == expected)
         {
             // 该分片上次已经下完，直接计入进度
+            budget?.Add(existing);
             onBytes?.Invoke(existing);
             return;
         }
@@ -377,8 +437,7 @@ public static class FastDownloader
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Range = new RangeHeaderValue(from, end);
 
-        using HttpResponseMessage response = await Http
-            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+        using HttpResponseMessage response = await SendAsync(request, guardRedirects, cancellationToken)
             .ConfigureAwait(false);
 
         if (response.StatusCode != HttpStatusCode.PartialContent)
@@ -405,14 +464,17 @@ public static class FastDownloader
             BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
 
         if (append) onBytes?.Invoke(existing);
+        budget?.Add(existing);
 
         byte[] buffer = new byte[BufferSize];
         long written = existing;
         while (true)
         {
             await WaitIfPausedAsync(pauseGate, cancellationToken).ConfigureAwait(false);
+            int chunkSize = DownloadSpeedLimiter.PermitReadSize(buffer.Length);
+            await DownloadSpeedLimiter.AcquireAsync(chunkSize, cancellationToken).ConfigureAwait(false);
 
-            int read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            int read = await source.ReadAsync(buffer.AsMemory(0, chunkSize), cancellationToken).ConfigureAwait(false);
             if (read <= 0) break;
 
             written += read;
@@ -420,6 +482,7 @@ public static class FastDownloader
             {
                 throw new DownloadValidationException($"分片 {start}-{end} 返回内容超过请求范围。");
             }
+            budget?.Add(read);
 
             await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
             onBytes?.Invoke(read);
@@ -434,9 +497,57 @@ public static class FastDownloader
         }
     }
 
-    private static async Task<bool> MatchesSha1Async(
+    private static async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        bool guardRedirects,
+        CancellationToken cancellationToken)
+    {
+        if (!guardRedirects)
+        {
+            return await ActiveHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        return await SendGuardedAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>对每一次重定向先做 HTTPS / DNS 私网校验，再向新地址发起请求。</summary>
+    private static async Task<HttpResponseMessage> SendGuardedAsync(
+        HttpRequestMessage template,
+        CancellationToken cancellationToken)
+    {
+        Uri current = await ServerNetworkGuard.ValidatePublicHttpUrlAsync(
+            template.RequestUri?.ToString() ?? string.Empty, cancellationToken).ConfigureAwait(false);
+        for (int hop = 0; ; hop++)
+        {
+            if (hop > 5) throw new InvalidOperationException("下载地址重定向次数过多");
+            using HttpRequestMessage hopRequest = new(HttpMethod.Get, current);
+            if (template.Headers.Range is { } range)
+            {
+                hopRequest.Headers.Range = new RangeHeaderValue();
+                foreach (RangeItemHeaderValue item in range.Ranges)
+                {
+                    hopRequest.Headers.Range.Ranges.Add(new RangeItemHeaderValue(item.From, item.To));
+                }
+            }
+            HttpResponseMessage response = await ActiveGuardedHttp
+                .SendAsync(hopRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .ConfigureAwait(false);
+            int status = (int)response.StatusCode;
+            if (status >= 300 && status < 400 && response.Headers.Location is { } location)
+            {
+                response.Dispose();
+                current = await ServerNetworkGuard.ValidatePublicHttpUrlAsync(
+                    new Uri(current, location).ToString(), cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+            return response;
+        }
+    }
+
+    private static async Task<bool> MatchesHashAsync(
         string path,
-        string expectedSha1,
+        string expected,
+        HashAlgorithmName algorithm,
         CancellationToken cancellationToken)
     {
         try
@@ -444,10 +555,15 @@ public static class FastDownloader
             await using FileStream stream = new(
                 path, FileMode.Open, FileAccess.Read, FileShare.Read,
                 BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
-
-            byte[] hash = await SHA1.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
-            string actual = Convert.ToHexString(hash);
-            return string.Equals(actual, expectedSha1.Trim(), StringComparison.OrdinalIgnoreCase);
+            using IncrementalHash hasher = IncrementalHash.CreateHash(algorithm);
+            byte[] buffer = new byte[BufferSize];
+            int read;
+            while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                hasher.AppendData(buffer, 0, read);
+            }
+            string actual = Convert.ToHexString(hasher.GetHashAndReset());
+            return string.Equals(actual, expected.Trim(), StringComparison.OrdinalIgnoreCase);
         }
         catch (OperationCanceledException)
         {
@@ -456,6 +572,20 @@ public static class FastDownloader
         catch
         {
             return false;
+        }
+    }
+
+    private sealed class ByteBudget(long limit)
+    {
+        private long _used;
+
+        public void Add(long bytes)
+        {
+            if (bytes <= 0) return;
+            if (Interlocked.Add(ref _used, bytes) > limit)
+            {
+                throw new DownloadValidationException("下载文件超过单文件体积上限。");
+            }
         }
     }
 

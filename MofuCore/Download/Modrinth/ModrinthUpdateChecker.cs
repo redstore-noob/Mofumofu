@@ -280,7 +280,8 @@ public static class ModrinthUpdateChecker
         try
         {
             await ModrinthApiClient
-                .DownloadToFileAsync(candidate.DownloadUrl, tempPath, progress, cancellationToken)
+                .DownloadToFileAsync(
+                    candidate.DownloadUrl, tempPath, progress, cancellationToken, candidate.DownloadSize)
                 .ConfigureAwait(false);
 
             if (File.Exists(targetPath)) File.Delete(targetPath);

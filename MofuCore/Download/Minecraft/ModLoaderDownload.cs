@@ -94,14 +94,17 @@ public static class FabricDownload
         string gameDirectory,
         string instanceName,
         IProgress<ModLoaderInstallProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        PauseGate? pauseGate = null)
     {
         await ModLoaderInstaller.EnsureVanillaAsync(
-            gameDirectory, version.MinecraftVersion, progress, cancellationToken).ConfigureAwait(false);
+            gameDirectory, version.MinecraftVersion, progress, cancellationToken, pauseGate).ConfigureAwait(false);
 
         ModLoaderInstaller.Report(progress, 60, "获取 Fabric 配置", "正在读取 Fabric Loader 的版本 JSON…");
+        await ModLoaderInstaller.WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
         string json = await DownloadSourceProvider.GetStringAsync(
             version.InstallSource, TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
+        await ModLoaderInstaller.WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
 
         await ModLoaderInstaller.WriteProfileVersionAsync(
             gameDirectory, instanceName, json, progress, cancellationToken).ConfigureAwait(false);
@@ -174,14 +177,17 @@ public static class QuiltLoaderDownload
         string gameDirectory,
         string instanceName,
         IProgress<ModLoaderInstallProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        PauseGate? pauseGate = null)
     {
         await ModLoaderInstaller.EnsureVanillaAsync(
-            gameDirectory, version.MinecraftVersion, progress, cancellationToken).ConfigureAwait(false);
+            gameDirectory, version.MinecraftVersion, progress, cancellationToken, pauseGate).ConfigureAwait(false);
 
         ModLoaderInstaller.Report(progress, 60, "获取 Quilt 配置", "正在读取 Quilt Loader 的版本 JSON…");
+        await ModLoaderInstaller.WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
         string json = await DownloadSourceProvider.GetStringAsync(
             version.InstallSource, TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
+        await ModLoaderInstaller.WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
 
         await ModLoaderInstaller.WriteProfileVersionAsync(
             gameDirectory, instanceName, json, progress, cancellationToken).ConfigureAwait(false);
@@ -441,11 +447,13 @@ public static class ForgeDownload
         string gameDirectory,
         string instanceName,
         IProgress<ModLoaderInstallProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        PauseGate? pauseGate = null)
     {
         return ModLoaderInstaller.InstallWithInstallerAsync(
             version, gameDirectory, instanceName, progress, cancellationToken,
-            directInstallSources: [version.InstallSource]);
+            directInstallSources: [version.InstallSource],
+            pauseGate: pauseGate);
     }
 }
 
@@ -495,7 +503,8 @@ public static class NeoforgeLoaderDownload
         string gameDirectory,
         string instanceName,
         IProgress<ModLoaderInstallProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        PauseGate? pauseGate = null)
     {
         string bare = Uri.EscapeDataString(version.LoaderVersion);
         string full = Uri.EscapeDataString(version.MinecraftVersion + "-" + version.LoaderVersion);
@@ -514,7 +523,8 @@ public static class NeoforgeLoaderDownload
             [
                 $"{OfficialInstallerRoot}{bare}/neoforge-{bare}-installer.jar",
                 $"https://maven.neoforged.net/releases/net/neoforged/forge/{full}/forge-{full}-installer.jar",
-            ]);
+            ],
+            pauseGate: pauseGate);
     }
 
     public static string InstallerUrl(string loaderVersion)
@@ -642,8 +652,6 @@ public static class OptifineInstaller
         @"downloadx\?f=[A-Za-z0-9._=&;-]+",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    private static readonly TimeSpan InstallerTimeout = TimeSpan.FromMinutes(2);
-
     public static async Task<IReadOnlyList<ModLoaderVersionInfo>> GetVersionsAsync(
         string minecraftVersion,
         CancellationToken cancellationToken = default)
@@ -691,14 +699,17 @@ public static class OptifineInstaller
         string gameDirectory,
         string instanceName,
         IProgress<ModLoaderInstallProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        PauseGate? pauseGate = null)
     {
         await ModLoaderInstaller.EnsureVanillaAsync(
-            gameDirectory, version.MinecraftVersion, progress, cancellationToken).ConfigureAwait(false);
+            gameDirectory, version.MinecraftVersion, progress, cancellationToken, pauseGate).ConfigureAwait(false);
 
+        await ModLoaderInstaller.WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
         ModLoaderInstaller.Report(progress, 48, "下载 OptiFine", "正在解析官网下载页并下载安装器…");
-        byte[] installer = await DownloadInstallerAsync(version.InstallSource, cancellationToken)
+        byte[] installer = await DownloadInstallerAsync(version.InstallSource, cancellationToken, pauseGate)
             .ConfigureAwait(false);
+        await ModLoaderInstaller.WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
 
         string temporaryDirectory = Path.Combine(Path.GetTempPath(), "mofu-optifine-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temporaryDirectory);
@@ -707,7 +718,7 @@ public static class OptifineInstaller
         {
             await File.WriteAllBytesAsync(installerPath, installer, cancellationToken).ConfigureAwait(false);
             return await ModLoaderInstaller.RunInstallerAndAlignAsync(
-                gameDirectory, version, instanceName, installerPath, progress, cancellationToken)
+                gameDirectory, version, instanceName, installerPath, progress, cancellationToken, pauseGate)
                 .ConfigureAwait(false);
         }
         finally
@@ -735,8 +746,12 @@ public static class OptifineInstaller
         return $"{DownloadPageRoot}adloadx?f={Uri.EscapeDataString(fileName)}";
     }
 
-    private static async Task<byte[]> DownloadInstallerAsync(string adLoadUrl, CancellationToken cancellationToken)
+    private static async Task<byte[]> DownloadInstallerAsync(
+        string adLoadUrl,
+        CancellationToken cancellationToken,
+        PauseGate? pauseGate = null)
     {
+        await ModLoaderInstaller.WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
         string page = await DownloadSourceProvider.GetStringAsync(
             adLoadUrl, TimeSpan.FromSeconds(20), cancellationToken).ConfigureAwait(false);
         Match match = DownloadLink.Match(page);
@@ -748,8 +763,9 @@ public static class OptifineInstaller
 
         string link = match.Value.Replace("&amp;", "&", StringComparison.OrdinalIgnoreCase);
         string downloadUrl = DownloadPageRoot + link;
-        byte[] bytes = await DownloadSourceProvider.GetBytesAsync(
-            downloadUrl, InstallerTimeout, cancellationToken).ConfigureAwait(false);
+        await ModLoaderInstaller.WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
+        byte[] bytes = await ModLoaderInstaller.DownloadInstallerPayloadAsync(
+            downloadUrl, resolveSource: true, cancellationToken, pauseGate).ConfigureAwait(false);
         if (bytes.Length == 0)
         {
             throw new InvalidOperationException("OptiFine 安装器下载结果为空。");
@@ -802,7 +818,8 @@ public static class ModLoaderInstaller
         string gameDirectory,
         string? instanceName = null,
         IProgress<ModLoaderInstallProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        PauseGate? pauseGate = null)
     {
         ArgumentNullException.ThrowIfNull(version);
         if (version.Kind == ModLoaderKind.Vanilla)
@@ -821,6 +838,7 @@ public static class ModLoaderInstaller
                 $"实例名称不能与原版版本号相同（{minecraftVersion}），请换一个名称。");
         }
 
+        await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
         string vanillaJsonPath = Path.Combine(
             root, "versions", minecraftVersion, minecraftVersion + ".json");
         string lockKey = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -840,13 +858,14 @@ public static class ModLoaderInstaller
             {
                 installedId = await (version.Kind switch
                 {
-                    ModLoaderKind.Fabric => FabricDownload.InstallAsync(version, root, name, progress, cancellationToken),
-                    ModLoaderKind.Quilt => QuiltLoaderDownload.InstallAsync(version, root, name, progress, cancellationToken),
-                    ModLoaderKind.Forge => ForgeDownload.InstallAsync(version, root, name, progress, cancellationToken),
-                    ModLoaderKind.NeoForge => NeoforgeLoaderDownload.InstallAsync(version, root, name, progress, cancellationToken),
-                    ModLoaderKind.OptiFine => OptifineInstaller.InstallAsync(version, root, name, progress, cancellationToken),
+                    ModLoaderKind.Fabric => FabricDownload.InstallAsync(version, root, name, progress, cancellationToken, pauseGate),
+                    ModLoaderKind.Quilt => QuiltLoaderDownload.InstallAsync(version, root, name, progress, cancellationToken, pauseGate),
+                    ModLoaderKind.Forge => ForgeDownload.InstallAsync(version, root, name, progress, cancellationToken, pauseGate),
+                    ModLoaderKind.NeoForge => NeoforgeLoaderDownload.InstallAsync(version, root, name, progress, cancellationToken, pauseGate),
+                    ModLoaderKind.OptiFine => OptifineInstaller.InstallAsync(version, root, name, progress, cancellationToken, pauseGate),
                     _ => throw new InvalidOperationException("不支持的加载器类型。"),
                 }).ConfigureAwait(false);
+                await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
                 await FlattenInstalledVersionAsync(root, installedId, progress, cancellationToken)
                     .ConfigureAwait(false);
             }
@@ -1014,13 +1033,13 @@ public static class ModLoaderInstaller
 
 private const string LoaderTemporarySuffix = ".mofu-download";
     private static readonly TimeSpan InstallerTimeout = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan InstallerDownloadTimeout = TimeSpan.FromMinutes(2);
 
     public static async Task EnsureVanillaAsync(
         string gameDirectory,
         string minecraftVersion,
         IProgress<ModLoaderInstallProgress>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        PauseGate? pauseGate = null)
     {
         string root = NormalizeGameDirectory(gameDirectory);
         string mc = FabricDownload.RequireMinecraftVersion(minecraftVersion);
@@ -1032,6 +1051,7 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         }
 
         Report(progress, 3, "准备原版", $"未安装 Minecraft {mc}，正在自动补装…");
+        await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
         string? metadataUrl = await MinecraftDownload
             .FindVersionMetadataUrlAsync(mc, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(metadataUrl))
@@ -1053,7 +1073,8 @@ private const string LoaderTemporarySuffix = ".mofu-download";
                 update.CompletedBytes,
                 update.TotalBytes));
 
-        await download.InstallAsync(mc, metadataUrl, mapped, cancellationToken).ConfigureAwait(false);
+        await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
+        await download.InstallAsync(mc, metadataUrl, mapped, cancellationToken, pauseGate).ConfigureAwait(false);
         Report(progress, 45, "原版安装完成", $"Minecraft {mc} 已就绪");
     }
 
@@ -1093,10 +1114,11 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         IProgress<ModLoaderInstallProgress>? progress,
         CancellationToken cancellationToken,
         IReadOnlyList<string>? installSources = null,
-        IReadOnlyList<string>? directInstallSources = null)
+        IReadOnlyList<string>? directInstallSources = null,
+        PauseGate? pauseGate = null)
     {
         await EnsureVanillaAsync(
-            gameDirectory, version.MinecraftVersion, progress, cancellationToken).ConfigureAwait(false);
+            gameDirectory, version.MinecraftVersion, progress, cancellationToken, pauseGate).ConfigureAwait(false);
 
         string root = NormalizeGameDirectory(gameDirectory);
         string id = ValidateInstanceName(instanceName);
@@ -1110,7 +1132,8 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         byte[] installerBytes = await DownloadInstallerAsync(
             installSources is { Count: > 0 } ? installSources : [version.InstallSource],
             directInstallSources,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            pauseGate).ConfigureAwait(false);
         if (installerBytes.Length == 0)
         {
             throw new InvalidOperationException("加载器安装器下载结果为空。");
@@ -1122,8 +1145,9 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         try
         {
             await File.WriteAllBytesAsync(installerPath, installerBytes, cancellationToken).ConfigureAwait(false);
+            await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
             return await RunInstallerAndAlignAsync(
-                root, version, id, installerPath, progress, cancellationToken).ConfigureAwait(false);
+                root, version, id, installerPath, progress, cancellationToken, pauseGate).ConfigureAwait(false);
         }
         finally
         {
@@ -1134,16 +1158,18 @@ private const string LoaderTemporarySuffix = ".mofu-download";
     private static async Task<byte[]> DownloadInstallerAsync(
         IReadOnlyList<string> sources,
         IReadOnlyList<string>? directSources,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        PauseGate? pauseGate = null)
     {
         Exception? lastError = null;
         foreach (string source in sources)
         {
             if (string.IsNullOrWhiteSpace(source)) continue;
+            await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
             try
             {
-                byte[] bytes = await DownloadSourceProvider.GetBytesAsync(
-                    source, InstallerDownloadTimeout, cancellationToken).ConfigureAwait(false);
+                byte[] bytes = await DownloadInstallerPayloadAsync(
+                    source, resolveSource: true, cancellationToken, pauseGate).ConfigureAwait(false);
                 if (IsZip(bytes)) return bytes;
                 lastError = new InvalidOperationException("安装器下载内容不是有效的 JAR 文件。");
             }
@@ -1158,10 +1184,11 @@ private const string LoaderTemporarySuffix = ".mofu-download";
             foreach (string source in directSources)
             {
                 if (string.IsNullOrWhiteSpace(source)) continue;
+                await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
                 try
                 {
-                    byte[] bytes = await DownloadSourceProvider.GetBytesDirectAsync(
-                        source, InstallerDownloadTimeout, cancellationToken).ConfigureAwait(false);
+                    byte[] bytes = await DownloadInstallerPayloadAsync(
+                        source, resolveSource: false, cancellationToken, pauseGate).ConfigureAwait(false);
                     if (IsZip(bytes)) return bytes;
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
@@ -1172,6 +1199,49 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         }
 
         throw new InvalidOperationException("加载器安装器下载失败。", lastError);
+    }
+
+    /// <summary>安装器没有声明大小/哈希，先交给 FastDownloader 落到临时文件再读回做 IsZip 校验。</summary>
+    internal static async Task<byte[]> DownloadInstallerPayloadAsync(
+        string url,
+        bool resolveSource,
+        CancellationToken cancellationToken,
+        PauseGate? pauseGate = null)
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "mofu-loader-payload-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string path = Path.Combine(directory, "installer.bin");
+        try
+        {
+            string primaryUrl = resolveSource
+                ? DownloadSourceProvider.EnsureHttps(DownloadSourceProvider.Resolve(url))
+                : DownloadSourceProvider.EnsureHttps(url);
+            string? fallbackUrl = null;
+            if (resolveSource)
+            {
+                fallbackUrl = DownloadSourceProvider.ResolveFallback(url);
+                if (!string.IsNullOrWhiteSpace(fallbackUrl))
+                {
+                    fallbackUrl = DownloadSourceProvider.EnsureHttps(fallbackUrl);
+                    if (string.Equals(fallbackUrl, primaryUrl, StringComparison.OrdinalIgnoreCase)) fallbackUrl = null;
+                }
+            }
+
+            await FastDownloader.DownloadFileAsync(
+                new FastDownloadItem(
+                    primaryUrl,
+                    path,
+                    FallbackUrls: fallbackUrl is null ? null : [fallbackUrl]),
+                4,
+                null,
+                cancellationToken,
+                pauseGate).ConfigureAwait(false);
+            return await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            TryDeleteDirectory(directory);
+        }
     }
 
     private static bool IsZip(byte[] bytes)
@@ -1197,7 +1267,8 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         string instanceName,
         string installerPath,
         IProgress<ModLoaderInstallProgress>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        PauseGate? pauseGate = null)
     {
         string root = NormalizeGameDirectory(gameDirectory);
         string id = ValidateInstanceName(instanceName);
@@ -1212,12 +1283,14 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         EnsureLauncherProfiles(root);
 
         string javaExecutable = await ResolveJavaAsync(
-            root, version.MinecraftVersion, version.Kind, progress, cancellationToken).ConfigureAwait(false);
+            root, version.MinecraftVersion, version.Kind, progress, cancellationToken, pauseGate).ConfigureAwait(false);
 
         HashSet<string> before = SnapshotDirectories(versionsDirectory);
+        await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
         Report(progress, 68, "运行安装器", $"正在运行 {ModLoaderInstaller.DisplayName(version.Kind)} 安装器…");
         string output = await RunInstallerAttemptsAsync(
-            javaExecutable, installerPath, root, version.Kind, cancellationToken).ConfigureAwait(false);
+            javaExecutable, installerPath, root, version.Kind, cancellationToken, pauseGate).ConfigureAwait(false);
+        await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
 
         Report(progress, 90, "整理版本目录", "正在把安装器产物对齐到实例目录…");
         string sourceDirectory = DetectInstallerDirectory(
@@ -1234,6 +1307,7 @@ private const string LoaderTemporarySuffix = ".mofu-download";
                 (tail.Length > 0 ? $"安装器输出：{tail}" : string.Empty));
         }
 
+        await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
         Report(progress, 100, "安装完成", $"{id} 已就绪");
         return id;
     }
@@ -1251,13 +1325,18 @@ private const string LoaderTemporarySuffix = ".mofu-download";
             1, stage, detail, Math.Clamp(percentage, 0, 100), bytesPerSecond, completedBytes, totalBytes));
     }
 
+    /// <summary>等待本任务或全局下载暂停闸门放行；未传闸门时与高速下载器一致，回退到全局暂停。</summary>
+    internal static Task WaitForPauseAsync(PauseGate? pauseGate, CancellationToken cancellationToken)
+        => (pauseGate ?? DownloadPauseGate.Shared).WaitAsync(cancellationToken);
+
 
     private static async Task<string> ResolveJavaAsync(
         string gameDirectory,
         string minecraftVersion,
         ModLoaderKind kind,
         IProgress<ModLoaderInstallProgress>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        PauseGate? pauseGate = null)
     {
         string configured = string.Empty;
         try
@@ -1283,6 +1362,7 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         }
 
         Report(progress, 58, "准备 Java", $"未找到 Java {requiredMajor}，正在自动下载…");
+        await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
         InstalledJavaRuntime? installed = await JavaDownload.InstallForMajorVersionAsync(
             requiredMajor, gameDirectory, null, cancellationToken).ConfigureAwait(false);
         if (installed is null && requiredMajor != 21)
@@ -1290,6 +1370,7 @@ private const string LoaderTemporarySuffix = ".mofu-download";
             installed = await JavaDownload.InstallForMajorVersionAsync(
                 21, gameDirectory, null, cancellationToken).ConfigureAwait(false);
         }
+        await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
 
         if (installed is null || string.IsNullOrWhiteSpace(installed.JavaExecutablePath))
         {
@@ -1332,7 +1413,8 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         string installerPath,
         string gameDirectory,
         ModLoaderKind kind,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        PauseGate? pauseGate = null)
     {
         List<string[]> attempts = BuildInstallerAttempts(installerPath, gameDirectory, kind);
         string lastOutput = string.Empty;
@@ -1341,6 +1423,7 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         foreach (string[] arguments in attempts)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
             (int exitCode, string output) = await RunProcessAsync(
                 javaExecutable, arguments, gameDirectory, cancellationToken).ConfigureAwait(false);
             lastOutput = output;

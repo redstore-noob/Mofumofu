@@ -4,6 +4,8 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 
+using MofuCore.Download;
+
 namespace MofuCore.Java;
 
 public sealed record VendorJavaProgress(
@@ -342,7 +344,7 @@ public sealed class VendorJavaInstaller
         try
         {
             Report(progress, $"正在下载 {vendorDisplay} JDK {candidate.MajorVersion}", 0, candidate.SizeBytes, 0);
-            await DownloadAsync(candidate.DownloadUrl, temporaryArchive, candidate.SizeBytes, progress, cancellationToken)
+            await DownloadAsync(candidate.DownloadUrl, temporaryArchive, candidate.SizeBytes, candidate.Sha256, progress, cancellationToken)
                 .ConfigureAwait(false);
 
             if (!string.IsNullOrWhiteSpace(candidate.Sha256))
@@ -412,6 +414,8 @@ public sealed class VendorJavaInstaller
         }
         finally
         {
+            for (int partIndex = 0; partIndex < 8; partIndex++)
+                TryDeleteFile(temporaryArchive + ".part" + partIndex);
             TryDeleteFile(temporaryArchive);
         }
     }
@@ -432,48 +436,59 @@ public sealed class VendorJavaInstaller
         string url,
         string targetPath,
         long expectedSize,
+        string? expectedSha256,
         IProgress<VendorJavaProgress>? progress,
         CancellationToken cancellationToken)
     {
-        using var response = await Client.GetAsync(
-                url, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-            .ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
+        long totalBytes = expectedSize;
 
-        var contentLength = response.Content.Headers.ContentLength;
-        var totalBytes = contentLength ?? expectedSize;
-        await using var source = await response.Content.ReadAsStreamAsync(cancellationToken)
-            .ConfigureAwait(false);
-        await using var destination = new FileStream(
-            targetPath, FileMode.Create, FileAccess.Write, FileShare.None,
-            128 * 1024, useAsync: true);
+        // 候选清单没给大小时，用 HEAD 尽量补出 Content-Length，保持旧实现对「声明长度」的截断校验。
+        // 服务器不支持 HEAD 时退回 0；传输本身仍会在响应被截断时由 HttpClient 报错，并有 SHA-256 兜底。
+        if (totalBytes <= 0)
+        {
+            try
+            {
+                using var headRequest = new HttpRequestMessage(HttpMethod.Head, url);
+                using HttpResponseMessage headResponse = await Client.SendAsync(
+                    headRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+                long? declaredLength = headResponse.Content.Headers.ContentLength;
+                if (headResponse.IsSuccessStatusCode && declaredLength is > 0)
+                {
+                    totalBytes = declaredLength.Value;
+                }
+            }
+            catch (HttpRequestException)
+            {
+                // HEAD 不可用：仍可下载，只是没有声明长度可比对
+            }
+            catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // HEAD 超时：同上，交给实际下载与哈希校验
+            }
+        }
 
-        var buffer = new byte[128 * 1024];
         long downloaded = 0;
         var stopwatch = Stopwatch.StartNew();
-        while (true)
+        void OnBytes(long delta)
         {
-            var read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            if (read == 0)
-                break;
-            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken)
-                .ConfigureAwait(false);
-            downloaded += read;
-            var speed = stopwatch.Elapsed.TotalSeconds > 0
-                ? downloaded / stopwatch.Elapsed.TotalSeconds
+            long current = Interlocked.Add(ref downloaded, delta);
+            if (current < 0) current = 0;
+            long reported = totalBytes > 0 ? Math.Min(current, totalBytes) : current;
+            double speed = stopwatch.Elapsed.TotalSeconds > 0
+                ? current / stopwatch.Elapsed.TotalSeconds
                 : 0;
-            Report(progress, "正在下载 JDK", downloaded, totalBytes, speed);
+            Report(progress, "正在下载 JDK", reported, totalBytes, speed);
         }
 
-        // 大小校验：优先比对响应声明长度，其次比对候选期望大小，检测截断/不完整下载
-        if (contentLength is long declaredLength && downloaded != declaredLength)
-        {
-            throw new InvalidDataException("Java 安装包下载不完整（与响应声明长度不一致）。");
-        }
-        if (contentLength is null && expectedSize > 0 && downloaded != expectedSize)
-        {
-            throw new InvalidDataException("Java 安装包下载不完整（与期望大小不一致）。");
-        }
+        await FastDownloader.DownloadFileAsync(
+            new FastDownloadItem(
+                url,
+                targetPath,
+                totalBytes,
+                Sha256: string.IsNullOrWhiteSpace(expectedSha256) ? null : expectedSha256.Trim()),
+            4,
+            OnBytes,
+            cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task VerifySha256Async(

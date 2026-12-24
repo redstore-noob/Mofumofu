@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Text.Json.Serialization;
 
 using MofuCore.Config;
+using MofuCore.Download;
 namespace MofuCore.Java;
 
 /// <summary>安装目录为 {游戏目录}/runtime/{组件}/{平台}，与官方启动器一致。</summary>
@@ -480,44 +481,56 @@ public class JavaDownload
             Directory.CreateDirectory(directory);
         }
 
+        // 走到这里说明旧文件缺失或校验不通过；旧文件及旧分段残留一并清掉，避免被下载器当作断点续传。
+        for (int partIndex = 0; partIndex < 8; partIndex++)
+        {
+            string partPath = targetPath + ".part" + partIndex;
+            if (File.Exists(partPath)) File.Delete(partPath);
+        }
+
+        if (File.Exists(targetPath)) File.Delete(targetPath);
+
+        // 使用唯一临时名：失败/取消时下载器会保留下载中的半成品，不能把截断的 java 直接留在运行时目录。
         string temporaryPath = targetPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            using HttpResponseMessage response = await Http
-                .GetAsync(download.Url, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-                .ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-
-            await using (Stream source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
-            await using (FileStream destination = new(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None, 128 * 1024, useAsync: true))
-            {
-                await source.CopyToAsync(destination, 128 * 1024, cancellationToken).ConfigureAwait(false);
-            }
-
-            if (!string.IsNullOrWhiteSpace(download.Sha1))
-            {
-                await using FileStream stream = File.OpenRead(temporaryPath);
-                string hash = Convert.ToHexString(await SHA1.HashDataAsync(stream, cancellationToken).ConfigureAwait(false)).ToLowerInvariant();
-                if (!string.Equals(hash, download.Sha1.Trim(), StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new InvalidOperationException("Java 运行时文件校验失败（SHA-1 不匹配）：" + download.Url);
-                }
-            }
-
+            // 统一走高速下载器：分段、Range 续传、重试、大小与 SHA-1 校验都由它负责。
+            await FastDownloader.DownloadFileAsync(
+                new FastDownloadItem(
+                    download.Url,
+                    temporaryPath,
+                    download.Size > 0 ? download.Size : 0,
+                    string.IsNullOrWhiteSpace(download.Sha1) ? null : download.Sha1.Trim()),
+                4,
+                null,
+                cancellationToken).ConfigureAwait(false);
             File.Move(temporaryPath, targetPath, overwrite: true);
-            temporaryPath = string.Empty;
         }
         finally
         {
-            if (temporaryPath.Length > 0)
+            try
             {
+                if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+
+            for (int partIndex = 0; partIndex < 8; partIndex++)
+            {
+                string partPath = temporaryPath + ".part" + partIndex;
                 try
                 {
-                    File.Delete(temporaryPath);
+                    if (File.Exists(partPath)) File.Delete(partPath);
                 }
-                catch
+                catch (IOException)
                 {
-                    // 临时文件清理失败不影响结果
+                }
+                catch (UnauthorizedAccessException)
+                {
                 }
             }
         }

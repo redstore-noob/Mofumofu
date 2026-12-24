@@ -518,7 +518,9 @@ public class ModrinthBundleInstall
                     string temporary = job.TargetPath + ".tmp-" + Guid.NewGuid().ToString("N");
                     try
                     {
-                        await DownloadToFileAsync(job.Url, temporary, null, cancellationToken).ConfigureAwait(false);
+                        await DownloadToFileAsync(
+                            job.Url, temporary, null, cancellationToken,
+                            job.DeclaredSize, job.Sha1, job.Sha512).ConfigureAwait(false);
                         if (!FileMatchesHashes(temporary, job.Sha1, job.Sha512))
                         {
                             throw new InvalidOperationException("哈希校验失败。");
@@ -540,6 +542,7 @@ public class ModrinthBundleInstall
                     }
                     catch (OperationCanceledException)
                     {
+                        TryDelete(temporary);
                         throw;
                     }
                     catch (Exception e)
@@ -567,39 +570,32 @@ public class ModrinthBundleInstall
         string url,
         string targetPath,
         IProgress<long>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        long expectedSize = 0,
+        string? expectedSha1 = null,
+        string? expectedSha512 = null)
     {
         if (!ModrinthApiClient.IsAllowedDownloadUrl(url))
         {
             throw new InvalidOperationException($"下载地址不是允许的 HTTPS URL：{url}");
         }
 
-        // 逐跳校验（含 DNS 私网拦截），最终 RequestUri 也会兜底校验
-        using HttpResponseMessage response = await DownloadUrlGuard
-            .SendWithRedirectGuardAsync(Http, url, cancellationToken)
-            .ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-        await using Stream source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        await using FileStream destination = new(targetPath, FileMode.Create, FileAccess.Write, FileShare.None, CopyBufferSize, useAsync: true);
-        byte[] buffer = new byte[CopyBufferSize];
-        long total = 0;
-        while (true)
-        {
-            int read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            if (read <= 0)
-            {
-                break;
-            }
-
-            total += read;
-            if (total > MaximumDownloadBytes)
-            {
-                throw new InvalidOperationException($"下载 {url} 超过单文件体积上限。");
-            }
-
-            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-            progress?.Report(total);
-        }
+        // 统一走高速下载器：逐跳 HTTPS/DNS 私网校验、大小/哈希校验、体积上限、重试与分段。
+        string? sha1 = IsDeclaredHashWellFormed(expectedSha1 ?? string.Empty, 40) ? expectedSha1 : null;
+        string? sha512 = IsDeclaredHashWellFormed(expectedSha512 ?? string.Empty, 128) ? expectedSha512 : null;
+        long downloaded = 0;
+        await FastDownloader.DownloadFileAsync(
+            new FastDownloadItem(
+                url,
+                targetPath,
+                expectedSize > 0 ? expectedSize : 0,
+                Sha1: sha1,
+                Sha512: sha512,
+                MaxBytes: MaximumDownloadBytes,
+                GuardRedirects: true),
+            4,
+            delta => progress?.Report(Math.Max(0, Interlocked.Add(ref downloaded, delta))),
+            cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<long> CopyEntryAsync(ZipArchiveEntry entry, string targetPath, CancellationToken cancellationToken)
@@ -875,15 +871,20 @@ public class ModrinthBundleInstall
 
     private static void TryDelete(string path)
     {
-        try
+        // FastDownloader 失败时可能留下分段文件，必须连主临时文件一起清理。
+        for (int partIndex = -1; partIndex < 8; partIndex++)
         {
-            if (File.Exists(path))
+            try
             {
-                File.Delete(path);
+                string candidate = partIndex < 0 ? path : path + ".part" + partIndex;
+                if (File.Exists(candidate))
+                {
+                    File.Delete(candidate);
+                }
             }
-        }
-        catch (Exception)
-        {
+            catch (Exception)
+            {
+            }
         }
     }
 

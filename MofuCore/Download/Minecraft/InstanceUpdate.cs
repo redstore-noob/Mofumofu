@@ -741,38 +741,44 @@ public sealed class InstanceUpdate
             throw new InvalidOperationException("文件缺少下载地址：" + displayName);
         }
 
-        byte[] bytes = await DownloadSourceProvider.GetBytesAsync(
-            url, TimeSpan.FromMinutes(2), cancellationToken).ConfigureAwait(false);
-        if (expectedSize > 0 && bytes.LongLength != expectedSize)
-        {
-            throw new InvalidOperationException(
-                $"文件大小校验失败：{displayName}（期望 {expectedSize}，实际 {bytes.LongLength}）。");
-        }
-
-        if (!string.IsNullOrWhiteSpace(expectedSha1))
-        {
-            string actual = Convert.ToHexString(SHA1.HashData(bytes));
-            if (!string.Equals(actual, expectedSha1, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException("文件 SHA-1 校验失败：" + displayName);
-            }
-        }
-
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        string temporary = path + ".mofu-download";
+        // 调用方只在校验失败时走到这里，旧的 path 可能是坏文件；用唯一临时名，不让下载器把它当作 Range 续传起点。
+        string temporary = path + ".mofu-download-" + Guid.NewGuid().ToString("N");
+        string primaryUrl = DownloadSourceProvider.EnsureHttps(DownloadSourceProvider.Resolve(url));
+        string? fallback = DownloadSourceProvider.ResolveFallback(url);
+        if (!string.IsNullOrWhiteSpace(fallback))
+        {
+            fallback = DownloadSourceProvider.EnsureHttps(fallback);
+            if (string.Equals(fallback, primaryUrl, StringComparison.OrdinalIgnoreCase)) fallback = null;
+        }
+
         try
         {
-            await File.WriteAllBytesAsync(temporary, bytes, cancellationToken).ConfigureAwait(false);
+            await FastDownloader.DownloadFileAsync(
+                new FastDownloadItem(
+                    primaryUrl,
+                    temporary,
+                    expectedSize > 0 ? expectedSize : 0,
+                    string.IsNullOrWhiteSpace(expectedSha1) ? null : expectedSha1.Trim(),
+                    fallback is null ? null : [fallback]),
+                4,
+                null,
+                cancellationToken).ConfigureAwait(false);
             File.Move(temporary, path, true);
         }
         finally
         {
-            try
+            // 每次创建的临时名是唯一的，不会跨次续传；取消/失败时把下载器的分段文件一并清掉。
+            for (int partIndex = -1; partIndex < 8; partIndex++)
             {
-                if (File.Exists(temporary)) File.Delete(temporary);
-            }
-            catch (IOException)
-            {
+                try
+                {
+                    string candidate = partIndex < 0 ? temporary : temporary + ".part" + partIndex;
+                    if (File.Exists(candidate)) File.Delete(candidate);
+                }
+                catch (IOException)
+                {
+                }
             }
         }
     }

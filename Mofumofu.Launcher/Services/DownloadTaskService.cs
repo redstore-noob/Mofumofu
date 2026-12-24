@@ -150,6 +150,8 @@ internal sealed class DownloadTaskCore
 {
     private const int LogCapacity = 400;
     private const long PersistIntervalMs = 2000;
+    // 用户取消后，下载线程可能还在从 await 中退出；给清理留一个宽限期，避免边删边写。
+    private const int CancelCleanupFallbackMs = 1500;
 
     private sealed class Entry
     {
@@ -179,6 +181,8 @@ internal sealed class DownloadTaskCore
     }
 
     private readonly object _sync = new();
+    // Persist 的快照和落盘必须串行，否则早拿快照的调用可能晚落盘，把新任务记录覆盖掉。
+    private readonly object _persistSync = new();
     private readonly List<Entry> _tasks = [];
     private int _sequence;
     private int _nextShortId = 1;
@@ -317,6 +321,10 @@ internal sealed class DownloadTaskCore
 
     public void Finish(string id, DownloadTaskState state, string? detail)
     {
+        // 用户先点了取消、下载线程随后在 catch 中调用 MarkCancelled：这一步说明
+        // 取消已经传到下载循环且调用已退出，不必再等 TryCancel 的清理宽限期。
+        if (state == DownloadTaskState.Cancelled && TryCompleteCancelledCleanup(id)) return;
+
         Entry? entry;
         DownloadTaskSnapshot snapshot;
         lock (_sync)
@@ -359,6 +367,24 @@ internal sealed class DownloadTaskCore
         Post(() => DownloadTaskService.Changed?.Invoke(snapshot));
     }
 
+    /// <summary>
+    /// 下载调用方确认取消（MarkCancelled）时，如果任务此前已被 TryCancel 置为取消态，
+    /// 就用这个确认信号提前触发清理；返回 true 表示不需要再做常规的 Finish 状态迁移。
+    /// </summary>
+    private bool TryCompleteCancelledCleanup(string id)
+    {
+        Entry? entry;
+        lock (_sync)
+        {
+            entry = _tasks.FirstOrDefault(item => item.Id == id);
+            if (entry is null || entry.State != DownloadTaskState.Cancelled) return false;
+            if (entry.Restored || entry.CleanupStarted) return true;
+        }
+
+        RunCleanup(entry);
+        return true;
+    }
+
     public bool TryCancel(string id)
     {
         CancellationTokenSource? cts;
@@ -395,10 +421,30 @@ internal sealed class DownloadTaskCore
         }
 
         // 恢复出来的占位任务没有真实下载在跑，取消时不需要清理文件
-        if (!entry.Restored) RunCleanup(entry);
+        if (!entry.Restored) ScheduleCancelledCleanup(entry);
         Persist();
         Post(() => DownloadTaskService.Changed?.Invoke(snapshot));
         return true;
+    }
+
+    /// <summary>
+    /// 取消令牌发出后，下载线程还需要一点时间从 await 中退出；立刻删目录会与仍在写的文件竞争。
+    /// 先等一个宽限期再兜底清理；如果调用方在 catch 里补了 MarkCancelled，会提前触发清理。
+    /// </summary>
+    private void ScheduleCancelledCleanup(Entry entry)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(CancelCleanupFallbackMs).ConfigureAwait(false);
+                RunCleanup(entry);
+            }
+            catch (Exception)
+            {
+                // 清理失败已在 RunCleanup 内写日志；这里只避免未观察的任务异常。
+            }
+        });
     }
 
     public bool TrySetPaused(string id, bool paused)
@@ -607,20 +653,23 @@ internal sealed class DownloadTaskCore
 
     public void Persist()
     {
-        List<PersistedDownloadTask> pending;
-        lock (_sync)
+        lock (_persistSync)
         {
-            pending = _tasks
-                .Where(item => item.ResumeKind.Length > 0 &&
-                               item.State is DownloadTaskState.Downloading or DownloadTaskState.Paused)
-                .Select(item => new PersistedDownloadTask(
-                    item.Title, item.Detail, item.Percent, item.SpeedText, item.SizeText,
-                    item.CanPause, item.ResumeKind, item.ResumePayload))
-                .ToList();
-            _lastPersistTicks = Environment.TickCount64;
-        }
+            List<PersistedDownloadTask> pending;
+            lock (_sync)
+            {
+                pending = _tasks
+                    .Where(item => item.ResumeKind.Length > 0 &&
+                                   item.State is DownloadTaskState.Downloading or DownloadTaskState.Paused)
+                    .Select(item => new PersistedDownloadTask(
+                        item.Title, item.Detail, item.Percent, item.SpeedText, item.SizeText,
+                        item.CanPause, item.ResumeKind, item.ResumePayload))
+                    .ToList();
+                _lastPersistTicks = Environment.TickCount64;
+            }
 
-        DownloadTaskStore.Save(pending);
+            DownloadTaskStore.Save(pending);
+        }
     }
 
     private void MaybePersist()

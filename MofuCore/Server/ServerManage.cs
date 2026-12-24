@@ -3023,8 +3023,6 @@ public class ServerContentEntry
 
 internal static class ServerNetworkGuard
 {
-    private const int MaxRedirects = 5;
-
     /// <summary>仅 HTTPS，主机不得解析到回环/私网/链路本地地址；需要放行本地服务时由调用方显式开例外并限制到本机。</summary>
     internal static async Task<Uri> ValidatePublicHttpUrlAsync(string url, CancellationToken cancellationToken)
     {
@@ -3074,48 +3072,23 @@ internal static class ServerNetworkGuard
         return uri;
     }
 
-    internal static async Task DownloadToFileAsync(HttpClient client, string url, string targetPath,
+    /// <summary>
+    /// 保持原有逐跳 HTTPS/私网校验、重定向上限与流式体积上限，但把传输交给 FastDownloader（分片/Range/重试统一）。
+    /// <paramref name="client"/> 仅为兼容调用签名保留；受保护下载统一使用 FastDownloader 的 GuardRedirects 客户端。
+    /// </summary>
+    internal static Task DownloadToFileAsync(HttpClient client, string url, string targetPath,
         long maxBytes, CancellationToken cancellationToken)
     {
-        Uri current = await ValidatePublicHttpUrlAsync(url, cancellationToken).ConfigureAwait(false);
-        for (int hop = 0; ; hop++)
-        {
-            if (hop > MaxRedirects)
-            {
-                throw new InvalidOperationException("下载地址重定向次数过多");
-            }
-            using HttpResponseMessage response = await client
-                .GetAsync(current, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-                .ConfigureAwait(false);
-            int status = (int)response.StatusCode;
-            if (status >= 300 && status < 400 && response.Headers.Location is { } location)
-            {
-                current = await ValidatePublicHttpUrlAsync(new Uri(current, location).ToString(), cancellationToken)
-                    .ConfigureAwait(false);
-                continue;
-            }
-            response.EnsureSuccessStatusCode();
-            if (response.Content.Headers.ContentLength > maxBytes)
-            {
-                throw new InvalidOperationException("下载内容超过体积上限");
-            }
-            await using Stream source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            await using FileStream destination = new(targetPath, FileMode.Create, FileAccess.Write, FileShare.None);
-            // 缓冲区大小统一引用 SizeLimits，避免各处硬编码口径不一致
-            byte[] buffer = new byte[MofuCore.Config.SizeLimits.StreamCopyBufferBytes];
-            long written = 0;
-            int read;
-            while ((read = await source.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
-            {
-                written += read;
-                if (written > maxBytes)
-                {
-                    throw new InvalidOperationException("下载内容超过体积上限");
-                }
-                await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-            }
-            return;
-        }
+        _ = client;
+        return global::MofuCore.Download.FastDownloader.DownloadFileAsync(
+            new global::MofuCore.Download.FastDownloadItem(
+                url,
+                targetPath,
+                MaxBytes: maxBytes,
+                GuardRedirects: true),
+            segments: 4,
+            onBytes: null,
+            cancellationToken);
     }
 
     private static bool IsBlockedAddress(IPAddress address)

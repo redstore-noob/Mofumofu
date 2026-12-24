@@ -1633,7 +1633,7 @@ public partial class InstancesView : UserControl, IRetainedPage
                             Dispatcher.UIThread.Post(() => progressBar.Value = value.Percentage);
                         });
 
-                        await download.InstallAsync(target, installProgress, installTask.Token);
+                        await download.InstallAsync(target, installProgress, installTask.Token, installTask.Gate);
                         installTask.Complete();
                     }
                     else
@@ -1678,7 +1678,7 @@ public partial class InstancesView : UserControl, IRetainedPage
                         });
 
                         await ModLoaderInstaller.InstallAsync(
-                            loaderVersion, _gameDirectory, name, installProgress, installTask.Token);
+                            loaderVersion, _gameDirectory, name, installProgress, installTask.Token, installTask.Gate);
                         installTask.Complete();
                     }
 

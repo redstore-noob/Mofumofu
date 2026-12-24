@@ -82,7 +82,11 @@ public static class DownloadSourceProvider
     internal static HttpClient Http => _testHttp ?? Client;
 
     /// <summary>仅供测试替换 HTTP 客户端，避免依赖网络或真实下载源。</summary>
-    internal static void SetHttpForTests(HttpClient? client) => _testHttp = client;
+    internal static void SetHttpForTests(HttpClient? client)
+    {
+        _testHttp = client;
+        FastDownloader.SetHttpForTests(client);
+    }
 
     public static DownloadSource Active
     {
@@ -922,6 +926,14 @@ public sealed class MinecraftDownload
 
         await WriteAllBytesAtomicallyAsync(Path.Combine(versionDirectory, versionId + ".json"), versionJsonBytes, cancellationToken).ConfigureAwait(false);
 
+        // 写完版本描述后再按清单做一次最终自检：下载中被截断/被并发改写时，安装必须以失败收场，
+        // 不能「看起来装完了」却在启动阶段才发现缺文件。
+        List<MinecraftDownloadFile> installedFiles = [.. clientFiles, .. libraryFiles];
+        if (assetIndexFile is not null) installedFiles.Add(assetIndexFile);
+        if (loggingFile is not null) installedFiles.Add(loggingFile);
+        installedFiles.AddRange(assetFiles);
+        await VerifyInstalledFilesAsync(installedFiles, cancellationToken).ConfigureAwait(false);
+
         Report(progress, 7, StageNames[6], $"Minecraft {versionId} 已安装完成",
             counters.TotalBytes, counters.TotalBytes, (int)counters.TotalFiles, (int)counters.TotalFiles,
             counters.WindowBytesPerSecond());
@@ -930,6 +942,115 @@ public sealed class MinecraftDownload
     public Task<int> VerifyAndRepairAsync(string versionId, bool hasCustomResolution = true, IProgress<string>? status = null, CancellationToken cancellationToken = default)
     {
         return new MinecraftGameFileVerifier(this).VerifyAndRepairAsync(versionId, hasCustomResolution, status, cancellationToken);
+    }
+
+    /// <summary>按清单逐一核对启动必需文件的大小与 SHA-1，返回缺失或校验失败的路径。</summary>
+    public async Task<IReadOnlyList<string>> FindMissingOrInvalidInstallationFilesAsync(
+        string versionId,
+        bool hasCustomResolution = true,
+        string? clientJarVersionId = null,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateVersionId(versionId);
+        MinecraftVersionJson metadata = await LoadVersionJsonAsync(versionId, cancellationToken).ConfigureAwait(false);
+        Dictionary<string, bool> features = MinecraftRuleEvaluator.DefaultFeatures();
+        features["has_custom_resolution"] = hasCustomResolution;
+
+        string jarId = clientJarVersionId?.Trim() ?? string.Empty;
+        if (jarId.Length == 0)
+        {
+            try
+            {
+                jarId = (await new MofuCore.Launch.VersionLoader()
+                    .LoadAsync(MinecraftDirectory, versionId, cancellationToken).ConfigureAwait(false)).ClientJarVersionId;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                // 继承链不可解析时退回当前版本的 jar；后续的 EnsureVersionChainJsonAsync 会先修复配置。
+            }
+        }
+        if (string.IsNullOrWhiteSpace(jarId)) jarId = metadata.Jar ?? versionId;
+
+        List<string> invalid = [];
+        foreach (LibraryDownloadPlan plan in new LibraryResolver().ResolveDownloads(metadata.Libraries, features))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string target = ResolveRelativePath(MinecraftDirectoryLibraries, plan.RelativePath);
+            if (await IsExistingLaunchFileValidAsync(target, plan.Size, plan.Sha1, cancellationToken).ConfigureAwait(false))
+            {
+                continue;
+            }
+
+            // 旧式本地 artifact 可能只有 path 与 sha1 而没有 url；本地文件有效时无需下载。
+            // 缺下载地址且文件无效时由 RepairMissingLaunchFilesAsync 给出明确报错。
+            invalid.Add(target);
+        }
+
+        MinecraftDownloadInfo? client = metadata.Downloads?.Client;
+        if (client is not null && !string.IsNullOrWhiteSpace(client.Url))
+        {
+            string clientPath = ResolveRelativePath(Path.Combine(MinecraftDirectory, "versions", jarId), jarId + ".jar");
+            if (!await IsExistingLaunchFileValidAsync(clientPath, client.Size, client.Sha1, cancellationToken).ConfigureAwait(false))
+            {
+                invalid.Add(clientPath);
+            }
+        }
+
+        MinecraftDownloadFile? assetIndex = CreateAssetIndexPlan(metadata);
+        bool indexValid = false;
+        if (assetIndex is not null)
+        {
+            indexValid = await IsExistingLaunchFileValidAsync(
+                assetIndex.TargetPath, assetIndex.Size, assetIndex.Sha1, cancellationToken).ConfigureAwait(false);
+            if (!indexValid) invalid.Add(assetIndex.TargetPath);
+        }
+
+        MinecraftDownloadFile? logging = CreateLoggingPlan(metadata);
+        if (logging is not null &&
+            !await IsExistingLaunchFileValidAsync(logging.TargetPath, logging.Size, logging.Sha1, cancellationToken).ConfigureAwait(false))
+        {
+            invalid.Add(logging.TargetPath);
+        }
+
+        if (assetIndex is not null && indexValid)
+        {
+            List<MinecraftDownloadFile> assets = await CreateAssetPlanAsync(assetIndex.TargetPath, cancellationToken).ConfigureAwait(false);
+            foreach (MinecraftDownloadFile asset in assets)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!await IsExistingLaunchFileValidAsync(asset.TargetPath, asset.Size, asset.Sha1, cancellationToken).ConfigureAwait(false))
+                {
+                    invalid.Add(asset.TargetPath);
+                }
+            }
+        }
+
+        return invalid;
+    }
+
+    private static async Task VerifyInstalledFilesAsync(List<MinecraftDownloadFile> files, CancellationToken cancellationToken)
+    {
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        List<string> invalid = [];
+        foreach (MinecraftDownloadFile file in files)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!seen.Add(file.TargetPath)) continue;
+            if (!await IsExistingFileValidAsync(file, cancellationToken).ConfigureAwait(false))
+            {
+                invalid.Add(file.DisplayName);
+            }
+        }
+
+        if (invalid.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"安装完成后文件自检未通过（{invalid.Count}/{files.Count} 个文件）：{string.Join("、", invalid.Take(6))}");
+        }
     }
 
     /// <summary>补全启动必需的文件：依赖库与客户端 JAR、资源索引、日志配置与资源对象；不改写已有版本配置。</summary>
@@ -1168,7 +1289,10 @@ public sealed class MinecraftDownload
             if (string.IsNullOrWhiteSpace(relativePath)) continue;
 
             string jarPath = ResolveRelativePath(Path.Combine(MinecraftDirectory, "libraries"), relativePath);
-            if (!File.Exists(jarPath)) continue;
+            if (!File.Exists(jarPath))
+            {
+                throw new InvalidOperationException($"原生依赖库文件缺失，无法解压：{relativePath}");
+            }
 
             string[] excludes = library.Extract?.Exclude?.Select(NormalizeArchivePath).ToArray() ?? [];
             extracted += await ExtractNativeArchiveAsync(jarPath, nativesDirectory, excludes, cancellationToken).ConfigureAwait(false);
@@ -1295,7 +1419,10 @@ public sealed class MinecraftDownload
         // 依赖库的下载地址与目标路径统一由 LibraryResolver 补全，启动侧共用同一套坐标解析。
         foreach (LibraryDownloadPlan plan in new LibraryResolver().ResolveDownloads(metadata.Libraries, features))
         {
-            if (string.IsNullOrWhiteSpace(plan.Url)) continue;
+            if (string.IsNullOrWhiteSpace(plan.Url))
+            {
+                throw new InvalidOperationException($"依赖库缺少下载地址：{plan.RelativePath}");
+            }
 
             string target = ResolveRelativePath(MinecraftDirectoryLibraries, plan.RelativePath);
             SetPlan(result, order, target, new MinecraftDownloadFile
@@ -1348,7 +1475,8 @@ public sealed class MinecraftDownload
     {
         MinecraftDownloadInfo? file = metadata.Logging?.Client?.File;
         if (file is null) return null;
-        if (string.IsNullOrWhiteSpace(file.Id) || string.IsNullOrWhiteSpace(file.Url)) return null;
+        if (string.IsNullOrWhiteSpace(file.Id)) throw new InvalidOperationException("日志配置缺少 ID。");
+        if (string.IsNullOrWhiteSpace(file.Url)) throw new InvalidOperationException("日志配置缺少下载地址。");
         return new MinecraftDownloadFile
         {
             Url = file.Url,
@@ -1366,7 +1494,7 @@ public sealed class MinecraftDownload
         using JsonDocument document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!document.RootElement.TryGetProperty("objects", out JsonElement objects) || objects.ValueKind != JsonValueKind.Object)
         {
-            return files;
+            throw new InvalidOperationException("资源索引缺少 objects。");
         }
 
         Dictionary<string, MinecraftDownloadFile> result = new(StringComparer.OrdinalIgnoreCase);
@@ -1379,7 +1507,11 @@ public sealed class MinecraftDownload
             string hash = hashElement.GetString() ?? string.Empty;
             if (!MinecraftFileHash.IsSha1(hash))
                 throw new InvalidOperationException($"资源索引对象的 hash 无效：{property.Name}");
-            long size = property.Value.TryGetProperty("size", out JsonElement sizeElement) && sizeElement.TryGetInt64(out long parsed) ? parsed : 0;
+            if (!property.Value.TryGetProperty("size", out JsonElement sizeElement) ||
+                !sizeElement.TryGetInt64(out long size) || size < 0)
+            {
+                throw new InvalidOperationException($"资源索引对象缺少 size：{property.Name}");
+            }
             string relativePath = Path.Combine(hash[..2], hash);
             string target = ResolveRelativePath(Path.Combine(MinecraftDirectory, "assets", "objects"), relativePath);
             SetPlan(result, order, target, new MinecraftDownloadFile
@@ -1543,7 +1675,7 @@ public sealed class MinecraftDownload
                     {
                         Interlocked.Add(ref attemptBytes, bytes);
                         addProgressBytes(bytes);
-                    }, reportProgress, watchdog, attemptCts.Token, pauseGate).ConfigureAwait(false);
+                    }, reportProgress, watchdog, attemptCts.Token, pauseGate, file.Sha1).ConfigureAwait(false);
                     watchdog.Touch();
                     await ValidateTemporaryFileAsync(file, temporaryPath, cancellationToken).ConfigureAwait(false);
                     File.Move(temporaryPath, file.TargetPath, true);
@@ -1588,76 +1720,28 @@ public sealed class MinecraftDownload
         Action? reportProgress,
         StallWatchdog watchdog,
         CancellationToken cancellationToken,
-        PauseGate? pauseGate)
+        PauseGate? pauseGate,
+        string? expectedSha1 = null)
     {
         // 版本 JSON 里的地址先做主机白名单校验，防止被篡改成任意 https 主机；
         // 镜像源替换后的主机已在允许列表内，官方 / BMCLAPI / 自定义镜像回退均保持可用。
         DownloadSourceProvider.EnsureAllowedUrl(url);
 
-        PauseGate gate = pauseGate ?? DownloadPauseGate.Shared;
-        bool hasParts = HasSegmentParts(temporaryPath);
-        bool hasTemporary = File.Exists(temporaryPath) && new FileInfo(temporaryPath).Length > 0;
-
-        // 大文件（jar / 大 library）走多连接分段下载；已有分片时继续分段续传，
-        // 只有存在「单连接半成品」时才改走单连接断点续传。
-        bool canSegment = expectedSize >= SizeLimits.SegmentedDownloadMinimumBytes
-                          && DownloadSpeedLimiter.Kbps <= 0
-                          && (!hasTemporary || hasParts);
-        if (canSegment)
-        {
-            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            // 特别大的文件多开几路连接；普通大文件 4 路就够，避免把服务器打满
-            int segments = expectedSize >= 64L * 1024 * 1024 ? 8 : 4;
-            await FastDownloader.DownloadFileAsync(
-                new FastDownloadItem(url, temporaryPath, expectedSize),
-                segments: segments,
-                onBytes: bytes =>
-                {
-                    watchdog.Touch();
-                    if (bytes > 0) watchdog.AddBytes(bytes);
-                    addProgressBytes(bytes);
-                    reportProgress?.Invoke();
-                },
-                cancellationToken,
-                pauseGate).ConfigureAwait(false);
-            return;
-        }
-
-        long existing = 0;
-        if (File.Exists(temporaryPath)) existing = new FileInfo(temporaryPath).Length;
-
-        using HttpRequestMessage request = new(HttpMethod.Get, url);
-        if (existing > 0) request.Headers.Range = new RangeHeaderValue(existing, null);
-
-        using HttpResponseMessage response = await DownloadSourceProvider.Http
-            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
-        {
-            throw new RangeMismatchException();
-        }
-        response.EnsureSuccessStatusCode();
-
-        bool append = response.StatusCode == HttpStatusCode.PartialContent && existing > 0;
-        await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        await using FileStream destination = new(temporaryPath, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read, 64 * 1024, true);
-
-        byte[] buffer = new byte[DownloadBufferSize];
-        while (true)
-        {
-            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            int chunkSize = DownloadSpeedLimiter.PermitReadSize(buffer.Length);
-            await DownloadSpeedLimiter.AcquireAsync(chunkSize, cancellationToken).ConfigureAwait(false);
-
-            int read = await stream.ReadAsync(buffer.AsMemory(0, chunkSize), cancellationToken).ConfigureAwait(false);
-            if (read <= 0) break;
-
-            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-            watchdog.Touch();
-            watchdog.AddBytes(read);
-            addProgressBytes(read);
-            reportProgress?.Invoke();
-        }
-        await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
+        // 所有大小统一走高速下载器：>=8MiB 自动多连接分段（4 路，64MiB 以上 8 路），
+        // 小文件与已有单连接半成品回退单连接断点续传；限速、暂停与进度由下载器统一处理。
+        int segments = expectedSize >= 64L * 1024 * 1024 ? 8 : 4;
+        await FastDownloader.DownloadFileAsync(
+            new FastDownloadItem(url, temporaryPath, expectedSize, expectedSha1),
+            segments: segments,
+            onBytes: bytes =>
+            {
+                watchdog.Touch();
+                if (bytes > 0) watchdog.AddBytes(bytes);
+                addProgressBytes(bytes);
+                reportProgress?.Invoke();
+            },
+            cancellationToken,
+            pauseGate).ConfigureAwait(false);
     }
 
     private static bool HasSegmentParts(string temporaryPath)
@@ -2173,185 +2257,36 @@ public sealed class MinecraftGameFileVerifier
         CancellationToken cancellationToken = default)
     {
         MinecraftDownload.ValidateVersionId(versionId);
-        string root = _download.MinecraftDirectory;
-        int repaired = 0;
-        HashSet<string> visited = new(StringComparer.OrdinalIgnoreCase);
-        Queue<string> pending = new();
-        pending.Enqueue(versionId);
+        await _download.EnsureVersionChainJsonAsync(versionId, status, cancellationToken).ConfigureAwait(false);
+        var profile = await new MofuCore.Launch.VersionLoader()
+            .LoadAsync(_download.MinecraftDirectory, versionId, cancellationToken).ConfigureAwait(false);
 
-        while (pending.Count > 0)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            string currentId = pending.Dequeue();
-            if (string.IsNullOrWhiteSpace(currentId) || !visited.Add(currentId)) continue;
-
-            string versionDirectory = Path.Combine(root, "versions", currentId);
-            string jsonPath = Path.Combine(versionDirectory, currentId + ".json");
-
-            if (!File.Exists(jsonPath))
-            {
-                Reporter.Report(status, $"版本描述 {currentId} 缺失，正在重新下载…");
-                string? metadataUrl = await MinecraftDownload.FindVersionMetadataUrlAsync(currentId, cancellationToken).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(metadataUrl))
-                {
-                    await _download.InstallAsync(currentId, metadataUrl, null, cancellationToken).ConfigureAwait(false);
-                    repaired++;
-                }
-                continue;
-            }
-
-            byte[] jsonBytes;
-            try
-            {
-                jsonBytes = await File.ReadAllBytesAsync(jsonPath, cancellationToken).ConfigureAwait(false);
-            }
-            catch (IOException)
-            {
-                Reporter.Report(status, $"版本描述 {currentId} 读取失败，正在重新下载…");
-                string? metadataUrl = await MinecraftDownload.FindVersionMetadataUrlAsync(currentId, cancellationToken).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(metadataUrl))
-                {
-                    await _download.InstallAsync(currentId, metadataUrl, null, cancellationToken).ConfigureAwait(false);
-                    repaired++;
-                }
-                continue;
-            }
-
-            MinecraftVersionJson metadata;
-            try
-            {
-                metadata = await _download.LoadVersionJsonAsync(currentId, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                Reporter.Report(status, $"版本描述 {currentId} 解析失败：{e.Message}");
-                continue;
-            }
-
-            List<string> missing = VerifyLibraries(root, metadata, hasCustomResolution);
-            if (missing.Count > 0)
-            {
-                Reporter.Report(status, $"版本 {currentId} 缺少 {missing.Count} 个库文件，正在补全…");
-                try
-                {
-                    await _download.InstallFromMetadataBytesAsync(currentId, jsonBytes, null, cancellationToken).ConfigureAwait(false);
-                    repaired++;
-                }
-                catch (OperationCanceledException)
-                {
-                    throw;
-                }
-                catch (Exception e)
-                {
-                    Reporter.Report(status, $"补全失败：{e.Message}");
-                }
-            }
-
-            if (metadata.Downloads?.Client is not null)
-            {
-                string jarPath = Path.Combine(versionDirectory, currentId + ".jar");
-                if (!File.Exists(jarPath))
-                {
-                    Reporter.Report(status, $"客户端文件 {currentId} 缺失，正在重新下载…");
-                    string? metadataUrl = await MinecraftDownload.FindVersionMetadataUrlAsync(currentId, cancellationToken).ConfigureAwait(false);
-                    if (!string.IsNullOrWhiteSpace(metadataUrl))
-                    {
-                        await _download.InstallAsync(currentId, metadataUrl, null, cancellationToken).ConfigureAwait(false);
-                        repaired++;
-                    }
-                }
-            }
-
-            if (metadata.Logging?.Client?.File is not null)
-            {
-                string loggingPath = MinecraftDownload.ResolveLoggingConfigPath(root, metadata.Logging.Client.File.Id);
-                if (!File.Exists(loggingPath))
-                {
-                    Reporter.Report(status, "正在补全日志配置…");
-                    try
-                    {
-                        await DownloadLoggingConfigAsync(root, metadata, cancellationToken).ConfigureAwait(false);
-                        repaired++;
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        throw;
-                    }
-                    catch (Exception e)
-                    {
-                        Reporter.Report(status, $"补全日志配置失败：{e.Message}");
-                    }
-                }
-            }
-
-            if (!string.IsNullOrWhiteSpace(metadata.InheritsFrom)) pending.Enqueue(metadata.InheritsFrom);
-            if (!string.IsNullOrWhiteSpace(metadata.Jar)) pending.Enqueue(metadata.Jar);
-        }
-
-        return repaired;
-    }
-
-    private static async Task DownloadLoggingConfigAsync(string root, MinecraftVersionJson metadata, CancellationToken cancellationToken)
-    {
-        MinecraftDownloadInfo file = metadata.Logging!.Client!.File!;
-        string target = MinecraftDownload.ResolveLoggingConfigPath(root, file.Id);
-        await MinecraftDownload.DownloadFileToPathAsync(file.Url, target, file.Sha1, file.Size, null, cancellationToken).ConfigureAwait(false);
-    }
-
-    private static List<string> VerifyLibraries(string root, MinecraftVersionJson metadata, bool hasCustomResolution)
-    {
-        List<string> missing = [];
-        string librariesDirectory = Path.Combine(root, "libraries");
         Dictionary<string, bool> features = MinecraftRuleEvaluator.DefaultFeatures();
         features["has_custom_resolution"] = hasCustomResolution;
+        int repaired = 0;
+        IReadOnlyList<string> remaining = [];
 
-        foreach (MinecraftLibrary library in metadata.Libraries)
+        for (int attempt = 0; attempt < 3; attempt++)
         {
-            if (!MinecraftRuleEvaluator.IsAllowed(library.Rules, features)) continue;
+            remaining = await _download.FindMissingOrInvalidInstallationFilesAsync(
+                versionId, hasCustomResolution, profile.ClientJarVersionId, cancellationToken).ConfigureAwait(false);
+            if (remaining.Count == 0) return repaired;
 
-            string artifactPath = ArtifactRelativePath(library);
-            if (artifactPath.Length > 0)
-            {
-                string fullPath = Path.Combine(librariesDirectory, artifactPath.Replace('/', Path.DirectorySeparatorChar));
-                if (!File.Exists(fullPath)) missing.Add(fullPath);
-            }
-
-            string nativePath = NativeRelativePath(library);
-            if (nativePath.Length > 0)
-            {
-                string nativeFullPath = Path.Combine(librariesDirectory, nativePath.Replace('/', Path.DirectorySeparatorChar));
-                if (!File.Exists(nativeFullPath)) missing.Add(nativeFullPath);
-            }
+            Reporter.Report(status, $"发现 {remaining.Count} 个缺失或校验失败的文件，正在补全…");
+            int restored = await _download.RepairMissingLaunchFilesAsync(
+                versionId, profile.ClientJarVersionId, features, status, cancellationToken).ConfigureAwait(false);
+            repaired += restored;
+            if (restored == 0) break;
         }
-        return missing;
-    }
 
-    private static string ArtifactRelativePath(MinecraftLibrary library)
-    {
-        if (library.Downloads?.Artifact is not null && !string.IsNullOrWhiteSpace(library.Downloads.Artifact.Path))
+        remaining = await _download.FindMissingOrInvalidInstallationFilesAsync(
+            versionId, hasCustomResolution, profile.ClientJarVersionId, cancellationToken).ConfigureAwait(false);
+        if (remaining.Count > 0)
         {
-            return library.Downloads.Artifact.Path;
+            throw new InvalidOperationException(
+                $"启动文件校验未通过：{remaining.Count} 个文件仍缺失或不完整：{string.Join("、", remaining.Take(6))}");
         }
-        if (library.Natives is { Count: > 0 }) return string.Empty;
-        return MinecraftDownload.CreateMavenPath(library.Name);
-    }
-
-    private static string NativeRelativePath(MinecraftLibrary library)
-    {
-        if (library.Natives is null) return string.Empty;
-        if (!library.Natives.TryGetValue(MinecraftRuleEvaluator.OsName, out string? rawClassifier)) return string.Empty;
-
-        string arch = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture is
-            System.Runtime.InteropServices.Architecture.X64 or System.Runtime.InteropServices.Architecture.Arm64 ? "64" : "32";
-        string classifier = rawClassifier.Replace("${arch}", arch, StringComparison.Ordinal);
-
-        if (library.Downloads?.Classifiers is not null &&
-            library.Downloads.Classifiers.TryGetValue(classifier, out MinecraftDownloadInfo? native) &&
-            !string.IsNullOrWhiteSpace(native.Path))
-        {
-            return native.Path;
-        }
-        return MinecraftDownload.CreateNativeMavenPath(library.Name, classifier);
+        return repaired;
     }
 
     private static class Reporter

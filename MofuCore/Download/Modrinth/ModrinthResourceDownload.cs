@@ -136,7 +136,8 @@ public sealed class ModrinthResourceDownload
 
         Directory.CreateDirectory(targetDirectory);
         string targetPath = Path.Combine(targetDirectory, SanitizeFileName(file.Filename));
-        await ModrinthApiClient.DownloadToFileAsync(file.Url, targetPath, progress, cancellationToken).ConfigureAwait(false);
+        await ModrinthApiClient.DownloadToFileAsync(
+            file.Url, targetPath, progress, cancellationToken, file.Size, file.Sha1).ConfigureAwait(false);
 
         if (!await MinecraftFileHash.MatchesSha1Async(targetPath, file.Sha1, cancellationToken).ConfigureAwait(false))
         {

@@ -65,11 +65,6 @@ public static class CurseForgeBundleInstall
     private const int CopyBufferSize = 128 * 1024;
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(30) };
-    // 文件下载专用：禁用自动重定向，交给 DownloadUrlGuard 逐跳校验；API 请求仍用上面的 Http
-    private static readonly HttpClient DownloadHttp = new(new HttpClientHandler { AllowAutoRedirect = false })
-    {
-        Timeout = TimeSpan.FromMinutes(30),
-    };
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
@@ -466,35 +461,19 @@ public static class CurseForgeBundleInstall
             throw new InvalidOperationException($"下载地址不是允许的 HTTPS URL：{url}");
         }
 
-        // 逐跳校验（含 DNS 私网拦截），最终 RequestUri 也会兜底校验
-        using HttpResponseMessage response = await DownloadUrlGuard
-            .SendWithRedirectGuardAsync(DownloadHttp, url, cancellationToken)
-            .ConfigureAwait(false);
-
-        response.EnsureSuccessStatusCode();
-
-        string temporary = targetPath + ".mofu-download";
+        // 唯一临时名避免复用上个 URL 留下的半成品；逐跳 HTTPS/DNS 私网校验、体积上限、重试与分段由下载器负责。
+        string temporary = targetPath + ".mofu-download-" + Guid.NewGuid().ToString("N");
         try
         {
-            await using (Stream source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
-            await using (var destination = new FileStream(
-                             temporary, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
-            {
-                byte[] buffer = new byte[81920];
-                long total = 0;
-                while (true)
-                {
-                    int read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-                    if (read <= 0) break;
-                    total += read;
-                    if (total > MaximumDownloadBytes)
-                    {
-                        throw new InvalidOperationException($"下载 {url} 超过单文件体积上限。");
-                    }
-                    await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                }
-            }
-
+            await FastDownloader.DownloadFileAsync(
+                new FastDownloadItem(
+                    url,
+                    temporary,
+                    MaxBytes: MaximumDownloadBytes,
+                    GuardRedirects: true),
+                4,
+                null,
+                cancellationToken).ConfigureAwait(false);
             File.Move(temporary, targetPath, overwrite: true);
         }
         catch

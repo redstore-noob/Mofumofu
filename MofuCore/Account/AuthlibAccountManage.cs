@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using MofuCore.Config;
+using MofuCore.Download;
 namespace MofuCore.Account;
 
 public sealed class AuthlibCredential
@@ -593,7 +594,7 @@ public static class AuthlibInjector
 
         string downloadUrl = ResolveDownloadUrl(latestJsonUrl, artifact.ArtifactUrl);
         log?.Invoke($"正在下载 authlib-injector {artifact.Version}…");
-        await DownloadFileAsync(downloadUrl, targetPath, cancellationToken).ConfigureAwait(false);
+        await DownloadFileAsync(downloadUrl, targetPath, artifact, cancellationToken).ConfigureAwait(false);
 
         if (HasKnownHash(artifact) && !await MatchesHashAsync(targetPath, artifact, cancellationToken).ConfigureAwait(false))
         {
@@ -674,23 +675,34 @@ public static class AuthlibInjector
         return false;
     }
 
-    private static async Task DownloadFileAsync(string url, string targetPath, CancellationToken cancellationToken)
+    private static async Task DownloadFileAsync(string url, string targetPath, AuthlibArtifact artifact, CancellationToken cancellationToken)
     {
         string temporaryPath = targetPath + ".download";
-        using HttpResponseMessage response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-            .ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
+        try
         {
-            throw new HttpRequestException($"下载失败（HTTP {(int)response.StatusCode}）");
-        }
+            // 旧临时文件可能来自已取消的下载，不再与本次目标一致；清掉，避免 Range 续写坏半成品。
+            if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+            for (int part = 0; part < 8; part++)
+            {
+                string partPath = temporaryPath + ".part" + part;
+                if (File.Exists(partPath)) File.Delete(partPath);
+            }
 
-        await using (Stream source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
-        await using (FileStream target = new(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            await FastDownloader.DownloadFileAsync(
+                new FastDownloadItem(
+                    url,
+                    temporaryPath,
+                    Sha1: string.IsNullOrWhiteSpace(artifact.ArtifactSha1) ? null : artifact.ArtifactSha1.Trim(),
+                    Sha256: string.IsNullOrWhiteSpace(artifact.ArtifactSha256) ? null : artifact.ArtifactSha256.Trim()),
+                4,
+                null,
+                cancellationToken).ConfigureAwait(false);
+            File.Move(temporaryPath, targetPath, true);
+        }
+        finally
         {
-            await source.CopyToAsync(target, cancellationToken).ConfigureAwait(false);
+            if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
         }
-
-        File.Move(temporaryPath, targetPath, true);
     }
 
     private static string HostOf(string rawUrl)
@@ -709,4 +721,3 @@ public static class AuthlibInjector
         return index >= 0 ? rest[..index] : rest;
     }
 }
-

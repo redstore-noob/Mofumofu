@@ -1372,7 +1372,7 @@ public partial class DownloadView : UserControl, IRetainedPage
                         ? $"{MemoryRead.FormatBytes(value.CompletedBytes)} / {MemoryRead.FormatBytes(value.TotalBytes)}"
                         : null));
                 await ModLoaderInstaller.InstallAsync(
-                    loader!, gameDirectory, instanceName, progress, task.Token);
+                    loader!, gameDirectory, instanceName, progress, task.Token, task.Gate);
             }
 
             task.Complete();

@@ -7,6 +7,7 @@ using Xunit;
 namespace MofuCore.Tests;
 
 /// <summary>启动前依赖库补全：Fabric 元数据解析、补全计划与已完整实例的零操作。</summary>
+[Collection("MinecraftDownloadSharedState")]
 public sealed class LaunchLibraryRepairTests : IDisposable
 {
     private readonly string _root = Path.Combine(
