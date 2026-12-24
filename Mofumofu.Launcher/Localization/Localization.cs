@@ -5,6 +5,7 @@ using System.Linq;
 using System.IO;
 using System.Text.Json;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Platform;
 using Mofumofu.Launcher.Services;
 
@@ -22,11 +23,11 @@ public static class Localization
     private static readonly Dictionary<string, Dictionary<string, string>> Tables =
         new(StringComparer.OrdinalIgnoreCase);
 
-    private static readonly List<string> AppliedKeys = [];
     private static readonly object Gate = new();
     private static bool _tablesLoaded;
     private static string? _appliedLanguage;
     private static Application? _appliedApplication;
+    private static ResourceDictionary? _appliedResources;
 
     public sealed record LanguageOption(string Code, string Name, string FlagImage);
 
@@ -135,21 +136,17 @@ public static class Localization
         {
             lock (Gate)
             {
-                // 语言没变且资源仍在时不做整批删除 / 重写：应用级资源字典每次写入都会通知
-                // 所有已挂载窗口刷新整棵可视树，重复初始化或重复选择同一语言不应触发这轮风暴。
+                // 应用级 ResourceDictionary 每写 / 删一个键都会同步通知所有已挂载可视树。
+                // 逐个增删上千个词条会引发 N×节点数的资源刷新风暴（完整测试套件里能卡住 UI 线程数分钟），
+                // 因此把词条装进独立的合并字典，切语言时整本替换，让 Avalonia 每轮只通知一次。
                 bool upToDate = ReferenceEquals(_appliedApplication, app)
                     && string.Equals(_appliedLanguage, resolved, StringComparison.OrdinalIgnoreCase)
-                    && AppliedKeys.Count > 0
-                    && app.Resources.ContainsKey(ResourcePrefix + AppliedKeys[0]);
+                    && _appliedResources is not null
+                    && app.Resources.MergedDictionaries.Contains(_appliedResources);
 
                 if (!upToDate)
                 {
-                    foreach (var key in AppliedKeys)
-                    {
-                        app.Resources.Remove(ResourcePrefix + key);
-                    }
-
-                    AppliedKeys.Clear();
+                    var next = new ResourceDictionary();
 
                     // 按回退链从前到后补缺：主语言先写，后面的回退语言只补缺、不覆盖前面的值。
                     foreach (string language in FallbackChain(resolved))
@@ -159,12 +156,21 @@ public static class Localization
                         foreach (var (key, value) in table)
                         {
                             var resourceKey = ResourcePrefix + key;
-                            if (app.Resources.ContainsKey(resourceKey)) continue;
-                            app.Resources[resourceKey] = value;
-                            AppliedKeys.Add(key);
+                            if (next.ContainsKey(resourceKey)) continue;
+                            next.Add(resourceKey, value);
                         }
                     }
 
+                    // 合并字典后添加者优先；先挂新字典再摘旧字典，中间状态不会查不到词条。
+                    app.Resources.MergedDictionaries.Add(next);
+                    if (ReferenceEquals(_appliedApplication, app)
+                        && _appliedResources is not null
+                        && !ReferenceEquals(_appliedResources, next))
+                    {
+                        app.Resources.MergedDictionaries.Remove(_appliedResources);
+                    }
+
+                    _appliedResources = next;
                     _appliedLanguage = resolved;
                     _appliedApplication = app;
                 }

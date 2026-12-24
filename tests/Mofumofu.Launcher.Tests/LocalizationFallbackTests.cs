@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Platform;
 using Mofumofu.Launcher.Localization;
 using Mofumofu.Launcher.Services;
@@ -113,7 +114,7 @@ public sealed class LocalizationFallbackTests
             // DynamicResource 路径（XAML 里的 {DynamicResource L.xxx}）也必须走同一条回退链。
             if (Application.Current is { } app)
             {
-                Assert.True(app.Resources.TryGetValue(L.ResourceKey(missingKey), out object? res));
+                Assert.True(app.Resources.TryGetResource(L.ResourceKey(missingKey), null, out object? res));
                 Assert.Equal(en[missingKey], res);
             }
         }
@@ -121,6 +122,44 @@ public sealed class LocalizationFallbackTests
         {
             L.SetLanguage(oldCurrent);
             LocalSettings.Current.Language = oldLanguage;
+            LocalSettings.SuppressPersistence = oldSuppress;
+        }
+    });
+
+    [Fact]
+    public void Switching_language_replaces_one_merged_dictionary_instead_of_rewriting_every_key() => HeadlessUi.Run(() =>
+    {
+        var app = Application.Current ?? throw new InvalidOperationException("Headless Application.Current 尚未初始化");
+        bool oldSuppress = LocalSettings.SuppressPersistence;
+        string oldCurrent = L.CurrentLanguage;
+        LocalSettings.SuppressPersistence = true;
+
+        int notifications = 0;
+        EventHandler<ResourcesChangedEventArgs> handler = (_, _) => notifications++;
+        try
+        {
+            L.SetLanguage("zh-CN");
+
+            app.ResourcesChanged += handler;
+            try
+            {
+                L.SetLanguage("ja-JP");
+            }
+            finally
+            {
+                app.ResourcesChanged -= handler;
+            }
+
+            // 整批词条通过一本合并字典整体替换：挂上新字典 + 摘掉旧字典，各触发一次全树资源刷新。
+            // 曾经的逐键 Remove/写回会产生 2×词条数 次通知，完整测试套件里能直接把 UI 线程卡上数分钟。
+            Assert.InRange(notifications, 1, 2);
+            const string sampleKey = "Settings.Nav.General";
+            Assert.True(app.Resources.TryGetResource(L.ResourceKey(sampleKey), null, out object? text));
+            Assert.Equal(L.T(sampleKey), text);
+        }
+        finally
+        {
+            L.SetLanguage(oldCurrent);
             LocalSettings.SuppressPersistence = oldSuppress;
         }
     });
