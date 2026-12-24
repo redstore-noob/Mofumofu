@@ -790,7 +790,7 @@ public class OreUiThemeTests
     [Theory]
     [InlineData("dark", false)]
     [InlineData("light", true)]
-    public void OreUiButtonHighlightIsATintFadeInsteadOfAnOpaqueLine(string theme, bool light)
+    public void OreUiButtonHasHardTopHighlightAndBottomBevel(string theme, bool light)
     {
         HeadlessUi.Run(() =>
         {
@@ -821,21 +821,19 @@ public class OreUiThemeTests
                 {
                     Border highlight = button.GetVisualDescendants().OfType<Border>()
                         .Single(border => border.Name == "PART_Highlight");
-                    LinearGradientBrush fade = Assert.IsType<LinearGradientBrush>(highlight.Background);
-                    Assert.Equal(3, fade.GradientStops.Count);
+                    // 参考设计的按钮是硬边像素质感：顶部一条 2px 半透明白色提亮线，
+                    // 底部一条 3px 深色压暗线，不是渐变也不是实心白条。
+                    var tint = Assert.IsAssignableFrom<ISolidColorBrush>(highlight.Background);
+                    Assert.Equal(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF), tint.Color);
+                    Assert.Equal(2d, highlight.Height);
+                    Assert.InRange(highlight.Bounds.Height, 1.5, 2.5);
 
-                    Color top = fade.GradientStops[0].Color;
-                    Color middle = fade.GradientStops[1].Color;
-                    Color bottom = fade.GradientStops[2].Color;
-                    // 白色只作为半透明提亮层：叠在按钮当前底色上会得到该色系的浅色，而不是实心白条。
-                    Assert.Equal(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF), top);
-                    Assert.Equal(Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF), middle);
-                    Assert.Equal(Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF), bottom);
-                    Assert.Equal(0d, fade.GradientStops[0].Offset, 3);
-                    Assert.Equal(0.45d, fade.GradientStops[1].Offset, 3);
-                    Assert.Equal(1d, fade.GradientStops[2].Offset, 3);
-                    Assert.True(highlight.Bounds.Height > 2,
-                        "高光应有足够高度显示由亮到透明的过渡，而不是停留在原来的 2px 细线。");
+                    Border bevel = button.GetVisualDescendants().OfType<Border>()
+                        .Single(border => border.Name == "PART_BottomBevel");
+                    var shade = Assert.IsAssignableFrom<ISolidColorBrush>(bevel.Background);
+                    Assert.Equal(Color.FromArgb(0x33, 0x00, 0x00, 0x00), shade.Color);
+                    Assert.Equal(3d, bevel.Height);
+                    Assert.InRange(bevel.Bounds.Height, 2.5, 3.5);
                 }
 
                 using var frame = window.CaptureRenderedFrame();
