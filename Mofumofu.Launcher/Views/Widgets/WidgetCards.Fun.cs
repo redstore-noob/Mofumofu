@@ -452,30 +452,50 @@ internal static partial class WidgetCards
                 var inMonth = date.Month == view.Month;
                 var holiday = WidgetData.HolidayTable(date.Year).Any(item => item.Month == date.Month && item.Day == date.Day);
                 var isWeekend = date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+                var isChristmas = inMonth && date is { Month: 12, Day: 25 };
+
+                Control dayContent = new TextBlock
+                {
+                    Text = date.Day.ToString(),
+                    FontSize = WidgetChrome.CaptionSize,
+                    FontWeight = isToday ? FontWeight.Bold : FontWeight.Normal,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = ThemeTokens.Brush(
+                        isToday ? "NekoAccentOnBrush"
+                        : !inMonth ? "NekoDimBrush"
+                        : holiday || isWeekend ? "NekoDangerBrush"
+                        : "NekoTextBrush"),
+                };
+                if (isChristmas)
+                {
+                    var label = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Spacing = 1,
+                    };
+                    label.Children.Add(dayContent);
+                    label.Children.Add(new SnowGlobeIcon
+                    {
+                        Width = 13,
+                        Height = 13,
+                        IsHitTestVisible = false,
+                    });
+                    dayContent = label;
+                }
 
                 var cell = new Border
                 {
-                    Width = 22,
+                    Width = isChristmas ? 28 : 22,
                     Height = 20,
                     CornerRadius = UiShapes.IconContainer,
                     Background = isToday ? ThemeTokens.Brush("NekoAccentBrush") : Brushes.Transparent,
-                    Child = new TextBlock
-                    {
-                        Text = date.Day.ToString(),
-                        FontSize = WidgetChrome.CaptionSize,
-                        FontWeight = isToday ? FontWeight.Bold : FontWeight.Normal,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Center,
-                        Foreground = ThemeTokens.Brush(
-                            isToday ? "NekoAccentOnBrush"
-                            : !inMonth ? "NekoDimBrush"
-                            : holiday || isWeekend ? "NekoDangerBrush"
-                            : "NekoTextBrush"),
-                    },
+                    Child = dayContent,
                     HorizontalAlignment = HorizontalAlignment.Center,
                 };
 
-                if (inMonth && date is { Month: 12, Day: 25 })
+                if (isChristmas)
                     cell.PointerPressed += OnCalendarChristmasPressed;
 
                 Grid.SetRow(cell, 1 + index / 7);
