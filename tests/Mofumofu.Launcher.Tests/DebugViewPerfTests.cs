@@ -65,6 +65,8 @@ public sealed class DebugViewPerfTests
                 Assert.Contains("[page switches]", report, StringComparison.Ordinal);
                 Assert.Contains("warm:home", report, StringComparison.Ordinal);
                 Assert.Contains("[memory]", report, StringComparison.Ordinal);
+                Assert.Contains("idleReclaimCollects", report, StringComparison.Ordinal);
+                Assert.Contains("idleReclaimWorkingSetTrims", report, StringComparison.Ordinal);
                 Assert.Contains("[caches]", report, StringComparison.Ordinal);
                 Assert.Contains("pageCache", report, StringComparison.Ordinal);
             }

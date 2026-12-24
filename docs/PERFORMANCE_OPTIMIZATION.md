@@ -305,7 +305,7 @@ AI 流式输出（70 ms 定时器）与启动进度本来就是节流实现，�
 
 - `InstanceActions` 等静态事件在 `MainWindow.OnClosed` 里已完整退订，本轮新增的 `PerformancePolicy.Changed`
   也补上了退订，避免窗口关闭后仍被静态事件持有；
-- 没有任何 `GC.Collect()` / 清空工作集之类的「伪优化」。
+- 常规导航 / 渲染路径里不调用 `GC.Collect()` 或清空工作集。第九轮（§22）的闲置回收只在最后一次交互或导航后静默 2.5 秒、由后台线程执行，不在页面切换计时区间内，也不改变任何画面或交互效果。
 
 ---
 
@@ -1153,10 +1153,47 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 ### 21.6 验证
 - `dotnet build Mofumofu.slnx -v q`：0 警告 0 错误。
 - 新增 `HomeWidgetGlassTests` 2 项单独运行 2/2 通过（与 `PerformanceSettingsUiTests` 一起跑 3/3 通过）。
-- `dotnet test tests/Mofumofu.Launcher.Tests --no-build --blame-hang-timeout 180s`：488 项，484 通过、4 失败（约 4 分钟）。4 项失败与本轮改动无关，均为工作区既有状态：
-  - `Md3RadiusGuardTests.AvaloniaMarkupHasNoOffScaleCornerRadius`：`MainWindow.axaml:325` 的 `CornerRadius="22"` 与 `:345` 的 `CornerRadius="16"` 不在圆角阶梯上（HEAD 中已存在，本轮未改该文件）；
-  - `OreUiThemeTests.OreUiButtonHighlightIsATintFadeInsteadOfAnOpaqueLine`（深 / 浅两例）：`PART_Highlight.Background` 是实色而不是 `LinearGradientBrush`（`OreUI/Themes/OreControls.axaml`，本轮未改）；
-  - `PerformanceSettingsUiTests.Settings_offer_exactly_three_profiles_in_both_designs_and_apply_the_choice`：第 102 行 `UiAnimations.Enabled` 为 false（上一轮遗留的未跟踪测试，单独运行通过）。
-- 两次全量运行都在末尾的 `LocalizationFallbackTests.Missing_foreign_key_falls_back_to_english_for_text_and_resources` 处出现测试宿主长时间无活动后退出（该测试单独运行 327 ms 通过，与本轮无关）。排除新测试重跑全量的任务被中途停止，未取得结果。
-- `dotnet test tests/MofuCore.Tests/MofuCore.Tests.csproj --no-build`：132 项全部通过。
+- 全量 Release：`dotnet test tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj -c Release --no-build --logger "console;verbosity=normal"`：530 项全部通过（5.5688 分钟，本地日志 `artifacts/perf/test-launcher-final4.log`）。
+- 上一轮收尾时记录在这里的 4 个失败与末尾挂起，在这一轮开工前已随 CI 修复一起解决（与内存改动分开提交）：
+  - `Md3RadiusGuardTests.AvaloniaMarkupHasNoOffScaleCornerRadius`：圣诞贺卡的 `CornerRadius` 改用 `ShapeDialog` / `ShapeTopMedium` / `ShapeIconButton`（0 / 4 / 8 / 9999 阶梯）；
+  - `OreUiThemeTests.OreUiButtonHasHardTopHighlightAndBottomBevel`（深 / 浅两例）：按 `3aae8c8` 的硬边 OreUI 按钮重写过期断言——`PART_Highlight` 是 `#66FFFFFF` / 2px，`PART_BottomBevel` 是 `#33000000` / 3px，不再要求旧的渐变；
+  - `PerformanceSettingsUiTests.Settings_offer_exactly_three_profiles_in_both_designs_and_apply_the_choice`：测试里把 `UiAnimations.Enabled` 设回 true，不受前一个用例污染；
+  - `LocalizationFallbackTests.Missing_foreign_key_falls_back_to_english_for_text_and_resources` 的 240 秒无头超时：`Localization.Apply` 原来逐 key 增删资源字典，每次都会沿整棵可视树广播资源变更；改为一次替换合并字典，并新增只产生 1–2 次通知的回归测试，缺失键测试用 `TryGetResource` 查合并字典。
+- `dotnet test tests/MofuCore.Tests/MofuCore.Tests.csproj -c Release --no-build`：132 项全部通过。
 - 复测：先 `dotnet build Mofumofu.Launcher/Mofumofu.Launcher.csproj -c Release`，再 `powershell -NoProfile -ExecutionPolicy Bypass -File artifacts/perf/vq.ps1 -Tag final -StartAtMs 9000 -HoldMs 5000 -NoProgress -Once`（脚本在未跟踪的本地诊断目录）。
+
+---
+
+## 22. 第九轮：闲置回收与页面退场
+
+第八轮结束时六页探针仍在 634–644 MB（工作集），远高于 200 MB 的目标。`dotnet-dump` 的 `dumpheap -stat -live` 显示 GC 后真正存活的对象只有 403,127 个 / 38.9 MB（GC 堆提交约 80.9 MB）；强收后工作集仍停在 269 MB（软件渲染）或 409 MB 左右（ANGLE），说明还有大量已退场页面、已死对象和可换出的工作集留在进程里。本轮在保持默认 ANGLE 渲染、默认壁纸、毛玻璃与页面缓存预算 8 不变的前提下，改成「用户停手后再回收」。
+
+### 22.1 改动
+- 新增 `Mofumofu.Launcher/Services/MemoryReclaimer.cs`：`CollectManagedGarbage()` 在后台线程执行两次 `GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true)` 并 `GC.WaitForPendingFinalizers()`；`TrimWorkingSet()` 在 Windows 上调用 `psapi.dll!EmptyWorkingSet(GetCurrentProcess())`。两个操作分别用 `CollectCount` / `WorkingSetTrimCount` 计数，`--perf-report` 的 `[memory]` 因此多了 `idleReclaimCollects` / `idleReclaimWorkingSetTrims` 两行（`PerfTrace`）。
+- `MainWindow.axaml.cs` 新增 `TouchIdleReclaim()`：首帧预热后、每次导航、性能策略变化、键盘 / 鼠标按压 / 滚轮 / 指针移动，以及预热每一步都会把截止时间设为「现在 + 2.5 秒」；窗口最小化或收进托盘时改成 0.4 秒。它只改截止时间，不重复起计时器。无头测试 / 设计器没有 `IClassicDesktopStyleApplicationLifetime`，不启用；`FrameProbe.ProbeMode` 下的帧率探针跳过，避免后台 GC 干扰帧时间。
+- 到点后 `OnIdleReclaimTick`：先 `TrimPageCacheTo(1)` 把不在前台的页面宿主真正退掉（当前页、`mofuagent` 页和过渡动画中的宿主仍受保护；`ReleasePage` 照常释放 WebView2 / Dispose），再在后台 GC；GC 完如果这期间没有新输入，才清空工作集。之后若仍无活动，每 8 秒再检查一次（`IdleReclaimRepeatMs = 8_000`）；一旦有输入，就顺延到 2.5 秒后。`TrimPageCache()` 仍按默认预算 8 淘汰，只在闲置回收里把预算临时压到 1。
+- 迭代记录：只回收一次时，正常启动 70 秒后的工作集从 110 MB 又爬回 190.7 MB；改成每 20 秒复查后 70 秒内最高 147 MB，但六页探针仍会冲到 267 MB；10 秒周期首个周期 260 MB、后续 199–202 MB；8 秒周期仍能到 248 MB。根因是六页的缓存宿主还在活动。加上闲置退页后，六页首个回收周期最高 198 MB，后续周期 116 / 129 / 156 / 134 / 143 / 138 MB，最终 28.03 MB。
+- 测试：新增 `tests/Mofumofu.Launcher.Tests/MemoryReclaimerTests.cs`（收集计数、Windows 下工作集裁剪计数）；`DebugViewPerfTests` 的探针报告测试断言两个新字段存在。
+
+### 22.2 实测
+同一台机器、Release（.NET 10.0.15，200% DPI，默认 ANGLE），六页 `instances,music,settings,download,debug,home`，`-NoProgress -Once -StartAtMs 65000 -HoldMs 60000 -MaxWaitMs 72000`（`-MaxWaitMs` 是本地 vq 脚本为长测加的等待上限）：
+
+| 阶段 | 工作集 MiB | 专用字节 MiB | 托管堆 MiB | pageCache | 最近一次报告 uptime / idle 次数 |
+|---|---|---|---|---|---|
+| 第八轮末（无闲置回收） | 634.53–644.43 | 490.66–504.69 | 84.70–84.54 | 6–8 | — |
+| 只回收一次（22.45 s） | 193.52 | 475.72 | 111.84 | 6 | 1 / 1 |
+| 每 20 s 复查（58.85 s） | 111.90 | 441.42 | 92.11 | 6 | 3 / 3 |
+| 每 10 s 复查（68.28 s） | 113.84 | 425.01 | 91.95 | 6 | 6 / 6 |
+| 每 8 s 复查（68.41 s） | 108.95 | 411.05 | 92.40 | 6 | 7 / 7 |
+| **每 8 s + 闲置退页（68.61 s）** | **28.03** | 406.56 | 51.74 | 1 | **8 / 8** |
+
+- 最终六页 70 秒探针在首次降到 57 MB 后，最高是 19.78 s 的 **198 MB**，之后一直在 200 MB 以下；报告在 68.6 s 落定 28.03 MB。数据来自 `artifacts/perf/vq-memfinal-6p-evict.log` / `mem-memfinal-6p-evict.txt`（本地诊断目录）。
+- 正常启动（不带 `--perf-report`，会走预热的 3 页，8 秒周期 + 闲置退页）也测了 70 秒：首次回收 605.9 → 35.5 MB（11.53 s），之后最高 150.5 MB（27.63 s），最终 70.8 MB。CIM @55 s：`WorkingSet` = 81.78 MiB、`WorkingSetPrivate` = 62.08 MiB、`PrivateBytes` = 325.18 MiB（`artifacts/perf/idlewatch-normal-evict.log`）。退页前的对照是首个回收后最高 167.5 MB、CIM 100.05 / 74.82 / 329.52 MiB。
+- 口径：`workingSetMiB` 是 `Environment.WorkingSet`（任务管理器「内存」列的口径）；`privateMiB` 是 `Process.PrivateMemorySize64`（PrivateBytes / commit）。这轮降的是可换出的工作集、页面宿主和托管堆，不是 PrivateBytes（仍约 406 MB）；`EmptyWorkingSet` 后系统会按需把页面换回，首次再打开已退场的页面是冷启动（需要重新挂载）。缓存预算、渲染与画面效果均未降低。
+- 对照尝试（未保留）：软件渲染（`Win32RenderingMode.Software`）能让 ANGLE/D3D 的约 160 MB `PAGE_WRITECOMBINE` 显存分配消失，单 home 也只到 269–273 MB 工作集；默认仍是 ANGLE 的 `AngleEgl → Wgl → Software`，没有为了数字把硬件加速去掉。实验用的环境变量开关已移除。
+
+### 22.3 验证
+- `dotnet build Mofumofu.Launcher/Mofumofu.Launcher.csproj -c Release`：0 警告 0 错误。
+- `dotnet build tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj -c Release` 后，过滤 `MemoryReclaimerTests|DebugViewPerfTests`：4 / 4 通过。
+- 全量 Release 532 / 532 通过（6.5648 分钟，`artifacts/perf/test-launcher-final6.log`）；新测试已随测试工程重新编译（此前一次 530 / 530 是加测试前的旧程序集）。
+- 交互期间的帧时间没有重跑 `--perf-frames`；空闲回收由 `FrameProbe.ProbeMode` 主动跳过，不会污染帧探针。

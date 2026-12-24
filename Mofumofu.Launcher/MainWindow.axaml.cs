@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
 using Avalonia;
@@ -211,6 +212,7 @@ public partial class MainWindow : NekoWindow
                 RunFrameProbeIfRequested();
                 PreBlurGlass.Prewarm(this);
                 StartPagePrewarm();
+                TouchIdleReclaim();
             }, DispatcherPriority.Background);
         };
 
@@ -224,6 +226,11 @@ public partial class MainWindow : NekoWindow
         ApplyWallpaperBackdrop();
 
         KeyDown += OnWindowKeyDown;
+
+        // 闲置内存回收只看键鼠是否还在动：在隧道阶段就记下活动，已被子控件处理掉的按键也算。
+        AddHandler(InputElement.KeyDownEvent, (_, _) => TouchIdleReclaim(), RoutingStrategies.Tunnel, true);
+        AddHandler(InputElement.PointerPressedEvent, (_, _) => TouchIdleReclaim(), RoutingStrategies.Tunnel, true);
+        AddHandler(InputElement.PointerWheelChangedEvent, (_, _) => TouchIdleReclaim(), RoutingStrategies.Tunnel, true);
 
         // 最小化 / 收进托盘时挂起装饰动画：窗口不可见时没必要每 16ms 转一次加载圈。
         PropertyChanged += (_, e) =>
@@ -589,6 +596,17 @@ public partial class MainWindow : NekoWindow
     private bool _navigationClosed;
     private int _pageZIndex;
 
+    /// <summary>用户停手多久之后做一次闲置内存回收。</summary>
+    private const int IdleReclaimDelayMs = 2500;
+
+    /// <summary>上一轮回收后若仍无操作，隔这么久再看一次，防止后台载入的页慢慢把工作集涨回去。</summary>
+    private const int IdleReclaimRepeatMs = 8_000;
+
+    /// <summary>最近一次活动（或导航）之后，计划在这里触发闲置回收的 TickCount64 时间点。</summary>
+    private long _idleReclaimDueAt;
+    private DispatcherTimer? _idleReclaimTimer;
+    private bool _idleReclaimRunning;
+
     /// <summary>
     /// 已停用的页面宿主：留在视觉树上但不可见，布局结果继续有效，
     /// 切回来时不必把整棵子树重新测量。用显式集合记录，
@@ -745,6 +763,7 @@ public partial class MainWindow : NekoWindow
         // 超出缓存预算时回收最久没打开的页面，避免访问过的页面永久占着整棵控件树。
         // 过渡动画中的旧页面还挂在 PageHost 上，TrimPageCache 会跳过它们。
         if (created) TrimPageCache();
+        TouchIdleReclaim();
     }
 
     /// <summary>策略切换 / 进出游戏会话 / 页面缓存预算被覆盖时，重新评估缓存与壁纸动效。</summary>
@@ -752,6 +771,82 @@ public partial class MainWindow : NekoWindow
     {
         TrimPageCache();
         ApplyWallpaperBackdrop();
+        TouchIdleReclaim();
+    }
+
+    /// <summary>
+    /// 记下最近一次活动并安排闲置回收。只把截止时间往后推：如果计时器已经在跑，
+    /// 它到点后会先看剩余时间再顺延，不必每次鼠标移动都 Stop/Start 计时器。
+    /// 无头测试 / 设计器没有桌面生命周期，不启动任何后台回收。
+    /// </summary>
+    private void TouchIdleReclaim(int quietDelayMs = IdleReclaimDelayMs)
+    {
+        if (_navigationClosed) return;
+        // 帧率探针只量交互期间的帧时间，不让后台 GC 插进来左右结果。
+        if (FrameProbe.ProbeMode) return;
+        if (Application.Current?.ApplicationLifetime is not Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)
+            return;
+
+        _idleReclaimDueAt = Environment.TickCount64 + quietDelayMs;
+        if (_idleReclaimRunning) return;
+
+        if (_idleReclaimTimer is null)
+        {
+            _idleReclaimTimer = new DispatcherTimer();
+            _idleReclaimTimer.Tick += OnIdleReclaimTick;
+        }
+
+        if (_idleReclaimTimer.IsEnabled) return;
+        _idleReclaimTimer.Interval = TimeSpan.FromMilliseconds(quietDelayMs);
+        _idleReclaimTimer.Start();
+    }
+
+    private async void OnIdleReclaimTick(object? sender, EventArgs e)
+    {
+        if (_idleReclaimTimer is null) return;
+        _idleReclaimTimer.Stop();
+        if (_navigationClosed || _idleReclaimRunning) return;
+
+        long remaining = _idleReclaimDueAt - Environment.TickCount64;
+        if (remaining > 0)
+        {
+            _idleReclaimTimer.Interval = TimeSpan.FromMilliseconds(remaining);
+            _idleReclaimTimer.Start();
+            return;
+        }
+
+        _idleReclaimRunning = true;
+        try
+        {
+            // 用户已经停手：把不在前台的页面缓存也真正退掉，免得已关闭页面的控件树、
+            // 定时器继续把工作集慢慢推高。当前页受保护，Agent 会话照常保留。
+            TrimPageCacheTo(1);
+            await Task.Run(MemoryReclaimer.CollectManagedGarbage);
+            // 回收期间用户又动了窗口：这次不裁工作集，让顺延后的下一次回收来做。
+            if (_navigationClosed) return;
+            if (Environment.TickCount64 >= _idleReclaimDueAt)
+                await Task.Run(MemoryReclaimer.TrimWorkingSet);
+        }
+        catch (Exception error)
+        {
+            LogWrite.Write("WARN", "闲置内存回收失败：" + error.Message);
+        }
+        finally
+        {
+            _idleReclaimRunning = false;
+            // 没有新活动就隔一段时间再检查；GC 期间有过活动则等到那个新的截止时间。
+            if (!_navigationClosed && _idleReclaimTimer is not null && !_idleReclaimTimer.IsEnabled)
+            {
+                long wait = _idleReclaimDueAt - Environment.TickCount64;
+                if (wait <= 0)
+                {
+                    _idleReclaimDueAt = Environment.TickCount64 + IdleReclaimRepeatMs;
+                    wait = IdleReclaimRepeatMs;
+                }
+                _idleReclaimTimer.Interval = TimeSpan.FromMilliseconds(wait);
+                _idleReclaimTimer.Start();
+            }
+        }
     }
 
     /// <summary>
@@ -760,7 +855,15 @@ public partial class MainWindow : NekoWindow
     /// </summary>
     private void TrimPageCache()
     {
-        int budget = Math.Max(2, PerformancePolicy.PageCacheBudget);
+        TrimPageCacheTo(Math.Max(2, PerformancePolicy.PageCacheBudget));
+    }
+
+    /// <summary>
+    /// 把页面缓存压到最多 <paramref name="budget"/> 个宿主；当前页与 Agent 页受保护。
+    /// 闲置回收时用 1：已经关闭的页面不再为了「下次热一点」留在内存里。
+    /// </summary>
+    private void TrimPageCacheTo(int budget)
+    {
         int guard = 0;
         while (_pageCache.Count > budget && guard++ < 64)
         {
@@ -906,6 +1009,7 @@ public partial class MainWindow : NekoWindow
         string[] order = ["instances", "settings", "download"];
         foreach (string id in order)
         {
+            TouchIdleReclaim();
             if (_navigationClosed) return;
             // 游戏跑起来之后不再抢 UI 线程。
             if (PerformancePolicy.GameSessionActive) return;
@@ -920,6 +1024,7 @@ public partial class MainWindow : NekoWindow
             PrewarmPage(id);
             // 挂树之后总要让出一帧，模板应用和布局落到下一帧再继续。
             await YieldFrame();
+            TouchIdleReclaim();
         }
     }
 
@@ -2896,6 +3001,7 @@ public partial class MainWindow : NekoWindow
 
     private void OnShellPointerMoved(object? sender, PointerEventArgs e)
     {
+        TouchIdleReclaim();
         if (!_startBarAutoHide) return;
 
         Point position = e.GetPosition(this);
@@ -3216,7 +3322,15 @@ public partial class MainWindow : NekoWindow
         WallpaperSurface.SetAmbientPaused(idle || !PerformancePolicy.AnimationsAllowed);
 
         // 最小化 / 托盘是回收内存的好时机：把图片缓存压回当前预算，用户看不见但立刻省内存。
-        if (idle) PerformancePolicy.TrimCaches();
+        if (idle)
+        {
+            PerformancePolicy.TrimCaches();
+            TouchIdleReclaim(400);
+        }
+        else
+        {
+            TouchIdleReclaim();
+        }
     }
 
     private void HideToTray()
@@ -4116,6 +4230,7 @@ public partial class MainWindow : NekoWindow
     protected override void OnClosed(EventArgs e)
     {
         _navigationClosed = true;
+        _idleReclaimTimer?.Stop();
         if (ReferenceEquals(_mainInstance, this)) _mainInstance = null;
         Shell.PageRequested -= Navigate;
         Shell.AgentTaskRequested -= OpenAgentTask;

@@ -160,6 +160,8 @@ public static class PerfTrace
         builder.AppendLine($"threadPoolThreads\t{ThreadPool.ThreadCount}");
         builder.AppendLine($"threadPoolPending\t{ThreadPool.PendingWorkItemCount}");
         builder.AppendLine($"uptimeMs\t{ElapsedMs.ToString("F2", CultureInfo.InvariantCulture)}");
+        builder.AppendLine($"idleReclaimCollects\t{MemoryReclaimer.CollectCount}");
+        builder.AppendLine($"idleReclaimWorkingSetTrims\t{MemoryReclaimer.WorkingSetTrimCount}");
 
         builder.AppendLine();
         builder.AppendLine("[caches]");
