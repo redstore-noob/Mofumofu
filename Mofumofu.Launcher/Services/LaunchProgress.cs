@@ -334,6 +334,20 @@ public sealed class LaunchProgress
             await PrepareRescueSnapshotAsync(options, token).ConfigureAwait(false);
 
             MinecraftLaunchResult result = await GameLaunch.Shared.LaunchAsync(options, token).ConfigureAwait(false);
+            if (token.IsCancellationRequested)
+            {
+                // Cancel() 在进程刚创建、_launchResult 尚未发布时看不到它；
+                // 这里补一次收尾，避免点了取消后游戏仍被拉起。
+                try
+                {
+                    result.Kill();
+                }
+                catch (Exception)
+                {
+                }
+                return;
+            }
+
             ProcessStarted?.Invoke(result.Pid);
             lock (_sync) _launchResult = result;
 

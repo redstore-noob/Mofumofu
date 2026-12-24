@@ -116,15 +116,28 @@ public class GameLaunch
             }
 
             options.LogCallback?.Invoke("正在解析版本、依赖库与 Java 运行时。");
+            Dictionary<string, bool> features = MinecraftRuleEvaluator.CreateDefaultFeatures(
+                options.WindowWidth > 0 && options.WindowHeight > 0);
+            MinecraftDownload? launchDownload = null;
+            if (YamlRead.VerifyFilesBeforeLaunch)
+            {
+                launchDownload = new MinecraftDownload(minecraftDirectory);
+                // 继承链上的父版本 JSON 缺失时，必须在 VersionLoader 读取之前补回；
+                // 否则连补全阶段都无法进入。
+                int restoredConfigs = await launchDownload.EnsureVersionChainJsonAsync(
+                    options.VersionId, new LogProgress(options.LogCallback), cancellationToken).ConfigureAwait(false);
+                if (restoredConfigs > 0)
+                {
+                    options.LogCallback?.Invoke($"启动前已补全 {restoredConfigs} 个缺失的版本配置。");
+                }
+            }
+
             LaunchProfile profile = await _profileLoader
                 .LoadAsync(minecraftDirectory, options.VersionId, cancellationToken).ConfigureAwait(false);
 
-            Dictionary<string, bool> features = MinecraftRuleEvaluator.CreateDefaultFeatures(
-                options.WindowWidth > 0 && options.WindowHeight > 0);
-            if (YamlRead.VerifyFilesBeforeLaunch)
+            if (launchDownload is not null)
             {
-                MinecraftDownload download = new(minecraftDirectory);
-                int repaired = await download.RepairMissingLaunchFilesAsync(
+                int repaired = await launchDownload.RepairMissingLaunchFilesAsync(
                     options.VersionId,
                     profile.ClientJarVersionId,
                     features,
@@ -156,6 +169,7 @@ public class GameLaunch
                     additionalJvmArguments);
                 ValidateFinalArguments(arguments);
                 options.LogCallback?.Invoke("启动命令：" + CrashDiagnosis.DescribeCommandLine(javaExecutable, arguments));
+                cancellationToken.ThrowIfCancellationRequested();
 
                 MinecraftLaunchResult result = StartProcess(options, profile, gameDirectory, javaExecutable,
                     nativeDirectory, arguments, requiredJavaMajorVersion);

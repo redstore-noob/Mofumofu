@@ -14,7 +14,6 @@ public class MinecraftManifest
     private const int ManifestAttemptTimeoutSeconds = 8;
 
     private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(10);
-    private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     private readonly string _url;
@@ -150,7 +149,7 @@ public class MinecraftManifest
         attemptCts.CancelAfter(TimeSpan.FromSeconds(ManifestAttemptTimeoutSeconds));
         try
         {
-            using HttpResponseMessage response = await Http.GetAsync(url, attemptCts.Token).ConfigureAwait(false);
+            using HttpResponseMessage response = await DownloadSourceProvider.Http.GetAsync(url, attemptCts.Token).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             await using Stream stream = await response.Content.ReadAsStreamAsync(attemptCts.Token).ConfigureAwait(false);
             return await JsonSerializer.DeserializeAsync<VersionManifest>(stream, JsonOptions, attemptCts.Token).ConfigureAwait(false)

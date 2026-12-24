@@ -64,6 +64,7 @@ public static class DownloadSourceProvider
 {
     private static readonly object Gate = new();
     private static readonly HttpClient Client = CreateClient();
+    private static volatile HttpClient? _testHttp;
     private static DownloadSource _active = DownloadSources.Official;
     private static DownloadSource? _fallback = DownloadSources.Official;
     // 允许主机集合随主源 / 回退源切换重建，供文件下载前做主机白名单校验
@@ -78,7 +79,10 @@ public static class DownloadSourceProvider
         return client;
     }
 
-    internal static HttpClient Http => Client;
+    internal static HttpClient Http => _testHttp ?? Client;
+
+    /// <summary>仅供测试替换 HTTP 客户端，避免依赖网络或真实下载源。</summary>
+    internal static void SetHttpForTests(HttpClient? client) => _testHttp = client;
 
     public static DownloadSource Active
     {
@@ -209,7 +213,7 @@ public static class DownloadSourceProvider
     {
         using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(timeout);
-        using HttpResponseMessage response = await Client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token).ConfigureAwait(false);
+        using HttpResponseMessage response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsByteArrayAsync(timeoutCts.Token).ConfigureAwait(false);
     }
@@ -222,7 +226,7 @@ public static class DownloadSourceProvider
         try
         {
             using HttpRequestMessage request = new(HttpMethod.Head, source.LauncherMeta);
-            using HttpResponseMessage response = await Client.SendAsync(request, timeoutCts.Token).ConfigureAwait(false);
+            using HttpResponseMessage response = await Http.SendAsync(request, timeoutCts.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode) return -1;
             long elapsed = Environment.TickCount64 - started;
             return elapsed < 1 ? 1 : (int)elapsed;
@@ -928,7 +932,7 @@ public sealed class MinecraftDownload
         return new MinecraftGameFileVerifier(this).VerifyAndRepairAsync(versionId, hasCustomResolution, status, cancellationToken);
     }
 
-    /// <summary>只补全启动必需的缺失依赖库与客户端 JAR：不改写版本配置、不下载资源文件。</summary>
+    /// <summary>补全启动必需的文件：依赖库与客户端 JAR、资源索引、日志配置与资源对象；不改写已有版本配置。</summary>
     public async Task<int> RepairMissingLaunchFilesAsync(
         string versionId,
         string clientJarVersionId,
@@ -950,7 +954,8 @@ public sealed class MinecraftDownload
             cancellationToken.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(plan.RelativePath)) continue;
             string target = ResolveRelativePath(librariesRoot, plan.RelativePath);
-            if (!planned.Add(target) || IsExistingLaunchFileValid(target, plan.Size)) continue;
+            if (!planned.Add(target) ||
+                await IsExistingLaunchFileValidAsync(target, plan.Size, plan.Sha1, cancellationToken).ConfigureAwait(false)) continue;
             if (string.IsNullOrWhiteSpace(plan.Url))
             {
                 throw new InvalidOperationException($"缺失的依赖库没有下载地址，无法补全：{plan.RelativePath}");
@@ -970,7 +975,8 @@ public sealed class MinecraftDownload
         {
             string clientPath = Path.Combine(
                 MinecraftDirectory, "versions", clientJarVersionId, clientJarVersionId + ".jar");
-            if (planned.Add(clientPath) && !IsExistingLaunchFileValid(clientPath, client.Size))
+            if (planned.Add(clientPath) &&
+                !await IsExistingLaunchFileValidAsync(clientPath, client.Size, client.Sha1, cancellationToken).ConfigureAwait(false))
             {
                 jobs.Add(new MinecraftSmallFileJob(
                     "Minecraft 客户端",
@@ -982,9 +988,53 @@ public sealed class MinecraftDownload
             }
         }
 
+        // 资源索引与日志配置也是启动易缺失项：以前只补 libraries + client，缺 index 时安装阶段会直接失败。
+        MinecraftDownloadFile? assetIndexFile = CreateAssetIndexPlan(metadata);
+        MinecraftDownloadFile? loggingFile = CreateLoggingPlan(metadata);
+        foreach (MinecraftDownloadFile? extra in new[] { assetIndexFile, loggingFile })
+        {
+            if (extra is null || string.IsNullOrWhiteSpace(extra.Url) || string.IsNullOrWhiteSpace(extra.TargetPath)) continue;
+            if (!planned.Add(extra.TargetPath)) continue;
+            if (await IsExistingLaunchFileValidAsync(extra.TargetPath, extra.Size, extra.Sha1, cancellationToken).ConfigureAwait(false)) continue;
+            jobs.Add(CreateSmallFileJob(extra));
+        }
+
+        int repaired = await DownloadRepairJobsAsync(jobs, "依赖文件", status, cancellationToken).ConfigureAwait(false);
+        if (assetIndexFile is not null && File.Exists(assetIndexFile.TargetPath))
+        {
+            List<MinecraftDownloadFile> assetFiles = await CreateAssetPlanAsync(assetIndexFile.TargetPath, cancellationToken).ConfigureAwait(false);
+            List<MinecraftSmallFileJob> assetJobs = [];
+            HashSet<string> assetTargets = new(StringComparer.OrdinalIgnoreCase);
+            foreach (MinecraftDownloadFile file in assetFiles)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!assetTargets.Add(file.TargetPath)) continue;
+                if (await IsExistingLaunchFileValidAsync(file.TargetPath, file.Size, file.Sha1, cancellationToken).ConfigureAwait(false)) continue;
+                assetJobs.Add(CreateSmallFileJob(file));
+            }
+            repaired += await DownloadRepairJobsAsync(assetJobs, "资源文件", status, cancellationToken).ConfigureAwait(false);
+        }
+
+        return repaired;
+    }
+
+    private static MinecraftSmallFileJob CreateSmallFileJob(MinecraftDownloadFile file) => new(
+        file.DisplayName,
+        file.Url,
+        file.TargetPath,
+        string.IsNullOrWhiteSpace(file.Sha1) ? null : file.Sha1,
+        null,
+        file.Size);
+
+    private async Task<int> DownloadRepairJobsAsync(
+        List<MinecraftSmallFileJob> jobs,
+        string kind,
+        IProgress<string>? status,
+        CancellationToken cancellationToken)
+    {
         if (jobs.Count == 0) return 0;
 
-        status?.Report($"正在补全 {jobs.Count} 个缺失的依赖文件…");
+        status?.Report($"正在补全 {jobs.Count} 个缺失的{kind}…");
         int workers = Math.Clamp(DownloadSettings.ParallelDownloads, 1, jobs.Count);
         Exception?[] errors = await DownloadSmallFilesAsync(
             jobs, workers, null, cancellationToken).ConfigureAwait(false);
@@ -1004,18 +1054,28 @@ public sealed class MinecraftDownload
         if (failureMessages.Count > 0)
         {
             throw new InvalidOperationException(
-                $"依赖文件补全失败（{failureMessages.Count}/{jobs.Count}）：{string.Join("；", failureMessages.Take(3))}");
+                $"{kind}补全失败（{failureMessages.Count}/{jobs.Count}）：{string.Join("；", failureMessages.Take(3))}");
         }
 
-        status?.Report($"已补全 {jobs.Count} 个缺失的依赖文件。");
+        status?.Report($"已补全 {jobs.Count} 个缺失的{kind}。");
         return jobs.Count;
     }
 
-    private static bool IsExistingLaunchFileValid(string path, long expectedSize)
+    private static async Task<bool> IsExistingLaunchFileValidAsync(
+        string path,
+        long expectedSize,
+        string? expectedSha1,
+        CancellationToken cancellationToken)
     {
         FileInfo info = new(path);
         if (!info.Exists || info.Length == 0) return false;
-        return expectedSize <= 0 || info.Length == expectedSize;
+        if (expectedSize > 0 && info.Length != expectedSize) return false;
+        if (!string.IsNullOrWhiteSpace(expectedSha1) &&
+            !await MinecraftFileHash.MatchesSha1Async(path, expectedSha1, cancellationToken).ConfigureAwait(false))
+        {
+            return false;
+        }
+        return true;
     }
 
     public async Task<MinecraftVersionJson> LoadVersionJsonAsync(string versionId, CancellationToken cancellationToken = default)
@@ -1023,6 +1083,58 @@ public sealed class MinecraftDownload
         ValidateVersionId(versionId);
         List<(string Id, MinecraftVersionJson Json)> chain = await LoadVersionChainAsync(versionId, null, cancellationToken).ConfigureAwait(false);
         return chain.Count == 1 ? chain[0].Json : await MergeVersionChainAsync(versionId, chain, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 沿继承链逐级确认 versions/&lt;id&gt;/&lt;id&gt;.json 存在；缺失时从官方版本清单补回。
+    /// 必须早于 VersionLoader.LoadAsync 调用，否则缺失的父版本 JSON 会让加载直接失败，补全阶段根本进不去。
+    /// </summary>
+    public async Task<int> EnsureVersionChainJsonAsync(
+        string versionId,
+        IProgress<string>? status = null,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateVersionId(versionId);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        HashSet<string> visited = new(StringComparer.OrdinalIgnoreCase);
+        string? currentId = versionId;
+        int restored = 0;
+        while (!string.IsNullOrWhiteSpace(currentId))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ValidateVersionId(currentId);
+            if (!visited.Add(currentId)) throw new InvalidOperationException($"版本继承出现循环：{currentId}");
+            if (visited.Count > MaximumInheritanceDepth) throw new InvalidOperationException("版本继承层级过深。");
+
+            string localPath = Path.Combine(MinecraftDirectory, "versions", currentId, currentId + ".json");
+            MinecraftVersionJson json;
+            if (File.Exists(localPath))
+            {
+                byte[] localBytes = await File.ReadAllBytesAsync(localPath, cancellationToken).ConfigureAwait(false);
+                json = ParseVersionJson(localBytes, currentId);
+            }
+            else
+            {
+                string? url = await FindVersionMetadataUrlAsync(currentId, cancellationToken).ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(url))
+                {
+                    throw new InvalidOperationException($"找不到版本配置：{localPath}");
+                }
+
+                status?.Report($"正在补全缺失的版本配置：{currentId}.json…");
+                byte[] payload = await DownloadSourceProvider.GetBytesAsync(url, null, cancellationToken).ConfigureAwait(false);
+                json = ParseVersionJson(payload, currentId);
+                Directory.CreateDirectory(Path.GetDirectoryName(localPath)!);
+                await WriteAllBytesAtomicallyAsync(localPath, payload, cancellationToken).ConfigureAwait(false);
+                restored++;
+                status?.Report($"已补全版本配置：{currentId}.json");
+            }
+
+            currentId = json.InheritsFrom;
+        }
+
+        return restored;
     }
 
     public async Task<int> ExtractNativesAsync(string versionId, MinecraftVersionJson? metadata = null, CancellationToken cancellationToken = default)
@@ -1262,9 +1374,11 @@ public sealed class MinecraftDownload
         foreach (JsonProperty property in objects.EnumerateObject())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!property.Value.TryGetProperty("hash", out JsonElement hashElement)) continue;
+            if (!property.Value.TryGetProperty("hash", out JsonElement hashElement))
+                throw new InvalidOperationException($"资源索引对象缺少 hash：{property.Name}");
             string hash = hashElement.GetString() ?? string.Empty;
-            if (!MinecraftFileHash.IsSha1(hash)) continue;
+            if (!MinecraftFileHash.IsSha1(hash))
+                throw new InvalidOperationException($"资源索引对象的 hash 无效：{property.Name}");
             long size = property.Value.TryGetProperty("size", out JsonElement sizeElement) && sizeElement.TryGetInt64(out long parsed) ? parsed : 0;
             string relativePath = Path.Combine(hash[..2], hash);
             string target = ResolveRelativePath(Path.Combine(MinecraftDirectory, "assets", "objects"), relativePath);
