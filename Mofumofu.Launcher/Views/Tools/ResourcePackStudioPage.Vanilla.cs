@@ -75,6 +75,13 @@ internal sealed partial class ResourcePackStudioPage
         base.OnDetachedFromVisualTree(e);
         _autoSaveTimer.Stop();
         _deleteConfirmTimer.Stop();
+        if (!_busy && _textDirty && _textFilePath.Length > 0)
+        {
+            // LRU 淘汰/离开页面不会再给用户确认机会：先把编辑器里的未保存文本写回项目，
+            // 再走下面的草稿保存，避免随页面销毁直接丢失。
+            SaveTextFile();
+        }
+
         if (_dirty && !_busy)
         {
             _ = SaveCurrentDraftAsync(false);

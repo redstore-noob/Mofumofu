@@ -22,6 +22,7 @@ public sealed class HeadlessTestApp : Application
         });
 
         Styles.Add(new StyleInclude(new Uri("avares://NekoUI/")) { Source = new Uri("avares://NekoUI/Themes/NekoTheme.axaml") });
+        Styles.Add(new StyleInclude(new Uri("avares://AvaloniaEdit/")) { Source = new Uri("avares://AvaloniaEdit/Themes/Simple/AvaloniaEdit.xaml") });
         Styles.Add(new StyleInclude(new Uri("avares://Mofumofu.Launcher/")) { Source = new Uri("avares://Mofumofu.Launcher/Styles/AppStyles.axaml") });
         Styles.Add(new StyleInclude(new Uri("avares://Mofumofu.Launcher/")) { Source = new Uri("avares://Mofumofu.Launcher/Styles/AgentChatStyles.axaml") });
     }

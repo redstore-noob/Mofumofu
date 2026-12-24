@@ -1357,14 +1357,14 @@ public sealed class CommandGeneratorPage : UserControl
     private Control BuildNbtSection()
     {
         var nameBox = new TextBox { PlaceholderText = "Mofu", FontSize = 12.5, Height = 32 };
-        var rawBox = new TextBox
+        var rawBox = new CodeEditor
         {
             PlaceholderText = L.T("Creator.Command.Nbt.RawHint", "例如 Health:40f, Tame:1b"),
-            FontSize = 12.5,
-            MinHeight = 32,
-            AcceptsReturn = true,
-            TextWrapping = TextWrapping.Wrap,
+            Height = 96,
+            WordWrap = true,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
         };
+        rawBox.SetLanguage(CodeLanguage.Snbt);
 
         var noAi = new CheckBox { Content = L.T("Creator.Command.Nbt.NoAi", "无 AI"), FontSize = 12.5 };
         var invulnerable = new CheckBox { Content = L.T("Creator.Command.Nbt.Invulnerable", "无敌"), FontSize = 12.5 };

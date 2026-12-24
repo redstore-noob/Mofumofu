@@ -374,6 +374,25 @@ public static class ThemeManager
         }
 
         ApplyPanelOpacity();
+        ApplyAvaloniaEditHostColors();
+    }
+
+    /// <summary>
+    /// AvaloniaEdit 12 的 Simple 主题里，CompletionWindow / SearchPanel 的底色笔刷绑定了
+    /// DynamicResource ThemeBackgroundColor / ThemeBorderLowColor / HighlightColor（原 Fluent 键）。
+    /// 这几个是 Color 资源（不是画刷），不能走 ApplyPalette 的画刷路径，只能从刚应用完的
+    /// Neko 画刷取色后写到 Application.Resources。
+    /// </summary>
+    private static void ApplyAvaloniaEditHostColors()
+    {
+        if (Application.Current is not { } app) return;
+
+        if (ThemeTokens.Find("NekoSurfaceBrush") is ISolidColorBrush background)
+            app.Resources["ThemeBackgroundColor"] = background.Color;
+        if (ThemeTokens.Find("NekoBorderSubtleBrush") is ISolidColorBrush border)
+            app.Resources["ThemeBorderLowColor"] = border.Color;
+        if (ThemeTokens.Find("NekoAccentBrush") is ISolidColorBrush accent)
+            app.Resources["HighlightColor"] = accent.Color;
     }
 
     /// <summary>

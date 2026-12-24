@@ -845,13 +845,13 @@ public sealed class AgentSettingsPanel : UserControl
         panel.Children.Add(MofuDialog.Message(
             L.T("Agent.Settings.Mcp.ImportHint", "粘贴 mcpServers 配置 JSON（Claude Desktop / Cursor / VS Code 那种格式都行）：")));
 
-        var box = new TextBox
+        var box = new CodeEditor
         {
-            AcceptsReturn = true,
             Height = 260,
-            TextWrapping = TextWrapping.NoWrap,
+            WordWrap = false,
             PlaceholderText = "{ \"mcpServers\": { \"名字\": { \"command\": \"...\", \"args\": [] } } }",
         };
+        box.SetLanguage(CodeLanguage.Json);
         panel.Children.Add(box);
 
         var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(panel));

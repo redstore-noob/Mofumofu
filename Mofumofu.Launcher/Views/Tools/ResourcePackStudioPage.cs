@@ -839,12 +839,12 @@ internal sealed partial class ResourcePackStudioPage : UserControl
 
     private static void WritePackMetaToProject(ResourcePackProject project)
     {
-        string name = string.IsNullOrWhiteSpace(project.Name) ? ResourcePackMake.DefaultPackName : project.Name;
-        string description = string.IsNullOrWhiteSpace(project.Description) ? name : project.Description;
         int? minimum = project.MinimumFormat > 0 && project.MinimumFormat != project.PackFormat
             ? project.MinimumFormat
             : null;
-        ResourcePackMake.WritePackMeta(project, project.PackFormat, description, minimum);
+        // 不要把空描述直接替换成名称：文本编辑器里对象形式的 description 读不回字符串，
+        // 交给 WritePackMeta 在合并既有 pack.mcmeta 时决定保留原值还是使用名称兜底。
+        ResourcePackMake.WritePackMeta(project, project.PackFormat, project.Description, minimum);
     }
 
     private async Task ReloadDraftListAsync(string? selectId)
@@ -891,6 +891,16 @@ internal sealed partial class ResourcePackStudioPage : UserControl
             return;
         }
 
+        if (_textDirty && _textFilePath.Length > 0)
+        {
+            _suppressDraftSelection = true;
+            _draftCombo.SelectedIndex = FindDraftIndex(_draftId);
+            _suppressDraftSelection = false;
+            string pendingTargetId = targetId;
+            ShowTextUnsavedDialog(() => SelectDraftAfterUnsavedPrompt(pendingTargetId));
+            return;
+        }
+
         _busy = true;
         UpdateBusyUi();
         try
@@ -910,6 +920,13 @@ internal sealed partial class ResourcePackStudioPage : UserControl
 
             _project = ResourcePackMake.ProjectFromDraft(draft);
             _draftId = targetId;
+            int selectedDraftIndex = FindDraftIndex(targetId);
+            if (selectedDraftIndex >= 0)
+            {
+                _suppressDraftSelection = true;
+                _draftCombo.SelectedIndex = selectedDraftIndex;
+                _suppressDraftSelection = false;
+            }
             SyncProjectMetaFromPack();
             if (ResourcePackMake.GetFile(_project, ResourcePackMake.PackMetaName) is null)
             {
@@ -937,6 +954,33 @@ internal sealed partial class ResourcePackStudioPage : UserControl
         }
     }
 
+    private int FindDraftIndex(string id)
+    {
+        for (int i = 0; i < _drafts.Count; i++)
+        {
+            if (string.Equals(_drafts[i].Id, id, StringComparison.Ordinal))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private void SelectDraftAfterUnsavedPrompt(string targetId)
+    {
+        int index = FindDraftIndex(targetId);
+        if (index < 0)
+        {
+            return;
+        }
+
+        _suppressDraftSelection = true;
+        _draftCombo.SelectedIndex = index;
+        _suppressDraftSelection = false;
+        _ = OnDraftSelectionChangedAsync();
+    }
+
     private async Task SaveCurrentDraftAsync(bool explicitSave)
     {
         if (_busy)
@@ -945,6 +989,11 @@ internal sealed partial class ResourcePackStudioPage : UserControl
         }
 
         _autoSaveTimer.Stop();
+        if (!FlushPendingTextEdits())
+        {
+            return;
+        }
+
         try
         {
             if (explicitSave)
@@ -987,7 +1036,6 @@ internal sealed partial class ResourcePackStudioPage : UserControl
             _suppressUi = false;
         }
 
-        WritePackMetaToProject();
         string targetId = _draftId.Length > 0 ? _draftId : ResourcePackMake.NewDraftId();
         string id = await ResourcePackMake.SaveDraftSlotAsync(_project, targetId);
         _draftId = id;
@@ -1007,6 +1055,11 @@ internal sealed partial class ResourcePackStudioPage : UserControl
             return;
         }
 
+        if (!FlushPendingTextEdits())
+        {
+            return;
+        }
+
         try
         {
             await SaveCurrentDraftCoreAsync();
@@ -1021,6 +1074,12 @@ internal sealed partial class ResourcePackStudioPage : UserControl
     {
         if (_busy)
         {
+            return;
+        }
+
+        if (_textDirty && _textFilePath.Length > 0)
+        {
+            ShowTextUnsavedDialog(() => _ = CreateNewDraftAsync());
             return;
         }
 
@@ -1086,6 +1145,17 @@ internal sealed partial class ResourcePackStudioPage : UserControl
         }
 
         ResetDeleteConfirm();
+        if (_textDirty && _textFilePath.Length > 0)
+        {
+            ShowTextUnsavedDialog(() => _ = DeleteCurrentDraftCoreAsync(), offerSave: false);
+            return;
+        }
+
+        await DeleteCurrentDraftCoreAsync();
+    }
+
+    private async Task DeleteCurrentDraftCoreAsync()
+    {
         _busy = true;
         UpdateBusyUi();
         _autoSaveTimer.Stop();
@@ -1215,15 +1285,47 @@ internal sealed partial class ResourcePackStudioPage : UserControl
             return;
         }
 
+        if (_textDirty && _textFilePath.Length > 0)
+        {
+            string pendingPath = file.Path;
+            int previousIndex = _visibleFiles.FindIndex(item =>
+                string.Equals(item.Path, _textFilePath, StringComparison.OrdinalIgnoreCase));
+            _suppressFileSelection = true;
+            _fileList.SelectedIndex = previousIndex;
+            _suppressFileSelection = false;
+            ShowTextUnsavedDialog(() => SelectFileAfterUnsavedPrompt(pendingPath));
+            return;
+        }
+
+        SelectFileFromList(file);
+    }
+
+    private void SelectFileFromList(ResourcePackFile file)
+    {
         _selectedFilePath = file.Path;
         _deleteFileButton.IsEnabled = !_busy;
         OpenFileInEditor(file);
+    }
+
+    private void SelectFileAfterUnsavedPrompt(string path)
+    {
+        int index = _visibleFiles.FindIndex(item => string.Equals(item.Path, path, StringComparison.OrdinalIgnoreCase));
+        if (index < 0)
+        {
+            return;
+        }
+
+        _suppressFileSelection = true;
+        _fileList.SelectedIndex = index;
+        _suppressFileSelection = false;
+        SelectFileFromList(_visibleFiles[index]);
     }
 
     private void OpenFileInEditor(ResourcePackFile file)
     {
         if (file.Path.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
         {
+            ClearTextEditor();
             try
             {
                 byte[] bytes = ResourcePackMake.ReadFileBytes(_project, file.Path);
@@ -1259,6 +1361,18 @@ internal sealed partial class ResourcePackStudioPage : UserControl
         }
 
         string path = _selectedFilePath;
+        if (_textDirty && _textFilePath.Length > 0 &&
+            string.Equals(_textFilePath, path, StringComparison.OrdinalIgnoreCase))
+        {
+            ShowTextUnsavedDialog(() => DeleteSelectedFileCore(path), offerSave: false);
+            return;
+        }
+
+        DeleteSelectedFileCore(path);
+    }
+
+    private void DeleteSelectedFileCore(string path)
+    {
         if (!ResourcePackMake.RemoveFile(_project, path))
         {
             return;
@@ -1547,6 +1661,12 @@ internal sealed partial class ResourcePackStudioPage : UserControl
             return false;
         }
 
+        if (_textDirty && _textFilePath.Length > 0)
+        {
+            ShowTextUnsavedDialog(() => _ = ImportPathAsync(path));
+            return false;
+        }
+
         _busy = true;
         UpdateBusyUi();
         try
@@ -1643,6 +1763,11 @@ internal sealed partial class ResourcePackStudioPage : UserControl
             return null;
         }
 
+        if (!FlushPendingTextEdits())
+        {
+            return null;
+        }
+
         _busy = true;
         UpdateBusyUi();
         _exportProgress.IsVisible = true;
@@ -1650,7 +1775,6 @@ internal sealed partial class ResourcePackStudioPage : UserControl
         Stopwatch stopwatch = Stopwatch.StartNew();
         try
         {
-            WritePackMetaToProject();
             UpdateMetaPreview();
             RefreshInspector();
             _exportProgress.Value = 10;
@@ -1684,6 +1808,13 @@ internal sealed partial class ResourcePackStudioPage : UserControl
             _busy = false;
             _exportProgress.IsVisible = false;
             UpdateBusyUi();
+            if (_dirty && _initialized && !_autoSaveTimer.IsEnabled)
+            {
+                // 导出前 flush 文本会 MarkDirty 并启动自动保存计时器；导出期间计时器可能已经空跑一次。
+                // 导出结束后还有未落盘改动时重新安排一次自动保存。
+                _autoSaveTimer.Stop();
+                _autoSaveTimer.Start();
+            }
         }
     }
 

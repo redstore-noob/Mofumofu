@@ -77,6 +77,28 @@
 
 
         <FontFamily x:Key="NekoMonoFontFamily">avares://NekoUI/Assets/Fonts#JetBrains Mono, avares://NekoUI/Assets/Fonts#Neko Rounded SC, avares://NekoUI/Assets/Fonts#Neko Rounded Fallback, Consolas, Cascadia Mono, monospace</FontFamily>
+        <!-- AvaloniaEdit 12 的 Simple 主题把 SearchPanel 字号/字体声明成延迟 StaticResource，
+             默认假定宿主还挂着 FluentTheme 的这两个键。NekoUI 主题不挂 FluentTheme，
+             所以由启动器用量身的值补齐；否则第一次 ApplyTemplate 会抛 Static resource not found。 -->
+        <x:Double x:Key="FontSizeNormal">14</x:Double>
+        <FontFamily x:Key="ContentControlThemeFontFamily">avares://NekoUI/Assets/Fonts#Quicksand, avares://NekoUI/Assets/Fonts#Neko Rounded SC, avares://NekoUI/Assets/Fonts#Neko Rounded Fallback, Microsoft YaHei UI, Microsoft YaHei, PingFang SC</FontFamily>
+        <!-- AvaloniaEdit 12 的 Simple 主题里 CompletionWindow / ToolTip / SearchPanel 还引用
+             Avalonia 11 FluentTheme 的宿主资源键（Theme*Color/Brush、ToolTip* 等），NekoUI
+             不挂 FluentTheme，所以这里用 Neko 的初始深色值补齐。ThemeManager.ApplyPalette
+             会按主题色板就地更新其中同为画刷的键，并在应用资源里同步三个颜色键。
+             缺这些键时第一次打开补全窗会抛 Static resource ... not found。 -->
+        <SolidColorBrush x:Key="ThemeBackgroundBrush" Color="#0A0E15" />
+        <SolidColorBrush x:Key="ThemeForegroundColor" Color="#E9EEF6" />
+        <SolidColorBrush x:Key="ThemeBorderMidBrush" Color="#24FFFFFF" />
+        <SolidColorBrush x:Key="ToolTipBackground" Color="#121A24" />
+        <SolidColorBrush x:Key="ToolTipForeground" Color="#E9EEF6" />
+        <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#24FFFFFF" />
+        <Color x:Key="ThemeBackgroundColor">#0A0E15</Color>
+        <Color x:Key="ThemeBorderLowColor">#24FFFFFF</Color>
+        <Color x:Key="HighlightColor">#8296E6</Color>
+        <Thickness x:Key="ThemeBorderThickness">1</Thickness>
+        <Thickness x:Key="ToolTipBorderThemeThickness">1</Thickness>
+        <x:Double x:Key="ControlContentThemeFontSize">14</x:Double>
 
         <ControlTheme x:Key="NavButtonTheme" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />

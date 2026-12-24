@@ -74,6 +74,15 @@ public sealed class ThemePalette
         tokens["NekoWarningBrush"] = [light ? "#B9791A" : "#F2AE49"];
         tokens["NekoInfoBrush"] = [light ? "#2C7FC0" : "#5AA9E6"];
 
+        // AvaloniaEdit 12 Simple 主题（补全窗 / 搜索面板 / ToolTip）引用的 Avalonia 11
+        // FluentTheme 宿主键：复用 Neko 的同一套主题色，切换深浅色时随 ApplyPalette 一起更新。
+        tokens["ThemeBackgroundBrush"] = tokens["NekoSurfaceBrush"];
+        tokens["ThemeForegroundColor"] = tokens["NekoTextBrush"];
+        tokens["ThemeBorderMidBrush"] = tokens["NekoBorderBrush"];
+        tokens["ToolTipBackground"] = tokens["NekoDialogSolidBrush"];
+        tokens["ToolTipForeground"] = tokens["NekoTextBrush"];
+        tokens["ToolTipBorderBrush"] = tokens["NekoBorderBrush"];
+
         return new ThemePalette(light, accent, tokens);
     }
 

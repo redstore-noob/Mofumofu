@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace MofuCore.Tools;
@@ -194,7 +195,76 @@ public class ResourcePackMake
 
     public static ResourcePackFile WritePackMeta(ResourcePackProject project, int packFormat, string description, int? minimumFormat = null)
     {
-        return AddTextFile(project, PackMetaName, CreatePackMetaJson(packFormat, description, minimumFormat));
+        ArgumentNullException.ThrowIfNull(project);
+        int effectiveFormat = packFormat <= 0 ? 34 : packFormat;
+        string fallbackDescription = string.IsNullOrWhiteSpace(project.Name) ? DefaultPackName : project.Name.Trim();
+        string text = CreatePackMetaJson(effectiveFormat, description, minimumFormat);
+
+        // 文本编辑器可以直接改 pack.mcmeta。设置页只维护 pack_format / description，
+        // 其余字段（overlays、filter、文本组件形式的 description、supported_formats 数组等）
+        // 必须原样保留，不能因为一次保存或改版本号就被最小模板覆盖。
+        ResourcePackFile? existing = GetFile(project, PackMetaName);
+        if (existing is not null && !string.IsNullOrWhiteSpace(existing.Text))
+        {
+            string? merged = TryMergePackMeta(existing.Text, effectiveFormat, description, fallbackDescription, minimumFormat);
+            if (merged is not null)
+            {
+                text = merged;
+            }
+        }
+
+        return AddTextFile(project, PackMetaName, text);
+    }
+
+    private static string? TryMergePackMeta(
+        string source,
+        int packFormat,
+        string description,
+        string fallbackDescription,
+        int? minimumFormat)
+    {
+        try
+        {
+            if (JsonNode.Parse(source) is not JsonObject root || root["pack"] is not JsonObject pack)
+            {
+                return null;
+            }
+
+            pack["pack_format"] = packFormat;
+            if (!string.IsNullOrWhiteSpace(description))
+            {
+                pack["description"] = description;
+            }
+            else if (!pack.ContainsKey("description") ||
+                     pack["description"] is JsonValue existingDescription &&
+                     existingDescription.TryGetValue<string>(out _))
+            {
+                // 旧行为：描述留空时用资源包名称兜底。对象/数组形式的 description 属于自定义内容，
+                // 留空保存设置时不能把它改成字符串。
+                pack["description"] = fallbackDescription;
+            }
+
+            if (!pack.ContainsKey("supported_formats") &&
+                minimumFormat is > 0 &&
+                minimumFormat.Value != packFormat)
+            {
+                pack["supported_formats"] = new JsonObject
+                {
+                    ["min_inclusive"] = minimumFormat.Value,
+                    ["max_inclusive"] = packFormat,
+                };
+            }
+
+            return root.ToJsonString(new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+            });
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     public static ResourcePackFile SetIcon(ResourcePackProject project, byte[] pngBytes)
