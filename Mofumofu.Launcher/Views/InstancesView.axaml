@@ -349,7 +349,7 @@
             <Border x:Name="DetailPanel" Grid.Column="1" Classes="card" Padding="18">
                 <Grid RowDefinitions="Auto,Auto,*">
                     <Border Grid.Row="0" Classes="card-soft" Padding="14">
-                        <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*">
+                        <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*">
                             <Border Grid.Row="0" Grid.Column="0" Width="50" Height="50"
                                     VerticalAlignment="Center"
                                     CornerRadius="{DynamicResource ShapeIconContainer}" Background="{DynamicResource NekoFieldBrush}">
@@ -405,30 +405,6 @@
                                     </StackPanel>
                                 </Button>
                             </WrapPanel>
-
-                            <!-- 关键信息：存档数量 / 上次游玩 / 游玩时间（内存与 Java 在各自的标签页里） -->
-                            <Grid Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
-                                  ColumnDefinitions="*,*,*" Margin="0,14,0,0">
-                                <StackPanel Spacing="1">
-                                    <TextBlock Text="{DynamicResource L.Instances.Detail.Worlds}" Classes="caption" />
-                                    <TextBlock x:Name="DetailWorldCountValue" Text="—"
-                                               FontSize="12.5" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource NekoTextBrush}" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Spacing="1">
-                                    <TextBlock Text="{DynamicResource L.Instances.Detail.LastPlayed}" Classes="caption" />
-                                    <TextBlock x:Name="DetailLastPlayedValue" Text="—"
-                                               FontSize="12.5" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource NekoTextBrush}"
-                                               TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="2" Spacing="1">
-                                    <TextBlock Text="{DynamicResource L.Instances.Detail.Playtime}" Classes="caption" />
-                                    <TextBlock x:Name="DetailPlaytimeValue" Text="—"
-                                               FontSize="12.5" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource NekoTextBrush}" />
-                                </StackPanel>
-                            </Grid>
                         </Grid>
                     </Border>
 

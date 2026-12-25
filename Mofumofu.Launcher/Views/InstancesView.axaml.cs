@@ -760,15 +760,11 @@ public partial class InstancesView : UserControl, IRetainedPage
     {
         if (!ReferenceEquals(_current, info)) return;
 
-        // 关键信息三件套：存档数量 / 上次游玩 / 游玩时间，都从实例的 saves 目录现读
+        // 概览页的关键信息：存档数量 / 上次游玩 / 游玩时间，都从实例的 saves 目录现读
         InstanceActivityInfo activity = ReadActivity(info);
         string playtime = FormatPlaytime(activity.Playtime);
         string lastPlayed = activity.LastPlayed?.ToString("yyyy-MM-dd HH:mm")
                             ?? L.T("Instances.Detail.Unknown", "未记录");
-
-        DetailWorldCountValue.Text = L.T("Instances.Count.Units", "{0} 个", activity.WorldCount);
-        DetailLastPlayedValue.Text = lastPlayed;
-        DetailPlaytimeValue.Text = playtime;
 
         StatPlaytime.Text = playtime;
         StatMods.Text = L.T("Instances.Count.Units", "{0} 个", info.ModCount);

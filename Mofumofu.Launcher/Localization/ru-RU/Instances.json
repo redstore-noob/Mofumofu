@@ -29,7 +29,6 @@
   "Instances.Detail.Stop": "Остановить игру",
   "Instances.Detail.Memory": "Выделение памяти",
   "Instances.Detail.Java": "Среда Java",
-  "Instances.Detail.LastPlayed": "Последняя игра",
   "Instances.Detail.MemoryValue": "{0} МБ",
   "Instances.Detail.JavaCustom": "Своя Java",
   "Instances.Detail.Unknown": "Нет данных",
@@ -221,8 +220,6 @@
   "Instances.Worlds.Import.NoLevel": "В ZIP не найден level.dat (должен лежать в корне архива или в единственной вложенной папке)",
   "Instances.Worlds.Import.Title": "Выберите ZIP мира для импорта",
   "Instances.Worlds.Rewind": "Лента Rewind",
-  "Instances.Detail.Worlds": "Миров",
-  "Instances.Detail.Playtime": "Время игры",
   "Instances.Playtime.LessThanMinute": "Меньше 1 минуты",
   "Instances.Playtime.Minutes": "{0} мин",
   "Instances.Playtime.HoursMinutes": "{0} ч {1} мин"

@@ -29,7 +29,6 @@
   "Instances.Detail.Stop": "Spiel stoppen",
   "Instances.Detail.Memory": "RAM-Zuteilung",
   "Instances.Detail.Java": "Java-Laufzeitumgebung",
-  "Instances.Detail.LastPlayed": "Zuletzt gespielt",
   "Instances.Detail.MemoryValue": "{0} MB",
   "Instances.Detail.JavaCustom": "Eigenes Java",
   "Instances.Detail.Unknown": "Nicht aufgezeichnet",
@@ -221,8 +220,6 @@
   "Instances.Worlds.Import.NoLevel": "level.dat wurde im ZIP nicht gefunden (muss im Wurzelverzeichnis oder im einzigen Unterordner liegen)",
   "Instances.Worlds.Import.Title": "Zu importierende Welt-ZIP wählen",
   "Instances.Worlds.Rewind": "Rewind-Zeitleiste",
-  "Instances.Detail.Worlds": "Welten",
-  "Instances.Detail.Playtime": "Spielzeit",
   "Instances.Playtime.LessThanMinute": "Unter 1 Minute",
   "Instances.Playtime.Minutes": "{0} Min.",
   "Instances.Playtime.HoursMinutes": "{0} Std. {1} Min."

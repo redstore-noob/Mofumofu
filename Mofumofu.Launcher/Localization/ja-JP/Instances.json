@@ -29,7 +29,6 @@
   "Instances.Detail.Stop": "ゲームを停止",
   "Instances.Detail.Memory": "メモリ割り当て",
   "Instances.Detail.Java": "Java ランタイム",
-  "Instances.Detail.LastPlayed": "最終プレイ",
   "Instances.Detail.MemoryValue": "{0} MB",
   "Instances.Detail.JavaCustom": "カスタム Java",
   "Instances.Detail.Unknown": "記録なし",
@@ -221,8 +220,6 @@
   "Instances.Worlds.Import.NoLevel": "ZIP 内に level.dat が見つかりません（アーカイブ直下か唯一のサブフォルダに置く必要があります）",
   "Instances.Worlds.Import.Title": "読み込むワールド ZIP を選択",
   "Instances.Worlds.Rewind": "Rewind タイムライン",
-  "Instances.Detail.Worlds": "セーブ数",
-  "Instances.Detail.Playtime": "プレイ時間",
   "Instances.Playtime.LessThanMinute": "1 分未満",
   "Instances.Playtime.Minutes": "{0} 分",
   "Instances.Playtime.HoursMinutes": "{0} 時間 {1} 分"
