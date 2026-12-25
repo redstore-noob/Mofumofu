@@ -1,12 +1,15 @@
 using System.Diagnostics;
-using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 using MofuCore.Config;
 using MofuCore.Download;
+using MofuCore.Download.Minecraft;
+
 namespace MofuCore.Java;
 
 /// <summary>安装目录为 {游戏目录}/runtime/{组件}/{平台}，与官方启动器一致。</summary>
@@ -15,41 +18,31 @@ public class JavaDownload
     public const string DefaultAllManifestUrl =
         "https://launchermeta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json";
 
+    internal const string RuntimeFileCacheDirectoryName = ".mofu-cache";
+    private const string BackupPrefix = ".mofu-backup-";
+    private const string StagingPrefix = ".mofu-staging-";
+    private const string MarkerFileName = ".mofu-java-runtime.json";
+
     private const int MaximumParallelDownloads = 8;
     private static readonly TimeSpan CacheTtl = NetworkDefaults.CacheTtl;
     private static readonly TimeSpan ProgressInterval = TimeSpan.FromMilliseconds(200);
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(30) };
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     private static readonly object __cacheLock = new();
     private static IReadOnlyList<MojangJavaRuntime>? __cachedRuntimes;
     private static DateTimeOffset __cachedAt;
 
+    private static readonly object InstallGatesLock = new();
+    private static readonly Dictionary<string, SemaphoreSlim> InstallGates = new(StringComparer.OrdinalIgnoreCase);
+
     public static string PlatformKey
     {
         get
         {
-            string architecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant();
-            bool arm64 = architecture.Contains("arm64", StringComparison.Ordinal);
-            bool x86 = architecture is "x86" or "x86_32" or "x86_64";
-
-            if (OperatingSystem.IsWindows())
-            {
-                return arm64 ? "windows-arm64" : x86 ? "windows-x86" : "windows-x64";
-            }
-
-            if (OperatingSystem.IsMacOS())
-            {
-                return arm64 ? "mac-os-arm64" : "mac-os";
-            }
-
-            // Mojang 清单目前没有 linux-arm64 条目：返回该键会得到空的可用列表，
-            // 比误装 x86_64 运行时（在 ARM64 上无法执行）更诚实；ARM64 应走供应商 Java。
-            if (arm64)
-            {
-                return "linux-arm64";
-            }
-            return x86 ? "linux-i386" : "linux";
+            OSPlatform os = OperatingSystem.IsWindows()
+                ? OSPlatform.Windows
+                : OperatingSystem.IsMacOS() ? OSPlatform.OSX : OSPlatform.Linux;
+            return TryGetPlatformKey(os, RuntimeInformation.ProcessArchitecture) ?? "unsupported";
         }
     }
 
@@ -60,14 +53,59 @@ public class JavaDownload
             string osName = OperatingSystem.IsWindows()
                 ? "Windows"
                 : OperatingSystem.IsMacOS() ? "macOS" : "Linux";
-            string architecture = PlatformKey switch
+            string architecture = RuntimeInformation.ProcessArchitecture switch
             {
-                "windows-arm64" or "mac-os-arm64" or "linux-arm64" => OperatingSystem.IsMacOS() ? "Apple Silicon" : "ARM64",
-                "windows-x86" or "linux-i386" => "x86",
-                _ => "x64",
+                Architecture.Arm64 => OperatingSystem.IsMacOS() ? "Apple Silicon" : "ARM64",
+                Architecture.X86 => "x86",
+                Architecture.X64 => "x64",
+                Architecture.Arm => "ARM",
+                _ => RuntimeInformation.ProcessArchitecture.ToString(),
             };
             return osName + " " + architecture;
         }
+    }
+
+    /// <summary>
+    /// 把操作系统与进程架构映射为 Mojang all.json 的平台键。
+    /// 只返回确实有对应运行时条目的组合；其余返回 null，避免把 x86 / ARM32 误当成 x64 下载无法执行的运行时。
+    /// </summary>
+    internal static string? TryGetPlatformKey(OSPlatform os, Architecture architecture)
+    {
+        if (os == OSPlatform.Windows)
+        {
+            return architecture switch
+            {
+                Architecture.X64 => "windows-x64",
+                Architecture.X86 => "windows-x86",
+                Architecture.Arm64 => "windows-arm64",
+                _ => null,
+            };
+        }
+
+        if (os == OSPlatform.OSX)
+        {
+            return architecture switch
+            {
+                Architecture.X64 => "mac-os",
+                Architecture.Arm64 => "mac-os-arm64",
+                _ => null,
+            };
+        }
+
+        if (os == OSPlatform.Linux)
+        {
+            // Mojang 清单目前没有 linux-arm64 条目：返回该键会得到空的可用列表，
+            // 比误装 x86_64 运行时（在 ARM64 上无法执行）更诚实；ARM64 应走供应商 Java。
+            return architecture switch
+            {
+                Architecture.X64 => "linux",
+                Architecture.X86 => "linux-i386",
+                Architecture.Arm64 => "linux-arm64",
+                _ => null,
+            };
+        }
+
+        return null;
     }
 
     public static string GetRuntimeDirectory(string gameDirectory)
@@ -75,75 +113,37 @@ public class JavaDownload
         return Path.Combine(gameDirectory, "runtime");
     }
 
+    /// <summary>
+    /// 获取 Mojang 运行时清单。默认源会走 <see cref="JavaMirrorResolver"/> 候选（镜像 → 官方回退），
+    /// 并写入带 ETag 复核的磁盘缓存；<paramref name="offline"/> 为 true 时只读缓存。
+    /// </summary>
     public static async Task<IReadOnlyList<MojangJavaRuntime>> GetAvailableAsync(
         string? allManifestUrl = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool offline = false)
     {
         string url = string.IsNullOrWhiteSpace(allManifestUrl) ? DefaultAllManifestUrl : allManifestUrl.Trim();
-        if (string.Equals(url, DefaultAllManifestUrl, StringComparison.Ordinal) && TryGetCached(out IReadOnlyList<MojangJavaRuntime>? cached))
+        if (string.Equals(url, DefaultAllManifestUrl, StringComparison.Ordinal) &&
+            TryGetCached(out IReadOnlyList<MojangJavaRuntime>? cached))
         {
             return cached!;
         }
 
-        string json;
+        List<MojangJavaRuntime> sorted;
         try
         {
-            json = await Http.GetStringAsync(url, cancellationToken).ConfigureAwait(false);
+            sorted = await JavaHttpCache.GetAsync(
+                url,
+                "runtime-all-manifest|" + url,
+                ParseAllManifest,
+                allowStaleOnError: true,
+                cancellationToken,
+                offline).ConfigureAwait(false);
         }
-        catch (HttpRequestException e)
+        catch (InvalidOperationException e) when (!e.Message.StartsWith("获取 Java 运行时清单失败", StringComparison.Ordinal))
         {
             throw new InvalidOperationException("获取 Java 运行时清单失败：" + e.Message, e);
         }
-        catch (TaskCanceledException e) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw new InvalidOperationException("获取 Java 运行时清单超时。", e);
-        }
-
-        Dictionary<string, Dictionary<string, List<AllManifestEntry>>>? manifest;
-        try
-        {
-            manifest = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, List<AllManifestEntry>>>>(json, JsonOptions);
-        }
-        catch (JsonException e)
-        {
-            throw new InvalidOperationException("Java 运行时清单格式错误：" + e.Message, e);
-        }
-
-        List<MojangJavaRuntime> result = [];
-        if (manifest is not null && manifest.TryGetValue(PlatformKey, out Dictionary<string, List<AllManifestEntry>>? components)
-            && components is not null)
-        {
-            foreach (KeyValuePair<string, List<AllManifestEntry>> component in components)
-            {
-                if (component.Value is null)
-                {
-                    continue;
-                }
-
-                AllManifestEntry? entry = component.Value.FirstOrDefault();
-                if (entry is null || entry.Manifest is null || entry.Version is null ||
-                    string.IsNullOrWhiteSpace(entry.Manifest.Url))
-                {
-                    continue;
-                }
-
-                int? majorVersion = ParseMajorVersion(entry.Version.Name);
-                result.Add(new MojangJavaRuntime
-                {
-                    Component = component.Key,
-                    VersionName = entry.Version.Name,
-                    Released = entry.Version.Released,
-                    ManifestUrl = entry.Manifest.Url,
-                    ManifestSha1 = entry.Manifest.Sha1,
-                    MajorVersion = majorVersion,
-                });
-            }
-        }
-
-        List<MojangJavaRuntime> sorted = result
-            .OrderByDescending(runtime => runtime.MajorVersion ?? 0)
-            .ThenBy(runtime => runtime.Component, StringComparer.Ordinal)
-            .ToList();
 
         if (string.Equals(url, DefaultAllManifestUrl, StringComparison.Ordinal))
         {
@@ -163,13 +163,44 @@ public class JavaDownload
         {
             __cachedRuntimes = null;
         }
+
+        JavaDownloadCache.ClearSharedCache();
+    }
+
+    /// <summary>仅供测试：清空内存中的清单缓存，模拟应用重启后只依赖磁盘缓存 / 离线回退。</summary>
+    internal static void ClearMemoryCacheForTests()
+    {
+        lock (__cacheLock)
+        {
+            __cachedRuntimes = null;
+        }
     }
 
     public static async Task<InstalledJavaRuntime> InstallAsync(
         string component,
         string gameDirectory,
         IProgress<JavaRuntimeInstallProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        await InstallCoreAsync(component, gameDirectory, offline: false, progress, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>
+    /// 安装 Mojang Java 运行时；<paramref name="offline"/> 为 true 时只使用本地缓存
+    /// （清单、组件清单与运行时文件缓存），完全不发起网络请求。缓存不完整时抛出异常。
+    /// </summary>
+    public static async Task<InstalledJavaRuntime> InstallAsync(
+        string component,
+        string gameDirectory,
+        bool offline,
+        IProgress<JavaRuntimeInstallProgress>? progress = null,
+        CancellationToken cancellationToken = default) =>
+        await InstallCoreAsync(component, gameDirectory, offline, progress, cancellationToken).ConfigureAwait(false);
+
+    private static async Task<InstalledJavaRuntime> InstallCoreAsync(
+        string component,
+        string gameDirectory,
+        bool offline,
+        IProgress<JavaRuntimeInstallProgress>? progress,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(component))
         {
@@ -181,7 +212,7 @@ public class JavaDownload
             throw new ArgumentException("游戏目录不能为空。", nameof(gameDirectory));
         }
 
-        IReadOnlyList<MojangJavaRuntime> available = await GetAvailableAsync(null, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<MojangJavaRuntime> available = await GetAvailableAsync(null, cancellationToken, offline).ConfigureAwait(false);
         MojangJavaRuntime? selected = available.FirstOrDefault(runtime =>
             string.Equals(runtime.Component, component.Trim(), StringComparison.OrdinalIgnoreCase));
         if (selected is null)
@@ -189,90 +220,151 @@ public class JavaDownload
             throw new InvalidOperationException($"当前平台没有名为 {component} 的 Java 运行时。");
         }
 
-        RuntimeManifest manifest = await FetchManifestAsync(selected.ManifestUrl, selected.ManifestSha1, cancellationToken).ConfigureAwait(false);
-        string runtimeRoot = Path.Combine(GetRuntimeDirectory(Path.GetFullPath(gameDirectory.Trim())), selected.Component, PlatformKey);
-        Directory.CreateDirectory(runtimeRoot);
-
-        List<KeyValuePair<string, RuntimeFile>> files = manifest.Files
-            .Where(pair => pair.Value is not null && string.Equals(pair.Value.Type, "file", StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        long totalBytes = files.Sum(pair => pair.Value.Downloads?.Raw?.Size ?? 0);
-        int totalFiles = files.Count;
-
-        int completedFiles = 0;
-        long completedBytes = 0;
-        long lastReportTicks = -ProgressInterval.Ticks;
-        Stopwatch stopwatch = Stopwatch.StartNew();
-        object reportLock = new();
-
-        ReportProgress(progress, "正在准备 Java 运行时", 0, totalBytes, stopwatch, 0, totalFiles);
-
-        using SemaphoreSlim gate = new(MaximumParallelDownloads, MaximumParallelDownloads);
-        Task[] tasks = files.Select(pair => Task.Run(async () =>
+        // 组件名来自远端清单，会拼进本地路径；只接受安全字符，防止路径穿越。
+        if (!IsSafeComponentName(selected.Component))
         {
-            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            throw new InvalidDataException("Java 运行时清单包含非法的组件名：" + selected.Component);
+        }
+
+        string platform = PlatformKey;
+        if (string.Equals(platform, "unsupported", StringComparison.Ordinal))
+        {
+            throw new PlatformNotSupportedException("当前平台 / 架构没有可用的 Mojang Java 运行时下载。");
+        }
+
+        RuntimeManifest manifest = await FetchManifestAsync(selected.ManifestUrl, selected.ManifestSha1, offline, cancellationToken).ConfigureAwait(false);
+
+        // 先完整校验清单（路径、SHA-1、URL、重复项），任何一项非法都在发起下载前拒绝。
+        List<RuntimeFileEntry> entries = BuildEntries(manifest);
+
+        string runtimeBase = GetRuntimeDirectory(Path.GetFullPath(gameDirectory.Trim()));
+        string componentDirectory = Path.Combine(runtimeBase, selected.Component);
+        string targetDirectory = Path.Combine(componentDirectory, platform);
+
+        long totalBytes = entries.Sum(entry => entry.Download.Size);
+        int totalFiles = entries.Count;
+
+        SemaphoreSlim installGate = GetInstallGate(componentDirectory, platform);
+        await installGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            Directory.CreateDirectory(componentDirectory);
+            // 暂存目录与目标同目录，保证替换是同一卷内的原子改名；以点开头避免被已安装列表扫描到。
+            string stagingRoot = Path.Combine(
+                componentDirectory, $"{StagingPrefix}{platform}-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(stagingRoot);
+
+            int completedFiles = 0;
+            long completedBytes = 0;
+            long lastReportTicks = -ProgressInterval.Ticks;
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            object reportLock = new();
+
+            ReportProgress(progress, "正在准备 Java 运行时", 0, totalBytes, stopwatch, 0, totalFiles);
+
             try
             {
-                RuntimeFile file = pair.Value;
-                RuntimeDownload? download = file.Downloads?.Raw;
-                if (download is null || string.IsNullOrWhiteSpace(download.Url))
+                using SemaphoreSlim gate = new(MaximumParallelDownloads, MaximumParallelDownloads);
+                Task[] tasks = entries.Select(entry => Task.Run(async () =>
                 {
-                    throw new InvalidOperationException("Java 运行时清单缺少下载地址：" + pair.Key);
-                }
-
-                string targetPath = ResolveTargetPath(runtimeRoot, pair.Key);
-                await DownloadFileAsync(download, targetPath, cancellationToken).ConfigureAwait(false);
-                if (file.Executable)
-                {
-                    MarkExecutable(targetPath);
-                }
-
-                Interlocked.Add(ref completedBytes, download.Size);
-                int done = Interlocked.Increment(ref completedFiles);
-                lock (reportLock)
-                {
-                    long nowTicks = stopwatch.Elapsed.Ticks;
-                    if (nowTicks - lastReportTicks >= ProgressInterval.Ticks || done == totalFiles)
+                    await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    try
                     {
-                        lastReportTicks = nowTicks;
-                        ReportProgress(progress, "正在下载 Java 运行时", Interlocked.Read(ref completedBytes), totalBytes, stopwatch, done, totalFiles);
+                        string stagingPath = ResolveTargetPath(stagingRoot, entry.RelativePath);
+                        string existingPath = ResolveTargetPath(targetDirectory, entry.RelativePath);
+                        await AcquireFileAsync(
+                            entry.Download,
+                            entry.RelativePath,
+                            stagingPath,
+                            existingPath,
+                            runtimeBase,
+                            cancellationToken).ConfigureAwait(false);
+
+                        if (entry.File.Executable)
+                        {
+                            MarkExecutable(stagingPath);
+                        }
+
+                        Interlocked.Add(ref completedBytes, entry.Download.Size);
+                        int done = Interlocked.Increment(ref completedFiles);
+                        lock (reportLock)
+                        {
+                            long nowTicks = stopwatch.Elapsed.Ticks;
+                            if (nowTicks - lastReportTicks >= ProgressInterval.Ticks || done == totalFiles)
+                            {
+                                lastReportTicks = nowTicks;
+                                ReportProgress(
+                                    progress,
+                                    "正在下载 Java 运行时",
+                                    Interlocked.Read(ref completedBytes),
+                                    totalBytes,
+                                    stopwatch,
+                                    done,
+                                    totalFiles);
+                            }
+                        }
                     }
+                    finally
+                    {
+                        gate.Release();
+                    }
+                }, cancellationToken)).ToArray();
+
+                try
+                {
+                    await Task.WhenAll(tasks).ConfigureAwait(false);
                 }
+                catch (Exception)
+                {
+                    // 任一下载 / 校验失败时终止整次安装；旧的运行时目录尚未被替换。
+                    throw;
+                }
+
+                // 替换前确认新目录完整，避免把缺少 java 的目录换上后又破坏旧安装。
+                string? stagedJava = JavaPathSearch.FindJavaExecutableInDirectory(stagingRoot);
+                if (stagedJava is null)
+                {
+                    throw new InvalidOperationException("安装完成后未找到 java 可执行文件。");
+                }
+
+                WriteInstallMarker(
+                    stagingRoot,
+                    selected,
+                    platform,
+                    entries.Select(entry => entry.RelativePath).ToArray());
+
+                // 旧目录先改名备份，新目录就位；就位失败则回滚备份，成功后清理备份。
+                CommitStaging(componentDirectory, platform, stagingRoot, targetDirectory);
             }
             finally
             {
-                gate.Release();
+                TryDeleteDirectory(stagingRoot);
             }
-        }, cancellationToken)).ToArray();
 
-        try
-        {
-            await Task.WhenAll(tasks).ConfigureAwait(false);
+            string? javaPath = JavaPathSearch.FindJavaExecutableInDirectory(targetDirectory);
+            if (javaPath is null)
+            {
+                throw new InvalidOperationException("安装完成后未找到 java 可执行文件。");
+            }
+
+            JavaRuntime? runtime = await JavaPathSearch.DetectAsync(javaPath, cancellationToken).ConfigureAwait(false);
+            ReportProgress(progress, "安装完成", totalBytes, totalBytes, stopwatch, totalFiles, totalFiles);
+
+            return new InstalledJavaRuntime
+            {
+                DirectoryPath = targetDirectory,
+                JavaExecutablePath = javaPath,
+                Component = selected.Component,
+                Platform = platform,
+                VersionName = runtime?.VersionString ?? selected.VersionName,
+                MajorVersion = runtime?.MajorVersion ?? selected.MajorVersion,
+                Vendor = runtime?.Vendor ?? JavaVendor.Unknown,
+            };
         }
-        catch (Exception)
+        finally
         {
-            // 任一下载失败时终止整次安装，半成品目录可被下次安装覆盖
-            throw;
+            installGate.Release();
         }
-
-        string? javaPath = JavaPathSearch.FindJavaExecutableInDirectory(runtimeRoot);
-        if (javaPath is null)
-        {
-            throw new InvalidOperationException("安装完成后未找到 java 可执行文件。");
-        }
-
-        JavaRuntime? runtime = await JavaPathSearch.DetectAsync(javaPath, cancellationToken).ConfigureAwait(false);
-        ReportProgress(progress, "安装完成", totalBytes, totalBytes, stopwatch, totalFiles, totalFiles);
-
-        return new InstalledJavaRuntime
-        {
-            DirectoryPath = runtimeRoot,
-            JavaExecutablePath = javaPath,
-            Component = selected.Component,
-            VersionName = runtime?.VersionString ?? selected.VersionName,
-            MajorVersion = runtime?.MajorVersion ?? selected.MajorVersion,
-            Vendor = runtime?.Vendor ?? JavaVendor.Unknown,
-        };
     }
 
     public static async Task<InstalledJavaRuntime?> InstallForMajorVersionAsync(
@@ -309,8 +401,19 @@ public class JavaDownload
 
         foreach (string componentDirectory in Directory.GetDirectories(runtimeRoot))
         {
+            // 跳过 .mofu-cache 以及安装 / 备份用的隐藏目录。
+            if (Path.GetFileName(componentDirectory).StartsWith('.'))
+            {
+                continue;
+            }
+
             foreach (string platformDirectory in Directory.GetDirectories(componentDirectory))
             {
+                if (Path.GetFileName(platformDirectory).StartsWith('.'))
+                {
+                    continue;
+                }
+
                 cancellationToken.ThrowIfCancellationRequested();
                 string? javaPath = JavaPathSearch.FindJavaExecutableInDirectory(platformDirectory);
                 if (javaPath is null)
@@ -407,140 +510,476 @@ public class JavaDownload
         return false;
     }
 
-    private static async Task<RuntimeManifest> FetchManifestAsync(
-        string manifestUrl,
-        string expectedSha1,
-        CancellationToken cancellationToken)
+    private static List<MojangJavaRuntime> ParseAllManifest(byte[] bytes)
     {
+        Dictionary<string, Dictionary<string, List<AllManifestEntry>>>? manifest;
         try
         {
-            byte[] bytes = await Http.GetByteArrayAsync(manifestUrl, cancellationToken).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(expectedSha1))
-            {
-                string actual = Convert.ToHexString(SHA1.HashData(bytes)).ToLowerInvariant();
-                if (!string.Equals(actual, expectedSha1.Trim(), StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new InvalidDataException("Java 运行时组件清单校验失败（SHA-1 不匹配）。");
-                }
-            }
-
-            RuntimeManifest? parsed = JsonSerializer.Deserialize<RuntimeManifest>(bytes, JsonOptions);
-            if (parsed is null || parsed.Files is null)
-            {
-                throw new InvalidOperationException("Java 运行时清单为空或格式错误。");
-            }
-
-            return parsed;
+            manifest = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, List<AllManifestEntry>>>>(bytes, JsonOptions);
         }
         catch (JsonException e)
         {
             throw new InvalidOperationException("Java 运行时清单格式错误：" + e.Message, e);
         }
-        catch (HttpRequestException e)
+
+        List<MojangJavaRuntime> result = [];
+        if (manifest is not null && manifest.TryGetValue(PlatformKey, out Dictionary<string, List<AllManifestEntry>>? components)
+            && components is not null)
+        {
+            foreach (KeyValuePair<string, List<AllManifestEntry>> component in components)
+            {
+                if (component.Value is null)
+                {
+                    continue;
+                }
+
+                // 同一组件可能返回多个版本条目，取发布日期最新的有效条目（旧实现只取第一个）。
+                AllManifestEntry? entry = component.Value
+                    .Where(item => item is not null &&
+                                   item.Manifest is not null &&
+                                   item.Version is not null &&
+                                   !string.IsNullOrWhiteSpace(item.Manifest.Url))
+                    .OrderByDescending(item => item.Version.Released)
+                    .FirstOrDefault();
+                if (entry is null)
+                {
+                    continue;
+                }
+
+                int? majorVersion = ParseMajorVersion(entry.Version.Name);
+                result.Add(new MojangJavaRuntime
+                {
+                    Component = component.Key,
+                    VersionName = entry.Version.Name,
+                    Released = entry.Version.Released,
+                    ManifestUrl = entry.Manifest.Url,
+                    ManifestSha1 = entry.Manifest.Sha1,
+                    MajorVersion = majorVersion,
+                });
+            }
+        }
+
+        return result
+            .OrderByDescending(runtime => runtime.MajorVersion ?? 0)
+            .ThenBy(runtime => runtime.Component, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static async Task<RuntimeManifest> FetchManifestAsync(
+        string manifestUrl,
+        string expectedSha1,
+        bool offline,
+        CancellationToken cancellationToken)
+    {
+        if (!Uri.TryCreate(manifestUrl, UriKind.Absolute, out Uri? manifestUri) ||
+            !string.Equals(manifestUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException("Java 运行时组件清单地址必须使用 HTTPS：" + manifestUrl);
+        }
+
+        string? normalizedSha1 = JavaHash.NormalizeHex(expectedSha1, 40);
+        if (normalizedSha1 is null)
+        {
+            throw new InvalidDataException("Java 运行时组件清单缺少有效的 SHA-1 校验值，已拒绝安装。");
+        }
+
+        try
+        {
+            return await JavaHttpCache.GetAsync(
+                manifestUrl,
+                "runtime-manifest|" + manifestUrl + "|" + normalizedSha1,
+                bytes => ParseRuntimeManifest(bytes, normalizedSha1),
+                allowStaleOnError: true,
+                cancellationToken,
+                offline).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException e) when (e.InnerException is InvalidDataException invalidData)
+        {
+            // 所有候选都返回了校验不通过的清单（或只剩校验失败的缓存）：保留 InvalidDataException 语义。
+            throw new InvalidDataException(invalidData.Message, invalidData);
+        }
+        catch (InvalidOperationException e) when (!e.Message.StartsWith("获取 Java 运行时清单失败", StringComparison.Ordinal))
         {
             throw new InvalidOperationException("获取 Java 运行时清单失败：" + e.Message, e);
         }
-        catch (TaskCanceledException e) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw new InvalidOperationException("获取 Java 运行时清单超时。", e);
-        }
     }
 
-    private static async Task DownloadFileAsync(
-        RuntimeDownload download,
-        string targetPath,
-        CancellationToken cancellationToken)
+    private static RuntimeManifest ParseRuntimeManifest(byte[] bytes, string expectedSha1)
     {
-        // 已存在的文件需大小一致，且提供 SHA-1 时内容校验通过才跳过，避免残留/被篡改文件被直接采用
-        if (File.Exists(targetPath) && new FileInfo(targetPath).Length == download.Size)
+        string actual = JavaHash.Sha1Hex(bytes);
+        if (!string.Equals(actual, expectedSha1, StringComparison.Ordinal))
         {
-            if (string.IsNullOrWhiteSpace(download.Sha1))
-            {
-                return;
-            }
-
-            try
-            {
-                await using FileStream existing = File.OpenRead(targetPath);
-                string existingHash = Convert.ToHexString(
-                    await SHA1.HashDataAsync(existing, cancellationToken).ConfigureAwait(false)).ToLowerInvariant();
-                if (string.Equals(existingHash, download.Sha1.Trim(), StringComparison.OrdinalIgnoreCase))
-                {
-                    return;
-                }
-            }
-            catch (Exception)
-            {
-                // 校验读取失败按无效处理，继续重新下载
-            }
+            throw new InvalidDataException("Java 运行时组件清单校验失败（SHA-1 不匹配）。");
         }
 
-        string? directory = Path.GetDirectoryName(targetPath);
+        RuntimeManifest? parsed;
+        try
+        {
+            parsed = JsonSerializer.Deserialize<RuntimeManifest>(bytes, JsonOptions);
+        }
+        catch (JsonException e)
+        {
+            throw new InvalidOperationException("Java 运行时清单格式错误：" + e.Message, e);
+        }
+
+        if (parsed is null || parsed.Files is null)
+        {
+            throw new InvalidOperationException("Java 运行时清单为空或格式错误。");
+        }
+
+        return parsed;
+    }
+
+    private static List<RuntimeFileEntry> BuildEntries(RuntimeManifest manifest)
+    {
+        List<RuntimeFileEntry> entries = [];
+        HashSet<string> seenPaths = new(StringComparer.OrdinalIgnoreCase);
+        foreach (KeyValuePair<string, RuntimeFile> pair in manifest.Files)
+        {
+            RuntimeFile? file = pair.Value;
+            if (file is null || !string.Equals(file.Type, "file", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            RuntimeDownload? download = file.Downloads?.Raw;
+            if (download is null || string.IsNullOrWhiteSpace(download.Url))
+            {
+                throw new InvalidDataException("Java 运行时清单缺少下载地址：" + pair.Key);
+            }
+
+            if (!Uri.TryCreate(download.Url, UriKind.Absolute, out Uri? downloadUri) ||
+                !string.Equals(downloadUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException("Java 运行时清单包含非 HTTPS 的下载地址：" + pair.Key);
+            }
+
+            string? sha1 = JavaHash.NormalizeHex(download.Sha1, 40);
+            if (sha1 is null)
+            {
+                throw new InvalidDataException("Java 运行时清单缺少有效的 SHA-1 校验值：" + pair.Key);
+            }
+
+            if (download.Size < 0)
+            {
+                throw new InvalidDataException("Java 运行时清单包含非法的文件大小：" + pair.Key);
+            }
+
+            string relativePath = ValidateRelativePath(pair.Key);
+            if (!seenPaths.Add(relativePath))
+            {
+                throw new InvalidDataException("Java 运行时清单包含重复的文件路径：" + pair.Key);
+            }
+
+            entries.Add(new RuntimeFileEntry(relativePath, file, download));
+        }
+
+        return entries;
+    }
+
+    /// <summary>
+    /// 准备单个运行时文件：优先复用上一版安装中校验通过的文件，其次使用运行时文件缓存，
+    /// 最后才走网络（镜像候选 + 失败回退）。任何来源进入暂存目录后都重新校验大小与 SHA-1。
+    /// </summary>
+    private static async Task AcquireFileAsync(
+        RuntimeDownload download,
+        string relativePath,
+        string stagingPath,
+        string existingPath,
+        string runtimeBase,
+        CancellationToken cancellationToken)
+    {
+        string expectedSha1 = JavaHash.NormalizeHex(download.Sha1, 40)
+            ?? throw new InvalidDataException("Java 运行时清单缺少有效的 SHA-1 校验值：" + relativePath);
+        long expectedSize = download.Size;
+
+        // 1. 旧安装中的同路径文件（升级时避免重复下载未变化的文件）。
+        if (await TryCopyVerifiedAsync(existingPath, stagingPath, expectedSize, expectedSha1, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        // 2. 运行时文件缓存 {runtime}/.mofu-cache/files/{sha1}（离线与跨版本复用）。
+        string cachePath = GetRuntimeFileCachePath(runtimeBase, expectedSha1);
+        if (await TryCopyVerifiedAsync(cachePath, stagingPath, expectedSize, expectedSha1, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        if (File.Exists(cachePath))
+        {
+            TryDeleteFile(cachePath); // 缓存损坏 / 被篡改，清掉后重下
+        }
+
+        // 3. 网络：JavaMirrorResolver 生成候选顺序，FastDownloader 负责重试 / 续传 / 逐候选切换。
+        string? directory = Path.GetDirectoryName(stagingPath);
         if (!string.IsNullOrWhiteSpace(directory))
         {
             Directory.CreateDirectory(directory);
         }
 
-        // 走到这里说明旧文件缺失或校验不通过；旧文件及旧分段残留一并清掉，避免被下载器当作断点续传。
-        for (int partIndex = 0; partIndex < 8; partIndex++)
-        {
-            string partPath = targetPath + ".part" + partIndex;
-            if (File.Exists(partPath)) File.Delete(partPath);
-        }
-
-        if (File.Exists(targetPath)) File.Delete(targetPath);
-
-        // 使用唯一临时名：失败/取消时下载器会保留下载中的半成品，不能把截断的 java 直接留在运行时目录。
-        string temporaryPath = targetPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        IReadOnlyList<string> candidates = JavaMirrorResolver.GetCandidates(download.Url);
+        string temporaryPath = stagingPath + "." + Guid.NewGuid().ToString("N") + ".download";
         try
         {
-            // 统一走高速下载器：分段、Range 续传、重试、大小与 SHA-1 校验都由它负责。
             await FastDownloader.DownloadFileAsync(
                 new FastDownloadItem(
-                    download.Url,
+                    candidates[0],
                     temporaryPath,
-                    download.Size > 0 ? download.Size : 0,
-                    string.IsNullOrWhiteSpace(download.Sha1) ? null : download.Sha1.Trim()),
+                    expectedSize,
+                    Sha1: expectedSha1,
+                    FallbackUrls: candidates.Count > 1 ? candidates.Skip(1).ToArray() : null),
                 4,
                 null,
                 cancellationToken).ConfigureAwait(false);
-            File.Move(temporaryPath, targetPath, overwrite: true);
+
+            // 独立复核下载结果，防止下载器行为变化或磁盘异常导致坏文件进入运行时。
+            if (!await MatchesFileAsync(temporaryPath, expectedSize, expectedSha1, cancellationToken).ConfigureAwait(false))
+            {
+                throw new InvalidDataException("Java 运行时文件校验失败（大小或 SHA-1 不匹配）：" + relativePath);
+            }
+
+            File.Move(temporaryPath, stagingPath, overwrite: true);
         }
         finally
         {
-            try
-            {
-                if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
-            }
-            catch (IOException)
-            {
-            }
-            catch (UnauthorizedAccessException)
-            {
-            }
-
+            TryDeleteFile(temporaryPath);
             for (int partIndex = 0; partIndex < 8; partIndex++)
             {
-                string partPath = temporaryPath + ".part" + partIndex;
-                try
-                {
-                    if (File.Exists(partPath)) File.Delete(partPath);
-                }
-                catch (IOException)
-                {
-                }
-                catch (UnauthorizedAccessException)
-                {
-                }
+                TryDeleteFile(temporaryPath + ".part" + partIndex);
             }
         }
+
+        // 4. 写入内容寻址缓存（失败不影响安装；缓存只保存校验通过的文件）。
+        TryStoreRuntimeFileCache(stagingPath, cachePath);
+    }
+
+    private static async Task<bool> TryCopyVerifiedAsync(
+        string sourcePath,
+        string targetPath,
+        long expectedSize,
+        string expectedSha1,
+        CancellationToken cancellationToken)
+    {
+        if (!File.Exists(sourcePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (expectedSize > 0 && new FileInfo(sourcePath).Length != expectedSize)
+            {
+                return false;
+            }
+
+            if (!await MatchesFileAsync(sourcePath, expectedSize, expectedSha1, cancellationToken).ConfigureAwait(false))
+            {
+                return false;
+            }
+
+            string? directory = Path.GetDirectoryName(targetPath);
+            if (!string.IsNullOrWhiteSpace(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            await using (FileStream source = new(
+                             sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, 128 * 1024, useAsync: true))
+            await using (FileStream destination = new(
+                             targetPath, FileMode.Create, FileAccess.Write, FileShare.None, 128 * 1024, useAsync: true))
+            {
+                await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
+            }
+
+            // 复制后再校验目标文件，避免读源 / 写目标期间被外部修改。
+            if (await MatchesFileAsync(targetPath, expectedSize, expectedSha1, cancellationToken).ConfigureAwait(false))
+            {
+                return true;
+            }
+
+            TryDeleteFile(targetPath);
+            return false;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            TryDeleteFile(targetPath);
+            return false;
+        }
+    }
+
+    private static async Task<bool> MatchesFileAsync(
+        string path,
+        long expectedSize,
+        string expectedSha1,
+        CancellationToken cancellationToken)
+    {
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        if (expectedSize > 0 && new FileInfo(path).Length != expectedSize)
+        {
+            return false;
+        }
+
+        await using FileStream stream = new(
+            path, FileMode.Open, FileAccess.Read, FileShare.Read, 128 * 1024, useAsync: true);
+        string actual = Convert.ToHexString(
+            await SHA1.HashDataAsync(stream, cancellationToken).ConfigureAwait(false)).ToLowerInvariant();
+        return string.Equals(actual, expectedSha1, StringComparison.Ordinal);
+    }
+
+    private static string GetRuntimeFileCachePath(string runtimeBase, string sha1) =>
+        Path.Combine(runtimeBase, RuntimeFileCacheDirectoryName, "files", sha1);
+
+    private static void TryStoreRuntimeFileCache(string sourcePath, string cachePath)
+    {
+        string temporaryPath = cachePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            string? directory = Path.GetDirectoryName(cachePath);
+            if (!string.IsNullOrWhiteSpace(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            File.Copy(sourcePath, temporaryPath, overwrite: true);
+            File.Move(temporaryPath, cachePath, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            // 缓存写入失败只影响下次复用，不影响本次安装
+        }
+        finally
+        {
+            TryDeleteFile(temporaryPath);
+        }
+    }
+
+    private static void WriteInstallMarker(
+        string stagingRoot,
+        MojangJavaRuntime selected,
+        string platform,
+        IReadOnlyList<string> files)
+    {
+        RuntimeInstallMarker marker = new()
+        {
+            Component = selected.Component,
+            Platform = platform,
+            VersionName = selected.VersionName,
+            ManifestUrl = selected.ManifestUrl,
+            ManifestSha1 = selected.ManifestSha1,
+            InstalledAtUtc = DateTimeOffset.UtcNow,
+            Files = [.. files],
+        };
+        string json = JsonSerializer.Serialize(marker, JsonOptions);
+        File.WriteAllText(Path.Combine(stagingRoot, MarkerFileName), json, new UTF8Encoding(false));
+    }
+
+    private static void CommitStaging(
+        string componentDirectory,
+        string platform,
+        string stagingRoot,
+        string targetDirectory)
+    {
+        string? backupDirectory = null;
+        if (Directory.Exists(targetDirectory))
+        {
+            backupDirectory = Path.Combine(
+                componentDirectory, $"{BackupPrefix}{platform}-{Guid.NewGuid():N}");
+            Directory.Move(targetDirectory, backupDirectory);
+        }
+
+        try
+        {
+            Directory.Move(stagingRoot, targetDirectory);
+        }
+        catch
+        {
+            if (Directory.Exists(targetDirectory))
+            {
+                TryDeleteDirectory(targetDirectory);
+            }
+
+            if (backupDirectory is not null && !Directory.Exists(targetDirectory))
+            {
+                Directory.Move(backupDirectory, targetDirectory);
+            }
+
+            throw;
+        }
+
+        if (backupDirectory is not null)
+        {
+            TryDeleteDirectory(backupDirectory);
+        }
+    }
+
+    private static SemaphoreSlim GetInstallGate(string componentDirectory, string platform)
+    {
+        string key = Path.GetFullPath(Path.Combine(componentDirectory, platform));
+        lock (InstallGatesLock)
+        {
+            if (!InstallGates.TryGetValue(key, out SemaphoreSlim? gate))
+            {
+                gate = new SemaphoreSlim(1, 1);
+                InstallGates[key] = gate;
+            }
+
+            return gate;
+        }
+    }
+
+    private static bool IsSafeComponentName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name is "." or "..")
+        {
+            return false;
+        }
+
+        foreach (char c in name)
+        {
+            if (!(char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'))
+            {
+                return false;
+            }
+        }
+
+        return name[0] != '.';
+    }
+
+    private static string ValidateRelativePath(string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath) ||
+            relativePath.Contains('\\') ||
+            relativePath.Contains(':') ||
+            relativePath.StartsWith('/') ||
+            Path.IsPathRooted(relativePath))
+        {
+            throw new InvalidDataException("非法的运行时文件路径：" + relativePath);
+        }
+
+        foreach (string segment in relativePath.Split('/'))
+        {
+            if (segment.Length == 0 || segment is "." or "..")
+            {
+                throw new InvalidDataException("非法的运行时文件路径：" + relativePath);
+            }
+        }
+
+        return relativePath;
     }
 
     private static string ResolveTargetPath(string root, string relativePath)
     {
-        string normalizedRoot = Path.GetFullPath(root);
+        string normalizedRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         string combined = Path.GetFullPath(Path.Combine(normalizedRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));
-        if (!combined.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        StringComparison comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        if (!combined.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, comparison))
         {
             throw new InvalidOperationException("非法的运行时文件路径：" + relativePath);
         }
@@ -565,6 +1004,44 @@ public class JavaDownload
         catch
         {
             // 权限设置失败时保持原样
+        }
+    }
+
+    private static void TryDeleteFile(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static void TryDeleteDirectory(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                Directory.Delete(path, recursive: true);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
         }
     }
 
@@ -593,6 +1070,8 @@ public class JavaDownload
             BytesPerSecond = elapsed > 0 ? (long)(completedBytes / elapsed) : 0,
         });
     }
+
+    private sealed record RuntimeFileEntry(string RelativePath, RuntimeFile File, RuntimeDownload Download);
 
     private sealed class AllManifestEntry
     {
@@ -635,6 +1114,17 @@ public class JavaDownload
         [JsonPropertyName("url")] public string Url { get; set; } = string.Empty;
         [JsonPropertyName("sha1")] public string Sha1 { get; set; } = string.Empty;
         [JsonPropertyName("size")] public long Size { get; set; }
+    }
+
+    private sealed class RuntimeInstallMarker
+    {
+        [JsonPropertyName("component")] public string Component { get; set; } = string.Empty;
+        [JsonPropertyName("platform")] public string Platform { get; set; } = string.Empty;
+        [JsonPropertyName("versionName")] public string VersionName { get; set; } = string.Empty;
+        [JsonPropertyName("manifestUrl")] public string ManifestUrl { get; set; } = string.Empty;
+        [JsonPropertyName("manifestSha1")] public string ManifestSha1 { get; set; } = string.Empty;
+        [JsonPropertyName("installedAtUtc")] public DateTimeOffset InstalledAtUtc { get; set; }
+        [JsonPropertyName("files")] public List<string> Files { get; set; } = [];
     }
 }
 

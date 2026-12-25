@@ -1,10 +1,13 @@
 using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 using MofuCore.Download;
+using MofuCore.Download.Minecraft;
 
 namespace MofuCore.Java;
 
@@ -19,7 +22,7 @@ public enum VendorJavaKind
     /// <summary>默认，官方构建、免费商用。</summary>
     Zulu,
 
-    /// <summary>Oracle JDK（官方直接下载仅提供 Java 21+）。</summary>
+    /// <summary>Oracle JDK（官方直接下载不提供可信校验值，当前版本已停用该下载入口）。</summary>
     Oracle,
 
     /// <summary>Eclipse Temurin（Adoptium，带 SHA-256 校验）。</summary>
@@ -82,23 +85,20 @@ public sealed class VendorJavaInstaller
     public const string OracleUnsupportedMessage =
         "Oracle JDK 官方直接下载仅提供 Java 21 及以上版本，请选择 21 / 25 或改用 Zulu / Temurin。";
 
+    /// <summary>
+    /// Oracle 官方直链不公布 SHA-256 / SHA-1 等校验值；没有可信摘要的安装包无法验证完整性，
+    /// 因此不再提供 Oracle 下载候选，而不是跳过校验静默安装。
+    /// </summary>
+    public const string OracleChecksumUnavailableMessage =
+        "Oracle JDK 官方直接下载不提供可信的 SHA-256 校验值，出于完整性安全已停用 Oracle 下载；请改用 Zulu 或 Temurin，或提供带可信校验值的安装包。";
+
     private const string ZuluMetadataApi =
         "https://api.azul.com/metadata/v1/zulu/packages/";
 
     private const string AdoptiumAssetsApi =
         "https://api.adoptium.net/v3/assets/latest/{0}/hotspot";
 
-    private const string OracleDownloadBase =
-        "https://download.oracle.com/java/{0}/latest/jdk-{0}_{1}_bin.{2}";
-
-    private static readonly HttpClient Client = CreateHttpClient();
-
-    private static HttpClient CreateHttpClient()
-    {
-        var client = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("NyaLauncher/1.0");
-        return client;
-    }
+    internal const string PackageCacheDirectoryName = ".mofu-cache";
 
     private readonly string _runtimeDirectory;
 
@@ -115,7 +115,14 @@ public sealed class VendorJavaInstaller
         var os = OperatingSystem.IsWindows() ? "Windows"
             : OperatingSystem.IsMacOS() ? "macOS"
             : "Linux";
-        var arch = IsArm64() ? (OperatingSystem.IsMacOS() ? "Apple Silicon" : "ARM64") : "x64";
+        var arch = RuntimeInformation.ProcessArchitecture switch
+        {
+            Architecture.Arm64 => OperatingSystem.IsMacOS() ? "Apple Silicon" : "ARM64",
+            Architecture.X86 => "x86",
+            Architecture.X64 => "x64",
+            Architecture.Arm => "ARM",
+            _ => RuntimeInformation.ProcessArchitecture.ToString(),
+        };
         return $"{os} {arch}";
     }
 
@@ -128,8 +135,8 @@ public sealed class VendorJavaInstaller
         var result = new List<VendorJavaRuntime>();
         foreach (var directory in Directory.EnumerateDirectories(runtimeDirectory))
         {
-            // 跳过安装中的临时解压目录，避免把半个 JDK 当成已安装运行时
-            if (Path.GetFileName(directory).StartsWith(".java-extract-", StringComparison.Ordinal))
+            // 跳过安装 / 备份 / 缓存等隐藏目录，避免把半个 JDK 或缓存目录当成已安装运行时
+            if (Path.GetFileName(directory).StartsWith('.'))
                 continue;
             var javaPath = FindJavaExecutable(directory);
             if (javaPath is null)
@@ -160,57 +167,92 @@ public sealed class VendorJavaInstaller
             Directory.Delete(fullPath, recursive: true);
     }
 
-    /// <summary>Oracle 无公开动态 API，返回其官方直接下载支持的两个版本。</summary>
+    /// <summary>
+    /// 查询供应商可用候选。元数据带 ETag / 磁盘缓存与离线回退；Zulu / Temurin 仅返回带有效 SHA-256 的候选。
+    /// Oracle 官方直链不提供校验值，因此明确拒绝而不是返回不可验证的候选。
+    /// </summary>
     public static async Task<IReadOnlyList<VendorJavaCandidate>> QueryAvailableVersionsAsync(
         VendorJavaKind vendor,
         CancellationToken cancellationToken = default)
+        => await QueryAvailableVersionsAsync(vendor, offline: false, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>
+    /// 查询供应商可用候选；<paramref name="offline"/> 为 true 时只读磁盘缓存，绝不发起网络请求。
+    /// </summary>
+    public static async Task<IReadOnlyList<VendorJavaCandidate>> QueryAvailableVersionsAsync(
+        VendorJavaKind vendor,
+        bool offline,
+        CancellationToken cancellationToken = default)
     {
-        var os = GetOperatingSystemKey();
-        var arch = IsArm64() ? "aarch64" : "x64";
+        OSPlatform currentOs = OperatingSystem.IsWindows()
+            ? OSPlatform.Windows
+            : OperatingSystem.IsMacOS() ? OSPlatform.OSX : OSPlatform.Linux;
+        if (!TryGetVendorPlatform(currentOs, RuntimeInformation.ProcessArchitecture, out var os, out var arch))
+        {
+            throw new PlatformNotSupportedException(
+                $"当前平台 / 架构（{RuntimeInformation.OSDescription} / {RuntimeInformation.ProcessArchitecture}）没有可用的 {VendorJavaRuntime.VendorDisplayName(vendor)} JDK 下载。");
+        }
 
         if (vendor == VendorJavaKind.Oracle)
         {
-            var oracleResults = new List<VendorJavaCandidate>();
-            foreach (var version in SupportedVersions.Where(v => v >= 21))
-            {
-                try
-                {
-                    oracleResults.Add(CreateOracleCandidate(version, os, arch));
-                }
-                catch
-                {
-                }
-            }
-            return oracleResults;
+            throw new InvalidOperationException(OracleChecksumUnavailableMessage);
         }
 
+        var errors = new List<Exception>();
         var tasks = SupportedVersions.Select(async version =>
         {
             try
             {
                 return vendor == VendorJavaKind.Zulu
-                    ? await QueryZuluCandidateAsync(version, os, arch, cancellationToken).ConfigureAwait(false)
-                    : await QueryTemurinCandidateAsync(version, os, arch, cancellationToken).ConfigureAwait(false);
+                    ? await QueryZuluCandidateAsync(version, os, arch, offline, cancellationToken).ConfigureAwait(false)
+                    : await QueryTemurinCandidateAsync(version, os, arch, offline, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 System.Diagnostics.Debug.WriteLine($"查询 Java {version} ({vendor}) 失败：{ex.Message}");
+                if (offline)
+                {
+                    lock (errors)
+                    {
+                        errors.Add(ex);
+                    }
+                }
+
                 return null;
             }
         });
 
         var results = await Task.WhenAll(tasks).ConfigureAwait(false);
-        return results
+        var candidates = results
             .Where(candidate => candidate is not null)
             .Cast<VendorJavaCandidate>()
             .OrderBy(candidate => candidate.MajorVersion)
             .ToArray();
+
+        if (offline && candidates.Length == 0)
+        {
+            Exception? firstError;
+            lock (errors)
+            {
+                firstError = errors.FirstOrDefault();
+            }
+
+            if (firstError is not null)
+            {
+                throw new InvalidOperationException(
+                    $"离线模式下没有可用的 {VendorJavaRuntime.VendorDisplayName(vendor)} JDK 缓存。{firstError.Message}",
+                    firstError);
+            }
+        }
+
+        return candidates;
     }
 
     private static async Task<VendorJavaCandidate?> QueryZuluCandidateAsync(
         int majorVersion,
         string os,
         string arch,
+        bool offline,
         CancellationToken cancellationToken)
     {
         var archiveType = os == "windows" ? "zip" : "tar.gz";
@@ -218,7 +260,18 @@ public sealed class VendorJavaInstaller
                   $"&os={os}&arch={arch}&archive_type={archiveType}" +
                   $"&java_package_type=jdk&latest=true&release_status=ga&page_size=1";
 
-        var json = await Client.GetStringAsync(url, cancellationToken).ConfigureAwait(false);
+        return await JavaHttpCache.GetAsync(
+                url,
+                "vendor-zulu|" + url,
+                bytes => ParseZuluCandidate(bytes, majorVersion),
+                allowStaleOnError: true,
+                cancellationToken,
+                offline)
+            .ConfigureAwait(false);
+    }
+
+    private static VendorJavaCandidate? ParseZuluCandidate(byte[] json, int majorVersion)
+    {
         using var document = JsonDocument.Parse(json);
         if (document.RootElement.ValueKind != JsonValueKind.Array ||
             document.RootElement.GetArrayLength() == 0)
@@ -238,12 +291,13 @@ public sealed class VendorJavaInstaller
             ? nameElement.GetString()
             : string.Empty;
         var buildVersion = ExtractJdkVersionFromName(name);
-        // Azul Metadata API 部分响应会带回 sha256_hash 与 size；能取到就纳入完整性校验，
-        // 取不到时退化为 https + 下载大小校验 + 解压逐条目校验兜底
+        // 只提供带有效 SHA-256 的候选；缺少或格式非法的摘要无法验证安装包完整性，直接忽略该候选。
         var sha256 = first.TryGetProperty("sha256_hash", out var shaElement) &&
                      shaElement.ValueKind == JsonValueKind.String
-            ? shaElement.GetString()
+            ? JavaHash.NormalizeHex(shaElement.GetString(), 64)
             : null;
+        if (sha256 is null)
+            return null;
         var size = first.TryGetProperty("size", out var sizeElement) &&
                    sizeElement.TryGetInt64(out var parsedSize) && parsedSize > 0
             ? parsedSize
@@ -256,6 +310,7 @@ public sealed class VendorJavaInstaller
         int majorVersion,
         string os,
         string arch,
+        bool offline,
         CancellationToken cancellationToken)
     {
         // Adoptium API 的 os 枚举是 linux/windows/mac（无 macos），需单独映射
@@ -263,7 +318,18 @@ public sealed class VendorJavaInstaller
         var url = string.Format(AdoptiumAssetsApi, majorVersion) +
                   $"?architecture={arch}&image_type=jdk&os={adoptiumOs}&vendor=eclipse&page_size=1";
 
-        var json = await Client.GetStringAsync(url, cancellationToken).ConfigureAwait(false);
+        return await JavaHttpCache.GetAsync(
+                url,
+                "vendor-temurin|" + url,
+                bytes => ParseTemurinCandidate(bytes, majorVersion),
+                allowStaleOnError: true,
+                cancellationToken,
+                offline)
+            .ConfigureAwait(false);
+    }
+
+    private static VendorJavaCandidate? ParseTemurinCandidate(byte[] json, int majorVersion)
+    {
         using var document = JsonDocument.Parse(json);
         if (document.RootElement.ValueKind != JsonValueKind.Array ||
             document.RootElement.GetArrayLength() == 0)
@@ -271,43 +337,52 @@ public sealed class VendorJavaInstaller
             return null;
         }
 
-        var binary = document.RootElement[0].GetProperty("binary");
-        var link = binary.TryGetProperty("package", out var package)
-            ? package.TryGetProperty("link", out var linkElement) ? linkElement.GetString() : null
+        var entry = document.RootElement[0];
+        if (!entry.TryGetProperty("binary", out var binary) || binary.ValueKind != JsonValueKind.Object)
+            return null;
+        if (!binary.TryGetProperty("package", out var package) || package.ValueKind != JsonValueKind.Object)
+            return null;
+        var link = package.TryGetProperty("link", out var linkElement) && linkElement.ValueKind == JsonValueKind.String
+            ? linkElement.GetString()
             : null;
-        var checksum = binary.TryGetProperty("package", out package)
-            ? package.TryGetProperty("checksum", out var checksumElement) ? checksumElement.GetString() : null
+        var checksum = package.TryGetProperty("checksum", out var checksumElement) &&
+                       checksumElement.ValueKind == JsonValueKind.String
+            ? JavaHash.NormalizeHex(checksumElement.GetString(), 64)
             : null;
-        var size = binary.TryGetProperty("package", out package) &&
-                   package.TryGetProperty("size", out var sizeElement) &&
-                   sizeElement.TryGetInt64(out var parsedSize)
+        // 只提供带有效 SHA-256 的候选；没有可信校验值的安装包不能进入下载与安装流程。
+        if (string.IsNullOrWhiteSpace(link) || checksum is null)
+            return null;
+        var size = package.TryGetProperty("size", out var sizeElement) &&
+                   sizeElement.TryGetInt64(out var parsedSize) && parsedSize > 0
             ? parsedSize
             : 0;
         var buildVersion = binary.TryGetProperty("version", out var versionElement) &&
-                           versionElement.TryGetProperty("semver", out var semverElement)
+                           versionElement.TryGetProperty("semver", out var semverElement) &&
+                           semverElement.ValueKind == JsonValueKind.String
             ? semverElement.GetString() ?? string.Empty
             : string.Empty;
-
-        if (string.IsNullOrWhiteSpace(link) || string.IsNullOrWhiteSpace(checksum))
-            return null;
 
         return new VendorJavaCandidate(
             VendorJavaKind.Temurin, majorVersion, buildVersion, link, checksum, size);
     }
 
-    /// <summary>Oracle：官方直接下载链接（无需登录，实测仅 Java 21/25 可用）。</summary>
-    private static VendorJavaCandidate CreateOracleCandidate(int majorVersion, string os, string arch)
+    internal static bool TryGetVendorPlatform(
+        OSPlatform os,
+        Architecture architecture,
+        out string osKey,
+        out string archKey)
     {
-        var platform = os switch
+        osKey = os == OSPlatform.Windows ? "windows"
+            : os == OSPlatform.OSX ? "macos"
+            : os == OSPlatform.Linux ? "linux"
+            : string.Empty;
+        archKey = architecture switch
         {
-            "windows" => arch == "aarch64" ? "windows-aarch64" : "windows-x64",
-            "macos" => arch == "aarch64" ? "macos-aarch64" : "macos-x64",
-            _ => arch == "aarch64" ? "linux-aarch64" : "linux-x64"
+            Architecture.X64 => "x64",
+            Architecture.Arm64 => "aarch64",
+            _ => string.Empty,
         };
-        var extension = os == "windows" ? "zip" : "tar.gz";
-        var url = string.Format(OracleDownloadBase, majorVersion, platform, extension);
-        return new VendorJavaCandidate(
-            VendorJavaKind.Oracle, majorVersion, "latest", url, null, 0);
+        return osKey.Length > 0 && archKey.Length > 0;
     }
 
     internal static string ExtractJdkVersionFromName(string? fileName)
@@ -331,6 +406,20 @@ public sealed class VendorJavaInstaller
     {
         ArgumentNullException.ThrowIfNull(candidate);
 
+        // 安装包必须能通过 SHA-256 验证；Oracle 官方直链不公布校验值，不能静默跳过校验安装。
+        var normalizedSha256 = JavaHash.NormalizeHex(candidate.Sha256, 64);
+        if (normalizedSha256 is null)
+        {
+            throw new InvalidDataException(candidate.Vendor == VendorJavaKind.Oracle
+                ? OracleChecksumUnavailableMessage
+                : "Java 安装包缺少有效的 SHA-256 校验值，已拒绝安装。");
+        }
+        if (!Uri.TryCreate(candidate.DownloadUrl, UriKind.Absolute, out var downloadUri) ||
+            downloadUri.Scheme != Uri.UriSchemeHttps)
+        {
+            throw new InvalidDataException("Java 安装包下载地址必须使用 HTTPS：" + candidate.DownloadUrl);
+        }
+
         var runtimeDirectory = _runtimeDirectory;
         Directory.CreateDirectory(runtimeDirectory);
         var vendorKey = candidate.Vendor.ToString().ToLowerInvariant();
@@ -339,19 +428,35 @@ public sealed class VendorJavaInstaller
 
         var vendorDisplay = candidate.VendorName;
         var extension = GetArchiveExtension(candidate.Vendor);
+        // 下载暂存放在 runtime 目录内：与解压 / 安装目录同分区（分卷移动不受 %TEMP% 跨盘影响），
+        // 也避免受限环境下无法写入系统临时目录。无论成败都会在 finally 中删除。
         var temporaryArchive = Path.Combine(
-            Path.GetTempPath(), $"nyalauncher-java-{vendorKey}-{candidate.MajorVersion}-{Guid.NewGuid():N}.{extension}");
+            runtimeDirectory, $".java-download-{vendorKey}-{candidate.MajorVersion}-{Guid.NewGuid():N}.{extension}");
+        // 安装包按内容寻址缓存（文件名即 SHA-256），同一摘要的重复安装无需再次下载。
+        var cacheDirectory = Path.Combine(runtimeDirectory, PackageCacheDirectoryName, "packages");
+        var cachedArchive = Path.Combine(cacheDirectory, $"{normalizedSha256}.{extension}");
         try
         {
-            Report(progress, $"正在下载 {vendorDisplay} JDK {candidate.MajorVersion}", 0, candidate.SizeBytes, 0);
-            await DownloadAsync(candidate.DownloadUrl, temporaryArchive, candidate.SizeBytes, candidate.Sha256, progress, cancellationToken)
-                .ConfigureAwait(false);
-
-            if (!string.IsNullOrWhiteSpace(candidate.Sha256))
+            string archivePath;
+            if (await IsValidPackageAsync(cachedArchive, normalizedSha256, candidate.SizeBytes, cancellationToken)
+                    .ConfigureAwait(false))
             {
-                Report(progress, "校验文件完整性", candidate.SizeBytes, candidate.SizeBytes, 0);
-                await VerifySha256Async(temporaryArchive, candidate.Sha256, cancellationToken)
+                archivePath = cachedArchive;
+                Report(progress, $"使用已缓存的 {vendorDisplay} JDK {candidate.MajorVersion}",
+                    candidate.SizeBytes, candidate.SizeBytes, 0);
+            }
+            else
+            {
+                TryDeleteFile(cachedArchive);
+                Report(progress, $"正在下载 {vendorDisplay} JDK {candidate.MajorVersion}", 0, candidate.SizeBytes, 0);
+                await DownloadAsync(candidate.DownloadUrl, temporaryArchive, candidate.SizeBytes, normalizedSha256, progress, cancellationToken)
                     .ConfigureAwait(false);
+
+                Report(progress, "校验文件完整性", candidate.SizeBytes, candidate.SizeBytes, 0);
+                await VerifySha256Async(temporaryArchive, normalizedSha256, cancellationToken)
+                    .ConfigureAwait(false);
+                archivePath = temporaryArchive;
+                TryStorePackageCache(temporaryArchive, cachedArchive);
             }
 
             // 解压到临时目录（防部分解压污染已有安装）。
@@ -363,7 +468,7 @@ public sealed class VendorJavaInstaller
             {
                 Directory.CreateDirectory(extractionDirectory);
                 Report(progress, "正在解压", candidate.SizeBytes, candidate.SizeBytes, 0);
-                await ExtractArchiveAsync(temporaryArchive, extractionDirectory, cancellationToken)
+                await ExtractArchiveAsync(archivePath, extractionDirectory, cancellationToken)
                     .ConfigureAwait(false);
 
                 var extractedRoot = FindJdkRoot(extractionDirectory);
@@ -420,14 +525,48 @@ public sealed class VendorJavaInstaller
         }
     }
 
-    private static bool IsArm64() =>
-        System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture
-            is System.Runtime.InteropServices.Architecture.Arm64;
+    private static async Task<bool> IsValidPackageAsync(
+        string path,
+        string expectedSha256,
+        long expectedSize,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists)
+                return false;
+            if (expectedSize > 0 && info.Length != expectedSize)
+                return false;
+            await using var stream = new FileStream(
+                path, FileMode.Open, FileAccess.Read, FileShare.Read, 128 * 1024, useAsync: true);
+            var hash = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
+            return string.Equals(
+                Convert.ToHexStringLower(hash), expectedSha256, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return false;
+        }
+    }
 
-    private static string GetOperatingSystemKey() =>
-        OperatingSystem.IsWindows() ? "windows"
-            : OperatingSystem.IsMacOS() ? "macos"
-            : "linux";
+    /// <summary>把已校验的安装包写入按摘要命名的缓存；缓存只是加速层，写入失败不影响安装。</summary>
+    private static void TryStorePackageCache(string archivePath, string cachedArchive)
+    {
+        var tempPath = cachedArchive + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            var directory = Path.GetDirectoryName(cachedArchive);
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
+            File.Copy(archivePath, tempPath, overwrite: true);
+            File.Move(tempPath, cachedArchive, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            TryDeleteFile(tempPath);
+        }
+    }
 
     private static string GetArchiveExtension(VendorJavaKind vendor) =>
         OperatingSystem.IsWindows() ? "zip" : "tar.gz";
@@ -436,36 +575,12 @@ public sealed class VendorJavaInstaller
         string url,
         string targetPath,
         long expectedSize,
-        string? expectedSha256,
+        string expectedSha256,
         IProgress<VendorJavaProgress>? progress,
         CancellationToken cancellationToken)
     {
-        long totalBytes = expectedSize;
-
-        // 候选清单没给大小时，用 HEAD 尽量补出 Content-Length，保持旧实现对「声明长度」的截断校验。
-        // 服务器不支持 HEAD 时退回 0；传输本身仍会在响应被截断时由 HttpClient 报错，并有 SHA-256 兜底。
-        if (totalBytes <= 0)
-        {
-            try
-            {
-                using var headRequest = new HttpRequestMessage(HttpMethod.Head, url);
-                using HttpResponseMessage headResponse = await Client.SendAsync(
-                    headRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-                long? declaredLength = headResponse.Content.Headers.ContentLength;
-                if (headResponse.IsSuccessStatusCode && declaredLength is > 0)
-                {
-                    totalBytes = declaredLength.Value;
-                }
-            }
-            catch (HttpRequestException)
-            {
-                // HEAD 不可用：仍可下载，只是没有声明长度可比对
-            }
-            catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                // HEAD 超时：同上，交给实际下载与哈希校验
-            }
-        }
+        long totalBytes = expectedSize > 0 ? expectedSize : 0;
+        var candidates = JavaMirrorResolver.GetCandidates(url);
 
         long downloaded = 0;
         var stopwatch = Stopwatch.StartNew();
@@ -482,10 +597,11 @@ public sealed class VendorJavaInstaller
 
         await FastDownloader.DownloadFileAsync(
             new FastDownloadItem(
-                url,
+                candidates[0],
                 targetPath,
                 totalBytes,
-                Sha256: string.IsNullOrWhiteSpace(expectedSha256) ? null : expectedSha256.Trim()),
+                Sha256: expectedSha256,
+                FallbackUrls: candidates.Count > 1 ? candidates.Skip(1).ToArray() : null),
             4,
             OnBytes,
             cancellationToken).ConfigureAwait(false);
