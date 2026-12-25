@@ -96,5 +96,6 @@ public static class CreatorToolCatalog
         Register(new CreatorTool("solo", "NekoSolo 制作", "导出整合包载荷 zip，用 Mofumofu 安装器装上即开即玩。", "IconFluentDocument", "#3FC6C1"));
         Register(new CreatorTool("plugin", "插件清单生成", "生成 plugin.yaml 清单与权限声明。", "IconFluentPuzzle", "#A855F7"));
         Register(new CreatorTool("seedmap", "种子地图", "Chunkbase 风格：输入种子查看生物群系、结构与史莱姆区块。", "IconFluentGlobe", "#3FC6C1"));
+        Register(new CreatorTool("instancehealth", "实例体检", "离线检查模组依赖、版本区间与加载器匹配，不联网也能发现问题。", "IconFluentHeart", "#E0605C"));
     }
 }

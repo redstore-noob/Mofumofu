@@ -70,6 +70,8 @@ internal static partial class ToolPages
                 return new ModVersionStudioPage();
             case "solo":
                 return BuildModpackPage(solo: true);
+            case "instancehealth":
+                return new InstanceHealthPage();
             default:
                 return null;
         }
