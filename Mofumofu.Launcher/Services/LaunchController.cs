@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Avalonia.Threading;
 using MofuCore.Launch;
 using Mofumofu.Launcher.Views;
@@ -27,6 +28,8 @@ public sealed class LaunchController
     private readonly LaunchProgress _progress = LaunchProgress.Shared;
     private readonly object _sync = new();
     private bool _busy;
+    private bool _preparing;
+    private int _startEpoch;
     private LaunchUiState _state = LaunchUiState.Idle;
     private double _overall;
     private string _activity = string.Empty;
@@ -94,20 +97,132 @@ public sealed class LaunchController
     /// <summary>交互式启动：解析当前实例后发起真实启动；解析失败或启动器正忙时直接弹失败窗。</summary>
     public bool StartInteractive()
     {
-        if (!LaunchRequestResolver.TryResolve(out MinecraftLaunchOptions options, out string displayName,
-                out string versionLabel, out string reason))
+        int epoch = 0;
+        lock (_sync)
         {
-            ShowFailure(reason);
-            return false;
+            if (_busy || _preparing || _progress.IsRunning)
+            {
+                epoch = 0;
+            }
+            else
+            {
+                _preparing = true;
+                epoch = ++_startEpoch;
+            }
         }
 
-        if (!Start(options, displayName, versionLabel))
+        if (epoch == 0)
         {
             ShowFailure(L.T("Launch.Failed.Busy", "启动器正忙，请稍后再试"));
             return false;
         }
 
+        // 点击即反馈：状态、主按钮与全局浮层在点击的同一帧切到「正在启动…」，
+        // 再把可能耗时的实例 / Java 解析放到后台线程，避免同步扫目录时看起来没反应。
+        lock (_sync)
+        {
+            _overall = 0;
+            _activity = L.T("Launch.Button.Launching", "正在启动…");
+        }
+
+        GameState.Start();
+        SetState(LaunchUiState.Launching);
+        ProgressChanged?.Invoke(0, _activity);
+
+        _ = Task.Run(() => ResolveInteractiveStart(epoch));
         return true;
+    }
+
+    private void ResolveInteractiveStart(int epoch)
+    {
+        bool resolved;
+        MinecraftLaunchOptions? options = null;
+        string displayName = string.Empty;
+        string versionLabel = string.Empty;
+        string reason = string.Empty;
+
+        try
+        {
+            resolved = LaunchRequestResolver.TryResolve(out MinecraftLaunchOptions resolvedOptions,
+                out displayName, out versionLabel, out reason);
+            options = resolvedOptions;
+        }
+        catch (Exception ex)
+        {
+            resolved = false;
+            reason = ex.Message;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+            ContinueInteractiveStart(epoch, resolved, options, displayName, versionLabel, reason));
+    }
+
+    private void ContinueInteractiveStart(int epoch, bool resolved, MinecraftLaunchOptions? options,
+        string displayName, string versionLabel, string reason)
+    {
+        lock (_sync)
+        {
+            // 已被取消，或被另一次启动取代：旧解析结果直接丢弃。
+            if (!_preparing || epoch != _startEpoch) return;
+        }
+
+        if (!resolved || options is null)
+        {
+            AbortInteractiveStart(epoch, reason);
+            return;
+        }
+
+        lock (_sync)
+        {
+            if (!_preparing || epoch != _startEpoch) return;
+            _preparing = false;
+            _busy = true;
+        }
+
+        bool started;
+        try
+        {
+            started = _progress.StartReal(options, displayName, versionLabel);
+        }
+        catch (Exception ex)
+        {
+            started = false;
+            reason = ex.Message;
+        }
+        finally
+        {
+            lock (_sync) _busy = false;
+        }
+
+        if (started) return;
+
+        lock (_sync)
+        {
+            if (epoch != _startEpoch || _state != LaunchUiState.Launching || _progress.IsRunning) return;
+        }
+
+        AbortInteractiveStart(epoch, string.IsNullOrWhiteSpace(reason)
+            ? L.T("Launch.Failed.Busy", "启动器正忙，请稍后再试")
+            : reason);
+    }
+
+    private void AbortInteractiveStart(int epoch, string reason)
+    {
+        lock (_sync)
+        {
+            if (epoch != _startEpoch) return;
+            _preparing = false;
+            _startEpoch++;
+            _overall = 0;
+            _activity = string.Empty;
+        }
+
+        GameState.Stop();
+        SetState(LaunchUiState.Idle);
+        ProgressChanged?.Invoke(0, string.Empty);
+        ShowFailure(string.IsNullOrWhiteSpace(reason)
+            ? L.T("Launch.Failed.Busy", "启动器正忙，请稍后再试")
+            : reason);
     }
 
     /// <summary>
@@ -126,7 +241,7 @@ public sealed class LaunchController
 
         lock (_sync)
         {
-            if (_busy || _progress.IsRunning) return false;
+            if (_busy || _preparing || _progress.IsRunning) return false;
             _busy = true;
         }
 
@@ -141,7 +256,36 @@ public sealed class LaunchController
     }
 
     /// <summary>取消正在进行的启动，立即生效。</summary>
-    public void Cancel() => _progress.Cancel();
+    public void Cancel()
+    {
+        bool wasPreparing = false;
+        lock (_sync)
+        {
+            if (_preparing)
+            {
+                _preparing = false;
+                _startEpoch++;
+                wasPreparing = true;
+            }
+        }
+
+        if (wasPreparing)
+        {
+            lock (_sync)
+            {
+                _overall = 0;
+                _activity = string.Empty;
+            }
+
+            GameState.Stop();
+            SetState(LaunchUiState.Idle);
+            ProgressChanged?.Invoke(0, string.Empty);
+            Shell.Toast(L.T("Launch.Toast.Cancelled", "已取消启动"));
+            return;
+        }
+
+        _progress.Cancel();
+    }
 
     /// <summary>停止正在运行的游戏，立即生效。</summary>
     public void Stop()
@@ -162,15 +306,24 @@ public sealed class LaunchController
         }
 
         // ExitCode 有值说明游戏进程起来之后才退出，属崩溃，崩溃分析弹窗已经在 LaunchProgress 里弹过。
-        if (!e.Success && e.ExitCode is null) ShowFailure(e.Message);
+        if (!e.Success && e.ExitCode is null) ShowFailure(e.Message, FirstFailedStageId());
     }
 
-    private static void ShowFailure(string reason)
+    private static string? FirstFailedStageId()
+    {
+        foreach (LaunchStage stage in LaunchProgress.Shared.Stages)
+        {
+            if (stage.State == LaunchStageState.Failed) return stage.Id;
+        }
+        return null;
+    }
+
+    private static void ShowFailure(string reason, string? failedStageId = null)
     {
         try
         {
             Shell.Dialog(
-                LaunchFailedDialogContent.Build(reason, LaunchProgress.Shared.InstanceName),
+                LaunchFailedDialogContent.Build(reason, LaunchProgress.Shared.InstanceName, failedStageId),
                 L.T("Launch.Failed.Title", "启动失败"));
         }
         catch

@@ -36,6 +36,18 @@ public enum LaunchLogLevel
     Error,
 }
 
+/// <summary>一次启动流程里写入的最近日志（供全局启动浮层 / 日志弹窗读取）。</summary>
+public sealed class LaunchLogEntry
+{
+    public DateTimeOffset Timestamp { get; init; }
+
+    public TimeSpan Elapsed { get; init; }
+
+    public LaunchLogLevel Level { get; init; }
+
+    public string Text { get; init; } = string.Empty;
+}
+
 public sealed class LaunchStage
 {
     private string? _detailOverride;
@@ -51,6 +63,12 @@ public sealed class LaunchStage
     public LaunchStageState State { get; set; } = LaunchStageState.Pending;
 
     public TimeSpan? Duration { get; set; }
+
+    /// <summary>进入 Running 的 UTC 时间，用于显示当前阶段的实时耗时。</summary>
+    public DateTimeOffset? StartedAtUtc { get; set; }
+
+    /// <summary>进入终态（成功 / 失败 / 跳过）的 UTC 时间。</summary>
+    public DateTimeOffset? EndedAtUtc { get; set; }
 
     public int Index { get; init; }
 
@@ -92,10 +110,10 @@ public sealed class LaunchProgress
 
     private static readonly (string Id, string Title, string Detail)[] StageDefinitions =
     [
-        ("java", "准备 Java 运行时", "定位 Mojang 运行时并核对 Java 版本"),
         ("verify", "校验游戏文件", "版本 JSON / 客户端 JAR / 依赖库完整性检查"),
         ("download", "补全缺失资源", "assets 与 libraries 断点续传与并行下载"),
         ("natives", "解压 natives", "按 rules 解压 natives 到版本目录"),
+        ("java", "准备 Java 运行时", "定位 Mojang 运行时并核对 Java 版本"),
         ("arguments", "拼接启动参数", "classpath / JVM / 游戏参数装配"),
         ("process", "启动游戏进程", "java.exe 进程启动与握手"),
         ("window", "等待游戏窗口", "等待 Minecraft 窗口就绪"),
@@ -111,6 +129,7 @@ public sealed class LaunchProgress
 
     private readonly object _sync = new();
     private readonly List<LaunchStage> _stages = [];
+    private readonly List<LaunchLogEntry> _logEntries = [];
     private readonly StringBuilder _logTail = new();
     private readonly Stopwatch _stopwatch = new();
     private CancellationTokenSource? _cts;
@@ -121,6 +140,10 @@ public sealed class LaunchProgress
     private DateTimeOffset _runStartedAtUtc;
     private string _rescueDirectory = string.Empty;
     private RewindSnapshot? _rescueSnapshot;
+    private string _gameDirectory = string.Empty;
+    private LaunchCompletedEventArgs? _lastCompleted;
+
+    private const int MaxLogEntries = 200;
 
     public LaunchProgress()
     {
@@ -144,6 +167,36 @@ public sealed class LaunchProgress
 
     public string VersionId { get; private set; } = string.Empty;
 
+    /// <summary>本次启动的游戏目录（用于「打开游戏目录」；准备阶段解析完成前可能为空）。</summary>
+    public string GameDirectory
+    {
+        get { lock (_sync) return _gameDirectory; }
+    }
+
+    /// <summary>游戏窗口是否已就绪（渲染线程输出已被检测到）。</summary>
+    public bool IsWindowReady
+    {
+        get { lock (_sync) return _windowReady; }
+    }
+
+    /// <summary>本次启动已用时；运行中实时取表，结束后取最终耗时。</summary>
+    public TimeSpan Elapsed
+    {
+        get { lock (_sync) return _running ? _stopwatch.Elapsed : _lastDuration; }
+    }
+
+    /// <summary>最近日志（最多 200 条），按时间顺序。</summary>
+    public IReadOnlyList<LaunchLogEntry> LogEntries
+    {
+        get { lock (_sync) return _logEntries.ToArray(); }
+    }
+
+    /// <summary>最近一次运行的结果；新一轮启动开始时清空。</summary>
+    public LaunchCompletedEventArgs? LastCompleted
+    {
+        get { lock (_sync) return _lastCompleted; }
+    }
+
     public bool IsRunning
     {
         get { lock (_sync) return _running; }
@@ -159,6 +212,9 @@ public sealed class LaunchProgress
     public event EventHandler<LaunchStageChangedEventArgs>? StageChanged;
 
     public event EventHandler<LaunchCompletedEventArgs>? Completed;
+
+    /// <summary>每写入一条启动日志就触发一次（可能在后台线程触发，订阅方负责切 UI 线程）。</summary>
+    public event Action<LaunchLogEntry>? LogAppended;
 
     public event Action<int>? ProcessStarted;
 
@@ -194,6 +250,12 @@ public sealed class LaunchProgress
             : displayName;
         ResetForRun(name, versionLabel ?? versionId);
         VersionId = versionId;
+        lock (_sync)
+        {
+            _gameDirectory = (string.IsNullOrWhiteSpace(options.GameDirectory)
+                ? options.MinecraftDirectory
+                : options.GameDirectory) ?? string.Empty;
+        }
 
         CancellationToken token;
         lock (_sync) token = _cts?.Token ?? CancellationToken.None;
@@ -277,22 +339,108 @@ public sealed class LaunchProgress
         FinishRun(false, false, null, message, _stopwatch.Elapsed);
     }
 
-    private void ReportStage(string stageId, double progress, string? detail = null, LaunchStageState state = LaunchStageState.Running)
+    internal void ReportStage(string stageId, double progress, string? detail = null, LaunchStageState state = LaunchStageState.Running)
         => SetStage(stageId, Math.Clamp(progress, 0, 1), state, detail);
 
     public void MarkStage(string stageId, string? detail = null)
         => SetStage(stageId, 1, LaunchStageState.Succeeded, detail);
 
-    private void SkipStage(string stageId, string? detail = null)
+    internal void SkipStage(string stageId, string? detail = null)
         => SetStage(stageId, 0, LaunchStageState.Skipped, detail ?? L.T("Launch.Detail.Skipped", "跳过"));
 
-    /// <summary>只写崩溃诊断用的日志尾部，不再对外暴露历史与事件。</summary>
+    /// <summary>写入日志尾部、最近日志历史，并触发 <see cref="LogAppended"/>。</summary>
     private void WriteLog(LaunchLogLevel level, string text)
     {
+        LaunchLogEntry entry;
         lock (_sync)
         {
             AppendLogTail(text);
+            entry = new LaunchLogEntry
+            {
+                Timestamp = DateTimeOffset.UtcNow,
+                Elapsed = _running ? _stopwatch.Elapsed : _lastDuration,
+                Level = level,
+                Text = text,
+            };
+            _logEntries.Add(entry);
+            if (_logEntries.Count > MaxLogEntries)
+            {
+                _logEntries.RemoveRange(0, _logEntries.Count - MaxLogEntries);
+            }
         }
+
+        ApplyStageHintFromLog(level, text);
+        LogAppended?.Invoke(entry);
+    }
+
+    /// <summary>
+    /// 从 MofuCore 的 <c>[launch]</c> 日志推断当前阶段：在真正耗时的步骤之间平滑推进 7 步列表，
+    /// 而不是等 GameLaunch 一次性返回后所有阶段才齐刷刷变绿。游戏自身输出（不带 [launch] 前缀）不参与推断。
+    /// </summary>
+    private void ApplyStageHintFromLog(LaunchLogLevel level, string text)
+    {
+        if (level == LaunchLogLevel.Error || !IsRunning) return;
+        if (!text.StartsWith("[launch] ", StringComparison.Ordinal)) return;
+
+        string body = text["[launch] ".Length..];
+        if (body.Length == 0) return;
+
+        if (body.Contains("正在解析版本", StringComparison.Ordinal))
+        {
+            AdvanceStage("verify", 0.35);
+            return;
+        }
+
+        if (body.Contains("正在补全", StringComparison.Ordinal)
+            || body.Contains("已补全", StringComparison.Ordinal)
+            || (body.Contains("发现 ", StringComparison.Ordinal) && body.Contains("缺失", StringComparison.Ordinal)))
+        {
+            AdvanceStage("download", 0.35);
+            return;
+        }
+
+        if (body.Contains("未检测到 Java", StringComparison.Ordinal)
+            || body.Contains("下载 Java", StringComparison.Ordinal)
+            || body.Contains("已安装：", StringComparison.Ordinal)
+            || body.Contains("回退到现有 Java", StringComparison.Ordinal)
+            || body.Contains("Java 版本", StringComparison.Ordinal))
+        {
+            AdvanceStage("java", 0.35);
+            return;
+        }
+
+        if (body.Contains("authlib", StringComparison.OrdinalIgnoreCase)
+            || body.Contains("外置登录", StringComparison.Ordinal))
+        {
+            AdvanceStage("arguments", 0.45);
+            return;
+        }
+
+        if (body.Contains("启动命令", StringComparison.Ordinal))
+        {
+            AdvanceStage("arguments", 0.8);
+        }
+    }
+
+    /// <summary>把目标阶段之前仍未完成的阶段标记为完成，并把目标阶段推进到 Running。</summary>
+    private void AdvanceStage(string stageId, double progress)
+    {
+        LaunchStage? target = _stages.FirstOrDefault(stage =>
+            string.Equals(stage.Id, stageId, StringComparison.OrdinalIgnoreCase));
+        if (target is null) return;
+
+        foreach (LaunchStage stage in _stages)
+        {
+            if (ReferenceEquals(stage, target)) break;
+            if (stage.State is LaunchStageState.Pending or LaunchStageState.Running)
+            {
+                MarkStage(stage.Id);
+            }
+        }
+
+        if (target.State is LaunchStageState.Succeeded or LaunchStageState.Skipped or LaunchStageState.Failed) return;
+        if (target.State == LaunchStageState.Running && target.Progress >= progress) return;
+        SetStage(stageId, Math.Clamp(progress, 0, 1), LaunchStageState.Running, null);
     }
 
     private async Task RunRealAsync(MinecraftLaunchOptions options, CancellationToken token)
@@ -595,6 +743,9 @@ public sealed class LaunchProgress
             _stopwatch.Restart();
             _runStartedAtUtc = DateTimeOffset.UtcNow;
             _logTail.Clear();
+            _logEntries.Clear();
+            _lastCompleted = null;
+            _gameDirectory = string.Empty;
             _rescueDirectory = string.Empty;
             _rescueSnapshot = null;
             InstanceName = string.IsNullOrWhiteSpace(instanceName) ? DefaultInstanceName : instanceName.Trim();
@@ -604,13 +755,16 @@ public sealed class LaunchProgress
             {
                 stage.Progress = 0;
                 stage.Duration = null;
+                stage.StartedAtUtc = null;
+                stage.EndedAtUtc = null;
                 stage.ResetDetail();
                 stage.State = LaunchStageState.Pending;
             }
         }
 
         Started?.Invoke(this, EventArgs.Empty);
-        WriteLog(LaunchLogLevel.Info, L.T("Launch.Log.Init", "[launcher] 初始化启动流程 · {0}", InstanceName));
+        WriteLog(LaunchLogLevel.Info, L.T("Launch.Log.Init", "[launcher] 初始化启动流程 · {0}（{1}）",
+            InstanceName, string.IsNullOrWhiteSpace(VersionLabel) ? "—" : VersionLabel));
     }
 
     private void SetStage(string stageId, double progress, LaunchStageState state, string? detail)
@@ -622,12 +776,27 @@ public sealed class LaunchProgress
         string activity;
         lock (_sync)
         {
+            LaunchStageState previous = stage.State;
+            DateTimeOffset now = DateTimeOffset.UtcNow;
             stage.State = state;
             stage.Progress = progress;
             if (!string.IsNullOrWhiteSpace(detail)) stage.Detail = detail;
-            if (state is LaunchStageState.Succeeded or LaunchStageState.Failed or LaunchStageState.Skipped)
+
+            if (state == LaunchStageState.Running)
             {
-                stage.Duration ??= TimeSpan.Zero;
+                if (previous != LaunchStageState.Running)
+                {
+                    stage.StartedAtUtc = now;
+                    stage.EndedAtUtc = null;
+                    stage.Duration = null;
+                }
+            }
+            else if (state is LaunchStageState.Succeeded or LaunchStageState.Failed or LaunchStageState.Skipped)
+            {
+                stage.EndedAtUtc ??= now;
+                stage.Duration = stage.StartedAtUtc is { } started
+                    ? stage.EndedAtUtc - started
+                    : (stage.Duration ?? TimeSpan.Zero);
             }
             overall = _stages.Sum(item => item.Progress) / _stages.Count * 100;
             activity = string.IsNullOrWhiteSpace(detail) ? stage.Title : detail;
@@ -650,12 +819,16 @@ public sealed class LaunchProgress
             _running = false;
             _lastDuration = duration > TimeSpan.Zero ? duration : _stopwatch.Elapsed;
             _stopwatch.Stop();
+            DateTimeOffset now = DateTimeOffset.UtcNow;
             foreach (LaunchStage stage in _stages)
             {
                 if (stage.State == LaunchStageState.Running)
                 {
                     stage.State = cancelled ? LaunchStageState.Skipped : LaunchStageState.Succeeded;
-                    stage.Duration ??= TimeSpan.Zero;
+                    stage.EndedAtUtc ??= now;
+                    stage.Duration = stage.StartedAtUtc is { } started
+                        ? stage.EndedAtUtc - started
+                        : (stage.Duration ?? TimeSpan.Zero);
                 }
             }
             total = _lastDuration;
@@ -672,8 +845,36 @@ public sealed class LaunchProgress
             Message = message,
             Duration = total,
         };
+        lock (_sync) _lastCompleted = completed;
         Completed?.Invoke(this, completed);
     }
+
+    // ── 测试接缝（InternalsVisibleTo: Mofumofu.Launcher.Tests）────────────────────────
+    // Headless 测试只走内存中的阶段 / 日志 / 事件，不会调用 GameLaunch，也不会启动任何真实 Minecraft 进程。
+
+    internal bool BeginSimulatedRun(string instanceName, string? versionLabel = null, string? gameDirectory = null)
+    {
+        if (IsRunning) return false;
+        ResetForRun(instanceName, versionLabel);
+        lock (_sync) _gameDirectory = gameDirectory ?? string.Empty;
+        SetStage("verify", 0, LaunchStageState.Running,
+            L.T("Launch.Detail.PreVerifying", "MofuCore：解析版本 / 继承链 / 依赖库 / natives / Java"));
+        return true;
+    }
+
+    internal void SimulateWindowReady()
+    {
+        if (!IsRunning || IsWindowReady) return;
+        lock (_sync) _windowReady = true;
+        MarkStage("process", L.T("Launch.Detail.ProcessStart", "Java 进程已启动"));
+        MarkStage("window", L.T("Launch.Detail.WindowReady", "游戏窗口已就绪（检测到渲染线程输出）"));
+        WriteLog(LaunchLogLevel.Success,
+            L.T("Launch.Log.Real.WindowReady", "[launcher] 检测到游戏渲染线程输出，窗口已就绪"));
+        WindowReady?.Invoke();
+    }
+
+    /// <summary>测试接缝：向当前模拟运行写入一条日志（走完整 LogAppended + 阶段推断路径）。</summary>
+    internal void AppendSimulatedLog(LaunchLogLevel level, string text) => WriteLog(level, text);
 }
 
 /// <summary>

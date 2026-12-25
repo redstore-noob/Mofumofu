@@ -9,17 +9,19 @@ using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
 
-/// <summary>启动失败弹窗：失败原因 + 重试 / 去实例页 / 关闭。</summary>
+/// <summary>启动失败弹窗：失败阶段 + 失败原因 + 下一步建议 + 重试 / 查看日志 / 去实例页 / 关闭。</summary>
 public static class LaunchFailedDialogContent
 {
     private const double DialogWidth = 460;
 
-    public static Control Build(string reason, string instanceName)
+    public static Control Build(string reason, string instanceName, string? failedStageId = null)
     {
         StackPanel panel = new() { Width = DialogWidth, Spacing = 12 };
 
         panel.Children.Add(BuildMetaLine(instanceName));
+        if (!string.IsNullOrWhiteSpace(failedStageId)) panel.Children.Add(BuildStageLine(failedStageId));
         panel.Children.Add(BuildReasonCard(reason));
+        panel.Children.Add(BuildSuggestionCard(failedStageId));
         panel.Children.Add(BuildButtonsRow());
 
         UiAnimations.Stagger(panel.Children, step: 32, milliseconds: 200, offsetY: 10);
@@ -85,12 +87,59 @@ public static class LaunchFailedDialogContent
         };
     }
 
+    private static Control BuildStageLine(string failedStageId)
+    {
+        return new TextBlock
+        {
+            Text = L.T("Launch.Flow.FailedStage", "失败阶段：{0}", LaunchFailureGuidance.StageTitle(failedStageId)),
+            FontSize = 12.5,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ThemeTokens.Brush("NekoDangerBrush"),
+            TextWrapping = TextWrapping.Wrap,
+        };
+    }
+
+    private static Control BuildSuggestionCard(string? failedStageId)
+    {
+        return new Border
+        {
+            Background = ThemeTokens.Brush("NekoAccentSoftBrush"),
+            BorderBrush = ThemeTokens.Brush("NekoAccentLineBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = UiShapes.Card,
+            Padding = new Thickness(12, 9),
+            Child = new StackPanel
+            {
+                Spacing = 4,
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = L.T("Launch.Flow.SuggestionLabel", "下一步建议"),
+                        FontSize = 11,
+                        FontWeight = FontWeight.SemiBold,
+                        Foreground = ThemeTokens.Brush("NekoMutedBrush"),
+                    },
+                    new TextBlock
+                    {
+                        Text = LaunchFailureGuidance.SuggestionFor(failedStageId),
+                        FontSize = 12.5,
+                        TextWrapping = TextWrapping.Wrap,
+                        LineHeight = 20,
+                        Foreground = ThemeTokens.Brush("NekoTextBrush"),
+                    },
+                },
+            },
+        };
+    }
+
     private static Control BuildButtonsRow()
     {
-        var row = new StackPanel
+        var row = new WrapPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 10,
+            ItemSpacing = 10,
+            LineSpacing = 8,
             HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 6, 0, 0),
         };
@@ -106,6 +155,18 @@ public static class LaunchFailedDialogContent
             LaunchController.Shared.StartInteractive();
         };
         row.Children.Add(retry);
+
+        Button logs = new()
+        {
+            Content = L.T("Launch.Flow.ViewLogs", "查看日志"),
+            Classes = { "dialog-secondary", "dialog-action" },
+        };
+        logs.Click += (_, _) =>
+        {
+            MofuDialog.Close(logs);
+            Shell.Dialog(LaunchLogDialogContent.Build(), L.T("Launch.Flow.LogTitle", "启动日志"));
+        };
+        row.Children.Add(logs);
 
         Button instances = new()
         {

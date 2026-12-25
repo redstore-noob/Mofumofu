@@ -305,6 +305,7 @@
         </Border>
 
         <Grid>
+            <views:LaunchFlowOverlay />
             <controls:MofuDialogHost x:Name="DialogHost" />
             <StackPanel x:Name="ToastStack"
                         VerticalAlignment="Bottom"
