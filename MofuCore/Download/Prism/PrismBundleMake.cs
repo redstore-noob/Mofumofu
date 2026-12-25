@@ -41,27 +41,7 @@ public static class PrismBundleMake
         if (string.IsNullOrWhiteSpace(options.MinecraftVersion)) throw new InvalidOperationException("无法确定 Minecraft 版本。");
         if (string.IsNullOrWhiteSpace(outputPath)) throw new InvalidOperationException("输出路径无效。");
 
-        HashSet<string> included = new(StringComparer.OrdinalIgnoreCase);
-        foreach (string path in options.IncludedPaths) included.Add(path.Replace('\\', '/'));
-
-        List<(string ArchivePath, string SourcePath)> payload = [];
-        foreach (Modrinth.ModpackContentItem item in Modrinth.ModrinthBundleMake.CollectContent(contentDirectory))
-        {
-            if (!included.Contains(item.RelativePath)) continue;
-
-            string source = Path.Combine(contentDirectory, item.RelativePath.Replace('/', Path.DirectorySeparatorChar));
-            if (!item.IsDirectory)
-            {
-                payload.Add((item.RelativePath, source));
-                continue;
-            }
-
-            foreach (string file in EnumerateFiles(source))
-            {
-                payload.Add((Path.GetRelativePath(contentDirectory, file).Replace('\\', '/'), file));
-            }
-        }
-
+        List<(string ArchivePath, string SourcePath)> payload = CollectPayload(contentDirectory, options);
         if (payload.Count == 0) throw new InvalidOperationException("没有勾选任何要打包的内容。");
 
         string? outputDirectory = Path.GetDirectoryName(Path.GetFullPath(outputPath));
@@ -127,6 +107,37 @@ public static class PrismBundleMake
     public static string BuildPreviewJson(Modrinth.ModpackExportOptions options) =>
         BuildPackJson(options);
 
+    /// <summary>
+    /// 收集勾选内容展开后的文件列表（<c>ArchivePath</c> 为相对实例内容目录的 <c>/</c> 分隔路径）。
+    /// 供 MultiMC 与 MCBBS 导出共用，保证两种格式打包相同的文件集合。
+    /// </summary>
+    internal static List<(string ArchivePath, string SourcePath)> CollectPayload(
+        string contentDirectory,
+        Modrinth.ModpackExportOptions options)
+    {
+        HashSet<string> included = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string path in options.IncludedPaths) included.Add(path.Replace('\\', '/'));
+
+        List<(string ArchivePath, string SourcePath)> payload = [];
+        foreach (Modrinth.ModpackContentItem item in Modrinth.ModrinthBundleMake.CollectContent(contentDirectory))
+        {
+            if (!included.Contains(item.RelativePath)) continue;
+
+            string source = Path.Combine(contentDirectory, item.RelativePath.Replace('/', Path.DirectorySeparatorChar));
+            if (!item.IsDirectory)
+            {
+                payload.Add((item.RelativePath, source));
+                continue;
+            }
+
+            foreach (string file in EnumerateFiles(source))
+            {
+                payload.Add((Path.GetRelativePath(contentDirectory, file).Replace('\\', '/'), file));
+            }
+        }
+        return payload;
+    }
+
     private static string BuildPackJson(Modrinth.ModpackExportOptions options)
     {
         List<object> components =
@@ -171,8 +182,8 @@ public static class PrismBundleMake
     {
         "fabric" => "net.fabricmc.fabric-loader",
         "quilt" => "org.quiltmc.quilt-loader",
-        "forge" => "net.minecraftforge.forge",
-        "neoforge" => "net.neoforged.neoforge",
+        "forge" => "net.minecraftforge",
+        "neoforge" => "net.neoforged",
         _ => null,
     };
 

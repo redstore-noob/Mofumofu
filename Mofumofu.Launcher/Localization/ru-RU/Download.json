@@ -208,5 +208,7 @@
   "Download.Version.Type.Snapshot": "Снапшоты",
   "Download.Modpack.Drop.CurseForge": "Выберите версию Modrinth (.mrpack) или сборку CurseForge с настроенным API Key",
   "Download.Modpack.Drop.CurseForgeNoKey": "Для сборок CurseForge нужен API-ключ — укажите его в «Настройки → Загрузки»",
-  "Download.Modpack.Drop.CurseForgePartial": "«{0}» установлена, но {1} файлов не загружено (возможно, автор запретил сторонние загрузки)"
+  "Download.Modpack.Drop.CurseForgePartial": "«{0}» установлена, но {1} файлов не загружено (возможно, автор запретил сторонние загрузки)",
+  "Download.Modpack.Drop.PartialFailed": "Установка «{0}» не завершена: не удалось обработать файлов: {1} ({2})",
+  "Download.Modpack.Drop.InstalledWithWarnings": "«{0}» установлена, замечаний: {1} (например: {2})"
 }

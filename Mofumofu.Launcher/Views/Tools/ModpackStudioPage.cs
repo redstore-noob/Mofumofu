@@ -16,6 +16,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using MofuCore.Download.CurseForge;
+using MofuCore.Download.Mcbbs;
 using MofuCore.Download.Modrinth;
 using MofuCore.Download.Prism;
 using MofuCore.Log;
@@ -91,6 +92,7 @@ internal sealed class ModpackStudioPage : UserControl
     private readonly RadioButton _formatModrinth;
     private readonly RadioButton _formatMultiMc;
     private readonly RadioButton _formatCurseForge;
+    private readonly RadioButton _formatMcbbs;
     private readonly TextBox _nameBox;
     private readonly TextBox _versionBox;
     private readonly TextBox _authorBox;
@@ -163,9 +165,11 @@ internal sealed class ModpackStudioPage : UserControl
         _formatModrinth = MakeFormatRadio(L.T("Creator.ModpackStudio.Format.Modrinth", "Modrinth（.mrpack）"), 0, "ModpackStudioFormat");
         _formatMultiMc = MakeFormatRadio(L.T("Creator.ModpackStudio.Format.MultiMc", "MultiMC（.zip）"), 1, "ModpackStudioFormat");
         _formatCurseForge = MakeFormatRadio(L.T("Creator.ModpackStudio.Format.CurseForge", "CurseForge（.zip）"), 2, "ModpackStudioFormat");
+        _formatMcbbs = MakeFormatRadio(L.T("Creator.ModpackStudio.Format.Mcbbs", "MCBBS（.zip）"), 3, "ModpackStudioFormat");
         _formatPanel.Children.Add(_formatModrinth);
         _formatPanel.Children.Add(_formatMultiMc);
         _formatPanel.Children.Add(_formatCurseForge);
+        _formatPanel.Children.Add(_formatMcbbs);
 
         _nameBox = MakeField();
         _nameBox.TextChanged += (_, _) => UpdateOutputName();
@@ -927,6 +931,7 @@ internal sealed class ModpackStudioPage : UserControl
         {
             1 => L.T("Creator.ModpackStudio.Export.FileType.MultiMc", "MultiMC / Prism 实例包"),
             2 => L.T("Creator.ModpackStudio.Export.FileType.CurseForge", "CurseForge 整合包"),
+            3 => L.T("Creator.ModpackStudio.Export.FileType.Mcbbs", "MCBBS 整合包"),
             _ => L.T("Creator.ModpackStudio.Export.FileType.Modrinth", "Modrinth 整合包"),
         };
 
@@ -1063,6 +1068,13 @@ internal sealed class ModpackStudioPage : UserControl
                 case 2:
                 {
                     CurseForgeExportResult result = await CurseForgeBundleMake.ExportAsync(options, contentDirectory, outputPath, reporter);
+                    written = result.OutputPath;
+                    warnings = result.Warnings;
+                    break;
+                }
+                case 3:
+                {
+                    McbbsExportResult result = await McbbsBundleMake.ExportAsync(options, contentDirectory, outputPath, reporter);
                     written = result.OutputPath;
                     warnings = result.Warnings;
                     break;

@@ -208,5 +208,7 @@
   "Download.Version.Type.Snapshot": "Testversioj",
   "Download.Modpack.Drop.CurseForge": "Elektu version de Modrinth (.mrpack) aŭ pakon de CurseForge kun agordita API-ŝlosilo",
   "Download.Modpack.Drop.CurseForgeNoKey": "CurseForge-pakaĵoj bezonas API-ŝlosilon — enigu ĝin en Agordoj → Elŝutoj",
-  "Download.Modpack.Drop.CurseForgePartial": "Instalita {0}, sed {1} dosieroj ne haveblas (aŭtoro eble malpermesis eksteran elŝuton)"
+  "Download.Modpack.Drop.CurseForgePartial": "Instalita {0}, sed {1} dosieroj ne haveblas (aŭtoro eble malpermesis eksteran elŝuton)",
+  "Download.Modpack.Drop.PartialFailed": "Instalado de {0} ne finiĝis: {1} dosiero(j) malsukcesis ({2})",
+  "Download.Modpack.Drop.InstalledWithWarnings": "Instalita {0}, kun {1} rimarko(j) (ekzemple: {2})"
 }

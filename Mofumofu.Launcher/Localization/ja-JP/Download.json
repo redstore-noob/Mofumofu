@@ -208,5 +208,7 @@
   "Download.Version.Type.Snapshot": "スナップショット",
   "Download.Modpack.Drop.CurseForge": "Modrinth（.mrpack）または API Key を設定した CurseForge 整合包を選択してください",
   "Download.Modpack.Drop.CurseForgeNoKey": "CurseForge 整合包には API キーが必要です。「設定 → ダウンロード」で入力してください",
-  "Download.Modpack.Drop.CurseForgePartial": "「{0}」をインストールしましたが、{1} 個のファイルを取得できませんでした（第三者配布が無効の可能性）"
+  "Download.Modpack.Drop.CurseForgePartial": "「{0}」をインストールしましたが、{1} 個のファイルを取得できませんでした（第三者配布が無効の可能性）",
+  "Download.Modpack.Drop.PartialFailed": "「{0}」のインストールは完了しませんでした：{1} 個のファイルが失敗（{2}）",
+  "Download.Modpack.Drop.InstalledWithWarnings": "「{0}」をインストールしました（{1} 件の注意：例：{2}）"
 }

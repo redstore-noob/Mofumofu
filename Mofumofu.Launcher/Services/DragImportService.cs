@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -10,7 +11,10 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using MofuCore.Config;
 using MofuCore.Download.CurseForge;
+using MofuCore.Download.Mcbbs;
 using MofuCore.Download.Modrinth;
+using MofuCore.Download.ModpackFormats;
+using MofuCore.Download.MultiMc;
 using MofuCore.Server;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services.Music;
@@ -25,6 +29,7 @@ public enum DropImportKind
 {
     ModrinthModpack,
     CurseForgeModpack,
+    McbbsModpack,
     PrismModpack,
     Mod,
     ModBundle,
@@ -80,6 +85,9 @@ public sealed record DropImportContext(
 public static class DragImportService
 {
     public static event Action? Imported;
+
+    /// <summary>测试钩子：替换整合包导入时的加载器安装处理器；为空时走真实的下载/安装实现。</summary>
+    internal static ModpackLoaderInstallHandler? LoaderInstallerOverride { get; set; }
 
     private static readonly string[] ImageExtensions =
         [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"];
@@ -203,6 +211,8 @@ public static class DragImportService
 
             if (HasRoot("modrinth.index.json"))
                 return Plan(path, DropImportKind.ModrinthModpack, L.T("Drop.Kind.ModrinthModpack", "Modrinth 整合包"), "", DropImportScope.NewInstance);
+            if (HasRoot("mcbbs.packmeta") || IsMcbbsManifest(archive, names))
+                return Plan(path, DropImportKind.McbbsModpack, L.T("Drop.Kind.McbbsModpack", "MCBBS 整合包"), "", DropImportScope.NewInstance);
             if (HasRoot("manifest.json"))
                 return Plan(path, DropImportKind.CurseForgeModpack, L.T("Drop.Kind.CurseForgeModpack", "CurseForge 整合包"), "", DropImportScope.NewInstance);
             if (HasRoot("mmc-pack.json") || HasRoot("instance.cfg"))
@@ -225,6 +235,34 @@ public static class DragImportService
         }
 
         return Plan(path, DropImportKind.Unknown, L.T("Drop.Kind.UnknownZip", "未识别压缩包"), "mods", DropImportScope.InstanceContent);
+    }
+
+    /// <summary>
+    /// 只有 <c>manifest.json</c>、没有 <c>mcbbs.packmeta</c> 的旧版 MCBBS 整合包：
+    /// HMCL 把带 <c>addons</c> 数组的 manifest.json 当 MCBBS 清单解析，而不是 CurseForge 清单。
+    /// </summary>
+    private static bool IsMcbbsManifest(ZipArchive archive, List<string> names)
+    {
+        string? manifestName = names.FirstOrDefault(name =>
+                                  name.Equals("manifest.json", StringComparison.OrdinalIgnoreCase)) ??
+                              names.FirstOrDefault(name =>
+                                  name.EndsWith("/manifest.json", StringComparison.OrdinalIgnoreCase));
+        if (manifestName is null) return false;
+        try
+        {
+            ZipArchiveEntry? entry = archive.Entries.FirstOrDefault(candidate =>
+                string.Equals(candidate.FullName.Replace('\\', '/'), manifestName, StringComparison.OrdinalIgnoreCase));
+            if (entry is null) return false;
+            using Stream stream = entry.Open();
+            using JsonDocument document = JsonDocument.Parse(stream);
+            return document.RootElement.ValueKind == JsonValueKind.Object &&
+                   document.RootElement.TryGetProperty("addons", out JsonElement addons) &&
+                   addons.ValueKind == JsonValueKind.Array;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static DropImportPlan Plan(string path, DropImportKind kind, string label,
@@ -328,6 +366,13 @@ public static class DragImportService
                 "NekoAccent"));
         }
 
+        if (plans.Any(plan => plan.Kind is DropImportKind.McbbsModpack or DropImportKind.PrismModpack))
+        {
+            panel.Children.Add(MofuDialog.Notice(
+                L.T("Drop.FormatPackNotice", "整合包会作为新实例安装到 versions/ 下，必要时会补齐缺失文件并安装加载器。"),
+                "NekoAccent"));
+        }
+
         var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"),
             () => MofuDialog.Close(panel));
         var confirm = MofuDialog.Confirm(L.T("Drop.Confirm", "导入"), () =>
@@ -361,8 +406,15 @@ public static class DragImportService
         {
             try
             {
-                await ImportOneAsync(plan, instanceId, overrideFolder);
-                done++;
+                string? error = await ImportOneAsync(plan, instanceId, overrideFolder);
+                if (error is null)
+                {
+                    done++;
+                }
+                else
+                {
+                    failures.Add($"{plan.FileName}：{error}");
+                }
             }
             catch (Exception error)
             {
@@ -390,35 +442,38 @@ public static class DragImportService
         }
     }
 
-    private static async Task ImportOneAsync(DropImportPlan plan, string? instanceId, string? overrideFolder)
+    /// <summary>执行单个导入；返回 null 表示成功，返回错误文本表示失败（由 <see cref="ExecuteAsync"/> 汇总提示）。</summary>
+    internal static async Task<string?> ImportOneAsync(DropImportPlan plan, string? instanceId, string? overrideFolder)
     {
         switch (plan.Kind)
         {
             case DropImportKind.ModrinthModpack:
-                await InstallModrinthModpackAsync(plan.SourcePath);
-                return;
+                return await InstallModrinthModpackAsync(plan.SourcePath);
             case DropImportKind.CurseForgeModpack:
-                await InstallCurseForgeModpackAsync(plan.SourcePath);
-                return;
+                return await InstallCurseForgeModpackAsync(plan.SourcePath);
+            case DropImportKind.McbbsModpack:
+                return await InstallMcbbsModpackAsync(plan.SourcePath);
+            case DropImportKind.PrismModpack:
+                return await InstallMultiMcModpackAsync(plan.SourcePath);
             case DropImportKind.Plugin:
                 await NekoexInstaller.InstallAsync(plan.SourcePath);
-                return;
+                return null;
             case DropImportKind.ServerPack:
                 await ServerPackage.ImportAsync(plan.SourcePath);
-                return;
+                return null;
             case DropImportKind.Skin:
                 SaveSkin(plan.SourcePath);
-                return;
+                return null;
             case DropImportKind.Wallpaper:
                 AddWallpaper(plan.SourcePath);
-                return;
+                return null;
             case DropImportKind.Music:
                 AddMusic(plan.SourcePath);
-                return;
+                return null;
             default:
                 // 复制 / 解压都放到线程池，大文件不卡 UI
                 await Task.Run(() => ImportFileSync(plan, instanceId, overrideFolder));
-                return;
+                return null;
         }
     }
 
@@ -446,9 +501,6 @@ public static class DragImportService
         {
             case DropImportKind.InstanceDirectory:
                 ImportInstanceDirectory(plan.SourcePath, gameDirectory);
-                return;
-            case DropImportKind.PrismModpack:
-                ImportInstanceArchive(plan.SourcePath, gameDirectory);
                 return;
         }
 
@@ -555,27 +607,6 @@ public static class DragImportService
         }
     }
 
-    private static void ImportInstanceArchive(string zipPath, string gameDirectory)
-    {
-        string temporary = Path.Combine(Path.GetTempPath(), "mofumofu-drop-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            Directory.CreateDirectory(temporary);
-            ZipFile.ExtractToDirectory(zipPath, temporary, overwriteFiles: true);
-
-            string source = Directory.Exists(Path.Combine(temporary, ".minecraft"))
-                ? Path.Combine(temporary, ".minecraft")
-                : temporary;
-
-            string id = SafeName(Path.GetFileNameWithoutExtension(zipPath));
-            CopyDirectory(source, UniqueDirectory(Path.Combine(gameDirectory, "versions", id)));
-        }
-        finally
-        {
-            try { Directory.Delete(temporary, true); } catch {  }
-        }
-    }
-
     private static void SaveSkin(string path)
     {
         string account = GameState.SelectedAccount;
@@ -603,7 +634,14 @@ public static class DragImportService
         }
     }
 
-    private static async Task InstallModrinthModpackAsync(string packagePath)
+    private static string JoinErrors(IReadOnlyList<string> errors)
+        => string.Join("；", errors.Take(3)) + (errors.Count > 3 ? "…" : string.Empty);
+
+    private static string PartialFailureMessage(string displayName, IReadOnlyList<string> errors)
+        => L.T("Download.Modpack.Drop.PartialFailed", "安装「{0}」未完成：{1} 个文件失败（{2}）",
+            displayName, errors.Count, errors.Count > 0 ? errors[0] : string.Empty);
+
+    private static async Task<string?> InstallModrinthModpackAsync(string packagePath)
     {
         string displayName = SafeName(Path.GetFileNameWithoutExtension(packagePath));
         string gameDirectory = YamlRead.EnsureGameDirectory();
@@ -621,7 +659,7 @@ public static class DragImportService
                 value.TotalFiles > 0 ? Math.Clamp(value.CompletedFiles * 100.0 / value.TotalFiles, 0, 100) : 0,
                 value.Phase));
 
-            await ModrinthBundleInstall.InstallAsync(
+            ModpackInstallResult result = await ModrinthBundleInstall.InstallAsync(
                 packagePath,
                 instanceDirectory,
                 new ModpackInstallOptions
@@ -632,30 +670,40 @@ public static class DragImportService
                 progress,
                 task.Token);
 
+            if (result.Errors.Count > 0)
+            {
+                // 事务可能已经回滚；有错误时绝不能对用户报「安装成功」。
+                string message = JoinErrors(result.Errors);
+                task.Fail(message);
+                return PartialFailureMessage(displayName, result.Errors);
+            }
+
             task.Complete();
             LaunchBarRefresh.Request();
             Shell.Toast(L.T("Download.Resource.InstallDone", "已安装「{0}」", displayName));
+            return null;
         }
         catch (OperationCanceledException)
         {
             task.MarkCancelled();
-            Shell.Toast(L.T("Download.Resource.InstallCancelled", "已取消安装「{0}」", displayName));
+            return L.T("Download.Resource.InstallCancelled", "已取消安装「{0}」", displayName);
         }
         catch (Exception error)
         {
             task.Fail(error.Message);
-            Shell.Toast(L.T("Download.Resource.InstallFailed", "安装「{0}」失败：{1}", displayName, error.Message));
+            return L.T("Download.Resource.InstallFailed", "安装「{0}」失败：{1}", displayName, error.Message);
         }
     }
 
-    private static async Task InstallCurseForgeModpackAsync(string packagePath)
+    private static async Task<string?> InstallCurseForgeModpackAsync(string packagePath)
     {
         string apiKey = LocalSettings.Current.CurseForgeApiKey;
         if (string.IsNullOrWhiteSpace(apiKey))
         {
             Shell.Toast(L.T("Download.Modpack.Drop.CurseForgeNoKey",
                 "CurseForge 整合包需要 API Key，请先到「设置 → 下载」填写"));
-            return;
+            return L.T("Download.Modpack.Drop.CurseForgeNoKey",
+                "CurseForge 整合包需要 API Key，请先到「设置 → 下载」填写");
         }
 
         string displayName = SafeName(Path.GetFileNameWithoutExtension(packagePath));
@@ -688,6 +736,14 @@ public static class DragImportService
                 progress,
                 task.Token);
 
+            if (result.Errors.Count > 0)
+            {
+                // 事务可能已经回滚；有错误时绝不能对用户报「安装成功」。
+                string message = JoinErrors(result.Errors);
+                task.Fail(message);
+                return PartialFailureMessage(displayName, result.Errors);
+            }
+
             task.Complete();
             LaunchBarRefresh.Request();
             Shell.Toast(result.Warnings.Count > 0
@@ -695,16 +751,127 @@ public static class DragImportService
                     "已安装「{0}」，但有 {1} 个文件未装上（作者可能关闭了第三方下载）",
                     displayName, result.Warnings.Count)
                 : L.T("Download.Resource.InstallDone", "已安装「{0}」", displayName));
+            return null;
         }
         catch (OperationCanceledException)
         {
             task.MarkCancelled();
-            Shell.Toast(L.T("Download.Resource.InstallCancelled", "已取消安装「{0}」", displayName));
+            return L.T("Download.Resource.InstallCancelled", "已取消安装「{0}」", displayName);
         }
         catch (Exception error)
         {
             task.Fail(error.Message);
-            Shell.Toast(L.T("Download.Resource.InstallFailed", "安装「{0}」失败：{1}", displayName, error.Message));
+            return L.T("Download.Resource.InstallFailed", "安装「{0}」失败：{1}", displayName, error.Message);
+        }
+    }
+
+    private static async Task<string?> InstallMcbbsModpackAsync(string packagePath)
+    {
+        string displayName = SafeName(Path.GetFileNameWithoutExtension(packagePath));
+        string gameDirectory = YamlRead.EnsureGameDirectory();
+        var task = DownloadTaskService.Start(displayName,
+            L.T("Download.Version.Preparing", "准备下载"));
+
+        try
+        {
+            var progress = new Progress<ModpackInstallProgress>(value => task.Report(
+                value.TotalFiles > 0
+                    ? Math.Clamp(value.CompletedFiles * 100.0 / value.TotalFiles, 0, 100)
+                    : 0,
+                value.Phase));
+
+            ModpackFormatInstallResult result = await McbbsModpackInstall.InstallAsync(
+                packagePath,
+                gameDirectory,
+                new McbbsInstallOptions
+                {
+                    InstallLoader = true,
+                    JavaExecutable = YamlRead.JavaExecutable,
+                    LoaderInstaller = LoaderInstallerOverride ?? ModpackLoaderInstall.Default,
+                },
+                progress,
+                task.Token);
+
+            string instanceName = string.IsNullOrWhiteSpace(result.InstanceName) ? displayName : result.InstanceName;
+            if (result.Errors.Count > 0)
+            {
+                task.Fail(JoinErrors(result.Errors));
+                return PartialFailureMessage(instanceName, result.Errors);
+            }
+
+            task.Complete();
+            LaunchBarRefresh.Request();
+            Shell.Toast(result.Warnings.Count > 0
+                ? L.T("Download.Modpack.Drop.InstalledWithWarnings",
+                    "已安装「{0}」，有 {1} 条提示（例如：{2}）",
+                    instanceName, result.Warnings.Count, result.Warnings[0])
+                : L.T("Download.Resource.InstallDone", "已安装「{0}」", instanceName));
+            return null;
+        }
+        catch (OperationCanceledException)
+        {
+            task.MarkCancelled();
+            return L.T("Download.Resource.InstallCancelled", "已取消安装「{0}」", displayName);
+        }
+        catch (Exception error)
+        {
+            task.Fail(error.Message);
+            return L.T("Download.Resource.InstallFailed", "安装「{0}」失败：{1}", displayName, error.Message);
+        }
+    }
+
+    private static async Task<string?> InstallMultiMcModpackAsync(string packagePath)
+    {
+        string displayName = SafeName(Path.GetFileNameWithoutExtension(packagePath));
+        string gameDirectory = YamlRead.EnsureGameDirectory();
+        var task = DownloadTaskService.Start(displayName,
+            L.T("Download.Version.Preparing", "准备下载"));
+
+        try
+        {
+            var progress = new Progress<ModpackInstallProgress>(value => task.Report(
+                value.TotalFiles > 0
+                    ? Math.Clamp(value.CompletedFiles * 100.0 / value.TotalFiles, 0, 100)
+                    : 0,
+                value.Phase));
+
+            ModpackFormatInstallResult result = await MultiMcModpackInstall.InstallAsync(
+                packagePath,
+                gameDirectory,
+                new MultiMcInstallOptions
+                {
+                    InstallLoader = true,
+                    JavaExecutable = YamlRead.JavaExecutable,
+                    LoaderInstaller = LoaderInstallerOverride ?? ModpackLoaderInstall.Default,
+                },
+                progress,
+                task.Token);
+
+            string instanceName = string.IsNullOrWhiteSpace(result.InstanceName) ? displayName : result.InstanceName;
+            if (result.Errors.Count > 0)
+            {
+                task.Fail(JoinErrors(result.Errors));
+                return PartialFailureMessage(instanceName, result.Errors);
+            }
+
+            task.Complete();
+            LaunchBarRefresh.Request();
+            Shell.Toast(result.Warnings.Count > 0
+                ? L.T("Download.Modpack.Drop.InstalledWithWarnings",
+                    "已安装「{0}」，有 {1} 条提示（例如：{2}）",
+                    instanceName, result.Warnings.Count, result.Warnings[0])
+                : L.T("Download.Resource.InstallDone", "已安装「{0}」", instanceName));
+            return null;
+        }
+        catch (OperationCanceledException)
+        {
+            task.MarkCancelled();
+            return L.T("Download.Resource.InstallCancelled", "已取消安装「{0}」", displayName);
+        }
+        catch (Exception error)
+        {
+            task.Fail(error.Message);
+            return L.T("Download.Resource.InstallFailed", "安装「{0}」失败：{1}", displayName, error.Message);
         }
     }
 

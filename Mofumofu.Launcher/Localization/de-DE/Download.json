@@ -208,5 +208,7 @@
   "Download.Version.Type.Snapshot": "Snapshots",
   "Download.Modpack.Drop.CurseForge": "Bitte eine Modrinth-Version (.mrpack) oder ein CurseForge-Paket mit konfiguriertem API-Schlüssel wählen",
   "Download.Modpack.Drop.CurseForgeNoKey": "CurseForge-Pakete brauchen einen API-Key — bitte unter Einstellungen → Download eintragen",
-  "Download.Modpack.Drop.CurseForgePartial": "{0} installiert, aber {1} Dateien fehlen (Drittanbieter-Download evtl. gesperrt)"
+  "Download.Modpack.Drop.CurseForgePartial": "{0} installiert, aber {1} Dateien fehlen (Drittanbieter-Download evtl. gesperrt)",
+  "Download.Modpack.Drop.PartialFailed": "„{0}“ wurde nicht vollständig installiert: {1} Datei(en) fehlgeschlagen ({2})",
+  "Download.Modpack.Drop.InstalledWithWarnings": "„{0}“ installiert, mit {1} Hinweis(en) (z. B. {2})"
 }

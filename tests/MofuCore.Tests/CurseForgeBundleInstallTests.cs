@@ -245,11 +245,174 @@ public sealed class CurseForgeBundleInstallTests : IDisposable
         Assert.Empty(_handler.Requests);
     }
 
+    [Fact]
+    public async Task Install_uses_embedded_manifest_metadata_and_writes_completed_manifest()
+    {
+        var modBytes = Encoding.UTF8.GetBytes("embedded metadata mod payload");
+        var files = new[]
+        {
+            new CurseForgeStubFile(100, 1001, 6, "embedded-mod.jar", modBytes)
+            {
+                EmbeddedFileName = "embedded-mod.jar",
+                EmbeddedUrl = FileHost + "embedded-mod.jar",
+                EmbeddedHashes = new Dictionary<string, string?>
+                {
+                    ["sha1"] = Sha1(modBytes),
+                    ["sha256"] = Sha256(modBytes),
+                    ["sha512"] = Sha512(modBytes),
+                    ["md5"] = Md5(modBytes),
+                },
+            },
+        };
+        ConfigureApi(files);
+        string packagePath = CreatePackage(files);
+        string gameDirectory = Path.Combine(_root, "game-embedded");
+
+        ModpackInstallResult first = await CurseForgeBundleInstall.InstallForTestsAsync(
+            packagePath, gameDirectory, ApiKey, _http, ApiRoot);
+
+        Assert.Empty(first.Errors);
+        Assert.Equal(1, first.DownloadedFiles);
+        Assert.Equal(0, first.ReusedFiles);
+        Assert.Equal(modBytes, await File.ReadAllBytesAsync(Path.Combine(gameDirectory, "mods", "embedded-mod.jar")));
+        // 内嵌 fileName + url 完整时不应调用文件详情接口，但 classId 仍需向 API 查询。
+        Assert.DoesNotContain(_handler.Requests, request => request.Uri.AbsolutePath.EndsWith("/files/1001", StringComparison.Ordinal));
+        Assert.Contains(_handler.Requests, request => request.Uri.AbsolutePath == "/v1/mods/100");
+
+        // 与 HMCL CurseCompletionTask 对齐：解析完成的元数据写回实例根目录 manifest.json（写入暂存区并随事务提交）。
+        string manifestPath = Path.Combine(gameDirectory, "manifest.json");
+        Assert.True(File.Exists(manifestPath));
+        using (JsonDocument document = JsonDocument.Parse(await File.ReadAllTextAsync(manifestPath)))
+        {
+            JsonElement written = Assert.Single(document.RootElement.GetProperty("files").EnumerateArray());
+            Assert.Equal("embedded-mod.jar", written.GetProperty("fileName").GetString());
+            Assert.Equal(FileHost + "embedded-mod.jar", written.GetProperty("url").GetString());
+            Assert.False(written.TryGetProperty("downloadUrl", out _));
+            Assert.Equal(100, written.GetProperty("projectID").GetInt32());
+            Assert.Equal(1001, written.GetProperty("fileID").GetInt32());
+            JsonElement hashes = written.GetProperty("hashes");
+            Assert.Equal(Sha1(modBytes), hashes.GetProperty("sha1").GetString());
+            Assert.Equal(Sha256(modBytes), hashes.GetProperty("sha256").GetString());
+            Assert.Equal(Sha512(modBytes), hashes.GetProperty("sha512").GetString());
+            Assert.Equal(Md5(modBytes), hashes.GetProperty("md5").GetString());
+        }
+
+        // 再次安装：内嵌元数据已完整，不请求文件详情，已有文件经哈希校验后直接复用，不访问 CDN。
+        int requestCountBeforeSecondInstall = _handler.Requests.Count;
+        ModpackInstallResult second = await CurseForgeBundleInstall.InstallForTestsAsync(
+            packagePath, gameDirectory, ApiKey, _http, ApiRoot);
+
+        Assert.Empty(second.Errors);
+        Assert.Equal(0, second.DownloadedFiles);
+        Assert.Equal(1, second.ReusedFiles);
+        (Uri Uri, string? ApiKey)[] newRequests = _handler.Requests.Skip(requestCountBeforeSecondInstall).ToArray();
+        Assert.DoesNotContain(newRequests, request =>
+            request.Uri.AbsoluteUri.StartsWith(FileHost, StringComparison.Ordinal) ||
+            request.Uri.AbsolutePath.EndsWith("/files/1001", StringComparison.Ordinal));
+        Assert.Contains(newRequests, request => request.Uri.AbsolutePath == "/v1/mods/100");
+    }
+
+    [Fact]
+    public async Task Install_queries_file_info_when_embedded_manifest_metadata_is_incomplete()
+    {
+        var modBytes = Encoding.UTF8.GetBytes("api-resolved mod payload");
+        var files = new[]
+        {
+            new CurseForgeStubFile(100, 1001, 6, "api-name.jar", modBytes)
+            {
+                // 只有 fileName，没有 URL：不满足内嵌完整条件，必须查询文件详情接口补全。
+                EmbeddedFileName = "embedded-name.jar",
+                EmbeddedHashes = new Dictionary<string, string?> { ["sha256"] = Sha256(modBytes) },
+            },
+        };
+        ConfigureApi(files);
+        string gameDirectory = Path.Combine(_root, "game-incomplete");
+
+        ModpackInstallResult result = await CurseForgeBundleInstall.InstallForTestsAsync(
+            CreatePackage(files), gameDirectory, ApiKey, _http, ApiRoot);
+
+        Assert.Empty(result.Errors);
+        Assert.Equal(1, result.DownloadedFiles);
+        Assert.Contains(_handler.Requests, request => request.Uri.AbsolutePath == "/v1/mods/100/files/1001");
+        Assert.Equal(modBytes, await File.ReadAllBytesAsync(Path.Combine(gameDirectory, "mods", "api-name.jar")));
+        using JsonDocument document = JsonDocument.Parse(
+            await File.ReadAllTextAsync(Path.Combine(gameDirectory, "manifest.json")));
+        JsonElement written = Assert.Single(document.RootElement.GetProperty("files").EnumerateArray());
+        Assert.Equal("api-name.jar", written.GetProperty("fileName").GetString());
+        Assert.Equal(FileHost + "api-name.jar", written.GetProperty("url").GetString());
+    }
+
+    [Fact]
+    public async Task Install_redownloads_existing_mod_when_embedded_sha256_is_stale()
+    {
+        var expectedBytes = Encoding.UTF8.GetBytes("fresh embedded payload");
+        var staleBytes = Encoding.UTF8.GetBytes("stale embedded payload"); // 长度相同、内容不同
+        Assert.Equal(expectedBytes.Length, staleBytes.Length);
+        var files = new[]
+        {
+            new CurseForgeStubFile(100, 1001, 6, "embedded-mod.jar", expectedBytes)
+            {
+                EmbeddedFileName = "embedded-mod.jar",
+                EmbeddedUrl = FileHost + "embedded-mod.jar",
+                EmbeddedHashes = new Dictionary<string, string?> { ["sha256"] = Sha256(expectedBytes) },
+            },
+        };
+        ConfigureApi(files);
+        string gameDirectory = Path.Combine(_root, "game-embedded-stale");
+        Directory.CreateDirectory(Path.Combine(gameDirectory, "mods"));
+        string target = Path.Combine(gameDirectory, "mods", "embedded-mod.jar");
+        await File.WriteAllBytesAsync(target, staleBytes);
+
+        ModpackInstallResult result = await CurseForgeBundleInstall.InstallForTestsAsync(
+            CreatePackage(files), gameDirectory, ApiKey, _http, ApiRoot);
+
+        Assert.Empty(result.Errors);
+        Assert.Equal(0, result.ReusedFiles);
+        Assert.Equal(1, result.DownloadedFiles);
+        Assert.Equal(expectedBytes, await File.ReadAllBytesAsync(target));
+        Assert.DoesNotContain(_handler.Requests, request => request.Uri.AbsolutePath.EndsWith("/files/1001", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Install_reports_md5_error_and_rolls_back_when_embedded_md5_is_wrong()
+    {
+        var modBytes = Encoding.UTF8.GetBytes("embedded md5 mismatch payload");
+        var files = new[]
+        {
+            new CurseForgeStubFile(100, 1001, 6, "embedded-mod.jar", modBytes)
+            {
+                EmbeddedFileName = "embedded-mod.jar",
+                EmbeddedUrl = FileHost + "embedded-mod.jar",
+                EmbeddedHashes = new Dictionary<string, string?>
+                {
+                    ["sha1"] = Sha1(modBytes),
+                    ["md5"] = new string('0', 32),
+                },
+            },
+        };
+        ConfigureApi(files);
+        string gameDirectory = Path.Combine(_root, "game-embedded-md5");
+
+        ModpackInstallResult result = await CurseForgeBundleInstall.InstallForTestsAsync(
+            CreatePackage(files), gameDirectory, ApiKey, _http, ApiRoot);
+
+        string error = Assert.Single(result.Errors);
+        Assert.Contains("MD5 校验失败", error);
+        Assert.Equal(0, result.DownloadedFiles);
+        // SHA-1 已通过并由 CDN 返回内容，MD5 复核失败后临时文件与暂存内容都必须回滚。
+        Assert.Contains(_handler.Requests, request => request.Uri.AbsoluteUri.StartsWith(FileHost, StringComparison.Ordinal));
+        Assert.False(File.Exists(Path.Combine(gameDirectory, "mods", "embedded-mod.jar")));
+        Assert.False(File.Exists(Path.Combine(gameDirectory, "manifest.json")));
+    }
+
     // ---- helpers ----
 
     private sealed record CurseForgeStubFile(int ModId, int FileId, int? ClassId, string FileName, byte[] Content)
     {
         public string DownloadUrl => FileHost + FileName;
+        public string? EmbeddedFileName { get; init; }
+        public string? EmbeddedUrl { get; init; }
+        public Dictionary<string, string?>? EmbeddedHashes { get; init; }
     }
 
     private void ConfigureApi(IReadOnlyList<CurseForgeStubFile> files, byte[]? servedOverride = null)
@@ -287,7 +450,7 @@ public sealed class CurseForgeBundleInstallTests : IDisposable
                         hashes = new[]
                         {
                             new { value = Sha1(file.Content), algo = 1 },
-                            new { value = Sha512(file.Content), algo = 2 },
+                            new { value = Md5(file.Content), algo = 2 },
                         },
                     },
                 });
@@ -318,7 +481,19 @@ public sealed class CurseForgeBundleInstallTests : IDisposable
             name = "Test Pack",
             version = "1.0.0",
             author = "tests",
-            files = files.Select(file => new { projectID = file.ModId, fileID = file.FileId, required = true }).ToArray(),
+            files = files.Select(file =>
+            {
+                var entry = new Dictionary<string, object?>
+                {
+                    ["projectID"] = file.ModId,
+                    ["fileID"] = file.FileId,
+                    ["required"] = true,
+                };
+                if (file.EmbeddedFileName is not null) entry["fileName"] = file.EmbeddedFileName;
+                if (file.EmbeddedUrl is not null) entry["url"] = file.EmbeddedUrl;
+                if (file.EmbeddedHashes is not null) entry["hashes"] = file.EmbeddedHashes;
+                return entry;
+            }).ToArray(),
             overrides = "overrides",
         };
 
@@ -345,7 +520,11 @@ public sealed class CurseForgeBundleInstallTests : IDisposable
 
     private static string Sha1(byte[] content) => Convert.ToHexStringLower(SHA1.HashData(content));
 
+    private static string Sha256(byte[] content) => Convert.ToHexStringLower(SHA256.HashData(content));
+
     private static string Sha512(byte[] content) => Convert.ToHexStringLower(SHA512.HashData(content));
+
+    private static string Md5(byte[] content) => Convert.ToHexStringLower(MD5.HashData(content));
 
     private static HttpResponseMessage Json(HttpStatusCode status, object payload) => new(status)
     {

@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
+using MofuCore.Download.Atomic;
 using MofuCore.Download.Minecraft;
 
 using MofuCore.Config;
@@ -56,6 +57,9 @@ public class ModpackInstallOptions
     public int MaximumRetries { get; set; } = 2;
 
     public string JavaExecutable { get; set; } = string.Empty;
+
+    /// <summary>测试用失败注入：提交阶段替换每个文件前回调（抛出异常模拟提交中途失败）。</summary>
+    internal Action<string>? BeforeCommitFileForTests { get; set; }
 }
 
 public sealed record ModpackInstallProgress(
@@ -153,7 +157,6 @@ public class ModrinthBundleInstall
         }
 
         string gameRoot = Path.GetFullPath(gameDirectory.Trim());
-        Directory.CreateDirectory(gameRoot);
 
         ModpackInstallResult result = new();
         await using FileStream stream = new(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -199,56 +202,100 @@ public class ModrinthBundleInstall
             }
         }
 
-        long extractedBytes = 0;
-        await ExtractLayeredAsync(
-            archive, indexEntry, gameRoot, result, archiveNames,
-            totalArchiveBytes, progress, cancellationToken).ConfigureAwait(false);
-
-        long declaredDownloadBytes = (index.Files ?? []).Where(file => file.FileSize > 0).Sum(file => file.FileSize);
-        List<DependencyJob> jobs = CollectDependencyJobs(index, archiveNames, gameRoot, result);
-        if (jobs.Count > 0)
+        // 所有解压、下载与加载器安装都先写进目标同卷的暂存目录；只有全部成功后才提交到 gameDirectory。
+        // 任一环节出错都会丢弃暂存内容并恢复已覆盖的旧文件，不留下半成品，也不触碰无关文件。
+        AtomicInstallTransaction? transaction = null;
+        try
         {
-            Report(progress, "下载依赖文件…", extractedBytes, totalArchiveBytes + declaredDownloadBytes, 0, jobs.Count);
-            await DownloadDependenciesAsync(
-                jobs, options, extractedBytes, totalArchiveBytes + declaredDownloadBytes,
-                result, progress, cancellationToken).ConfigureAwait(false);
+            transaction = await AtomicInstallTransaction.BeginAsync(gameRoot, cancellationToken).ConfigureAwait(false);
+            transaction.BeforeCommitFile = options.BeforeCommitFileForTests;
+            string stagingRoot = transaction.StagingDirectory;
+
+            long extractedBytes = 0;
+            await ExtractLayeredAsync(
+                archive, indexEntry, stagingRoot, result, archiveNames,
+                totalArchiveBytes, progress, cancellationToken).ConfigureAwait(false);
+
+            long declaredDownloadBytes = (index.Files ?? []).Where(file => file.FileSize > 0).Sum(file => file.FileSize);
+            List<DependencyJob> jobs = result.Errors.Count == 0
+                ? CollectDependencyJobs(index, archiveNames, gameRoot, stagingRoot, result)
+                : [];
+            if (jobs.Count > 0)
+            {
+                Report(progress, "下载依赖文件…", extractedBytes, totalArchiveBytes + declaredDownloadBytes, 0, jobs.Count);
+                await DownloadDependenciesAsync(
+                    jobs, options, extractedBytes, totalArchiveBytes + declaredDownloadBytes,
+                    result, progress, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (result.Errors.Count == 0
+                && options.InstallLoader && requirements is not null && requirements.Loader != ModpackLoader.Vanilla)
+            {
+                if (requirements.LoaderSupported)
+                {
+                    try
+                    {
+                        Report(progress, "安装加载器…", 0, 0, 0, 0);
+                        result.InstalledLoaderVersionId = await InstallLoaderAsync(
+                            stagingRoot, requirements, options, null, cancellationToken).ConfigureAwait(false);
+                        result.Warnings.Add(
+                            $"已安装 {requirements.LoaderName} {requirements.LoaderVersion}（版本目录 {result.InstalledLoaderVersionId}）。");
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception e)
+                    {
+                        result.Errors.Add($"安装加载器 {requirements.LoaderName} {requirements.LoaderVersion} 失败：{e.Message}");
+                    }
+                }
+                else
+                {
+                    result.Warnings.Add(
+                        $"整合包声明的加载器 {requirements.RawLoaderKey} {requirements.LoaderVersion} 暂不支持自动安装，" +
+                        "文件已解压，需要手动装好加载器后再启动。");
+                }
+            }
+            else if (result.Errors.Count == 0 && options.InstallLoader && requirements is null)
+            {
+                result.Warnings.Add("清单没有声明运行要求（dependencies.minecraft），未自动安装加载器。");
+            }
+
+            if (result.Errors.Count > 0)
+            {
+                // 收集式错误（解压/下载/加载器）与异常同等对待：整次安装回滚，已有实例保持原样。
+                transaction.Rollback();
+                return result;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            transaction.Commit();
+            Report(progress, "完成", extractedBytes, totalArchiveBytes, result.InstalledFiles, archive.Entries.Count);
+            return result;
         }
-
-        if (options.InstallLoader && requirements is not null && requirements.Loader != ModpackLoader.Vanilla)
+        catch (Exception error)
         {
-            if (requirements.LoaderSupported)
+            if (transaction is not null && !transaction.IsCommitted)
             {
                 try
                 {
-                    Report(progress, "安装加载器…", 0, 0, 0, 0);
-                    result.InstalledLoaderVersionId = await InstallLoaderAsync(
-                        gameRoot, requirements, options, null, cancellationToken).ConfigureAwait(false);
-                    result.Warnings.Add(
-                        $"已安装 {requirements.LoaderName} {requirements.LoaderVersion}（版本目录 {result.InstalledLoaderVersionId}）。");
+                    transaction.Rollback();
                 }
-                catch (OperationCanceledException)
+                catch (Exception rollbackError)
                 {
-                    throw;
-                }
-                catch (Exception e)
-                {
-                    result.Errors.Add($"安装加载器 {requirements.LoaderName} {requirements.LoaderVersion} 失败：{e.Message}");
+                    throw new InvalidOperationException(
+                        $"安装失败，且回滚未完全成功：{error.Message}",
+                        new AggregateException(error, rollbackError));
                 }
             }
-            else
-            {
-                result.Warnings.Add(
-                    $"整合包声明的加载器 {requirements.RawLoaderKey} {requirements.LoaderVersion} 暂不支持自动安装，" +
-                    "文件已解压，需要手动装好加载器后再启动。");
-            }
-        }
-        else if (options.InstallLoader && requirements is null)
-        {
-            result.Warnings.Add("清单没有声明运行要求（dependencies.minecraft），未自动安装加载器。");
-        }
 
-        Report(progress, "完成", extractedBytes, totalArchiveBytes, result.InstalledFiles, archive.Entries.Count);
-        return result;
+            throw;
+        }
+        finally
+        {
+            transaction?.Dispose();
+        }
     }
 
     public static async Task<ModrinthIndex> ReadIndexAsync(string mrpackPath, CancellationToken cancellationToken = default)
@@ -417,6 +464,7 @@ public class ModrinthBundleInstall
         ModrinthIndex index,
         HashSet<string> archiveNames,
         string gameRoot,
+        string stagingRoot,
         ModpackInstallResult result)
     {
         List<DependencyJob> jobs = [];
@@ -447,10 +495,13 @@ public class ModrinthBundleInstall
                 continue;
             }
 
-            string target;
+            string stagedTarget;
+            string existingTarget;
             try
             {
-                target = SafeCombine(gameRoot, CleanRelativePath(declaredPath));
+                string relative = CleanRelativePath(declaredPath);
+                stagedTarget = SafeCombine(stagingRoot, relative);
+                existingTarget = SafeCombine(gameRoot, relative);
             }
             catch (Exception e)
             {
@@ -458,7 +509,7 @@ public class ModrinthBundleInstall
                 continue;
             }
 
-            if (!targets.Add(target))
+            if (!targets.Add(stagedTarget))
             {
                 continue;
             }
@@ -473,13 +524,24 @@ public class ModrinthBundleInstall
                 continue;
             }
 
-            if (File.Exists(target) && new FileInfo(target).Length > 0 && FileMatchesHashes(target, sha1, sha512))
+            // 复用判定要兼顾两处：暂存目录里已有同名文件时，它才是本次将生效的内容，只按它校验；
+            // 暂存区没有时，再看现有实例里已安装且哈希完全匹配的文件（不重复下载，提交时也不改动它）。
+            if (File.Exists(stagedTarget))
+            {
+                if (new FileInfo(stagedTarget).Length > 0 && FileMatchesHashes(stagedTarget, sha1, sha512))
+                {
+                    result.ReusedFiles++;
+                    continue;
+                }
+            }
+            else if (File.Exists(existingTarget) && new FileInfo(existingTarget).Length > 0
+                && FileMatchesHashes(existingTarget, sha1, sha512))
             {
                 result.ReusedFiles++;
                 continue;
             }
 
-            jobs.Add(new DependencyJob(declaredPath, url, target, sha1, sha512, file.FileSize));
+            jobs.Add(new DependencyJob(declaredPath, url, stagedTarget, sha1, sha512, file.FileSize));
         }
 
         return jobs;

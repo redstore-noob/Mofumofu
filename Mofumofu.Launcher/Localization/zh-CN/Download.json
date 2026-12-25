@@ -208,5 +208,7 @@
   "Download.Version.Type.Snapshot": "快照",
   "Download.Modpack.Drop.CurseForge": "请选择 Modrinth（.mrpack）或已配置 API Key 的 CurseForge 整合包",
   "Download.Modpack.Drop.CurseForgeNoKey": "CurseForge 整合包需要 API Key，请先到「设置 → 下载」填写",
-  "Download.Modpack.Drop.CurseForgePartial": "已安装「{0}」，但有 {1} 个文件未装上（作者可能关闭了第三方下载）"
+  "Download.Modpack.Drop.CurseForgePartial": "已安装「{0}」，但有 {1} 个文件未装上（作者可能关闭了第三方下载）",
+  "Download.Modpack.Drop.PartialFailed": "安装「{0}」未完成：{1} 个文件失败（{2}）",
+  "Download.Modpack.Drop.InstalledWithWarnings": "已安装「{0}」，有 {1} 条提示（例如：{2}）"
 }

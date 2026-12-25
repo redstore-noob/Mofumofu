@@ -2,8 +2,10 @@ using System.IO.Compression;
 using System.Net.Http;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using MofuCore.Download.Atomic;
 using MofuCore.Download.Modrinth;
 
 using MofuCore.Config;
@@ -30,7 +32,22 @@ public sealed class CurseForgeManifestFile
 
     [JsonPropertyName("fileID")] public int FileId { get; set; }
 
+    /// <summary>可选的内嵌文件名；HMCL 在完成安装后会把解析结果写回 manifest.json。</summary>
+    [JsonPropertyName("fileName")] public string? FileName { get; set; }
+
+    /// <summary>可选的内嵌下载地址；HMCL 的 manifest 使用 <c>url</c> 字段。</summary>
+    [JsonPropertyName("url")] public string? Url { get; set; }
+
+    [JsonPropertyName("downloadUrl")] public string? DownloadUrl { get; set; }
+
+    /// <summary>可选的内嵌哈希表，键为 sha1/sha256/sha512/md5，与 HMCL CurseManifestFile 对齐。</summary>
+    [JsonPropertyName("hashes")] public Dictionary<string, string?>? Hashes { get; set; }
+
     [JsonPropertyName("required")] public bool Required { get; set; } = true;
+
+    /// <summary>兼容 HMCL 的 <c>url</c> 与部分导出工具使用的 <c>downloadUrl</c>。</summary>
+    [JsonIgnore]
+    public string? EmbeddedUrl => !string.IsNullOrWhiteSpace(Url) ? Url : DownloadUrl;
 }
 
 public sealed class CurseForgeManifest
@@ -68,6 +85,12 @@ public static class CurseForgeBundleInstall
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(30) };
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    private static readonly JsonSerializerOptions CompletedManifestJsonOptions = new()
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
 
     public static bool LooksLikeCurseForge(string packagePath)
     {
@@ -144,8 +167,9 @@ public static class CurseForgeBundleInstall
 
         var files = manifest.Files.Where(file => file is not null && file.ProjectId > 0 && file.FileId > 0).ToList();
 
-        // 真实 CurseForge manifest 的文件条目只有 projectID/fileID/required，不含下载地址或哈希；
-        // 清单里只要有文件要解析就确实需要 API。只有「仅 overrides、无文件条目」的包可以无 Key 安装，
+        // 真实 CurseForge manifest 的文件条目通常只有 projectID/fileID/required；即使条目内嵌了
+        // fileName/url/hashes，资源类型（classId → mods/resourcepacks/shaderpacks）仍要请求 CurseForge API
+        // 才能确定目标目录，因此只要有文件条目就需要 API。只有「仅 overrides、无文件条目」的包可以无 Key 安装，
         // 且该检查位于任何写入之前，缺 Key 时不会留下半解压目录。
         if (files.Count > 0 && string.IsNullOrWhiteSpace(apiKey))
         {
@@ -153,7 +177,7 @@ public static class CurseForgeBundleInstall
                 "CurseForge 整合包需要 API Key 才能解析文件清单，请先在「设置 → 下载」里填写 CurseForge API Key。");
         }
 
-        Directory.CreateDirectory(gameDirectory);
+        string gameRoot = Path.GetFullPath(gameDirectory.Trim());
 
         progress?.Report(new ModpackInstallProgress("正在解压整合包内容…", 0, 0, 0, manifest.Files.Count));
 
@@ -161,120 +185,203 @@ public static class CurseForgeBundleInstall
             ? "overrides"
             : manifest.Overrides.Trim().TrimEnd('/');
 
-        result.InstalledFiles = ExtractDirectory(archive, overrides + "/", gameDirectory, cancellationToken);
-
-        if (files.Count > 0)
+        // 解压 overrides 与全部下载都先写入目标同卷的暂存目录；只有全部成功后才提交到 gameDirectory。
+        // 任一步骤出错（含单文件下载失败）都会回滚整个事务，现有实例保持原样，不留下半成品。
+        AtomicInstallTransaction? transaction = null;
+        try
         {
-            var client = new CurseForgeClient(apiKey, http, apiRoot);
-            int completed = 0;
-            int downloaded = 0;
-            int reused = 0;
-            var errors = new List<string>();
-            var warnings = new List<string>();
-            var gate = new object();
+            transaction = await AtomicInstallTransaction.BeginAsync(gameRoot, cancellationToken).ConfigureAwait(false);
+            transaction.BeforeCommitFile = options.BeforeCommitFileForTests;
+            string stagingRoot = transaction.StagingDirectory;
 
-            progress?.Report(new ModpackInstallProgress(
-                $"正在下载整合包依赖（0/{files.Count}）…", 0, 0, 0, files.Count));
+            result.InstalledFiles = ExtractDirectory(archive, overrides + "/", stagingRoot, cancellationToken);
 
-            using var semaphore = new SemaphoreSlim(MaxParallelDownloads);
+            var resolvedFiles = new ConcurrentDictionary<(int ProjectId, int FileId), ResolvedCurseForgeFile>();
 
-            await Parallel.ForEachAsync(
-                files,
-                new ParallelOptions { MaxDegreeOfParallelism = MaxParallelDownloads, CancellationToken = cancellationToken },
-                async (file, token) =>
-                {
-                    await semaphore.WaitAsync(token).ConfigureAwait(false);
-                    try
+            if (files.Count > 0)
+            {
+                var client = new CurseForgeClient(apiKey, http, apiRoot);
+                int completed = 0;
+                int downloaded = 0;
+                int reused = 0;
+                var errors = new List<string>();
+                var warnings = new List<string>();
+                var gate = new object();
+
+                progress?.Report(new ModpackInstallProgress(
+                    $"正在下载整合包依赖（0/{files.Count}）…", 0, 0, 0, files.Count));
+
+                using var semaphore = new SemaphoreSlim(MaxParallelDownloads);
+
+                await Parallel.ForEachAsync(
+                    files,
+                    new ParallelOptions { MaxDegreeOfParallelism = MaxParallelDownloads, CancellationToken = cancellationToken },
+                    async (file, token) =>
                     {
-                        ResolvedCurseForgeFile resolved = await ResolveFileAsync(client, file, token).ConfigureAwait(false);
+                        await semaphore.WaitAsync(token).ConfigureAwait(false);
+                        try
+                        {
+                            ResolvedCurseForgeFile resolved = await ResolveFileAsync(client, file, token).ConfigureAwait(false);
+                            resolvedFiles[(file.ProjectId, file.FileId)] = resolved;
 
-                        if (string.IsNullOrWhiteSpace(resolved.Url))
+                            if (string.IsNullOrWhiteSpace(resolved.Url))
+                            {
+                                lock (gate)
+                                {
+                                    warnings.Add($"项目 {file.ProjectId} 的文件 {file.FileId} 无法获取可用的下载地址（接口无数据、网络失败或作者关闭了第三方分发），已跳过");
+                                }
+                                return;
+                            }
+
+                            // 目标目录由 CurseForge 资源 classId 决定（与 HMCL CurseCompletionTask#guessFilePath 一致）：
+                            // 12/6945 → resourcepacks，6552 → shaderpacks，其余（含未知）→ mods。
+                            string targetDirectory = ResolveTargetDirectory(resolved.ClassId);
+                            string fileName = SanitizeFileName(resolved.FileName ?? GetFileNameFromUrl(resolved.Url));
+                            string relative = Path.Combine(targetDirectory, fileName);
+
+                            string stagedTarget;
+                            string existingTarget;
+                            try
+                            {
+                                stagedTarget = ResolveInsideDirectory(stagingRoot, relative);
+                                existingTarget = ResolveInsideDirectory(gameRoot, relative);
+                            }
+                            catch (InvalidOperationException error)
+                            {
+                                throw new InvalidOperationException($"下载目标路径超出实例目录（{relative}）：{error.Message}", error);
+                            }
+
+                            // 同名文件不再无条件复用：暂存区里已有同名 overrides 文件时，它才是本次安装后将生效的内容；
+                            // 否则再看现有实例中的同名文件，接口给了长度/哈希时必须校验通过才复用，
+                            // 校验失败则重新下载到暂存区覆盖（不直接改动现有实例文件）。
+                            bool stagedOverrideExists = File.Exists(stagedTarget);
+                            bool canReuse = await IsExistingFileValidAsync(
+                                    stagedTarget, resolved.Size, resolved.Sha1, resolved.Sha256,
+                                    resolved.Sha512, resolved.Md5, token)
+                                .ConfigureAwait(false);
+                            if (!canReuse && !stagedOverrideExists)
+                            {
+                                canReuse = await IsExistingFileValidAsync(
+                                        existingTarget, resolved.Size, resolved.Sha1, resolved.Sha256,
+                                        resolved.Sha512, resolved.Md5, token)
+                                    .ConfigureAwait(false);
+                            }
+
+                            if (canReuse)
+                            {
+                                Interlocked.Increment(ref reused);
+                                return;
+                            }
+
+                            string? stagedDirectory = Path.GetDirectoryName(stagedTarget);
+                            if (!string.IsNullOrEmpty(stagedDirectory))
+                            {
+                                Directory.CreateDirectory(stagedDirectory);
+                            }
+
+                            await DownloadAsync(url: resolved.Url, targetPath: stagedTarget, cancellationToken: token,
+                                expectedSize: resolved.Size, sha1: resolved.Sha1, sha256: resolved.Sha256,
+                                sha512: resolved.Sha512, md5: resolved.Md5).ConfigureAwait(false);
+                            Interlocked.Increment(ref downloaded);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            throw;
+                        }
+                        catch (Exception error)
                         {
                             lock (gate)
                             {
-                                warnings.Add($"项目 {file.ProjectId} 的文件 {file.FileId} 无法获取可用的下载地址（接口无数据、网络失败或作者关闭了第三方分发），已跳过");
+                                errors.Add($"项目 {file.ProjectId} / 文件 {file.FileId} 下载失败：{error.Message}");
                             }
-                            return;
                         }
-
-                        // 目标目录由 CurseForge 资源 classId 决定（与 HMCL CurseCompletionTask#guessFilePath 一致）：
-                        // 12/6945 → resourcepacks，6552 → shaderpacks，其余（含未知）→ mods。
-                        string targetDirectory = Path.Combine(gameDirectory, ResolveTargetDirectory(resolved.ClassId));
-                        string fileName = SanitizeFileName(resolved.FileName ?? GetFileNameFromUrl(resolved.Url));
-                        string target = Path.Combine(targetDirectory, fileName);
-
-                        // 同名文件不再无条件复用：接口给了长度/哈希时必须校验通过才复用，
-                        // 校验失败则重新下载并覆盖（下载到唯一临时文件，成功后原子替换）。
-                        if (await IsExistingFileValidAsync(target, resolved.Size, resolved.Sha1, resolved.Sha512, token)
-                                .ConfigureAwait(false))
+                        finally
                         {
-                            Interlocked.Increment(ref reused);
-                            return;
+                            semaphore.Release();
+                            int done = Interlocked.Increment(ref completed);
+
+                            progress?.Report(new ModpackInstallProgress(
+                                $"正在下载整合包依赖（{done}/{files.Count}）…",
+                                0, 0, done, files.Count));
                         }
+                    }).ConfigureAwait(false);
 
-                        Directory.CreateDirectory(targetDirectory);
-                        await DownloadAsync(url: resolved.Url, targetPath: target, cancellationToken: token,
-                            expectedSize: resolved.Size, sha1: resolved.Sha1, sha512: resolved.Sha512).ConfigureAwait(false);
-                        Interlocked.Increment(ref downloaded);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        throw;
-                    }
-                    catch (Exception error)
-                    {
-                        lock (gate)
-                        {
-                            errors.Add($"项目 {file.ProjectId} / 文件 {file.FileId} 下载失败：{error.Message}");
-                        }
-                    }
-                    finally
-                    {
-                        semaphore.Release();
-                        int done = Interlocked.Increment(ref completed);
+                result.DownloadedFiles = downloaded;
+                result.ReusedFiles = reused;
+                result.Warnings.AddRange(warnings);
+                result.Errors.AddRange(errors);
+            }
 
-                        progress?.Report(new ModpackInstallProgress(
-                            $"正在下载整合包依赖（{done}/{files.Count}）…",
-                            0, 0, done, files.Count));
-                    }
-                }).ConfigureAwait(false);
+            if (result.Errors.Count == 0 && options.InstallLoader && requirements is { LoaderSupported: true })
+            {
+                try
+                {
+                    progress?.Report(new ModpackInstallProgress("正在安装加载器…", 0, 0, 0, 0));
 
-            result.DownloadedFiles = downloaded;
-            result.ReusedFiles = reused;
-            result.Warnings.AddRange(warnings);
-            result.Errors.AddRange(errors);
+                    result.InstalledLoaderVersionId = await ModrinthBundleInstall.InstallLoaderAsync(
+                            stagingRoot,
+                            requirements,
+                            options,
+                            new Progress<string>(text => progress?.Report(
+                                new ModpackInstallProgress(text, 0, 0, 0, 0))),
+                            cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception error)
+                {
+                    result.Warnings.Add("加载器自动安装失败：" + error.Message);
+                }
+            }
+            else if (result.Errors.Count == 0 && options.InstallLoader && requirements is null)
+            {
+                result.Warnings.Add("清单没有声明可识别的加载器，已跳过加载器安装。");
+            }
+
+            if (result.Errors.Count > 0)
+            {
+                // 有文件下载失败即视为整次安装失败：不提交任何 overrides/已下载文件，保留原实例。
+                transaction.Rollback();
+                return result;
+            }
+
+            // 与 HMCL CurseCompletionTask 对齐：把解析完成的 fileName/url/hashes 写回实例根目录的
+            // manifest.json（先写入暂存目录，随事务一起提交），供后续重装/导出复用内嵌元数据。
+            if (files.Count > 0)
+            {
+                WriteCompletedManifest(
+                    manifest, resolvedFiles, transaction.ResolveStagingPath("manifest.json"), cancellationToken);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            transaction.Commit();
+            return result;
         }
-
-        if (options.InstallLoader && requirements is { LoaderSupported: true })
+        catch (Exception error)
         {
-            try
+            if (transaction is not null && !transaction.IsCommitted)
             {
-                progress?.Report(new ModpackInstallProgress("正在安装加载器…", 0, 0, 0, 0));
+                try
+                {
+                    transaction.Rollback();
+                }
+                catch (Exception rollbackError)
+                {
+                    throw new InvalidOperationException(
+                        $"安装失败，且回滚未完全成功：{error.Message}",
+                        new AggregateException(error, rollbackError));
+                }
+            }
 
-                result.InstalledLoaderVersionId = await ModrinthBundleInstall.InstallLoaderAsync(
-                        gameDirectory,
-                        requirements,
-                        options,
-                        new Progress<string>(text => progress?.Report(
-                            new ModpackInstallProgress(text, 0, 0, 0, 0))),
-                        cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                result.Warnings.Add("加载器自动安装失败：" + error.Message);
-            }
+            throw;
         }
-        else if (options.InstallLoader && requirements is null)
+        finally
         {
-            result.Warnings.Add("清单没有声明可识别的加载器，已跳过加载器安装。");
+            transaction?.Dispose();
         }
-
-        return result;
     }
 
     private sealed record ResolvedCurseForgeFile(
@@ -282,7 +389,9 @@ public static class CurseForgeBundleInstall
         string? FileName,
         long Size,
         string? Sha1,
+        string? Sha256,
         string? Sha512,
+        string? Md5,
         int? ClassId);
 
     private sealed record CurseForgeFileInfo(
@@ -290,37 +399,169 @@ public static class CurseForgeBundleInstall
         string? DownloadUrl,
         long Size,
         string? Sha1,
-        string? Sha512);
+        string? Sha256,
+        string? Sha512,
+        string? Md5);
 
     /// <summary>
-    /// 解析一个清单文件条目：优先取文件详情接口（文件名、长度、哈希、downloadUrl），
-    /// 旧版/受限文件在详情里没有 downloadUrl 时再调用 download-url 接口；classId 决定安装目录。
+    /// 解析一个清单文件条目：若 manifest 已内嵌完整的 fileName + HTTPS url，则直接采用内嵌字段，
+    /// 不再调用文件详情接口；否则才调用文件详情接口补全，并在缺失 downloadUrl 时调用 download-url 接口。
+    /// classId 决定安装目录，始终来自 API。manifest 内嵌 hashes 与 HMCL CurseManifestFile 对齐
+    /// （sha1/sha256/sha512/md5）；若文件详情接口返回哈希，则以接口为权威（与 HMCL 覆盖语义一致）。
     /// </summary>
     private static async Task<ResolvedCurseForgeFile> ResolveFileAsync(
         CurseForgeClient client, CurseForgeManifestFile file, CancellationToken cancellationToken)
     {
-        CurseForgeFileInfo? info = await client
-            .GetFileInfoAsync(file.ProjectId, file.FileId, cancellationToken)
-            .ConfigureAwait(false);
+        string? embeddedFileName = NormalizeFileName(file.FileName);
+        string? embeddedUrl = NormalizeDownloadUrl(file.EmbeddedUrl);
+        string? embeddedSha1 = ReadManifestHash(file.Hashes, "sha1", 40);
+        string? embeddedSha256 = ReadManifestHash(file.Hashes, "sha256", 64);
+        string? embeddedSha512 = ReadManifestHash(file.Hashes, "sha512", 128);
+        string? embeddedMd5 = ReadManifestHash(file.Hashes, "md5", 32);
+
+        bool manifestComplete = embeddedFileName is not null && embeddedUrl is not null;
+        CurseForgeFileInfo? info = null;
+        if (!manifestComplete)
+        {
+            info = await client
+                .GetFileInfoAsync(file.ProjectId, file.FileId, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         int? classId = await client
             .GetClassIdAsync(file.ProjectId, cancellationToken)
             .ConfigureAwait(false);
 
-        string? url = info?.DownloadUrl;
-        if (string.IsNullOrWhiteSpace(url))
+        string? fileName = embeddedFileName;
+        string? url = embeddedUrl;
+        long size = 0;
+        string? sha1 = embeddedSha1;
+        string? sha256 = embeddedSha256;
+        string? sha512 = embeddedSha512;
+        string? md5 = embeddedMd5;
+
+        if (!manifestComplete)
         {
-            url = await client
-                .GetDownloadUrlAsync(file.ProjectId, file.FileId, cancellationToken)
-                .ConfigureAwait(false);
+            fileName = NormalizeFileName(info?.FileName) ?? embeddedFileName;
+            url = NormalizeDownloadUrl(info?.DownloadUrl) ?? embeddedUrl;
+            size = info?.Size ?? 0;
+
+            // API 返回任一哈希时以 API 为准；完全没返回时保留 manifest 内嵌哈希。
+            bool apiHasHashes = info is not null &&
+                (info.Sha1 is not null || info.Sha256 is not null ||
+                 info.Sha512 is not null || info.Md5 is not null);
+            if (apiHasHashes)
+            {
+                sha1 = info!.Sha1;
+                sha256 = info.Sha256;
+                sha512 = info.Sha512;
+                md5 = info.Md5;
+            }
+
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                url = NormalizeDownloadUrl(await client
+                    .GetDownloadUrlAsync(file.ProjectId, file.FileId, cancellationToken)
+                    .ConfigureAwait(false));
+            }
+
+            // HMCL CurseManifestFile#url()：有文件名但无 URL 时回退到 ForgeCDN。
+            // 仅在 manifest 原本未声明 URL（或声明了非法 URL）且 API 也没有可用 URL 时使用。
+            if (string.IsNullOrWhiteSpace(url) && fileName is not null)
+            {
+                url = BuildForgeCdnUrl(file.FileId, fileName);
+            }
         }
 
         return new ResolvedCurseForgeFile(
-            string.IsNullOrWhiteSpace(url) ? null : url,
-            info?.FileName,
-            info?.Size ?? 0,
-            info?.Sha1,
-            info?.Sha512,
+            url,
+            fileName,
+            size,
+            sha1,
+            sha256,
+            sha512,
+            md5,
             classId);
+    }
+
+    private static string? NormalizeFileName(string? value)
+        => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string? NormalizeDownloadUrl(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        string trimmed = value.Trim();
+        return ModrinthApiClient.IsAllowedDownloadUrl(trimmed) ? trimmed : null;
+    }
+
+    private static string? ReadManifestHash(
+        IReadOnlyDictionary<string, string?>? hashes, string algorithm, int expectedHexLength)
+    {
+        if (hashes is null) return null;
+        foreach ((string key, string? value) in hashes)
+        {
+            if (key.Trim().Equals(algorithm, StringComparison.OrdinalIgnoreCase))
+            {
+                return NormalizeHash(value, expectedHexLength);
+            }
+        }
+
+        return null;
+    }
+
+    private static string? NormalizeHash(string? value, int expectedHexLength)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        string trimmed = value.Trim();
+        if (trimmed.Length != expectedHexLength) return null;
+        foreach (char c in trimmed)
+        {
+            if (!Uri.IsHexDigit(c)) return null;
+        }
+
+        return trimmed.ToLowerInvariant();
+    }
+
+    private static string BuildForgeCdnUrl(int fileId, string fileName)
+        => $"https://edge.forgecdn.net/files/{fileId / 1000}/{fileId % 1000}/{Uri.EscapeDataString(fileName)}";
+
+    /// <summary>
+    /// 与 HMCL <c>CurseCompletionTask</c> 对齐：把解析得到的 fileName / url / hashes 写回 manifest.json，
+    /// 使后续重装或导出可以直接复用内嵌元数据而不再请求文件详情接口。写入暂存目录，随事务提交或回滚。
+    /// </summary>
+    private static void WriteCompletedManifest(
+        CurseForgeManifest manifest,
+        IReadOnlyDictionary<(int ProjectId, int FileId), ResolvedCurseForgeFile> resolvedFiles,
+        string path,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        foreach (CurseForgeManifestFile file in manifest.Files)
+        {
+            if (!resolvedFiles.TryGetValue((file.ProjectId, file.FileId), out ResolvedCurseForgeFile? resolved))
+            {
+                continue;
+            }
+
+            file.FileName = resolved.FileName;
+            file.Url = resolved.Url;
+            file.DownloadUrl = null;
+
+            var hashes = new Dictionary<string, string?>();
+            if (resolved.Sha1 is not null) hashes["sha1"] = resolved.Sha1;
+            if (resolved.Sha256 is not null) hashes["sha256"] = resolved.Sha256;
+            if (resolved.Sha512 is not null) hashes["sha512"] = resolved.Sha512;
+            if (resolved.Md5 is not null) hashes["md5"] = resolved.Md5;
+            // 空哈希表不写入（WhenWritingNull 会省略该字段），避免产生无意义的 "hashes": {}。
+            file.Hashes = hashes.Count > 0 ? hashes : null;
+        }
+
+        string? directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+
+        string json = JsonSerializer.Serialize(manifest, CompletedManifestJsonOptions);
+        File.WriteAllText(path, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 
     /// <summary>
@@ -335,42 +576,28 @@ public static class CurseForgeBundleInstall
     };
 
     /// <summary>
-    /// 同名已存在文件是否可信：接口给了长度/哈希时必须校验通过才复用；接口完全没给元数据时保留原有行为。
+    /// 同名已存在文件是否可信：给了长度/哈希时必须校验通过才复用；完全没给元数据时保留原有行为。
     /// 校验失败（含不可读）返回 false，由调用方重新下载并覆盖。
     /// </summary>
     private static async Task<bool> IsExistingFileValidAsync(
-        string path, long expectedSize, string? sha1, string? sha512, CancellationToken cancellationToken)
+        string path, long expectedSize, string? sha1, string? sha256, string? sha512, string? md5,
+        CancellationToken cancellationToken)
     {
         try
         {
             var info = new FileInfo(path);
             if (!info.Exists) return false;
             if (expectedSize > 0 && info.Length != expectedSize) return false;
-            if (string.IsNullOrWhiteSpace(sha1) && string.IsNullOrWhiteSpace(sha512)) return true;
-
-            await using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
-            if (!string.IsNullOrWhiteSpace(sha1))
+            if (string.IsNullOrWhiteSpace(sha1) && string.IsNullOrWhiteSpace(sha256) &&
+                string.IsNullOrWhiteSpace(sha512) && string.IsNullOrWhiteSpace(md5))
             {
-                using var sha1Hasher = SHA1.Create();
-                byte[] actual = await sha1Hasher.ComputeHashAsync(stream, cancellationToken).ConfigureAwait(false);
-                if (!Convert.ToHexStringLower(actual).Equals(sha1.Trim(), StringComparison.OrdinalIgnoreCase))
-                {
-                    return false;
-                }
-                stream.Position = 0;
+                return true;
             }
 
-            if (!string.IsNullOrWhiteSpace(sha512))
-            {
-                using var sha512Hasher = SHA512.Create();
-                byte[] actual = await sha512Hasher.ComputeHashAsync(stream, cancellationToken).ConfigureAwait(false);
-                if (!Convert.ToHexStringLower(actual).Equals(sha512.Trim(), StringComparison.OrdinalIgnoreCase))
-                {
-                    return false;
-                }
-            }
-
-            return true;
+            return await MatchesHashAsync(path, sha1, HashAlgorithmName.SHA1, cancellationToken).ConfigureAwait(false)
+                && await MatchesHashAsync(path, sha256, HashAlgorithmName.SHA256, cancellationToken).ConfigureAwait(false)
+                && await MatchesHashAsync(path, sha512, HashAlgorithmName.SHA512, cancellationToken).ConfigureAwait(false)
+                && await MatchesHashAsync(path, md5, HashAlgorithmName.MD5, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -380,6 +607,25 @@ public static class CurseForgeBundleInstall
         {
             return false;
         }
+    }
+
+    private static async Task<bool> MatchesHashAsync(
+        string path, string? expected, HashAlgorithmName algorithm, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(expected)) return true;
+
+        using HashAlgorithm hasher = algorithm.Name switch
+        {
+            "SHA1" => SHA1.Create(),
+            "SHA256" => SHA256.Create(),
+            "SHA512" => SHA512.Create(),
+            "MD5" => MD5.Create(),
+            _ => throw new NotSupportedException($"不支持的哈希算法：{algorithm.Name}"),
+        };
+        await using FileStream stream = new(
+            path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
+        byte[] actual = await hasher.ComputeHashAsync(stream, cancellationToken).ConfigureAwait(false);
+        return Convert.ToHexStringLower(actual).Equals(expected.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
     private static ModpackRequirements? ResolveRequirements(CurseForgeManifest manifest)
@@ -597,7 +843,9 @@ public static class CurseForgeBundleInstall
         CancellationToken cancellationToken,
         long expectedSize = 0,
         string? sha1 = null,
-        string? sha512 = null)
+        string? sha256 = null,
+        string? sha512 = null,
+        string? md5 = null)
     {
         if (!ModrinthApiClient.IsAllowedDownloadUrl(url))
         {
@@ -614,12 +862,22 @@ public static class CurseForgeBundleInstall
                     temporary,
                     Size: expectedSize > 0 ? expectedSize : 0,
                     Sha1: string.IsNullOrWhiteSpace(sha1) ? null : sha1.Trim(),
+                    Sha256: string.IsNullOrWhiteSpace(sha256) ? null : sha256.Trim(),
                     Sha512: string.IsNullOrWhiteSpace(sha512) ? null : sha512.Trim(),
                     MaxBytes: MaximumDownloadBytes,
                     GuardRedirects: true),
                 4,
                 null,
                 cancellationToken).ConfigureAwait(false);
+
+            // FastDownloader 未覆盖 MD5；manifest 内嵌哈希可能只给 md5（HMCL 支持该算法），
+            // 在移入正式文件前单独校验，失败则删除临时文件。
+            if (!string.IsNullOrWhiteSpace(md5) &&
+                !await MatchesHashAsync(temporary, md5, HashAlgorithmName.MD5, cancellationToken).ConfigureAwait(false))
+            {
+                throw new InvalidOperationException("下载文件 MD5 校验失败。");
+            }
+
             File.Move(temporary, targetPath, overwrite: true);
         }
         catch
@@ -699,7 +957,9 @@ public static class CurseForgeBundleInstall
             }
 
             string? sha1 = null;
+            string? sha256 = null;
             string? sha512 = null;
+            string? md5 = null;
             if (data.TryGetProperty("hashes", out JsonElement hashes) && hashes.ValueKind == JsonValueKind.Array)
             {
                 foreach (JsonElement hash in hashes.EnumerateArray())
@@ -707,27 +967,71 @@ public static class CurseForgeBundleInstall
                     if (hash.ValueKind != JsonValueKind.Object) continue;
                     string? value = ReadString(hash, "value");
                     if (string.IsNullOrWhiteSpace(value)) continue;
-                    string? algorithm = ReadString(hash, "algo");
-                    if (algorithm is not null)
+
+                    // CurseForge 文件接口的 hashes 是数组，algo 为数字枚举：1=SHA-1、2=MD5
+                    // （与 HMCL CurseForgeRemoteAddonRepository 的映射一致）。同时容忍字符串算法名。
+                    int? algoCode = null;
+                    string? algoName = null;
+                    if (hash.TryGetProperty("algo", out JsonElement algoElement))
                     {
-                        if (algorithm.Equals("sha1", StringComparison.OrdinalIgnoreCase) &&
-                            value.Length == 40 && IsHex(value))
+                        if (algoElement.ValueKind == JsonValueKind.Number &&
+                            algoElement.TryGetInt32(out int parsedAlgo))
                         {
-                            sha1 = value;
+                            algoCode = parsedAlgo;
                         }
-                        else if (algorithm.Equals("sha512", StringComparison.OrdinalIgnoreCase) &&
-                                 value.Length == 128 && IsHex(value))
+                        else if (algoElement.ValueKind == JsonValueKind.String)
                         {
-                            sha512 = value;
+                            algoName = algoElement.GetString();
                         }
                     }
-                    else if (value.Length == 40 && IsHex(value))
+
+                    if (algoCode is not null || algoName is not null)
                     {
-                        sha1 ??= value;
+                        string? normalized;
+                        if (algoName is not null)
+                        {
+                            normalized = algoName.Trim().ToLowerInvariant() switch
+                            {
+                                "sha1" or "sha-1" => NormalizeHash(value, 40),
+                                "sha256" or "sha-256" => NormalizeHash(value, 64),
+                                "sha512" or "sha-512" => NormalizeHash(value, 128),
+                                "md5" => NormalizeHash(value, 32),
+                                _ => null,
+                            };
+                            switch (algoName.Trim().ToLowerInvariant())
+                            {
+                                case "sha1" or "sha-1": sha1 ??= normalized; break;
+                                case "sha256" or "sha-256": sha256 ??= normalized; break;
+                                case "sha512" or "sha-512": sha512 ??= normalized; break;
+                                case "md5": md5 ??= normalized; break;
+                            }
+                        }
+                        else
+                        {
+                            switch (algoCode)
+                            {
+                                case 1: sha1 ??= NormalizeHash(value, 40); break;
+                                case 2: md5 ??= NormalizeHash(value, 32); break;
+                                case 3: sha256 ??= NormalizeHash(value, 64); break;
+                                case 4: sha512 ??= NormalizeHash(value, 128); break;
+                            }
+                        }
                     }
-                    else if (value.Length == 128 && IsHex(value))
+                    else if (NormalizeHash(value, 40) is { } legacySha1)
                     {
-                        sha512 ??= value;
+                        sha1 ??= legacySha1;
+                    }
+                    else if (NormalizeHash(value, 64) is { } legacySha256)
+                    {
+                        sha256 ??= legacySha256;
+                    }
+                    else if (NormalizeHash(value, 128) is { } legacySha512)
+                    {
+                        sha512 ??= legacySha512;
+                    }
+                    else if (NormalizeHash(value, 32) is { } legacyMd5)
+                    {
+                        md5 ??= legacyMd5;
                     }
                 }
             }
@@ -737,7 +1041,9 @@ public static class CurseForgeBundleInstall
                 string.IsNullOrWhiteSpace(downloadUrl) ? null : downloadUrl,
                 size,
                 sha1,
-                sha512);
+                sha256,
+                sha512,
+                md5);
         }
 
         /// <summary>GET /v1/mods/{modId}：取 classId 决定安装目录（资源包/光影包/数据包/模组），按 modId 缓存。</summary>
@@ -814,13 +1120,5 @@ public static class CurseForgeBundleInstall
                 ? value.GetString()
                 : null;
 
-        private static bool IsHex(string value)
-        {
-            foreach (char c in value)
-            {
-                if (!Uri.IsHexDigit(c)) return false;
-            }
-            return true;
-        }
     }
 }

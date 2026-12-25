@@ -208,5 +208,7 @@
   "Download.Version.Type.Snapshot": "Snapshots",
   "Download.Modpack.Drop.CurseForge": "Choose a Modrinth (.mrpack) version or a CurseForge pack with an API Key configured",
   "Download.Modpack.Drop.CurseForgeNoKey": "CurseForge packs need an API key — add one in Settings → Download",
-  "Download.Modpack.Drop.CurseForgePartial": "Installed {0}, but {1} files were skipped (author may block third-party downloads)"
+  "Download.Modpack.Drop.CurseForgePartial": "Installed {0}, but {1} files were skipped (author may block third-party downloads)",
+  "Download.Modpack.Drop.PartialFailed": "Installing {0} did not complete: {1} file(s) failed ({2})",
+  "Download.Modpack.Drop.InstalledWithWarnings": "Installed {0} with {1} note(s) (for example: {2})"
 }
