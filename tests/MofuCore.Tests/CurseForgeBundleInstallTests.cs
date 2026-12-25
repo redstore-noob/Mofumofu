@@ -1,0 +1,382 @@
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using MofuCore.Download;
+using MofuCore.Download.CurseForge;
+using MofuCore.Download.Modrinth;
+using Xunit;
+
+namespace MofuCore.Tests;
+
+/// <summary>
+/// CurseForge 整合包安装的网络契约测试：
+/// 资源按 classId 路由到 mods / resourcepacks / shaderpacks（HMCL CurseCompletionTask 口径）、
+/// 复用已存在文件前校验长度与 SHA 哈希、下载后按 API 哈希校验、无文件条目时允许无 API Key 安装。
+/// </summary>
+[Collection("MinecraftDownloadSharedState")]
+public sealed class CurseForgeBundleInstallTests : IDisposable
+{
+    private const string ApiRoot = "https://api.curseforge.test/v1";
+    private const string ApiKey = "test-api-key";
+    private const string FileHost = "https://93.184.216.34/files/";
+
+    private readonly string _root = Path.Combine(
+        AppContext.BaseDirectory, "test-data", "curseforge-bundle-" + Guid.NewGuid().ToString("N"));
+
+    private readonly StubHandler _handler = new();
+    private readonly HttpClient _http;
+
+    public CurseForgeBundleInstallTests()
+    {
+        Directory.CreateDirectory(_root);
+        _http = new HttpClient(_handler);
+        FastDownloader.SetHttpForTests(_http);
+    }
+
+    public void Dispose()
+    {
+        FastDownloader.SetHttpForTests(null);
+        _http.Dispose();
+        try
+        {
+            if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+        }
+        catch
+        {
+        }
+    }
+
+    [Fact]
+    public async Task Install_routes_curseforge_files_by_class_id()
+    {
+        var modBytes = Encoding.UTF8.GetBytes("mod jar payload");
+        var resourcePackBytes = Encoding.UTF8.GetBytes("resource pack payload");
+        var shaderPackBytes = Encoding.UTF8.GetBytes("shader pack payload");
+        var dataPackBytes = Encoding.UTF8.GetBytes("data pack payload");
+        var unknownBytes = Encoding.UTF8.GetBytes("unknown class payload");
+
+        var files = new[]
+        {
+            new CurseForgeStubFile(100, 1001, 6, "example-mod.jar", modBytes),
+            new CurseForgeStubFile(101, 1011, 12, "example-resourcepack.zip", resourcePackBytes),
+            new CurseForgeStubFile(102, 1021, 6552, "example-shaderpack.zip", shaderPackBytes),
+            new CurseForgeStubFile(103, 1031, 6945, "example-datapack.zip", dataPackBytes),
+            new CurseForgeStubFile(104, 1041, null, "unknown-class.jar", unknownBytes),
+        };
+        ConfigureApi(files);
+
+        string packagePath = CreatePackage(files);
+        string gameDirectory = Path.Combine(_root, "game");
+
+        ModpackInstallResult result = await CurseForgeBundleInstall.InstallForTestsAsync(
+            packagePath, gameDirectory, ApiKey, _http, ApiRoot);
+
+        Assert.Empty(result.Errors);
+        Assert.Equal(files.Length, result.DownloadedFiles);
+        Assert.Equal(0, result.ReusedFiles);
+        Assert.Equal(modBytes, await File.ReadAllBytesAsync(Path.Combine(gameDirectory, "mods", "example-mod.jar")));
+        Assert.Equal(resourcePackBytes, await File.ReadAllBytesAsync(
+            Path.Combine(gameDirectory, "resourcepacks", "example-resourcepack.zip")));
+        Assert.Equal(shaderPackBytes, await File.ReadAllBytesAsync(
+            Path.Combine(gameDirectory, "shaderpacks", "example-shaderpack.zip")));
+        // 6945（数据包）与 HMCL 一致落在 resourcepacks/。
+        Assert.Equal(dataPackBytes, await File.ReadAllBytesAsync(
+            Path.Combine(gameDirectory, "resourcepacks", "example-datapack.zip")));
+        // 未知 classId 回退到 mods/，不丢文件。
+        Assert.Equal(unknownBytes, await File.ReadAllBytesAsync(
+            Path.Combine(gameDirectory, "mods", "unknown-class.jar")));
+        Assert.False(Directory.Exists(Path.Combine(gameDirectory, "resourcepacks", "example-mod.jar")));
+    }
+
+    [Fact]
+    public async Task Install_sends_api_key_on_every_curseforge_api_request()
+    {
+        var modBytes = Encoding.UTF8.GetBytes("mod jar payload");
+        var files = new[] { new CurseForgeStubFile(100, 1001, 6, "example-mod.jar", modBytes) };
+        ConfigureApi(files);
+
+        await CurseForgeBundleInstall.InstallForTestsAsync(
+            CreatePackage(files), Path.Combine(_root, "game"), ApiKey, _http, ApiRoot);
+
+        string[] apiRequests = _handler.Requests
+            .Where(request => request.Uri.AbsoluteUri.StartsWith(ApiRoot, StringComparison.Ordinal))
+            .Select(request => request.Uri.AbsolutePath)
+            .ToArray();
+        // 文件详情 + 资源详情（classId）至少各一次；downloadUrl 已在详情里给出时不再请求 download-url。
+        Assert.Contains("/v1/mods/100/files/1001", apiRequests);
+        Assert.Contains("/v1/mods/100", apiRequests);
+        Assert.All(_handler.Requests.Where(request => request.Uri.AbsoluteUri.StartsWith(ApiRoot, StringComparison.Ordinal)),
+            request => Assert.Equal(ApiKey, request.ApiKey));
+    }
+
+    [Fact]
+    public async Task Install_reuses_existing_mod_when_size_and_sha1_match()
+    {
+        var modBytes = Encoding.UTF8.GetBytes("already installed mod payload");
+        var files = new[] { new CurseForgeStubFile(100, 1001, 6, "example-mod.jar", modBytes) };
+        ConfigureApi(files);
+
+        string gameDirectory = Path.Combine(_root, "game");
+        Directory.CreateDirectory(Path.Combine(gameDirectory, "mods"));
+        string target = Path.Combine(gameDirectory, "mods", "example-mod.jar");
+        await File.WriteAllBytesAsync(target, modBytes);
+
+        ModpackInstallResult result = await CurseForgeBundleInstall.InstallForTestsAsync(
+            CreatePackage(files), gameDirectory, ApiKey, _http, ApiRoot);
+
+        Assert.Empty(result.Errors);
+        Assert.Equal(1, result.ReusedFiles);
+        Assert.Equal(0, result.DownloadedFiles);
+        // 校验通过时不得访问文件 CDN。
+        Assert.DoesNotContain(_handler.Requests, request => request.Uri.AbsoluteUri.StartsWith(FileHost, StringComparison.Ordinal));
+        Assert.Equal(modBytes, await File.ReadAllBytesAsync(target));
+    }
+
+    [Fact]
+    public async Task Install_redownloads_existing_mod_when_content_hash_is_stale()
+    {
+        var expectedBytes = Encoding.UTF8.GetBytes("fresh mod payload from cdn");
+        var staleBytes = Encoding.UTF8.GetBytes("stale mod payload from cdn"); // 与期望长度相同但内容不同
+        Assert.Equal(expectedBytes.Length, staleBytes.Length);
+        var files = new[] { new CurseForgeStubFile(100, 1001, 6, "example-mod.jar", expectedBytes) };
+        ConfigureApi(files);
+
+        string gameDirectory = Path.Combine(_root, "game");
+        Directory.CreateDirectory(Path.Combine(gameDirectory, "mods"));
+        string target = Path.Combine(gameDirectory, "mods", "example-mod.jar");
+        await File.WriteAllBytesAsync(target, staleBytes);
+
+        ModpackInstallResult result = await CurseForgeBundleInstall.InstallForTestsAsync(
+            CreatePackage(files), gameDirectory, ApiKey, _http, ApiRoot);
+
+        Assert.Empty(result.Errors);
+        Assert.Equal(0, result.ReusedFiles);
+        Assert.Equal(1, result.DownloadedFiles);
+        Assert.Equal(expectedBytes, await File.ReadAllBytesAsync(target));
+        Assert.Empty(Directory.GetFiles(Path.Combine(gameDirectory, "mods"), "*.mofu-download*"));
+    }
+
+    [Fact]
+    public async Task Install_redownloads_existing_mod_when_size_is_stale()
+    {
+        var expectedBytes = Encoding.UTF8.GetBytes("fresh mod payload from cdn");
+        var files = new[] { new CurseForgeStubFile(100, 1001, 6, "example-mod.jar", expectedBytes) };
+        ConfigureApi(files);
+
+        string gameDirectory = Path.Combine(_root, "game");
+        Directory.CreateDirectory(Path.Combine(gameDirectory, "mods"));
+        string target = Path.Combine(gameDirectory, "mods", "example-mod.jar");
+        await File.WriteAllBytesAsync(target, Encoding.UTF8.GetBytes("bad"));
+
+        ModpackInstallResult result = await CurseForgeBundleInstall.InstallForTestsAsync(
+            CreatePackage(files), gameDirectory, ApiKey, _http, ApiRoot);
+
+        Assert.Empty(result.Errors);
+        Assert.Equal(0, result.ReusedFiles);
+        Assert.Equal(1, result.DownloadedFiles);
+        Assert.Equal(expectedBytes, await File.ReadAllBytesAsync(target));
+    }
+
+    [Fact]
+    public async Task Install_reports_error_and_keeps_no_target_when_download_fails_metadata_hash()
+    {
+        var servedBytes = Encoding.UTF8.GetBytes("tampered payload served by cdn");
+        var expectedBytes = Encoding.UTF8.GetBytes("payload described by curseforge api");
+        var files = new[] { new CurseForgeStubFile(100, 1001, 6, "tampered.jar", expectedBytes) };
+        ConfigureApi(files, servedOverride: servedBytes);
+
+        string gameDirectory = Path.Combine(_root, "game");
+        ModpackInstallResult result = await CurseForgeBundleInstall.InstallForTestsAsync(
+            CreatePackage(files), gameDirectory, ApiKey, _http, ApiRoot);
+
+        string error = Assert.Single(result.Errors);
+        Assert.Contains("100 / 文件 1001", error);
+        Assert.Contains("下载失败", error);
+        Assert.Equal(0, result.DownloadedFiles);
+        string modsDirectory = Path.Combine(gameDirectory, "mods");
+        Assert.False(File.Exists(Path.Combine(modsDirectory, "tampered.jar")));
+        if (Directory.Exists(modsDirectory))
+        {
+            Assert.Empty(Directory.GetFiles(modsDirectory, "*.mofu-download*"));
+        }
+    }
+
+    [Fact]
+    public async Task Install_allows_keyless_overrides_only_package_without_touching_api()
+    {
+        var files = Array.Empty<CurseForgeStubFile>();
+        ConfigureApi(files);
+
+        string packagePath = CreatePackage(files, new Dictionary<string, byte[]>
+        {
+            ["config/example.cfg"] = Encoding.UTF8.GetBytes("enabled=true"),
+        });
+        string gameDirectory = Path.Combine(_root, "game-keyless");
+
+        ModpackInstallResult result = await CurseForgeBundleInstall.InstallForTestsAsync(
+            packagePath, gameDirectory, apiKey: "", _http, ApiRoot);
+
+        Assert.Empty(result.Errors);
+        Assert.Equal(0, result.DownloadedFiles);
+        Assert.Equal("enabled=true", await File.ReadAllTextAsync(Path.Combine(gameDirectory, "config", "example.cfg")));
+        Assert.Empty(_handler.Requests);
+    }
+
+    [Fact]
+    public async Task Install_rejects_keyless_package_with_files_before_creating_game_directory()
+    {
+        var modBytes = Encoding.UTF8.GetBytes("mod jar payload");
+        var files = new[] { new CurseForgeStubFile(100, 1001, 6, "example-mod.jar", modBytes) };
+        string packagePath = CreatePackage(files, new Dictionary<string, byte[]>
+        {
+            ["config/example.cfg"] = Encoding.UTF8.GetBytes("enabled=true"),
+        });
+        string gameDirectory = Path.Combine(_root, "game-keyless-with-files");
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            CurseForgeBundleInstall.InstallForTestsAsync(
+                packagePath, gameDirectory, apiKey: "", _http, ApiRoot));
+
+        Assert.Contains("API Key", error.Message);
+        Assert.False(Directory.Exists(gameDirectory));
+        Assert.Empty(_handler.Requests);
+    }
+
+    // ---- helpers ----
+
+    private sealed record CurseForgeStubFile(int ModId, int FileId, int? ClassId, string FileName, byte[] Content)
+    {
+        public string DownloadUrl => FileHost + FileName;
+    }
+
+    private void ConfigureApi(IReadOnlyList<CurseForgeStubFile> files, byte[]? servedOverride = null)
+    {
+        Dictionary<int, CurseForgeStubFile> byMod = files.ToDictionary(file => file.ModId);
+        Dictionary<(int ModId, int FileId), CurseForgeStubFile> byFile = files.ToDictionary(file => (file.ModId, file.FileId));
+
+        _handler.Responder = request =>
+        {
+            Uri uri = request.RequestUri!;
+            if (uri.AbsoluteUri.StartsWith(FileHost, StringComparison.Ordinal))
+            {
+                string name = uri.AbsolutePath.TrimStart('/');
+                CurseForgeStubFile? served = files.FirstOrDefault(file =>
+                    string.Equals("files/" + file.FileName, name, StringComparison.Ordinal));
+                if (served is null) return Json(HttpStatusCode.NotFound, new { });
+                return Bytes(servedOverride ?? served.Content);
+            }
+
+            string[] segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            // /v1/mods/{modId}/files/{fileId}
+            if (segments.Length == 5 && segments[1] == "mods" && segments[3] == "files" &&
+                int.TryParse(segments[2], out int modId) && int.TryParse(segments[4], out int fileId) &&
+                byFile.TryGetValue((modId, fileId), out CurseForgeStubFile? file))
+            {
+                return Json(HttpStatusCode.OK, new
+                {
+                    data = new
+                    {
+                        id = file.FileId,
+                        modId = file.ModId,
+                        fileName = file.FileName,
+                        fileLength = file.Content.Length,
+                        downloadUrl = file.DownloadUrl,
+                        hashes = new[]
+                        {
+                            new { value = Sha1(file.Content), algo = 1 },
+                            new { value = Sha512(file.Content), algo = 2 },
+                        },
+                    },
+                });
+            }
+
+            // /v1/mods/{modId}
+            if (segments.Length == 3 && segments[1] == "mods" && int.TryParse(segments[2], out int modId2) &&
+                byMod.TryGetValue(modId2, out CurseForgeStubFile? mod))
+            {
+                if (mod.ClassId is null) return Json(HttpStatusCode.NotFound, new { });
+                return Json(HttpStatusCode.OK, new { data = new { id = mod.ModId, classId = mod.ClassId.Value } });
+            }
+
+            return Json(HttpStatusCode.NotFound, new { });
+        };
+    }
+
+    private string CreatePackage(IReadOnlyList<CurseForgeStubFile> files, Dictionary<string, byte[]>? overrides = null)
+    {
+        string packagesDirectory = Path.Combine(_root, "packages");
+        Directory.CreateDirectory(packagesDirectory);
+        string packagePath = Path.Combine(packagesDirectory, Guid.NewGuid().ToString("N") + ".zip");
+
+        var manifest = new
+        {
+            manifestType = "minecraftModpack",
+            manifestVersion = 1,
+            name = "Test Pack",
+            version = "1.0.0",
+            author = "tests",
+            files = files.Select(file => new { projectID = file.ModId, fileID = file.FileId, required = true }).ToArray(),
+            overrides = "overrides",
+        };
+
+        using FileStream stream = new(packagePath, FileMode.Create, FileAccess.Write);
+        using ZipArchive archive = new(stream, ZipArchiveMode.Create);
+        WriteEntry(archive, "manifest.json", JsonSerializer.SerializeToUtf8Bytes(manifest));
+        if (overrides is not null)
+        {
+            foreach ((string path, byte[] content) in overrides)
+            {
+                WriteEntry(archive, "overrides/" + path, content);
+            }
+        }
+
+        return packagePath;
+    }
+
+    private static void WriteEntry(ZipArchive archive, string name, byte[] content)
+    {
+        ZipArchiveEntry entry = archive.CreateEntry(name);
+        using Stream entryStream = entry.Open();
+        entryStream.Write(content);
+    }
+
+    private static string Sha1(byte[] content) => Convert.ToHexStringLower(SHA1.HashData(content));
+
+    private static string Sha512(byte[] content) => Convert.ToHexStringLower(SHA512.HashData(content));
+
+    private static HttpResponseMessage Json(HttpStatusCode status, object payload) => new(status)
+    {
+        Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
+    };
+
+    private static HttpResponseMessage Bytes(byte[] payload) => new(HttpStatusCode.OK)
+    {
+        Content = new ByteArrayContent(payload),
+    };
+
+    private sealed class StubHandler : HttpMessageHandler
+    {
+        private readonly object _gate = new();
+
+        public Func<HttpRequestMessage, HttpResponseMessage>? Responder { get; set; }
+
+        public List<(Uri Uri, string? ApiKey)> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            string? apiKey = request.Headers.TryGetValues("x-api-key", out IEnumerable<string>? values)
+                ? values.FirstOrDefault()
+                : null;
+            lock (_gate)
+            {
+                Requests.Add((request.RequestUri!, apiKey));
+            }
+
+            return Task.FromResult(Responder?.Invoke(request) ?? new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+    }
+}

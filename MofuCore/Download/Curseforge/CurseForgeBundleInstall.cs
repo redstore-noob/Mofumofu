@@ -1,6 +1,7 @@
 using System.IO.Compression;
-using System.Net;
 using System.Net.Http;
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MofuCore.Download.Modrinth;
@@ -81,21 +82,38 @@ public static class CurseForgeBundleInstall
         }
     }
 
-    public static async Task<ModpackInstallResult> InstallAsync(
+    public static Task<ModpackInstallResult> InstallAsync(
         string packagePath,
         string gameDirectory,
         string apiKey,
         ModpackInstallOptions? options = null,
         IProgress<ModpackInstallProgress>? progress = null,
         CancellationToken cancellationToken = default)
+        => InstallCoreAsync(packagePath, gameDirectory, apiKey, Http, ApiRoot, options, progress, cancellationToken);
+
+    /// <summary>测试入口：允许注入 API 与下载共用的 HttpClient 以及 API 根地址（生产路径始终使用固定官方地址）。</summary>
+    internal static Task<ModpackInstallResult> InstallForTestsAsync(
+        string packagePath,
+        string gameDirectory,
+        string apiKey,
+        HttpClient http,
+        string apiRoot,
+        ModpackInstallOptions? options = null,
+        IProgress<ModpackInstallProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+        => InstallCoreAsync(packagePath, gameDirectory, apiKey, http, apiRoot, options, progress, cancellationToken);
+
+    private static async Task<ModpackInstallResult> InstallCoreAsync(
+        string packagePath,
+        string gameDirectory,
+        string apiKey,
+        HttpClient http,
+        string apiRoot,
+        ModpackInstallOptions? options,
+        IProgress<ModpackInstallProgress>? progress,
+        CancellationToken cancellationToken)
     {
         options ??= new ModpackInstallOptions();
-
-        if (string.IsNullOrWhiteSpace(apiKey))
-        {
-            throw new InvalidOperationException(
-                "CurseForge 整合包需要 API Key 才能解析文件清单，请先在「设置 → 下载」里填写 CurseForge API Key。");
-        }
 
         if (!File.Exists(packagePath)) throw new FileNotFoundException("整合包文件不存在。", packagePath);
 
@@ -104,8 +122,6 @@ public static class CurseForgeBundleInstall
         {
             throw new InvalidOperationException("整合包体积超过上限。");
         }
-
-        Directory.CreateDirectory(gameDirectory);
 
         var result = new ModpackInstallResult { DetectedFormat = "curseforge" };
 
@@ -126,6 +142,19 @@ public static class CurseForgeBundleInstall
             result.DeclaredLoaderSupported = requirements.LoaderSupported;
         }
 
+        var files = manifest.Files.Where(file => file is not null && file.ProjectId > 0 && file.FileId > 0).ToList();
+
+        // 真实 CurseForge manifest 的文件条目只有 projectID/fileID/required，不含下载地址或哈希；
+        // 清单里只要有文件要解析就确实需要 API。只有「仅 overrides、无文件条目」的包可以无 Key 安装，
+        // 且该检查位于任何写入之前，缺 Key 时不会留下半解压目录。
+        if (files.Count > 0 && string.IsNullOrWhiteSpace(apiKey))
+        {
+            throw new InvalidOperationException(
+                "CurseForge 整合包需要 API Key 才能解析文件清单，请先在「设置 → 下载」里填写 CurseForge API Key。");
+        }
+
+        Directory.CreateDirectory(gameDirectory);
+
         progress?.Report(new ModpackInstallProgress("正在解压整合包内容…", 0, 0, 0, manifest.Files.Count));
 
         string overrides = string.IsNullOrWhiteSpace(manifest.Overrides)
@@ -134,14 +163,9 @@ public static class CurseForgeBundleInstall
 
         result.InstalledFiles = ExtractDirectory(archive, overrides + "/", gameDirectory, cancellationToken);
 
-        var files = manifest.Files.Where(file => file is not null && file.ProjectId > 0 && file.FileId > 0).ToList();
-
         if (files.Count > 0)
         {
-            string modsDirectory = Path.Combine(gameDirectory, "mods");
-            Directory.CreateDirectory(modsDirectory);
-
-            var client = new CurseForgeClient(apiKey);
+            var client = new CurseForgeClient(apiKey, http, apiRoot);
             int completed = 0;
             int downloaded = 0;
             int reused = 0;
@@ -162,9 +186,9 @@ public static class CurseForgeBundleInstall
                     await semaphore.WaitAsync(token).ConfigureAwait(false);
                     try
                     {
-                        string? url = await client.GetDownloadUrlAsync(file.ProjectId, file.FileId, token).ConfigureAwait(false);
+                        ResolvedCurseForgeFile resolved = await ResolveFileAsync(client, file, token).ConfigureAwait(false);
 
-                        if (string.IsNullOrWhiteSpace(url))
+                        if (string.IsNullOrWhiteSpace(resolved.Url))
                         {
                             lock (gate)
                             {
@@ -173,16 +197,24 @@ public static class CurseForgeBundleInstall
                             return;
                         }
 
-                        string fileName = SanitizeFileName(GetFileNameFromUrl(url));
-                        string target = Path.Combine(modsDirectory, fileName);
+                        // 目标目录由 CurseForge 资源 classId 决定（与 HMCL CurseCompletionTask#guessFilePath 一致）：
+                        // 12/6945 → resourcepacks，6552 → shaderpacks，其余（含未知）→ mods。
+                        string targetDirectory = Path.Combine(gameDirectory, ResolveTargetDirectory(resolved.ClassId));
+                        string fileName = SanitizeFileName(resolved.FileName ?? GetFileNameFromUrl(resolved.Url));
+                        string target = Path.Combine(targetDirectory, fileName);
 
-                        if (File.Exists(target))
+                        // 同名文件不再无条件复用：接口给了长度/哈希时必须校验通过才复用，
+                        // 校验失败则重新下载并覆盖（下载到唯一临时文件，成功后原子替换）。
+                        if (await IsExistingFileValidAsync(target, resolved.Size, resolved.Sha1, resolved.Sha512, token)
+                                .ConfigureAwait(false))
                         {
                             Interlocked.Increment(ref reused);
                             return;
                         }
 
-                        await DownloadAsync(url, target, token).ConfigureAwait(false);
+                        Directory.CreateDirectory(targetDirectory);
+                        await DownloadAsync(url: resolved.Url, targetPath: target, cancellationToken: token,
+                            expectedSize: resolved.Size, sha1: resolved.Sha1, sha512: resolved.Sha512).ConfigureAwait(false);
                         Interlocked.Increment(ref downloaded);
                     }
                     catch (OperationCanceledException)
@@ -243,6 +275,111 @@ public static class CurseForgeBundleInstall
         }
 
         return result;
+    }
+
+    private sealed record ResolvedCurseForgeFile(
+        string? Url,
+        string? FileName,
+        long Size,
+        string? Sha1,
+        string? Sha512,
+        int? ClassId);
+
+    private sealed record CurseForgeFileInfo(
+        string? FileName,
+        string? DownloadUrl,
+        long Size,
+        string? Sha1,
+        string? Sha512);
+
+    /// <summary>
+    /// 解析一个清单文件条目：优先取文件详情接口（文件名、长度、哈希、downloadUrl），
+    /// 旧版/受限文件在详情里没有 downloadUrl 时再调用 download-url 接口；classId 决定安装目录。
+    /// </summary>
+    private static async Task<ResolvedCurseForgeFile> ResolveFileAsync(
+        CurseForgeClient client, CurseForgeManifestFile file, CancellationToken cancellationToken)
+    {
+        CurseForgeFileInfo? info = await client
+            .GetFileInfoAsync(file.ProjectId, file.FileId, cancellationToken)
+            .ConfigureAwait(false);
+        int? classId = await client
+            .GetClassIdAsync(file.ProjectId, cancellationToken)
+            .ConfigureAwait(false);
+
+        string? url = info?.DownloadUrl;
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            url = await client
+                .GetDownloadUrlAsync(file.ProjectId, file.FileId, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        return new ResolvedCurseForgeFile(
+            string.IsNullOrWhiteSpace(url) ? null : url,
+            info?.FileName,
+            info?.Size ?? 0,
+            info?.Sha1,
+            info?.Sha512,
+            classId);
+    }
+
+    /// <summary>
+    /// 按 CurseForge 资源 classId 选择安装目录，与 HMCL <c>CurseCompletionTask#guessFilePath</c> 对齐：
+    /// 12（资源包）/ 6945（数据包）→ resourcepacks，6552（光影包）→ shaderpacks，其余（含未知）→ mods。
+    /// </summary>
+    internal static string ResolveTargetDirectory(int? classId) => classId switch
+    {
+        12 or 6945 => "resourcepacks",
+        6552 => "shaderpacks",
+        _ => "mods",
+    };
+
+    /// <summary>
+    /// 同名已存在文件是否可信：接口给了长度/哈希时必须校验通过才复用；接口完全没给元数据时保留原有行为。
+    /// 校验失败（含不可读）返回 false，由调用方重新下载并覆盖。
+    /// </summary>
+    private static async Task<bool> IsExistingFileValidAsync(
+        string path, long expectedSize, string? sha1, string? sha512, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists) return false;
+            if (expectedSize > 0 && info.Length != expectedSize) return false;
+            if (string.IsNullOrWhiteSpace(sha1) && string.IsNullOrWhiteSpace(sha512)) return true;
+
+            await using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
+            if (!string.IsNullOrWhiteSpace(sha1))
+            {
+                using var sha1Hasher = SHA1.Create();
+                byte[] actual = await sha1Hasher.ComputeHashAsync(stream, cancellationToken).ConfigureAwait(false);
+                if (!Convert.ToHexStringLower(actual).Equals(sha1.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+                stream.Position = 0;
+            }
+
+            if (!string.IsNullOrWhiteSpace(sha512))
+            {
+                using var sha512Hasher = SHA512.Create();
+                byte[] actual = await sha512Hasher.ComputeHashAsync(stream, cancellationToken).ConfigureAwait(false);
+                if (!Convert.ToHexStringLower(actual).Equals(sha512.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static ModpackRequirements? ResolveRequirements(CurseForgeManifest manifest)
@@ -454,7 +591,13 @@ public static class CurseForgeBundleInstall
         return trimmed is "." or ".." ? "downloaded.jar" : trimmed;
     }
 
-    private static async Task DownloadAsync(string url, string targetPath, CancellationToken cancellationToken)
+    private static async Task DownloadAsync(
+        string url,
+        string targetPath,
+        CancellationToken cancellationToken,
+        long expectedSize = 0,
+        string? sha1 = null,
+        string? sha512 = null)
     {
         if (!ModrinthApiClient.IsAllowedDownloadUrl(url))
         {
@@ -469,6 +612,9 @@ public static class CurseForgeBundleInstall
                 new FastDownloadItem(
                     url,
                     temporary,
+                    Size: expectedSize > 0 ? expectedSize : 0,
+                    Sha1: string.IsNullOrWhiteSpace(sha1) ? null : sha1.Trim(),
+                    Sha512: string.IsNullOrWhiteSpace(sha512) ? null : sha512.Trim(),
                     MaxBytes: MaximumDownloadBytes,
                     GuardRedirects: true),
                 4,
@@ -502,7 +648,7 @@ public static class CurseForgeBundleInstall
         if (string.IsNullOrWhiteSpace(apiKey))
             throw new ArgumentException("CurseForge API Key 未配置。", nameof(apiKey));
 
-        var client = new CurseForgeClient(apiKey);
+        var client = new CurseForgeClient(apiKey, Http, ApiRoot);
         string? url = await client.GetDownloadUrlAsync(modId, fileId, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(url)) return null;
 
@@ -517,38 +663,141 @@ public static class CurseForgeBundleInstall
     private sealed class CurseForgeClient
     {
         private readonly string _apiKey;
+        private readonly HttpClient _http;
+        private readonly string _apiRoot;
+        private readonly ConcurrentDictionary<int, int?> _classIds = new();
 
-        public CurseForgeClient(string apiKey) => _apiKey = apiKey;
+        public CurseForgeClient(string apiKey, HttpClient http, string apiRoot)
+        {
+            _apiKey = apiKey;
+            _http = http;
+            _apiRoot = apiRoot.TrimEnd('/');
+        }
+
+        /// <summary>GET /v1/mods/{modId}/files/{fileId}：文件名、长度、哈希与（作者允许时的）downloadUrl。</summary>
+        public async Task<CurseForgeFileInfo?> GetFileInfoAsync(int modId, int fileId, CancellationToken cancellationToken)
+        {
+            using JsonDocument? document = await GetJsonAsync($"/mods/{modId}/files/{fileId}", cancellationToken)
+                .ConfigureAwait(false);
+            if (document is null || !document.RootElement.TryGetProperty("data", out JsonElement data) ||
+                data.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            string? fileName = ReadString(data, "fileName");
+            string? downloadUrl = ReadString(data, "downloadUrl");
+            if (!ModrinthApiClient.IsAllowedDownloadUrl(downloadUrl)) downloadUrl = null;
+
+            long size = 0;
+            if (data.TryGetProperty("fileLength", out JsonElement length) &&
+                length.ValueKind == JsonValueKind.Number &&
+                length.TryGetInt64(out long parsedLength) &&
+                parsedLength > 0)
+            {
+                size = parsedLength;
+            }
+
+            string? sha1 = null;
+            string? sha512 = null;
+            if (data.TryGetProperty("hashes", out JsonElement hashes) && hashes.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement hash in hashes.EnumerateArray())
+                {
+                    if (hash.ValueKind != JsonValueKind.Object) continue;
+                    string? value = ReadString(hash, "value");
+                    if (string.IsNullOrWhiteSpace(value)) continue;
+                    string? algorithm = ReadString(hash, "algo");
+                    if (algorithm is not null)
+                    {
+                        if (algorithm.Equals("sha1", StringComparison.OrdinalIgnoreCase) &&
+                            value.Length == 40 && IsHex(value))
+                        {
+                            sha1 = value;
+                        }
+                        else if (algorithm.Equals("sha512", StringComparison.OrdinalIgnoreCase) &&
+                                 value.Length == 128 && IsHex(value))
+                        {
+                            sha512 = value;
+                        }
+                    }
+                    else if (value.Length == 40 && IsHex(value))
+                    {
+                        sha1 ??= value;
+                    }
+                    else if (value.Length == 128 && IsHex(value))
+                    {
+                        sha512 ??= value;
+                    }
+                }
+            }
+
+            return new CurseForgeFileInfo(
+                string.IsNullOrWhiteSpace(fileName) ? null : fileName,
+                string.IsNullOrWhiteSpace(downloadUrl) ? null : downloadUrl,
+                size,
+                sha1,
+                sha512);
+        }
+
+        /// <summary>GET /v1/mods/{modId}：取 classId 决定安装目录（资源包/光影包/数据包/模组），按 modId 缓存。</summary>
+        public async Task<int?> GetClassIdAsync(int modId, CancellationToken cancellationToken)
+        {
+            if (_classIds.TryGetValue(modId, out int? cached)) return cached;
+
+            int? classId = null;
+            using JsonDocument? document = await GetJsonAsync($"/mods/{modId}", cancellationToken).ConfigureAwait(false);
+            if (document is not null &&
+                document.RootElement.TryGetProperty("data", out JsonElement data) &&
+                data.ValueKind == JsonValueKind.Object &&
+                data.TryGetProperty("classId", out JsonElement value) &&
+                value.ValueKind == JsonValueKind.Number &&
+                value.TryGetInt32(out int parsed))
+            {
+                classId = parsed;
+            }
+
+            _classIds[modId] = classId;
+            return classId;
+        }
 
         public async Task<string?> GetDownloadUrlAsync(int modId, int fileId, CancellationToken cancellationToken)
         {
-            using var request = new HttpRequestMessage(
-                HttpMethod.Get,
-                $"{ApiRoot}/mods/{modId}/files/{fileId}/download-url");
+            using JsonDocument? document = await GetJsonAsync(
+                    $"/mods/{modId}/files/{fileId}/download-url", cancellationToken)
+                .ConfigureAwait(false);
+            if (document is null || !document.RootElement.TryGetProperty("data", out JsonElement data) ||
+                data.ValueKind != JsonValueKind.String)
+            {
+                return null;
+            }
+
+            string? downloadUrl = data.GetString();
+            return ModrinthApiClient.IsAllowedDownloadUrl(downloadUrl) ? downloadUrl : null;
+        }
+
+        private async Task<JsonDocument?> GetJsonAsync(string relativePath, CancellationToken cancellationToken)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, _apiRoot + relativePath);
 
             request.Headers.TryAddWithoutValidation("x-api-key", _apiKey);
             request.Headers.TryAddWithoutValidation("Accept", "application/json");
 
             try
             {
-                using HttpResponseMessage response = await Http
+                using HttpResponseMessage response = await _http
                     .SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken)
                     .ConfigureAwait(false);
 
-                if (response.StatusCode == HttpStatusCode.NotFound) return null;
                 if (!response.IsSuccessStatusCode) return null;
 
                 await using Stream stream = await response.Content
                     .ReadAsStreamAsync(cancellationToken)
                     .ConfigureAwait(false);
 
-                using JsonDocument document = await JsonDocument
+                return await JsonDocument
                     .ParseAsync(stream, cancellationToken: cancellationToken)
                     .ConfigureAwait(false);
-
-                if (!document.RootElement.TryGetProperty("data", out JsonElement data)) return null;
-                string? downloadUrl = data.ValueKind == JsonValueKind.String ? data.GetString() : null;
-                return ModrinthApiClient.IsAllowedDownloadUrl(downloadUrl) ? downloadUrl : null;
             }
             catch (OperationCanceledException)
             {
@@ -558,6 +807,20 @@ public static class CurseForgeBundleInstall
             {
                 return null;
             }
+        }
+
+        private static string? ReadString(JsonElement element, string propertyName)
+            => element.TryGetProperty(propertyName, out JsonElement value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
+
+        private static bool IsHex(string value)
+        {
+            foreach (char c in value)
+            {
+                if (!Uri.IsHexDigit(c)) return false;
+            }
+            return true;
         }
     }
 }

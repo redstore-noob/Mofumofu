@@ -1507,10 +1507,17 @@ public sealed class MinecraftDownload
             string hash = hashElement.GetString() ?? string.Empty;
             if (!MinecraftFileHash.IsSha1(hash))
                 throw new InvalidOperationException($"资源索引对象的 hash 无效：{property.Name}");
-            if (!property.Value.TryGetProperty("size", out JsonElement sizeElement) ||
-                !sizeElement.TryGetInt64(out long size) || size < 0)
+            // 旧版资源索引允许对象只带 hash（HMCL AssetObject 同样按 SHA-1 校验）：
+            // 此时 size 记为 0（未知），下载/复用/自检阶段只做 SHA-1 校验、不比对长度。
+            // 若显式给了 size，则仍要求是非负整数并保持精确长度校验。
+            long size = 0;
+            if (property.Value.TryGetProperty("size", out JsonElement sizeElement) &&
+                sizeElement.ValueKind != JsonValueKind.Null)
             {
-                throw new InvalidOperationException($"资源索引对象缺少 size：{property.Name}");
+                if (!sizeElement.TryGetInt64(out size) || size < 0)
+                {
+                    throw new InvalidOperationException($"资源索引对象的 size 无效：{property.Name}");
+                }
             }
             string relativePath = Path.Combine(hash[..2], hash);
             string target = ResolveRelativePath(Path.Combine(MinecraftDirectory, "assets", "objects"), relativePath);
@@ -1847,7 +1854,10 @@ public sealed class MinecraftDownload
             merged.Time = current.Time ?? merged.Time;
             merged.ReleaseTime = current.ReleaseTime ?? merged.ReleaseTime;
             merged.ClientVersion = current.ClientVersion ?? merged.ClientVersion;
-            if (current.Arguments is not null) merged.Arguments = current.Arguments;
+            // 继承链的参数必须按「父 → 子」拼接，而不是子级整体覆盖：
+            // 加载器（Fabric/Forge 等）的版本 JSON 只声明自己追加的 game/jvm 参数，
+            // 若覆盖父级会丢掉原版的 -cp ${classpath}、--username 等关键启动参数。
+            merged.Arguments = MergeArguments(merged.Arguments, current.Arguments);
             if (current.AssetIndex is not null) merged.AssetIndex = current.AssetIndex;
             if (current.Logging is not null) merged.Logging = current.Logging;
             if (current.Downloads?.Client is not null)
@@ -1892,6 +1902,78 @@ public sealed class MinecraftDownload
             }
         }
         return merged;
+    }
+
+    private static JsonElement? MergeArguments(JsonElement? parent, JsonElement? child)
+    {
+        if (child is null || child.Value.ValueKind == JsonValueKind.Null) return parent;
+        if (parent is null || parent.Value.ValueKind == JsonValueKind.Null) return child.Value.Clone();
+        JsonElement parentValue = parent.Value;
+        JsonElement childValue = child.Value;
+        if (parentValue.ValueKind == JsonValueKind.Object && childValue.ValueKind == JsonValueKind.Object)
+        {
+            return MergeArgumentObjects(parentValue, childValue);
+        }
+        // 非标准形态（例如直接给数组）：无法按 jvm/game 合并，保持子级覆盖语义。
+        return childValue.Clone();
+    }
+
+    private static JsonElement MergeArgumentObjects(JsonElement parent, JsonElement child)
+    {
+        Dictionary<string, JsonElement> properties = new(StringComparer.Ordinal);
+        List<string> order = [];
+
+        foreach (JsonProperty property in parent.EnumerateObject())
+        {
+            if (!properties.ContainsKey(property.Name)) order.Add(property.Name);
+            properties[property.Name] = property.Value.Clone();
+        }
+
+        foreach (JsonProperty property in child.EnumerateObject())
+        {
+            if (properties.TryGetValue(property.Name, out JsonElement existing) &&
+                existing.ValueKind == JsonValueKind.Array &&
+                property.Value.ValueKind == JsonValueKind.Array)
+            {
+                // game / jvm 等数组属性：父级条目在前，子级条目追加在后。
+                properties[property.Name] = ConcatJsonArrays(existing, property.Value);
+            }
+            else
+            {
+                if (!properties.ContainsKey(property.Name)) order.Add(property.Name);
+                properties[property.Name] = property.Value.Clone();
+            }
+        }
+
+        using MemoryStream stream = new();
+        using (Utf8JsonWriter writer = new(stream))
+        {
+            writer.WriteStartObject();
+            foreach (string name in order)
+            {
+                writer.WritePropertyName(name);
+                properties[name].WriteTo(writer);
+            }
+            writer.WriteEndObject();
+        }
+
+        using JsonDocument document = JsonDocument.Parse(stream.ToArray());
+        return document.RootElement.Clone();
+    }
+
+    private static JsonElement ConcatJsonArrays(JsonElement first, JsonElement second)
+    {
+        using MemoryStream stream = new();
+        using (Utf8JsonWriter writer = new(stream))
+        {
+            writer.WriteStartArray();
+            foreach (JsonElement element in first.EnumerateArray()) element.WriteTo(writer);
+            foreach (JsonElement element in second.EnumerateArray()) element.WriteTo(writer);
+            writer.WriteEndArray();
+        }
+
+        using JsonDocument document = JsonDocument.Parse(stream.ToArray());
+        return document.RootElement.Clone();
     }
 
     private static string LibraryCoordinateKey(string? coordinate)
