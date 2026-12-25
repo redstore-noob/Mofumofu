@@ -106,6 +106,8 @@ public partial class InstancesView : UserControl, IRetainedPage
     private bool _updateDialogOpen;
     private string _gameDirectory = string.Empty;
     private bool _loadingMemory;
+    private int _contentSection;
+    private int _detailDiskRequest;
 
     private List<ModrinthUpdateCandidate> _modUpdates = [];
     private bool _modUpdateBusy;
@@ -125,6 +127,8 @@ public partial class InstancesView : UserControl, IRetainedPage
 
         RestoreActiveTab();
         WorldsList.ItemsSource = Array.Empty<WorldInfo>();
+        ApplyStaticText();
+        ShowContentSection(0);
     }
 
     private async void InitializeStaged()
@@ -211,6 +215,12 @@ public partial class InstancesView : UserControl, IRetainedPage
             {
                 first.Width = new GridLength(sidebar);
             }
+        }
+
+        // 概览指标卡：宽窗口四列一行排开，窗口收窄后改成两列，数值不会因为卡片变窄而被省略号截断。
+        if (OverviewStatsGrid is not null)
+        {
+            OverviewStatsGrid.Columns = width < 1320 ? 2 : 4;
         }
 
         HeaderActionsPanel.MaxWidth = Math.Max(320, width - 80);
@@ -405,24 +415,39 @@ public partial class InstancesView : UserControl, IRetainedPage
 
     private void LoadContentLists(InstanceInfo info)
     {
+        // 每一类内容都维护自己的空态：没有内容时给出可读提示，而不是留一张空卡片。
         List<ContentEntry> mods = ScanContent(info, "mods");
         ModsList.ItemsSource = mods;
+        ModsList.IsVisible = mods.Count > 0;
+        ModsEmptyHint.IsVisible = mods.Count == 0;
         ModContentCount.Text = L.T("Instances.Count.Units", "{0} 个", mods.Count);
 
         List<ContentEntry> packs = ScanContent(info, "resourcepacks");
         ResourcePacksList.ItemsSource = packs;
+        ResourcePacksList.IsVisible = packs.Count > 0;
+        PacksEmptyHint.IsVisible = packs.Count == 0;
         PackContentCount.Text = L.T("Instances.Count.Units", "{0} 个", packs.Count);
 
         List<ContentEntry> shaders = ScanContent(info, "shaderpacks");
         ShadersList.ItemsSource = shaders;
+        ShadersList.IsVisible = shaders.Count > 0;
+        ShadersEmptyHint.IsVisible = shaders.Count == 0;
         ShaderContentCount.Text = L.T("Instances.Count.Units", "{0} 个", shaders.Count);
 
         List<ContentEntry> worlds = ScanSaves(info);
         WorldsContentList.ItemsSource = worlds;
+        WorldsContentList.IsVisible = worlds.Count > 0;
+        WorldsContentEmptyHint.IsVisible = worlds.Count == 0;
         WorldContentCount.Text = L.T("Instances.Count.Units", "{0} 个", worlds.Count);
+        // 概览的「最近世界」显示世界目录的最后修改时间，方便辨认最近玩过的存档。
         WorldsList.ItemsSource = worlds
-            .Select(world => new WorldInfo(world.Name, info.Version, string.Empty, "IconFluentGlobe", world.FilePath))
+            .Select(world => new WorldInfo(world.Name,
+                L.T("Instances.Worlds.Modified", "最后修改于 {0}", world.Version),
+                string.Empty, "IconFluentGlobe", world.FilePath))
             .ToList();
+        WorldsList.IsVisible = worlds.Count > 0;
+        WorldsEmptyHint.IsVisible = worlds.Count == 0;
+        WorldsManageButton.IsVisible = worlds.Count > 0;
         WorldCountText.Text = L.T("Instances.Worlds.Count", "共 {0} 个世界", worlds.Count);
     }
 
@@ -772,6 +797,15 @@ public partial class InstancesView : UserControl, IRetainedPage
         StatWorlds.Text = L.T("Instances.Count.Units", "{0} 个", activity.WorldCount);
         StatLastPlayed.Text = lastPlayed;
 
+        // 头部状态芯片与管理页的实例信息：都跟随当前选中的实例刷新。
+        HeroChipModsText.Text = L.T("Instances.Hero.Mods", "模组 {0}", info.ModCount);
+        HeroChipWorldsText.Text = L.T("Instances.Hero.Worlds", "世界 {0}", activity.WorldCount);
+        _ = UpdateDetailDiskChipAsync(info);
+        ManageInfoName.Text = info.Name;
+        ManageInfoVersion.Text = $"{info.Version} · {info.Loader}";
+        ManageInfoPath.Text = InstanceRoot(info.Id);
+        ToolTip.SetTip(ManageInfoPath, ManageInfoPath.Text);
+
         var requiredJava = MofuCore.Server.ServerManage.RequiredJavaMajorVersion(info.Version);
         JavaRequirementText.Text = L.T("Instances.Java.RequirementCurrent",
             "当前实例要求 Java {0}（{1}）。",
@@ -1009,6 +1043,9 @@ public partial class InstancesView : UserControl, IRetainedPage
             _ => L.T("Instances.Detail.Launch", "启动游戏"),
         };
         DetailLaunchIcon.Kind = state == LaunchUiState.Idle ? "IconPlay" : "IconStop";
+        // 概览的「启动游戏」快捷入口跟随同一个启动状态，避免主按钮已变成「停止游戏」而快捷入口还写着「启动游戏」。
+        if (OverviewQuickLaunchTitle is not null) OverviewQuickLaunchTitle.Text = DetailLaunchText.Text;
+        if (OverviewQuickLaunchIcon is not null) OverviewQuickLaunchIcon.Kind = DetailLaunchIcon.Kind;
     }
 
     private void OnLaunchStateChanged(LaunchUiState state) => SyncLaunchState();
@@ -1776,6 +1813,139 @@ public partial class InstancesView : UserControl, IRetainedPage
         // 切换标签后回到顶部，避免上一个长页面的滚动位置带过来
         DetailScroll.Offset = default;
         UiAnimations.SwingSwap(_tabPanels[previous], _tabPanels[next], next >= previous ? 1 : -1);
+    }
+
+    /// <summary>
+    /// 本页新增的说明文案统一在这里用 L.T(key, 中文默认) 写到控件上：
+    /// 不新增 / 修改 Localization 资源文件，缺失键时回退到中文默认值。
+    /// </summary>
+    private void ApplyStaticText()
+    {
+        // 概览
+        OverviewQuickTitle.Text = L.T("Instances.Overview.QuickTitle", "快捷操作");
+        OverviewQuickHint.Text = L.T("Instances.Overview.QuickHint", "常用操作一键直达，无需在标签页之间来回切换。");
+        OverviewQuickLaunchHint.Text = L.T("Instances.Overview.LaunchHint", "使用当前设置直接进入游戏");
+        OverviewQuickLaunchSettingsHint.Text = L.T("Instances.Overview.LaunchSettingsHint", "调整内存、Java 与 JVM 参数");
+        OverviewQuickContentHint.Text = L.T("Instances.Overview.ContentHint", "管理模组、资源包、光影与存档");
+        OverviewQuickGameHint.Text = L.T("Instances.Overview.GameHint", "修改渲染距离、帧率等游戏选项");
+        WorldsRecentHint.Text = L.T("Instances.Worlds.RecentHint", "快速进入世界或回退时间线；备份、导出等更多操作在「内容」标签页。");
+        WorldsEmptyHint.Text = L.T("Instances.Worlds.Empty", "还没有世界存档，启动游戏创建一个新世界吧。");
+        WorldsManageButtonText.Text = L.T("Instances.Worlds.ManageAll", "管理全部存档");
+
+        // 启动设置
+        LaunchJavaHint.Text = L.T("Instances.Launch.JavaHint", "留空时使用全局默认 Java；也可以填写当前实例专用的 java 可执行文件路径。");
+        LaunchJvmHint.Text = L.T("Instances.Launch.JvmArgsHint", "多个参数用空格分隔；包含空格的参数请用英文引号包裹，追加在启动器默认参数之后。");
+        LaunchJvmTuningHint.Text = L.T("Instances.Launch.JvmTuningHint", "由启动器自动补充一组经过验证的 GC 与性能参数。");
+        LaunchWindowTitle.Text = L.T("Instances.Launch.WindowTitle", "游戏窗口");
+        LaunchWindowHint.Text = L.T("Instances.Launch.WindowHint", "全屏启动时忽略窗口大小；窗口模式按选定分辨率打开游戏。");
+        LaunchFooterHint.Text = L.T("Instances.Launch.FooterHint", "修改内存、Java 或窗口设置后，点击「保存设置」应用到当前实例。");
+
+        // Java 设置
+        JavaIntroText.Text = L.T("Instances.Java.Intro", "这里列出检测到的本机 Java 与已保存的运行时；点击「使用」会把它设为全局默认 Java。");
+
+        // 内容页分段
+        ModsSectionHint.Text = L.T("Instances.Content.ModsHint", "放入 mods 目录的模组会列在这里；右侧开关可启用或停用。");
+        PacksSectionHint.Text = L.T("Instances.Content.PacksHint", "启用后会出现在游戏的资源包列表中；右侧开关可启用或停用。");
+        ShadersSectionHint.Text = L.T("Instances.Content.ShadersHint", "光影包需要搭配 Iris 等光影加载器使用；右侧开关可启用或停用。");
+        WorldsSectionHint.Text = L.T("Instances.Content.WorldsHint", "进入世界、回退时间线、备份、导出或导入存档都在这里。");
+        ModsEmptyHint.Text = L.T("Instances.Content.NoMods", "这个实例还没有安装模组");
+        PacksEmptyHint.Text = L.T("Instances.Content.NoPacks", "这个实例还没有资源包");
+        ShadersEmptyHint.Text = L.T("Instances.Content.NoShaders", "这个实例还没有光影包");
+        WorldsContentEmptyHint.Text = L.T("Instances.Content.NoWorlds", "还没有找到存档，启动游戏创建一个世界吧。");
+
+        // 游戏设置
+        GameIntroTitle.Text = L.T("Instances.Game.PanelTitle", "游戏内设置");
+        GameIntroText.Text = L.T("Instances.Game.PanelHint", "这些选项会写入实例的 options.txt；版本隔离关闭时会写入游戏根目录。");
+        GameWorldTitle.Text = L.T("Instances.Game.Card.World", "世界渲染");
+        GameWorldHint.Text = L.T("Instances.Game.Card.WorldHint", "渲染距离与模拟距离决定客户端能看到、能计算多远的区块，越远越吃性能。");
+        GameCameraTitle.Text = L.T("Instances.Game.Card.Camera", "视角与操作");
+        GameCameraHint.Text = L.T("Instances.Game.Card.CameraHint", "视场角与鼠标灵敏度直接影响第一人称的操作手感。");
+        GameInterfaceTitle.Text = L.T("Instances.Game.Card.Interface", "界面与性能");
+        GameInterfaceHint.Text = L.T("Instances.Game.Card.InterfaceHint", "GUI 缩放改变界面大小；帧率上限设为无限制时由显卡与垂直同步决定。");
+        GameFooterHint.Text = L.T("Instances.Game.FooterHint", "修改滑块或下拉选项后点击「保存到 options.txt」才会写入磁盘。");
+
+        // 管理页
+        ManageInfoTitle.Text = L.T("Instances.Manage.InfoTitle", "实例信息");
+        ManageInfoHint.Text = L.T("Instances.Manage.InfoHint", "确认当前操作对象；路径为实例在磁盘上的实际位置。");
+        ManageInfoNameLabel.Text = L.T("Instances.Manage.InfoName", "实例名称");
+        ManageInfoVersionLabel.Text = L.T("Instances.Manage.InfoVersion", "版本与加载器");
+        ManageInfoPathLabel.Text = L.T("Instances.Manage.InfoPath", "实例目录");
+        ManageMaintainTitle.Text = L.T("Instances.Manage.MaintainTitle", "维护与更新");
+        ManageMaintainHint.Text = L.T("Instances.Manage.MaintainHint", "更新 Minecraft 版本、重命名实例，或为 Fabric / Quilt 实例补充加载器 API。");
+        ManageMigrationTitle.Text = L.T("Instances.Manage.MigrationTitle", "复制与迁移");
+        ManageMigrationHint.Text = L.T("Instances.Manage.MigrationHint", "复制一份相同实例、打开实例所在目录，或打包成可分享的整合包。");
+    }
+
+    /// <summary>后台统计当前实例目录的磁盘占用并写入头部芯片；切换实例后旧请求的结果直接丢弃。</summary>
+    private async Task UpdateDetailDiskChipAsync(InstanceInfo info)
+    {
+        int request = ++_detailDiskRequest;
+        string id = info.Id;
+        HeroChipDiskText.Text = L.T("Instances.Hero.DiskComputing", "占用 计算中…");
+        long bytes;
+        try
+        {
+            bytes = await Task.Run(() => GetDirectorySize(InstanceRoot(id)));
+        }
+        catch (Exception)
+        {
+            return;
+        }
+
+        if (request != _detailDiskRequest || !string.Equals(_current?.Id, id, StringComparison.OrdinalIgnoreCase)) return;
+        HeroChipDiskText.Text = L.T("Instances.Hero.Disk", "占用 {0}", FormatSize(bytes));
+    }
+
+    /// <summary>切到指定详情标签（概览快捷入口 / 存档入口共用），复用正常的标签持久化与切换动画。</summary>
+    private void SelectDetailTab(int index)
+    {
+        if (index < 0 || index >= _tabPanels.Count) return;
+        if (DetailTabs.SelectedIndex == index)
+        {
+            RefreshContentTab(index);
+            return;
+        }
+
+        DetailTabs.SelectedIndex = index;
+    }
+
+    private void OnOverviewOpenTabClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && int.TryParse(button.Tag?.ToString(), out int index))
+        {
+            SelectDetailTab(index);
+        }
+    }
+
+    private void OnOpenWorldsFromOverviewClick(object? sender, RoutedEventArgs e)
+    {
+        ShowContentSection(3);
+        SelectDetailTab(3);
+    }
+
+    private void OnContentSectionClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && int.TryParse(button.Tag?.ToString(), out int index))
+        {
+            ShowContentSection(index);
+        }
+    }
+
+    /// <summary>
+    /// 内容页一次只展开一类内容（模组 / 资源包 / 光影包 / 存档）：
+    /// 分段按钮的选中态与四个内容区的显隐在这里统一切换，列表数据仍由 LoadContentLists 填。
+    /// </summary>
+    private void ShowContentSection(int index)
+    {
+        if (index < 0 || index > 3) index = 0;
+        _contentSection = index;
+        Border[] panels = [ModsSectionPanel, PacksSectionPanel, ShadersSectionPanel, WorldsSectionPanel];
+        Button[] tabs = [ModsSectionTab, PacksSectionTab, ShadersSectionTab, WorldsSectionTab];
+        for (var i = 0; i < panels.Length; i++)
+        {
+            panels[i].IsVisible = i == index;
+            tabs[i].Classes.Set("active", i == index);
+        }
     }
 
     private void OnMemoryChanged(object? sender, RangeBaseValueChangedEventArgs e)
