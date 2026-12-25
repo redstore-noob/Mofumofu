@@ -261,7 +261,7 @@ public static class LaunchJvmTuning
 
         if (ShouldDisableBase64Intrinsics(runtime))
         {
-            arguments.Add("-XX:UseBASE64Intrinsics=false");
+            arguments.Add("-XX:-UseBASE64Intrinsics");
         }
 
         // 32 位 JVM 地址空间有限，线程栈用 1m；用户自己写了 -Xss 时尊重用户。

@@ -951,6 +951,16 @@ public sealed class MinecraftDownload
         }
     }
 
+    /// <summary>测试用：清空进程内缓存的原版清单，避免不同测试的假 HTTP 响应互相污染。</summary>
+    internal static void ResetManifestCacheForTests()
+    {
+        lock (ManifestGate)
+        {
+            _manifest = null;
+            _manifestUrl = string.Empty;
+        }
+    }
+
     public static async Task<string?> FindVersionMetadataUrlAsync(string versionId, CancellationToken cancellationToken = default)
     {
         IReadOnlyList<MinecraftVersion> versions = await GetVersionsAsync(cancellationToken).ConfigureAwait(false);

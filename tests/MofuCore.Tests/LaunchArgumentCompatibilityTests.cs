@@ -543,7 +543,7 @@ public sealed class LaunchArgumentCompatibilityTests : IDisposable
         Assert.Contains("-XX:ReservedCodeCacheSize=400M", args17);
         Assert.Contains("-XX:-DontCompileHugeMethods", args17);
         Assert.DoesNotContain("-XX:MaxInlineLevel=15", args17);
-        Assert.DoesNotContain("-XX:UseBASE64Intrinsics=false", args17);
+        Assert.DoesNotContain("-XX:-UseBASE64Intrinsics", args17);
         Assert.DoesNotContain("-XX:+UseCompactObjectHeaders", args17);
         Assert.Contains("-Dfml.ignoreInvalidMinecraftCertificates=true", args17);
         Assert.DoesNotContain("--sun-misc-unsafe-memory-access=allow", args17);
@@ -572,7 +572,7 @@ public sealed class LaunchArgumentCompatibilityTests : IDisposable
         IReadOnlyList<string> args25 = Build(profile, options, runtime: java25);
         Assert.Contains("-XX:+UseCompactObjectHeaders", args25);
         Assert.Contains("--sun-misc-unsafe-memory-access=allow", args25);
-        Assert.Contains("-XX:UseBASE64Intrinsics=false", args25);
+        Assert.Contains("-XX:-UseBASE64Intrinsics", args25);
         Assert.Contains("-Dfml.ignorePatchDiscrepancies=true", args25);
 
         // Java 16：旧 Forge/反射模组需要的 --illegal-access=permit。

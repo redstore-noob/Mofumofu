@@ -194,7 +194,7 @@ public sealed class LaunchJvmTuningTests
         LaunchJvmRuntimeInfo runtime = RuntimeFromVersion(version, "x64");
         Assert.Equal(expected, LaunchJvmTuning.ShouldDisableBase64Intrinsics(runtime));
         IReadOnlyList<string> tuning = Tuning(0, version: version, memoryMb: 8192);
-        Assert.Equal(expected, tuning.Contains("-XX:UseBASE64Intrinsics=false"));
+        Assert.Equal(expected, tuning.Contains("-XX:-UseBASE64Intrinsics"));
     }
 
     [Theory]
@@ -245,7 +245,7 @@ public sealed class LaunchJvmTuningTests
         Assert.Contains("-XX:+UseG1GC", tuning);
         Assert.Contains("-XX:MaxInlineLevel=15", tuning);
         Assert.DoesNotContain("-XX:+UseCompactObjectHeaders", tuning);
-        Assert.DoesNotContain("-XX:UseBASE64Intrinsics=false", tuning);
+        Assert.DoesNotContain("-XX:-UseBASE64Intrinsics", tuning);
         Assert.DoesNotContain("-Xss1m", tuning);
         Assert.DoesNotContain("-XX:ReservedCodeCacheSize=400M", tuning);
         IReadOnlyList<string> compatibility = LaunchJvmTuning.BuildCompatibilityArguments(null);

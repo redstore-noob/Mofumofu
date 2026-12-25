@@ -115,11 +115,24 @@ public class GameLaunch
                 throw new MinecraftLaunchException("内存设置无效：最大内存必须大于等于最小内存。");
             }
 
+            // 损坏的模组 JAR 会让 Fabric/Forge 在加载阶段直接崩在加载屏（例如占位文件 "demo mod placeholder"）。
+            // 启动前只读校验 ZIP 结构，把无法读取的文件原样重命名为 .disabled 保留，避免用户卡在加载失败。
+            MofuCore.Mods.CorruptModQuarantine.Quarantine(gameDirectory, options.LogCallback);
+
             options.LogCallback?.Invoke("正在解析版本、依赖库与 Java 运行时。");
             MinecraftDownload? launchDownload = null;
             if (YamlRead.VerifyFilesBeforeLaunch)
             {
                 launchDownload = new MinecraftDownload(minecraftDirectory);
+                // 本地版本 JSON 被写坏 / 篡改（占位下载地址、全零 SHA-1、损坏 JSON）时先自愈：
+                // 只从官方清单 / Fabric·Quilt Meta 重建，绝不信任本地文件里的任意下载主机。
+                // 必须在继承链补全与 VersionLoader 读取之前完成，否则启动会卡在补全阶段的允许列表校验上。
+                VersionMetadataRepairResult metadataRepair = await VersionMetadataRepair.RepairAsync(
+                    minecraftDirectory, options.VersionId, options.LogCallback, cancellationToken).ConfigureAwait(false);
+                if (metadataRepair.Repaired)
+                {
+                    options.LogCallback?.Invoke(metadataRepair.Summary);
+                }
                 // 继承链上的父版本 JSON 缺失时，必须在 VersionLoader 读取之前补回；
                 // 否则连补全阶段都无法进入。
                 int restoredConfigs = await launchDownload.EnsureVersionChainJsonAsync(
@@ -166,6 +179,10 @@ public class GameLaunch
             string nativeDirectory = await _libraryResolver
                 .ExtractNativesAsync(profile.Id, resolved.Natives, minecraftDirectory, cancellationToken)
                 .ConfigureAwait(false);
+            // LWJGL 3.4（26.3 等新清单）会把原生库解压到 natives_directory/lwjgl 或游戏目录 .lwjgl，
+            // 复用已存在文件前会检查可写性；在受限 ACL / 非交互令牌下该检查为 false，导致第二次启动
+            // 找不到 lwjgl.dll。每次启动前清掉这两处纯缓存目录，让 LWJGL 重新解压即可稳定启动。
+            ResetLwjglExtractionCaches(nativeDirectory, gameDirectory, minecraftDirectory, profile.Id, options.LogCallback);
 
             try
             {
@@ -534,6 +551,37 @@ public class GameLaunch
             {
                 throw new MinecraftLaunchException(
                     $"最终 Java 命令行过长（约 {estimated} 字符，Windows 上限约 32000 字符）。请减少游戏目录层级、缩短版本名或精简 JVM 参数。");
+            }
+        }
+    }
+
+    /// <summary>
+    /// 清除 LWJGL 3.4 的运行时解压缓存（natives 目录下的 lwjgl 子目录与游戏目录的 .lwjgl）。
+    /// 这些目录完全由 LWJGL 从 classpath 里的 natives jar 重新生成，删除不会丢失用户数据；
+    /// 之所以每次启动都清，是因为旧缓存文件在受限 ACL 下对 Java 25 呈现为不可写，
+    /// LWJGL 会跳过它们并最终报 Failed to locate library: lwjgl.dll（26.3 第二次启动复现）。
+    /// </summary>
+    private static void ResetLwjglExtractionCaches(
+        string nativeDirectory,
+        string gameDirectory,
+        string minecraftDirectory,
+        string versionId,
+        Action<string>? log)
+    {
+        foreach (string directory in new[]
+                 {
+                     Path.Combine(nativeDirectory, "lwjgl"),
+                     Path.Combine(gameDirectory, ".lwjgl"),
+                     Path.Combine(minecraftDirectory, "versions", versionId, ".lwjgl"),
+                 }.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                if (Directory.Exists(directory)) Directory.Delete(directory, true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                log?.Invoke("清理 LWJGL 解压缓存失败（将继续尝试其它候选目录）：" + e.Message);
             }
         }
     }
