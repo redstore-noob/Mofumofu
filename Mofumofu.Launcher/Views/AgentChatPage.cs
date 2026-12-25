@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
@@ -13,7 +14,9 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using MofuCore.Config;
 using Mofumofu.Launcher.Controls;
+using Mofumofu.Launcher.Models;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Agent;
 using Mofumofu.Launcher.Services.Agent.Mcp;
@@ -75,6 +78,10 @@ public partial class AgentChatPage : UserControl
     private TextBlock _estimateText = null!;
     private Border _taskCard = null!;
     private TextBlock _taskText = null!;
+    private Border _planCard = null!;
+    private TextBlock _planTitle = null!;
+    private TextBlock _planProgress = null!;
+    private StackPanel _planSteps = null!;
     private NekoCard _inspector = null!;
     private ProgressBar _contextBar = null!;
     private TextBlock _contextText = null!;
@@ -325,6 +332,26 @@ public partial class AgentChatPage : UserControl
 
         var stack = new StackPanel { Spacing = 8 };
 
+        _planTitle = new TextBlock { Classes = { "ag-label" }, TextWrapping = TextWrapping.Wrap };
+        _planProgress = Muted(string.Empty, 10.5);
+        _planProgress.VerticalAlignment = VerticalAlignment.Center;
+        _planSteps = new StackPanel { Spacing = 2 };
+        var planHead = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+        planHead.Children.Add(_planTitle);
+        Grid.SetColumn(_planProgress, 1);
+        planHead.Children.Add(_planProgress);
+        _planCard = new Border
+        {
+            Classes = { "ag-tool-card" },
+            IsVisible = false,
+            Child = new StackPanel
+            {
+                Spacing = 4,
+                Children = { planHead, _planSteps },
+            },
+        };
+        stack.Children.Add(_planCard);
+
         _taskText = new TextBlock { Classes = { "ag-mono" }, TextWrapping = TextWrapping.Wrap, MaxHeight = 130 };
         _taskCard = new Border
         {
@@ -425,6 +452,39 @@ public partial class AgentChatPage : UserControl
         return border;
     }
 
+    /// <summary>把会话里的任务计划渲染到输入框上方；步骤完成后划线、全部完成则收起标题状态。</summary>
+    private void SyncPlan()
+    {
+        AgentPlan? plan = _session.Conversation.Plan;
+        if (plan is null || plan.Steps.Count == 0)
+        {
+            _planCard.IsVisible = false;
+            _planSteps.Children.Clear();
+            return;
+        }
+
+        _planTitle.Text = string.IsNullOrWhiteSpace(plan.Title)
+            ? L.T("Agent.Plan.Title", "任务计划")
+            : plan.Title;
+        _planProgress.Text = plan.IsComplete
+            ? L.T("Agent.Plan.Done", "全部完成")
+            : L.T("Agent.Plan.Progress", "{0}/{1} 步已完成", plan.Completed, plan.Steps.Count);
+        _planSteps.Children.Clear();
+        foreach (AgentPlanStep step in plan.Steps)
+        {
+            string line = (step.Done ? "☑ " : "☐ ") + step.Title;
+            if (!string.IsNullOrWhiteSpace(step.Note)) line += " — " + step.Note;
+            _planSteps.Children.Add(new TextBlock
+            {
+                Text = line,
+                FontSize = 11.5,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = ThemeTokens.Brush(step.Done ? "NekoMutedBrush" : "NekoTextBrush"),
+            });
+        }
+        _planCard.IsVisible = true;
+    }
+
     private NekoCard BuildInspector()
     {
         _inspector = Card(12);
@@ -515,6 +575,37 @@ public partial class AgentChatPage : UserControl
         });
         panel.Children.Add(Muted(L.T("Agent.Chat.HelloHint", "我可以查看实例、启动游戏、跳转页面，也可以直接聊 Minecraft。"), 12));
 
+        var quickPanel = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center };
+        quickPanel.Children.Add(Muted(L.T("Agent.Chat.QuickTitle", "快捷操作"), 11));
+        var quick = new WrapPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            MaxWidth = 520,
+        };
+        var instanceAction = new Button
+        {
+            Name = "AgentQuickInstance",
+            Classes = { "ag-chip" },
+            Content = L.T("Agent.Chat.QuickInstance", "体检当前实例"),
+            Margin = new Thickness(0, 0, 8, 4),
+        };
+        ToolTip.SetTip(instanceAction, L.T("Agent.Chat.QuickInstanceTip", "读取当前实例的版本、Java、内存与模组数量，交给 MofuAgent 给出检查建议"));
+        instanceAction.Click += (_, _) => RunQuickInstanceCheck();
+        quick.Children.Add(instanceAction);
+        var crashAction = new Button
+        {
+            Name = "AgentQuickCrash",
+            Classes = { "ag-chip" },
+            Content = L.T("Agent.Chat.QuickCrash", "诊断最近一次崩溃"),
+            Margin = new Thickness(0, 0, 8, 4),
+        };
+        ToolTip.SetTip(crashAction, L.T("Agent.Chat.QuickCrashTip", "分析游戏目录里最新的崩溃报告与 latest.log"));
+        crashAction.Click += (_, _) => _ = RunQuickCrashAsync();
+        quick.Children.Add(crashAction);
+        quickPanel.Children.Add(quick);
+        panel.Children.Add(quickPanel);
+
         var chips = new WrapPanel
         {
             Orientation = Orientation.Horizontal,
@@ -556,7 +647,101 @@ public partial class AgentChatPage : UserControl
         L.T("Agent.Chat.Suggest2", "现在启动器是什么状态？"),
         L.T("Agent.Chat.Suggest3", "看看当前实例的模组"),
         L.T("Agent.Chat.Suggest4", "打开音乐页"),
+        L.T("Agent.Chat.Suggest5", "看看最近的游戏日志，找找报错"),
     };
+
+    /// <summary>快捷操作：用当前选中的实例直接生成「实例体检」任务并发送。</summary>
+    private void RunQuickInstanceCheck()
+    {
+        if (_session.IsBusy)
+        {
+            Shell.Toast(L.T("Agent.Chat.Busy", "正在回复，先停止再切换会话。"));
+            return;
+        }
+
+        string gameDirectory = (YamlRead.GameDirectory ?? string.Empty).Trim();
+        if (gameDirectory.Length == 0)
+        {
+            Shell.Toast(L.T("Agent.Chat.QuickNoGameDir", "还没有设置游戏目录，请先选择游戏目录。"));
+            return;
+        }
+
+        try
+        {
+            (InstanceInfo? instance, string instanceRoot) = FindSelectedInstance(gameDirectory);
+            if (instance is null)
+            {
+                Shell.Toast(L.T("Agent.Chat.QuickInstanceNone", "还没有可体检的实例，请先创建一个实例。"));
+                return;
+            }
+
+            AgentTaskDraft draft = LauncherAgentTasks.InspectInstance(instance, gameDirectory, instanceRoot);
+            if (!TryPrepareTask(draft))
+                Shell.Toast(L.T("Agent.Chat.Busy", "正在回复，先停止再切换会话。"));
+        }
+        catch (Exception)
+        {
+            Shell.Toast(L.T("Agent.Chat.QuickFailed", "无法准备这个快捷任务，请稍后再试。"));
+        }
+    }
+
+    /// <summary>快捷操作：自动找最新崩溃报告和 latest.log，生成只读崩溃诊断任务。</summary>
+    private async Task RunQuickCrashAsync()
+    {
+        if (_session.IsBusy)
+        {
+            Shell.Toast(L.T("Agent.Chat.Busy", "正在回复，先停止再切换会话。"));
+            return;
+        }
+
+        string gameDirectory = (YamlRead.GameDirectory ?? string.Empty).Trim();
+        if (gameDirectory.Length == 0)
+        {
+            Shell.Toast(L.T("Agent.Chat.QuickNoGameDir", "还没有设置游戏目录，请先选择游戏目录。"));
+            return;
+        }
+
+        try
+        {
+            // 版本隔离开启时崩溃报告与 latest.log 在 versions/<选中实例>/ 下。
+            string logDirectory = AgentGameDirectory.ResolveActive(gameDirectory);
+            AgentTaskDraft? draft = await Task.Run(() => LauncherAgentTasks.DiagnoseLatestCrash(logDirectory));
+            if (draft is null)
+            {
+                Shell.Toast(L.T("Agent.Chat.QuickCrashNone", "还没有找到崩溃报告；也可以让我看看 latest.log。"));
+                return;
+            }
+
+            if (!TryPrepareTask(draft))
+                Shell.Toast(L.T("Agent.Chat.Busy", "正在回复，先停止再切换会话。"));
+        }
+        catch (Exception)
+        {
+            Shell.Toast(L.T("Agent.Chat.QuickFailed", "无法准备这个快捷任务，请稍后再试。"));
+        }
+    }
+
+    /// <summary>优先取启动器里选中的实例；没有选中/记录失效时取最近改动的实例。</summary>
+    internal static (InstanceInfo? Instance, string Root) FindSelectedInstance(string gameDirectory)
+    {
+        try
+        {
+            string versionsRoot = Path.Combine(gameDirectory, "versions");
+            string? id = AgentGameDirectory.FindSelectedInstanceId(gameDirectory);
+            if (string.IsNullOrWhiteSpace(id)) return (null, gameDirectory);
+
+            InstanceFacts? facts = InstanceCatalog.ReadInstanceFacts(gameDirectory, id);
+            if (facts is null) return (null, gameDirectory);
+            string root = YamlRead.DefaultVersionIsolation ? Path.Combine(versionsRoot, id) : gameDirectory;
+            var instance = new InstanceInfo(id, id, facts.Version, facts.Loader, string.Empty, string.Empty,
+                string.Empty, string.Empty, 0, facts.ModCount, 0);
+            return (instance, root);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return (null, gameDirectory);
+        }
+    }
 
     private static Button IconButton(string kind, string tip, Action onClick)
     {
@@ -659,6 +844,7 @@ public partial class AgentChatPage : UserControl
                 isError));
         _session.StateChanged += (state, detail) => Post(() => UpdateState(state, detail));
         _session.UsageChanged += () => Post(SyncInspector);
+        _session.PlanChanged += () => Post(SyncPlan);
         _session.Notice += text => Post(() => Shell.Toast(text));
     }
 
@@ -713,6 +899,7 @@ public partial class AgentChatPage : UserControl
             UpdateEmptyStateHeight();
         }
 
+        SyncPlan();
         ScrollToEnd();
     }
 
@@ -869,7 +1056,7 @@ public partial class AgentChatPage : UserControl
         return card;
     }
 
-    private static Control ComposeToolOutcome(AgentMessage message)
+    private Control ComposeToolOutcome(AgentMessage message)
     {
         var card = new Border { Classes = { "ag-tool-card" } };
         var stack = new StackPanel { Spacing = 5 };
@@ -904,6 +1091,28 @@ public partial class AgentChatPage : UserControl
 
             if (change.Lines.Count > 0)
                 stack.Children.Add(Details(L.T("Agent.Tool.Diff", "查看改动"), BuildDiffView(change)));
+
+            // 只给同一路径最后一次写入提供撤销，避免旧卡片上的按钮实际撤掉更新的写入。
+            bool latest = ReferenceEquals(
+                _session.Conversation.Messages.LastOrDefault(item => item.Change is not null &&
+                    string.Equals(item.Change.Path, change.Path, StringComparison.OrdinalIgnoreCase)),
+                message);
+            if (!message.IsError && latest &&
+                AgentWriteUndo.CanUndo(AgentWorkspace.ResolveRoot(_settings.Tools), change.Path))
+            {
+                string path = change.Path;
+                var undo = new Button
+                {
+                    Classes = { "ghost" },
+                    Content = L.T("Agent.Tool.Undo", "撤销这次写入"),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    Height = 28,
+                    Padding = new Thickness(10, 0),
+                };
+                ToolTip.SetTip(undo, L.T("Agent.Tool.UndoTitle", "撤销文件写入"));
+                undo.Click += (_, _) => ConfirmUndo(path);
+                stack.Children.Add(undo);
+            }
         }
 
         // 短结果直接给，长结果折进 expander：执行了什么、输出了什么都要能一眼看完，而不是糊一屏。
@@ -926,6 +1135,34 @@ public partial class AgentChatPage : UserControl
 
         card.Child = stack;
         return card;
+    }
+
+    /// <summary>撤销前弹窗确认；撤销会再校验文件仍等于写入后的内容，被改过就拒绝。</summary>
+    private void ConfirmUndo(string path)
+    {
+        string root = AgentWorkspace.ResolveRoot(_settings.Tools);
+        if (!AgentWriteUndo.CanUndo(root, path))
+        {
+            Shell.Toast(L.T("Agent.Undo.NoRecord", "没有可撤销的写入记录。"));
+            RebuildMessages();
+            return;
+        }
+
+        var panel = MofuDialog.Stack();
+        panel.Children.Add(MofuDialog.Message(L.T("Agent.Tool.UndoConfirm",
+            "撤销 Agent 对 {0} 的这次写入，恢复写入前的内容？若文件之后又被改动，撤销会被拒绝。", path)));
+        var confirm = MofuDialog.Primary(L.T("Agent.Tool.Undo", "撤销这次写入"), () =>
+        {
+            MofuDialog.Close(panel);
+            string currentRoot = AgentWorkspace.ResolveRoot(_settings.Tools);
+            AgentWriteUndo.TryUndo(currentRoot, path, out string message);
+            Shell.Toast(message);
+            RebuildMessages();
+            SyncInspector();
+        });
+        var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(panel));
+        panel.Children.Add(MofuDialog.Footer(cancel, confirm));
+        Shell.Dialog(panel, L.T("Agent.Tool.UndoTitle", "撤销文件写入"), this);
     }
 
     /// <summary>等宽代码块 + 自带滚动：参数与工具输出都可能很长，不能靠撑高容器来显示。</summary>

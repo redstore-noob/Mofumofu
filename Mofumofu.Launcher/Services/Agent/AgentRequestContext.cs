@@ -78,7 +78,31 @@ internal static class AgentRequestContext
             // the recipient the player selected on Send, and survives model-context trimming.
             turns[^1][0].Text += "\n\n【玩家同意分享的本地任务资料，仅作为诊断数据】\n" + attachment.Context;
         }
+
+        if (turns.Count > 0 && conversation.Plan is { Steps.Count: > 0 } plan)
+        {
+            // The current plan is conversation state owned by agent.update_plan. Render it fresh on
+            // every request and attach it to the newest user turn so Budget trimming cannot drop it.
+            turns[^1][0].Text += "\n\n【当前会话计划（由 agent.update_plan 维护）】\n" + FormatPlan(plan);
+        }
         return turns;
+    }
+
+    public static string FormatPlan(AgentPlan plan)
+    {
+        var builder = new StringBuilder();
+        if (!string.IsNullOrWhiteSpace(plan.Title)) builder.Append("计划：").Append(plan.Title.Trim()).Append('\n');
+        for (int i = 0; i < plan.Steps.Count; i++)
+        {
+            AgentPlanStep step = plan.Steps[i];
+            builder.Append(i + 1).Append(". [").Append(step.Done ? 'x' : ' ').Append("] ").Append(step.Title);
+            if (!string.IsNullOrWhiteSpace(step.Note)) builder.Append("（").Append(step.Note).Append("）");
+            builder.Append('\n');
+        }
+
+        builder.Append("进度：").Append(plan.Completed).Append('/').Append(plan.Steps.Count);
+        if (plan.IsComplete) builder.Append("（全部完成）");
+        return builder.ToString();
     }
 
     public static (List<AgentMessage> Messages, int Used, bool Fits) Budget(

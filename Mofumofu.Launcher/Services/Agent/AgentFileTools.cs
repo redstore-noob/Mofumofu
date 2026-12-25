@@ -121,6 +121,7 @@ public static class AgentFileTools
             string? directory = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
             File.WriteAllText(path, content, encoding);
+            AgentWriteUndo.Record(root, path, before, content, encoding);
 
             AgentFileChange change = AgentDiff.Compare(AgentWorkspace.Relative(root, path), before, content);
             context.ReportFileChange?.Invoke(change);
@@ -160,6 +161,7 @@ public static class AgentFileTools
                 : text.Remove(first, oldString.Length).Insert(first, newString);
 
             File.WriteAllText(path, updated, encoding);
+            AgentWriteUndo.Record(root, path, text, updated, encoding);
 
             AgentFileChange change = AgentDiff.Compare(AgentWorkspace.Relative(root, path), text, updated);
             context.ReportFileChange?.Invoke(change);

@@ -4,6 +4,12 @@ using System.Text;
 
 namespace Mofumofu.Launcher.Services.Agent;
 
+/// <summary>程序里引用内置工具真实名的常量，避免各处硬编码拼错。</summary>
+public static class AgentToolNames
+{
+    public const string UpdatePlan = "agent.update_plan";
+}
+
 /// <summary>
 /// 工具名的「线上名」映射。OpenAI 兼容接口要求名字匹配 ^[a-zA-Z0-9_-]+$，Anthropic 限 64 字符，
 /// Gemini 还要求以字母或下划线开头；内置工具名带 '.'（launcher.get_status），外部 MCP 工具名更不可控。

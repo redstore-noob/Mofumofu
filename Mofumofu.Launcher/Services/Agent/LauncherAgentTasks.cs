@@ -2,12 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using MofuCore.Config;
 using MofuCore.Launch;
 using MofuCore.Log;
 using MofuCore.Server;
 using Mofumofu.Launcher.Models;
+using Mofumofu.Launcher.Services.LogShare;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Services.Agent;
@@ -92,6 +95,56 @@ internal static class LauncherAgentTasks
         return new AgentTaskDraft(AgentTaskKind.CrashDiagnosis,
             L.T("Agent.Task.Crash.Prompt", "根据这些本地诊断结论排查 Minecraft 崩溃。按可能性列出原因和可逆的排查步骤；缺少证据时说明还需要哪类信息，不要假设已经看到了原始日志。"),
             string.Join('\n', lines));
+    }
+
+    /// <summary>
+    /// 不依赖启动器刚结束的那次运行：读取游戏目录里最新的崩溃报告和 latest.log 做本地分析，
+    /// 生成只含脱敏规则 ID 与安全 token 的任务草稿。没有崩溃报告时返回 null。
+    /// </summary>
+    public static AgentTaskDraft? DiagnoseLatestCrash(string gameDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(gameDirectory)) return null;
+        string reportPath = LogShareService.FindLatestCrashReport(gameDirectory);
+        if (reportPath.Length == 0) return null;
+
+        string version = string.Empty;
+        try
+        {
+            using FileStream stream = new(reportPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            Match match = Regex.Match(reader.ReadToEnd(), @"(?m)^Minecraft Version:\s*(?<value>.+?)\s*$");
+            if (match.Success) version = match.Groups["value"].Value.Trim();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+
+        string logText = string.Empty;
+        try
+        {
+            string logPath = Path.Combine(gameDirectory, "logs", "latest.log");
+            if (File.Exists(logPath))
+            {
+                using FileStream stream = new(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                long start = Math.Max(0, stream.Length - 128 * 1024);
+                stream.Seek(start, SeekOrigin.Begin);
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                logText = reader.ReadToEnd();
+                if (start > 0)
+                {
+                    int newline = logText.IndexOf('\n');
+                    logText = newline >= 0 ? logText[(newline + 1)..] : string.Empty;
+                }
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+
+        LogAnalysisResult result = LogAnalysis.Analyze(new LogAnalysisInput
+        {
+            LogText = logText,
+            CrashReportsDirectory = Path.Combine(gameDirectory, LogShareService.CrashReportFolder),
+            GameDirectory = gameDirectory,
+            MinecraftVersion = version,
+        });
+        return DiagnoseCrash(result);
     }
 
     private static string SafeToken(string value, bool version = false)

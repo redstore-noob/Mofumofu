@@ -161,4 +161,26 @@
   "Agent.Chat.Q03": "What's the launcher status now",
   "Agent.Chat.Q04": "What can you do",
   "Agent.Chat.Placeholder": "Say something..."
-,"Agent.Settings.Approval":"Approval mode","Agent.Settings.ApprovalHint":"How write actions are approved: ask every time / auto (the model judges first, low risk passes) / always allow. Also switchable next to the chat input.","Agent.Settings.Workspace":"Workspace","Agent.Settings.WorkspaceHint":"Working directory for file tools and shell commands in Shell mode; empty = the launcher folder. Paths outside it are rejected.","Agent.Chat.Mode.Shell":"Shell mode","Agent.Chat.Mode.Normal":"Normal mode","Agent.Chat.Mode.ShellHint":"Workspace file access and the system shell are open. Click to go back to Normal mode.","Agent.Chat.Mode.NormalHint":"Launcher and MCP tools only. Click to switch to Shell mode.","Agent.Chat.Mode.ShellOn":"Shell mode: workspace file access and system commands are available.","Agent.Chat.Mode.ShellOff":"Back to Normal mode.","Agent.Chat.Inspector.Mode":"Mode & approval","Agent.Tool.Created":"created","Agent.Tool.Modified":"modified","Agent.Tool.Diff":"Show changes","Agent.Tool.DiffTruncated":"Too many changes; showing the first {0} lines.","Agent.Tool.Output":"Output ({0} chars)","Agent.Settings.Thinking":"Thinking effort","Agent.Settings.ThinkingHint":"How hard reasoning models think: default leaves it to the model; higher is more accurate but slower and pricier. Dropped automatically if the endpoint rejects it."}
+,"Agent.Settings.Approval":"Approval mode","Agent.Settings.ApprovalHint":"How write actions are approved: ask every time / auto (the model judges first, low risk passes) / always allow. Also switchable next to the chat input.","Agent.Settings.Workspace":"Workspace","Agent.Settings.WorkspaceHint":"Working directory for file tools and shell commands in Shell mode; empty = the launcher folder. Paths outside it are rejected.","Agent.Chat.Mode.Shell":"Shell mode","Agent.Chat.Mode.Normal":"Normal mode","Agent.Chat.Mode.ShellHint":"Workspace file access and the system shell are open. Click to go back to Normal mode.","Agent.Chat.Mode.NormalHint":"Launcher and MCP tools only. Click to switch to Shell mode.","Agent.Chat.Mode.ShellOn":"Shell mode: workspace file access and system commands are available.","Agent.Chat.Mode.ShellOff":"Back to Normal mode.","Agent.Chat.Inspector.Mode":"Mode & approval","Agent.Tool.Created":"created","Agent.Tool.Modified":"modified","Agent.Tool.Diff":"Show changes","Agent.Tool.DiffTruncated":"Too many changes; showing the first {0} lines.","Agent.Tool.Output":"Output ({0} chars)","Agent.Settings.Thinking":"Thinking effort","Agent.Settings.ThinkingHint":"How hard reasoning models think: default leaves it to the model; higher is more accurate but slower and pricier. Dropped automatically if the endpoint rejects it.",
+  "Agent.Chat.QuickTitle": "Quick actions",
+  "Agent.Chat.QuickInstance": "Check current instance",
+  "Agent.Chat.QuickInstanceTip": "Read the current instance's version, Java, memory and mod count for MofuAgent to review",
+  "Agent.Chat.QuickCrash": "Diagnose latest crash",
+  "Agent.Chat.QuickCrashTip": "Analyze the newest crash report and latest.log in the game folder",
+  "Agent.Chat.QuickNoGameDir": "No game folder is set. Choose one first.",
+  "Agent.Chat.QuickInstanceNone": "There is no instance to check yet. Create one first.",
+  "Agent.Chat.QuickCrashNone": "No crash report found yet; you can also ask me to read latest.log.",
+  "Agent.Chat.QuickFailed": "Could not prepare this quick task. Please try again.",
+  "Agent.Chat.Suggest5": "Check the latest game log for errors",
+  "Agent.Plan.Title": "Task plan",
+  "Agent.Plan.Progress": "{0} of {1} steps done",
+  "Agent.Plan.Done": "All done",
+  "Agent.Tool.Undo": "Undo this write",
+  "Agent.Tool.UndoTitle": "Undo file write",
+  "Agent.Tool.UndoConfirm": "Undo this write by the agent to {0} and restore the previous content? If the file changed afterwards, undo is refused.",
+  "Agent.Undo.Restored": "Undid the write to {0}; the file is restored.",
+  "Agent.Undo.Removed": "Undid creation: {0} was deleted.",
+  "Agent.Undo.NoRecord": "There is no write to undo.",
+  "Agent.Undo.Missing": "The file no longer exists, so it cannot be undone.",
+  "Agent.Undo.Changed": "The file changed after the write, so undo was refused. Check the current content first."
+}

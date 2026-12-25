@@ -161,4 +161,26 @@
   "Agent.Chat.Q03": "现在启动器是什么状态",
   "Agent.Chat.Q04": "你能做什么",
   "Agent.Chat.Placeholder": "说点什么..."
-,"Agent.Settings.Approval":"权限模式","Agent.Settings.ApprovalHint":"写入类操作怎么放行：每次询问 / 自动审批（先让模型判断，低危直接过）/ 始终允许。聊天输入框旁也能切。","Agent.Settings.Workspace":"工作目录","Agent.Settings.WorkspaceHint":"Shell 模式下文件工具与命令的工作目录；留空 = 启动器所在目录。目录之外的路径一律拒绝。","Agent.Chat.Mode.Shell":"Shell 模式","Agent.Chat.Mode.Normal":"Normal 模式","Agent.Chat.Mode.ShellHint":"已开放工作目录文件读写与系统 Shell。点一下回到 Normal 模式。","Agent.Chat.Mode.NormalHint":"只有启动器与 MCP 工具。点一下切到 Shell 模式。","Agent.Chat.Mode.ShellOn":"Shell 模式：可以读写工作目录文件并执行系统命令。","Agent.Chat.Mode.ShellOff":"已回到 Normal 模式。","Agent.Chat.Inspector.Mode":"模式与权限","Agent.Tool.Created":"新建","Agent.Tool.Modified":"修改","Agent.Tool.Diff":"查看改动","Agent.Tool.DiffTruncated":"改动太多，只显示前 {0} 行。","Agent.Tool.Output":"输出（{0} 字符）","Agent.Settings.Thinking":"思考强度","Agent.Settings.ThinkingHint":"推理模型想多少：默认不干预；调高更准，但更慢更贵。接口不认这个参数时会自动去掉。"}
+,"Agent.Settings.Approval":"权限模式","Agent.Settings.ApprovalHint":"写入类操作怎么放行：每次询问 / 自动审批（先让模型判断，低危直接过）/ 始终允许。聊天输入框旁也能切。","Agent.Settings.Workspace":"工作目录","Agent.Settings.WorkspaceHint":"Shell 模式下文件工具与命令的工作目录；留空 = 启动器所在目录。目录之外的路径一律拒绝。","Agent.Chat.Mode.Shell":"Shell 模式","Agent.Chat.Mode.Normal":"Normal 模式","Agent.Chat.Mode.ShellHint":"已开放工作目录文件读写与系统 Shell。点一下回到 Normal 模式。","Agent.Chat.Mode.NormalHint":"只有启动器与 MCP 工具。点一下切到 Shell 模式。","Agent.Chat.Mode.ShellOn":"Shell 模式：可以读写工作目录文件并执行系统命令。","Agent.Chat.Mode.ShellOff":"已回到 Normal 模式。","Agent.Chat.Inspector.Mode":"模式与权限","Agent.Tool.Created":"新建","Agent.Tool.Modified":"修改","Agent.Tool.Diff":"查看改动","Agent.Tool.DiffTruncated":"改动太多，只显示前 {0} 行。","Agent.Tool.Output":"输出（{0} 字符）","Agent.Settings.Thinking":"思考强度","Agent.Settings.ThinkingHint":"推理模型想多少：默认不干预；调高更准，但更慢更贵。接口不认这个参数时会自动去掉。",
+  "Agent.Chat.QuickTitle": "快捷操作",
+  "Agent.Chat.QuickInstance": "体检当前实例",
+  "Agent.Chat.QuickInstanceTip": "读取当前实例的版本、Java、内存与模组数量，交给 MofuAgent 给出检查建议",
+  "Agent.Chat.QuickCrash": "诊断最近一次崩溃",
+  "Agent.Chat.QuickCrashTip": "分析游戏目录里最新的崩溃报告与 latest.log",
+  "Agent.Chat.QuickNoGameDir": "还没有设置游戏目录，请先选择游戏目录。",
+  "Agent.Chat.QuickInstanceNone": "还没有可体检的实例，请先创建一个实例。",
+  "Agent.Chat.QuickCrashNone": "还没有找到崩溃报告；也可以让我看看 latest.log。",
+  "Agent.Chat.QuickFailed": "无法准备这个快捷任务，请稍后再试。",
+  "Agent.Chat.Suggest5": "看看最近的游戏日志，找找报错",
+  "Agent.Plan.Title": "任务计划",
+  "Agent.Plan.Progress": "{0}/{1} 步已完成",
+  "Agent.Plan.Done": "全部完成",
+  "Agent.Tool.Undo": "撤销这次写入",
+  "Agent.Tool.UndoTitle": "撤销文件写入",
+  "Agent.Tool.UndoConfirm": "撤销 Agent 对 {0} 的这次写入，恢复写入前的内容？若文件之后又被改动，撤销会被拒绝。",
+  "Agent.Undo.Restored": "已撤销对 {0} 的写入，文件已恢复。",
+  "Agent.Undo.Removed": "已撤销新建：{0} 已删除。",
+  "Agent.Undo.NoRecord": "没有可撤销的写入记录。",
+  "Agent.Undo.Missing": "文件已不存在，无法撤销。",
+  "Agent.Undo.Changed": "文件在那之后又被改动了，无法自动撤销。请先确认当前内容。"
+}

@@ -86,6 +86,7 @@ public sealed class AgentSession
     public event Action<AgentToolCall, string, bool, TimeSpan>? ToolFinished;
     public event Action<AgentSessionState, string>? StateChanged;
     public event Action? UsageChanged;
+    public event Action? PlanChanged;
     public event Action<string>? Notice;
 
     public bool TryLoad(AgentConversation conversation)
@@ -94,6 +95,7 @@ public sealed class AgentSession
         try
         {
             Conversation = conversation;
+            AgentWriteUndo.Clear();
             LastUsage = new AgentUsage();
             TokenEstimator.Recalculate(conversation.Messages);
             RecalculateContext();
@@ -102,6 +104,7 @@ public sealed class AgentSession
         SetState(AgentSessionState.Idle, "就绪");
         MessagesReset?.Invoke();
         UsageChanged?.Invoke();
+        PlanChanged?.Invoke();
         return true;
     }
 
@@ -113,6 +116,8 @@ public sealed class AgentSession
             Conversation.Messages.Clear();
             Conversation.Digest = string.Empty;
             Conversation.Task = null;
+            Conversation.Plan = null;
+            AgentWriteUndo.Clear();
             Conversation.ContextStartIndex = 0;
             LastUsage = new AgentUsage();
             Save(Conversation);
@@ -122,6 +127,7 @@ public sealed class AgentSession
         SetState(AgentSessionState.Idle, "就绪");
         MessagesReset?.Invoke();
         UsageChanged?.Invoke();
+        PlanChanged?.Invoke();
         return true;
     }
 
@@ -262,6 +268,11 @@ public sealed class AgentSession
             : "只使用请求实际提供的工具。没有工具或证据时说明限制，不要猜测本机状态。");
 
         if (task) return basePrompt;
+
+        if (!task)
+            basePrompt += "\n\n" +
+                "遇到需要多步操作、会持续一阵的任务时，可以用 agent.update_plan 维护一份简短计划，并随进度更新；" +
+                "简单的一问一答不需要计划。";
 
         if (!shell)
             return basePrompt + "\n\n" +
@@ -436,6 +447,12 @@ public sealed class AgentSession
         ConfirmAsync = (tool, arguments, ct) => run.Confirm is null
             ? Task.FromResult(false) : run.Confirm(tool, arguments, ct),
         ReportFileChange = report,
+        ReportPlan = plan =>
+        {
+            run.Conversation.Plan = plan;
+            Save(run.Conversation);
+            PlanChanged?.Invoke();
+        },
         Model = run.Model,
         Settings = new AgentSettings { Tools = run.ToolSettings },
         TrustEndpoint = run.TrustEndpoint,

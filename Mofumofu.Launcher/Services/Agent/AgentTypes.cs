@@ -152,6 +152,9 @@ public sealed class AgentConversation
     public int ContextStartIndex { get; set; }
     public AgentTaskAttachment? Task { get; set; }
 
+    /// <summary>当前会话的可见任务计划（由 agent.update_plan 维护，随会话保存）。</summary>
+    public AgentPlan? Plan { get; set; }
+
     /// <summary>当前会话的模式；按会话保存，切回旧会话时保持原样。</summary>
     public AgentMode Mode { get; set; } = AgentMode.Normal;
 
@@ -167,6 +170,28 @@ public sealed class AgentConversation
             return UpdatedAt.ToString("MM-dd");
         }
     }
+}
+
+/// <summary>任务计划里的一步：标题、是否完成、可选补充说明。</summary>
+public sealed class AgentPlanStep
+{
+    public string Title { get; set; } = string.Empty;
+    public bool Done { get; set; }
+    public string? Note { get; set; }
+}
+
+/// <summary>agent.update_plan 写下的会话计划，界面把它显示成可一眼看完的清单。</summary>
+public sealed class AgentPlan
+{
+    public string? Title { get; set; }
+    public List<AgentPlanStep> Steps { get; set; } = new();
+    public DateTime UpdatedAt { get; set; } = DateTime.Now;
+
+    [JsonIgnore]
+    public int Completed => Steps.Count(step => step.Done);
+
+    [JsonIgnore]
+    public bool IsComplete => Steps.Count > 0 && Completed == Steps.Count;
 }
 
 public static class TokenEstimator

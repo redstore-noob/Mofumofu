@@ -352,6 +352,8 @@ public static class LauncherMcpServer
         AgentToolRegistry registry = AgentToolRegistry.CreateDefault();
         return registry.Resolve(settings.Tools, trustEndpoint: true)
             .Where(tool => tool.Risk != AgentToolRisk.Interactive)
+            // 任务计划是启动器内会话的界面状态，外部客户端没有对应面板，不对外开放。
+            .Where(tool => tool.Name != AgentToolNames.UpdatePlan)
             .Where(tool => settings.McpServer.AllowWrites || tool.Risk == AgentToolRisk.Read)
             .ToList();
     }

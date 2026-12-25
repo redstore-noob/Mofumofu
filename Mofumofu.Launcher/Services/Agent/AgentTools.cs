@@ -39,6 +39,9 @@ public sealed class AgentToolContext
 
     /// <summary>文件工具写入成功后上报改动，界面据此显示 +N / -N 与行级 diff。</summary>
     public Action<AgentFileChange>? ReportFileChange { get; init; }
+
+    /// <summary>agent.update_plan 更新当前会话计划后上报，界面据此刷新计划清单。</summary>
+    public Action<AgentPlan>? ReportPlan { get; init; }
 }
 
 public sealed class AgentToolDefinition
@@ -319,6 +322,8 @@ public sealed class AgentToolRegistry
         foreach (AgentToolDefinition tool in AgentFileTools.Create()) registry.Register(tool);
         registry.Register(AgentShellTools.Create());
         foreach (AgentToolDefinition tool in AgentDownloadTools.Create()) registry.Register(tool);
+        foreach (AgentToolDefinition tool in LauncherLogTools.Create()) registry.Register(tool);
+        registry.Register(AgentPlanTools.Create());
 
         return registry;
     }
