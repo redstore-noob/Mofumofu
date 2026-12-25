@@ -173,6 +173,7 @@ internal static class ModrinthApiClient
     private static string _mirrorRoot = MirrorApiRoot;
     private static volatile bool _preferMirror;
     private static volatile bool _lastUsedMirror;
+    private static volatile HttpClient? _testHttp;
 
     private static HttpClient CreateClient()
     {
@@ -248,6 +249,35 @@ internal static class ModrinthApiClient
     }
 
     public static void ResetEndpoints() => SetEndpoints(OfficialApiRoot, MirrorApiRoot);
+
+    /// <summary>测试钩子：注入模拟 HTTP（传 null 恢复真实网络）。仅测试程序集可见。</summary>
+    internal static void SetHttpForTests(HttpClient? client) => _testHttp = client;
+
+    /// <summary>取当前异常链中携带的 HTTP 状态码（Modrinth 返回非 2xx 时）；没有则返回 null。</summary>
+    internal static int? StatusOf(Exception? error)
+    {
+        for (Exception? current = error; current is not null; current = current.InnerException)
+        {
+            if (current is ModrinthStatusException status) return status.StatusCode;
+        }
+        return null;
+    }
+
+    /// <summary>异常链是否表示 HTTP 404（不存在）。</summary>
+    internal static bool IsNotFound(Exception? error) => StatusOf(error) == 404;
+
+    /// <summary>与 <see cref="GetJsonAsync{T}"/> 相同，但 HTTP 404 返回 null；网络错误/解析错误仍抛出 <see cref="InvalidOperationException"/>。</summary>
+    public static async Task<T?> GetJsonOrNullAsync<T>(string path, CancellationToken cancellationToken) where T : class
+    {
+        try
+        {
+            return await GetJsonAsync<T>(path, cancellationToken).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException e) when (IsNotFound(e))
+        {
+            return null;
+        }
+    }
 
     public static async Task<T> GetJsonAsync<T>(string path, CancellationToken cancellationToken)
     {
@@ -347,7 +377,8 @@ internal static class ModrinthApiClient
             request.Content = new ByteArrayContent(body);
             request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
         }
-        using HttpResponseMessage response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, attemptCts.Token).ConfigureAwait(false);
+        HttpClient client = _testHttp ?? Client;
+        using HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, attemptCts.Token).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
             throw new ModrinthStatusException((int)response.StatusCode);
@@ -398,14 +429,19 @@ internal static class ModrinthApiClient
 
     private static InvalidOperationException DescribeFailure(Exception primaryError, Exception? mirrorError, bool mirrorTried)
     {
+        // 官方不可达但镜像返回了状态码（如 404）时，把镜像的状态异常作为内部异常保留，
+        // 这样上层仍能区分「不存在」与「网络失败」；其余情况保持原有内部异常不变。
+        Exception inner = primaryError is not ModrinthStatusException && mirrorError is ModrinthStatusException
+            ? mirrorError
+            : primaryError;
         if (mirrorTried && mirrorError is not null)
         {
             return new InvalidOperationException(
                 $"Modrinth 接口访问失败：官方（{HostOf(OfficialApiRoot)}）与国内镜像（{HostOf(MirrorApiRoot)}）均未返回数据。" +
-                $"请检查网络或代理后重试（原始错误：{primaryError.Message}；镜像错误：{mirrorError.Message}）", primaryError);
+                $"请检查网络或代理后重试（原始错误：{primaryError.Message}；镜像错误：{mirrorError.Message}）", inner);
         }
         return new InvalidOperationException(
-            $"Modrinth 接口访问失败（{HostOf(OfficialApiRoot)}）：{primaryError.Message}。请检查网络或代理后重试", primaryError);
+            $"Modrinth 接口访问失败（{HostOf(OfficialApiRoot)}）：{primaryError.Message}。请检查网络或代理后重试", inner);
     }
 
     public static async Task DownloadToFileAsync(
