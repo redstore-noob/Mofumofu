@@ -18,7 +18,7 @@ namespace Mofumofu.Launcher.Tests;
 
 /// <summary>
 /// 页面级冒烟：创作中心工具列表与独立工具页（含模组版本修改工具的免责标注）、联机页（开房 / 进房 NekoTabControl）、
-/// 实例页（存档数量 / 上次游玩 / 游玩时间 + 全 SVG 示例图标）都在无头平台上真正构造、切换并布局一遍。
+/// 实例页（概览统计卡 + 全 SVG 示例图标）都在无头平台上真正构造、切换并布局一遍。
 /// </summary>
 [Trait("Category", "UI")]
 public class ViewSmokeTests
@@ -221,7 +221,7 @@ public class ViewSmokeTests
     }
 
     [Fact]
-    public void InstancesViewShowsWorldCountLastPlayedAndPlaytime()
+    public void InstancesViewOverviewShowsPlaytimeWorldCountAndLastLaunch()
     {
         HeadlessUi.Run(() =>
         {
@@ -230,9 +230,14 @@ public class ViewSmokeTests
             var view = new InstancesView();
             Window window = Host(view);
 
+            // 详情头部重复的信息条已移除，游玩时长 / 世界数量 / 最近启动只在概览统计卡展示。
             string text = AllText(view);
-            Assert.Contains("存档数量", text);            Assert.Contains("上次游玩", text);
-            Assert.Contains("游玩时间", text);
+            Assert.Contains("游玩时长", text);
+            Assert.Contains("世界数量", text);
+            Assert.Contains("最近启动", text);
+            Assert.DoesNotContain("存档数量", text);
+            Assert.DoesNotContain("上次游玩", text);
+            Assert.DoesNotContain("游玩时间", text);
 
             window.Close();
         });
