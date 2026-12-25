@@ -11,6 +11,7 @@ using Avalonia.Media;
 using MofuCore.Config;
 using MofuCore.Tools;
 using Mofumofu.Launcher.Controls;
+using Mofumofu.Launcher.Models;
 using Mofumofu.Launcher.Services;
 using NekoUI.Controls;
 using NekoUI.Services;
@@ -19,8 +20,7 @@ using L = Mofumofu.Launcher.Localization.Localization;
 namespace Mofumofu.Launcher.Views;
 
 /// <summary>
-/// 实例内容管理页（Replay 录像 / 投影文件）：原本挂在创作中心工具列表里，
-/// 现在作为实例页的独立子页面展示，返回按钮回到实例页。
+/// 每个实例详情里的 Replay / 资源包与光影标签页：只列出当前选中实例目录中的文件。
 /// </summary>
 internal static class ContentManagerPages
 {
@@ -89,15 +89,6 @@ internal static class ContentManagerPages
         {
             return false;
         }
-    }
-
-    private static string[] BuildRootLabels(List<ContentRootOption> roots, bool includeAll)
-    {
-        var labels = new List<string>();
-        if (includeAll) labels.Add(L.T("Creator.Content.Filter.All", "全部"));
-        labels.AddRange(roots.Select(root => root.Label));
-        if (labels.Count == 0) labels.Add(L.T("Creator.Content.Filter.None", "没有可用实例"));
-        return labels.ToArray();
     }
 
     private static Border BuildContentRow(
@@ -264,48 +255,117 @@ internal static class ContentManagerPages
         }
     }
 
-    /// <summary>Replay 管理页：列出各实例与共享游戏目录下的录像，可筛选、复制与删除。</summary>
-    public static Control BuildReplayPage()
+    private static Control BuildNoInstancePage(string iconKey, string title)
     {
-        List<ContentRootOption> roots = CollectContentRoots();
+        return ToolUi.Page(ToolUi.FullWidth(ToolUi.Group(
+            iconKey,
+            title,
+            null,
+            ToolUi.Caption(L.T("Instances.Content.NoInstance", "请先选择一个实例。")))));
+    }
 
-        ComboBox instanceCombo = ToolUi.Choice(BuildRootLabels(roots, includeAll: true));
-        instanceCombo.Width = 220;
+    /// <summary>把当前实例映射到已有的内容根；隔离时用 versions/&lt;id&gt;，未隔离时回落到共享游戏目录。</summary>
+    private static ContentRootOption ResolveInstanceRoot(
+        List<ContentRootOption> roots,
+        InstanceInfo instance,
+        string gameDirectory)
+    {
+        string directory = YamlRead.DefaultVersionIsolation
+            ? Path.Combine(gameDirectory, "versions", instance.Id)
+            : gameDirectory;
+
+        ContentRootOption? current = roots.FirstOrDefault(root => PathsEqual(root.Root.Directory, directory));
+        if (current is not null) return current;
+
+        string instanceId = "instance:" + instance.Id;
+        current = roots.FirstOrDefault(root => string.Equals(root.Root.Id, instanceId, StringComparison.Ordinal));
+        if (current is not null) return current;
+
+        return new ContentRootOption(
+            new GameContentRoot(instanceId, instance.Name, directory, GameContentRootKind.Instance),
+            instance.Name);
+    }
+
+    private static List<ContentRootOption> CollectCopyTargets(List<ContentRootOption> roots, ContentRootOption current)
+    {
+        return roots
+            .Where(root => root.Root.Kind == GameContentRootKind.Instance)
+            .Where(root => !string.Equals(root.Root.Id, current.Root.Id, StringComparison.Ordinal))
+            .Where(root => !PathsEqual(root.Root.Directory, current.Root.Directory))
+            .ToList();
+    }
+
+    private static ComboBox BuildCopyTargetCombo(List<ContentRootOption> copyTargets)
+    {
+        ComboBox combo = copyTargets.Count > 0
+            ? ToolUi.Choice(copyTargets.Select(target => target.Label).ToArray())
+            : new ComboBox
+            {
+                ItemsSource = Array.Empty<string>(),
+                FontSize = 12.5,
+                Height = 32,
+                Width = 220,
+                HorizontalAlignment = HorizontalAlignment.Left,
+            };
+        combo.Name = "CopyTargetCombo";
+        combo.Width = 220;
+        combo.IsEnabled = copyTargets.Count > 0;
+        if (copyTargets.Count == 0) combo.SelectedIndex = -1;
+        return combo;
+    }
+
+    private static Control BuildScopeRow(InstanceInfo instance, ContentRootOption current)
+    {
+        var scope = new TextBlock
+        {
+            Text = instance.Name,
+            Name = "ContentInstanceName",
+            Classes = { "row-label" },
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        ToolTip.SetTip(scope, current.Root.Directory);
+        return ToolUi.Row(L.T("Creator.Content.Filter.Instance", "实例"), scope);
+    }
+
+    /// <summary>Replay 标签页：只列出当前实例 replays 目录中的录像，可搜索、复制到其它实例与删除。</summary>
+    public static Control BuildReplayPage(InstanceInfo? instance, string gameDirectory)
+    {
+        if (instance is null)
+        {
+            return BuildNoInstancePage("IconFluentPlay", L.T("Creator.Replay.Card.Title", "Replay 录像"));
+        }
+
+        List<ContentRootOption> roots = CollectContentRoots();
+        ContentRootOption current = ResolveInstanceRoot(roots, instance, gameDirectory);
+        List<ContentRootOption> copyTargets = CollectCopyTargets(roots, current);
 
         TextBox searchBox = ToolUi.Input(string.Empty, L.T("Creator.Content.Filter.Search", "搜索文件名…"));
         searchBox.Width = 220;
+        searchBox.Name = "ContentSearchBox";
 
-        List<ContentRootOption> copyTargets = roots
-            .Where(root => root.Root.Kind == GameContentRootKind.Instance)
-            .ToList();
-        ComboBox targetCombo = ToolUi.Choice(BuildRootLabels(copyTargets, includeAll: false));
-        targetCombo.Width = 220;
-        targetCombo.IsEnabled = copyTargets.Count > 0;
-
+        ComboBox targetCombo = BuildCopyTargetCombo(copyTargets);
         Button refreshButton = ToolUi.GhostButton(L.T("Creator.Content.Action.Refresh", "刷新"));
+        refreshButton.Name = "ContentRefreshButton";
 
-        var listStack = new StackPanel { Spacing = 0 };
+        var listStack = new StackPanel { Spacing = 0, Name = "ContentListStack" };
         var listScroll = new ScrollViewer
         {
             Content = listStack,
             MaxHeight = 420,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Name = "ContentListScroll",
         };
 
         TextBlock status = ToolUi.Caption(string.Empty);
+        status.Name = "ContentStatusText";
 
         void Refresh()
         {
-            string? rootId = null;
-            if (instanceCombo.SelectedIndex > 0 && instanceCombo.SelectedIndex - 1 < roots.Count)
-            {
-                rootId = roots[instanceCombo.SelectedIndex - 1].Root.Id;
-            }
-
             string keyword = (searchBox.Text ?? string.Empty).Trim();
-            IReadOnlyList<ReplayEntry> entries = ReplayLibrary.Scan(roots.Select(root => root.Root));
-            IReadOnlyList<ReplayEntry> filtered = ReplayLibrary.Filter(entries, rootId, keyword);
+            IReadOnlyList<ReplayEntry> entries = ReplayLibrary.Scan(new[] { current.Root });
+            IReadOnlyList<ReplayEntry> filtered = ReplayLibrary.Filter(entries, current.Root.Id, keyword);
 
             listStack.Children.Clear();
             if (filtered.Count == 0)
@@ -323,7 +383,7 @@ internal static class ContentManagerPages
                         string.Empty,
                         entry.IsShared
                             ? L.T("Creator.Content.Filter.Shared", "共享游戏目录")
-                            : entry.RootName,
+                            : instance.Name,
                         entry.Size,
                         entry.ModifiedAt,
                         () => CopyReplay(entry),
@@ -373,15 +433,14 @@ internal static class ContentManagerPages
                 anchor);
         }
 
-        instanceCombo.SelectionChanged += (_, _) => Refresh();
         searchBox.TextChanged += (_, _) => Refresh();
         refreshButton.Click += (_, _) => Refresh();
 
         var filterGroup = ToolUi.FullWidth(ToolUi.Group(
             "IconFluentList",
             L.T("Creator.Replay.Card.Title", "Replay 录像"),
-            L.T("Creator.Replay.Card.Hint", "扫描各实例与共享游戏目录下的 replays 文件夹"),
-            ToolUi.Row(L.T("Creator.Content.Filter.Instance", "实例"), instanceCombo),
+            L.T("Instances.Content.Replay.Hint", "仅显示当前实例 replays 目录中的录像。"),
+            BuildScopeRow(instance, current),
             ToolUi.Row(L.T("Creator.Content.Filter.Search", "搜索文件名…"), searchBox),
             ToolUi.Row(L.T("Creator.Content.Filter.CopyTarget", "复制到实例"), targetCombo),
             ToolUi.Row(L.T("Creator.Content.Action.Refresh", "刷新"), refreshButton)));
@@ -397,42 +456,45 @@ internal static class ContentManagerPages
         return ToolUi.Page(filterGroup, listGroup);
     }
 
-    /// <summary>投影文件管理页：列出本机已有的资源包与光影，可筛选、复制与删除。</summary>
-    public static Control BuildPacksPage()
+    /// <summary>资源包与光影标签页：只列出当前实例 resourcepacks 与 shaderpacks 目录中的文件。</summary>
+    public static Control BuildPacksPage(InstanceInfo? instance, string gameDirectory)
     {
+        if (instance is null)
+        {
+            return BuildNoInstancePage("IconFluentImage", L.T("Instances.Tab.Packs", "资源包与光影"));
+        }
+
         List<ContentRootOption> roots = CollectContentRoots();
+        ContentRootOption current = ResolveInstanceRoot(roots, instance, gameDirectory);
+        List<ContentRootOption> copyTargets = CollectCopyTargets(roots, current);
 
         ComboBox kindCombo = ToolUi.Choice(
             L.T("Creator.Content.Filter.All", "全部"),
             L.T("Creator.Packs.Kind.Resource", "资源包"),
             L.T("Creator.Packs.Kind.Shader", "光影"));
         kindCombo.Width = 160;
-
-        ComboBox instanceCombo = ToolUi.Choice(BuildRootLabels(roots, includeAll: true));
-        instanceCombo.Width = 220;
+        kindCombo.Name = "PackKindCombo";
 
         TextBox searchBox = ToolUi.Input(string.Empty, L.T("Creator.Content.Filter.Search", "搜索文件名…"));
         searchBox.Width = 220;
+        searchBox.Name = "ContentSearchBox";
 
-        List<ContentRootOption> copyTargets = roots
-            .Where(root => root.Root.Kind == GameContentRootKind.Instance)
-            .ToList();
-        ComboBox targetCombo = ToolUi.Choice(BuildRootLabels(copyTargets, includeAll: false));
-        targetCombo.Width = 220;
-        targetCombo.IsEnabled = copyTargets.Count > 0;
-
+        ComboBox targetCombo = BuildCopyTargetCombo(copyTargets);
         Button refreshButton = ToolUi.GhostButton(L.T("Creator.Content.Action.Refresh", "刷新"));
+        refreshButton.Name = "ContentRefreshButton";
 
-        var listStack = new StackPanel { Spacing = 0 };
+        var listStack = new StackPanel { Spacing = 0, Name = "ContentListStack" };
         var listScroll = new ScrollViewer
         {
             Content = listStack,
             MaxHeight = 420,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Name = "ContentListScroll",
         };
 
         TextBlock status = ToolUi.Caption(string.Empty);
+        status.Name = "ContentStatusText";
 
         void Refresh()
         {
@@ -443,15 +505,9 @@ internal static class ContentManagerPages
                 _ => null,
             };
 
-            string? rootId = null;
-            if (instanceCombo.SelectedIndex > 0 && instanceCombo.SelectedIndex - 1 < roots.Count)
-            {
-                rootId = roots[instanceCombo.SelectedIndex - 1].Root.Id;
-            }
-
             string keyword = (searchBox.Text ?? string.Empty).Trim();
-            IReadOnlyList<ContentPackEntry> entries = ContentPackLibrary.Scan(roots.Select(root => root.Root));
-            IReadOnlyList<ContentPackEntry> filtered = ContentPackLibrary.Filter(entries, rootId, keyword, kind);
+            IReadOnlyList<ContentPackEntry> entries = ContentPackLibrary.Scan(new[] { current.Root });
+            IReadOnlyList<ContentPackEntry> filtered = ContentPackLibrary.Filter(entries, current.Root.Id, keyword, kind);
 
             listStack.Children.Clear();
             if (filtered.Count == 0)
@@ -471,7 +527,7 @@ internal static class ContentManagerPages
                             : L.T("Creator.Packs.Kind.Resource", "资源包"),
                         entry.IsShared
                             ? L.T("Creator.Content.Filter.Shared", "共享游戏目录")
-                            : entry.RootName,
+                            : instance.Name,
                         entry.Size,
                         entry.ModifiedAt,
                         () => CopyPack(entry),
@@ -522,16 +578,15 @@ internal static class ContentManagerPages
         }
 
         kindCombo.SelectionChanged += (_, _) => Refresh();
-        instanceCombo.SelectionChanged += (_, _) => Refresh();
         searchBox.TextChanged += (_, _) => Refresh();
         refreshButton.Click += (_, _) => Refresh();
 
         var filterGroup = ToolUi.FullWidth(ToolUi.Group(
             "IconFluentList",
-            L.T("Creator.Packs.Card.Title", "投影文件"),
-            L.T("Creator.Packs.Card.Hint", "扫描各实例与共享游戏目录下的 resourcepacks 与 shaderpacks"),
+            L.T("Instances.Tab.Packs", "资源包与光影"),
+            L.T("Instances.Content.Packs.Hint", "仅显示当前实例 resourcepacks 与 shaderpacks 目录中的文件。"),
             ToolUi.Row(L.T("Creator.Content.Filter.Kind", "类型"), kindCombo),
-            ToolUi.Row(L.T("Creator.Content.Filter.Instance", "实例"), instanceCombo),
+            BuildScopeRow(instance, current),
             ToolUi.Row(L.T("Creator.Content.Filter.Search", "搜索文件名…"), searchBox),
             ToolUi.Row(L.T("Creator.Content.Filter.CopyTarget", "复制到实例"), targetCombo),
             ToolUi.Row(L.T("Creator.Content.Action.Refresh", "刷新"), refreshButton)));

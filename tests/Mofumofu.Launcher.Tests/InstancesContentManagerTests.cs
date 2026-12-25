@@ -18,81 +18,11 @@ using Xunit;
 namespace Mofumofu.Launcher.Tests;
 
 /// <summary>
-/// 实例页接管 Replay 管理与投影文件管理：
-/// 两张工具卡从创作中心列表移除，入口与子页放进实例页，返回按钮回到实例列表。
+/// 实例列表条目的排版回归；Replay 与资源包/光影已迁到实例详情标签页，见 InstanceContentTabsTests。
 /// </summary>
 [Trait("Category", "UI")]
 public sealed class InstancesContentManagerTests
 {
-    [Fact]
-    public void ReplayAndPacksMoveFromToolListIntoInstancesPage()
-    {
-        HeadlessUi.Run(() =>
-        {
-            ViewSmokeTests.Prepare();
-
-            var toolIds = CreatorToolCatalog.Tools.Select(tool => tool.Id).ToList();
-            Assert.DoesNotContain("replay", toolIds);
-            Assert.DoesNotContain("packs", toolIds);
-            Assert.Equal(8, toolIds.Count);
-
-            var view = new InstancesView();
-            var window = new Window { Width = 1400, Height = 900, Content = view };
-            window.Show();
-            try
-            {
-                Dispatcher.UIThread.RunJobs();
-                window.Measure(new Size(1400, 900));
-                window.Arrange(new Rect(0, 0, 1400, 900));
-                Dispatcher.UIThread.RunJobs();
-
-                Button replay = view.FindControl<Button>("ReplayManagerButton")!;
-                Button packs = view.FindControl<Button>("PacksManagerButton")!;
-                Grid home = view.FindControl<Grid>("InstancesHome")!;
-                Grid page = view.FindControl<Grid>("ContentManagerPage")!;
-                ContentControl body = view.FindControl<ContentControl>("ContentManagerBody")!;
-                Button back = view.FindControl<Button>("ContentManagerBackButton")!;
-                TextBlock title = view.FindControl<TextBlock>("ContentManagerTitle")!;
-
-                Assert.True(replay.IsVisible);
-                Assert.True(packs.IsVisible);
-                Assert.Contains("page-back", back.Classes);
-                Assert.True(home.IsVisible);
-                Assert.False(page.IsVisible);
-
-                replay.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Dispatcher.UIThread.RunJobs();
-                Assert.False(home.IsVisible);
-                Assert.True(page.IsVisible);
-                Assert.NotNull(body.Content);
-                Assert.Equal(Localization.Localization.T("Creator.Tool.replay.Title", "Replay 管理"), title.Text);
-
-                back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Dispatcher.UIThread.RunJobs();
-                Assert.True(home.IsVisible);
-                Assert.False(page.IsVisible);
-                Assert.Null(body.Content);
-
-                packs.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Dispatcher.UIThread.RunJobs();
-                Assert.False(home.IsVisible);
-                Assert.True(page.IsVisible);
-                Assert.NotNull(body.Content);
-                Assert.Equal(Localization.Localization.T("Creator.Tool.packs.Title", "投影文件管理"), title.Text);
-
-                back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Dispatcher.UIThread.RunJobs();
-                Assert.True(home.IsVisible);
-                Assert.False(page.IsVisible);
-            }
-            finally
-            {
-                window.Close();
-                Dispatcher.UIThread.RunJobs();
-            }
-        });
-    }
-
     [Fact]
     public void InstanceListItemShowsDateOnFirstRowAndDetailsOnSecondRow()
     {

@@ -86,6 +86,9 @@ public partial class InstancesView : UserControl, IRetainedPage
     /// <summary>目录弹层的最小宽度：左栏收窄后芯片只有两百多像素，行里要放得下路径和「主目录」标记。</summary>
     private const double MinDirectoryPopoverWidth = 280;
 
+    private const int ReplayTabIndex = 6;
+    private const int PacksTabIndex = 7;
+
     private readonly List<Control> _tabPanels = new();
 
     private InstanceInfo? _current;
@@ -116,7 +119,7 @@ public partial class InstancesView : UserControl, IRetainedPage
         _tabPanels.AddRange(new Control[]
         {
             OverviewPanel, LaunchSettingsPanel, JavaPanel,
-            ContentPanel, GameSettingsPanel, ManagePanel,
+            ContentPanel, GameSettingsPanel, ManagePanel, ReplayPanel, PacksPanel,
         });
 
         RestoreActiveTab();
@@ -166,6 +169,8 @@ public partial class InstancesView : UserControl, IRetainedPage
         if (selected is null)
         {
             _ready = true;
+            if (_activeTabIndex == ReplayTabIndex || _activeTabIndex == PacksTabIndex)
+                RefreshContentTab(_activeTabIndex);
             return;
         }
 
@@ -792,6 +797,7 @@ public partial class InstancesView : UserControl, IRetainedPage
 
         LoadContentLists(info);
         LoadOptions(info);
+        RefreshContentTab(_activeTabIndex);
     }
 
     /// <summary>读实例的存档数量 / 上次游玩 / 游玩时间：隔离目录优先，非隔离时与游戏根目录去重。</summary>
@@ -959,6 +965,8 @@ public partial class InstancesView : UserControl, IRetainedPage
         DragImportService.Imported += OnDragImported;
         SyncLaunchState();
         _ = LoadJavaAsync();
+        if (_ready && (_activeTabIndex == ReplayTabIndex || _activeTabIndex == PacksTabIndex))
+            RefreshContentTab(_activeTabIndex);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -974,12 +982,8 @@ public partial class InstancesView : UserControl, IRetainedPage
         LaunchController.Shared.StateChanged -= OnLaunchStateChanged;
         DragImportService.Imported -= OnDragImported;
         CancelCts(ref _javaCts);
-        if (ContentManagerPage.IsVisible)
-        {
-            ContentManagerBody.Content = null;
-            ContentManagerPage.IsVisible = false;
-            InstancesHome.IsVisible = true;
-        }
+        ReplayPanel.Content = null;
+        PacksPanel.Content = null;
     }
 
     private static void CancelCts(ref CancellationTokenSource? source)
@@ -1125,6 +1129,10 @@ public partial class InstancesView : UserControl, IRetainedPage
             _lastInstanceIndex = IndexOfInstance(selected);
             ShowInstance(selected);
         }
+        else if (_activeTabIndex == ReplayTabIndex || _activeTabIndex == PacksTabIndex)
+        {
+            RefreshContentTab(_activeTabIndex);
+        }
 
         bool local = Directory.Exists(Path.Combine(_gameDirectory, "versions"));
         ScanStatusText.Text = L.T("Instances.Scan.Status", "已检测到 {0} 个实例 · {1} 个账户 · 最后扫描 {2}",
@@ -1250,35 +1258,6 @@ public partial class InstancesView : UserControl, IRetainedPage
     private void OnRewindClick(object? sender, RoutedEventArgs e)
     {
         Shell.Dialog(RewindDialogContent.Build(_current?.Name ?? L.T("Instances.Current", "当前实例")), "Rewind", sender as Control);
-    }
-
-    private void OnOpenReplayManagerClick(object? sender, RoutedEventArgs e) =>
-        OpenContentManagerPage("replay", L.T("Creator.Tool.replay.Title", "Replay 管理"));
-
-    private void OnOpenPacksManagerClick(object? sender, RoutedEventArgs e) =>
-        OpenContentManagerPage("packs", L.T("Creator.Tool.packs.Title", "投影文件管理"));
-
-    /// <summary>在实例页内打开内容管理子页（Replay / 投影文件），返回按钮回到实例列表。</summary>
-    private void OpenContentManagerPage(string kind, string title)
-    {
-        ContentManagerTitle.Text = title;
-        Control page = string.Equals(kind, "packs", StringComparison.Ordinal)
-            ? ContentManagerPages.BuildPacksPage()
-            : ContentManagerPages.BuildReplayPage();
-        ContentManagerBody.Content = page;
-        InstancesHome.IsVisible = false;
-        ContentManagerPage.IsVisible = true;
-        UiAnimations.Reset(ContentManagerPage);
-        UiAnimations.FadeSlideIn(ContentManagerPage);
-    }
-
-    private void OnContentManagerBackClick(object? sender, RoutedEventArgs e)
-    {
-        ContentManagerBody.Content = null;
-        ContentManagerPage.IsVisible = false;
-        InstancesHome.IsVisible = true;
-        UiAnimations.Reset(InstancesHome);
-        UiAnimations.FadeSlideIn(InstancesHome);
     }
 
     /// <summary>把某个已登记的 Minecraft 文件夹设成当前主目录，并刷新整页。</summary>
@@ -1744,6 +1723,25 @@ public partial class InstancesView : UserControl, IRetainedPage
         if (DetailTabs is not null) DetailTabs.SelectedIndex = index;
     }
 
+    /// <summary>当前选中且仍存在于实例列表里的实例；删光实例后不再返回悬空引用。</summary>
+    private InstanceInfo? CurrentContentInstance =>
+        _current is { } current && _instances.Any(item => string.Equals(item.Id, current.Id, StringComparison.Ordinal))
+            ? current
+            : null;
+
+    /// <summary>只为当前选中的实例重建 Replay / 资源包标签页，内容始终跟随选中实例。</summary>
+    private void RefreshContentTab(int index)
+    {
+        if (index == ReplayTabIndex)
+        {
+            ReplayPanel.Content = ContentManagerPages.BuildReplayPage(CurrentContentInstance, _gameDirectory);
+        }
+        else if (index == PacksTabIndex)
+        {
+            PacksPanel.Content = ContentManagerPages.BuildPacksPage(CurrentContentInstance, _gameDirectory);
+        }
+    }
+
     private void OnDetailTabChanged(object? sender, SelectionChangedEventArgs e)
     {
         // 初始化期间事件先从 TabControl 自身 EndInit 抛出，命名字段尚未赋值，只能走 sender
@@ -1753,6 +1751,7 @@ public partial class InstancesView : UserControl, IRetainedPage
 
         int previous = _activeTabIndex;
         _activeTabIndex = next;
+        if (next == ReplayTabIndex || next == PacksTabIndex) RefreshContentTab(next);
 
         // 记住停在哪个标签，下次打开实例页直接接着看。
         if (LocalSettings.Current.InstancesActiveTab != next)
