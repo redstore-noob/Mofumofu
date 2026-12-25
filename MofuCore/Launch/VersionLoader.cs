@@ -414,6 +414,12 @@ public static class MinecraftRuleEvaluator
     }
 
     public static bool IsAllowed(JsonElement item, IReadOnlyDictionary<string, bool> features)
+        => IsAllowed(item, features, Environment.OSVersion.Version.ToString());
+
+    /// <summary>
+    /// 测试接缝：允许传入自定义的系统版本号（默认是 <see cref="Environment.OSVersion"/> 的数字版本）。
+    /// </summary>
+    internal static bool IsAllowed(JsonElement item, IReadOnlyDictionary<string, bool> features, string? osVersion)
     {
         if (!item.TryGetProperty("rules", out JsonElement rules) ||
             rules.ValueKind != JsonValueKind.Array ||
@@ -425,7 +431,7 @@ public static class MinecraftRuleEvaluator
         bool allowed = false;
         foreach (JsonElement rule in rules.EnumerateArray())
         {
-            if (!RuleMatches(rule, features))
+            if (!RuleMatches(rule, features, osVersion))
             {
                 continue;
             }
@@ -437,15 +443,27 @@ public static class MinecraftRuleEvaluator
         return allowed;
     }
 
-    private static bool RuleMatches(JsonElement rule, IReadOnlyDictionary<string, bool> features)
+    private static bool RuleMatches(JsonElement rule, IReadOnlyDictionary<string, bool> features,
+        string? currentOsVersion)
     {
         if (rule.TryGetProperty("os", out JsonElement os) && os.ValueKind == JsonValueKind.Object)
         {
             string? osName = VersionLoader.TryGetString(os, "name");
-            if (!string.IsNullOrEmpty(osName) &&
-                !string.Equals(osName, OperatingSystemName, StringComparison.OrdinalIgnoreCase))
+            if (!string.IsNullOrEmpty(osName))
             {
-                return false;
+                if (TryParseCombinedOsName(osName, out string combinedOs, out string combinedArch))
+                {
+                    // 部分整合包直接写 { "name": "win-x86" }（HMCL OSRestriction 同款兼容）：
+                    // 拆成 OS + 架构两个条件同时判断。
+                    if (!OsNameMatches(combinedOs) || !MatchesArchitectureName(combinedArch))
+                    {
+                        return false;
+                    }
+                }
+                else if (!OsNameMatches(osName))
+                {
+                    return false;
+                }
             }
 
             string? osArch = VersionLoader.TryGetString(os, "arch");
@@ -455,18 +473,9 @@ public static class MinecraftRuleEvaluator
             }
 
             string? osVersion = VersionLoader.TryGetString(os, "version");
-            if (!string.IsNullOrEmpty(osVersion))
+            if (!string.IsNullOrEmpty(osVersion) && !MatchesOsVersion(osVersion, currentOsVersion))
             {
-                try
-                {
-                    // os.version 来自外部 version JSON，是任意正则：必须带超时防病态回溯卡死规则评估
-                    return Regex.IsMatch(Environment.OSVersion.VersionString, osVersion,
-                        RegexOptions.None, TimeSpan.FromMilliseconds(200));
-                }
-                catch (Exception e) when (e is ArgumentException or RegexMatchTimeoutException)
-                {
-                    return false;
-                }
+                return false;
             }
         }
 
@@ -489,19 +498,157 @@ public static class MinecraftRuleEvaluator
         return true;
     }
 
-    private static bool MatchesArchitecture(string expected)
+    private static bool MatchesOsVersion(string pattern, string? currentVersion)
     {
-        string actual = RuntimeInformation.ProcessArchitecture switch
+        try
         {
-            Architecture.X86 => "x86",
-            Architecture.X64 => "x86_64",
-            Architecture.Arm => "arm",
-            Architecture.Arm64 => "aarch64",
-            _ => RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant(),
-        };
+            // os.version 来自外部 version JSON，是任意正则：必须带超时防病态回溯卡死规则评估。
+            // 与 HMCL 一致，用纯数字版本号（如 10.0.19045.0）匹配；VersionString 带
+            // "Microsoft Windows NT " 前缀，会让 "^10\." 这类规则永远命中不了。
+            // HMCL 用 Matcher.matches()：必须整串匹配（"^10\." 能命中 "10.0.19045.0"，
+            // 而 "10\." 不算命中），这里用 \A(?:...)\z 复刻。
+            return Regex.IsMatch(currentVersion ?? string.Empty, FullMatchPattern(pattern),
+                RegexOptions.None, TimeSpan.FromMilliseconds(200));
+        }
+        catch (Exception e) when (e is ArgumentException or RegexMatchTimeoutException)
+        {
+            return false;
+        }
+    }
 
-        return string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase) ||
-               (expected == "x64" && actual == "x86_64") ||
-               (expected == "arm64" && actual == "aarch64");
+    private static bool MatchesArchitecture(string expected)
+        => MatchesArchitectureName(expected, CurrentArchitectureNames());
+
+    internal static bool MatchesArchitecture(string expected, string currentArch)
+        => MatchesArchitectureName(expected, [currentArch]);
+
+    /// <summary>
+    /// os.arch 在 HMCL 里是整串正则（对当前架构的 checkedName 做 Matcher.matches()）；
+    /// 这里对当前架构的常见别名逐个整串匹配，既支持 "x86|x86_64" 这类写法，也保留 x64/amd64、arm64/aarch64 别名。
+    /// </summary>
+    private static bool MatchesArchitectureName(string expected, IReadOnlyList<string>? candidates = null)
+    {
+        candidates ??= CurrentArchitectureNames();
+        if (candidates.Count == 0)
+        {
+            return false;
+        }
+
+        string fullPattern;
+        try
+        {
+            fullPattern = FullMatchPattern(expected);
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+
+        foreach (string candidate in candidates)
+        {
+            try
+            {
+                if (Regex.IsMatch(candidate, fullPattern, RegexOptions.None, TimeSpan.FromMilliseconds(200)))
+                {
+                    return true;
+                }
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    private static string[] CurrentArchitectureNames() => RuntimeInformation.ProcessArchitecture switch
+    {
+        Architecture.X86 => ["x86", "i386", "i686", "x86_32"],
+        Architecture.X64 => ["x86_64", "x64", "amd64", "x86-64"],
+        Architecture.Arm => ["arm", "arm32"],
+        Architecture.Arm64 => ["arm64", "aarch64"],
+        var other => [other.ToString().ToLowerInvariant()],
+    };
+
+    private static string FullMatchPattern(string pattern) => @"\A(?:" + pattern + @")\z";
+
+    /// <summary>与 HMCL OperatingSystem.parseOSName 对齐的别名归一化（mac/darwin/osx、win、linux/unix/sunos）。</summary>
+    private static bool TryNormalizeOsName(string name, out string normalized)
+    {
+        string value = name.Trim().ToLowerInvariant();
+        if (value.Length == 0)
+        {
+            normalized = string.Empty;
+            return false;
+        }
+
+        if (value.Contains("mac", StringComparison.Ordinal) || value.Contains("darwin", StringComparison.Ordinal) ||
+            value.Contains("osx", StringComparison.Ordinal))
+        {
+            normalized = "osx";
+            return true;
+        }
+
+        if (value.Contains("win", StringComparison.Ordinal))
+        {
+            normalized = "windows";
+            return true;
+        }
+
+        if (value.Contains("solaris", StringComparison.Ordinal) || value.Contains("linux", StringComparison.Ordinal) ||
+            value.Contains("unix", StringComparison.Ordinal) || value.Contains("sunos", StringComparison.Ordinal))
+        {
+            normalized = "linux";
+            return true;
+        }
+
+        if (value == "freebsd")
+        {
+            normalized = "freebsd";
+            return true;
+        }
+
+        normalized = string.Empty;
+        return false;
+    }
+
+    private static bool OsNameMatches(string expected)
+    {
+        if (TryNormalizeOsName(expected, out string normalized))
+        {
+            return string.Equals(normalized, OperatingSystemName, StringComparison.Ordinal);
+        }
+
+        // 未知名字沿用精确比较：不把无法识别的系统名当成“无限制”。
+        return string.Equals(expected, OperatingSystemName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool TryParseCombinedOsName(string name, out string os, out string arch)
+    {
+        os = string.Empty;
+        arch = string.Empty;
+        string[] parts = name.Trim().Split('-', 3);
+        if (parts.Length != 2 || !TryNormalizeOsName(parts[0], out os))
+        {
+            return false;
+        }
+
+        arch = parts[1].Trim();
+        return arch.Length > 0 && IsKnownArchName(arch);
+    }
+
+    private static bool IsKnownArchName(string arch)
+    {
+        string value = arch.Trim().ToLowerInvariant();
+        return value is "x8664" or "x86-64" or "x86_64" or "amd64" or "ia32e" or "em64t" or "x64" or "intel64"
+            or "x8632" or "x86-32" or "x86_32" or "x86" or "i86pc" or "i386" or "i486" or "i586" or "i686"
+            or "ia32" or "x32" or "arm64" or "aarch64" or "arm" or "arm32"
+            or "mips64" or "mips64el" or "mips" or "mips32" or "mipsel" or "mips32el"
+            or "riscv" or "risc-v" or "riscv64" or "ia64" or "ia64w" or "itanium64" or "ia64n"
+            or "sparcv9" or "sparc64" or "sparc" or "sparc32" or "ppc64" or "powerpc64"
+            or "ppc64le" or "powerpc64le" or "ppc" or "ppc32" or "powerpc" or "powerpc32"
+            or "ppcle" or "ppc32le" or "powerpcle" or "powerpc32le" or "s390" or "s390x"
+            or "loongarch32" or "loongarch64" or "loongarch64_ow";
     }
 }

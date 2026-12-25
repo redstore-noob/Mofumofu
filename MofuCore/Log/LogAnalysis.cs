@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using MofuCore.Launch;
 
 namespace MofuCore.Log;
 
@@ -522,6 +523,27 @@ public static class LogAnalysis
     private static void AnalyzeJvmStartup(
         string haystack, LogAnalysisInput input, List<LogAnalysisFinding> findings)
     {
+        if (LaunchExitClassifier.HasJvmErrorMarker(haystack))
+        {
+            // HMCL ExitWaiter 的 JVM_ERROR 标记：即使日志里没有更具体的 UnsupportedClassVersionError /
+            // Could not reserve enough space，也要把“Java 虚拟机根本没起来”与普通游戏崩溃区分开。
+            string? marker = LaunchExitClassifier.JvmErrorMarkers
+                .FirstOrDefault(item => haystack.Contains(item, StringComparison.Ordinal));
+            findings.Add(new LogAnalysisFinding
+            {
+                Category = "jvm.init",
+                Severity = LogAnalysisSeverity.Critical,
+                Title = "Java 虚拟机初始化失败（游戏主类尚未启动）",
+                Evidence = [marker ?? "JVM initialization error"],
+                Decisions =
+                [
+                    "确认当前 Java 版本满足该游戏/加载器要求：1.12.2 Forge 等 LaunchWrapper 版本需要 Java 8，1.20.5+ 需要 Java 21，26.1+ 需要 Java 25。",
+                    "检查 -Xmx/-Xms 是否超过可用内存或 32 位 Java 的堆上限，必要时调小最大内存。",
+                    "检查「实例设置 → JVM 参数」中是否有当前 Java 不支持的选项或冲突的 GC 参数，恢复默认后重试。",
+                ],
+            });
+        }
+
         Match argument = Rx(@"Unrecognized (?:VM )?option[:\s]+'?(?<value>-?[\w:+=\[\]{}.%]+)")
             .Match(haystack);
         if (argument.Success)

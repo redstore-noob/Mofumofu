@@ -116,8 +116,6 @@ public class GameLaunch
             }
 
             options.LogCallback?.Invoke("正在解析版本、依赖库与 Java 运行时。");
-            Dictionary<string, bool> features = MinecraftRuleEvaluator.CreateDefaultFeatures(
-                options.WindowWidth > 0 && options.WindowHeight > 0);
             MinecraftDownload? launchDownload = null;
             if (YamlRead.VerifyFilesBeforeLaunch)
             {
@@ -134,6 +132,11 @@ public class GameLaunch
 
             LaunchProfile profile = await _profileLoader
                 .LoadAsync(minecraftDirectory, options.VersionId, cancellationToken).ConfigureAwait(false);
+            // has_custom_resolution 必须按真实游戏版本判断：1.6/13w25a 之前没有 --width/--height，
+            // 不能只看窗口尺寸（HMCL DefaultLauncher.getFeatures 同款条件）。
+            Dictionary<string, bool> features = MinecraftRuleEvaluator.CreateDefaultFeatures(
+                options.WindowWidth > 0 && options.WindowHeight > 0 &&
+                MinecraftVersionRules.SupportsCustomResolution(MinecraftVersionRules.ResolveGameVersion(profile)));
 
             if (launchDownload is not null)
             {
@@ -149,6 +152,11 @@ public class GameLaunch
                 }
             }
 
+            // 1.10 及更早的索引带 virtual / map_to_resources：启动前把已下载的对象按资源名铺到
+            // assets/virtual/<id>/ 和（map_to_resources 时）游戏目录/resources/（HMCL reconstructAssets）。
+            string gameAssetsDirectory = LegacyAssets.Resolve(
+                Path.Combine(minecraftDirectory, "assets"), profile.AssetsId, gameDirectory, options.LogCallback);
+
             ResolvedLibraries resolved = await _libraryResolver
                 .ResolveAsync(profile, minecraftDirectory, features, cancellationToken).ConfigureAwait(false);
             string nativeDirectory = await _libraryResolver
@@ -157,16 +165,19 @@ public class GameLaunch
 
             try
             {
-                int? requiredJavaMajorVersion = profile.RequiredJavaMajorVersion;
+                int? requiredJavaMajorVersion = JavaCompatibility.GetMinimumJavaMajor(profile)
+                    ?? profile.RequiredJavaMajorVersion;
+                int? maximumJavaMajorVersion = JavaCompatibility.GetMaximumJavaMajor(profile);
                 string javaExecutable = await ResolveJavaExecutableAsync(
-                    options, minecraftDirectory, requiredJavaMajorVersion, cancellationToken).ConfigureAwait(false);
+                    options, minecraftDirectory, requiredJavaMajorVersion, maximumJavaMajorVersion,
+                    cancellationToken).ConfigureAwait(false);
 
                 IReadOnlyList<string> additionalJvmArguments = await PrepareAccountJvmArgumentsAsync(
                     options, minecraftDirectory, cancellationToken).ConfigureAwait(false);
 
                 IReadOnlyList<string> arguments = _argumentBuilder.Build(
                     profile, options, options.Account!, nativeDirectory, resolved.Classpath, profile.MainClass,
-                    additionalJvmArguments);
+                    additionalJvmArguments, gameDirectory, gameAssetsDirectory);
                 ValidateFinalArguments(arguments);
                 options.LogCallback?.Invoke("启动命令：" + CrashDiagnosis.DescribeCommandLine(javaExecutable, arguments));
                 cancellationToken.ThrowIfCancellationRequested();
@@ -200,21 +211,29 @@ public class GameLaunch
         }
     }
 
-    /// <summary>优先主版本精确匹配；缺失时自动下载 Mojang 运行时，失败再回退到满足最低版本的现有 Java。</summary>
+    /// <summary>
+    /// 先在本机挑选同时满足最低/最高版本约束的 Java（对齐 HMCL 的 Java 兼容性判断）；
+    /// 本机没有兼容运行时时再自动下载最低版本要求的 Mojang 运行时。
+    /// LaunchWrapper 版本上限为 Java 8，绝不回退到更高版本。
+    /// </summary>
     private async Task<string> ResolveJavaExecutableAsync(
         MinecraftLaunchOptions options,
         string minecraftDirectory,
         int? requiredMajorVersion,
+        int? maximumMajorVersion,
         CancellationToken cancellationToken)
     {
-        if (requiredMajorVersion is int required)
+        try
         {
-            string? exact = await JavaPathSearch.FindExactMatchJavaAsync(
-                options.JavaExecutable, required, options.JavaRuntimeDirectory, cancellationToken)
-                .ConfigureAwait(false);
-            if (exact is not null) return exact;
-
-            options.LogCallback?.Invoke($"未检测到 Java {required}，正在自动下载所需运行时…");
+            return await _javaLocator.FindJavaExecutableAsync(
+                options.JavaExecutable, requiredMajorVersion, options.JavaRuntimeDirectory,
+                options.LogCallback, cancellationToken, maximumMajorVersion).ConfigureAwait(false);
+        }
+        catch (MinecraftLaunchException locatorError) when (requiredMajorVersion is int required)
+        {
+            // 本机没有同时满足上下限的 Java：再尝试自动下载（下载结果仍需通过上限校验）。
+            options.LogCallback?.Invoke(
+                $"未检测到兼容的 Java（{JavaRuntimeLocator.DescribeRequirement(required, maximumMajorVersion)}），正在自动下载所需运行时…");
             try
             {
                 var progress = new Progress<JavaRuntimeInstallProgress>(value =>
@@ -223,8 +242,16 @@ public class GameLaunch
                     required, minecraftDirectory, progress, cancellationToken).ConfigureAwait(false);
                 if (installed?.JavaExecutablePath is { Length: > 0 } installedPath)
                 {
-                    options.LogCallback?.Invoke($"Java {required} 已安装：{installedPath}");
-                    return installedPath;
+                    int? installedMajor = await JavaRuntimeLocator
+                        .TryGetJavaMajorVersionAsync(installedPath, cancellationToken).ConfigureAwait(false);
+                    if (JavaCompatibility.IsCompatible(installedMajor ?? required, required, maximumMajorVersion))
+                    {
+                        options.LogCallback?.Invoke($"Java {required} 已安装：{installedPath}");
+                        return installedPath;
+                    }
+
+                    options.LogCallback?.Invoke(
+                        $"自动下载的 Java {installedMajor?.ToString() ?? "?"} 不满足该版本要求（{JavaRuntimeLocator.DescribeRequirement(required, maximumMajorVersion)}）。");
                 }
             }
             catch (OperationCanceledException)
@@ -234,16 +261,13 @@ public class GameLaunch
             catch (Exception error)
             {
                 options.LogCallback?.Invoke(
-                    $"自动下载 Java {required} 失败（可能是网络无法连接下载源）：{error.Message}。" +
-                    "将继续尝试使用本机已有的 Java。");
+                    $"自动下载 Java {required} 失败（可能是网络无法连接下载源）：{error.Message}。");
             }
 
-            options.LogCallback?.Invoke($"回退到现有 Java（最低要求 Java {required}）…");
+            // 保留本机探测的详细错误（已列出检测到的 Java 版本与处理建议）。
+            options.LogCallback?.Invoke(locatorError.Message);
+            throw;
         }
-
-        return await _javaLocator.FindJavaExecutableAsync(
-            options.JavaExecutable, requiredMajorVersion, options.JavaRuntimeDirectory,
-            options.LogCallback, cancellationToken).ConfigureAwait(false);
     }
 
     public bool TryStopGame()
@@ -511,38 +535,65 @@ public class GameLaunch
     }
 
     /// <summary>版本隔离开启时使用 versions/{versionId}（不存在则创建），关闭时用共享根目录。</summary>
-    private static string ResolveDefaultGameDirectory(string minecraftDirectory, string versionId)
+    internal static string ResolveDefaultGameDirectory(string minecraftDirectory, string versionId)
         => VersionIsolation.ResolveGameDirectory(
             minecraftDirectory, versionId, Config.YamlRead.DefaultVersionIsolation);
 
     public static IReadOnlyList<string> BuildServerArguments(string serverHost, int serverPort = 25565)
+        => BuildServerArguments(serverHost, serverPort, null);
+
+    /// <summary>
+    /// 生成"加入服务器"的启动参数（HMCL DefaultLauncher.java:369-404 语义）：
+    /// 1.20+（含 23w14a 起快照）只传 --quickPlayMultiplayer &lt;地址&gt;（带端口则 host:port，IPv6 加中括号）；
+    /// 更早版本没有 quick-play 开关（传了会被当成未知参数并拒绝启动），改用 --server host --port port。
+    /// </summary>
+    public static IReadOnlyList<string> BuildServerArguments(string serverHost, int serverPort, string? gameVersion)
     {
         if (string.IsNullOrWhiteSpace(serverHost))
         {
             return [];
         }
 
+        string rawHost = serverHost.Trim();
+        // ParseAddress 会去掉 IPv6 的方括号；直接调用方也可能传入 "[::1]"。统一去掉外层括号，
+        // 再按"地址里需要括号、--server 用裸主机"组装。
+        string bareHost = rawHost.Length >= 2 && rawHost[0] == '[' && rawHost[^1] == ']'
+            ? rawHost[1..^1]
+            : rawHost;
+
         // IPv6 地址在“主机:端口”里必须用中括号包起来，否则服务端地址解析会失败。
-        string host = serverHost.Trim();
-        if (host.Contains(':') && !host.StartsWith("[", StringComparison.Ordinal))
+        string addressHost = bareHost.Contains(':') ? "[" + bareHost + "]" : bareHost;
+        string address = serverPort == 25565
+            ? addressHost
+            : addressHost + ":" + serverPort.ToString(CultureInfo.InvariantCulture);
+
+        if (MinecraftVersionRules.SupportsQuickPlay(gameVersion))
         {
-            host = "[" + host.Trim('[', ']') + "]";
+            return ["--quickPlayMultiplayer", address];
         }
 
-        string address = serverPort == 25565 ? host : $"{host}:{serverPort}";
         return
         [
-            "--quickPlayMultiplayer", address,
-            "--server", serverHost,
+            "--server", bareHost,
             "--port", serverPort.ToString(CultureInfo.InvariantCulture),
         ];
     }
 
     public static IReadOnlyList<string> BuildWorldArguments(string worldName)
+        => BuildWorldArguments(worldName, null);
+
+    /// <summary>
+    /// 生成"直接进入存档"的启动参数：原版 1.20（23w14a）起开关叫 --quickPlaySingleplayer；
+    /// 旧版本只认 --server/--quickPlayMultiplayer 等，不能传这个开关，否则客户端启动参数解析失败。
+    /// </summary>
+    public static IReadOnlyList<string> BuildWorldArguments(string worldName, string? gameVersion)
     {
-        // 原版 1.20+ 的直连世界开关是 --quickPlaySingle；
-        // 旧写法 --quickPlaySingleplayer 是第三方启动器约定，原版不认，碰上会拒绝启动。
-        return string.IsNullOrWhiteSpace(worldName) ? [] : ["--quickPlaySingle", worldName];
+        if (string.IsNullOrWhiteSpace(worldName) || !MinecraftVersionRules.SupportsQuickPlay(gameVersion))
+        {
+            return [];
+        }
+
+        return ["--quickPlaySingleplayer", worldName.Trim()];
     }
 
     public static bool IsValidOfflineUsername(string username)
@@ -558,6 +609,118 @@ public class GameLaunch
     private sealed class LogProgress(Action<string>? callback) : IProgress<string>
     {
         public void Report(string value) => callback?.Invoke(value);
+    }
+}
+
+/// <summary>
+/// 按游戏版本号判断启动参数能力。集中放置，避免启动器各处再用字符串比较或只看窗口尺寸。
+/// 版本判定对齐 HMCL 的 GameVersion.isAtLeast：发布版按 主.次.修订 比较；快照（如 23w14a）
+/// 按 年/周 与快照阈值比较，不能把 "13w16a" 因为年份 13 &gt; 1 误判成比 1.6 新。
+/// </summary>
+public static class MinecraftVersionRules
+{
+    private static readonly Regex SnapshotPattern =
+        new(@"^(\d{2})w(\d{2})([a-z])$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex ReleasePattern =
+        new(@"^(\d+)(?:\.(\d+))?(?:\.(\d+))?", RegexOptions.Compiled);
+
+    // --quickPlaySingleplayer / --quickPlayMultiplayer 自 1.20 起（首个快照 23w14a）。
+    private const int QuickPlayReleaseMajor = 1;
+    private const int QuickPlayReleaseMinor = 20;
+    private const int QuickPlaySnapshotYear = 23;
+    private const int QuickPlaySnapshotWeek = 14;
+
+    // --width / --height 自 1.6 起（首个快照 13w25a）。
+    private const int CustomResolutionReleaseMajor = 1;
+    private const int CustomResolutionReleaseMinor = 6;
+    private const int CustomResolutionSnapshotYear = 13;
+    private const int CustomResolutionSnapshotWeek = 25;
+
+    /// <summary>该版本是否认识 --quickPlaySingleplayer / --quickPlayMultiplayer（1.20 / 23w14a 起）。</summary>
+    public static bool SupportsQuickPlay(string? gameVersion)
+        => IsAtLeast(gameVersion, QuickPlayReleaseMajor, QuickPlayReleaseMinor,
+            QuickPlaySnapshotYear, QuickPlaySnapshotWeek);
+
+    /// <summary>该版本是否认识 --width / --height（1.6 / 13w25a 起）。</summary>
+    public static bool SupportsCustomResolution(string? gameVersion)
+        => IsAtLeast(gameVersion, CustomResolutionReleaseMajor, CustomResolutionReleaseMinor,
+            CustomResolutionSnapshotYear, CustomResolutionSnapshotWeek);
+
+    /// <summary>
+    /// 版本档案对应的真实 Minecraft 版本：优先 ClientVersion（NeoForge 等直接写），
+    /// 其次继承的父版本（Forge/Fabric/Quilt 的 InheritsFrom），再次声明的来源 id，最后才是实例 id。
+    /// </summary>
+    public static string? ResolveGameVersion(LaunchProfile? profile)
+    {
+        if (profile is null)
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(profile.ClientVersion))
+        {
+            return profile.ClientVersion.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(profile.InheritsFrom))
+        {
+            return profile.InheritsFrom.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(profile.SourceId))
+        {
+            return profile.SourceId.Trim();
+        }
+
+        return string.IsNullOrWhiteSpace(profile.Id) ? null : profile.Id.Trim();
+    }
+
+    private static bool IsAtLeast(
+        string? gameVersion,
+        int releaseMajor,
+        int releaseMinor,
+        int snapshotYear,
+        int snapshotWeek)
+    {
+        if (string.IsNullOrWhiteSpace(gameVersion))
+        {
+            // 未知版本按旧版处理：--server/--port 所有版本都认，quick-play 参数只有 1.20+ 认。
+            return false;
+        }
+
+        string value = gameVersion.Trim();
+        Match snapshot = SnapshotPattern.Match(value);
+        if (snapshot.Success)
+        {
+            int year = int.Parse(snapshot.Groups[1].Value, CultureInfo.InvariantCulture);
+            int week = int.Parse(snapshot.Groups[2].Value, CultureInfo.InvariantCulture);
+            return year > snapshotYear || (year == snapshotYear && week >= snapshotWeek);
+        }
+
+        Match release = ReleasePattern.Match(value);
+        if (!release.Success)
+        {
+            // 旧版 Alpha/Beta 标识（a1.2.6、b1.7.3 等）不支持这些新参数。
+            return false;
+        }
+
+        int major = int.Parse(release.Groups[1].Value, CultureInfo.InvariantCulture);
+        int minor = release.Groups[2].Success
+            ? int.Parse(release.Groups[2].Value, CultureInfo.InvariantCulture)
+            : 0;
+        if (major != releaseMajor)
+        {
+            return major > releaseMajor;
+        }
+
+        if (minor != releaseMinor)
+        {
+            return minor > releaseMinor;
+        }
+
+        // 同 主.次：1.20 / 1.20.1 / 1.20-pre1 都算已包含；修订号本身不再决定（没有更低的 1.20.x）。
+        return true;
     }
 }
 
@@ -714,8 +877,12 @@ public sealed class MinecraftLaunchOptions
 
 public sealed class MinecraftLaunchResult
 {
+    private const int MaxCapturedOutputLines = 200;
     private readonly TaskCompletionSource<int> _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly object _instanceUpdateLockSync = new();
+    private readonly object _outputSync = new();
+    private readonly Queue<string> _recentOutput = new();
+    private readonly List<string> _exitSignalLines = [];
     private FileStream? _instanceUpdateLock;
     private bool _instanceUpdateLockReleased;
 
@@ -773,6 +940,24 @@ public sealed class MinecraftLaunchResult
 
     public int ExitCode { get; private set; } = int.MinValue;
 
+    /// <summary>
+    /// 退出类型：在 <see cref="WaitForExitAsync"/> 完成前根据退出码与进程输出计算。
+    /// 即使退出码为 0，只要日志出现崩溃标记也会被判为 <see cref="LaunchExitKind.ApplicationError"/>。
+    /// </summary>
+    public LaunchExitKind ExitKind { get; private set; } = LaunchExitKind.Normal;
+
+    /// <summary>最近捕获的进程输出（stdout/stderr 合并）；只保留有限行数，避免长时间运行无限占用内存。</summary>
+    public string CapturedOutput
+    {
+        get
+        {
+            lock (_outputSync)
+            {
+                return string.Join(Environment.NewLine, _recentOutput);
+            }
+        }
+    }
+
     public bool HasExited => _exit.Task.IsCompleted;
 
     public bool IsRunning => !HasExited && !Process.HasExited;
@@ -789,32 +974,40 @@ public sealed class MinecraftLaunchResult
 
     internal void AttachOutput(Action<string, bool>? callback)
     {
-        if (callback is null)
-        {
-            // 没有回调也要持续排空管道，避免子进程写满缓冲区阻塞
-            Process.OutputDataReceived += (_, _) => { };
-            Process.ErrorDataReceived += (_, _) => { };
-        }
-        else
-        {
-            Process.OutputDataReceived += (_, e) =>
-            {
-                if (e.Data is not null)
-                {
-                    callback(e.Data, false);
-                }
-            };
-            Process.ErrorDataReceived += (_, e) =>
-            {
-                if (e.Data is not null)
-                {
-                    callback(e.Data, true);
-                }
-            };
-        }
+        // 没有回调也要持续排空管道并捕获退出信号，避免子进程写满缓冲区阻塞；
+        // 回调为空只是不向 UI 转发。
+        Process.OutputDataReceived += (_, e) => HandleOutputLine(e.Data, false, callback);
+        Process.ErrorDataReceived += (_, e) => HandleOutputLine(e.Data, true, callback);
 
         Process.BeginOutputReadLine();
         Process.BeginErrorReadLine();
+    }
+
+    private void HandleOutputLine(string? line, bool isError, Action<string, bool>? callback)
+    {
+        if (line is null)
+        {
+            return;
+        }
+
+        bool isExitSignal = LaunchExitClassifier.HasJvmErrorMarker(line) ||
+                            LaunchExitClassifier.HasApplicationErrorMarker(line);
+        lock (_outputSync)
+        {
+            // 关键标记单独保留：即使早期输出被循环队列挤出，退出分类仍能看到。
+            if (isExitSignal)
+            {
+                _exitSignalLines.Add(line);
+            }
+
+            _recentOutput.Enqueue(line);
+            while (_recentOutput.Count > MaxCapturedOutputLines)
+            {
+                _recentOutput.Dequeue();
+            }
+        }
+
+        callback?.Invoke(line, isError);
     }
 
     internal void StartExitMonitor()
@@ -825,6 +1018,14 @@ public sealed class MinecraftLaunchResult
             try
             {
                 await Process.WaitForExitAsync().ConfigureAwait(false);
+                // 等待异步输出事件处理完成，否则崩溃标记可能还没进入捕获队列。
+                try
+                {
+                    Process.WaitForExit();
+                }
+                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                }
                 exitCode = Process.ExitCode;
             }
             catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
@@ -847,6 +1048,13 @@ public sealed class MinecraftLaunchResult
                 catch (Exception)
                 {
                 }
+                string output;
+                lock (_outputSync)
+                {
+                    // 最近输出 + 全部退出信号行；分类只做子串匹配，顺序无关。
+                    output = string.Join('\n', _exitSignalLines.Concat(_recentOutput));
+                }
+                ExitKind = LaunchExitClassifier.Classify(exitCode, output);
                 ExitCode = exitCode;
                 _exit.TrySetResult(exitCode);
             }
@@ -886,6 +1094,9 @@ public sealed class MinecraftArgumentBuilder
     [
         "-D", "-Xms", "-Xmx", "-Xmn", "-Xss", "-Xint", "-Xcomp", "-Xmixed", "-Xbatch",
         "-Xshare:", "-Xverify:", "-Xlog:", "-Xloggc:", "-XshowSettings:", "-XX:",
+        // macOS/LWJGL3 必需：GLFW 主线程事件循环。1.16.5–1.21.11 的原版 JSON 在 os.name=osx 规则下自带该参数，
+        // 不在白名单里会被 fail-closed 拒绝，导致 macOS 上 AWT/GLFW 初始化失败（HMCL 直接放行 -X 参数）。
+        "-XstartOnFirstThread",
         "-cp", "-classpath", "-p", "--add-opens", "--add-exports", "--add-reads", "--add-modules",
         "--upgrade-module-path", "--module-path", "--patch-module", "--enable-preview",
         "--enable-native-access", "--enable-native-access=", "--illegal-access=",
@@ -900,29 +1111,57 @@ public sealed class MinecraftArgumentBuilder
         string nativeDirectory,
         IReadOnlyList<string> classpath,
         string mainClass,
-        IReadOnlyList<string>? additionalJvmArguments = null)
+        IReadOnlyList<string>? additionalJvmArguments = null,
+        string? gameDirectory = null,
+        string? gameAssetsDirectory = null)
     {
         string minecraftDirectory = Path.GetFullPath(options.MinecraftDirectory);
-        string gameDirectory = string.IsNullOrWhiteSpace(options.GameDirectory)
-            ? minecraftDirectory
-            : Path.GetFullPath(options.GameDirectory);
+        // 与 LaunchAsync 同一套默认目录：版本隔离开启时是 versions/<id>，不是共享根目录。
+        // 以前直接 Build 时 game_directory 会落到根目录，与 LaunchAsync 实际使用的目录不一致。
+        string resolvedGameDirectory = !string.IsNullOrWhiteSpace(gameDirectory)
+            ? Path.GetFullPath(gameDirectory)
+            : !string.IsNullOrWhiteSpace(options.GameDirectory)
+                ? Path.GetFullPath(options.GameDirectory)
+                : GameLaunch.ResolveDefaultGameDirectory(minecraftDirectory, profile.Id);
         string assetsDirectory = Path.Combine(minecraftDirectory, "assets");
         string librariesDirectory = Path.Combine(minecraftDirectory, "libraries");
-        string gameAssetsDirectory = GetLegacyGameAssetsDirectory(assetsDirectory, profile.AssetsId);
+        string resolvedGameAssetsDirectory = !string.IsNullOrWhiteSpace(gameAssetsDirectory)
+            ? Path.GetFullPath(gameAssetsDirectory)
+            : LegacyAssets.Resolve(assetsDirectory, profile.AssetsId, resolvedGameDirectory, options.LogCallback);
         string logConfigPath = string.IsNullOrWhiteSpace(profile.LoggingFileId)
             ? string.Empty
             : Path.Combine(assetsDirectory, "log_configs", profile.LoggingFileId);
         string classpathValue = string.Join(Path.PathSeparator, classpath);
 
-        string versionName = profile.ClientJarVersionId;
+        string? gameVersion = MinecraftVersionRules.ResolveGameVersion(profile);
+        bool supportsCustomResolution = MinecraftVersionRules.SupportsCustomResolution(gameVersion);
+
+        // HMCL DefaultLauncher.getConfigurations：
+        // ${version_name} = 启动的版本/实例 id（manifest.id），以前误用了基底版本 ClientJarVersionId；
+        // ${primary_jar} = 实例主 jar 绝对路径；${primary_jar_name} = 主 jar 文件名。
+        string versionName = profile.Id;
+        if (string.IsNullOrWhiteSpace(versionName))
+        {
+            versionName = profile.ClientJarVersionId;
+        }
+
         if (string.IsNullOrWhiteSpace(versionName))
         {
             versionName = profile.SourceId;
         }
 
-        if (string.IsNullOrWhiteSpace(versionName))
+        string primaryJarName = (string.IsNullOrWhiteSpace(profile.ClientJarVersionId)
+            ? versionName
+            : profile.ClientJarVersionId) + ".jar";
+        // profile.ClientJarPath 依赖 profile.MinecraftDirectory；手工构造的档案可能没带目录，
+        // 此时回退到 options 的 MinecraftDirectory（与启动时实际使用的目录一致），不要把空路径交给 GetFullPath。
+        string primaryJarPath = string.IsNullOrWhiteSpace(profile.ClientJarVersionId) ||
+                                string.IsNullOrWhiteSpace(profile.ClientJarPath)
+            ? string.Empty
+            : Path.GetFullPath(profile.ClientJarPath);
+        if (string.IsNullOrWhiteSpace(primaryJarPath))
         {
-            versionName = profile.Id;
+            primaryJarPath = Path.Combine(minecraftDirectory, "versions", versionName, primaryJarName);
         }
 
         (string authPlayerName, string authUuid, string authAccessToken, string authSession, string clientId,
@@ -932,8 +1171,9 @@ public sealed class MinecraftArgumentBuilder
         {
             ["auth_player_name"] = authPlayerName,
             ["version_name"] = versionName,
-            ["game_directory"] = gameDirectory,
-            ["assets_root"] = assetsDirectory,
+            ["profile_name"] = string.IsNullOrWhiteSpace(options.LauncherName) ? "Minecraft" : options.LauncherName,
+            ["game_directory"] = resolvedGameDirectory,
+            ["assets_root"] = resolvedGameAssetsDirectory,
             ["assets_index_name"] = profile.AssetsId,
             ["auth_uuid"] = authUuid,
             ["auth_access_token"] = authAccessToken,
@@ -944,21 +1184,25 @@ public sealed class MinecraftArgumentBuilder
             ["version_type"] = profile.VersionType,
             ["user_properties"] = "{}",
             ["profile_properties"] = "{}",
-            ["game_assets"] = gameAssetsDirectory,
+            ["game_assets"] = resolvedGameAssetsDirectory,
             ["natives_directory"] = nativeDirectory,
             ["launcher_name"] = options.LauncherName,
             ["launcher_version"] = options.LauncherVersion,
             ["classpath"] = classpathValue,
             ["classpath_separator"] = Path.PathSeparator.ToString(),
             ["library_directory"] = librariesDirectory,
+            ["libraries_directory"] = librariesDirectory,
+            ["file_separator"] = Path.DirectorySeparatorChar.ToString(),
             ["resolution_width"] = options.WindowWidth.ToString(CultureInfo.InvariantCulture),
             ["resolution_height"] = options.WindowHeight.ToString(CultureInfo.InvariantCulture),
             ["path"] = logConfigPath,
-            ["primary_jar_name"] = versionName + ".jar",
+            ["primary_jar"] = primaryJarPath,
+            ["primary_jar_name"] = primaryJarName,
+            ["language"] = MinecraftLanguage.SystemLanguageTag,
         };
 
         Dictionary<string, bool> features = MinecraftRuleEvaluator.CreateDefaultFeatures(
-            options.WindowWidth > 0 && options.WindowHeight > 0);
+            options.WindowWidth > 0 && options.WindowHeight > 0 && supportsCustomResolution);
         // 用户配置参数始终单独读取：与版本 JSON 的 JVM 参数走同一套白名单策略。
         // 校验必须看整段参数（而不是逐个 token），才能分清"这是选项"还是"这是上一个选项的取值"。
         List<string> userJvmArguments = options.AdditionalJvmArguments.ToList();
@@ -997,6 +1241,20 @@ public sealed class MinecraftArgumentBuilder
         AppendEncodingArguments(result, userJvmArguments);
         result.AddRange(BuildTuningArguments(tuningMemoryMb, options.JvmTuning));
 
+        // 安全默认属性：所有版本（旧版/新版/Forge/NeoForge/Fabric）都加，用户显式配置了同名
+        // -D 属性时尊重用户（HMCL CommandBuilder.addDefault 语义）。这里放在用户参数之前，
+        // 用户后出现的同名属性仍然是最终生效值。
+        AppendSecurityDefaultJvmArguments(result, userJvmArguments, primaryJarPath);
+
+        bool legacyDefaults = profile.JvmArguments.Count == 0;
+        if (legacyDefaults)
+        {
+            // 旧版（没有 arguments.jvm）等价于 HMCL Arguments.DEFAULT_JVM_ARGUMENTS；
+            // 以前只加了 java.library.path，缺 Windows 转储路径 / Windows 10 兼容属性 / 启动器品牌。
+            // 必须放在用户参数前面：-D 同名属性后者生效，不能反过来覆盖用户显式设置。
+            AppendLegacyDefaultJvmArguments(result, userJvmArguments, nativeDirectory, options);
+        }
+
         result.AddRange(userJvmArguments);
 
         // additionalJvmArguments 是启动器内部注入的可信参数（authlib-injector 的 -javaagent:）：
@@ -1011,10 +1269,6 @@ public sealed class MinecraftArgumentBuilder
         {
             classpathDeclaredByProfile = AppendModernArguments(
                 result, profile.JvmArguments, features, placeholders, options, jvmWhitelist: true);
-        }
-        else
-        {
-            result.Add("-Djava.library.path=" + nativeDirectory);
         }
 
         // NeoForge / Forge 的 FML 要求 system property libraryDirectory 指向 libraries
@@ -1033,20 +1287,46 @@ public sealed class MinecraftArgumentBuilder
 
         result.Add(mainClass);
 
-        if (profile.GameArguments.Count > 0)
+        bool hasModernGameArguments = profile.GameArguments.Count > 0;
+        bool hasLegacyGameArguments = !string.IsNullOrWhiteSpace(profile.LegacyGameArguments);
+        if (!hasModernGameArguments && !hasLegacyGameArguments)
         {
-            AppendModernArguments(result, profile.GameArguments, features, placeholders);
+            throw new MinecraftLaunchException("版本配置没有可用的游戏启动参数。");
         }
-        else if (!string.IsNullOrWhiteSpace(profile.LegacyGameArguments))
+
+        // HMCL 同时追加 legacy minecraftArguments 与现代 arguments.game（旧版在前、现代在后）。
+        // 以前是二选一：同时带两者的整合包会静默丢掉其中一组游戏参数。
+        if (hasLegacyGameArguments)
         {
-            foreach (string argument in TokenizeLegacyArguments(profile.LegacyGameArguments))
+            foreach (string argument in TokenizeLegacyArguments(profile.LegacyGameArguments!))
             {
                 AppendResolvedArgument(result, argument, ReplacePlaceholders(argument, placeholders));
             }
         }
-        else
+
+        if (hasModernGameArguments)
         {
-            throw new MinecraftLaunchException("版本配置没有可用的游戏启动参数。");
+            AppendModernArguments(result, profile.GameArguments, features, placeholders);
+        }
+
+        // HMCL Arguments.DEFAULT_GAME_ARGUMENTS：宽高都 > 0 且版本支持（1.6 / 13w25a 起）时补
+        // --width/--height。旧版 JSON 没有这两个参数，界面设置的窗口大小一直不生效；
+        // 现代 JSON 自带该规则时上面已展开过，这里按结果去重，不重复添加。
+        if (options.WindowWidth > 0 && options.WindowHeight > 0 && supportsCustomResolution)
+        {
+            if (!result.Any(argument => string.Equals(argument, "--width", StringComparison.Ordinal) ||
+                                        argument.StartsWith("--width=", StringComparison.Ordinal)))
+            {
+                result.Add("--width");
+                result.Add(options.WindowWidth.ToString(CultureInfo.InvariantCulture));
+            }
+
+            if (!result.Any(argument => string.Equals(argument, "--height", StringComparison.Ordinal) ||
+                                        argument.StartsWith("--height=", StringComparison.Ordinal)))
+            {
+                result.Add("--height");
+                result.Add(options.WindowHeight.ToString(CultureInfo.InvariantCulture));
+            }
         }
 
         foreach (string argument in options.AdditionalGameArguments)
@@ -1063,6 +1343,69 @@ public sealed class MinecraftArgumentBuilder
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Log4Shell / JNDI 缓解与客户端 jar 定位属性。对 1.7–1.18 等仍可能带 log4j-core 的版本都有效；
+    /// log4j 2.15+ / 2.17+ 对未知属性无副作用。用户显式写了同名 -D 属性时不再追加。
+    /// </summary>
+    private static void AppendSecurityDefaultJvmArguments(
+        List<string> target,
+        IReadOnlyList<string> userArguments,
+        string primaryJarPath)
+    {
+        AddDefaultJvmProperty(target, userArguments, "java.rmi.server.useCodebaseOnly", "true");
+        AddDefaultJvmProperty(target, userArguments, "com.sun.jndi.rmi.object.trustURLCodebase", "false");
+        AddDefaultJvmProperty(target, userArguments, "com.sun.jndi.cosnaming.object.trustURLCodebase", "false");
+        AddDefaultJvmProperty(target, userArguments, "log4j2.formatMsgNoLookups", "true");
+        if (!string.IsNullOrWhiteSpace(primaryJarPath))
+        {
+            AddDefaultJvmProperty(target, userArguments, "minecraft.client.jar", primaryJarPath);
+        }
+    }
+
+    /// <summary>旧版版本 JSON（无 arguments.jvm）的默认 JVM 参数，对齐 HMCL Arguments.DEFAULT_JVM_ARGUMENTS。</summary>
+    private static void AppendLegacyDefaultJvmArguments(
+        List<string> target,
+        IReadOnlyList<string> userArguments,
+        string nativeDirectory,
+        MinecraftLaunchOptions options)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            if (!userArguments.Any(argument =>
+                    argument.StartsWith("-XX:HeapDumpPath", StringComparison.OrdinalIgnoreCase)))
+            {
+                target.Add("-XX:HeapDumpPath=MojangTricksIntelDriversForPerformance_javaw.exe_minecraft.exe.heapdump");
+            }
+
+            if (Environment.OSVersion.Version.Major >= 10)
+            {
+                // 旧版启动器按 Windows 10 上报，避免旧版 LWJGL/Forge 误判系统；用户显式覆盖时不加。
+                AddDefaultJvmProperty(target, userArguments, "os.name", "Windows 10");
+                AddDefaultJvmProperty(target, userArguments, "os.version", "10.0");
+            }
+        }
+
+        AddDefaultJvmProperty(target, userArguments, "java.library.path", nativeDirectory);
+        AddDefaultJvmProperty(target, userArguments, "minecraft.launcher.brand", options.LauncherName);
+        AddDefaultJvmProperty(target, userArguments, "minecraft.launcher.version", options.LauncherVersion);
+    }
+
+    /// <summary>addDefault：仅当用户参数里没有同名 -D 属性（前缀 -Dname=）时才追加。</summary>
+    private static void AddDefaultJvmProperty(
+        List<string> target,
+        IReadOnlyList<string> userArguments,
+        string property,
+        string value)
+    {
+        string prefix = "-D" + property + "=";
+        if (userArguments.Any(argument => argument.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        target.Add(prefix + value);
     }
 
     private static (string PlayerName, string Uuid, string AccessToken, string Session, string ClientId, string Xuid,
@@ -1223,12 +1566,6 @@ public sealed class MinecraftArgumentBuilder
         return null;
     }
 
-    private static string GetLegacyGameAssetsDirectory(string assetsDirectory, string assetsId)
-    {
-        string virtualDirectory = Path.Combine(assetsDirectory, "virtual", assetsId);
-        return Directory.Exists(virtualDirectory) ? virtualDirectory : assetsDirectory;
-    }
-
     private static bool AppendModernArguments(
         List<string> target,
         IReadOnlyList<JsonElement> elements,
@@ -1355,8 +1692,18 @@ public sealed class MinecraftArgumentBuilder
         }
     }
 
-    private static void EnsureAllowedJvmArgument(string argument, string source)
+    internal static void EnsureAllowedJvmArgument(string argument, string source)
     {
+        // @argfile 会被 Java 启动器展开成任意 JVM 参数（包括 -javaagent:），逐项白名单校验不到里面。
+        // 用户参数不会以 @ 开头进入这里（ValidateJvmArguments 只放行 '-' 开头的参数，裸 @file 会被拒绝），
+        // 所以这里拦到的是版本 JSON 自带的 @ 参数：默认拒绝，只有用户明确信任版本 JVM 参数时才放行。
+        if (argument.StartsWith("@", StringComparison.Ordinal))
+        {
+            throw new MinecraftLaunchException(
+                source + "包含 @argfile 参数：" + TruncateArgument(argument) +
+                "（Java 会展开其中的任意 JVM 参数，无法校验；已拒绝启动。确认版本来源可信可打开「信任版本自带的 JVM 参数」）。");
+        }
+
         // 不以 '-' 开头的是前面选项的取值（classpath、模块名、路径等），无可执行语义。
         if (argument.Length == 0 || argument[0] != '-')
         {
@@ -1445,8 +1792,10 @@ public sealed class JavaRuntimeLocator
         int? requiredMajorVersion,
         string runtimeDirectory,
         Action<string>? log = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? maximumMajorVersion = null)
     {
+        bool hasBounds = requiredMajorVersion is not null || maximumMajorVersion is not null;
         List<(string Path, bool Preferred)> candidates = BuildCandidates(configuredPath, runtimeDirectory);
         List<(string Path, int MajorVersion, int Index, bool Preferred)> probed = [];
         HashSet<string> visitedPaths = new(StringComparer.OrdinalIgnoreCase);
@@ -1467,7 +1816,7 @@ public sealed class JavaRuntimeLocator
             }
 
             string fullPath = Path.GetFullPath(expanded);
-            if (requiredMajorVersion is null)
+            if (!hasBounds)
             {
                 return fullPath;
             }
@@ -1479,57 +1828,54 @@ public sealed class JavaRuntimeLocator
             }
         }
 
-        if (requiredMajorVersion is null)
+        if (!hasBounds)
         {
             throw new MinecraftLaunchException(
                 "未找到可用的 Java 运行时。请打开启动器「设置 → Java 运行时」，点「自动检索」扫描本机，或「添加」选择 java.exe。" +
                 "（高级：也可配置 JAVA_HOME / MOFUCORE_JAVA 环境变量）");
         }
 
-        int required = requiredMajorVersion.Value;
+        string requirement = DescribeRequirement(requiredMajorVersion, maximumMajorVersion);
+        List<JavaSelectionCandidate> selectionCandidates = probed
+            .Select(item => new JavaSelectionCandidate(item.Path, item.MajorVersion, item.Preferred, item.Index))
+            .ToList();
+        string? selected = JavaCompatibility.SelectExecutable(
+            selectionCandidates, requiredMajorVersion, maximumMajorVersion);
+        if (selected is not null)
+        {
+            return selected;
+        }
+
         if (probed.Count == 0)
         {
             throw new MinecraftLaunchException(
-                $"启动该版本需要 Java {required}，但本机没有检测到任何 Java。" +
+                $"启动该版本需要兼容的 Java 运行时（{requirement}），但本机没有检测到任何 Java。" +
                 "请打开启动器「设置 → Java 运行时」，点「自动检索」或「添加」选择 java.exe；" +
                 "保持联网时启动器也会在启动前自动下载所需运行时。（高级：也可配置 JAVA_HOME / MOFUCORE_JAVA）");
         }
 
-        // 主版本精确匹配：避免用 Java 25 启动要求 Java 17 的旧加载器
-        foreach ((string path, int majorVersion, int _, bool preferred) in probed
-                     .OrderBy(item => item.MajorVersion)
-                     .ThenByDescending(item => item.Preferred)
-                     .ThenBy(item => item.Index))
-        {
-            if (majorVersion == required)
-            {
-                return path;
-            }
-        }
-
-        foreach ((string path, int majorVersion, int _, bool preferred) in probed)
-        {
-            if (preferred && majorVersion >= required)
-            {
-                return path;
-            }
-        }
-
-        foreach ((string path, int majorVersion, int _, bool _) in probed.OrderBy(item => item.MajorVersion))
-        {
-            if (majorVersion >= required)
-            {
-                return path;
-            }
-        }
-
         string detected = string.Join("、", probed.Select(item => item.MajorVersion).Distinct().OrderBy(value => value));
-        string message = $"启动该版本需要 Java {required}，但本机只检测到：Java {detected}。" +
-                         $"请打开启动器「设置 → Java 运行时」添加一个 Java {required}；" +
+        string message = $"启动该版本需要兼容的 Java 运行时（{requirement}），但本机只检测到：Java {detected}。" +
+                         $"请打开启动器「设置 → Java 运行时」添加一个符合要求的 Java（{requirement}）；" +
                          "若本机确实没有，检查网络后重新启动，启动器会尝试自动下载所需运行时。" +
                          "（高级：也可配置 JAVA_HOME / MOFUCORE_JAVA）";
         log?.Invoke(message);
         throw new MinecraftLaunchException(message);
+    }
+
+    /// <summary>把 Java 版本上下限描述成可读文案，供启动日志与错误提示复用。</summary>
+    internal static string DescribeRequirement(int? minimumMajor, int? maximumMajor)
+    {
+        if (minimumMajor is int minimum && maximumMajor is int maximum)
+        {
+            if (minimum == maximum) return $"Java {minimum}";
+            if (minimum > maximum) return $"Java {minimum}（但该版本最高仅支持 Java {maximum}）";
+            return $"Java {minimum}–{maximum}（优先 Java {minimum}）";
+        }
+
+        if (minimumMajor is int minimumOnly) return $"Java {minimumOnly} 或更高版本";
+        if (maximumMajor is int maximumOnly) return $"不高于 Java {maximumOnly}（推荐 Java {maximumOnly}）";
+        return "任意 Java 运行时";
     }
 
     public static Task<int?> TryGetJavaMajorVersionAsync(string javaExecutable,
@@ -1826,6 +2172,25 @@ public static class MinecraftLanguage
     public static string SystemLanguageCode()
     {
         return CodeForLocale(ReadSystemLocale());
+    }
+
+    /// <summary>
+    /// HMCL ${language} 占位符：系统区域设置转 BCP-47 语言标签（如 zh-CN、en-US），
+    /// 供 Forge/NeoForge/Fabric 的 -Duser.language / -Duser.country 等参数使用。
+    /// </summary>
+    public static string SystemLanguageTag
+    {
+        get
+        {
+            string locale = ReadSystemLocale();
+            if (locale.Length > 0)
+            {
+                return locale.Replace('_', '-');
+            }
+
+            string name = CultureInfo.CurrentUICulture.Name;
+            return name.Length > 0 ? name : "en-US";
+        }
     }
 
     public static string CodeForLocale(string locale)

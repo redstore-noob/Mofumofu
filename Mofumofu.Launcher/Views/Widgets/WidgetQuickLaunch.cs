@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MofuCore.Launch;
 using Mofumofu.Launcher.Services;
 using L = Mofumofu.Launcher.Localization.Localization;
 
@@ -51,14 +52,9 @@ internal static class WidgetQuickLaunch
     /// </summary>
     public static void LaunchWorld(string? instanceId, string worldName, string? gameVersion, string successToast)
     {
-        string? version = gameVersion;
-        if (string.IsNullOrWhiteSpace(version) && string.IsNullOrWhiteSpace(instanceId))
-        {
-            // 共享存档归属当前选中的实例：用实例 id 粗略判断版本能力。
-            version = GameState.SelectedVersion;
-        }
-
-        var arguments = BuildWorldArguments(worldName, version);
+        // 实例存档直接带真实 Minecraft 版本（DisplayVersion）；共享存档没有归属实例，未知版本按旧版处理，
+        // 只做普通启动，不再把实例 id 当版本号猜 quick-play 能力。
+        var arguments = BuildWorldArguments(worldName, gameVersion);
         Launch(instanceId, arguments, arguments.Count > 0
             ? successToast
             : L.T("Home.QuickPlay.Unsupported",
@@ -66,36 +62,13 @@ internal static class WidgetQuickLaunch
     }
 
     /// <summary>
-    /// 直达单个存档的游戏参数：Minecraft 1.20 起支持 --quickPlaySingle &lt;世界名&gt;。
+    /// 直达单个存档的游戏参数：Minecraft 1.20（含快照 23w14a）起支持 --quickPlaySingleplayer &lt;世界文件夹名&gt;。
     /// 更早的版本没有这个开关，硬塞进去原版会拒绝启动，所以按版本退回「只启动实例」。
     /// </summary>
     public static IReadOnlyList<string> BuildWorldArguments(string worldName, string? gameVersion)
-    {
-        if (string.IsNullOrWhiteSpace(worldName)) return [];
-        if (!SupportsQuickPlay(gameVersion)) return [];
+        => GameLaunch.BuildWorldArguments(worldName, gameVersion);
 
-        return ["--quickPlaySingle", worldName.Trim()];
-    }
-
-    /// <summary>该版本是否支持 --quickPlaySingle（1.20 起才有「快速进入单人游戏」）。</summary>
+    /// <summary>该版本是否支持 quick-play 参数（1.20 / 23w14a 起）。</summary>
     public static bool SupportsQuickPlay(string? gameVersion)
-    {
-        if (string.IsNullOrWhiteSpace(gameVersion)) return true;
-
-        ReadOnlySpan<char> span = gameVersion.AsSpan().Trim();
-        int dot = span.IndexOf('.');
-        if (dot <= 0) return true;
-
-        if (!int.TryParse(span[..dot], out int major)) return true;
-
-        int minor = 0;
-        int index = dot + 1;
-        while (index < span.Length && char.IsDigit(span[index]))
-        {
-            minor = minor * 10 + (span[index] - '0');
-            index++;
-        }
-
-        return major > 1 || (major == 1 && minor >= 20);
-    }
+        => MinecraftVersionRules.SupportsQuickPlay(gameVersion);
 }

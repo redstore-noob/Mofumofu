@@ -323,7 +323,11 @@ public sealed class LaunchProgress
         FailStage(running?.Id ?? "verify", message);
     }
 
-    public void FailStage(string stageId, string message)
+    /// <summary>
+    /// 标记阶段失败并结束本次运行。游戏进程已启动后再失败的场景（如异常退出）应传入
+    /// <paramref name="exitCode"/>，这样 LaunchController 只展示崩溃分析弹窗，不再叠加通用失败弹窗。
+    /// </summary>
+    public void FailStage(string stageId, string message, int? exitCode = null)
     {
         if (!IsRunning) return;
         LaunchStage? stage = _stages.FirstOrDefault(item => string.Equals(item.Id, stageId, StringComparison.OrdinalIgnoreCase));
@@ -336,7 +340,7 @@ public sealed class LaunchProgress
             }
         }
         WriteLog(LaunchLogLevel.Error, L.T("Launch.Log.Real.Failed", "[launcher] 启动失败：{0}", message));
-        FinishRun(false, false, null, message, _stopwatch.Elapsed);
+        FinishRun(false, false, exitCode, message, _stopwatch.Elapsed);
     }
 
     internal void ReportStage(string stageId, double progress, string? detail = null, LaunchStageState state = LaunchStageState.Running)
@@ -519,7 +523,10 @@ public sealed class LaunchProgress
                 return;
             }
 
-            if (exitCode == 0)
+            // 退出语义对齐 HMCL ExitWaiter：退出码 0 不一定是正常退出——
+            // LaunchWrapper 等加载器会吞掉异常后以 0 退出，日志里会留下崩溃标记。
+            LaunchExitKind exitKind = result.ExitKind;
+            if (exitKind == LaunchExitKind.Normal)
             {
                 MarkStage("process", L.T("Launch.Detail.ProcessExit", "游戏进程已退出"));
                 MarkStage("window", L.T("Launch.Detail.WindowClosed", "游戏窗口已正常关闭"));
@@ -527,9 +534,17 @@ public sealed class LaunchProgress
                 return;
             }
 
-            string crashSummary = DiagnoseCrash(options, exitCode);
-            MarkStage("process", L.T("Launch.Detail.ProcessCrash", "游戏进程异常退出（exit {0}）", exitCode));
-            FailStage("window", crashSummary);
+            string crashSummary = DiagnoseCrash(options, exitCode, exitKind);
+            string stageDetail = exitKind switch
+            {
+                LaunchExitKind.JvmError => L.T("Launch.Detail.ProcessJvmFail", "Java 虚拟机启动失败（exit {0}）", exitCode),
+                LaunchExitKind.Killed => L.T("Launch.Detail.ProcessKilled", "游戏进程被强制终止（exit {0}）", exitCode),
+                _ when exitCode == 0 =>
+                    L.T("Launch.Detail.ProcessCrashMarker", "游戏进程已退出（日志检测到崩溃标记）"),
+                _ => L.T("Launch.Detail.ProcessCrash", "游戏进程异常退出（exit {0}）", exitCode),
+            };
+            MarkStage("process", stageDetail);
+            FailStage("window", crashSummary, exitCode);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -622,9 +637,15 @@ public sealed class LaunchProgress
         }
     }
 
-    private string DiagnoseCrash(MinecraftLaunchOptions options, int exitCode)
+    private string DiagnoseCrash(MinecraftLaunchOptions options, int exitCode, LaunchExitKind exitKind)
     {
-        string message = L.T("Launch.Log.Crash.Exit", "游戏异常退出（exit {0}）", exitCode);
+        string message = exitKind switch
+        {
+            LaunchExitKind.JvmError => L.T("Launch.Log.Crash.JvmExit", "Java 虚拟机启动失败（exit {0}）", exitCode),
+            LaunchExitKind.Killed => L.T("Launch.Log.Crash.Killed", "游戏进程被强制终止（exit {0}）", exitCode),
+            _ when exitCode == 0 => L.T("Launch.Log.Crash.MarkerExit", "游戏异常退出（日志中检测到崩溃信息）"),
+            _ => L.T("Launch.Log.Crash.Exit", "游戏异常退出（exit {0}）", exitCode),
+        };
         try
         {
             string gameDirectory = string.IsNullOrWhiteSpace(options.GameDirectory)

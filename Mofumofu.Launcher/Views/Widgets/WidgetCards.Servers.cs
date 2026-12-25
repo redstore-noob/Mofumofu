@@ -34,10 +34,11 @@ internal static partial class WidgetCards
             actions,
             rowsHost);
 
-        void JoinWith(QuickServerEntry server, string instanceId)
+        void JoinWith(QuickServerEntry server, string instanceId, string? gameVersion)
         {
             var (host, port) = ServerListPing.ParseAddress(server.Address);
-            var arguments = GameLaunch.BuildServerArguments(host, port);
+            // 按实例真实 Minecraft 版本选参数：1.20+ 用 quick-play，老版本退回 --server/--port。
+            var arguments = GameLaunch.BuildServerArguments(host, port, gameVersion);
             WidgetQuickLaunch.Launch(
                 instanceId,
                 arguments,
@@ -138,7 +139,7 @@ internal static partial class WidgetCards
                     choose.Click += (_, _) =>
                     {
                         MofuPopover.Close(panel);
-                        JoinWith(server, instance.Id);
+                        JoinWith(server, instance.Id, instance.DisplayVersion);
                     };
                     list.Children.Add(choose);
                 }
