@@ -9,6 +9,7 @@ using System.Text.Json.Serialization;
 using MofuCore;
 
 using MofuCore.Config;
+using MofuCore.Download.Cache;
 namespace MofuCore.Download.Minecraft;
 
 public sealed class DownloadSource
@@ -80,6 +81,9 @@ public static class DownloadSourceProvider
     }
 
     internal static HttpClient Http => _testHttp ?? Client;
+
+    /// <summary>是否处于测试注入 HTTP 客户端的状态（用于让元数据缓存落到测试目录、避免污染真实用户缓存）。</summary>
+    internal static bool IsTestHttp => _testHttp is not null;
 
     /// <summary>仅供测试替换 HTTP 客户端，避免依赖网络或真实下载源。</summary>
     internal static void SetHttpForTests(HttpClient? client)
@@ -156,6 +160,123 @@ public static class DownloadSourceProvider
         return ReplaceBaseUrl(officialUrl, fallback);
     }
 
+    /// <summary>
+    /// 单个资源（库 / 资源对象 / 版本 JSON / 资源索引等）的完整候选地址链，按优先级排列并去重：
+    /// 当前主源 → 用户配置的回退源 → 内置互备（官方 ←→ BMCLAPI）→ Maven Central 的国内公共镜像。
+    /// 用户把回退源显式设为 none（<see cref="Fallback"/> 为 null）时不追加内置互备，尊重用户选择。
+    /// 仅返回 https 地址；调用方仍应逐个做主机白名单校验（文件下载在 FastDownloader 内做）。
+    /// </summary>
+    public static IReadOnlyList<string> GetCandidateUrls(string officialUrl)
+    {
+        List<string> candidates = [];
+        if (string.IsNullOrWhiteSpace(officialUrl)) return candidates;
+
+        void Add(string? url)
+        {
+            string trimmed = (url ?? string.Empty).Trim();
+            if (trimmed.Length == 0 || !trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return;
+            foreach (string existing in candidates)
+            {
+                if (string.Equals(existing, trimmed, StringComparison.OrdinalIgnoreCase)) return;
+            }
+            candidates.Add(trimmed);
+        }
+
+        Add(Resolve(officialUrl));
+        Add(ResolveFallback(officialUrl));
+
+        // 内置互备：即使主源与用户回退源都不可用（或用户把回退源设成了另一个自定义源），
+        // 仍能落到官方 / BMCLAPI 这两个内置源之一。
+        if (Fallback is not null)
+        {
+            Add(officialUrl);
+            Add(ReplaceBaseUrl(officialUrl, DownloadSources.Bmcl));
+            Add(ReplaceBaseUrl(officialUrl, DownloadSources.Official));
+            // 地址本身已是 BMCLAPI 镜像时（例如从 BMCLAPI 清单里拿到的版本 JSON / 资源索引地址），补齐回官方地址。
+            foreach (string counterpart in GetOfficialCounterparts(officialUrl)) Add(counterpart);
+        }
+
+        // Maven Central 上的第三方库：追加腾讯云 / 阿里云公共镜像（仅对 Maven Central 地址生效）。
+        foreach (string mirror in GetMavenCentralMirrorCandidates(officialUrl)) Add(mirror);
+        return candidates;
+    }
+
+    private const string BmclApiRoot = "https://bmclapi2.bangbang93.com/";
+
+    /// <summary>把 BMCLAPI 镜像地址反向映射回官方 / 上游地址，用于「地址本身已指向镜像」时的回退。</summary>
+    private static IEnumerable<string> GetOfficialCounterparts(string mirrorUrl)
+    {
+        if (!mirrorUrl.StartsWith(BmclApiRoot, StringComparison.OrdinalIgnoreCase)) yield break;
+        string path = mirrorUrl[BmclApiRoot.Length..];
+        if (path.StartsWith("mc/game/", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("v1/packages/", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return "https://piston-meta.mojang.com/" + path;
+            yield break;
+        }
+        if (path.StartsWith("v1/objects/", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return "https://piston-data.mojang.com/" + path;
+            yield break;
+        }
+        if (path.StartsWith("assets/", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return "https://resources.download.minecraft.net/" + path["assets/".Length..];
+            yield break;
+        }
+        if (path.StartsWith("fabric-meta/", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return "https://meta.fabricmc.net/" + path["fabric-meta/".Length..];
+            yield break;
+        }
+        if (path.StartsWith("quilt-meta/", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return "https://meta.quiltmc.org/" + path["quilt-meta/".Length..];
+            yield break;
+        }
+        if (path.StartsWith("maven/", StringComparison.OrdinalIgnoreCase))
+        {
+            string relative = path["maven/".Length..];
+            if (relative.StartsWith("net/neoforged/", StringComparison.OrdinalIgnoreCase))
+                yield return "https://maven.neoforged.net/releases/" + relative;
+            else if (relative.StartsWith("net/minecraftforge/", StringComparison.OrdinalIgnoreCase))
+                yield return "https://maven.minecraftforge.net/" + relative;
+            else if (relative.StartsWith("net/fabricmc/", StringComparison.OrdinalIgnoreCase))
+                yield return "https://maven.fabricmc.net/" + relative;
+            else if (relative.StartsWith("org/quiltmc/", StringComparison.OrdinalIgnoreCase))
+                yield return "https://maven.quiltmc.org/repository/release/" + relative;
+            else
+                yield return "https://libraries.minecraft.net/" + relative;
+            yield break;
+        }
+    }
+
+    private static readonly string[] MavenCentralOrigins =
+    [
+        "https://repo1.maven.org/maven2/",
+        "https://repo.maven.apache.org/maven2/",
+    ];
+
+    private static readonly string[] MavenCentralMirrors =
+    [
+        ApiEndpoints.TencentMavenMirror,
+        ApiEndpoints.AliyunMavenMirror,
+    ];
+
+    private static IEnumerable<string> GetMavenCentralMirrorCandidates(string rawUrl)
+    {
+        foreach (string origin in MavenCentralOrigins)
+        {
+            if (!rawUrl.StartsWith(origin, StringComparison.OrdinalIgnoreCase)) continue;
+            string relative = rawUrl[origin.Length..];
+            foreach (string mirror in MavenCentralMirrors)
+            {
+                yield return mirror.TrimEnd('/') + "/" + relative;
+            }
+            yield break;
+        }
+    }
+
     public static async Task<string> GetStringAsync(string officialUrl, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
         byte[] payload = await GetBytesAsync(officialUrl, timeout, cancellationToken).ConfigureAwait(false);
@@ -164,33 +285,21 @@ public static class DownloadSourceProvider
 
     public static async Task<byte[]> GetBytesAsync(string officialUrl, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
-        string primaryUrl = EnsureHttps(Resolve(officialUrl));
-        string? fallbackUrl = ResolveFallback(officialUrl);
-        if (fallbackUrl is not null)
+        _ = EnsureHttps(Resolve(officialUrl));
+        IReadOnlyList<string> candidates = GetCandidateUrls(officialUrl);
+        if (candidates.Count == 0)
         {
-            fallbackUrl = EnsureHttps(fallbackUrl);
-            if (string.Equals(fallbackUrl, primaryUrl, StringComparison.OrdinalIgnoreCase)) fallbackUrl = null;
+            // EnsureHttps 已校验主地址；这里仅用于兜底极端情况（候选全被过滤）。
+            throw new InvalidOperationException($"获取下载内容失败（{officialUrl}）：没有可用的下载地址");
         }
 
-        Exception? primaryError = null;
-        try
-        {
-            return await GetBytesOnceAsync(primaryUrl, timeout ?? TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception e)
-        {
-            primaryError = e;
-        }
-
-        if (fallbackUrl is not null)
+        TimeSpan attemptTimeout = timeout ?? TimeSpan.FromSeconds(30);
+        List<string> errors = [];
+        foreach (string url in candidates)
         {
             try
             {
-                return await GetBytesOnceAsync(fallbackUrl, timeout ?? TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
+                return await GetBytesOnceAsync(url, attemptTimeout, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -198,11 +307,16 @@ public static class DownloadSourceProvider
             }
             catch (Exception e)
             {
-                throw new InvalidOperationException($"下载源均不可用（{primaryError?.Message}；回退源：{e.Message}）。", e);
+                errors.Add($"{url}: {e.Message}");
             }
         }
 
-        throw new InvalidOperationException($"获取下载内容失败（{primaryUrl}）：{primaryError?.Message}", primaryError);
+        string detail = string.Join("；", errors);
+        if (candidates.Count > 1)
+        {
+            throw new InvalidOperationException($"下载源均不可用（已尝试 {candidates.Count} 个地址）：{detail}");
+        }
+        throw new InvalidOperationException($"获取下载内容失败（{candidates[0]}）：{detail}");
     }
 
     public static Task<byte[]> GetBytesDirectAsync(
@@ -244,11 +358,11 @@ public static class DownloadSourceProvider
     public static async Task<IReadOnlyList<SourceLatency>> MeasureLatenciesAsync(CancellationToken cancellationToken = default)
     {
         IReadOnlyList<DownloadSource> sources = DownloadSources.All;
+        int[] latencies = await Task.WhenAll(sources.Select(source => MeasureLatencyAsync(source, cancellationToken))).ConfigureAwait(false);
         List<SourceLatency> results = new(sources.Count);
-        foreach (DownloadSource source in sources)
+        for (int i = 0; i < sources.Count; i++)
         {
-            int latency = await MeasureLatencyAsync(source, cancellationToken).ConfigureAwait(false);
-            results.Add(new SourceLatency(source.Name, latency));
+            results.Add(new SourceLatency(sources[i].Name, latencies[i]));
         }
         return results;
     }
@@ -315,6 +429,9 @@ public static class DownloadSourceProvider
         AddEndpoint(ApiEndpoints.ForgeFiles);
         AddEndpoint(ApiEndpoints.NeoForgeMaven);
         AddEndpoint(ApiEndpoints.BmclApi);
+        AddEndpoint(ApiEndpoints.MavenCentral);
+        AddEndpoint(ApiEndpoints.TencentMavenMirror);
+        AddEndpoint(ApiEndpoints.AliyunMavenMirror);
         AddEndpoint(ApiEndpoints.GitHubApi);
         AddEndpoint(ApiEndpoints.ModrinthApi);
         AddEndpoint(ApiEndpoints.OptiFine);
@@ -488,6 +605,18 @@ public static class DownloadSettings
         get => DownloadSpeedLimiter.Kbps;
         set => DownloadSpeedLimiter.SetKbps(value);
     }
+
+    /// <summary>
+    /// 元数据（版本清单 / 版本 JSON / 资源索引）磁盘缓存根目录；为空时由
+    /// <see cref="Cache.DownloadMetadataCache.ResolveDefaultRoot"/> 选择默认位置（LocalApplicationData/Mofumofu/cache/meta）。
+    /// </summary>
+    public static string MetadataCacheDirectory { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 是否启用内容寻址缓存（&lt;gameDir&gt;/cache/files）。默认开启；关闭后每次安装都从网络下载，
+    /// 仅用于测试或排查缓存问题时。
+    /// </summary>
+    public static bool ContentAddressedCacheEnabled { get; set; } = true;
 }
 
 public sealed class MinecraftDownloadInfo
@@ -692,7 +821,7 @@ public sealed record MinecraftSmallFileJob(
 
 public static class MinecraftFileHash
 {
-    public static bool IsSha1(string value) => IsHexDigest(value, 40);
+    public static bool IsSha1(string? value) => IsHexDigest(value, 40);
 
     public static bool IsHexDigest(string? value, int hexLength)
     {
@@ -851,7 +980,7 @@ public sealed class MinecraftDownload
         Directory.CreateDirectory(versionsDirectory);
 
         Report(progress, 1, StageNames[0], $"正在读取 Minecraft {versionId} 的版本描述", 0, 0, 0, 0, 0);
-        byte[] metadataBytes = await DownloadSourceProvider.GetBytesAsync(metadataUrl, null, cancellationToken).ConfigureAwait(false);
+        byte[] metadataBytes = (await FetchVersionMetadataAsync(metadataUrl, cancellationToken).ConfigureAwait(false)).Content;
         await InstallFromMetadataBytesAsync(versionId, metadataBytes, progress, cancellationToken, pauseGate).ConfigureAwait(false);
     }
 
@@ -903,6 +1032,8 @@ public sealed class MinecraftDownload
 
         if (assetIndexFile is not null)
         {
+            // 资源索引是元数据：优先走带磁盘缓存 / ETag 304 / 离线回退的元数据通道预取；失败再退回常规下载阶段。
+            await TryPrefetchAssetIndexAsync(assetIndexFile, cancellationToken).ConfigureAwait(false);
             await DownloadStageAsync(5, StageNames[4], [assetIndexFile], progress, counters, started, cancellationToken, pauseGate).ConfigureAwait(false);
         }
         if (loggingFile is not null)
@@ -1244,7 +1375,7 @@ public sealed class MinecraftDownload
                 }
 
                 status?.Report($"正在补全缺失的版本配置：{currentId}.json…");
-                byte[] payload = await DownloadSourceProvider.GetBytesAsync(url, null, cancellationToken).ConfigureAwait(false);
+                byte[] payload = (await FetchVersionMetadataAsync(url, cancellationToken).ConfigureAwait(false)).Content;
                 json = ParseVersionJson(payload, currentId);
                 Directory.CreateDirectory(Path.GetDirectoryName(localPath)!);
                 await WriteAllBytesAtomicallyAsync(localPath, payload, cancellationToken).ConfigureAwait(false);
@@ -1534,6 +1665,119 @@ public sealed class MinecraftDownload
         return files;
     }
 
+    private static readonly TimeSpan VersionMetadataFreshFor = TimeSpan.FromHours(6);
+    private static readonly TimeSpan VersionMetadataMaxStale = TimeSpan.FromDays(90);
+    private static readonly TimeSpan VersionMetadataAttemptTimeout = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan AssetIndexMetadataFreshFor = TimeSpan.FromHours(12);
+    private static readonly TimeSpan AssetIndexMetadataMaxStale = TimeSpan.FromDays(90);
+    private static readonly TimeSpan AssetIndexMetadataAttemptTimeout = TimeSpan.FromSeconds(20);
+
+    /// <summary>最近一次版本 JSON 获取的来源（网络 / 磁盘缓存 / 304 续期 / 离线回退）。</summary>
+    public MetadataFetchResult? LastVersionMetadata { get; private set; }
+
+    private string MetadataCacheRoot => Path.Combine(MinecraftDirectory, "cache", "meta");
+
+    private async Task<MetadataFetchResult> FetchVersionMetadataAsync(string metadataUrl, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<string> candidates = DownloadSourceProvider.GetCandidateUrls(metadataUrl);
+        if (candidates.Count == 0)
+        {
+            byte[] fallback = await DownloadSourceProvider.GetBytesAsync(metadataUrl, null, cancellationToken).ConfigureAwait(false);
+            MetadataFetchResult direct = new(fallback, MetadataCacheStatus.Network, DateTimeOffset.UtcNow, null, null, metadataUrl);
+            LastVersionMetadata = direct;
+            return direct;
+        }
+
+        try
+        {
+            MetadataFetchResult result = await DownloadMetadataCache.FetchAsync(candidates, new MetadataCacheOptions
+            {
+                FreshFor = VersionMetadataFreshFor,
+                AttemptTimeout = VersionMetadataAttemptTimeout,
+                MaxStale = VersionMetadataMaxStale,
+                Validator = LooksLikeVersionJson,
+            }, MetadataCacheRoot, cancellationToken).ConfigureAwait(false);
+            LastVersionMetadata = result;
+            return result;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new InvalidOperationException($"获取版本描述失败（{metadataUrl}）：{e.Message}", e);
+        }
+    }
+
+    private static bool LooksLikeVersionJson(byte[] payload)
+    {
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(payload);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return false;
+            JsonElement root = doc.RootElement;
+            return root.TryGetProperty("mainClass", out _) ||
+                   root.TryGetProperty("libraries", out _) ||
+                   root.TryGetProperty("assetIndex", out _) ||
+                   root.TryGetProperty("inheritsFrom", out _) ||
+                   (root.TryGetProperty("id", out JsonElement id) && id.ValueKind == JsonValueKind.String);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool LooksLikeAssetIndex(byte[] payload)
+    {
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(payload);
+            return doc.RootElement.ValueKind == JsonValueKind.Object &&
+                   doc.RootElement.TryGetProperty("objects", out JsonElement objects) &&
+                   objects.ValueKind == JsonValueKind.Object;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private async Task TryPrefetchAssetIndexAsync(MinecraftDownloadFile assetIndexFile, CancellationToken cancellationToken)
+    {
+        if (!MinecraftFileHash.IsSha1(assetIndexFile.Sha1)) return;
+        IReadOnlyList<string> candidates = DownloadSourceProvider.GetCandidateUrls(assetIndexFile.Url);
+        if (candidates.Count == 0) return;
+
+        try
+        {
+            MetadataFetchResult result = await DownloadMetadataCache.FetchAsync(candidates, new MetadataCacheOptions
+            {
+                FreshFor = AssetIndexMetadataFreshFor,
+                AttemptTimeout = AssetIndexMetadataAttemptTimeout,
+                MaxStale = AssetIndexMetadataMaxStale,
+                Validator = LooksLikeAssetIndex,
+            }, MetadataCacheRoot, cancellationToken).ConfigureAwait(false);
+            byte[] payload = result.Content;
+            if (payload.Length == 0) return;
+            if (assetIndexFile.Size > 0 && payload.Length != assetIndexFile.Size) return;
+            string actual = Convert.ToHexStringLower(SHA1.HashData(payload));
+            if (!string.Equals(actual, assetIndexFile.Sha1!.Trim(), StringComparison.OrdinalIgnoreCase)) return;
+            string? directory = Path.GetDirectoryName(assetIndexFile.TargetPath);
+            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            await WriteAllBytesAtomicallyAsync(assetIndexFile.TargetPath, payload, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            // 预取失败（离线且无缓存 / 校验不符）时退回常规下载阶段，由它给出最终错误。
+        }
+    }
+
     private async Task DownloadStageAsync(
         int stageIndex,
         string stageName,
@@ -1570,7 +1814,7 @@ public sealed class MinecraftDownload
                     long reused = await DownloadOneFileAsync(captured, counters.AddProgressBytes, () =>
                     {
                         ReportThrottled(progress, stageIndex, stageName, captured, active, counters, started);
-                    }, cancellationToken, pauseGate).ConfigureAwait(false);
+                    }, cancellationToken, pauseGate, MinecraftDirectory).ConfigureAwait(false);
                     if (reused > 0) counters.AddCompleted(reused);
                     counters.IncrementCompletedFiles();
                 }
@@ -1631,7 +1875,8 @@ public sealed class MinecraftDownload
         Action<long> addProgressBytes,
         Action? reportProgress,
         CancellationToken cancellationToken,
-        PauseGate? pauseGate)
+        PauseGate? pauseGate,
+        string? cacheGameDirectory = null)
     {
         if (await IsExistingFileValidAsync(file, cancellationToken).ConfigureAwait(false))
         {
@@ -1640,16 +1885,40 @@ public sealed class MinecraftDownload
             return info.Exists ? info.Length : 0;
         }
 
+        // 内容寻址缓存命中：目标文件缺失/损坏但 <gameDir>/cache/files 里已有校验过的同哈希文件时直接本地复制，零网络。
+        if (cacheGameDirectory is not null &&
+            DownloadSettings.ContentAddressedCacheEnabled &&
+            ContentAddressedCache.IsSupportedHash(file.Sha1))
+        {
+            try
+            {
+                ContentAddressedCache cache = ContentAddressedCache.ForGameDirectory(cacheGameDirectory);
+                if (cache.TryCopyTo(file.Sha1, file.TargetPath) &&
+                    await IsExistingFileValidAsync(file, cancellationToken).ConfigureAwait(false))
+                {
+                    if (file.Size > 0) return file.Size;
+                    FileInfo cachedInfo = new(file.TargetPath);
+                    return cachedInfo.Exists ? cachedInfo.Length : 0;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                // 缓存只是加速层：命中失败继续走网络下载。
+            }
+        }
+
         string directory = Path.GetDirectoryName(file.TargetPath) ?? string.Empty;
         if (directory.Length > 0) Directory.CreateDirectory(directory);
         string temporaryPath = file.TargetPath + TemporarySuffix;
 
-        string resolvedUrl = DownloadSourceProvider.Resolve(file.Url);
-        List<string> urls = [resolvedUrl];
-        string? fallback = DownloadSourceProvider.ResolveFallback(file.Url);
-        if (fallback is not null && !string.Equals(fallback, resolvedUrl, StringComparison.OrdinalIgnoreCase))
+        List<string> urls = [.. DownloadSourceProvider.GetCandidateUrls(file.Url)];
+        if (urls.Count == 0)
         {
-            urls.Add(fallback);
+            urls.Add(DownloadSourceProvider.Resolve(file.Url));
         }
 
         Exception? lastError = null;
@@ -1685,6 +1954,20 @@ public sealed class MinecraftDownload
                     }, reportProgress, watchdog, attemptCts.Token, pauseGate, file.Sha1).ConfigureAwait(false);
                     watchdog.Touch();
                     await ValidateTemporaryFileAsync(file, temporaryPath, cancellationToken).ConfigureAwait(false);
+                    if (cacheGameDirectory is not null &&
+                        DownloadSettings.ContentAddressedCacheEnabled &&
+                        ContentAddressedCache.IsSupportedHash(file.Sha1))
+                    {
+                        try
+                        {
+                            // 校验通过后写入内容寻址缓存，后续安装 / 修复可直接本地命中。
+                            ContentAddressedCache.ForGameDirectory(cacheGameDirectory).TryStoreFile(temporaryPath, file.Sha1);
+                        }
+                        catch
+                        {
+                            // 缓存写入失败不影响本次安装。
+                        }
+                    }
                     File.Move(temporaryPath, file.TargetPath, true);
                     return 0;
                 }
@@ -1827,7 +2110,7 @@ public sealed class MinecraftDownload
         {
             throw new InvalidOperationException($"找不到版本配置：{localPath}");
         }
-        byte[] payload = await DownloadSourceProvider.GetBytesAsync(url, null, cancellationToken).ConfigureAwait(false);
+        byte[] payload = (await FetchVersionMetadataAsync(url, cancellationToken).ConfigureAwait(false)).Content;
         return ParseVersionJson(payload, versionId);
     }
 

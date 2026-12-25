@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -164,11 +164,13 @@ public partial class OobeWindow : NekoWindow
 
         PanelBlurToggle.IsChecked = settings.PanelBlur;
 
-        // 自定义源需要填地址，留给设置页；向导里只在镜像 / 官方之间选。
-        DownloadSourceCombo.SelectedIndex =
-            string.Equals(settings.DownloadSource, DownloadSourceSettings.Official, StringComparison.OrdinalIgnoreCase)
-                ? 1
-                : 0;
+        // 自定义源需要填地址，留给设置页；向导里提供自动 / 镜像 / 官方三种。
+        DownloadSourceCombo.SelectedIndex = settings.DownloadSource?.Trim().ToLowerInvariant() switch
+        {
+            DownloadSourceSettings.Auto => 0,
+            DownloadSourceSettings.Bmcl or DownloadSourceSettings.RegionCn => 1,
+            _ => 2,
+        };
 
         int parallel = Math.Clamp(settings.ParallelDownloads, 1, 128);
         ParallelSlider.Value = parallel;
@@ -388,11 +390,15 @@ public partial class OobeWindow : NekoWindow
             ? L.T("Oobe.AccountSkip", "稍后添加账号")
             : _addedAccountName!;
 
-        SummarySource.Text = DownloadSourceSettings.IsCustom(settings.DownloadSource)
-            ? L.T("Settings.Network.Download.SourceCustom", "自定义源")
-            : string.Equals(settings.DownloadSource, DownloadSourceSettings.Official, StringComparison.OrdinalIgnoreCase)
-                ? L.T("Settings.Network.Download.SourceOfficial", "官方源（Mojang）")
-                : L.T("Settings.Network.Download.SourceMirror", "镜像源（BMCLAPI）");
+        SummarySource.Text = settings.DownloadSource?.Trim().ToLowerInvariant() switch
+        {
+            DownloadSourceSettings.Auto => L.T("Settings.Network.Download.SourceAuto", "自动（按网络环境）"),
+            DownloadSourceSettings.RegionCn => L.T("Settings.Network.Download.SourceRegionCn", "国内优选（自动回退）"),
+            DownloadSourceSettings.RegionGlobal => L.T("Settings.Network.Download.SourceRegionGlobal", "海外优选（自动回退）"),
+            DownloadSourceSettings.Official => L.T("Settings.Network.Download.SourceOfficial", "官方源（Mojang）"),
+            DownloadSourceSettings.Custom => L.T("Settings.Network.Download.SourceCustom", "自定义源"),
+            _ => L.T("Settings.Network.Download.SourceMirror", "镜像源（BMCLAPI）"),
+        };
     }
 
     // ---------- 语言 ----------
@@ -719,15 +725,18 @@ public partial class OobeWindow : NekoWindow
 
     // ---------- 偏好 ----------
 
-    private void OnDownloadSourceChanged(object? sender, SelectionChangedEventArgs e)
+    private async void OnDownloadSourceChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_initializing) return;
 
-        LocalSettings.Current.DownloadSource = DownloadSourceCombo.SelectedIndex == 1
-            ? DownloadSourceSettings.Official
-            : DownloadSourceSettings.Bmcl;
-        DownloadSourceSettings.Apply(LocalSettings.Current);
+        LocalSettings.Current.DownloadSource = DownloadSourceCombo.SelectedIndex switch
+        {
+            0 => DownloadSourceSettings.Auto,
+            1 => DownloadSourceSettings.Bmcl,
+            _ => DownloadSourceSettings.Official,
+        };
         Persist();
+        await DownloadSourceSettings.ApplyAsync(LocalSettings.Current);
     }
 
     private void OnParallelChanged(object? sender, RangeBaseValueChangedEventArgs e)

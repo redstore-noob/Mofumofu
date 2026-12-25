@@ -326,6 +326,7 @@
                                                        Classes="oobe-label" />
                                             <ComboBox Grid.Column="1" x:Name="DownloadSourceCombo"
                                                       SelectionChanged="OnDownloadSourceChanged">
+                                                <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceAuto}" />
                                                 <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceMirror}" />
                                                 <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceOfficial}" />
                                             </ComboBox>

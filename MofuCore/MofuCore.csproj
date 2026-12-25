@@ -22,6 +22,8 @@
   <ItemGroup>
     <!-- 加载器版本解析等 internal 逻辑的回归测试需要访问内部成员 -->
     <InternalsVisibleTo Include="MofuCore.Tests" />
+    <!-- 启动器层下载源自动选择（auto）的延迟探测回归测试需要注入假 HTTP 客户端 -->
+    <InternalsVisibleTo Include="Mofumofu.Launcher.Tests" />
   </ItemGroup>
 
 </Project>

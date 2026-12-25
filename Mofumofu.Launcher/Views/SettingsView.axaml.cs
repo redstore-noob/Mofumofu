@@ -82,6 +82,12 @@ public partial class SettingsView : UserControl, IRetainedPage
     /// <summary>调试页 / 命令行截图用：直接切到「通用」分栏。</summary>
     public void ShowGeneralTab() => Select(Tab.General);
 
+    /// <summary>测试 / 调试用：直接切到「网络」分栏。</summary>
+    public void ShowNetworkTab() => Select(Tab.Network);
+
+    internal ComboBox NetworkSourceCombo => DownloadSourceCombo;
+    internal ComboBox NetworkFallbackCombo => DownloadFallbackCombo;
+
     /// <summary>调试页 / 命令行截图用：直接切到「界面」分栏并露出动画开关。</summary>
     public void ShowAppearanceTab()
     {
@@ -1621,33 +1627,49 @@ public partial class SettingsView : UserControl, IRetainedPage
         if (StartBarIslandFillToggle is not null) StartBarIslandFillToggle.IsEnabled = !merged;
     }
 
-    private static int SourceIndex(string? key) => key?.Trim().ToLowerInvariant() switch
+    private static int SourceIndex(string? key) => DownloadSourceSettings.NormalizeKey(key) switch
     {
-        DownloadSourceSettings.Official => 1,
-        DownloadSourceSettings.Custom => 2,
-        _ => 0,
+        DownloadSourceSettings.Auto => 0,
+        DownloadSourceSettings.RegionCn => 1,
+        DownloadSourceSettings.RegionGlobal => 2,
+        DownloadSourceSettings.Bmcl => 3,
+        DownloadSourceSettings.Official => 4,
+        DownloadSourceSettings.Custom => 5,
+        _ => 3,
     };
 
-    private static int FallbackIndex(string? key) => key?.Trim().ToLowerInvariant() switch
+    private static int FallbackIndex(string? key) => DownloadSourceSettings.NormalizeKey(key) switch
     {
-        DownloadSourceSettings.Bmcl => 1,
-        DownloadSourceSettings.Official => 2,
-        DownloadSourceSettings.Custom => 3,
+        DownloadSourceSettings.None => 0,
+        DownloadSourceSettings.Auto => 1,
+        DownloadSourceSettings.RegionCn => 2,
+        DownloadSourceSettings.RegionGlobal => 3,
+        DownloadSourceSettings.Bmcl => 4,
+        DownloadSourceSettings.Official => 5,
+        DownloadSourceSettings.Custom => 6,
         _ => 0,
     };
 
     private static string SourceKeyAt(int index) => index switch
     {
-        1 => DownloadSourceSettings.Official,
-        2 => DownloadSourceSettings.Custom,
+        0 => DownloadSourceSettings.Auto,
+        1 => DownloadSourceSettings.RegionCn,
+        2 => DownloadSourceSettings.RegionGlobal,
+        3 => DownloadSourceSettings.Bmcl,
+        4 => DownloadSourceSettings.Official,
+        5 => DownloadSourceSettings.Custom,
         _ => DownloadSourceSettings.Bmcl,
     };
 
     private static string FallbackKeyAt(int index) => index switch
     {
-        1 => DownloadSourceSettings.Bmcl,
-        2 => DownloadSourceSettings.Official,
-        3 => DownloadSourceSettings.Custom,
+        0 => DownloadSourceSettings.None,
+        1 => DownloadSourceSettings.Auto,
+        2 => DownloadSourceSettings.RegionCn,
+        3 => DownloadSourceSettings.RegionGlobal,
+        4 => DownloadSourceSettings.Bmcl,
+        5 => DownloadSourceSettings.Official,
+        6 => DownloadSourceSettings.Custom,
         _ => DownloadSourceSettings.None,
     };
 
@@ -1657,28 +1679,32 @@ public partial class SettingsView : UserControl, IRetainedPage
                                     DownloadSourceSettings.IsCustom(LocalSettings.Current.DownloadFallbackSource);
     }
 
-    private void OnDownloadSourceChanged(object? sender, SelectionChangedEventArgs e)
+    private async void OnDownloadSourceChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_loading) return;
 
         string key = SourceKeyAt(DownloadSourceCombo.SelectedIndex);
         LocalSettings.Current.DownloadSource = key;
         UpdateCustomSourceRowVisibility();
-        DownloadSourceSettings.Apply(LocalSettings.Current);
 
         if (DownloadSourceSettings.IsCustom(key) && DownloadSourceSettings.CreateCustom(LocalSettings.Current) is null)
         {
             Shell.Toast(L.T("Settings.Toast.DownloadSourceInvalid", "自定义源地址无效，需要 HTTPS 地址"));
         }
+
+        await DownloadSourceSettings.ApplyAsync(LocalSettings.Current);
+        // 自动选源探测期间用户可能又换了选项：以当前控件状态为准再落一次。
+        DownloadSourceSettings.Apply(LocalSettings.Current);
     }
 
-    private void OnDownloadFallbackChanged(object? sender, SelectionChangedEventArgs e)
+    private async void OnDownloadFallbackChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_loading) return;
 
         string key = FallbackKeyAt(DownloadFallbackCombo.SelectedIndex);
         LocalSettings.Current.DownloadFallbackSource = key;
         UpdateCustomSourceRowVisibility();
+        await DownloadSourceSettings.ApplyAsync(LocalSettings.Current);
         DownloadSourceSettings.Apply(LocalSettings.Current);
     }
 

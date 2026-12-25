@@ -1393,6 +1393,9 @@
                                         </StackPanel>
                                         <ComboBox Grid.Column="1" x:Name="DownloadSourceCombo"
                                                   SelectionChanged="OnDownloadSourceChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceAuto}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceRegionCn}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceRegionGlobal}" />
                                             <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceMirror}" />
                                             <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceOfficial}" />
                                             <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceCustom}" />
@@ -1407,6 +1410,9 @@
                                         <ComboBox Grid.Column="1" x:Name="DownloadFallbackCombo"
                                                   SelectionChanged="OnDownloadFallbackChanged">
                                             <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceNone}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceAuto}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceRegionCn}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceRegionGlobal}" />
                                             <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceMirror}" />
                                             <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceOfficial}" />
                                             <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceCustom}" />
@@ -2578,6 +2584,9 @@
                                         </StackPanel>
                                         <ComboBox Grid.Column="1" x:Name="DownloadSourceCombo"
                                                   SelectionChanged="OnDownloadSourceChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceAuto}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceRegionCn}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceRegionGlobal}" />
                                             <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceMirror}" />
                                             <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceOfficial}" />
                                             <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceCustom}" />
@@ -2592,6 +2601,9 @@
                                         <ComboBox Grid.Column="1" x:Name="DownloadFallbackCombo"
                                                   SelectionChanged="OnDownloadFallbackChanged">
                                             <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceNone}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceAuto}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceRegionCn}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceRegionGlobal}" />
                                             <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceMirror}" />
                                             <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceOfficial}" />
                                             <ComboBoxItem Content="{DynamicResource L.Settings.Network.Download.SourceCustom}" />

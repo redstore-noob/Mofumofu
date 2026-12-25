@@ -670,10 +670,10 @@ public sealed class PageFeatureAuditToolsTests
                 Assert.True(wizard.FindControl<StackPanel>("PreferencesPanel")!.IsVisible);
 
                 var source = wizard.FindControl<ComboBox>("DownloadSourceCombo")!;
-                Assert.Equal(1, source.SelectedIndex); // official
-                source.SelectedIndex = 0;
-                Assert.Equal(DownloadSourceSettings.Bmcl, LocalSettings.Current.DownloadSource);
+                Assert.Equal(2, source.SelectedIndex); // official
                 source.SelectedIndex = 1;
+                Assert.Equal(DownloadSourceSettings.Bmcl, LocalSettings.Current.DownloadSource);
+                source.SelectedIndex = 2;
                 Assert.Equal(DownloadSourceSettings.Official, LocalSettings.Current.DownloadSource);
 
                 var slider = wizard.FindControl<Slider>("ParallelSlider")!;

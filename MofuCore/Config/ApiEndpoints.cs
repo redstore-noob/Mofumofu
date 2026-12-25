@@ -24,6 +24,15 @@ public static class ApiEndpoints
 
     public const string BmclApi = "https://bmclapi2.bangbang93.com";
 
+    /// <summary>Maven Central 官方地址；部分加载器 / 第三方库的 version JSON 会直接引用这里。</summary>
+    public const string MavenCentral = "https://repo1.maven.org/maven2";
+
+    /// <summary>Maven Central 的腾讯云公共镜像（repo1.maven.org / repo.maven.apache.org 的备选）。</summary>
+    public const string TencentMavenMirror = "https://mirrors.cloud.tencent.com/nexus/repository/maven-public";
+
+    /// <summary>Maven Central 的阿里云公共镜像。</summary>
+    public const string AliyunMavenMirror = "https://maven.aliyun.com/repository/public";
+
     public const string GitHubApi = "https://api.github.com";
 
     public const string ModrinthApi = "https://api.modrinth.com/v2";

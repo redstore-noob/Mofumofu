@@ -696,6 +696,52 @@ public sealed class PageFeatureAuditCoreTests
     }
 
     [Fact]
+    public void Settings_download_source_combos_cover_auto_region_and_legacy_keys()
+    {
+        HeadlessUi.Run(() =>
+        {
+            using var env = new Env();
+            LocalSettings.Current.DownloadSource = DownloadSourceSettings.RegionCn;
+            LocalSettings.Current.DownloadFallbackSource = DownloadSourceSettings.Auto;
+            SettingsView view = ShowSettings(env);
+            view.ShowNetworkTab();
+            Relayout(env.Window);
+
+            var main = view.NetworkSourceCombo;
+            var fallback = view.NetworkFallbackCombo;
+            Assert.Equal(6, main.ItemCount);
+            Assert.Equal(7, fallback.ItemCount);
+            Assert.Equal(1, main.SelectedIndex);   // region-cn
+            Assert.Equal(1, fallback.SelectedIndex); // auto
+
+            // 先把回退源撤成 none，避免后续切主源时触发 auto 的真实延迟探测。
+            fallback.SelectedIndex = 0;
+            Relayout(env.Window);
+            Assert.Equal(DownloadSourceSettings.None, LocalSettings.Current.DownloadFallbackSource);
+
+            main.SelectedIndex = 2;
+            Relayout(env.Window);
+            Assert.Equal(DownloadSourceSettings.RegionGlobal, LocalSettings.Current.DownloadSource);
+            main.SelectedIndex = 3;
+            Relayout(env.Window);
+            Assert.Equal(DownloadSourceSettings.Bmcl, LocalSettings.Current.DownloadSource);
+            main.SelectedIndex = 4;
+            Relayout(env.Window);
+            Assert.Equal(DownloadSourceSettings.Official, LocalSettings.Current.DownloadSource);
+
+            fallback.SelectedIndex = 2;
+            Relayout(env.Window);
+            Assert.Equal(DownloadSourceSettings.RegionCn, LocalSettings.Current.DownloadFallbackSource);
+            fallback.SelectedIndex = 4;
+            Relayout(env.Window);
+            Assert.Equal(DownloadSourceSettings.Bmcl, LocalSettings.Current.DownloadFallbackSource);
+            fallback.SelectedIndex = 3;
+            Relayout(env.Window);
+            Assert.Equal(DownloadSourceSettings.RegionGlobal, LocalSettings.Current.DownloadFallbackSource);
+        });
+    }
+
+    [Fact]
     public void Settings_memory_save_reopen_roundtrip_and_automatic_toggle()
     {
         HeadlessUi.Run(() =>
