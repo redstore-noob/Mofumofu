@@ -111,6 +111,9 @@ public partial class AccountView
 
         await UpdateFallbackPreviewAsync(row, texture);
         SkinLog($"resolved {row.Name}: {(texture is null ? "builtin" : texture.Source)} slim={texture?.Slim}");
+
+        // 内容面板开着时同步皮肤摘要 / 模型下拉（首轮解析可能刚从档案确定 Slim）。
+        if (_contentOpen) RefreshContentSkinVisuals(syncModelCombo: true);
     }
 
     /// <summary>更新账号列表中的皮肤大头，并同步页面上头像控件的贴图。</summary>
@@ -282,6 +285,8 @@ public partial class AccountView
 
     private async Task<string?> PickSkinFileAsync()
     {
+        if (SkinFilePicker is { } picker) return await picker();
+
         var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
         if (storage is null)
         {

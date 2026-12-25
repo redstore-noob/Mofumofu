@@ -31,7 +31,7 @@ public partial class AccountView
 
         try
         {
-            foreach (AccountRow row in AccountDirectory.Load()) _accounts.Add(row);
+            foreach (AccountRow row in _accountLoader()) _accounts.Add(row);
         }
         catch (Exception error)
         {
@@ -57,8 +57,9 @@ public partial class AccountView
             _ = LoadAccountHeadAsync(row);
         }
 
-        // 账户读取链路：给皮肤站凭据保活，刷新成功即把新令牌写回凭据存储
-        _ = RefreshAuthlibTokensAsync();
+        // 账户读取链路：给皮肤站凭据保活，刷新成功即把新令牌写回凭据存储。
+        // 测试注入账号列表时不触碰真实凭据库，也不发起令牌保活网络请求。
+        if (_usesRealAccountStore) _ = RefreshAuthlibTokensAsync();
     }
 
     /// <summary>

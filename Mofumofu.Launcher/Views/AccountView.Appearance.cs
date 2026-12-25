@@ -163,6 +163,7 @@ public partial class AccountView
 
         _modelChoice = SkinModelCombo.SelectedIndex == 1;
         PushCurrentState();
+        if (_contentOpen) RefreshContentSkinVisuals(syncModelCombo: true);
         Shell.Toast(_modelChoice == true
             ? L.T("Account.Toast.ModelSlim", "已切换为纤细皮肤模型")
             : L.T("Account.Toast.ModelClassic", "已切换为经典皮肤模型"));

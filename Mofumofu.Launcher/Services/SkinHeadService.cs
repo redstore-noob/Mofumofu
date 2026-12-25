@@ -24,9 +24,8 @@ public static class SkinHeadService
     private static readonly object Gate = new();
     private static readonly Dictionary<string, Bitmap> MemoryCache = new(StringComparer.OrdinalIgnoreCase);
 
-    private static readonly string SkinRoot = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Mofumofu.Launcher", "skins");
+    // 与皮肤 / 披风共用同一个根目录（默认 LocalAppData，测试可临时重定向）。
+    private static string SkinRoot => SkinTextureService.RootDirectory;
 
     /// <summary>当前内存缓存条目数（诊断页显示用）。</summary>
     public static int CachedCount

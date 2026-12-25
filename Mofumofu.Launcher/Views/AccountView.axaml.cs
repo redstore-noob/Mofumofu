@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
@@ -40,6 +41,9 @@ public partial class AccountView : UserControl
     private static readonly TimeSpan SkinResolveTimeout = TimeSpan.FromSeconds(4);
 
     private readonly ObservableCollection<AccountRow> _accounts = new();
+    private readonly Func<List<AccountRow>> _accountLoader;
+    private readonly bool _usesRealAccountStore;
+    private IAccountManagementService? _managementService;
     private readonly DispatcherTimer _skinEditorTimer = AmbientTimers.Create(TimeSpan.FromMilliseconds(250));
     private WebRegionHost? _skinEditorHost;
     private AccountRow? _skinEditorRow;
@@ -60,9 +64,22 @@ public partial class AccountView : UserControl
     /// <summary>头像控件当前显示的原始皮肤贴图；换账号时置空，避免串到上一位。</summary>
     private byte[]? _avatarSkinBytes;
 
-    public AccountView()
+    public AccountView() : this(null, null)
     {
+    }
+
+    /// <summary>
+    /// 测试 / 内部注入入口：账号来源与账户内容管理服务都可替换，
+    /// 无头测试因此不会触碰真实凭据库、也不会发起真实网络请求。
+    /// </summary>
+    internal AccountView(Func<List<AccountRow>>? accountLoader, IAccountManagementService? managementService = null)
+    {
+        _accountLoader = accountLoader ?? AccountDirectory.Load;
+        _usesRealAccountStore = accountLoader is null;
+        _managementService = managementService;
+
         InitializeComponent();
+        InitializeContentText();
 
         _skinEditorTimer.Tick += OnSkinEditorTick;
 
@@ -108,6 +125,9 @@ public partial class AccountView : UserControl
         LocalSettings.Current.SelectedAccountName = row.Name;
         LocalSettings.Save();
         GameState.SetAccount(row.Name);
+
+        // 内容面板开着时换了当前账号：重新读取新账号的官方皮肤 / 披风 / 用户名。
+        if (_contentOpen) OnContentAccountChanged();
     }
 
     /// <summary>当前账号的头像 / 默认标记变化时刷新浮层。</summary>
@@ -131,6 +151,7 @@ public partial class AccountView : UserControl
         Plate.IsVisible = hasAccount;
         AppearanceCard.IsVisible = hasAccount && _appearanceOpen;
         AppearanceOpenButton.IsVisible = hasAccount && !_appearanceOpen;
+        UpdateContentVisibility(hasAccount);
     }
 
     /// <summary>
@@ -214,6 +235,9 @@ public partial class AccountView : UserControl
         // 页面缓存会保留控件；若离开期间取消了皮肤解析，回来后必须重新开始。
         if (_ready && _skinCts?.IsCancellationRequested == true)
             _ = ApplySkinPaletteAsync(SelectedRow);
+
+        // 离开期间账户内容面板若还开着，重新读取一次（期间令牌可能过期或账号已变化）。
+        if (_ready && _contentOpen) _ = ReloadContentAsync(clearStatus: false);
     }
 
     private void OnDetached(object? sender, VisualTreeAttachmentEventArgs e)
@@ -231,6 +255,7 @@ public partial class AccountView : UserControl
         }
 
         _skinCts?.Cancel();
+        _contentCts?.Cancel();
     }
 
     /// <summary>凭据存储变了（开始栏浮层 / 向导 / 本页动作）：重读存储，列表与预览跟着刷新。</summary>

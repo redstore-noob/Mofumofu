@@ -18,7 +18,7 @@ internal static class ClientSkinExtractor
 {
     /// <summary>最多扫描的客户端 jar 数量，避免扫盘过久。</summary>
     private const int MaxSkinTiles = 24;
-    private static readonly string DefaultDirectory = Path.Combine(SkinTextureService.RootDirectory, "default");
+    private static string DefaultDirectory => Path.Combine(SkinTextureService.RootDirectory, "default");
 
     // ---------------- 离线内置贴图（客户端 jar） ----------------
 

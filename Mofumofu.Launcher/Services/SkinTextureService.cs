@@ -20,11 +20,24 @@ namespace Mofumofu.Launcher.Services;
 internal static class SkinTextureService
 {
     private const long MaxTextureBytes = SizeLimits.SkinTextureMaximumBytes;
-    internal static readonly string RootDirectory = Path.Combine(
+
+    private static readonly string DefaultRootDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Mofumofu.Launcher", "skins");
 
-    private static readonly string CustomDirectory = Path.Combine(RootDirectory, "custom");
+    private static string? _rootOverride;
+
+    /// <summary>
+    /// 本地皮肤 / 披风 / 档案缓存的根目录；默认位于 LocalAppData。
+    /// 设为 <c>null</c> 或空串恢复默认；测试可临时指向临时目录，避免读写真实用户数据。
+    /// </summary>
+    internal static string RootDirectory
+    {
+        get => _rootOverride ?? DefaultRootDirectory;
+        set => _rootOverride = string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
+    private static string CustomDirectory => Path.Combine(RootDirectory, "custom");
 
     /// <summary>离线皮肤目录（顺序即展示顺序）。</summary>
     public static IReadOnlyList<OfflineSkinChoice> Catalog { get; } = new[]
@@ -154,7 +167,7 @@ internal static class SkinTextureService
 
     // ---------------- 本地自定义披风（仅启动器预览） ----------------
 
-    private static readonly string CapeDirectory = Path.Combine(RootDirectory, "capes");
+    private static string CapeDirectory => Path.Combine(RootDirectory, "capes");
 
     public static string CapePath(string accountName) =>
         Path.Combine(CapeDirectory, Sanitize(accountName) + ".png");

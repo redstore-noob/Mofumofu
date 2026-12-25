@@ -183,7 +183,7 @@
              皮肤模型那个原本用的是全局默认样式（48 高、带下划线），
              和旁边的动作下拉框放在一起显得不是一套。
              只调尺寸和配色，不换模板：模板里带 Popup，自定义会丢掉下拉行为。 -->
-        <Style Selector="ComboBox#SkinAnimationCombo, ComboBox#SkinModelCombo">
+        <Style Selector="ComboBox#SkinAnimationCombo, ComboBox#SkinModelCombo, ComboBox#ContentSkinModelCombo">
             <Setter Property="Background" Value="{DynamicResource NekoCardSolidBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
@@ -216,6 +216,64 @@
             <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
             <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
+        <!-- 账户内容管理覆盖层：分区卡片、披风选项与缩略图 -->
+        <Style Selector="Border.content-section">
+            <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+        <Style Selector="Border.content-thumb">
+            <Setter Property="Width" Value="46" />
+            <Setter Property="Height" Value="64" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconContainer}" />
+            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+        <Style Selector="Button.content-choice">
+            <Setter Property="Background" Value="{DynamicResource NekoCardSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
+            <Setter Property="Padding" Value="8,8,8,7" />
+            <Setter Property="MinWidth" Value="96" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.14" />
+                    <BrushTransition Property="Background" Duration="0:0:0.14" />
+                </Transitions>
+            </Setter>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.content-choice:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
+        </Style>
+        <Style Selector="Button.content-choice.active">
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
+            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+        </Style>
+        <Style Selector="Button.content-choice:disabled">
+            <Setter Property="Opacity" Value="0.55" />
         </Style>
     </UserControl.Styles>
 
@@ -469,6 +527,15 @@
                                                VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
+                            <Button x:Name="AccountContentDockButton" Classes="dock-item"
+                                    Click="OnOpenAccountContentClick">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <neko:IconParkIcon Kind="IconFluentPerson" Width="14" Height="14"
+                                                       VerticalAlignment="Center" />
+                                    <TextBlock x:Name="ContentDockText" FontSize="12"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                     </Border>
             </StackPanel>
@@ -502,6 +569,194 @@
                 </Border>
                 <Border x:Name="SkinEditorHost" Grid.Row="1"
                         Background="Transparent" ClipToBounds="True" />
+            </Grid>
+        </Grid>
+
+        <!-- 账户内容管理：铺满整页的覆盖层（皮肤 / 披风 / OptiFine 披风 / 用户名） -->
+        <Grid x:Name="AccountContentOverlay" IsVisible="False"
+              Background="{DynamicResource NekoSurfaceBrush}" ClipToBounds="True">
+            <Grid RowDefinitions="Auto,*">
+                <Border Padding="16,12" BorderThickness="0,0,0,1"
+                        Background="{DynamicResource NekoCardBrush}"
+                        BorderBrush="{DynamicResource NekoBorderBrush}">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <Button x:Name="ContentBackButton" Classes="ghost" Height="36"
+                                CornerRadius="{DynamicResource ShapeButton}" Padding="12,0"
+                                Click="OnCloseAccountContentClick">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <neko:IconParkIcon Kind="IconArrowLeft" Width="15" Height="15" />
+                                <TextBlock x:Name="ContentBackText" FontSize="12.5" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="ContentTitleText" FontSize="16" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource NekoTextBrush}" />
+                            <TextBlock x:Name="ContentSubtitleText" FontSize="11.5"
+                                       Foreground="{DynamicResource NekoMutedBrush}" />
+                        </StackPanel>
+                        <Border Grid.Column="2" Classes="section-icon" VerticalAlignment="Center">
+                            <neko:IconParkIcon Kind="IconFluentPerson" Width="16" Height="16"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="ContentBody" MaxWidth="840" Margin="24,20,24,28" Spacing="14"
+                                HorizontalAlignment="Stretch">
+                        <!-- 皮肤 -->
+                        <Border x:Name="ContentSkinSection" Classes="content-section">
+                            <StackPanel Spacing="10">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <neko:IconParkIcon Kind="IconFluentPaint" Width="15" Height="15"
+                                                       VerticalAlignment="Center" />
+                                    <TextBlock x:Name="ContentSkinTitleText" Classes="section-title"
+                                               VerticalAlignment="Center" />
+                                    <Border Classes="plate-tag" VerticalAlignment="Center">
+                                        <TextBlock x:Name="ContentSkinSourceTag" FontSize="10.5"
+                                                   Foreground="{DynamicResource NekoMutedBrush}" />
+                                    </Border>
+                                </StackPanel>
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <Border Width="56" Height="56"
+                                            CornerRadius="{DynamicResource ShapeIconContainer}"
+                                            Background="{DynamicResource NekoFieldSoftBrush}"
+                                            BorderBrush="{DynamicResource NekoBorderBrush}"
+                                            BorderThickness="1" ClipToBounds="True">
+                                        <Grid>
+                                            <neko:IconParkIcon x:Name="ContentSkinThumbFallback"
+                                                               Kind="IconFluentPerson" Width="20" Height="20"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <Image x:Name="ContentSkinThumbImage" IsVisible="False"
+                                                   Stretch="Uniform" />
+                                        </Grid>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="12,0,0,0" Spacing="4"
+                                                VerticalAlignment="Center">
+                                        <TextBlock x:Name="ContentSkinStateText" FontSize="12.5"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource NekoTextBrush}"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock x:Name="ContentSkinHintText" Classes="caption"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"
+                                                VerticalAlignment="Center" Margin="12,0,0,0">
+                                        <ComboBox x:Name="ContentSkinModelCombo" Width="112" SelectedIndex="0"
+                                                  SelectionChanged="OnContentSkinModelChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Account.Model.Classic}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Account.Model.Slim}" />
+                                        </ComboBox>
+                                        <Button x:Name="ContentSkinLocalButton" Classes="ghost" Height="32"
+                                                Padding="11,0" FontSize="11.5"
+                                                CornerRadius="{DynamicResource ShapeButton}"
+                                                Click="OnContentLocalSkinClick" />
+                                        <Button x:Name="ContentSkinUploadButton" Classes="primary" Height="32"
+                                                Padding="12,0" FontSize="11.5"
+                                                CornerRadius="{DynamicResource ShapeButton}"
+                                                Click="OnContentUploadSkinClick" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock x:Name="ContentSkinStatusText" FontSize="11.5"
+                                           TextWrapping="Wrap" IsVisible="False" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 披风 -->
+                        <Border x:Name="ContentCapeSection" Classes="content-section">
+                            <StackPanel Spacing="10">
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <neko:IconParkIcon Kind="IconFluentStar" Width="15" Height="15"
+                                                           VerticalAlignment="Center" />
+                                        <TextBlock x:Name="ContentCapeTitleText" Classes="section-title"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="ContentCapeCurrentText" Grid.Column="2"
+                                               Classes="caption" VerticalAlignment="Center"
+                                               TextWrapping="Wrap" />
+                                </Grid>
+                                <TextBlock x:Name="ContentCapeHintText" Classes="caption"
+                                           TextWrapping="Wrap" />
+                                <TextBlock x:Name="ContentCapeNoticeText" FontSize="11.5"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource NekoWarningBrush}"
+                                           IsVisible="False" />
+                                <WrapPanel x:Name="ContentCapeList" Orientation="Horizontal" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock x:Name="ContentCapeStatusText" FontSize="11.5"
+                                               TextWrapping="Wrap" IsVisible="False"
+                                               VerticalAlignment="Center" />
+                                    <Button x:Name="ContentCapeRetryButton" Classes="ghost" Height="28"
+                                            Padding="11,0" FontSize="11"
+                                            CornerRadius="{DynamicResource ShapeButton}"
+                                            Click="OnContentRetryClick" IsVisible="False" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- OptiFine 披风 -->
+                        <Border x:Name="OptiFineCapeSection" Classes="content-section">
+                            <StackPanel Spacing="8">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <neko:IconParkIcon Kind="IconFluentStarFilled" Width="15" Height="15"
+                                                       VerticalAlignment="Center" />
+                                    <TextBlock x:Name="ContentOptiFineTitleText" Classes="section-title"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock x:Name="ContentOptiFineStateText" FontSize="12.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource NekoTextBrush}" />
+                                <TextBlock x:Name="ContentOptiFineHintText" Classes="caption"
+                                           TextWrapping="Wrap" />
+                                <Button x:Name="ContentOptiFineBuyButton" Classes="primary" Height="32"
+                                        Padding="12,0" FontSize="11.5"
+                                        CornerRadius="{DynamicResource ShapeButton}"
+                                        HorizontalAlignment="Left"
+                                        Click="OnOptiFineCapeClick" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 用户名 -->
+                        <Border x:Name="ContentUsernameSection" Classes="content-section">
+                            <StackPanel Spacing="10">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <neko:IconParkIcon Kind="IconFluentPerson" Width="15" Height="15"
+                                                       VerticalAlignment="Center" />
+                                    <TextBlock x:Name="ContentUsernameTitleText" Classes="section-title"
+                                               VerticalAlignment="Center" />
+                                    <Border Classes="plate-tag" VerticalAlignment="Center">
+                                        <TextBlock x:Name="ContentUsernameTypeText" FontSize="10.5"
+                                                   Foreground="{DynamicResource NekoMutedBrush}" />
+                                    </Border>
+                                </StackPanel>
+                                <Grid ColumnDefinitions="Auto,*">
+                                    <TextBlock x:Name="ContentUsernameCurrentLabel" Classes="caption"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock x:Name="ContentCurrentUsernameText" Grid.Column="1"
+                                               Margin="10,0,0,0" FontSize="12.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource NekoTextBrush}"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <TextBlock x:Name="ContentUsernameHintText" Classes="caption"
+                                           TextWrapping="Wrap" />
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBox x:Name="ContentUsernameBox" Height="36" FontSize="12.5"
+                                             VerticalContentAlignment="Center"
+                                             TextChanged="OnContentUsernameTextChanged" />
+                                    <Button x:Name="ContentUsernameApplyButton" Grid.Column="1"
+                                            Classes="primary" Height="36" MinWidth="78" Margin="8,0,0,0"
+                                            Padding="14,0" FontSize="12.5"
+                                            CornerRadius="{DynamicResource ShapeButton}"
+                                            Click="OnContentChangeUsernameClick" />
+                                </Grid>
+                                <TextBlock x:Name="ContentUsernameStatusText" FontSize="11.5"
+                                           TextWrapping="Wrap" IsVisible="False" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
             </Grid>
         </Grid>
     </Grid>
