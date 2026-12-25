@@ -48,6 +48,9 @@ public partial class AccountView
         if (defaultRow is not null) defaultRow.IsDefault = true;
 
         Select(defaultRow);
+        // 空账号库时 Select(null) 会因为 _selectedRow 本来就是 null 提前返回，必须补一次：
+        // 否则空状态引导（EmptyHint）与 Plate / Dock / AppearanceCard 的可见性从未初始化。
+        UpdateIdentity();
 
         foreach (var row in _accounts)
         {

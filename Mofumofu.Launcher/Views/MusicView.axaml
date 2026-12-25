@@ -183,11 +183,9 @@
                 <Animation Duration="0:0:0.22" Easing="CubicEaseOut">
                     <KeyFrame Cue="0%">
                         <Setter Property="Opacity" Value="0" />
-                        <Setter Property="RenderTransform" Value="translateY(6px)" />
                     </KeyFrame>
                     <KeyFrame Cue="100%">
                         <Setter Property="Opacity" Value="1" />
-                        <Setter Property="RenderTransform" Value="translateY(0px)" />
                     </KeyFrame>
                 </Animation>
             </Style.Animations>

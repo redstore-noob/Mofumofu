@@ -91,6 +91,9 @@ public partial class AccountView : UserControl
         if (_selectedRow is { } previous) previous.PropertyChanged -= OnSelectedRowChanged;
         _selectedRow = row;
         if (row is not null) row.PropertyChanged += OnSelectedRowChanged;
+        // SelectedAccountName 是唯一的当前 / 默认账号：切换后把 IsDefault 标记一并挪过去，
+        // 否则刚选中的账号没有默认徽标，旧账号还留着。
+        foreach (var account in _accounts) account.IsDefault = ReferenceEquals(account, row);
 
         // 换账号：先把上一个账号的皮肤贴图丢掉，别让新账号顶着旧头像。
         _avatarSkinBytes = null;

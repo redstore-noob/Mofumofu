@@ -839,6 +839,7 @@ public partial class OobeWindow : NekoWindow
 
     private void Finish()
     {
+        FinishErrorText.IsVisible = false;
         try
         {
             string directory = (GameDirectoryBox.Text ?? string.Empty).Trim();
@@ -865,7 +866,8 @@ public partial class OobeWindow : NekoWindow
         }
         catch (Exception error)
         {
-            JavaStatusText.Text = error.Message;
+            FinishErrorText.Text = error.Message;
+            FinishErrorText.IsVisible = true;
         }
     }
 

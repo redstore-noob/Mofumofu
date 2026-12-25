@@ -525,8 +525,10 @@ public partial class MusicView : UserControl, IRetainedPage
         if (!_ready || _suppressSort) return;
 
         _suppressSort = true;
-        SortCombo.SelectedIndex = ListSort.SelectedIndex;
-        ListSort.SelectedIndex = SortCombo.SelectedIndex;
+        if (ReferenceEquals(sender, ListSort))
+            SortCombo.SelectedIndex = ListSort.SelectedIndex;
+        else
+            ListSort.SelectedIndex = SortCombo.SelectedIndex;
         _suppressSort = false;
 
         RefreshView();

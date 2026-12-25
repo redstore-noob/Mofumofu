@@ -88,7 +88,7 @@ public partial class OnlineView : UserControl
             TerracottaReadyBadgeText.Text = info.Ready
                 ? L.T("Pages.Online.Badge.Available", "可用")
                 : L.T("Pages.Online.Badge.NotReady", "未就绪");
-            if (!string.IsNullOrWhiteSpace(runtime.Binary)) _servicePath = runtime.Binary;
+            _servicePath = runtime.Binary;
         }
 
         _terracotta.StatusChanged = status => Dispatcher.UIThread.Post(() => ApplyTerracottaStatus(status));
@@ -119,11 +119,6 @@ public partial class OnlineView : UserControl
         if (provider is not null)
         {
             ServiceTitle.Text = ProviderName(provider, provider.Name);
-        }
-
-        if (!_serviceRunning)
-        {
-            _servicePath = string.Empty;
         }
 
         ProviderCombo.SelectedIndex = _providerIndex;
@@ -176,7 +171,8 @@ public partial class OnlineView : UserControl
     {
         MofuCore.OnlineGame.TerracottaRuntime runtime = _terracotta.GetRuntime();
         _serviceRunning = runtime.Running;
-        if (!string.IsNullOrWhiteSpace(runtime.Binary)) _servicePath = runtime.Binary;
+        // 始终以本次解析结果为准：二进制被删除后不能还沿用上次的旧路径来显示/保存。
+        _servicePath = runtime.Binary;
 
         ServiceStatusText.Text = _serviceRunning
             ? L.T("Pages.Online.Service.Running", "后台服务：已运行")
@@ -186,9 +182,8 @@ public partial class OnlineView : UserControl
         bool hasPath = !string.IsNullOrWhiteSpace(_servicePath);
         ServicePathText.Text = hasPath ? _servicePath : string.Empty;
         ServicePathHint.IsVisible = !hasPath;
-        _servicePathSource = hasPath
-            ? _servicePath
-            : L.T("Pages.Online.Service.NoBinary", "未检测到，可点「自动下载并安装」");
+        // 只有真实路径才交给 Terracotta.BinaryPath；没检测到就是空，不能把界面提示文案当路径。
+        _servicePathSource = hasPath ? _servicePath : string.Empty;
         AutoInstallButton.IsVisible = !_serviceRunning;
     }
 
@@ -196,6 +191,7 @@ public partial class OnlineView : UserControl
     {
         LoadProviderData();
         UpdateProviderDisplay();
+        ApplyServiceState();
         Shell.Toast(L.T("Pages.Online.Toast.Refreshed", "联机状态已刷新"));
     }
 

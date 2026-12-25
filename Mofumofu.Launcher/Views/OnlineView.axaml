@@ -270,7 +270,7 @@
                                 <Button Grid.Column="2" Classes="icon" Width="28" Height="28"
                                         ToolTip.Tip="{DynamicResource L.Pages.Online.Settings}"
                                         Click="OnToggleSettingsClick">
-                                    <neko:IconParkIcon x:Name="SettingsChevron" Kind="IconChevronRight"
+                                    <neko:IconParkIcon x:Name="SettingsChevron" Kind="IconChevronDown"
                                                        Width="14" Height="14" />
                                 </Button>
                             </Grid>

@@ -497,6 +497,8 @@
                                                        Width="280" />
                                         </Grid>
                                     </Border>
+                                    <TextBlock x:Name="FinishErrorText" Margin="0,14,0,0" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource NekoDangerBrush}" IsVisible="False" />
                                 </StackPanel>
                             </Grid>
                         </StackPanel>

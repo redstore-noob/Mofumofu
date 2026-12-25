@@ -924,6 +924,7 @@ public sealed class GradientTextPage : UserControl
         _stops.Insert(to, item);
         _selectedStop = to;
         RefreshStops();
+        if (_pickerCard.IsVisible) ShowStopPicker(_selectedStop);
         RefreshPreviewAndCode();
     }
 
@@ -947,6 +948,8 @@ public sealed class GradientTextPage : UserControl
         _stops.Clear();
         for (int i = 0; i < count; i++)
             _stops.Add(HsvToHex((baseHue + step * i + 360) % 360, 0.72, 0.96));
+        _selectedStop = -1;
+        _pickerCard.IsVisible = false;
         RefreshStops();
         RefreshPreviewAndCode();
     }
@@ -1142,7 +1145,16 @@ public sealed class GradientTextPage : UserControl
         Shell.Toast(successMessage);
     }
 
-    private static int CountVisible(string text) => text.Count(ch => !char.IsWhiteSpace(ch));
+    private static int CountVisible(string text)
+    {
+        int count = 0;
+        TextElementEnumerator elements = StringInfo.GetTextElementEnumerator(text);
+        while (elements.MoveNext())
+        {
+            if (elements.GetTextElement() is { } element && !element.All(char.IsWhiteSpace)) count++;
+        }
+        return count;
+    }
 
     private static IBrush Solid(string hex) =>
         Color.TryParse(hex, out Color color) ? new SolidColorBrush(color) : ThemeTokens.Brush("NekoFieldBrush");
