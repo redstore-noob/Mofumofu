@@ -52,6 +52,8 @@
   "Settings.General.Window.PerformanceProfile.Beautiful": "高品質（すべての演出）",
   "Settings.General.Window.PerformanceProfile.Off": "オフ",
   "Settings.General.Window.PerformanceProfile.Dynamic": "動的（ゲーム実行中はオフ）",
+  "Settings.General.Window.SoftwareRendering": "省メモリレンダリング",
+  "Settings.General.Window.SoftwareRenderingHint": "CPU のソフトウェアレンダリングに切り替え、GPU のテクスチャとビデオメモリ使用量を減らします（再起動後有効）。GPU より滑らかでない場合があります",
   "Settings.General.Language.Title": "言語",
   "Settings.General.Language.Select": "表示言語",
   "Settings.General.Language.Changed": "表示言語を切り替えました",

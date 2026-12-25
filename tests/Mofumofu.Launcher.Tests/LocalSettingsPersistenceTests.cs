@@ -270,22 +270,26 @@ public sealed class LocalSettingsPersistenceTests : IDisposable
         Assert.Equal("minecraft", LocalSettings.Current.DownloadActiveTab);
         Assert.Equal("local", LocalSettings.Current.MusicSource);
         Assert.Equal(0, LocalSettings.Current.SettingsActiveTab);
+        Assert.False(LocalSettings.Current.SoftwareRendering);
 
         LocalSettings.Current.DownloadActiveTab = "shader";
         LocalSettings.Current.SettingsActiveTab = 2;
         LocalSettings.Current.CreatorCommandFavoritesTab = true;
+        LocalSettings.Current.SoftwareRendering = true;
         LocalSettings.Save();
 
         string written = File.ReadAllText(path);
         Assert.Contains("DownloadActiveTab: shader", written);
         Assert.Contains("SettingsActiveTab: 2", written);
         Assert.Contains("CreatorCommandFavoritesTab: true", written);
+        Assert.Contains("SoftwareRendering: true", written);
 
         LocalSettings.Load();
 
         Assert.Equal("shader", LocalSettings.Current.DownloadActiveTab);
         Assert.Equal(2, LocalSettings.Current.SettingsActiveTab);
         Assert.True(LocalSettings.Current.CreatorCommandFavoritesTab);
+        Assert.True(LocalSettings.Current.SoftwareRendering);
     }
 
     [Fact]

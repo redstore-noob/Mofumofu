@@ -153,6 +153,17 @@ public static class PerfTrace
         }
 
         builder.AppendLine($"managedHeapMiB\t{ToMiB(GC.GetTotalMemory(false)).ToString("F2", CultureInfo.InvariantCulture)}");
+        try
+        {
+            GCMemoryInfo gcInfo = GC.GetGCMemoryInfo();
+            builder.AppendLine($"gcCommittedMiB\t{ToMiB(gcInfo.TotalCommittedBytes).ToString("F2", CultureInfo.InvariantCulture)}");
+            builder.AppendLine($"gcHeapSizeMiB\t{ToMiB(gcInfo.HeapSizeBytes).ToString("F2", CultureInfo.InvariantCulture)}");
+            builder.AppendLine($"gcFragmentationMiB\t{ToMiB(gcInfo.FragmentedBytes).ToString("F2", CultureInfo.InvariantCulture)}");
+        }
+        catch (Exception)
+        {
+            // 诊断字段读取失败不影响报告其它内容。
+        }
         builder.AppendLine($"gc0\t{GC.CollectionCount(0)}");
         builder.AppendLine($"gc1\t{GC.CollectionCount(1)}");
         builder.AppendLine($"gc2\t{GC.CollectionCount(2)}");

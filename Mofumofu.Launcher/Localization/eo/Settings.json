@@ -52,6 +52,8 @@
   "Settings.General.Window.PerformanceProfile.Beautiful": "Bela (ĉiuj efikoj)",
   "Settings.General.Window.PerformanceProfile.Off": "Malŝaltita",
   "Settings.General.Window.PerformanceProfile.Dynamic": "Dinamika (malŝaltita dum ludo)",
+  "Settings.General.Window.SoftwareRendering": "Memorŝpara bildigo",
+  "Settings.General.Window.SoftwareRenderingHint": "Uzi programan bildigon per CPU por malpliiĝi GPU-teksturojn kaj videomemoron (efektiviĝas post relanĉo); eble malpli glata ol GPU",
   "Settings.General.Language.Title": "Lingvo",
   "Settings.General.Language.Select": "Interfaca lingvo",
   "Settings.General.Language.Changed": "Interfaca lingvo ŝanĝita",

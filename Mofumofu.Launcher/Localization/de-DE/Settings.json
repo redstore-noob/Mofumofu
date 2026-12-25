@@ -52,6 +52,8 @@
   "Settings.General.Window.PerformanceProfile.Beautiful": "Schön (alle Effekte)",
   "Settings.General.Window.PerformanceProfile.Off": "Aus",
   "Settings.General.Window.PerformanceProfile.Dynamic": "Dynamisch (aus beim Spielen)",
+  "Settings.General.Window.SoftwareRendering": "Speichersparendes Rendern",
+  "Settings.General.Window.SoftwareRenderingHint": "CPU-Software-Rendering verwenden, um GPU-Texturen und Videospeicher zu reduzieren (wirkt nach Neustart); möglicherweise nicht so flüssig wie mit GPU",
   "Settings.General.Language.Title": "Sprache",
   "Settings.General.Language.Select": "Sprache der Oberfläche",
   "Settings.General.Language.Changed": "Sprache der Oberfläche geändert",

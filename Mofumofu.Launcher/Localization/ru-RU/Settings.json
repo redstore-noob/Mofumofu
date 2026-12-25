@@ -52,6 +52,8 @@
   "Settings.General.Window.PerformanceProfile.Beautiful": "Красиво (все эффекты)",
   "Settings.General.Window.PerformanceProfile.Off": "Выкл.",
   "Settings.General.Window.PerformanceProfile.Dynamic": "Динамически (выкл. во время игры)",
+  "Settings.General.Window.SoftwareRendering": "Экономичный рендеринг",
+  "Settings.General.Window.SoftwareRenderingHint": "Использовать программный рендеринг на CPU, чтобы снизить потребление текстур и видеопамяти (вступает в силу после перезапуска); может быть менее плавным, чем с GPU",
   "Settings.General.Language.Title": "Язык",
   "Settings.General.Language.Select": "Язык интерфейса",
   "Settings.General.Language.Changed": "Язык интерфейса переключён",

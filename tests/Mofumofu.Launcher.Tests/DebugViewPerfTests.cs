@@ -67,6 +67,10 @@ public sealed class DebugViewPerfTests
                 Assert.Contains("[memory]", report, StringComparison.Ordinal);
                 Assert.Contains("idleReclaimCollects", report, StringComparison.Ordinal);
                 Assert.Contains("idleReclaimWorkingSetTrims", report, StringComparison.Ordinal);
+                // GC 提交量 / 堆大小 / 碎片：区分「GC 保留的提交内存」与「活对象」，后续内存回归靠它们判断。
+                Assert.Contains("gcCommittedMiB", report, StringComparison.Ordinal);
+                Assert.Contains("gcHeapSizeMiB", report, StringComparison.Ordinal);
+                Assert.Contains("gcFragmentationMiB", report, StringComparison.Ordinal);
                 Assert.Contains("[caches]", report, StringComparison.Ordinal);
                 Assert.Contains("pageCache", report, StringComparison.Ordinal);
             }

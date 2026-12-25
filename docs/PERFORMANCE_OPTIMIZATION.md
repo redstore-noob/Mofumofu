@@ -1197,3 +1197,98 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 - `dotnet build tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj -c Release` 后，过滤 `MemoryReclaimerTests|DebugViewPerfTests`：4 / 4 通过。
 - 全量 Release 532 / 532 通过（6.5648 分钟，`artifacts/perf/test-launcher-final6.log`）；新测试已随测试工程重新编译（此前一次 530 / 530 是加测试前的旧程序集）。
 - 交互期间的帧时间没有重跑 `--perf-frames`；空闲回收由 `FrameProbe.ProbeMode` 主动跳过，不会污染帧探针。
+
+---
+
+## 23. 第十轮：闲置回收之后的 PrivateBytes 组成与 GC 配置验证（无净改动）
+
+第 22 轮把六页探针的工作集做到 28 MB，但 `privateMiB`（PrivateBytes，即提交量）仍在 394–444 MB，`managedHeapMiB` 约 52–65 MB。本轮目标是继续压 PrivateBytes 与常驻提交量：先用 `VirtualQueryEx` + `dotnet-dump` 拆开「回收之后」还剩下什么，再逐项验证 GC 配置 / GPU 缓存 / LOH 压缩等候选是否有可复现的净收益。**结论：本轮没有找到比第 22 轮闲置回收本身更省、且能复现的配置改动；除 3 个诊断字段外没有保留产品代码改动。**
+
+### 23.1 先统一口径：采样时是否已经做过闲置回收
+
+同一套 `vq.ps1 -NoProgress -Once`（`--perf-pages instances,music,settings,download,debug,home`）：
+
+| 运行 | 采样 | workingSetMiB | privateMiB | managedHeapMiB | gcCommittedMiB | gcHeapSizeMiB | gcFragmentationMiB | idleReclaimCollects |
+|---|---|---|---|---|---|---|---|---|
+| mem14-base（无开关） | 20 s | 115.05 | 434.48 | 64.86 | 102.48 | 71.79 | 5.26 | 1 |
+| mem15-post（无开关） | 24 s | 108 | 397 | — | — | — | — | 已回收 |
+| mem16-cm5 | 20 s | 113.18 | 395.55 | 58.11 | 98.55 | 66.96 | 6.30 | 2 |
+| mem17-gpu32b | 20 s | 115.84 | 394.23 | 53.79 | 118.29 | 76.29 | 13.81 | 2 |
+| mem19-loh | 30 s | 114.48 | 413.98 | 52.62 | 117.27 | 75.98 | 14.04 | 3 |
+
+- `idleReclaimCollects` 会随「最后一次用户活动的时间」在 20–30 s 内出现 1–3 次差异。mem14-base 的采样在 20.06 s，而它第一次闲置回收发生在 22.66 s（工作集 695 → 41 MB），所以 434 MB 是**回收前**的数字；回收后是 ~397 MB。把 434 与 395 对比会误以为配置有收益，其实差别只是采样前有没有回收。
+- 表里 4 组配置（ConserveMemory、Skia GPU 缓存、LOH 压缩）都落在「已回收」的 394–414 MB 区间内，与不做任何配置的回收后基线（397 MB）相同，没有可复现的净收益。
+
+### 23.2 回收后还剩下什么（VirtualQueryEx + dotnet-dump）
+
+- 回收后（mem15-post，24.1 s）：`protect=0x404`（PAGE_WRITECOMBINE，ANGLE/D3D 的 staging / 上传缓冲）130.8 MB；`protect=4` 245.4 MB。最大 allocation 113.5 MB（GC 堆），其后是 18.6 / 17.7（0x404）、15.8、15.8、15.5、15.4、15.3、15.3、14.6、12.8、11.5、9.7、8.5、8.2、8.0、6.6、6.4… MB。
+- 回收前（mem14-base，20.1 s）：0x404 = 179.4 MB，`protect=4` = 242.3 MB。即闲置回收主要还掉了 ~49 MB 的 ANGLE 缓冲与工作集，`protect=4`（GC 堆等）几乎不变。
+- diag1.dmp（18 s，431,615 对象 / 71.28 MB）按类型：`System.Byte[]` 3,359 个 28.57 MB；`DynamicResourceExpression` 37,426 个 5.39 MB；`System.String` 58,193 个 3.98 MB；`StyleInstance` 29,563 个 3.31 MB；`AvaloniaPropertyDictionary<IValueEntry>.Entry[]` 29,754 个 3.17 MB；`StyleClassActivator` 29,491 个 1.42 MB；`IValueEntry[]` 19,467 个 1.39 MB；`WeakReference<AvaloniaObject>` 38,911 个 0.93 MB；Free 6.59 MB。
+- 最大的 `Byte[]` 是 15,798,720 字节，gcroot 链是 `GlyfTable → GlyphTypeface → SystemFontCollection → FontManager`：**15 MB 级大块是 LOH 里的字体 glyph 数据（GC 段），不是 Retained 毛玻璃快照**。之前「6 个 15 MB 块 = Retained 快照」的猜想被推翻，因此本轮没有改 `GlassEffects` / `PreBlurGlass`（预模糊快照每窗口只有一张 1960×1292 的位图，日志里每轮只构建 1 次）。
+- 托管侧剩余大头是字体（`Byte[]` ~28.6 MB）与 Avalonia 样式对象（合计约 15 MB），都不是可安全释放的缓存。
+
+### 23.3 验证过、但没有保留的配置
+
+| 候选 | 做法 | 结果 | 决定 |
+|---|---|---|---|
+| `GCCollectionMode.Aggressive` | 第二次 `GC.Collect` 用 Aggressive（env 开关） | 两次都在回收后 ~0.7 s 以退出码 1 提前退出，无 stderr、无 WER 事件、`ProcessExit` 也没记录；原因未定位 | 不用 |
+| `DOTNET_GCConserveMemory=5` | 环境变量，20 s 采样 | 395.55 / 58.11 / gcCommitted 98.55，idle 2 —— 与回收后普通基线 397 相同 | 不保留 |
+| `Avalonia.SkiaOptions.MaxGpuResourceSizeBytes = 32 MB` | env 开关 + `.With(new SkiaOptions{...})`，20 s 采样 | 394.23 / 53.79 / 118.29，idle 2 —— 无收益 | 不保留（开关已移除） |
+| `GCSettings.LargeObjectHeapCompactionMode = CompactOnce` | env 开关，30 s 采样 | 413.98 / 52.62 / 117.27 / gcHeapSize 75.98 / frag 14.04，idle 3 —— 无收益 | 不保留（开关已移除） |
+
+（更早的 `GCHeapHardLimit=256 MB` 是 393.82 MB，同样落在回收后基线的波动范围内，不构成收益。）
+
+### 23.4 保留的改动
+
+- `Mofumofu.Launcher/Services/PerfTrace.cs`：`--perf-report` 的 `[memory]` 段新增 `gcCommittedMiB`（`GCMemoryInfo.TotalCommittedBytes`）、`gcHeapSizeMiB`（`HeapSizeBytes`）、`gcFragmentationMiB`（`FragmentedBytes`）。读取包 `try/catch`，失败不影响报告其它内容。
+- `tests/Mofumofu.Launcher.Tests/DebugViewPerfTests.cs`：探针报告格式契约新增这三个字段的断言。
+- 本地诊断脚本 `artifacts/perf/vq.ps1`（未跟踪）：结束时打印被测 app 的 `exitcode` 与 `stderr`。以前打印的是 PowerShell 自己的退出码，会把 app 的 exit code 1 显示成 exit 0。
+
+### 23.5 注意事项
+
+- 本轮多次出现「不到 hold 就 exit code 1」的失败运行（没有任何 stderr、WER 事件，App 日志只有 PreBlurGlass 一行或没有）。没定位到原因（不是 `Environment.Exit`，也不是普通异常）；这些运行的数据不能用。复跑通常能成功。
+- 后续可能的方向：回收后仍有 ~130 MB 的 `PAGE_WRITECOMBINE`（ANGLE/D3D staging）；软件渲染能去掉它，但工作集更高，默认仍保留 ANGLE。其它方向是把字体 Glyf 的 LOH 与 Avalonia 样式对象瘦身，风险/收益都还不清楚。
+
+---
+
+## 24. 第十一轮：可选「省内存渲染」（Software 渲染后端）开关
+
+第 23 轮定位到闲置回收后 privateMiB 仍有约 400 MB，其中 `protect=0x404`（PAGE_WRITECOMBINE，ANGLE/D3D 的 staging / 上传缓冲）约 130–180 MB。**默认渲染仍保留 ANGLE**（`AngleEgl → Wgl → Software`）不变；本轮在设置页提供显式的 opt-in「省内存渲染」：打开后只用 Avalonia 的 CPU `Software` 后端，重启生效；默认关闭时行为与之前一致。
+
+### 24.1 实现
+
+- `Mofumofu.Launcher/Services/LocalSettings.cs`：新增 `public bool SoftwareRendering { get; set; }`（默认 `false`，旧配置没有这个键时同上）。
+- `Mofumofu.Launcher/Program.cs`：`BuildAvaloniaApp()` 的 `Win32PlatformOptions.RenderingMode` 改走 `ResolveRenderingModes(LocalSettings.Current.SoftwareRendering)`：`false` → `[AngleEgl, Wgl, Software]`（与原来一致）；`true` → `[Software]`。
+- `SettingsView.axaml`（neko 与 oreui 两套「通用」页的「性能」组内）新增 `SoftwareRenderingToggle` 与说明「需重启生效；CPU 渲染，可能不如 GPU 顺滑」；`SettingsView.axaml.cs` 的 `OnSoftwareRenderingChanged` 只写回 `LocalSettings.Current.SoftwareRendering` 并 `LocalSettings.Save()`（渲染后端在进程启动时选定，切换后需下次启动生效）。
+- 7 个语言 `Settings.json` 新增 `L.Settings.General.Window.SoftwareRendering` / `...SoftwareRenderingHint`。
+- 测试：新增 `tests/Mofumofu.Launcher.Tests/SoftwareRenderingSettingsTests.cs`（默认 false + YAML round-trip、`ResolveRenderingModes` 两种模式、neko/oreui 两套设置页 toggle 写回 `LocalSettings.Current.SoftwareRendering` 的 Headless UI 测试）；`LocalSettingsPersistenceTests` 的老配置加载 / 保存断言补上 `SoftwareRendering` 键。
+
+### 24.2 同口径 A/B（六页探针）
+
+同一台机器、同一 Release 构建（.NET 10.0.15，200% DPI），用 `artifacts/perf/srab.ps1 -Tag <tag> [-Software]`：先临时改 `bin/Release/net10.0/Mofumofu/config/settings.yaml` 的 `SoftwareRendering`（等价于设置页走 `LocalSettings.Save()` 的结果），再执行 `artifacts/perf/vq.ps1 -Tag <tag> -StartAtMs 20000 -HoldMs 20000 -MaxWaitMs 32000 -NoProgress -Once`（`--perf-pages instances,music,settings,download,debug,home`），结束后还原 `settings.yaml`。两组各重复一次：
+
+| 运行 | 渲染后端 | workingSetMiB | privateMiB | peakWorkingSetMiB | threads | managedHeapMiB | gcCommittedMiB | protect 0x404 | idleReclaimCollects |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| mem25-base | ANGLE（默认） | 104.97 | 402.88 | 721.48 | 67 | 56.87 | 114.71 | 137.9 MB | 2 |
+| mem25-sw | Software（开启） | 12.59 | 209.45 | 372.32 | 36 | 54.09 | 114.79 | 0 | 3 |
+| mem26-base | ANGLE（默认） | 110.34 | 412.16 | 724.09 | 66 | 61.24 | 115.81 | 146.8 MB | 2 |
+| mem26-sw | Software（开启） | 60.50 | 211.20 | 372.84 | 35 | 54.27 | 112.73 | 0 | 2 |
+
+- **私人提交量**：402.88 / 412.16 → 209.45 / 211.20 MB（少 **193–201 MB，约 −48%**）。
+- **峰值工作集**：721.48 / 724.09 → 372.32 / 372.84 MB（约 −48%）；线程 67/66 → 36/35。
+- **0x404 `PAGE_WRITECOMBINE` 完全消失**（137.9 / 146.8 → 0）；`protect=4` 248.2 → 203.9、248.7 → 202.0 MB。托管 GC 侧（managedHeap、gcCommitted）几乎不变（54–61 / 112–116 MB），说明差值就是 ANGLE/D3D 的原生分配。
+- 20 s 采样点的 WS：125 → 63 MB（mem25）、131 → 40 MB（mem26）。报告时刻的 workingSetMiB 会随闲置回收恰好落在哪一刻而波动（mem25-sw 12.59 vs mem26-sw 60.50，idleReclaimCollects 2→3），**所以以 privateMiB / peakWorkingSetMiB / 0x404 三项为准**。
+- 启动没被拖慢：mem25 的 `main-window-first-frame` 4069 → 3975 ms；六页 cold 合计 344.8 → 340.8 ms，warm 0.65 → 0.78 ms；`pageCache` 两边都是 1。软件渲染是 CPU 光栅化，本轮没有跑交互帧率探针，所以文案保留「可能不如 GPU 顺滑」，且**默认不启用**。
+
+### 24.3 验证
+
+- `dotnet build Mofumofu.Launcher/Mofumofu.Launcher.csproj -c Release -q`：0 警告 0 错误。
+- `dotnet test ... --filter "SoftwareRenderingSettingsTests|LocalSettingsPersistenceTests|PerformanceSettingsUiTests|PerformancePolicyTests|PageCacheLruTests|DebugViewPerfTests|MemoryReclaimerTests"`：**76 / 76 通过**。
+- 结束时 `settings.yaml` 已还原（2292 字节，无 `SoftwareRendering` 键）；未写回默认配置。
+
+### 24.4 保留改动与注意
+
+- 改动文件：`Services/LocalSettings.cs`、`Program.cs`、`Views/SettingsView.axaml(.cs)`、7 个 `Localization/*/Settings.json`、`tests/.../SoftwareRenderingSettingsTests.cs`（新）、`tests/.../LocalSettingsPersistenceTests.cs`、本文件 §24。
+- 设置页在「通用 → 性能」，打开后需**重启**才生效；默认（关闭）仍走 `AngleEgl → Wgl → Software` 的 ANGLE 路径，与之前相同。
+- 只有明确需要降低 GPU 侧内存（或 ANGLE/D3D 不可用）的用户才建议开启：可省 ~190–200 MB private、峰值 WS 减半并去掉 0x404；代价是 CPU 渲染。
+- 未改 `MainWindow.axaml(.cs)`、`MemoryReclaimer`、`PerformancePolicy` 或页面缓存预算。

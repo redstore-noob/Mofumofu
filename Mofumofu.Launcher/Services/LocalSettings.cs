@@ -113,6 +113,12 @@ public sealed class LocalSettings
     /// </summary>
     public string PerformanceProfile { get; set; } = "Beautiful";
 
+    /// <summary>
+    /// 「省内存渲染」：改用 CPU 软件渲染（不创建 ANGLE/D3D 的纹理与暂存资源），默认关闭保持 GPU 加速。
+    /// 渲染后端只在进程启动时选定，所以打开/关闭都要下次启动才生效。
+    /// </summary>
+    public bool SoftwareRendering { get; set; }
+
     /// <summary>在日志里记录启动阶段耗时与内存快照（一次启动一行，开销可忽略）。</summary>
     public bool PerfDiagnostics { get; set; }
 

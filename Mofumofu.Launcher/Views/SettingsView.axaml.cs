@@ -245,6 +245,7 @@ public partial class SettingsView : UserControl, IRetainedPage
         CloseActionCombo.SelectedIndex = Math.Max(0, Array.IndexOf(CloseActions, settings.CloseAction));
         SingleInstanceToggle.IsChecked = settings.SingleInstance;
         PerformanceProfileCombo.SelectedIndex = (int)PerformancePolicy.Parse(settings.PerformanceProfile);
+        SoftwareRenderingToggle.IsChecked = settings.SoftwareRendering;
 
         LanguageGlobeControl.SetLanguage(settings.Language);
     }
@@ -1468,6 +1469,15 @@ public partial class SettingsView : UserControl, IRetainedPage
         LocalSettings.Save();
     }
 
+    private void OnSoftwareRenderingChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+
+        // 渲染后端只在进程启动时选定，这里只写回设置，下次启动才生效。
+        LocalSettings.Current.SoftwareRendering = SoftwareRenderingToggle.IsChecked == true;
+        LocalSettings.Save();
+    }
+
     private void OnSkipSplashChanged(object? sender, RoutedEventArgs e)
     {
         if (_loading) return;
@@ -2154,6 +2164,7 @@ public partial class SettingsView : UserControl, IRetainedPage
     private ComboBox CloseActionCombo => Part<ComboBox>(Tab.General);
     private ToggleSwitch SingleInstanceToggle => Part<ToggleSwitch>(Tab.General);
     private ComboBox PerformanceProfileCombo => Part<ComboBox>(Tab.General);
+    private ToggleSwitch SoftwareRenderingToggle => Part<ToggleSwitch>(Tab.General);
     private LanguageGlobe LanguageGlobeControl => Part<LanguageGlobe>(Tab.General);
 
     private ToggleButton ThemeDarkButton => Part<ToggleButton>(Tab.Appearance);

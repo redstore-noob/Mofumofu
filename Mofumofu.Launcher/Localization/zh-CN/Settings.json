@@ -54,6 +54,8 @@
   "Settings.General.Window.PerformanceProfile.Beautiful": "精美（所有动效）",
   "Settings.General.Window.PerformanceProfile.Off": "关闭",
   "Settings.General.Window.PerformanceProfile.Dynamic": "动态（游戏运行时关闭）",
+  "Settings.General.Window.SoftwareRendering": "省内存渲染",
+  "Settings.General.Window.SoftwareRenderingHint": "改用 CPU 软件渲染，减少显卡纹理与显存占用（需重启生效）；可能不如 GPU 顺滑",
   "Settings.General.Language.Title": "语言",
   "Settings.General.Language.Select": "界面语言",
   "Settings.General.Language.Changed": "已切换界面语言",

@@ -54,6 +54,8 @@
   "Settings.General.Window.PerformanceProfile.Beautiful": "Beautiful (all effects)",
   "Settings.General.Window.PerformanceProfile.Off": "Off",
   "Settings.General.Window.PerformanceProfile.Dynamic": "Dynamic (off while gaming)",
+  "Settings.General.Window.SoftwareRendering": "Low-memory rendering",
+  "Settings.General.Window.SoftwareRenderingHint": "Use CPU software rendering to reduce GPU texture and video memory usage (takes effect after restart); may be less smooth than GPU rendering",
   "Settings.General.Language.Title": "Language",
   "Settings.General.Language.Select": "Interface language",
   "Settings.General.Language.Changed": "Interface language changed",

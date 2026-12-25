@@ -970,6 +970,16 @@
                                         </ComboBox>
                                     </Grid>
                                 </Border>
+                                <Border Classes="setting-row" Tag="省内存 内存 memory 渲染 rendering 软件 software CPU 显卡 GPU 重启 restart">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.General.Window.SoftwareRendering}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.General.Window.SoftwareRenderingHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="SoftwareRenderingToggle"
+                                                      IsCheckedChanged="OnSoftwareRenderingChanged" />
+                                    </Grid>
+                                </Border>
                             </StackPanel>
                         </neko:NekoCard>
 
@@ -2142,6 +2152,16 @@
                                             <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.PerformanceProfile.Off}" />
                                             <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.PerformanceProfile.Dynamic}" />
                                         </ComboBox>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="省内存 内存 memory 渲染 rendering 软件 software CPU 显卡 GPU 重启 restart">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.General.Window.SoftwareRendering}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.General.Window.SoftwareRenderingHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="SoftwareRenderingToggle"
+                                                      IsCheckedChanged="OnSoftwareRenderingChanged" />
                                     </Grid>
                                 </Border>
                             </StackPanel>

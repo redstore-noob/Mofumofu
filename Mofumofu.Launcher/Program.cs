@@ -142,13 +142,23 @@ class Program
             // 会在 OpenGlControlBase.BeginDraw 中建立不完整的 FBO，早于控件的渲染回调。
             .With(new Win32PlatformOptions
             {
-                RenderingMode = [Win32RenderingMode.AngleEgl, Win32RenderingMode.Wgl, Win32RenderingMode.Software]
+                RenderingMode = ResolveRenderingModes(LocalSettings.Current.SoftwareRendering)
             })
 #if DEBUG
             .WithDeveloperTools()
 #endif
             .WithInterFont()
             .LogToTrace();
+
+    /// <summary>
+    /// 渲染后端按「省内存渲染」开关选择：默认 ANGLE → WGL → Software（保持现状）；
+    /// 打开后只用 CPU 的 Software 后端，省掉 ANGLE/D3D 的纹理与暂存内存，但可能不如 GPU 顺滑。
+    /// 该选择只在启动时做一次，所以设置页的开关需要重启才生效。
+    /// </summary>
+    internal static Win32RenderingMode[] ResolveRenderingModes(bool softwareRendering)
+        => softwareRendering
+            ? [Win32RenderingMode.Software]
+            : [Win32RenderingMode.AngleEgl, Win32RenderingMode.Wgl, Win32RenderingMode.Software];
 
     /// <summary>
     /// 第二实例：把已经在跑的窗口拉回前台后退出，避免同时开两个启动器。
