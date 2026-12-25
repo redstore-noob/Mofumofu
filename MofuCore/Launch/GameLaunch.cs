@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
@@ -138,6 +138,10 @@ public class GameLaunch
                 options.WindowWidth > 0 && options.WindowHeight > 0 &&
                 MinecraftVersionRules.SupportsCustomResolution(MinecraftVersionRules.ResolveGameVersion(profile)));
 
+            // 库去重 / 旧坐标淘汰 / tweaker 修复 / log4j-patch 清理（HMCL LaunchManifestNormalizer）。
+            // 必须在下载器补全与 LibraryResolver 之前完成，后续按规范化后的库清单解析 classpath。
+            profile = LaunchManifestNormalizer.RepairForLaunch(profile, features);
+
             if (launchDownload is not null)
             {
                 int repaired = await launchDownload.RepairMissingLaunchFilesAsync(
@@ -172,12 +176,22 @@ public class GameLaunch
                     options, minecraftDirectory, requiredJavaMajorVersion, maximumJavaMajorVersion,
                     cancellationToken).ConfigureAwait(false);
 
+                // 实际选中的 Java 的版本/位数/物理内存用于分档 JVM 调优；探测失败不阻塞启动。
+                LaunchJvmRuntimeInfo jvmRuntime = await LaunchJvmRuntimeInfo.DetectAsync(
+                    javaExecutable, requiredJavaMajorVersion, cancellationToken).ConfigureAwait(false);
+
+                // 1.7+ 使用启动器内嵌的 log4j2 配置（写到实例目录），不再信任版本 JSON 里的
+                // logging.client.argument，同时保留 4 个安全 -D 属性兜底。
+                string? log4jConfigurationPath = LaunchLog4jConfig.EnsureConfigurationFile(
+                    profile, gameDirectory, options.LogCallback);
+
                 IReadOnlyList<string> additionalJvmArguments = await PrepareAccountJvmArgumentsAsync(
                     options, minecraftDirectory, cancellationToken).ConfigureAwait(false);
 
                 IReadOnlyList<string> arguments = _argumentBuilder.Build(
                     profile, options, options.Account!, nativeDirectory, resolved.Classpath, profile.MainClass,
-                    additionalJvmArguments, gameDirectory, gameAssetsDirectory);
+                    additionalJvmArguments, gameDirectory, gameAssetsDirectory,
+                    jvmRuntime, log4jConfigurationPath);
                 ValidateFinalArguments(arguments);
                 options.LogCallback?.Invoke("启动命令：" + CrashDiagnosis.DescribeCommandLine(javaExecutable, arguments));
                 cancellationToken.ThrowIfCancellationRequested();
@@ -1113,7 +1127,9 @@ public sealed class MinecraftArgumentBuilder
         string mainClass,
         IReadOnlyList<string>? additionalJvmArguments = null,
         string? gameDirectory = null,
-        string? gameAssetsDirectory = null)
+        string? gameAssetsDirectory = null,
+        LaunchJvmRuntimeInfo? jvmRuntime = null,
+        string? log4jConfigurationPath = null)
     {
         string minecraftDirectory = Path.GetFullPath(options.MinecraftDirectory);
         // 与 LaunchAsync 同一套默认目录：版本隔离开启时是 versions/<id>，不是共享根目录。
@@ -1128,13 +1144,21 @@ public sealed class MinecraftArgumentBuilder
         string resolvedGameAssetsDirectory = !string.IsNullOrWhiteSpace(gameAssetsDirectory)
             ? Path.GetFullPath(gameAssetsDirectory)
             : LegacyAssets.Resolve(assetsDirectory, profile.AssetsId, resolvedGameDirectory, options.LogCallback);
-        string logConfigPath = string.IsNullOrWhiteSpace(profile.LoggingFileId)
-            ? string.Empty
-            : Path.Combine(assetsDirectory, "log_configs", profile.LoggingFileId);
         string classpathValue = string.Join(Path.PathSeparator, classpath);
 
         string? gameVersion = MinecraftVersionRules.ResolveGameVersion(profile);
         bool supportsCustomResolution = MinecraftVersionRules.SupportsCustomResolution(gameVersion);
+        // 1.7+ 一律由启动器内嵌的 log4j2 配置接管原版 logging.client.argument（与 HMCL 一致）：
+        // 旧版原版配置不兼容新版 log4j / 带 lookup 风险，这里写到实例目录并显式指定；
+        // 1.7 之前没有 log4j，仍按版本 JSON 的 logging 配置走（若存在）。
+        bool usesLog4j = LaunchLog4jConfig.IsUsingLog4j(gameVersion ?? profile.Id);
+        string logConfigPath = usesLog4j
+            ? (!string.IsNullOrWhiteSpace(log4jConfigurationPath)
+                ? Path.GetFullPath(log4jConfigurationPath)
+                : LaunchLog4jConfig.GetConfigurationPath(resolvedGameDirectory))
+            : string.IsNullOrWhiteSpace(profile.LoggingFileId)
+                ? string.Empty
+                : Path.Combine(assetsDirectory, "log_configs", profile.LoggingFileId);
 
         // HMCL DefaultLauncher.getConfigurations：
         // ${version_name} = 启动的版本/实例 id（manifest.id），以前误用了基底版本 ClientJarVersionId；
@@ -1216,8 +1240,24 @@ public sealed class MinecraftArgumentBuilder
 
         List<string> result = [];
 
-        // 日志配置：版本 JSON 的 logging.client.argument 由启动器补进 JVM 参数
-        if (!string.IsNullOrWhiteSpace(profile.LoggingArgument) &&
+        // 版本 JSON 的 arguments.jvm 纯字符串值（分档调优需要据此判断用户/整合包是否已选 GC、-Xss 等）。
+        IReadOnlyList<string> profileJvmArguments = EnumerateVersionJvmArguments(profile.JvmArguments);
+
+        // 日志配置（HMCL DefaultLauncher）：
+        // 1.7+ 使用内嵌的 log4j2 配置，写到实例目录后以 -Dlog4j.configurationFile 显式指定；
+        // 用户或版本 JSON 已显式指定同名属性时尊重它们（后出现的参数覆盖默认值）。
+        // 这同时让启动器保留的 4 个安全 -D 属性成为兜底：即使有 mod 替换了配置文件，
+        // formatMsgNoLookups=true 等仍在命令行上生效。
+        if (usesLog4j)
+        {
+            if (!HasJvmProperty(userJvmArguments, "log4j.configurationFile") &&
+                !HasJvmProperty(profileJvmArguments, "log4j.configurationFile") &&
+                logConfigPath.Length > 0)
+            {
+                result.Add("-Dlog4j.configurationFile=" + logConfigPath);
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(profile.LoggingArgument) &&
             (logConfigPath.Length == 0 || File.Exists(logConfigPath)))
         {
             string resolved = ReplacePlaceholders(profile.LoggingArgument, placeholders);
@@ -1239,12 +1279,18 @@ public sealed class MinecraftArgumentBuilder
 
         // 子进程输出按 UTF-8 解码，JVM 侧也要用 UTF-8 输出，否则中文 mod 日志是乱码
         AppendEncodingArguments(result, userJvmArguments);
-        result.AddRange(BuildTuningArguments(tuningMemoryMb, options.JvmTuning));
+        // 分档调优：按实际 Java 主版本 / 32·64 位 / 物理内存 / 用户 GC 选择，Java 8 以下不加 G1。
+        result.AddRange(LaunchJvmTuning.Build(options.JvmTuning, tuningMemoryMb, jvmRuntime,
+            userJvmArguments, profileJvmArguments));
 
         // 安全默认属性：所有版本（旧版/新版/Forge/NeoForge/Fabric）都加，用户显式配置了同名
         // -D 属性时尊重用户（HMCL CommandBuilder.addDefault 语义）。这里放在用户参数之前，
         // 用户后出现的同名属性仍然是最终生效值。
         AppendSecurityDefaultJvmArguments(result, userJvmArguments, primaryJarPath);
+
+        // Java 16 --illegal-access=permit / Java 24-25 --sun-misc-unsafe-memory-access=allow /
+        // Forge 忽略证书与补丁差异：与调优档位无关，HMCL 在优化参数块之外无条件 addDefault。
+        result.AddRange(LaunchJvmTuning.BuildCompatibilityArguments(jvmRuntime, userJvmArguments, profileJvmArguments));
 
         bool legacyDefaults = profile.JvmArguments.Count == 0;
         if (legacyDefaults)
@@ -1429,72 +1475,65 @@ public sealed class MinecraftArgumentBuilder
 
     public const string TuningAggressive = "aggressive";
 
-    public static string NormalizeTuningMode(string? value) => value?.Trim().ToLowerInvariant() switch
+    public static string NormalizeTuningMode(string? value) => LaunchJvmTuning.NormalizeTuningMode(value);
+
+    private static bool HasJvmProperty(IEnumerable<string> arguments, string propertyName)
     {
-        "off" or "none" or "disabled" or "disable" => TuningOff,
-        "aggressive" or "max" or "extreme" => TuningAggressive,
-        _ => TuningDefault,
-    };
+        string prefix = "-D" + propertyName + "=";
+        return arguments.Any(argument => argument.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+    }
 
-    private static IReadOnlyList<string> BuildTuningArguments(int maximumMemoryMb, string? tuningMode)
+    /// <summary>
+    /// 收集版本 JSON arguments.jvm 中的纯字符串参数（含带 rules 的 value 展开结果）。
+    /// 仅用于分档调优判断用户/整合包是否已显式指定 GC、-Xss 等；不参与实际参数拼装。
+    /// </summary>
+    private static IReadOnlyList<string> EnumerateVersionJvmArguments(IReadOnlyList<JsonElement> arguments)
     {
-        string mode = NormalizeTuningMode(tuningMode);
-        if (mode == TuningOff)
+        List<string> result = [];
+        foreach (JsonElement element in arguments)
         {
-            return [];
+            if (element.ValueKind == JsonValueKind.String)
+            {
+                string? text = element.GetString();
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    result.Add(text);
+                }
+
+                continue;
+            }
+
+            if (element.ValueKind != JsonValueKind.Object ||
+                !element.TryGetProperty("value", out JsonElement value))
+            {
+                continue;
+            }
+
+            if (value.ValueKind == JsonValueKind.String)
+            {
+                string? text = value.GetString();
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    result.Add(text);
+                }
+            }
+            else if (value.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement item in value.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String)
+                    {
+                        string? text = item.GetString();
+                        if (!string.IsNullOrWhiteSpace(text))
+                        {
+                            result.Add(text);
+                        }
+                    }
+                }
+            }
         }
 
-        bool aggressive = mode == TuningAggressive;
-        int dedupThreshold = aggressive ? 2048 : 4096;
-        int preTouchThreshold = aggressive ? 4096 : 8192;
-        int bigHeapThreshold = aggressive ? 8192 : 16384;
-
-        List<string> arguments =
-        [
-            "-XX:+IgnoreUnrecognizedVMOptions",
-            "-XX:+UnlockExperimentalVMOptions",
-            "-XX:+UseG1GC",
-            "-XX:G1NewSizePercent=20",
-            "-XX:G1MaxNewSizePercent=60",
-            "-XX:G1ReservePercent=20",
-            "-XX:MaxGCPauseMillis=50",
-            "-XX:G1HeapWastePercent=5",
-            "-XX:G1MixedGCCountTarget=4",
-            "-XX:G1MixedGCLiveThresholdPercent=90",
-            "-XX:+ParallelRefProcEnabled",
-            "-XX:+PerfDisableSharedMem",
-            "-XX:+DisableExplicitGC",
-            "-XX:+AlwaysActAsServerClassMachine",
-            "-XX:-OmitStackTraceInFastThrow",
-            "-XX:MaxInlineLevel=15",
-        ];
-
-        if (maximumMemoryMb >= dedupThreshold)
-        {
-            arguments.Add("-XX:+UseStringDeduplication");
-            arguments.Add("-XX:StringDeduplicationAgeThreshold=1");
-        }
-
-        if (maximumMemoryMb >= preTouchThreshold)
-        {
-            arguments.Add("-XX:+AlwaysPreTouch");
-            arguments.Add("-XX:G1HeapRegionSize=32M");
-            arguments.Add("-XX:InitiatingHeapOccupancyPercent=15");
-        }
-        else
-        {
-            arguments.Add("-XX:InitiatingHeapOccupancyPercent=40");
-        }
-
-        if (maximumMemoryMb >= bigHeapThreshold)
-        {
-            arguments.Add("-XX:G1NewSizePercent=30");
-            arguments.Add("-XX:G1MaxNewSizePercent=50");
-            arguments.Add("-XX:SurvivorRatio=32");
-            arguments.Add("-XX:MaxTenuringThreshold=1");
-        }
-
-        return arguments;
+        return result;
     }
 
     /// <summary>Windows 上 JVM 默认跟随系统代码页，中文 mod 日志会乱码；Java 8 认 file.encoding，Java 18+ 认 stdout/stderr.encoding。</summary>

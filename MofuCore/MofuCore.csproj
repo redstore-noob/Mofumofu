@@ -12,6 +12,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- 启动器内嵌的 log4j2 配置（对齐 HMCL assets/game/log4j2-1.7.xml / log4j2-1.12.xml），
+         启动旧版本时写到实例目录并作为 -Dlog4j.configurationFile 传入。 -->
+    <EmbeddedResource Include="Resources/Launch/log4j2-1.7.xml;Resources/Launch/log4j2-1.12.xml">
+      <LogicalName>MofuCore.Resources.Launch.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- 加载器版本解析等 internal 逻辑的回归测试需要访问内部成员 -->
     <InternalsVisibleTo Include="MofuCore.Tests" />
   </ItemGroup>

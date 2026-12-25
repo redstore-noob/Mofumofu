@@ -390,21 +390,38 @@ public sealed class LaunchArgumentCompatibilityTests : IDisposable
     }
 
     [Fact]
-    public void Logging_argument_is_only_added_when_log_config_file_exists()
+    public void Logging_config_uses_embedded_log4j_for_1_7_plus_and_legacy_argument_before_1_7()
     {
-        LaunchProfile profile = NewModernProfile("fabric-1.20.1", clientVersion: "", inheritsFrom: "1.20.1");
-        profile.LoggingArgument = "-Dlog4j.configurationFile=${path}";
-        profile.LoggingFileId = "client-1.12.xml";
+        string instanceDir = Path.Combine(_root, "instances", "fabric-1.20.1");
+        LaunchProfile modern = NewModernProfile("fabric-1.20.1", clientVersion: "", inheritsFrom: "1.20.1");
+        modern.LoggingArgument = "-Dlog4j.configurationFile=${path}";
+        modern.LoggingFileId = "client-1.12.xml";
 
-        IReadOnlyList<string> missing = Build(profile, NewOptions());
+        // 1.7+：即使版本 JSON 带了 logging.client.argument、assets/log_configs 文件不存在，
+        // 也一律指向实例目录下的内嵌 log4j2.xml（HMCL 同款行为）。
+        IReadOnlyList<string> embedded = Build(modern, NewOptions(), gameDir: instanceDir);
+        Assert.Contains("-Dlog4j.configurationFile=" + Path.Combine(instanceDir, "log4j2.xml"), embedded);
+        Assert.DoesNotContain(embedded, argument => argument.Contains("log_configs", StringComparison.Ordinal));
+
+        // 用户或整合包显式指定了 -Dlog4j.configurationFile 时尊重它们。
+        MinecraftLaunchOptions userOverride = NewOptions();
+        userOverride.AdditionalJvmArguments = ["-Dlog4j.configurationFile=C:/custom/log4j2.xml"];
+        IReadOnlyList<string> overridden = Build(modern, userOverride, gameDir: instanceDir);
+        Assert.Equal(1, overridden.Count(argument => argument.StartsWith("-Dlog4j.configurationFile=", StringComparison.Ordinal)));
+        Assert.Contains("-Dlog4j.configurationFile=C:/custom/log4j2.xml", overridden);
+
+        // 1.7 之前没有 log4j：仍按版本 JSON 的 logging.client.argument 走，且要求配置文件存在。
+        LaunchProfile legacy = NewLegacyProfile("1.6.4");
+        legacy.LoggingArgument = "-Dlog4j.configurationFile=${path}";
+        legacy.LoggingFileId = "client-1.7.xml";
+        IReadOnlyList<string> missing = Build(legacy, NewOptions());
         Assert.DoesNotContain(missing, argument => argument.StartsWith("-Dlog4j.configurationFile=", StringComparison.Ordinal));
 
-        string logConfig = Path.Combine(_root, "assets", "log_configs", "client-1.12.xml");
-        Directory.CreateDirectory(Path.GetDirectoryName(logConfig)!);
-        File.WriteAllText(logConfig, "<Configuration/>");
-
-        IReadOnlyList<string> present = Build(profile, NewOptions());
-        Assert.Contains("-Dlog4j.configurationFile=" + logConfig, present);
+        string legacyLogConfig = Path.Combine(_root, "assets", "log_configs", "client-1.7.xml");
+        Directory.CreateDirectory(Path.GetDirectoryName(legacyLogConfig)!);
+        File.WriteAllText(legacyLogConfig, "<Configuration/>");
+        IReadOnlyList<string> present = Build(legacy, NewOptions());
+        Assert.Contains("-Dlog4j.configurationFile=" + legacyLogConfig, present);
     }
 
     // ---------------------------------------------------------------- 旧版资源重建
@@ -490,6 +507,80 @@ public sealed class LaunchArgumentCompatibilityTests : IDisposable
         Assert.False(File.Exists(Path.Combine(assets, "evil.txt")));
     }
 
+    // ---------------------------------------------------------------- 内嵌 log4j 配置与分档 JVM 调优接入
+
+    [Fact]
+    public void Embedded_log4j_config_is_wired_for_modern_instances_and_user_override_is_respected()
+    {
+        LaunchProfile profile = NewModernProfile("fabric-1.20.1", clientVersion: "", inheritsFrom: "1.20.1");
+        MinecraftLaunchOptions options = NewOptions();
+        string gameDir = Path.Combine(_root, "versions", "fabric-1.20.1");
+
+        IReadOnlyList<string> arguments = Build(profile, options, gameDir: gameDir);
+        string expectedConfig = Path.Combine(Path.GetFullPath(gameDir), "log4j2.xml");
+        Assert.Contains("-Dlog4j.configurationFile=" + expectedConfig, arguments);
+        Assert.Equal(1, arguments.Count(argument => argument.StartsWith("-Dlog4j.configurationFile=", StringComparison.Ordinal)));
+
+        MinecraftLaunchOptions overridden = NewOptions();
+        overridden.AdditionalJvmArguments = ["-Dlog4j.configurationFile=C:/custom/log4j2.xml"];
+        IReadOnlyList<string> overriddenArguments = Build(profile, overridden, gameDir: gameDir);
+        Assert.Equal(["C:/custom/log4j2.xml"],
+            overriddenArguments.Where(argument => argument.StartsWith("-Dlog4j.configurationFile=", StringComparison.Ordinal))
+                .Select(argument => argument["-Dlog4j.configurationFile=".Length..]).ToArray());
+    }
+
+    [Fact]
+    public void Jvm_tuning_uses_selected_java_runtime_and_respects_user_gc()
+    {
+        LaunchProfile profile = NewModernProfile("fabric-1.20.1", clientVersion: "", inheritsFrom: "1.20.1");
+        MinecraftLaunchOptions options = NewOptions();
+        options.JvmTuning = MinecraftArgumentBuilder.TuningDefault;
+
+        // 64 位 Java 17 + 16GB 物理内存：G1 调优 + 大内存 JIT/代码缓存；17.0.5 不在 BASE64 CVE 区间。
+        LaunchJvmRuntimeInfo java17 = new("17.0.5", 17, "x64", 16384);
+        IReadOnlyList<string> args17 = Build(profile, options, runtime: java17);
+        Assert.Contains("-XX:+UseG1GC", args17);
+        Assert.Contains("-XX:ReservedCodeCacheSize=400M", args17);
+        Assert.Contains("-XX:-DontCompileHugeMethods", args17);
+        Assert.DoesNotContain("-XX:MaxInlineLevel=15", args17);
+        Assert.DoesNotContain("-XX:UseBASE64Intrinsics=false", args17);
+        Assert.DoesNotContain("-XX:+UseCompactObjectHeaders", args17);
+        Assert.Contains("-Dfml.ignoreInvalidMinecraftCertificates=true", args17);
+        Assert.DoesNotContain("--sun-misc-unsafe-memory-access=allow", args17);
+
+        // 用户显式选择 ZGC：不再抢 GC，但 JIT 档仍然保留。
+        MinecraftLaunchOptions zgc = NewOptions();
+        zgc.JvmTuning = MinecraftArgumentBuilder.TuningDefault;
+        zgc.AdditionalJvmArguments = ["-XX:+UseZGC"];
+        IReadOnlyList<string> argsZgc = Build(profile, zgc, runtime: java17);
+        Assert.DoesNotContain("-XX:+UseG1GC", argsZgc);
+        Assert.DoesNotContain(argsZgc, static argument => argument.StartsWith("-XX:G1", StringComparison.Ordinal));
+        Assert.Contains("-XX:+UseZGC", argsZgc);
+        Assert.Contains("-XX:ReservedCodeCacheSize=400M", argsZgc);
+
+        // 32 位 Java 8：G1 + MaxInlineLevel + 1m 线程栈，不加 JIT/代码缓存大内存档。
+        LaunchJvmRuntimeInfo java8x86 = new("1.8.0_402", 8, "x86", 4096);
+        IReadOnlyList<string> args8 = Build(profile, options, runtime: java8x86);
+        Assert.Contains("-XX:+UseG1GC", args8);
+        Assert.Contains("-XX:-OmitStackTraceInFastThrow", args8);
+        Assert.Contains("-XX:MaxInlineLevel=15", args8);
+        Assert.Contains("-Xss1m", args8);
+        Assert.DoesNotContain("-XX:ReservedCodeCacheSize=400M", args8);
+
+        // Java 25：紧凑对象头 + unsafe memory 兼容参数 + BASE64 intrinsics 关闭 + FML 默认属性。
+        LaunchJvmRuntimeInfo java25 = new("25.0.2", 25, "x64", 16384);
+        IReadOnlyList<string> args25 = Build(profile, options, runtime: java25);
+        Assert.Contains("-XX:+UseCompactObjectHeaders", args25);
+        Assert.Contains("--sun-misc-unsafe-memory-access=allow", args25);
+        Assert.Contains("-XX:UseBASE64Intrinsics=false", args25);
+        Assert.Contains("-Dfml.ignorePatchDiscrepancies=true", args25);
+
+        // Java 16：旧 Forge/反射模组需要的 --illegal-access=permit。
+        LaunchJvmRuntimeInfo java16 = new("16.0.2", 16, "x64", 8192);
+        IReadOnlyList<string> args16 = Build(profile, options, runtime: java16);
+        Assert.Contains("--illegal-access=permit", args16);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private LaunchProfile NewModernProfile(string id, string clientVersion, string inheritsFrom) => new()
@@ -540,7 +631,9 @@ public sealed class LaunchArgumentCompatibilityTests : IDisposable
         MinecraftLaunchOptions options,
         string? nativeDir = null,
         string? gameDir = null,
-        string? gameAssetsDir = null)
+        string? gameAssetsDir = null,
+        LaunchJvmRuntimeInfo? runtime = null,
+        string? log4jConfigurationPath = null)
     {
         GameLaunch.CompactUuid(OfflineAccount.Create("Tester").Uuid);
         return new MinecraftArgumentBuilder().Build(
@@ -552,7 +645,9 @@ public sealed class LaunchArgumentCompatibilityTests : IDisposable
             profile.MainClass,
             additionalJvmArguments: null,
             gameDirectory: gameDir,
-            gameAssetsDirectory: gameAssetsDir);
+            gameAssetsDirectory: gameAssetsDir,
+            jvmRuntime: runtime,
+            log4jConfigurationPath: log4jConfigurationPath);
     }
 
     private static List<JsonElement> JsonElements(string json)
