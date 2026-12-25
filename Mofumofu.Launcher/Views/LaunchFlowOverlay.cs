@@ -12,6 +12,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using MofuCore.Log;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
@@ -38,6 +39,8 @@ public sealed class LaunchFlowOverlay : UserControl
     private const double OverlayWidth = 420;
 
     private Border _card = null!;
+    private ScrollViewer _bodyScroll = null!;
+    private TopLevel? _topLevel;
     private Border _phaseDot = null!;
     private TextBlock _titleText = null!;
     private TextBlock _elapsedText = null!;
@@ -80,7 +83,51 @@ public sealed class LaunchFlowOverlay : UserControl
         Margin = new Thickness(24, 0, 24, 84);
         Width = OverlayWidth;
         Content = BuildContent();
+        AttachedToVisualTree += OnOverlayAttached;
+        DetachedFromVisualTree += OnOverlayDetached;
     }
+
+    private void OnOverlayAttached(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        _topLevel = TopLevel.GetTopLevel(this);
+        if (_topLevel is not null)
+        {
+            _topLevel.SizeChanged += OnTopLevelSizeChanged;
+            UpdateSizing();
+        }
+    }
+
+    private void OnOverlayDetached(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (_topLevel is not null)
+        {
+            _topLevel.SizeChanged -= OnTopLevelSizeChanged;
+            _topLevel = null;
+        }
+    }
+
+    private void OnTopLevelSizeChanged(object? sender, SizeChangedEventArgs e) => UpdateSizing();
+
+    /// <summary>
+    /// 浮层高度随窗口可用空间收紧：正文区内部滚动、操作区固定在卡片底部。
+    /// 之前失败态同时展开 7 个阶段 + 失败原因 + 日志，卡片在 768p/900p 窗口里会顶出窗口或被开始栏挡住底部按钮。
+    /// </summary>
+    private void UpdateSizing()
+    {
+        TopLevel? top = _topLevel ?? TopLevel.GetTopLevel(this);
+        if (top is null || _card is null) return;
+        double height = top.ClientSize.Height;
+        if (height > 0)
+        {
+            const double BottomClearance = 10;
+            double reserved = Math.Max(Margin.Bottom, 84) + BottomClearance + 6;
+            _card.MaxHeight = Math.Max(240, height - reserved);
+        }
+    }
+
+    internal double CardMaxHeight => _card?.MaxHeight ?? double.PositiveInfinity;
+
+    internal ScrollViewer BodyScroll => _bodyScroll;
 
     internal LaunchFlowPhase Phase => _phase;
 
@@ -493,7 +540,19 @@ public sealed class LaunchFlowOverlay : UserControl
             button.IsVisible = false;
             _actions.Children.Add(button);
         }
-        body.Children.Add(_actions);
+        _bodyScroll = new ScrollViewer
+        {
+            Content = body,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false,
+            Margin = new Thickness(0, 0, 2, 0),
+        };
+        // 操作区固定在卡片底部，只有正文滚动：失败时「查看日志 / 重试 / 关闭」永远可见、可点。
+        var layout = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
+        layout.Children.Add(_bodyScroll);
+        Grid.SetRow(_actions, 1);
+        layout.Children.Add(_actions);
 
         _card = new Border
         {
@@ -503,7 +562,7 @@ public sealed class LaunchFlowOverlay : UserControl
             CornerRadius = UiShapes.Card,
             Padding = new Thickness(16, 13, 16, 14),
             BoxShadow = BoxShadows.Parse("0 18 48 0 #66000000"),
-            Child = body,
+            Child = layout,
         };
         return _card;
     }

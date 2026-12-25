@@ -395,6 +395,13 @@ public sealed class LaunchProgress
             return;
         }
 
+        if ((body.Contains("版本配置", StringComparison.Ordinal) && (body.Contains("重建", StringComparison.Ordinal) || body.Contains("损坏", StringComparison.Ordinal) || body.Contains("补回", StringComparison.Ordinal)))
+            || body.Contains("已从官方元数据重建", StringComparison.Ordinal))
+        {
+            AdvanceStage("verify", 0.55);
+            return;
+        }
+
         if (body.Contains("正在补全", StringComparison.Ordinal)
             || body.Contains("已补全", StringComparison.Ordinal)
             || (body.Contains("发现 ", StringComparison.Ordinal) && body.Contains("缺失", StringComparison.Ordinal)))
