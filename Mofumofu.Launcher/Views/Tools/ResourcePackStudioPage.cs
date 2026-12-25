@@ -1050,6 +1050,14 @@ internal sealed partial class ResourcePackStudioPage : UserControl
     private async void OnAutoSaveTick(object? sender, EventArgs e)
     {
         _autoSaveTimer.Stop();
+        await RunAutoSaveNowAsync();
+    }
+
+    internal bool IsAutoSavePending => _autoSaveTimer.IsEnabled;
+
+    /// <summary>执行自动保存计时器本应执行的落盘流程，供无头测试确定性驱动。</summary>
+    internal async Task RunAutoSaveNowAsync()
+    {
         if (!_dirty || _busy || !_initialized)
         {
             return;
@@ -1773,6 +1781,7 @@ internal sealed partial class ResourcePackStudioPage : UserControl
         _exportProgress.IsVisible = true;
         _exportProgress.Value = 0;
         Stopwatch stopwatch = Stopwatch.StartNew();
+        string? exportStatus = null;
         try
         {
             UpdateMetaPreview();
@@ -1790,7 +1799,8 @@ internal sealed partial class ResourcePackStudioPage : UserControl
             long size = File.Exists(written) ? new FileInfo(written).Length : 0;
             _lastExportText.IsVisible = true;
             _lastExportText.Text = L.T("Creator.ResourcePackStudio.Export.Last", "上次导出：{0}（{1}）", written, FormatSize(size));
-            SetStatus(L.T("Creator.ResourcePackStudio.Status.Exported", "已导出资源包：{0}（{1} 个文件，{2}，{3} ms）", written, _project.FileCount, FormatSize(size), stopwatch.ElapsedMilliseconds));
+            exportStatus = L.T("Creator.ResourcePackStudio.Status.Exported", "已导出资源包：{0}（{1} 个文件，{2}，{3} ms）", written, _project.FileCount, FormatSize(size), stopwatch.ElapsedMilliseconds);
+            SetStatus(exportStatus);
             Shell.Toast(L.T("Creator.ResourcePackStudio.Toast.Exported", "已导出资源包：{0}", Path.GetFileName(written)));
             Log("INFO", $"创作中心导出资源包：{written}（{_project.FileCount} 个文件，{size} 字节）");
             return written;
@@ -1808,12 +1818,22 @@ internal sealed partial class ResourcePackStudioPage : UserControl
             _busy = false;
             _exportProgress.IsVisible = false;
             UpdateBusyUi();
-            if (_dirty && _initialized && !_autoSaveTimer.IsEnabled)
+            if (_dirty && _initialized)
             {
-                // 导出前 flush 文本会 MarkDirty 并启动自动保存计时器；导出期间计时器可能已经空跑一次。
-                // 导出结束后还有未落盘改动时重新安排一次自动保存。
+                // 导出前写入项目的文本改动在导出结束时直接落盘，不再依赖自动保存计时器。
+                // 这样即使窗口立刻关闭或页面被回收，导出成功也意味着草稿已经与导出的内容一致。
                 _autoSaveTimer.Stop();
-                _autoSaveTimer.Start();
+                await SaveCurrentDraftAsync(false);
+                if (!_dirty && exportStatus is not null)
+                {
+                    SetStatus(exportStatus);
+                }
+                else if (_dirty && _initialized && !_autoSaveTimer.IsEnabled)
+                {
+                    // 保存失败时让自动保存稍后重试；失败原因已由 SaveCurrentDraftAsync 显示在状态栏。
+                    _autoSaveTimer.Stop();
+                    _autoSaveTimer.Start();
+                }
             }
         }
     }

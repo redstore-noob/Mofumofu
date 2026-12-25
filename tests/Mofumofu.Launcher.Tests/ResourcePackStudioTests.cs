@@ -1166,37 +1166,6 @@ public sealed class ResourcePackStudioTests
     private static string SingleDraftId() =>
         Path.GetFileNameWithoutExtension(Directory.GetFiles(ResourcePackMake.DraftsDirectory, "*.json").Single());
 
-    /// <summary>
-    /// 自动保存由 DispatcherTimer 驱动；PumpUntil 只排空已有作业，不会让计时器到期。
-    /// 这里短暂进入 Dispatcher 主循环，等自动保存的回调真正执行。
-    /// </summary>
-    private static void WaitForTimerDrivenCondition(Func<bool> condition, string message, int timeoutMs = 15000)
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(timeoutMs));
-        var poll = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
-        poll.Tick += (_, _) =>
-        {
-            if (condition())
-            {
-                timeout.Cancel();
-            }
-        };
-        poll.Start();
-        try
-        {
-            Dispatcher.UIThread.MainLoop(timeout.Token);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        finally
-        {
-            poll.Stop();
-        }
-
-        Assert.True(condition(), message);
-    }
-
     [Fact]
     public void Text_tab_preserves_structured_pack_meta_fields_through_autosave_and_export()
     {
@@ -1243,8 +1212,12 @@ public sealed class ResourcePackStudioTests
                 PressCtrlS(editor);
                 Assert.Equal(updated, FilesOf(fileList).Single(file => file.Path == "pack.mcmeta").Text);
 
-                WaitForTimerDrivenCondition(() => ReadSavedPackMeta(draftId) == updated,
-                    "自动保存不应以最小元数据改写 pack.mcmeta");
+                // 计时器行为由页面的「没有未保存改动」状态与 IsAutoSavePending 覆盖；
+                // 落盘逻辑直接调用计时器使用的同一入口，避免无头测试依赖真实 Dispatcher 计时。
+                Assert.True(page.IsAutoSavePending, "写入项目后应已安排自动保存");
+                AwaitVoid(page.RunAutoSaveNowAsync(), "自动保存超时");
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(updated, ReadSavedPackMeta(draftId));
 
                 string saved = ReadSavedPackMeta(draftId);
                 using (JsonDocument document = JsonDocument.Parse(saved))
@@ -1300,12 +1273,12 @@ public sealed class ResourcePackStudioTests
                 Relayout(window, 1400, 900);
                 Assert.True(HasTextBlock(page, "● 未保存（Ctrl+S 保存）"), "修改后应显示未保存状态");
 
+                string draftId = SingleDraftId();
                 Button save = page.GetVisualDescendants().OfType<Button>().First(button => (button.Content as string) == "保存");
                 Click(save);
                 Dispatcher.UIThread.RunJobs();
-                PumpUntil(() => UiText.Of(page).Contains("草稿已保存", StringComparison.Ordinal), "顶部保存应完成");
+                PumpUntil(() => ReadSavedPackMeta(draftId) == edited, "顶部保存应把文本写回草稿");
                 Dispatcher.UIThread.RunJobs();
-                string draftId = SingleDraftId();
                 Assert.Equal(edited, ReadSavedPackMeta(draftId));
                 Assert.False(HasTextBlock(page, "● 未保存（Ctrl+S 保存）"));
 
@@ -1324,7 +1297,8 @@ public sealed class ResourcePackStudioTests
                 Assert.Equal(second, exported);
                 using JsonDocument document = JsonDocument.Parse(exported);
                 Assert.Equal(36, document.RootElement.GetProperty("pack").GetProperty("pack_format").GetInt32());
-                WaitForTimerDrivenCondition(() => ReadSavedPackMeta(draftId) == second, "导出后应把文本写回草稿", 15000);
+                // 导出结束时应已同步把草稿落盘，不再依赖自动保存计时器。
+                Assert.Equal(second, ReadSavedPackMeta(draftId));
             }
             finally
             {
