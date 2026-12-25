@@ -1,0 +1,444 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using MofuCore.Config;
+using MofuCore.Download;
+using MofuCore.Download.CurseForge;
+using MofuCore.Download.Modrinth;
+using Mofumofu.Launcher.Controls;
+using Mofumofu.Launcher.Models;
+using Mofumofu.Launcher.Services;
+using L = Mofumofu.Launcher.Localization.Localization;
+
+namespace Mofumofu.Launcher.Views;
+
+// CurseForge 作为第二资源来源：目录搜索映射、离线错误、文件下载安装（模组 / 光影 / 资源包 / 整合包）。
+public partial class DownloadView
+{
+    private CurseForgeCatalog? _curseForgeCatalogOverride;
+
+    /// <summary>测试接缝：替换 CurseForge 目录客户端（为空时按 LocalSettings 的 API Key 创建真实客户端；测试注入假 HTTP）。</summary>
+    internal CurseForgeCatalog? CurseForgeCatalogOverride
+    {
+        get => _curseForgeCatalogOverride;
+        set => _curseForgeCatalogOverride = value;
+    }
+
+    /// <summary>测试接缝：替代真正的 CF 文件 HTTP 下载（把内容写到给定临时路径）；为空时走 FastDownloader（HTTPS 校验 + 重试 + 分段）。</summary>
+    internal Func<string, string, long, string?, IProgress<long>?, CancellationToken, Task>? CurseForgeFileFetcher { get; set; }
+
+    internal static bool IsCurseForgeSource(string? source) =>
+        string.Equals(source, ResourceDetailRequest.CurseForgeSource, StringComparison.OrdinalIgnoreCase);
+
+    private CurseForgeCatalog GetCurseForgeCatalog()
+    {
+        if (_curseForgeCatalogOverride is not null) return _curseForgeCatalogOverride;
+        string key = (LocalSettings.Current.CurseForgeApiKey ?? string.Empty).Trim();
+        if (key.Length == 0)
+        {
+            throw new CurseForgeApiException(null, L.T("Download.Resource.CurseForge.NoKey", "CurseForge API Key 未配置。请在「设置 → 下载」填写 CurseForge API Key 后重试。"));
+        }
+        return new CurseForgeCatalog(key);
+    }
+
+    // ── 搜索映射 ──────────────────────────────────────────────────────────────
+
+    /// <summary>排序下拉 → CurseForge 排序字段。CF 无「相关度」字段：relevance / follows 用 Popularity 近似，默认 downloads → TotalDownloads。</summary>
+    internal static CurseForgeSortField MapCurseForgeSortField(string? sort) => (sort ?? string.Empty).Trim().ToLowerInvariant() switch
+    {
+        "newest" => CurseForgeSortField.ReleasedDate,
+        "updated" => CurseForgeSortField.LastUpdated,
+        "follows" => CurseForgeSortField.Popularity,
+        "relevance" => CurseForgeSortField.Popularity,
+        "downloads" => CurseForgeSortField.TotalDownloads,
+        _ => CurseForgeSortField.TotalDownloads,
+    };
+
+    /// <summary>加载器下拉 → CF ModLoaderType。仅 mod / modpack，且必须同时有游戏版本（CF API 规则）；光影 / 资源包忽略。</summary>
+    internal static CurseForgeModLoaderType? MapCurseForgeLoader(string type, string? loader, string? gameVersion)
+    {
+        if (type is not ("mod" or "modpack")) return null;
+        if (string.IsNullOrWhiteSpace(gameVersion) || string.IsNullOrWhiteSpace(loader)) return null;
+        return CurseForgeLoaders.TryFromName(loader, out CurseForgeModLoaderType mapped) && mapped != CurseForgeModLoaderType.Any ? mapped : null;
+    }
+
+    /// <summary>把界面筛选状态映射为 CF 搜索请求：资源类型 → classId；分页 offset = page * pageSize；默认按 API 返回顺序。</summary>
+    internal static CurseForgeSearchQuery BuildCurseForgeSearchQuery(string type, string? query, string? gameVersion, string? loader, string sort, int page)
+    {
+        int classId = CurseForgeClassIds.FromProjectType(type);
+        string? version = string.IsNullOrWhiteSpace(gameVersion) ? null : gameVersion.Trim();
+        CurseForgeModLoaderType? loaderType = MapCurseForgeLoader(type, loader, version);
+        return new CurseForgeSearchQuery
+        {
+            ResourceType = type,
+            ClassId = classId,
+            SearchFilter = string.IsNullOrWhiteSpace(query) ? null : query.Trim(),
+            GameVersion = version,
+            ModLoaderType = loaderType,
+            SortField = MapCurseForgeSortField(sort),
+            Descending = true,
+            Index = Math.Max(0, page) * ResourcePageSize,
+            PageSize = ResourcePageSize,
+        };
+    }
+
+    private async Task RunCurseForgeSearchAsync(string type, ResourceTab tab, string? query, string? gameVersion, string? loader, string sort, int page, CancellationToken token)
+    {
+        CurseForgeCatalog catalog = GetCurseForgeCatalog();
+        bool hasQuery = !string.IsNullOrWhiteSpace(query);
+        if (!hasQuery && string.Equals(sort, "relevance", StringComparison.Ordinal)) sort = "downloads";
+        CurseForgeSearchQuery searchQuery = BuildCurseForgeSearchQuery(type, query, gameVersion, loader, sort, page);
+        CurseForgeSearchResult result = await catalog.SearchAsync(searchQuery, token);
+        if (token.IsCancellationRequested) return;
+        tab.PendingPage = null;
+        tab.HasLoadedOnce = true;
+        ApplyCurseForgeResults(type, result, page);
+    }
+
+    private static ResourceItem ToCurseForgeResourceItem(CurseForgeProject project, string type)
+    {
+        string icon = type switch
+        {
+            "modpack" => "IconFluentCube",
+            "shader" => "IconFluentSparkle",
+            "resourcepack" => "IconFluentImage",
+            _ => "IconFluentBox",
+        };
+        string author = !string.IsNullOrWhiteSpace(project.AuthorsDisplay) ? project.AuthorsDisplay : "CurseForge";
+        string title = ChineseResourceName.Display(project.Title, project.Slug);
+        return new ResourceItem(
+            title,
+            author,
+            project.Summary ?? string.Empty,
+            project.DownloadsDisplay,
+            "—",
+            project.TypeDisplay,
+            icon,
+            CurseForgeResourceBadges(project, type));
+    }
+
+    private static IReadOnlyList<ResourceBadge> CurseForgeResourceBadges(CurseForgeProject project, string type)
+    {
+        const int categoryLimit = 2;
+        List<ResourceBadge> badges = [];
+        foreach (CurseForgeCategory category in project.Categories ?? [])
+        {
+            if (badges.Count >= categoryLimit) break;
+            if (category is null) continue;
+            string name = (category.Name ?? string.Empty).Trim();
+            string slug = (category.Slug ?? string.Empty).Trim().ToLowerInvariant();
+            if (name.Length == 0 && slug.Length == 0) continue;
+            if (LoaderOrder.Contains(slug, StringComparer.OrdinalIgnoreCase)) continue;
+            string display = slug.Length > 0 ? LocalizedModCategory(slug) : LocalizedModCategory(name.ToLowerInvariant().Replace(' ', '-'));
+            if (!badges.Any(badge => badge.Label == display)) badges.Add(new ResourceBadge(display));
+        }
+        if (type is "mod" or "modpack")
+        {
+            foreach (string raw in project.Loaders ?? [])
+            {
+                string key = (raw ?? string.Empty).Trim().ToLowerInvariant();
+                if (!LoaderOrder.Contains(key)) continue;
+                string label = LoaderBadge(key);
+                if (!badges.Any(badge => badge.Label == label)) badges.Add(new ResourceBadge(label, LoaderIcon(label)));
+            }
+        }
+        // 可见的来源徽标：CurseForge 行与 Modrinth 行一眼可区分。
+        badges.Add(new ResourceBadge("CurseForge"));
+        return badges;
+    }
+
+    private void ApplyCurseForgeResults(string type, CurseForgeSearchResult result, int page)
+    {
+        IReadOnlyList<CurseForgeProject> projects = result.Items ?? [];
+        List<ResourceItem> items = projects.Select(project => ToCurseForgeResourceItem(project, type)).ToList();
+        for (int index = 0; index < items.Count && index < projects.Count; index++)
+        {
+            _resourceSources.Add(items[index], new ResourceSource(null, type) { CurseForge = projects[index] });
+        }
+        long total = result.TotalCount > 0 ? result.TotalCount : projects.Count;
+        ApplyResourceListUi(type, items, total, page);
+    }
+
+    // ── 安装：文件解析 / 原子下载 / 任务 / 冲突适配 ─────────────────────────────
+
+    private sealed record CurseForgeResourceResumePayload(
+        int ModId, int FileId, string Type, string? GameVersion, string? Loader, string DisplayName, string? TargetInstanceId);
+
+    private static string SanitizeCurseForgeFileName(string? fileName)
+    {
+        string name = Path.GetFileName((fileName ?? string.Empty).Trim());
+        if (string.IsNullOrWhiteSpace(name) || name is "." or "..") return "curseforge-file.bin";
+        foreach (char invalid in Path.GetInvalidFileNameChars()) name = name.Replace(invalid, '_');
+        return name.Length == 0 ? "curseforge-file.bin" : name;
+    }
+
+    private static async Task<string> ComputeSha1HexAsync(string path, CancellationToken token)
+    {
+        await using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
+        byte[] hash = await SHA1.HashDataAsync(stream, token).ConfigureAwait(true);
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    /// <summary>下载单个 CF 文件到目标目录：先写同目录唯一临时文件 → 校验 SHA-1（提供时）→ 原子改名覆盖；失败清理临时文件。</summary>
+    private async Task<string> DownloadCurseForgeFileAtomicAsync(
+        string url, string targetDirectory, string fileName, long expectedSize, string? expectedSha1, IProgress<long>? progress, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(url)) throw new InvalidOperationException(L.T("Download.Resource.CurseForge.NoUrl", "CurseForge 未提供可用下载地址。"));
+        Directory.CreateDirectory(targetDirectory);
+        string safeName = SanitizeCurseForgeFileName(fileName);
+        string targetPath = Path.Combine(targetDirectory, safeName);
+        string temporary = targetPath + ".mofu-cf-" + Guid.NewGuid().ToString("N");
+        string? sha1 = string.IsNullOrWhiteSpace(expectedSha1) ? null : expectedSha1!.Trim().ToLowerInvariant();
+        try
+        {
+            if (CurseForgeFileFetcher is { } fetcher)
+            {
+                await fetcher(url, temporary, expectedSize, sha1, progress, token).ConfigureAwait(true);
+            }
+            else
+            {
+                long downloaded = 0;
+                long ceiling = expectedSize > 0 ? expectedSize : SizeLimits.BundleEntryMaximumBytes;
+                await FastDownloader.DownloadFileAsync(
+                    new FastDownloadItem(url, temporary, expectedSize > 0 ? expectedSize : 0, sha1, MaxBytes: SizeLimits.BundleEntryMaximumBytes, GuardRedirects: true),
+                    4,
+                    delta =>
+                    {
+                        long value = Interlocked.Add(ref downloaded, delta);
+                        progress?.Report(Math.Clamp(value, 0, ceiling));
+                    },
+                    token).ConfigureAwait(true);
+            }
+            token.ThrowIfCancellationRequested();
+            if (!File.Exists(temporary))
+            {
+                throw new InvalidOperationException(L.T("Download.Resource.CurseForge.NoTempFile", "下载未产生文件：{0}", safeName));
+            }
+            if (sha1 is not null)
+            {
+                string actual = await ComputeSha1HexAsync(temporary, token).ConfigureAwait(true);
+                if (!string.Equals(actual, sha1, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException(L.T("Download.Resource.CurseForge.HashMismatch", "SHA-1 校验失败：文件 {0} 不完整或已被篡改，已放弃安装。", safeName));
+                }
+            }
+            File.Move(temporary, targetPath, overwrite: true);
+            return targetPath;
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    /// <summary>
+    /// 把 CurseForge 文件依赖（required / optional / incompatible）映射进冲突检查后，适配界面报告：
+    /// CF 依赖只给出项目编号（modId），既不能自动解析下载，也无法与已安装 jar 的 mod id 对应；
+    /// 因此缺失必需前置不阻断安装，而是降级为「需要确认的必需前置」提醒，让用户确认后继续。
+    /// </summary>
+    private static InstallConflictReport AdaptCurseForgeConflictReport(InstallConflictReport report)
+    {
+        if (report.CheckUnavailable || !report.HasMissingDependencies) return report;
+        List<InstallConflictItem> items = report.Items
+            .Where(item => !string.Equals(item.Kind, nameof(MofuCore.Mods.ModConflictCode.MissingRequiredDependency), StringComparison.Ordinal))
+            .ToList();
+        List<string> missing = report.MissingDependencies
+            .Select(dependency => string.IsNullOrWhiteSpace(dependency.ProjectId) ? dependency.DisplayTitle : dependency.ProjectId)
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value.StartsWith("#", StringComparison.Ordinal) ? value : "#" + value)
+            .ToList();
+        items.Add(new InstallConflictItem
+        {
+            Severity = InstallConflictSeverity.Warning,
+            Kind = "CurseForgeRequiredDependency",
+            Title = L.T("Download.Conflict.CurseForgeDeps.Title", "需要确认的必需前置"),
+            Detail = L.T("Download.Conflict.CurseForgeDeps.Detail", "所选 CurseForge 文件声明了必需前置（{0}）。CurseForge 依赖只提供项目编号，无法自动解析下载，也无法核对已安装模组；请确认目标实例中已安装对应前置后继续。", string.Join("、", missing)),
+        });
+        return new InstallConflictReport { Items = items, MissingDependencies = [] };
+    }
+
+    /// <summary>CF 详情页安装的真实执行路径：解析下载地址 → 不可用则报错不下载 → 启动下载任务 → 按类型落盘。</summary>
+    private async Task InstallCurseForgeResourceAsync(ResourceInstallPlan plan)
+    {
+        ResourceDetailRequest? request = _detailRequest;
+        CurseForgeFile? file = ResolveCurseForgeFile(plan.Version.Id);
+        string displayName = string.IsNullOrWhiteSpace(plan.DisplayName) ? plan.ProjectTitle : plan.DisplayName;
+        if (file is null)
+        {
+            DetailStatusText.Text = L.T("Download.Detail.NoVersion", "没有匹配的版本，换个游戏版本或加载器试试。");
+            return;
+        }
+        int modId = file.ModId > 0
+            ? file.ModId
+            : int.TryParse(plan.ProjectId, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedModId) ? parsedModId : 0;
+        if (modId <= 0)
+        {
+            DetailStatusText.Text = L.T("Download.Resource.CurseForge.InvalidTarget", "无法安装「{0}」：CurseForge 项目编号无效。", displayName);
+            Shell.Toast(DetailStatusText.Text);
+            return;
+        }
+
+        // 先解析下载地址：403 / 404 / 作者禁止分发等不可用情况直接给出可读错误，不创建任务也不发起下载。
+        CurseForgeDownloadResult resolved;
+        try
+        {
+            DetailStatusText.Text = L.T("Download.Resource.CurseForge.Resolving", "正在解析 CurseForge 下载地址…");
+            resolved = await GetCurseForgeCatalog().ResolveDownloadAsync(modId, file.Id, _detailCts?.Token ?? CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            string message = L.T("Download.Resource.CurseForge.Unavailable", "无法安装「{0}」：{1}", displayName, ex.Message);
+            if (ReferenceEquals(_detailRequest, request)) DetailStatusText.Text = message;
+            Shell.Toast(message);
+            return;
+        }
+        if (!resolved.IsAvailable || string.IsNullOrWhiteSpace(resolved.Url))
+        {
+            string reason = string.IsNullOrWhiteSpace(resolved.Reason)
+                ? L.T("Download.Resource.CurseForge.UnavailableGeneric", "CurseForge 未返回可用下载地址（作者可能未允许第三方分发，或文件已不可用）。")
+                : resolved.Reason!;
+            string message = L.T("Download.Resource.CurseForge.Unavailable", "无法安装「{0}」：{1}", displayName, reason);
+            if (ReferenceEquals(_detailRequest, request)) DetailStatusText.Text = message;
+            Shell.Toast(message);
+            return;
+        }
+        if (resolved.File is not null) file = resolved.File;
+        string url = resolved.Url!;
+
+        string gameDirectory = EnsureGameDirectory();
+        var resume = new DownloadTaskResume(
+            "curseforge-resource",
+            JsonSerializer.Serialize(new CurseForgeResourceResumePayload(modId, file.Id, plan.Type, plan.GameVersion, plan.Loader, displayName, plan.TargetInstanceId)));
+        DownloadTaskHandle task = DownloadTaskService.Start(displayName,
+            L.T("Download.Resource.CurseForge.Preparing", "正在准备安装 CurseForge 资源…"), canPause: false, resume);
+        try
+        {
+            task.Report(0, detail: L.T("Download.Resource.CurseForge.Resolved", "已解析下载地址，正在准备…"));
+            if (string.Equals(plan.Type, "modpack", StringComparison.OrdinalIgnoreCase))
+            {
+                string apiKey = (LocalSettings.Current.CurseForgeApiKey ?? string.Empty).Trim();
+                await InstallCurseForgeModpackAsync(file, plan, url, gameDirectory, apiKey, task).ConfigureAwait(true);
+                LaunchBarRefresh.Request();
+            }
+            else
+            {
+                string contentRoot = gameDirectory;
+                if (!string.IsNullOrWhiteSpace(plan.TargetInstanceId) && YamlRead.DefaultVersionIsolation)
+                {
+                    contentRoot = Path.Combine(gameDirectory, "versions", plan.TargetInstanceId!);
+                }
+                string targetDirectory = Path.Combine(contentRoot, plan.Type switch
+                {
+                    "resourcepack" => "resourcepacks",
+                    "shader" => "shaderpacks",
+                    _ => "mods",
+                });
+                Directory.CreateDirectory(targetDirectory);
+                string targetPath = Path.Combine(targetDirectory, SanitizeCurseForgeFileName(file.FileName));
+                if (!File.Exists(targetPath)) task.RegisterCleanup(targetPath);
+                long expectedSize = file.FileLength > 0 ? file.FileLength : 0;
+                string sha1 = file.Sha1;
+                task.Report(2, detail: L.T("Download.Resource.CurseForge.Downloading", "正在下载 {0}…", file.FileName));
+                var fileProgress = new Progress<long>(received =>
+                {
+                    double percent = expectedSize > 0 ? Math.Clamp(received * 98.0 / expectedSize, 2, 99) : 50;
+                    task.Report(percent, detail: file.FileName);
+                });
+                await DownloadCurseForgeFileAtomicAsync(url, targetDirectory, file.FileName, expectedSize, sha1, fileProgress, task.Token).ConfigureAwait(true);
+                task.Report(100, detail: file.FileName);
+            }
+
+            task.Complete();
+            if (ReferenceEquals(_detailRequest, request))
+            {
+                DetailStatusText.Text = L.T("Download.Resource.CurseForge.Installed", "已安装 {0}", file.DisplayTitle);
+            }
+            Shell.Toast(L.T("Download.Resource.InstallDone", "已安装「{0}」", displayName));
+        }
+        catch (OperationCanceledException)
+        {
+            task.MarkCancelled();
+            Shell.Toast(L.T("Download.Resource.InstallCancelled", "已取消安装「{0}」", displayName));
+        }
+        catch (Exception ex)
+        {
+            task.Fail(ex.Message);
+            string message = L.T("Download.Resource.InstallFailed", "安装「{0}」失败：{1}", displayName, ex.Message);
+            if (ReferenceEquals(_detailRequest, request)) DetailStatusText.Text = message;
+            Shell.Toast(message);
+        }
+    }
+
+    /// <summary>CurseForge 整合包在线安装：解析出的 zip 下载到 downloads/（临时文件 + SHA-1 校验），再交给现有 CurseForgeBundleInstall 安装到新实例目录。</summary>
+    private async Task InstallCurseForgeModpackAsync(CurseForgeFile file, ResourceInstallPlan plan, string url, string gameDirectory, string apiKey, DownloadTaskHandle task)
+    {
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            throw new InvalidOperationException(L.T("Download.Resource.CurseForge.NoKeyForModpack", "安装 CurseForge 整合包需要 API Key，请先到「设置 → 下载」填写 CurseForge API Key。"));
+        }
+        string downloads = Path.Combine(gameDirectory, "downloads");
+        Directory.CreateDirectory(downloads);
+        string zipName = SanitizeCurseForgeFileName(file.FileName);
+        if (!zipName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) zipName += ".zip";
+        string zipPath = Path.Combine(downloads, zipName);
+        if (!File.Exists(zipPath)) task.RegisterCleanup(zipPath);
+
+        long size = file.FileLength > 0 ? file.FileLength : 0;
+        task.Report(2, detail: L.T("Download.Resource.CurseForge.DownloadingModpack", "正在下载整合包 {0}…", file.FileName));
+        var downloadProgress = new Progress<long>(received =>
+        {
+            double percent = size > 0 ? Math.Clamp(received * 15.0 / size, 2, 17) : 8;
+            task.Report(percent, detail: file.FileName);
+        });
+        await DownloadCurseForgeFileAtomicAsync(url, downloads, zipName, size, file.Sha1, downloadProgress, task.Token).ConfigureAwait(true);
+
+        string instanceName = SanitizeDirectoryName(plan.DisplayName);
+        string instanceDirectory = Path.Combine(gameDirectory, "versions", instanceName);
+        bool existed = Directory.Exists(instanceDirectory);
+        Directory.CreateDirectory(instanceDirectory);
+        if (!existed) task.RegisterCleanup(instanceDirectory);
+
+        var installProgress = new Progress<ModpackInstallProgress>(value => task.Report(
+            17 + (value.TotalFiles > 0 ? Math.Clamp(value.CompletedFiles * 82.0 / value.TotalFiles, 0, 82) : 40),
+            value.Phase));
+        ModpackInstallResult result = await CurseForgeBundleInstall.InstallAsync(
+            zipPath,
+            instanceDirectory,
+            apiKey,
+            new ModpackInstallOptions
+            {
+                InstallLoader = true,
+                JavaExecutable = YamlRead.JavaExecutable,
+            },
+            installProgress,
+            task.Token).ConfigureAwait(true);
+        if (result.Errors.Count > 0)
+        {
+            // 有错误时绝不报成功：任务失败并保留具体原因。
+            throw new InvalidOperationException(string.Join("；", result.Errors));
+        }
+        if (result.Warnings.Count > 0)
+        {
+            task.Report(100, detail: L.T("Download.Resource.CurseForge.ModpackWarnings", "{0} 个文件未安装（作者可能关闭了第三方分发）", result.Warnings.Count));
+        }
+    }
+}

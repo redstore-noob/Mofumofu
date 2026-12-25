@@ -53,21 +53,26 @@
         <DataTemplate x:Key="ResourceRowTemplate">
             <ripple:RippleEffect Classes="row" RaiseOnPointerOver="True" RippleDuration="0.3" FadeOutDuration="0.05" RippleFill="{DynamicResource NekoControlHoverBrush}" RippleOpacity="0.5" Padding="10,8" Margin="0,1">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,2">
-                    <Border Width="40" Height="40" CornerRadius="{DynamicResource ShapeIconContainer}" Background="{DynamicResource NekoFieldBrush}">
+                    <Border Width="46" Height="46" CornerRadius="{DynamicResource ShapeIconContainer}" Background="{DynamicResource NekoFieldBrush}" VerticalAlignment="Center">
                         <Grid>
-                            <neko:IconParkIcon Kind="{Binding IconKey}" Width="18" Height="18"
+                            <neko:IconParkIcon Kind="{Binding IconKey}" Width="19" Height="19"
                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                             <Image Tag="{Binding}" Loaded="OnResourceIconLoaded"
-                                   Width="40" Height="40" Stretch="UniformToFill" />
+                                   Width="46" Height="46" Stretch="UniformToFill" />
                         </Grid>
                     </Border>
-                    <StackPanel Grid.Column="1" Margin="12,0,10,0" Spacing="2"
+                    <StackPanel Grid.Column="1" Margin="12,0,10,0" Spacing="3"
                                 VerticalAlignment="Center">
                         <WrapPanel Orientation="Horizontal">
-                            <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"
-                                       Margin="0,0,8,0" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource NekoTextBrush}"
+                                       Margin="0,0,7,0" VerticalAlignment="Center" />
+                            <Border Classes="resource-type-chip" VerticalAlignment="Center" Margin="0,0,7,0">
+                                <TextBlock Text="{Binding Category}" FontSize="9.5" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource NekoAccentBrush}" />
+                            </Border>
                             <TextBlock Text="{Binding Author}" Classes="caption"
-                                       Margin="0,0,8,0" VerticalAlignment="Center" />
+                                       Margin="0,0,7,0" VerticalAlignment="Center" />
                             <ItemsControl ItemsSource="{Binding Badges}" VerticalAlignment="Center">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -91,14 +96,15 @@
                             </ItemsControl>
                         </WrapPanel>
                         <TextBlock Text="{Binding Description}" Classes="caption"
-                                   TextTrimming="CharacterEllipsis" />
+                                   TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" LineHeight="17" />
                     </StackPanel>
-                    <StackPanel Grid.Column="2" Spacing="1" Margin="0,0,14,0"
+                    <StackPanel Grid.Column="2" Spacing="2" Margin="0,0,14,0" MinWidth="62"
                                 VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="4"
                                     HorizontalAlignment="Right">
                             <neko:IconParkIcon Kind="IconFluentDownload" Width="12" Height="12" />
-                            <TextBlock Text="{Binding Downloads}" FontSize="12" />
+                            <TextBlock Text="{Binding Downloads}" FontSize="12" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource NekoTextBrush}" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="4"
                                     HorizontalAlignment="Right">
@@ -115,22 +121,81 @@
         </DataTemplate>
 
         <ControlTemplate x:Key="ResourcePanelTemplate" TargetType="UserControl">
-            <Grid RowDefinitions="Auto,Auto,*,Auto">
+            <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
                 <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
                     <TextBox x:Name="Search" Classes="search" Height="40" FontSize="12.5"
                              Margin="0,0,14,0" />
                     <TextBlock x:Name="Count" Grid.Column="1" Classes="caption" VerticalAlignment="Center" />
                 </Grid>
-                <TextBlock x:Name="OfflineHint" Grid.Row="1" IsVisible="False" Classes="caption"
+                <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel x:Name="SourceFilterGroup" Orientation="Horizontal" Spacing="6" Margin="0,0,12,4" VerticalAlignment="Center">
+                            <TextBlock x:Name="SourceFilterLabel" FontSize="11.5" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource NekoMutedBrush}" />
+                            <ComboBox x:Name="SourceFilter" Height="32" MinWidth="112" FontSize="12" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,12,4" VerticalAlignment="Center">
+                            <TextBlock x:Name="GameVersionFilterLabel" FontSize="11.5" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource NekoMutedBrush}" />
+                            <ComboBox x:Name="GameVersionFilter" Height="32" MinWidth="122" FontSize="12" />
+                        </StackPanel>
+                        <StackPanel x:Name="LoaderFilterGroup" Orientation="Horizontal" Spacing="6" Margin="0,0,12,4" VerticalAlignment="Center">
+                            <TextBlock x:Name="LoaderFilterLabel" FontSize="11.5" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource NekoMutedBrush}" />
+                            <ComboBox x:Name="LoaderFilter" Height="32" MinWidth="116" FontSize="12" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,12,4" VerticalAlignment="Center">
+                            <TextBlock x:Name="SortFilterLabel" FontSize="11.5" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource NekoMutedBrush}" />
+                            <ComboBox x:Name="SortFilter" Height="32" MinWidth="116" FontSize="12" />
+                        </StackPanel>
+                    </WrapPanel>
+                    <Button x:Name="ResetFiltersButton" Grid.Column="1" Classes="ghost" Height="32" Padding="11,0"
+                            FontSize="11.5" VerticalAlignment="Center" Click="OnResourceResetFiltersClick" />
+                </Grid>
+                <TextBlock x:Name="OfflineHint" Grid.Row="2" IsVisible="False" Classes="caption"
                            Margin="2,0,0,8" Foreground="{DynamicResource NekoWarningBrush}" />
-                <Border Grid.Row="2" Classes="card" Padding="8,4">
-                    <ScrollViewer x:Name="ListScroll" HorizontalScrollBarVisibility="Disabled"
-                                  VerticalScrollBarVisibility="Auto">
-                        <ItemsControl x:Name="ResourceList" Margin="0,0,10,0"
-                                      ItemTemplate="{StaticResource ResourceRowTemplate}" />
-                    </ScrollViewer>
+                <Border Grid.Row="3" Classes="card" Padding="8,4">
+                    <Grid>
+                        <ScrollViewer x:Name="ListScroll" HorizontalScrollBarVisibility="Disabled"
+                                      VerticalScrollBarVisibility="Auto">
+                            <ItemsControl x:Name="ResourceList" Margin="0,0,10,0"
+                                          ItemTemplate="{StaticResource ResourceRowTemplate}" />
+                        </ScrollViewer>
+                        <Border x:Name="LoadingState" IsVisible="False" Background="{DynamicResource NekoSurfaceBrush}"
+                                Opacity="0.86" CornerRadius="{DynamicResource ShapeCard}">
+                            <StackPanel Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <controls:GradientSpinner Width="30" Height="30" HorizontalAlignment="Center" />
+                                <TextBlock x:Name="LoadingStateText" Classes="caption" HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                        <StackPanel x:Name="EmptyState" IsVisible="False" Spacing="8" MaxWidth="360"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Border Width="46" Height="46" CornerRadius="{DynamicResource ShapeBadge}" HorizontalAlignment="Center"
+                                    Background="{DynamicResource NekoFieldSoftBrush}">
+                                <neko:IconParkIcon Kind="IconSearch" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock x:Name="EmptyStateText" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource NekoTextBrush}" TextAlignment="Center" />
+                            <TextBlock x:Name="EmptyStateHint" Classes="caption" TextWrapping="Wrap" TextAlignment="Center" />
+                            <Button x:Name="EmptyResetButton" Classes="ghost" Height="32" Padding="14,0" HorizontalAlignment="Center"
+                                    Click="OnResourceResetFiltersClick" />
+                        </StackPanel>
+                        <StackPanel x:Name="OfflineState" IsVisible="False" Spacing="8" MaxWidth="380"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Border Width="46" Height="46" CornerRadius="{DynamicResource ShapeBadge}" HorizontalAlignment="Center"
+                                    Background="{DynamicResource NekoWarningSoftBrush}">
+                                <neko:IconParkIcon Kind="IconWarning" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock x:Name="OfflineStateText" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource NekoTextBrush}" TextAlignment="Center" />
+                            <TextBlock x:Name="OfflineStateHint" Classes="caption" TextWrapping="Wrap" TextAlignment="Center" />
+                            <Button x:Name="RetryButton" Classes="ghost" Height="32" Padding="14,0" HorizontalAlignment="Center"
+                                    Click="OnResourceRetryClick" />
+                        </StackPanel>
+                    </Grid>
                 </Border>
-                <controls:MofuPager Grid.Row="3" x:Name="Pager" Margin="0,10,0,0" />
+                <controls:MofuPager Grid.Row="4" x:Name="Pager" Margin="0,10,0,0" />
             </Grid>
         </ControlTemplate>
 
@@ -181,6 +246,52 @@
                         <neko:IconParkIcon Kind="IconArrowRight" Width="12" Height="12" />
                     </StackPanel>
                 </Grid>
+            </Button>
+        </DataTemplate>
+
+        <DataTemplate x:Key="GalleryTileTemplate">
+            <Button Classes="gallery-shot" Tag="{Binding}" Click="OnGalleryImageClick" Margin="0,0,10,0"
+                    Padding="0" CornerRadius="{DynamicResource ShapeThumbnail}" ClipToBounds="True" ToolTip.Tip="{Binding DisplayCaption}">
+                <Grid Width="232" Height="130">
+                    <Border Background="{DynamicResource NekoFieldSoftBrush}" CornerRadius="{DynamicResource ShapeThumbnail}" />
+                    <Image Source="{Binding FallbackIcon}" Width="42" Height="42" Stretch="Uniform"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.82" />
+                    <Image Tag="{Binding}" Loaded="OnGalleryImageLoaded" Stretch="UniformToFill" Width="232" Height="130" />
+                    <Border VerticalAlignment="Bottom" Height="36" CornerRadius="0,0,8,8" IsVisible="{Binding HasCaption}">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                                <GradientStop Color="#00000000" Offset="0" />
+                                <GradientStop Color="#B8000000" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <TextBlock Text="{Binding DisplayCaption}" FontSize="10.5" Foreground="#FFFFFF"
+                                   Margin="9,0,9,7" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                    </Border>
+                </Grid>
+            </Button>
+        </DataTemplate>
+
+        <DataTemplate x:Key="InfoChipTemplate">
+            <Border CornerRadius="{DynamicResource ShapeChip}" Padding="8,3" Margin="0,0,6,6"
+                    Background="{DynamicResource NekoFieldSoftBrush}" BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1">
+                <TextBlock Text="{Binding}" FontSize="11" Foreground="{DynamicResource NekoTextBrush}" />
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate x:Key="InfoAccentChipTemplate">
+            <Border CornerRadius="{DynamicResource ShapeChip}" Padding="8,3" Margin="0,0,6,6"
+                    Background="{DynamicResource NekoAccentSoftBrush}">
+                <TextBlock Text="{Binding}" FontSize="11" Foreground="{DynamicResource NekoAccentBrush}" />
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate x:Key="InfoLinkTemplate">
+            <Button Classes="ghost info-link" Height="32" Padding="10,0" Margin="0,0,6,6"
+                    Tag="{Binding Url}" Click="OnInfoLinkClick" ToolTip.Tip="{Binding Url}">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <neko:IconParkIcon Kind="{Binding IconKey}" Width="13" Height="13" />
+                    <TextBlock Text="{Binding Label}" FontSize="11.5" />
+                </StackPanel>
             </Button>
         </DataTemplate>
     </UserControl.Resources>
@@ -263,6 +374,59 @@
         </Style>
         <Style Selector="ListBox.install-list ListBoxItem:selected:pointerover /template/ ripple|RippleEffect#PART_Ripple">
             <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
+        </Style>
+
+        <!-- 资源中心：类型标签 / 图库缩略图 / 星图缩放按钮 / 信息页链接 -->
+        <Style Selector="Border.resource-type-chip">
+            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeChip}" />
+            <Setter Property="Padding" Value="6,1" />
+        </Style>
+        <Style Selector="Button.gallery-shot">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeThumbnail}" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.gallery-shot /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeThumbnail}" />
+        </Style>
+        <Style Selector="Button.gallery-shot:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.starmap-ctl">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Foreground" Value="#DCE8FF" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.starmap-ctl /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Button.starmap-ctl:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#26FFFFFF" />
+        </Style>
+        <Style Selector="Button.starmap-ctl:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="#3DFFFFFF" />
+        </Style>
+        <Style Selector="Button.info-link">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.info-value">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
     </UserControl.Styles>
 
@@ -517,98 +681,372 @@
             </Border>
             <Grid Grid.Row="1" Margin="0,12,0,0">
                 <neko:NekoCard x:Name="ResourceDetailPanel" IsVisible="False"
-                                         Padding="18,16"
+                                         Padding="0"
                                          CornerRadius="{DynamicResource ShapeCard}">
                     <Grid RowDefinitions="Auto,Auto,*">
-                        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,12">
-                            <Border Width="46" Height="46" CornerRadius="{DynamicResource ShapeIconContainer}"
-                                    Margin="10,0,12,0" Background="{DynamicResource NekoFieldBrush}"
-                                    VerticalAlignment="Center">
-                                <Image x:Name="DetailIcon" Width="46" Height="46" Stretch="UniformToFill" />
+                        <!-- 项目页头：图标 / 标题 / 类型 / 统计 / 简介 -->
+                        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="18,16,18,12">
+                            <Border Width="54" Height="54" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                    Background="{DynamicResource NekoFieldBrush}" VerticalAlignment="Center">
+                                <Image x:Name="DetailIcon" Width="54" Height="54" Stretch="UniformToFill" />
                             </Border>
-                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                <TextBlock x:Name="DetailTitleText" FontSize="17" FontWeight="SemiBold" />
-                                <TextBlock x:Name="DetailMetaText" Classes="caption" />
-                                <TextBlock x:Name="DetailDescriptionText" Classes="caption"
-                                           TextTrimming="CharacterEllipsis" MaxLines="2" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"
-                                        VerticalAlignment="Center">
-                                <StackPanel Spacing="3">
-                                    <TextBlock Text="{DynamicResource L.Download.Detail.Target}"
-                                               FontSize="10.5"
-                                               Foreground="{DynamicResource NekoMutedBrush}" />
-                                    <ComboBox x:Name="DetailTargetCombo" MinWidth="170" Height="34"
-                                              FontSize="12" />
+                            <StackPanel Grid.Column="1" Margin="13,0,12,0" Spacing="3" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock x:Name="DetailTitleText" FontSize="18" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource NekoTextBrush}" TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" />
+                                    <Border Classes="resource-type-chip" VerticalAlignment="Center">
+                                        <TextBlock x:Name="DetailTypeChipText" FontSize="9.5"
+                                                   Foreground="{DynamicResource NekoAccentBrush}" VerticalAlignment="Center" />
+                                    </Border>
                                 </StackPanel>
-                                <Button x:Name="DetailInstallButton" Classes="primary" Height="36"
-                                        Padding="16,0" VerticalAlignment="Bottom"
-                                        Content="{DynamicResource L.Download.Detail.Install}"
-                                        Click="OnDetailInstallClick" />
+                                <TextBlock x:Name="DetailMetaText" Classes="caption" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="DetailDescriptionText" Classes="caption"
+                                           TextTrimming="CharacterEllipsis" MaxLines="1" />
                             </StackPanel>
+                            <Button x:Name="DetailOpenSourceButton" Grid.Column="2" Classes="ghost" Height="32" Padding="11,0"
+                                    VerticalAlignment="Center" Click="OnDetailOpenSourceClick"
+                                    ToolTip.Tip="{DynamicResource L.Download.Resource.Details}">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <neko:IconParkIcon Kind="IconFluentGlobe" Width="13" Height="13" />
+                                    <TextBlock x:Name="DetailOpenSourceText" FontSize="11.5" />
+                                </StackPanel>
+                            </Button>
                         </Grid>
 
-                        <Border Grid.Row="1" Height="1" Margin="0,0,0,12"
-                                Background="{DynamicResource NekoBorderBrush}" />
+                        <!-- 详情标签栏：下载 / Mod信息 / 星图 -->
+                        <Border Grid.Row="1" BorderThickness="0,1,0,1" BorderBrush="{DynamicResource NekoBorderBrush}" Padding="10,0">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <neko:NekoTabControl x:Name="DetailTabs" Classes="strip" SelectedIndex="0" Margin="0"
+                                                     SelectionChanged="OnDetailTabChanged">
+                                    <TabItem x:Name="DetailTabDownloadItem" Tag="download" />
+                                    <TabItem x:Name="DetailTabInfoItem" Tag="info" />
+                                    <TabItem x:Name="DetailTabStarMapItem" Tag="starmap" />
+                                </neko:NekoTabControl>
+                                <TextBlock x:Name="DetailTabHintText" Grid.Column="1" Classes="caption"
+                                           VerticalAlignment="Center" Margin="0,0,8,0" />
+                            </Grid>
+                        </Border>
 
-                        <Grid Grid.Row="2" ColumnDefinitions="248,*">
-                            <Border Classes="card-soft" Padding="12" Margin="0,0,12,0">
-                                <Grid RowDefinitions="Auto,Auto,Auto,*">
-                                    <TextBlock Text="{DynamicResource L.Download.Detail.GameVersion}"
-                                               Classes="section-title" />
-                                    <TextBox x:Name="DetailGameVersionSearch" Grid.Row="1" Height="34"
-                                             Margin="0,8,0,8" FontSize="12"
-                                             PlaceholderText="{DynamicResource L.Download.Version.Search}"
-                                             TextChanged="OnDetailGameVersionSearchChanged" />
-                                    <CheckBox x:Name="DetailReleaseOnlyCheck" Grid.Row="2"
-                                              IsChecked="True" FontSize="12"
-                                              Content="{DynamicResource L.Download.Detail.ReleaseOnly}"
-                                              IsCheckedChanged="OnDetailGameVersionFilterChanged" />
-                                    <Border Grid.Row="3" Classes="row" Padding="2" Margin="0,6,0,0">
-                                        <ListBox x:Name="DetailGameVersionList" Background="Transparent"
-                                                 BorderThickness="0"
-                                                 SelectionChanged="OnDetailGameVersionChanged" />
-                                    </Border>
+                        <Grid Grid.Row="2" Margin="18,14,18,16">
+                            <!-- ① 下载：原有版本选择 / 目标实例 / 安装 -->
+                            <Grid x:Name="DetailDownloadTab" RowDefinitions="Auto,*">
+                                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+                                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{DynamicResource L.Download.Detail.Loader}"
+                                                   Classes="caption" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                        <CheckBox x:Name="DetailFabricCheck" IsChecked="True" FontSize="12" Content="Fabric"
+                                                  Margin="0,0,8,0" IsCheckedChanged="OnDetailLoaderChanged" />
+                                        <CheckBox x:Name="DetailForgeCheck" IsChecked="True" FontSize="12" Content="Forge"
+                                                  Margin="0,0,8,0" IsCheckedChanged="OnDetailLoaderChanged" />
+                                        <CheckBox x:Name="DetailNeoForgeCheck" IsChecked="True" FontSize="12" Content="NeoForge"
+                                                  Margin="0,0,8,0" IsCheckedChanged="OnDetailLoaderChanged" />
+                                        <CheckBox x:Name="DetailQuiltCheck" IsChecked="True" FontSize="12" Content="Quilt"
+                                                  Margin="0,0,8,0" IsCheckedChanged="OnDetailLoaderChanged" />
+                                        <TextBlock x:Name="DetailVersionCountText" Classes="caption"
+                                                   VerticalAlignment="Center" Margin="4,0,0,0" />
+                                    </WrapPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                                VerticalAlignment="Center" Margin="10,0,0,0">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{DynamicResource L.Download.Detail.Target}"
+                                                       FontSize="10.5" Foreground="{DynamicResource NekoMutedBrush}" />
+                                            <ComboBox x:Name="DetailTargetCombo" MinWidth="160" Height="34" FontSize="12" />
+                                        </StackPanel>
+                                        <Button x:Name="DetailInstallButton" Classes="primary" Height="36"
+                                                Padding="16,0" VerticalAlignment="Bottom"
+                                                Content="{DynamicResource L.Download.Detail.Install}"
+                                                Click="OnDetailInstallClick" />
+                                    </StackPanel>
                                 </Grid>
-                            </Border>
 
-                            <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
-                                <StackPanel Orientation="Horizontal" Spacing="14" Margin="2,0,0,8">
-                                    <TextBlock Text="{DynamicResource L.Download.Detail.Loader}"
-                                               Classes="caption" VerticalAlignment="Center" />
-                                    <CheckBox x:Name="DetailFabricCheck" IsChecked="True" FontSize="12"
-                                              Content="Fabric" IsCheckedChanged="OnDetailLoaderChanged" />
-                                    <CheckBox x:Name="DetailForgeCheck" IsChecked="True" FontSize="12"
-                                              Content="Forge" IsCheckedChanged="OnDetailLoaderChanged" />
-                                    <CheckBox x:Name="DetailNeoForgeCheck" IsChecked="True" FontSize="12"
-                                              Content="NeoForge" IsCheckedChanged="OnDetailLoaderChanged" />
-                                    <CheckBox x:Name="DetailQuiltCheck" IsChecked="True" FontSize="12"
-                                              Content="Quilt" IsCheckedChanged="OnDetailLoaderChanged" />
-                                    <TextBlock x:Name="DetailVersionCountText" Classes="caption"
-                                               VerticalAlignment="Center" Margin="10,0,0,0" />
-                                </StackPanel>
+                                <Grid Grid.Row="1" ColumnDefinitions="248,*">
+                                    <Border Classes="card-soft" Padding="12" Margin="0,0,12,0">
+                                        <Grid RowDefinitions="Auto,Auto,Auto,*">
+                                            <TextBlock Text="{DynamicResource L.Download.Detail.GameVersion}"
+                                                       Classes="section-title" />
+                                            <TextBox x:Name="DetailGameVersionSearch" Grid.Row="1" Height="34"
+                                                     Margin="0,8,0,8" FontSize="12"
+                                                     PlaceholderText="{DynamicResource L.Download.Version.Search}"
+                                                     TextChanged="OnDetailGameVersionSearchChanged" />
+                                            <CheckBox x:Name="DetailReleaseOnlyCheck" Grid.Row="2"
+                                                      IsChecked="True" FontSize="12"
+                                                      Content="{DynamicResource L.Download.Detail.ReleaseOnly}"
+                                                      IsCheckedChanged="OnDetailGameVersionFilterChanged" />
+                                            <Border Grid.Row="3" Classes="row" Padding="2" Margin="0,6,0,0">
+                                                <ListBox x:Name="DetailGameVersionList" Background="Transparent"
+                                                         BorderThickness="0"
+                                                         SelectionChanged="OnDetailGameVersionChanged" />
+                                            </Border>
+                                        </Grid>
+                                    </Border>
 
-                                <Border Grid.Row="1" Classes="card" Padding="8,6">
-                                    <ScrollViewer HorizontalScrollBarVisibility="Disabled"
-                                                  VerticalScrollBarVisibility="Auto">
-                                        <StackPanel>
-                                            <ItemsControl x:Name="DetailVersionList" Margin="0,0,10,0"
-                                                          ItemTemplate="{StaticResource DetailVersionRowTemplate}" />
-                                            <Border x:Name="DetailVersionsLoading" IsVisible="False"
-                                                    Padding="20">
-                                                <StackPanel Spacing="10" HorizontalAlignment="Center">
-                                                    <controls:GradientSpinner Width="30" Height="30"
-                                                                             HorizontalAlignment="Center" />
-                                                    <TextBlock Classes="caption"
-                                                               Text="{DynamicResource L.Download.Version.Loading}" />
+                                    <Grid Grid.Column="1" RowDefinitions="*,Auto">
+                                        <Border Grid.Row="0" Classes="card" Padding="8,6">
+                                            <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                                                          VerticalScrollBarVisibility="Auto">
+                                                <StackPanel>
+                                                    <ItemsControl x:Name="DetailVersionList" Margin="0,0,10,0"
+                                                                  ItemTemplate="{StaticResource DetailVersionRowTemplate}" />
+                                                    <Border x:Name="DetailVersionsLoading" IsVisible="False"
+                                                            Padding="20">
+                                                        <StackPanel Spacing="10" HorizontalAlignment="Center">
+                                                            <controls:GradientSpinner Width="30" Height="30"
+                                                                                     HorizontalAlignment="Center" />
+                                                            <TextBlock Classes="caption"
+                                                                       Text="{DynamicResource L.Download.Version.Loading}" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </StackPanel>
+                                            </ScrollViewer>
+                                        </Border>
+                                        <TextBlock x:Name="DetailStatusText" Grid.Row="1" Classes="caption"
+                                                   TextWrapping="Wrap" Margin="2,8,2,0" />
+                                    </Grid>
+                                </Grid>
+                            </Grid>
+
+                            <!-- ② Mod信息：图库 + 简介正文 + 折叠更新日志 + 元数据侧栏 -->
+                            <ScrollViewer x:Name="DetailInfoTab" IsVisible="False"
+                                          HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                <Grid RowDefinitions="Auto,Auto" Margin="0,0,2,0">
+                                    <StackPanel x:Name="DetailInfoLoading" IsVisible="False" Spacing="10" Margin="0,22,0,22"
+                                                HorizontalAlignment="Center">
+                                        <controls:GradientSpinner Width="30" Height="30" HorizontalAlignment="Center" />
+                                        <TextBlock x:Name="DetailInfoLoadingText" Classes="caption" HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                    <Border x:Name="DetailInfoError" IsVisible="False" Classes="card-soft" Padding="12"
+                                            Margin="0,0,0,10" Background="{DynamicResource NekoDangerSoftBrush}">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                            <neko:IconParkIcon Kind="IconWarning" Width="16" Height="16" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="DetailInfoErrorText" Grid.Column="1" FontSize="12" TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource NekoTextBrush}" VerticalAlignment="Center" />
+                                            <Button x:Name="DetailInfoRetryButton" Grid.Column="2" Classes="ghost" Height="30"
+                                                    Padding="12,0" Click="OnInfoRetryClick" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+                                    <StackPanel x:Name="DetailInfoContent" Grid.Row="1" Spacing="14" Margin="0,0,4,4">
+                                        <!-- 图库 -->
+                                        <StackPanel x:Name="DetailGallerySection" Spacing="8">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                                    <neko:IconParkIcon Kind="IconFluentImage" Width="14" Height="14" VerticalAlignment="Center" />
+                                                    <TextBlock x:Name="DetailGalleryTitle" Classes="section-title" />
+                                                </StackPanel>
+                                                <TextBlock x:Name="DetailGalleryCountText" Grid.Column="1" Classes="caption"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
+                                            <ScrollViewer x:Name="DetailGalleryScroll" HorizontalScrollBarVisibility="Auto"
+                                                          VerticalScrollBarVisibility="Disabled">
+                                                <ItemsControl x:Name="DetailGalleryList" Margin="0,0,0,4"
+                                                              ItemTemplate="{StaticResource GalleryTileTemplate}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <StackPanel Orientation="Horizontal" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                </ItemsControl>
+                                            </ScrollViewer>
+                                            <Border x:Name="DetailGalleryFallback" IsVisible="False" Classes="card-soft" Padding="12">
+                                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                                    <Border Width="46" Height="46" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                                            Background="{DynamicResource NekoFieldBrush}">
+                                                        <Image x:Name="DetailGalleryFallbackIcon" Width="46" Height="46" Stretch="UniformToFill" />
+                                                    </Border>
+                                                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                                                        <TextBlock x:Name="DetailGalleryFallbackTitle" FontSize="12.5" FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource NekoTextBrush}" />
+                                                        <TextBlock x:Name="DetailGalleryFallbackText" Classes="caption" TextWrapping="Wrap" />
+                                                    </StackPanel>
                                                 </StackPanel>
                                             </Border>
                                         </StackPanel>
-                                    </ScrollViewer>
-                                </Border>
 
-                                <TextBlock x:Name="DetailStatusText" Grid.Row="2" Classes="caption"
-                                           TextWrapping="Wrap" Margin="2,8,2,0" />
+                                        <Grid ColumnDefinitions="*,244">
+                                            <StackPanel Grid.Column="0" Spacing="14" Margin="0,0,14,0">
+                                                <StackPanel x:Name="DetailAboutSection" Spacing="6">
+                                                    <StackPanel Orientation="Horizontal" Spacing="7">
+                                                        <neko:IconParkIcon Kind="IconFluentDocument" Width="14" Height="14" VerticalAlignment="Center" />
+                                                        <TextBlock x:Name="DetailAboutTitle" Classes="section-title" />
+                                                    </StackPanel>
+                                                    <TextBlock x:Name="DetailSummaryText" FontSize="12.5" TextWrapping="Wrap"
+                                                               LineHeight="20" Foreground="{DynamicResource NekoTextBrush}" />
+                                                    <ContentControl x:Name="DetailBodyHost" HorizontalContentAlignment="Stretch" IsVisible="False" />
+                                                    <TextBlock x:Name="DetailBodyEmptyText" Classes="caption" TextWrapping="Wrap" IsVisible="False" />
+                                                </StackPanel>
+                                                <!-- 更新日志：默认折叠在 Expander 里 -->
+                                                <neko:NekoExpander x:Name="DetailChangelogExpander" IsExpanded="False"
+                                                                   HorizontalAlignment="Stretch">
+                                                    <neko:NekoExpander.Header>
+                                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                                            <neko:IconParkIcon Kind="IconFluentHistory" Width="14" Height="14" VerticalAlignment="Center" />
+                                                            <TextBlock x:Name="DetailChangelogTitle" FontSize="13" FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource NekoTextBrush}" VerticalAlignment="Center" />
+                                                            <Border CornerRadius="{DynamicResource ShapeChip}" Padding="7,2"
+                                                                    Background="{DynamicResource NekoAccentSoftBrush}" VerticalAlignment="Center">
+                                                                <TextBlock x:Name="DetailChangelogVersionText" FontSize="10"
+                                                                           Foreground="{DynamicResource NekoAccentBrush}" VerticalAlignment="Center" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </neko:NekoExpander.Header>
+                                                    <Border Padding="10,4,10,8">
+                                                        <ContentControl x:Name="DetailChangelogHost" HorizontalContentAlignment="Stretch" />
+                                                    </Border>
+                                                </neko:NekoExpander>
+                                                <Border x:Name="DetailChangelogEmpty" IsVisible="False" Classes="card-soft" Padding="12">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <neko:IconParkIcon Kind="IconFluentHistory" Width="14" Height="14" VerticalAlignment="Center" />
+                                                        <TextBlock x:Name="DetailChangelogEmptyText" Classes="caption" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="1" Spacing="10">
+                                                <Border Classes="card-soft" Padding="12">
+                                                    <StackPanel Spacing="10">
+                                                        <TextBlock x:Name="DetailFactsTitle" Classes="section-title" />
+                                                        <Grid ColumnDefinitions="*,*">
+                                                            <StackPanel Spacing="2">
+                                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                                    <neko:IconParkIcon Kind="IconFluentDownload" Width="12" Height="12" VerticalAlignment="Center" />
+                                                                    <TextBlock x:Name="DetailDownloadsValue" FontSize="13.5" FontWeight="SemiBold"
+                                                                               Foreground="{DynamicResource NekoTextBrush}" />
+                                                                </StackPanel>
+                                                                <TextBlock x:Name="DetailDownloadsLabel" Classes="caption" />
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="1" Spacing="2">
+                                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                                    <neko:IconParkIcon Kind="IconFluentHeart" Width="12" Height="12" VerticalAlignment="Center" />
+                                                                    <TextBlock x:Name="DetailFollowsValue" FontSize="13.5" FontWeight="SemiBold"
+                                                                               Foreground="{DynamicResource NekoTextBrush}" />
+                                                                </StackPanel>
+                                                                <TextBlock x:Name="DetailFollowsLabel" Classes="caption" />
+                                                            </StackPanel>
+                                                        </Grid>
+                                                        <Border Height="1" Background="{DynamicResource NekoBorderBrush}" />
+                                                        <Grid x:Name="DetailLicenseRow" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="3">
+                                                            <TextBlock x:Name="DetailLicenseLabel" Classes="caption" />
+                                                            <TextBlock x:Name="DetailLicenseValue" Grid.Column="1" Classes="info-value"
+                                                                       HorizontalAlignment="Right" TextAlignment="Right" FontSize="11.5" />
+                                                            <TextBlock x:Name="DetailPublishedLabel" Grid.Row="1" Classes="caption" />
+                                                            <TextBlock x:Name="DetailPublishedValue" Grid.Row="1" Grid.Column="1" Classes="info-value"
+                                                                       HorizontalAlignment="Right" TextAlignment="Right" FontSize="11.5" />
+                                                        </Grid>
+                                                        <Grid x:Name="DetailUpdatedRow" ColumnDefinitions="Auto,*">
+                                                            <TextBlock x:Name="DetailUpdatedLabel" Classes="caption" />
+                                                            <TextBlock x:Name="DetailUpdatedValue" Grid.Column="1" Classes="info-value"
+                                                                       HorizontalAlignment="Right" TextAlignment="Right" FontSize="11.5" />
+                                                        </Grid>
+                                                        <Grid x:Name="DetailEnvironmentsRow" ColumnDefinitions="Auto,*">
+                                                            <TextBlock x:Name="DetailEnvironmentsLabel" Classes="caption" />
+                                                            <TextBlock x:Name="DetailEnvironmentsValue" Grid.Column="1" Classes="info-value"
+                                                                       HorizontalAlignment="Right" TextAlignment="Right" FontSize="11.5" />
+                                                        </Grid>
+                                                        <TextBlock x:Name="DetailInfoNotice" Classes="caption" TextWrapping="Wrap" IsVisible="False"
+                                                                   Foreground="{DynamicResource NekoWarningBrush}" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border x:Name="DetailTaxonomyCard" Classes="card-soft" Padding="12">
+                                                    <StackPanel Spacing="8">
+                                                        <TextBlock x:Name="DetailCategoriesTitle" Classes="section-title" />
+                                                        <ItemsControl x:Name="DetailCategoryList" ItemTemplate="{StaticResource InfoChipTemplate}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                        </ItemsControl>
+                                                        <TextBlock x:Name="DetailCategoriesEmpty" Classes="caption" IsVisible="False" />
+                                                        <TextBlock x:Name="DetailLoadersTitle" Classes="section-title" Margin="0,2,0,0" />
+                                                        <ItemsControl x:Name="DetailLoaderList" ItemTemplate="{StaticResource InfoAccentChipTemplate}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                        </ItemsControl>
+                                                        <TextBlock x:Name="DetailLoadersEmpty" Classes="caption" IsVisible="False" />
+                                                        <TextBlock x:Name="DetailVersionsTitle" Classes="section-title" Margin="0,2,0,0" />
+                                                        <ItemsControl x:Name="DetailInfoVersionList" ItemTemplate="{StaticResource InfoChipTemplate}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                        </ItemsControl>
+                                                        <TextBlock x:Name="DetailVersionsEmpty" Classes="caption" IsVisible="False" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border x:Name="DetailLinksCard" Classes="card-soft" Padding="12">
+                                                    <StackPanel Spacing="8">
+                                                        <TextBlock x:Name="DetailLinksTitle" Classes="section-title" />
+                                                        <ItemsControl x:Name="DetailLinkList" ItemTemplate="{StaticResource InfoLinkTemplate}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                        </ItemsControl>
+                                                        <TextBlock x:Name="DetailLinksEmpty" Classes="caption" IsVisible="False" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Grid>
+                            </ScrollViewer>
+
+                            <!-- ③ 星图：依赖关系分组画布 + 缩放控件 + 加载/空态 -->
+                            <Grid x:Name="DetailStarMapTab" IsVisible="False" RowDefinitions="*,Auto">
+                                <Grid Grid.Row="0" MinHeight="260">
+                                    <controls:StarMapView x:Name="DetailStarMap" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right"
+                                                VerticalAlignment="Top" Margin="12">
+                                        <Border Background="#D90F1A2E" CornerRadius="{DynamicResource ShapeChip}" Padding="4" BorderBrush="#33FFFFFF" BorderThickness="1">
+                                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                                <Button x:Name="DetailStarMapZoomOutButton" Classes="starmap-ctl" Click="OnStarMapZoomOutClick"
+                                                        ToolTip.Tip="{DynamicResource L.Download.Detail.ZoomOut}">
+                                                    <neko:IconParkIcon Kind="IconMinimize" Width="13" Height="13" />
+                                                </Button>
+                                                <TextBlock x:Name="DetailStarMapZoomText" Text="100%" Width="44" TextAlignment="Center"
+                                                           VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" Foreground="#DCE8FF" />
+                                                <Button x:Name="DetailStarMapZoomInButton" Classes="starmap-ctl" Click="OnStarMapZoomInClick"
+                                                        ToolTip.Tip="{DynamicResource L.Download.Detail.ZoomIn}">
+                                                    <neko:IconParkIcon Kind="IconPlus" Width="13" Height="13" />
+                                                </Button>
+                                                <Button x:Name="DetailStarMapResetButton" Classes="starmap-ctl" Click="OnStarMapResetViewClick"
+                                                        ToolTip.Tip="{DynamicResource L.Download.Detail.ZoomReset}">
+                                                    <neko:IconParkIcon Kind="IconRefresh" Width="13" Height="13" />
+                                                </Button>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                    <Border x:Name="DetailStarMapLoading" IsVisible="False" Background="#CC0A1120" CornerRadius="{DynamicResource ShapeCard}">
+                                        <StackPanel Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <controls:GradientSpinner Width="30" Height="30" HorizontalAlignment="Center" />
+                                            <TextBlock x:Name="DetailStarMapLoadingText" Classes="caption" Foreground="#C7D6EF" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border x:Name="DetailStarMapEmpty" IsVisible="False" Background="#CC0A1120" CornerRadius="{DynamicResource ShapeCard}">
+                                        <StackPanel Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="340">
+                                            <Border Width="46" Height="46" CornerRadius="{DynamicResource ShapeBadge}" Background="#1AFFFFFF" HorizontalAlignment="Center">
+                                                <neko:IconParkIcon Kind="IconNetwork" Width="20" Height="20"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock x:Name="DetailStarMapEmptyText" FontSize="13" FontWeight="SemiBold" Foreground="#EEF4FF"
+                                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                                            <TextBlock x:Name="DetailStarMapEmptyHint" FontSize="11" Foreground="#A8BBD8"
+                                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                                            <Button x:Name="DetailStarMapRetryButton" Classes="ghost" Height="32" Padding="14,0"
+                                                    HorizontalAlignment="Center" Click="OnStarMapRetryClick" Foreground="#EEF4FF" />
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                                <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="2,8,2,0">
+                                    <TextBlock x:Name="DetailStarMapHintText" Classes="caption" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="DetailStarMapCountText" Grid.Column="1" Classes="caption"
+                                               VerticalAlignment="Center" Margin="10,0,0,0" />
+                                </Grid>
                             </Grid>
                         </Grid>
                     </Grid>
@@ -752,5 +1190,72 @@
                 </neko:NekoCard>
             </Grid>
         </Grid>
+
+        <!-- 图库灯箱：点击缩略图打开，支持前后切换 / Esc 关闭 -->
+        <Grid x:Name="GalleryPreviewOverlay" IsVisible="False" Background="#E60A0F1A" ZIndex="10">
+            <Grid RowDefinitions="Auto,*,Auto" Margin="24,18,24,18">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                        <TextBlock x:Name="GalleryPreviewTitle" FontSize="15" FontWeight="SemiBold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="GalleryPreviewCounter" FontSize="11" Foreground="#A8BBD8" />
+                    </StackPanel>
+                    <Button x:Name="GalleryPreviewCloseButton" Grid.Column="1" Classes="round" Width="34" Height="34"
+                            Click="OnGalleryPreviewCloseClick" ToolTip.Tip="{DynamicResource L.Common.Back}">
+                        <neko:IconParkIcon Kind="IconClose" Width="15" Height="15" />
+                    </Button>
+                </Grid>
+                <Border Grid.Row="1" Margin="0,12,0,12" CornerRadius="{DynamicResource ShapeCard}" Background="#0B1220"
+                        BorderBrush="#2B3D5E" BorderThickness="1" ClipToBounds="True">
+                    <Grid>
+                        <controls:GradientSpinner x:Name="GalleryPreviewSpinner" Width="34" Height="34"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="False" />
+                        <Image x:Name="GalleryPreviewImage" Stretch="Uniform" Margin="8" />
+                        <StackPanel x:Name="GalleryPreviewFailed" IsVisible="False" Spacing="8"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Image x:Name="GalleryPreviewFallbackIcon" Width="52" Height="52" Stretch="Uniform" />
+                            <TextBlock x:Name="GalleryPreviewFailedText" FontSize="12" Foreground="#C7D6EF" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+                <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto">
+                    <Button x:Name="GalleryPreviewPrevButton" Classes="ghost" Height="34" Padding="14,0" Foreground="#EEF4FF"
+                            Click="OnGalleryPreviewPrevClick" />
+                    <TextBlock x:Name="GalleryPreviewCaption" Grid.Column="1" FontSize="11.5" Foreground="#C7D6EF" TextAlignment="Center"
+                               TextWrapping="Wrap" VerticalAlignment="Center" Margin="12,0" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                    <Button x:Name="GalleryPreviewNextButton" Grid.Column="2" Classes="ghost" Height="34" Padding="14,0" Foreground="#EEF4FF"
+                            Click="OnGalleryPreviewNextClick" />
+                </Grid>
+            </Grid>
+        </Grid>
+
+        <!-- 安装前冲突确认浮层：错误阻断、警告需明确确认、缺失前置可选择同时安装 -->
+        <Border x:Name="InstallConflictOverlay" IsVisible="False" Background="#B3060B14" ZIndex="20">
+            <Border x:Name="InstallConflictCard" MaxWidth="560" MaxHeight="600" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"
+                    Background="{DynamicResource NekoDialogBrush}" BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1"
+                    CornerRadius="{DynamicResource ShapeCard}" Padding="20,18">
+                <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
+                    <Grid Grid.Row="0" ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <Border x:Name="ConflictIconBadge" Width="38" Height="38" CornerRadius="{DynamicResource ShapeIconContainer}" Background="{DynamicResource NekoWarningSoftBrush}" VerticalAlignment="Center">
+                            <neko:IconParkIcon x:Name="ConflictIconGlyph" Kind="IconWarning" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                            <TextBlock x:Name="ConflictTitleText" FontSize="15.5" FontWeight="SemiBold" Foreground="{DynamicResource NekoTextBrush}" />
+                            <TextBlock x:Name="ConflictSubtitleText" Classes="caption" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock x:Name="ConflictSummaryText" Grid.Row="1" FontSize="12" TextWrapping="Wrap" LineHeight="19" Foreground="{DynamicResource NekoTextBrush}" />
+                    <ScrollViewer Grid.Row="2" MaxHeight="300" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="ConflictListHost" Spacing="8" Margin="0,0,4,0" />
+                    </ScrollViewer>
+                    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,2,0,0">
+                        <CheckBox x:Name="ConflictInstallDepsCheck" IsChecked="True" IsVisible="False" FontSize="12" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                            <Button x:Name="ConflictCancelButton" Classes="ghost" Height="34" Padding="16,0" Click="OnConflictCancelClick" />
+                            <Button x:Name="ConflictConfirmButton" Classes="primary" Height="34" Padding="16,0" Click="OnConflictConfirmClick" />
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Border>
     </Grid>
 </UserControl>

@@ -129,7 +129,11 @@ public partial class DownloadView : UserControl, IRetainedPage
     private readonly Dictionary<string, MinecraftVersion> _minecraftVersions =
         new(StringComparer.OrdinalIgnoreCase);
     // 行按实例关联原始项目和分栏。翻页后不再持有旧结果，同名项目也不会共用安装目标。
-    private sealed record ResourceSource(ModrinthProject Project, string Type);
+    // 构造保持 (ModrinthProject?, string) 两个参数（既有反射测试直接 Activator.CreateInstance）；CurseForge 项目通过可空 init 属性附加。
+    private sealed record ResourceSource(ModrinthProject? Project, string Type)
+    {
+        public CurseForgeProject? CurseForge { get; init; }
+    }
     private readonly ConditionalWeakTable<ResourceItem, ResourceSource> _resourceSources = new();
 
     private const int ResourcePageSize = 20;
@@ -204,6 +208,7 @@ public partial class DownloadView : UserControl, IRetainedPage
         RestoreActiveTab();
 
         _ready = true;
+        InitializeResourceDetailFeature();
     }
 
     /// <summary>
@@ -347,8 +352,8 @@ public partial class DownloadView : UserControl, IRetainedPage
         ActivateTab((string)_tabButtons[_activeTabIndex].Tag!, resuming: true);
         if (MinecraftInstallPanel.IsVisible && MinecraftLoaderLoadingText.IsVisible)
             _ = LoadMinecraftLoaderVersionsAsync(CurrentMinecraftLoaderKind());
-        if (ResourceDetailPanel.IsVisible && _detailLoading && _detailProject is not null)
-            _ = LoadDetailVersionsAsync(_detailProject.ProjectId);
+        if (ResourceDetailPanel.IsVisible)
+            ResumeResourceDetailLoading();
         if (!_versionsReady)
             Dispatcher.UIThread.Post(() =>
             {
@@ -370,6 +375,7 @@ public partial class DownloadView : UserControl, IRetainedPage
         CancelCts(ref _extensionCts);
         foreach (var tab in _resourceTabs.Values) CancelCts(ref tab.Request);
         CancelCts(ref _detailCts);
+        CancelResourceDetailFeatureRequests();
     }
 
     // 只停用 UI 订阅，不取消由服务持有的下载。重返任务页时用快照补全期间的增删和进度。
@@ -832,7 +838,7 @@ public partial class DownloadView : UserControl, IRetainedPage
     {
         Shell.Toast(L.T("Download.Toast.Refreshing", "正在刷新下载源与版本列表…"));
         var loads = new List<Task> { LoadVersionsAsync() };
-        foreach (string type in new[] { "mod", "modpack" })
+        foreach (string type in new[] { "mod", "modpack", "shader", "resourcepack" })
             if (_resourceTabs.ContainsKey(type)) loads.Add(SearchResourcesAsync(type, false));
         await Task.WhenAll(loads);
     }
@@ -849,6 +855,7 @@ public partial class DownloadView : UserControl, IRetainedPage
 
         if (DownloadDetailPage.IsVisible || MinecraftInstallPanel.IsVisible || ResourceDetailPanel.IsVisible)
         {
+            ResetResourceDetailState();
             CancelCts(ref _minecraftLoaderCts);
             MinecraftInstallPanel.IsVisible = false;
             ResourceDetailPanel.IsVisible = false;
@@ -956,6 +963,7 @@ public partial class DownloadView : UserControl, IRetainedPage
             VersionLoadingOverlay.IsVisible = false;
             RefreshVersions();
             _versionsReady = true;
+            RefreshResourceFilterOptions();
             if (list.Count > 0) WriteVersionCache(list);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -1114,7 +1122,7 @@ public partial class DownloadView : UserControl, IRetainedPage
 
         if (ResourceDetailPanel.IsVisible)
         {
-            OnCloseResourceDetailClick(sender, e);
+            HandleResourceDetailBack();
             return;
         }
 
@@ -1407,45 +1415,39 @@ public partial class DownloadView : UserControl, IRetainedPage
         public TextBlock Hint { get; } = root.FindControl<TextBlock>("OfflineHint")!;
         public MofuPager Pager { get; } = root.FindControl<MofuPager>("Pager")!;
         public ScrollViewer Scroll { get; } = root.FindControl<ScrollViewer>("ListScroll")!;
+        public ComboBox SourceFilter { get; } = root.FindControl<ComboBox>("SourceFilter")!;
+        public ComboBox GameVersionFilter { get; } = root.FindControl<ComboBox>("GameVersionFilter")!;
+        public ComboBox LoaderFilter { get; } = root.FindControl<ComboBox>("LoaderFilter")!;
+        public ComboBox SortFilter { get; } = root.FindControl<ComboBox>("SortFilter")!;
+        public StackPanel SourceFilterGroup { get; } = root.FindControl<StackPanel>("SourceFilterGroup")!;
+        public StackPanel LoaderFilterGroup { get; } = root.FindControl<StackPanel>("LoaderFilterGroup")!;
+        public Button ResetButton { get; } = root.FindControl<Button>("ResetFiltersButton")!;
+        public Button EmptyResetButton { get; } = root.FindControl<Button>("EmptyResetButton")!;
+        public Button RetryButton { get; } = root.FindControl<Button>("RetryButton")!;
+        public Border LoadingState { get; } = root.FindControl<Border>("LoadingState")!;
+        public StackPanel EmptyState { get; } = root.FindControl<StackPanel>("EmptyState")!;
+        public StackPanel OfflineState { get; } = root.FindControl<StackPanel>("OfflineState")!;
+        public TextBlock LoadingStateText { get; } = root.FindControl<TextBlock>("LoadingStateText")!;
+        public TextBlock EmptyStateText { get; } = root.FindControl<TextBlock>("EmptyStateText")!;
+        public TextBlock EmptyStateHint { get; } = root.FindControl<TextBlock>("EmptyStateHint")!;
+        public TextBlock OfflineStateText { get; } = root.FindControl<TextBlock>("OfflineStateText")!;
+        public TextBlock OfflineStateHint { get; } = root.FindControl<TextBlock>("OfflineStateHint")!;
+        public TextBlock SourceFilterLabel { get; } = root.FindControl<TextBlock>("SourceFilterLabel")!;
+        public TextBlock GameVersionFilterLabel { get; } = root.FindControl<TextBlock>("GameVersionFilterLabel")!;
+        public TextBlock LoaderFilterLabel { get; } = root.FindControl<TextBlock>("LoaderFilterLabel")!;
+        public TextBlock SortFilterLabel { get; } = root.FindControl<TextBlock>("SortFilterLabel")!;
         public CancellationTokenSource? Request;
         public int? PendingPage = 0;
+        public bool Suppress;
+        public bool HasLoadedOnce;
+        public string Source = ResourceDetailRequest.ModrinthSource;
+        public string GameVersion = string.Empty;
+        public string Loader = string.Empty;
+        public string SortIndex = "downloads";
+        public bool SortUserPicked;
     }
 
-    private void EnsureResourceTab(string type)
-    {
-        if (_resourceTabs.ContainsKey(type)) return;
-        var (host, suffix) = type switch
-        {
-            "mod" => (ModPanel, "Mod"),
-            "modpack" => (ModpackPanel, "Modpack"),
-            "shader" => (ShaderPanel, "Shader"),
-            "resourcepack" => (ResourcePackPanel, "ResourcePack"),
-            _ => ((Grid?)null, ""),
-        };
-        if (host is null) return;
-        var template = (Avalonia.Controls.Templates.IControlTemplate)Resources["ResourcePanelTemplate"]!;
-        var built = template.Build(this)!;
-        var root = built.Result!;
-        NameScope.SetNameScope(root, built.NameScope);
-        var tab = new ResourceTab(root);
-        _resourceTabs.Add(type, tab);
-        tab.Search.Bind(TextBox.PlaceholderTextProperty,
-            tab.Search.GetResourceObservable("L.Download.Resource.Search" + suffix));
-        tab.Search.TextChanged += (_, _) =>
-        {
-            if (_active) _ = SearchResourcesAsync(type, true);
-            else tab.PendingPage = 0;
-        };
-        tab.Pager.PageChanged += page =>
-        {
-            if (_active) _ = SearchResourcesAsync(type, false, page);
-            else tab.PendingPage = page;
-        };
-        tab.Hint.Text = L.T("Download.Resource.Loading", "正在加载列表…");
-        tab.Hint.IsVisible = true;
-        host.Children.Add(root);
-        if (_active) GlassEffects.ApplyToPage(root);
-    }
+    private void EnsureResourceTab(string type) => EnsureResourceTabCore(type);
 
     private Task SearchResourcesAsync(string type, bool debounce, int page = 0)
     {
@@ -1456,72 +1458,13 @@ public partial class DownloadView : UserControl, IRetainedPage
         return SearchResourcesCoreAsync(type, tab.Search.Text, tab.Request.Token, debounce, page);
     }
 
-    private async Task SearchResourcesCoreAsync(string type, string? query, CancellationToken token, bool debounce, int page)
-    {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(45));
-        try
-        {
-            // 输入法连续输入时合并请求
-            if (debounce) await Task.Delay(350, timeout.Token);
+    private Task SearchResourcesCoreAsync(string type, string? query, CancellationToken token, bool debounce, int page) =>
+        RunResourceSearchAsync(type, query, token, debounce, page);
 
-            int offset = Math.Max(0, page) * ResourcePageSize;
-            ModrinthSearchResult result;
-            if (string.IsNullOrWhiteSpace(query))
-            {
-                result = await ModrinthResourceSearch.BrowseAsync(
-                    type, null, null, ResourcePageSize, offset, "downloads", timeout.Token);
-            }
-            else
-            {
-                string keyword = ChineseResourceName.ToSearchKeyword(query);
-                result = await ModrinthResourceSearch.SearchPageAsync(
-                    keyword, type, null, null, ResourcePageSize, offset, "relevance", timeout.Token);
-            }
-            if (token.IsCancellationRequested) return;
-            _resourceTabs[type].PendingPage = null;
-            ApplyResources(type, result.Hits, result.TotalHits, page);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (OperationCanceledException) { ShowResourceOffline(type, L.T("Download.Resource.Timeout", "请求超时")); }
-        catch (Exception ex)
-        {
-            if (!token.IsCancellationRequested) ShowResourceOffline(type, ex.Message);
-        }
-    }
+    private void ApplyResources(string type, IReadOnlyList<ModrinthProject> projects, int totalHits, int page) =>
+        ApplyResourceResults(type, projects, totalHits, page);
 
-    private void ApplyResources(string type, IReadOnlyList<ModrinthProject> projects, int totalHits, int page)
-    {
-        List<ResourceItem> items = projects.Select(project => ToResourceItem(project, type)).ToList();
-        for (var index = 0; index < items.Count && index < projects.Count; index++)
-        {
-            _resourceSources.Add(items[index], new ResourceSource(projects[index], type));
-        }
-
-        var tab = _resourceTabs[type];
-        int pageCount = Math.Max(1, (totalHits + ResourcePageSize - 1) / ResourcePageSize);
-        tab.List.ItemsSource = items;
-        tab.Count.Text = L.T("Download.Resource.Count", "共 {0} 项", totalHits);
-        tab.Hint.IsVisible = false;
-        tab.Pager.SetPageCount(pageCount, page);
-        tab.Scroll.Offset = new Vector(0, 0);
-        AnimateListRefresh(tab.List);
-    }
-
-    private void ShowResourceOffline(string type, string message)
-    {
-        var tab = _resourceTabs[type];
-        tab.Hint.Text = type switch
-        {
-            "modpack" => L.T("Download.Resource.OfflineModpack", "无法获取整合包列表（离线或网络错误），请稍后重试"),
-            "shader" => L.T("Download.Resource.OfflineShader", "无法获取光影包列表（离线或网络错误），请稍后重试"),
-            "resourcepack" => L.T("Download.Resource.OfflineResourcePack", "无法获取材质包列表（离线或网络错误），请稍后重试"),
-            _ => L.T("Download.Resource.OfflineMod", "无法获取 Mod 列表（离线或网络错误），请稍后重试"),
-        };
-        tab.Hint.IsVisible = true;
-        tab.Pager.SetPageCount(1, 0);
-        Shell.Toast(L.T("Download.Resource.SearchFailed", "Modrinth 搜索失败：{0}", message));
-    }
+    private void ShowResourceOffline(string type, string message) => ShowResourceOfflineState(type, message);
 
     private static ResourceItem ToResourceItem(ModrinthProject project, string type)
     {
@@ -1654,9 +1597,25 @@ public partial class DownloadView : UserControl, IRetainedPage
     {
         if (sender is not Image { Tag: ResourceItem item } image) return;
         if (!_resourceSources.TryGetValue(item, out var source)) return;
-        var project = source.Project;
+        string iconUrl;
+        string cacheKey;
+        if (source.CurseForge is { } curseForge)
+        {
+            iconUrl = curseForge.IconUrl;
+            cacheKey = $"curseforge:{curseForge.ProjectId}";
+        }
+        else if (source.Project is { } project)
+        {
+            iconUrl = project.IconUrl;
+            cacheKey = $"modrinth:{project.ProjectId}";
+        }
+        else
+        {
+            IconPlaceholder.SetVisible(image, true);
+            return;
+        }
 
-        if (string.IsNullOrWhiteSpace(project.IconUrl))
+        if (string.IsNullOrWhiteSpace(iconUrl))
         {
             IconPlaceholder.SetVisible(image, true);
             return;
@@ -1664,7 +1623,7 @@ public partial class DownloadView : UserControl, IRetainedPage
 
         try
         {
-            Bitmap? bitmap = await ResourceIconCache.LoadAsync(project.IconUrl, $"modrinth:{project.ProjectId}");
+            Bitmap? bitmap = await ResourceIconCache.LoadAsync(iconUrl, cacheKey);
             if (bitmap is null)
             {
                 IconPlaceholder.SetVisible(image, true);
@@ -1686,7 +1645,9 @@ public partial class DownloadView : UserControl, IRetainedPage
         string? gameVersion,
         string? loader,
         string displayName,
-        string? targetInstanceId = null)
+        string? targetInstanceId = null,
+        bool includeDependencies = true,
+        IReadOnlyList<MissingDependencyItem>? extraDependencies = null)
     {
         string gameDirectory = EnsureGameDirectory();
         var resume = new DownloadTaskResume(
@@ -1733,10 +1694,37 @@ public partial class DownloadView : UserControl, IRetainedPage
                     if (!File.Exists(targetPath)) task.RegisterCleanup(targetPath);
                 }
 
+                // 冲突检查确认要一起补齐的缺失必需前置：先安装前置，再安装主版本。
+                if (extraDependencies is { Count: > 0 })
+                {
+                    foreach (MissingDependencyItem dependency in extraDependencies)
+                    {
+                        task.Report(0, detail: L.T("Download.Resource.InstallingDependency", "正在安装前置 {0}…", dependency.DisplayTitle));
+                        ModrinthVersion? dependencyVersion = await ResolveDependencyVersionAsync(dependency, gameVersion, loader, task.Token);
+                        if (dependencyVersion is null)
+                        {
+                            throw new InvalidOperationException(L.T("Download.Resource.DependencyUnresolved", "无法解析前置「{0}」的可用版本", dependency.DisplayTitle));
+                        }
+                        foreach (ModrinthVersionFile file in dependencyVersion.Files)
+                        {
+                            string targetPath = Path.Combine(targetDirectory, file.Filename);
+                            if (!File.Exists(targetPath)) task.RegisterCleanup(targetPath);
+                        }
+                        await ModrinthResourceDownload.DownloadWithDependenciesAsync(
+                            dependencyVersion.Id,
+                            targetDirectory,
+                            includeDependencies: true,
+                            gameVersion,
+                            loader,
+                            progress,
+                            task.Token);
+                    }
+                }
+
                 await ModrinthResourceDownload.DownloadWithDependenciesAsync(
                     version.Id,
                     targetDirectory,
-                    includeDependencies: type == "mod",
+                    includeDependencies: includeDependencies,
                     gameVersion,
                     loader,
                     progress,
@@ -1756,6 +1744,34 @@ public partial class DownloadView : UserControl, IRetainedPage
             task.Fail(ex.Message);
             Shell.Toast(L.T("Download.Resource.InstallFailed", "安装「{0}」失败：{1}", displayName, ex.Message));
         }
+    }
+
+    /// <summary>解析缺失前置的版本：优先冲突报告给的 VersionId，其次按目标游戏版本 / 加载器选最新兼容版本。</summary>
+    private static async Task<ModrinthVersion?> ResolveDependencyVersionAsync(
+        MissingDependencyItem dependency, string? gameVersion, string? loader, CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(dependency.VersionId))
+        {
+            try
+            {
+                ModrinthVersion? exact = await ModrinthResourceDownload.GetVersionAsync(dependency.VersionId!, cancellationToken);
+                if (exact is not null) return exact;
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception) { }
+        }
+        if (string.IsNullOrWhiteSpace(dependency.ProjectId)) return null;
+        try
+        {
+            IReadOnlyList<ModrinthVersion> versions = await ModrinthResourceDownload.GetVersionsForComboAsync(
+                dependency.ProjectId, gameVersion ?? string.Empty, loader ?? string.Empty, cancellationToken);
+            ModrinthVersion? match = versions.FirstOrDefault(candidate => candidate.PrimaryFile() is not null);
+            if (match is not null) return match;
+            IReadOnlyList<ModrinthVersion> all = await ModrinthResourceDetails.GetVersionsAsync(dependency.ProjectId, null, null, cancellationToken);
+            return all.FirstOrDefault(candidate => candidate.PrimaryFile() is not null);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception) { return null; }
     }
 
     private static async Task InstallModpackAsync(
@@ -1931,59 +1947,18 @@ public partial class DownloadView : UserControl, IRetainedPage
     private void OpenResourceDetail(ResourceItem item)
     {
         if (!_resourceSources.TryGetValue(item, out var source)) return;
-        var project = source.Project;
-
-        _detailProject = project;
-        _detailType = source.Type;
-        _detailSelectedVersion = null;
-        _detailGameVersion = null;
-
-        DetailTitleText.Text = ChineseResourceName.Display(project.Title, project.Slug);
-        DetailMetaText.Text = $"{project.TypeDisplay} · {project.DownloadsDisplay} · {project.FollowsDisplay}";
-        DetailDescriptionText.Text = project.Description;
-        DetailIcon.Source = null;
-        DetailStatusText.Text = string.Empty;
-        DetailVersionList.ItemsSource = null;
-        DetailVersionsLoading.IsVisible = true;
-        DetailVersionCountText.Text = string.Empty;
-
-        CancelCts(ref _minecraftLoaderCts);
-        MinecraftInstallPanel.IsVisible = false;
-        ResourceDetailPanel.IsVisible = true;
-        ShowDownloadDetailPage(DetailTitleText.Text ?? project.Title);
-        UiAnimations.Reset(ResourceDetailPanel);
-        UiAnimations.FadeSlideIn(ResourceDetailPanel, 0.99, 6, 170);
-        _ = LoadDetailIconAsync(project);
-        LoadTargetInstances();
-        _ = LoadDetailVersionsAsync(project.ProjectId);
-    }
-
-    private async Task LoadDetailIconAsync(ModrinthProject project)
-    {
-        if (string.IsNullOrWhiteSpace(project.IconUrl)) return;
-        try
+        if (source.CurseForge is { } curseForge)
         {
-            Bitmap? bitmap = await ResourceIconCache.LoadAsync(project.IconUrl, $"modrinth:{project.ProjectId}");
-            if (bitmap is not null && ReferenceEquals(_detailProject, project))
-            {
-                DetailIcon.Source = bitmap;
-            }
+            OpenResourceDetailPage(ResourceDetailRequest.From(curseForge, source.Type), pushHistory: false);
+            return;
         }
-        catch (Exception)
-        {
-        }
+        if (source.Project is null) return;
+        OpenResourceDetailPage(ResourceDetailRequest.From(source.Project, source.Type), pushHistory: false);
     }
 
     private void OnCloseResourceDetailClick(object? sender, RoutedEventArgs e)
     {
-        CancelCts(ref _detailCts);
-        ResourceDetailPanel.IsVisible = false;
-        CloseDownloadDetailPage();
-        _detailProject = null;
-        _detailVersions = [];
-        _detailSelectedVersion = null;
-        DetailVersionList.ItemsSource = null;
-        DetailIcon.Source = null;
+        CloseResourceDetailPage();
     }
 
     private void LoadTargetInstances()
@@ -2038,9 +2013,27 @@ public partial class DownloadView : UserControl, IRetainedPage
         DetailVersionsLoading.IsVisible = true;
         try
         {
-            var versions = await ModrinthResourceDownload.GetVersionsAsync(projectId, null, null, token);
+            IReadOnlyList<ModrinthVersion> versions;
+            ResourceDetailRequest? detailRequest = _detailRequest;
+            if (detailRequest is not null && IsCurseForgeSource(detailRequest.Source))
+            {
+                // CurseForge：项目文件列表映射成版本行（下载地址解析与冲突检查在安装时进行）。
+                versions = await LoadCurseForgeVersionsAsync(detailRequest, token);
+            }
+            else if (DetailVersionsLoader is not null)
+            {
+                ResourceDetailRequest request = detailRequest ?? new ResourceDetailRequest(
+                    ResourceDetailRequest.ModrinthSource, projectId, string.Empty, string.Empty, _detailType, string.Empty, string.Empty);
+                versions = await DetailVersionsLoader(request, token);
+            }
+            else
+            {
+                // 走核心的详情缓存层（与 Mod信息 页共享同一份版本数据）。
+                versions = await ModrinthResourceDetails.GetVersionsAsync(projectId, null, null, token);
+            }
             if (token.IsCancellationRequested) return;
             _detailVersions = versions
+                .Where(version => version is not null)
                 .OrderByDescending(version => ParseDate(version.DatePublished))
                 .ToList();
         }
@@ -2167,13 +2160,30 @@ public partial class DownloadView : UserControl, IRetainedPage
                 version.Loaders.Count == 0 || version.Loaders.Any(loaders.Contains));
         }
 
-        List<DetailVersionRow> rows = filtered.Select(version => new DetailVersionRow
+        bool curseForge = IsCurseForgeDetail;
+        List<DetailVersionRow> rows = filtered.Select(version =>
         {
-            Version = version,
-            Name = string.IsNullOrWhiteSpace(version.Name) ? version.VersionNumber : version.Name,
-            Meta = $"{version.VersionNumber} · {version.GameVersionsDisplay} · {version.LoaderDisplay}",
-            Type = version.VersionTypeDisplay,
-            Size = version.PrimaryFile()?.SizeDisplay ?? string.Empty,
+            if (curseForge && ResolveCurseForgeFile(version.Id) is { } file)
+            {
+                // CF 行：文件名 · 日期 · 游戏版本 · 加载器；类型 chip 用 CF 发布类型，大小取 CF fileLength。
+                List<string> meta = [file.FileName, file.DateDisplay, version.GameVersionsDisplay, version.LoaderDisplay];
+                return new DetailVersionRow
+                {
+                    Version = version,
+                    Name = string.IsNullOrWhiteSpace(version.Name) ? file.FileName : version.Name,
+                    Meta = string.Join(" · ", meta.Where(part => !string.IsNullOrWhiteSpace(part))),
+                    Type = version.VersionTypeDisplay,
+                    Size = file.SizeDisplay,
+                };
+            }
+            return new DetailVersionRow
+            {
+                Version = version,
+                Name = string.IsNullOrWhiteSpace(version.Name) ? version.VersionNumber : version.Name,
+                Meta = $"{version.VersionNumber} · {version.GameVersionsDisplay} · {version.LoaderDisplay}",
+                Type = version.VersionTypeDisplay,
+                Size = version.PrimaryFile()?.SizeDisplay ?? string.Empty,
+            };
         }).ToList();
 
         DetailVersionList.ItemsSource = rows;
@@ -2189,6 +2199,7 @@ public partial class DownloadView : UserControl, IRetainedPage
             _detailSelectedVersion = rows[0].Version;
             DetailStatusText.Text = L.T("Download.Detail.Selected", "已选择 {0}", rows[0].Name);
         }
+        OnDetailVersionsFiltered();
     }
 
     private void OnDetailVersionClick(object? sender, RoutedEventArgs e)
@@ -2196,25 +2207,18 @@ public partial class DownloadView : UserControl, IRetainedPage
         if (sender is not Button { Tag: DetailVersionRow row }) return;
         _detailSelectedVersion = row.Version;
         DetailStatusText.Text = L.T("Download.Detail.Selected", "已选择 {0}", row.Name);
+        OnDetailVersionsFiltered();
     }
 
     private void OnDetailInstallClick(object? sender, RoutedEventArgs e)
     {
-        if (_detailProject is null || _detailSelectedVersion is null)
+        // CurseForge 文件走自己的解析下载地址 / 冲突适配流程；Modrinth 保持原逻辑。
+        if (IsCurseForgeDetail)
         {
-            DetailStatusText.Text = L.T("Download.Detail.NoVersion",
-                "没有匹配的版本，换个游戏版本或加载器试试。");
+            _ = BeginCurseForgeDetailInstallAsync();
             return;
         }
-
-        string? targetId = (DetailTargetCombo.SelectedItem as TargetInstance)?.Id;
-        string? gameVersion = string.IsNullOrWhiteSpace(targetId)
-            ? _detailGameVersion
-            : GameVersionOfInstance(targetId) ?? _detailGameVersion;
-        string? loader = LoaderOfInstance(targetId);
-        _ = InstallResourceAsync(_detailType, _detailSelectedVersion, gameVersion, loader,
-            DetailTitleText.Text ?? ChineseResourceName.Display(_detailProject.Title, _detailProject.Slug),
-            targetId);
+        _ = BeginDetailInstallAsync();
     }
 
     private static string? GameVersionOfInstance(string? id)
