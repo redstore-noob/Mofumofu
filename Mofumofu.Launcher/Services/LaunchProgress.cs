@@ -1045,6 +1045,9 @@ internal static class LaunchRequestResolver
             if (profile is null) return null;
             string probe = (profile.InheritsFrom + " " + profile.MainClass + " " + profile.SourceId + " " + id).ToLowerInvariant();
             string loader = probe.Contains("neoforge") ? "NeoForge"
+                : (probe.Contains("cleanroom") || probe.Contains("cleanroommc")) ? "Cleanroom"
+                : (probe.Contains("liteloader") || probe.Contains("com.mumfrey")) ? "LiteLoader"
+                : (probe.Contains("legacy-fabric") || probe.Contains("legacyfabric")) ? "LegacyFabric"
                 : probe.Contains("quilt") ? "Quilt"
                 : probe.Contains("fabric") ? "Fabric"
                 : probe.Contains("forge") ? "Forge"

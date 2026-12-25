@@ -77,6 +77,7 @@ public sealed class InstalledJavaEntry
 public partial class InstancesView : UserControl, IRetainedPage
 {
     private bool _pageActive;
+    private bool _addonInstalling;
     private const int MaxVisibleContentRows = 80;
     private const int MaxVersionCandidates = 200;
 
@@ -1477,6 +1478,9 @@ public partial class InstancesView : UserControl, IRetainedPage
                     ModLoaderInstaller.DisplayName(ModLoaderKind.Forge),
                     ModLoaderInstaller.DisplayName(ModLoaderKind.NeoForge),
                     ModLoaderInstaller.DisplayName(ModLoaderKind.OptiFine),
+                    ModLoaderInstaller.DisplayName(ModLoaderKind.LiteLoader),
+                    ModLoaderInstaller.DisplayName(ModLoaderKind.Cleanroom),
+                    ModLoaderInstaller.DisplayName(ModLoaderKind.LegacyFabric),
                 },
                 SelectedIndex = 0,
                 Height = 38,
@@ -1558,6 +1562,9 @@ public partial class InstancesView : UserControl, IRetainedPage
                         3 => ModLoaderKind.Forge,
                         4 => ModLoaderKind.NeoForge,
                         5 => ModLoaderKind.OptiFine,
+                        6 => ModLoaderKind.LiteLoader,
+                        7 => ModLoaderKind.Cleanroom,
+                        8 => ModLoaderKind.LegacyFabric,
                         _ => ModLoaderKind.Vanilla,
                     };
                     string loaderName = ModLoaderInstaller.DisplayName(loaderKind);
@@ -2532,6 +2539,182 @@ public partial class InstancesView : UserControl, IRetainedPage
         return true;
     }
 
+    /// <summary>
+    /// 给 Fabric / Quilt / LegacyFabric 实例补装官方 API。API 是实例级内容，安装器只往该实例的
+    /// mods 目录写入 jar，不改写版本清单；Fabric API 与 Quilt API 分开选择，避免装错配方/事件 API。
+    /// </summary>
+    private async void OnInstallAddonClick(object? sender, RoutedEventArgs e)
+    {
+        if (_current is null || _addonInstalling) return;
+        InstanceInfo instance = _current;
+        ModLoaderKind? addonKind = instance.Loader switch
+        {
+            "Fabric" => ModLoaderKind.FabricApi,
+            "Quilt" => ModLoaderKind.QuiltApi,
+            "LegacyFabric" => ModLoaderKind.LegacyFabricApi,
+            _ => null,
+        };
+        if (addonKind is not { } kind)
+        {
+            Shell.Toast(L.T("Instances.Addon.Unsupported",
+                "当前实例使用 {0}，没有可安装的加载器 API", instance.Loader));
+            return;
+        }
+        if (LaunchController.Shared.State != LaunchUiState.Idle)
+        {
+            Shell.Toast(L.T("Instances.Addon.Running",
+                "游戏正在运行或启动中，请先关闭游戏再安装 API"));
+            return;
+        }
+
+        string minecraftVersion = string.IsNullOrWhiteSpace(instance.Version)
+            ? instance.Id
+            : instance.Version;
+        string apiName = ModLoaderInstaller.DisplayName(kind);
+        var loaderCombo = new ComboBox { Height = 38, IsEnabled = false };
+        var statusText = new TextBlock
+        {
+            FontSize = 11.5,
+            Foreground = ThemeTokens.Brush("NekoMutedBrush"),
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+        };
+        var progressBar = new ProgressBar
+        {
+            Height = 6,
+            Minimum = 0,
+            Maximum = 100,
+            IsVisible = false,
+        };
+        var installButton = new Button
+        {
+            Content = L.T("Instances.Addon.Install", "安装 API"),
+            Classes = { "primary", "dialog-action" },
+            IsEnabled = false,
+        };
+
+        var panel = MofuDialog.Stack(width: 440, spacing: 12);
+        var closeButton = MofuDialog.Cancel(
+            L.T("Common.Cancel", "取消"), () => MofuDialog.Close(panel));
+        panel.Children.Add(MofuDialog.Message(L.T("Instances.Update.Current",
+            "当前实例：{0} · Minecraft {1} · {2}", instance.Name, instance.Version, instance.Loader)));
+        panel.Children.Add(MofuDialog.Field(
+            L.T("Instances.Update.LoaderVersion", "{0} 版本", apiName), loaderCombo));
+        panel.Children.Add(MofuDialog.Footer(closeButton, installButton));
+        panel.Children.Add(progressBar);
+        panel.Children.Add(statusText);
+
+        _addonInstalling = true;
+        var cts = new CancellationTokenSource();
+        DownloadTaskHandle? activeTask = null;
+        List<ModLoaderVersionInfo> versions = [];
+        panel.DetachedFromVisualTree += (_, _) =>
+        {
+            cts.Cancel();
+            cts.Dispose();
+            if (activeTask is not null) DownloadTaskService.TryCancel(activeTask.Id);
+            _addonInstalling = false;
+        };
+
+        installButton.Click += async (_, _) =>
+        {
+            int selectedIndex = loaderCombo.SelectedIndex;
+            if (selectedIndex < 0 || selectedIndex >= versions.Count)
+            {
+                statusText.Text = L.T("Instances.Addon.PickVersion", "请先选择要安装的 API 版本");
+                return;
+            }
+            if (LaunchController.Shared.State != LaunchUiState.Idle)
+            {
+                statusText.Text = L.T("Instances.Addon.Running",
+                    "游戏正在运行或启动中，请先关闭游戏再安装 API");
+                return;
+            }
+
+            ModLoaderVersionInfo selected = versions[selectedIndex];
+            installButton.IsEnabled = false;
+            loaderCombo.IsEnabled = false;
+            progressBar.IsVisible = true;
+            progressBar.Value = 0;
+            statusText.Text = L.T("Instances.Addon.Installing", "正在安装 {0}…", selected.DisplayName);
+            activeTask = DownloadTaskService.Start(
+                $"Minecraft {minecraftVersion} · {selected.DisplayName}",
+                L.T("Download.Version.Preparing", "准备下载"), canPause: true);
+            var installProgress = new Progress<ModLoaderInstallProgress>(value =>
+            {
+                activeTask?.Report(value.Percentage,
+                    string.IsNullOrWhiteSpace(value.Detail) ? value.StageName : $"{value.StageName} · {value.Detail}",
+                    value.BytesPerSecond > 0
+                        ? MofuCore.Tools.MemoryRead.FormatBytes((long)value.BytesPerSecond) + "/s"
+                        : null,
+                    value.TotalBytes > 0
+                        ? $"{MofuCore.Tools.MemoryRead.FormatBytes(value.CompletedBytes)} / {MofuCore.Tools.MemoryRead.FormatBytes(value.TotalBytes)}"
+                        : null);
+                Dispatcher.UIThread.Post(() => progressBar.Value = value.Percentage);
+            });
+
+            try
+            {
+                await ModLoaderInstaller.InstallAsync(
+                    selected, _gameDirectory, instance.Id, installProgress, activeTask.Token, activeTask.Gate);
+                activeTask.Complete();
+                string done = L.T("Instances.Addon.Done",
+                    "{0} 已安装到实例「{1}」", selected.DisplayName, instance.Name);
+                statusText.Text = done;
+                Shell.Toast(done);
+                RefreshInstanceList();
+            }
+            catch (OperationCanceledException)
+            {
+                activeTask?.MarkCancelled();
+                statusText.Text = L.T("Instances.Addon.Cancelled", "已取消安装");
+            }
+            catch (Exception ex)
+            {
+                activeTask?.Fail(ex.Message);
+                statusText.Text = L.T("Instances.Addon.Failed", "安装失败：{0}", ex.Message);
+            }
+            finally
+            {
+                installButton.IsEnabled = true;
+                loaderCombo.IsEnabled = true;
+                progressBar.IsVisible = false;
+            }
+        };
+
+        Shell.Dialog(panel, L.T("Instances.Addon.Title", "安装加载器 API"), sender as Control);
+        statusText.Text = L.T("Instances.Addon.Loading", "正在获取可安装的 API 版本…");
+        try
+        {
+            IReadOnlyList<ModLoaderVersionInfo> fetched = await ModLoaderInstaller.GetVersionsAsync(
+                kind, minecraftVersion, cts.Token);
+            if (cts.IsCancellationRequested) return;
+            versions = fetched.ToList();
+            loaderCombo.ItemsSource = versions.Select(version => version.DisplayName).ToList();
+            int stable = versions.FindIndex(version => version.IsStable);
+            loaderCombo.SelectedIndex = stable >= 0 ? stable : versions.Count > 0 ? 0 : -1;
+            loaderCombo.IsEnabled = versions.Count > 0;
+            if (versions.Count == 0)
+            {
+                statusText.Text = L.T("Instances.Addon.NoVersions",
+                    "没有找到适配 Minecraft {0} 的 {1} 版本", minecraftVersion, apiName);
+            }
+            else
+            {
+                statusText.Text = string.Empty;
+                installButton.IsEnabled = true;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (cts.IsCancellationRequested) return;
+            statusText.Text = L.T("Instances.Addon.LoadFailed",
+                "获取 API 版本失败：{0}", ex.Message);
+        }
+    }
+
     private async void OnUpdateInstanceClick(object? sender, RoutedEventArgs e)
     {
         if (_current is null || _updating || _updateDialogOpen) return;
@@ -2552,6 +2735,9 @@ public partial class InstancesView : UserControl, IRetainedPage
             "Forge" => ModLoaderKind.Forge,
             "NeoForge" => ModLoaderKind.NeoForge,
             "OptiFine" => ModLoaderKind.OptiFine,
+            "LiteLoader" => ModLoaderKind.LiteLoader,
+            "Cleanroom" => ModLoaderKind.Cleanroom,
+            "LegacyFabric" => ModLoaderKind.LegacyFabric,
             _ => null,
         };
         if (detectedLoader is not { } loaderKind)

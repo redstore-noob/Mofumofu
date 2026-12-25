@@ -541,7 +541,7 @@ public static class InstanceCatalog
             return new InstanceSummary(version, "Vanilla", type, inheritsFrom, clientVersion);
         }
 
-        string loader = DetectLoader(mainClass, EnumerateLibraryNames(root));
+        string loader = DetectLoader(mainClass, EnumerateLibraryNames(root), source);
         return new InstanceSummary(version, loader, type, inheritsFrom, clientVersion);
     }
 
@@ -558,7 +558,7 @@ public static class InstanceCatalog
                 ? profile.InheritsFrom
                 : !string.IsNullOrWhiteSpace(clientVersion) ? clientVersion : source;
             var type = string.IsNullOrWhiteSpace(profile.VersionType) ? "release" : profile.VersionType;
-            return new InstanceSummary(version, DetectLoader(profile), type,
+            return new InstanceSummary(version, DetectLoader(profile, id), type,
                 profile.InheritsFrom?.Trim() ?? string.Empty, clientVersion);
         }
         catch (Exception)
@@ -609,6 +609,20 @@ public static class InstanceCatalog
             }
 
             if (!string.IsNullOrEmpty(value)) yield return value;
+            if (library.TryGetProperty("url", out JsonElement url) &&
+                url.ValueKind == JsonValueKind.String)
+            {
+                string? urlValue = null;
+                try
+                {
+                    urlValue = url.GetString();
+                }
+                catch (Exception)
+                {
+                }
+
+                if (!string.IsNullOrEmpty(urlValue)) yield return urlValue;
+            }
         }
     }
 
@@ -670,11 +684,14 @@ public static class InstanceCatalog
     }
 
     /// <summary>从 mainClass 与依赖坐标里识别加载器；判断顺序和原先保持一致。</summary>
-    private static string DetectLoader(string mainClass, IEnumerable<string> libraryNames)
+    private static string DetectLoader(
+        string mainClass, IEnumerable<string> libraryNames, string instanceId)
     {
         // 先用 mainClass 判一遍常见情况，避免为原版实例拼整份依赖字符串。
         string? byMainClass = DetectLoader(mainClass);
         if (byMainClass is not null) return byMainClass;
+        string? byId = DetectLoaderFromId(instanceId);
+        if (byId is not null) return byId;
 
         var probe = new System.Text.StringBuilder(mainClass.Length + 64);
         probe.Append(mainClass);
@@ -686,8 +703,11 @@ public static class InstanceCatalog
         return DetectLoader(probe.ToString()) ?? "Vanilla";
     }
 
-    private static string DetectLoader(LaunchProfile profile)
+    private static string DetectLoader(LaunchProfile profile, string instanceId)
     {
+        string? fromId = DetectLoaderFromId(profile.SourceId) ?? DetectLoaderFromId(instanceId);
+        if (fromId is not null) return fromId;
+
         var probe = new System.Text.StringBuilder(profile.MainClass.Length + 64);
         probe.Append(profile.MainClass);
         foreach (JsonElement library in profile.Libraries)
@@ -709,14 +729,41 @@ public static class InstanceCatalog
             }
 
             if (!string.IsNullOrEmpty(value)) probe.Append(' ').Append(value);
+            if (library.TryGetProperty("url", out JsonElement url) &&
+                url.ValueKind == JsonValueKind.String)
+            {
+                try
+                {
+                    string? urlValue = url.GetString();
+                    if (!string.IsNullOrEmpty(urlValue)) probe.Append(' ').Append(urlValue);
+                }
+                catch (Exception)
+                {
+                }
+            }
         }
 
         return DetectLoader(probe.ToString()) ?? "Vanilla";
     }
 
+    private static string? DetectLoaderFromId(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        string value = id.Trim();
+        if (value.StartsWith("legacy-fabric-", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("legacyfabric-", StringComparison.OrdinalIgnoreCase)) return "LegacyFabric";
+        if (value.StartsWith("cleanroom-", StringComparison.OrdinalIgnoreCase)) return "Cleanroom";
+        if (value.StartsWith("liteloader-", StringComparison.OrdinalIgnoreCase)) return "LiteLoader";
+        return null;
+    }
+
     /// <summary>返回 null 表示 mainClass 本身不足以判定，需要看依赖列表。</summary>
     private static string? DetectLoader(string probe)
     {
+        if (probe.Contains("legacyfabric", StringComparison.OrdinalIgnoreCase) ||
+            probe.Contains("legacy-fabric", StringComparison.OrdinalIgnoreCase)) return "LegacyFabric";
+        if (probe.Contains("cleanroom", StringComparison.OrdinalIgnoreCase)) return "Cleanroom";
+        if (probe.Contains("liteloader", StringComparison.OrdinalIgnoreCase)) return "LiteLoader";
         if (probe.Contains("org.quiltmc.loader", StringComparison.OrdinalIgnoreCase) ||
             probe.Contains("quilt-loader", StringComparison.OrdinalIgnoreCase)) return "Quilt";
         if (probe.Contains("net.fabricmc.loader", StringComparison.OrdinalIgnoreCase) ||
@@ -726,7 +773,6 @@ public static class InstanceCatalog
         if (probe.Contains("optifine", StringComparison.OrdinalIgnoreCase)) return "OptiFine";
         if (probe.Contains("net.minecraftforge", StringComparison.OrdinalIgnoreCase) ||
             probe.Contains("minecraftforge", StringComparison.OrdinalIgnoreCase)) return "Forge";
-        if (probe.Contains("liteloader", StringComparison.OrdinalIgnoreCase)) return "LiteLoader";
         return null;
     }
 

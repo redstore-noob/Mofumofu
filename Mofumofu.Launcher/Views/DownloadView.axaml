@@ -675,6 +675,24 @@
                                                                  Converter="{StaticResource DownloadIcon}" />
                                                     </neko:NekoImageSideViewItem.IconSource>
                                                 </neko:NekoImageSideViewItem>
+                                                <neko:NekoImageSideViewItem Tag="LiteLoader" IconSize="20" Header="LiteLoader">
+                                                    <neko:NekoImageSideViewItem.IconSource>
+                                                        <Binding Source="avares://Mofumofu.Launcher/Assets/instance-icons/liteloader.svg"
+                                                                 Converter="{StaticResource DownloadIcon}" />
+                                                    </neko:NekoImageSideViewItem.IconSource>
+                                                </neko:NekoImageSideViewItem>
+                                                <neko:NekoImageSideViewItem Tag="Cleanroom" IconSize="20" Header="Cleanroom">
+                                                    <neko:NekoImageSideViewItem.IconSource>
+                                                        <Binding Source="avares://Mofumofu.Launcher/Assets/instance-icons/forge.svg"
+                                                                 Converter="{StaticResource DownloadIcon}" />
+                                                    </neko:NekoImageSideViewItem.IconSource>
+                                                </neko:NekoImageSideViewItem>
+                                                <neko:NekoImageSideViewItem Tag="LegacyFabric" IconSize="20" Header="Legacy Fabric">
+                                                    <neko:NekoImageSideViewItem.IconSource>
+                                                        <Binding Source="avares://Mofumofu.Launcher/Assets/instance-icons/fabric.svg"
+                                                                 Converter="{StaticResource DownloadIcon}" />
+                                                    </neko:NekoImageSideViewItem.IconSource>
+                                                </neko:NekoImageSideViewItem>
                                             </neko:NekoImageSideView>
                                         </Grid>
 

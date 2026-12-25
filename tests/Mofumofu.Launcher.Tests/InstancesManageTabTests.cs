@@ -44,10 +44,10 @@ public sealed class InstancesManageTabTests
                 StackPanel panel = view.FindControl<StackPanel>("ManagePanel")!;
                 Assert.True(panel.IsVisible);
 
-                // 五个操作各占一格，每格都是「名称 + 一句说明」两行文字
+                // 六个操作各占一格，每格都是「名称 + 一句说明」两行文字
                 Button[] tiles = panel.GetVisualDescendants().OfType<Button>()
                     .Where(button => button.Classes.Contains("manage-tile")).ToArray();
-                Assert.Equal(5, tiles.Length);
+                Assert.Equal(6, tiles.Length);
                 foreach (Button tile in tiles)
                 {
                     string[] texts = tile.GetVisualDescendants().OfType<TextBlock>()
@@ -56,10 +56,10 @@ public sealed class InstancesManageTabTests
                     Assert.All(texts, text => Assert.False(string.IsNullOrWhiteSpace(text)));
                 }
 
-                // 固定三列：第一行三格等宽，第二行两格，格子之间留 8 的间距
+                // 固定三列：两行各三格等宽，格子之间留 8 的间距
                 Rect[] bounds = tiles.Select(tile => BoundsIn(tile, window)).ToArray();
                 Assert.Equal(3, bounds.Count(rect => Math.Abs(rect.Top - bounds[0].Top) < 0.5));
-                Assert.Equal(2, bounds.Count(rect => Math.Abs(rect.Top - bounds[3].Top) < 0.5));
+                Assert.Equal(3, bounds.Count(rect => Math.Abs(rect.Top - bounds[3].Top) < 0.5));
                 Assert.True(bounds.All(rect => Math.Abs(rect.Width - bounds[0].Width) < 0.5), "操作格应等宽铺满整行");
                 Assert.True(bounds[1].Left - bounds[0].Right is > 6 and < 10, "操作格之间应留 8 的间距");
                 Assert.True(bounds[0].Width > bounds[0].Height, "操作格应是横向的卡片");

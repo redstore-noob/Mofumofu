@@ -18,6 +18,12 @@ public enum ModLoaderKind
     Forge,
     NeoForge,
     OptiFine,
+    LiteLoader,
+    Cleanroom,
+    LegacyFabric,
+    FabricApi,
+    QuiltApi,
+    LegacyFabricApi,
 }
 
 public sealed record ModLoaderVersionInfo(
@@ -28,7 +34,8 @@ public sealed record ModLoaderVersionInfo(
     bool IsStable,
     string InstallSource)
 {
-    public bool RequiresInstaller => Kind is ModLoaderKind.Forge or ModLoaderKind.NeoForge or ModLoaderKind.OptiFine;
+    public bool RequiresInstaller => Kind is ModLoaderKind.Forge or ModLoaderKind.NeoForge
+        or ModLoaderKind.OptiFine or ModLoaderKind.Cleanroom;
 }
 
 public sealed record ModLoaderInstallProgress(
@@ -711,8 +718,7 @@ public static class OptifineInstaller
             .ConfigureAwait(false);
         await ModLoaderInstaller.WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
 
-        string temporaryDirectory = Path.Combine(Path.GetTempPath(), "mofu-optifine-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(temporaryDirectory);
+        string temporaryDirectory = ModLoaderInstaller.CreateScratchDirectory("mofu-optifine-");
         string installerPath = Path.Combine(temporaryDirectory, "OptiFine-installer.jar");
         try
         {
@@ -794,6 +800,12 @@ public static class ModLoaderInstaller
         ModLoaderKind.Forge => "Forge",
         ModLoaderKind.NeoForge => "NeoForge",
         ModLoaderKind.OptiFine => "OptiFine",
+        ModLoaderKind.LiteLoader => "LiteLoader",
+        ModLoaderKind.Cleanroom => "Cleanroom",
+        ModLoaderKind.LegacyFabric => "Legacy Fabric",
+        ModLoaderKind.FabricApi => "Fabric API",
+        ModLoaderKind.QuiltApi => "Quilt API",
+        ModLoaderKind.LegacyFabricApi => "Legacy Fabric API",
         _ => "原版",
     };
 
@@ -809,6 +821,12 @@ public static class ModLoaderInstaller
             ModLoaderKind.Forge => ForgeDownload.GetVersionsAsync(minecraftVersion, cancellationToken),
             ModLoaderKind.NeoForge => NeoforgeLoaderDownload.GetVersionsAsync(minecraftVersion, cancellationToken),
             ModLoaderKind.OptiFine => OptifineInstaller.GetVersionsAsync(minecraftVersion, cancellationToken),
+            ModLoaderKind.LiteLoader => LiteLoaderDownload.GetVersionsAsync(minecraftVersion, cancellationToken),
+            ModLoaderKind.Cleanroom => CleanroomDownload.GetVersionsAsync(minecraftVersion, cancellationToken),
+            ModLoaderKind.LegacyFabric => LegacyFabricDownload.GetVersionsAsync(minecraftVersion, cancellationToken),
+            ModLoaderKind.FabricApi => LoaderAddonDownload.GetVersionsAsync(kind, minecraftVersion, cancellationToken),
+            ModLoaderKind.QuiltApi => LoaderAddonDownload.GetVersionsAsync(kind, minecraftVersion, cancellationToken),
+            ModLoaderKind.LegacyFabricApi => LoaderAddonDownload.GetVersionsAsync(kind, minecraftVersion, cancellationToken),
             _ => Task.FromResult<IReadOnlyList<ModLoaderVersionInfo>>([]),
         };
     }
@@ -828,14 +846,37 @@ public static class ModLoaderInstaller
         }
 
         string root = NormalizeGameDirectory(gameDirectory);
-        string name = string.IsNullOrWhiteSpace(instanceName)
-            ? DefaultInstanceName(version.Kind, version.MinecraftVersion, version.LoaderVersion)
-            : instanceName.Trim();
+        bool isAddon = LoaderAddonDownload.IsAddonKind(version.Kind);
+        string name;
+        if (isAddon)
+        {
+            name = (instanceName ?? string.Empty).Trim();
+            if (name.Length == 0)
+            {
+                throw new InvalidOperationException(
+                    $"安装 {LoaderAddonDownload.DisplayName(version.Kind)} 需要指定目标实例名称。");
+            }
+        }
+        else
+        {
+            name = string.IsNullOrWhiteSpace(instanceName)
+                ? DefaultInstanceName(version.Kind, version.MinecraftVersion, version.LoaderVersion)
+                : instanceName.Trim();
+        }
         string minecraftVersion = FabricDownload.RequireMinecraftVersion(version.MinecraftVersion);
-        if (string.Equals(name, minecraftVersion, StringComparison.OrdinalIgnoreCase))
+        if (!isAddon && string.Equals(name, minecraftVersion, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException(
                 $"实例名称不能与原版版本号相同（{minecraftVersion}），请换一个名称。");
+        }
+
+        if (isAddon)
+        {
+            await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
+            string installedPath = await LoaderAddonDownload.InstallAsync(
+                version, root, name, progress, cancellationToken, pauseGate).ConfigureAwait(false);
+            Report(progress, 100, "安装完成", $"{Path.GetFileName(installedPath)} 已就绪");
+            return name;
         }
 
         await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
@@ -863,6 +904,9 @@ public static class ModLoaderInstaller
                     ModLoaderKind.Forge => ForgeDownload.InstallAsync(version, root, name, progress, cancellationToken, pauseGate),
                     ModLoaderKind.NeoForge => NeoforgeLoaderDownload.InstallAsync(version, root, name, progress, cancellationToken, pauseGate),
                     ModLoaderKind.OptiFine => OptifineInstaller.InstallAsync(version, root, name, progress, cancellationToken, pauseGate),
+                    ModLoaderKind.LiteLoader => LiteLoaderDownload.InstallAsync(version, root, name, progress, cancellationToken, pauseGate),
+                    ModLoaderKind.Cleanroom => CleanroomDownload.InstallAsync(version, root, name, progress, cancellationToken, pauseGate),
+                    ModLoaderKind.LegacyFabric => LegacyFabricDownload.InstallAsync(version, root, name, progress, cancellationToken, pauseGate),
                     _ => throw new InvalidOperationException("不支持的加载器类型。"),
                 }).ConfigureAwait(false);
                 await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
@@ -948,8 +992,34 @@ public static class ModLoaderInstaller
             ModLoaderKind.OptiFine => new ModLoaderVersionInfo(
                 kind, mc, loader, $"OptiFine {loader}", true,
                 OptifineInstaller.AdLoadUrl(loader, mc)),
+            ModLoaderKind.LiteLoader => LiteLoaderDownload.TryFindEntry(mc, loader, out string liteName, out bool liteStable, out string liteSource)
+                ? new ModLoaderVersionInfo(kind, mc, loader, liteName, liteStable, liteSource)
+                : throw new InvalidOperationException($"LiteLoader 没有适用于 Minecraft {mc} 的版本 {loader}。"),
+            ModLoaderKind.Cleanroom => CreateCleanroomVersion(kind, mc, loader),
+            ModLoaderKind.LegacyFabric => new ModLoaderVersionInfo(
+                kind, mc, loader, $"Legacy Fabric Loader {loader}", !IsPrereleaseLoaderVersion(loader),
+                $"{LegacyFabricDownload.LoaderRoot}{Uri.EscapeDataString(mc)}/{Uri.EscapeDataString(loader)}/profile/json"),
+            ModLoaderKind.FabricApi => new ModLoaderVersionInfo(
+                kind, mc, loader, $"Fabric API {loader}", !IsPrereleaseLoaderVersion(loader), "https://modrinth.com/mod/fabric-api"),
+            ModLoaderKind.QuiltApi => new ModLoaderVersionInfo(
+                kind, mc, loader, $"Quilt API {loader}", !IsPrereleaseLoaderVersion(loader), "https://modrinth.com/mod/qsl"),
+            ModLoaderKind.LegacyFabricApi => new ModLoaderVersionInfo(
+                kind, mc, loader, $"Legacy Fabric API {loader}", !IsPrereleaseLoaderVersion(loader), "https://modrinth.com/mod/legacy-fabric-api"),
             _ => throw new InvalidOperationException("原版不需要加载器描述。"),
         };
+    }
+
+    private static ModLoaderVersionInfo CreateCleanroomVersion(ModLoaderKind kind, string mc, string loader)
+    {
+        if (!string.Equals(mc, CleanroomDownload.SupportedMinecraftVersion, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Cleanroom 只支持 Minecraft {CleanroomDownload.SupportedMinecraftVersion}，不支持 {mc}。");
+        }
+        if (!CleanroomDownload.IsSupportedIndexVersion(loader))
+        {
+            throw new InvalidOperationException($"Cleanroom 没有可用的安装器版本 {loader}（仅支持 0.7 以前版本）。");
+        }
+        return new ModLoaderVersionInfo(kind, mc, loader, $"Cleanroom {loader}", false, CleanroomDownload.InstallerUrl(loader));
     }
 
     public static string DefaultInstanceName(ModLoaderKind kind, string minecraftVersion, string loaderVersion)
@@ -965,6 +1035,12 @@ public static class ModLoaderInstaller
                 ModLoaderKind.Forge => $"forge-{mc}",
                 ModLoaderKind.NeoForge => $"neoforge-{mc}",
                 ModLoaderKind.OptiFine => $"OptiFine_{mc}",
+                ModLoaderKind.LiteLoader => $"liteloader-{mc}",
+                ModLoaderKind.Cleanroom => $"cleanroom-{mc}",
+                ModLoaderKind.LegacyFabric => $"legacy-fabric-{mc}",
+                ModLoaderKind.FabricApi => $"fabric-api-{mc}",
+                ModLoaderKind.QuiltApi => $"quilt-api-{mc}",
+                ModLoaderKind.LegacyFabricApi => $"legacy-fabric-api-{mc}",
                 _ => mc,
             };
         }
@@ -980,6 +1056,12 @@ public static class ModLoaderInstaller
             ModLoaderKind.OptiFine => loader.StartsWith("OptiFine_", StringComparison.OrdinalIgnoreCase)
                 ? loader
                 : $"OptiFine_{loader}",
+            ModLoaderKind.LiteLoader => $"liteloader-{loader}-{mc}",
+            ModLoaderKind.Cleanroom => $"cleanroom-{loader}",
+            ModLoaderKind.LegacyFabric => $"legacy-fabric-{loader}-{mc}",
+            ModLoaderKind.FabricApi => $"fabric-api-{mc}",
+            ModLoaderKind.QuiltApi => $"quilt-api-{mc}",
+            ModLoaderKind.LegacyFabricApi => $"legacy-fabric-api-{mc}",
             _ => mc,
         };
     }
@@ -1005,7 +1087,7 @@ public static class ModLoaderInstaller
             .ToList();
     }
 
-    private static int CompareLoaderVersion(string? left, string? right)
+    internal static int CompareLoaderVersion(string? left, string? right)
     {
         string[] a = Split(left);
         string[] b = Split(right);
@@ -1129,18 +1211,31 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         }
 
         Report(progress, 48, "下载安装器", $"正在下载 {ModLoaderInstaller.DisplayName(version.Kind)} 安装器…");
+        InstallerDigest? expectedDigest = await InstallerIntegrity
+            .TryFetchExpectedDigestAsync(version, cancellationToken).ConfigureAwait(false);
+        if (expectedDigest is null)
+        {
+            Report(progress, 50, "校验安装器", $"{ModLoaderInstaller.DisplayName(version.Kind)} 官方未提供可用校验和，下载后改为安装器结构校验");
+        }
+        else
+        {
+            Report(progress, 50, "校验安装器", $"已获取官方 {expectedDigest.Algorithm} 校验和，下载后校验安装器…");
+        }
         byte[] installerBytes = await DownloadInstallerAsync(
             installSources is { Count: > 0 } ? installSources : [version.InstallSource],
             directInstallSources,
+            expectedDigest,
             cancellationToken,
             pauseGate).ConfigureAwait(false);
         if (installerBytes.Length == 0)
         {
             throw new InvalidOperationException("加载器安装器下载结果为空。");
         }
+        await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
+        Report(progress, 54, "校验安装器", "正在校验安装器 JAR 结构与安装配置…");
+        InstallerPackageValidator.ValidateInstallerPackage(installerBytes, version);
 
-        string temporaryDirectory = Path.Combine(Path.GetTempPath(), "mofu-loader-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(temporaryDirectory);
+        string temporaryDirectory = CreateScratchDirectory("mofu-loader-");
         string installerPath = Path.Combine(temporaryDirectory, "installer.jar");
         try
         {
@@ -1158,6 +1253,7 @@ private const string LoaderTemporarySuffix = ".mofu-download";
     private static async Task<byte[]> DownloadInstallerAsync(
         IReadOnlyList<string> sources,
         IReadOnlyList<string>? directSources,
+        InstallerDigest? expectedDigest,
         CancellationToken cancellationToken,
         PauseGate? pauseGate = null)
     {
@@ -1168,10 +1264,10 @@ private const string LoaderTemporarySuffix = ".mofu-download";
             await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
             try
             {
-                byte[] bytes = await DownloadInstallerPayloadAsync(
-                    source, resolveSource: true, cancellationToken, pauseGate).ConfigureAwait(false);
-                if (IsZip(bytes)) return bytes;
-                lastError = new InvalidOperationException("安装器下载内容不是有效的 JAR 文件。");
+                (byte[]? bytes, Exception? error) = await TryDownloadVerifiedInstallerAsync(
+                    source, resolveSource: true, expectedDigest, cancellationToken, pauseGate).ConfigureAwait(false);
+                if (bytes is not null) return bytes;
+                lastError = error;
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -1187,9 +1283,10 @@ private const string LoaderTemporarySuffix = ".mofu-download";
                 await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
                 try
                 {
-                    byte[] bytes = await DownloadInstallerPayloadAsync(
-                        source, resolveSource: false, cancellationToken, pauseGate).ConfigureAwait(false);
-                    if (IsZip(bytes)) return bytes;
+                    (byte[]? bytes, Exception? error) = await TryDownloadVerifiedInstallerAsync(
+                        source, resolveSource: false, expectedDigest, cancellationToken, pauseGate).ConfigureAwait(false);
+                    if (bytes is not null) return bytes;
+                    lastError = error;
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -1198,7 +1295,34 @@ private const string LoaderTemporarySuffix = ".mofu-download";
             }
         }
 
-        throw new InvalidOperationException("加载器安装器下载失败。", lastError);
+        throw new InvalidOperationException(
+            $"加载器安装器下载失败。{(lastError is null ? string.Empty : lastError.Message)}", lastError);
+    }
+
+    /// <summary>下载一个候选来源并校验：ZIP 结构 + 官方哈希（有则强校验，失配视为该来源失败并继续尝试下一来源）。</summary>
+    private static async Task<(byte[]? Bytes, Exception? Error)> TryDownloadVerifiedInstallerAsync(
+        string source,
+        bool resolveSource,
+        InstallerDigest? expectedDigest,
+        CancellationToken cancellationToken,
+        PauseGate? pauseGate)
+    {
+        byte[] bytes = await DownloadInstallerPayloadAsync(
+            source, resolveSource, cancellationToken, pauseGate).ConfigureAwait(false);
+        if (!IsZip(bytes))
+        {
+            return (null, new InvalidOperationException("安装器下载内容不是有效的 JAR 文件。"));
+        }
+        if (expectedDigest is not null)
+        {
+            string actual = InstallerIntegrity.ComputeHex(expectedDigest.Algorithm, bytes);
+            if (!string.Equals(actual, expectedDigest.Hex, StringComparison.OrdinalIgnoreCase))
+            {
+                return (null, new InvalidOperationException(
+                    $"加载器安装器 {expectedDigest.Algorithm} 校验失败：期望 {expectedDigest.Hex}，实际 {actual}。下载内容可能已损坏或被篡改。"));
+            }
+        }
+        return (bytes, null);
     }
 
     /// <summary>安装器没有声明大小/哈希，先交给 FastDownloader 落到临时文件再读回做 IsZip 校验。</summary>
@@ -1208,8 +1332,7 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         CancellationToken cancellationToken,
         PauseGate? pauseGate = null)
     {
-        string directory = Path.Combine(Path.GetTempPath(), "mofu-loader-payload-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        string directory = CreateScratchDirectory("mofu-loader-payload-");
         string path = Path.Combine(directory, "installer.bin");
         try
         {
@@ -1277,7 +1400,25 @@ private const string LoaderTemporarySuffix = ".mofu-download";
             throw new InvalidOperationException(
                 $"实例名称不能与原版版本号相同（{version.MinecraftVersion}），请换一个名称。");
         }
+        if (version.Kind == ModLoaderKind.OptiFine)
+        {
+            // OptiFine 的安装器类（optifine.Installer）不遵守 Forge 的目录约定，保留原有原地安装 + 对齐逻辑。
+            return await RunLegacyInstallerAndAlignAsync(
+                root, version, id, installerPath, progress, cancellationToken, pauseGate).ConfigureAwait(false);
+        }
+        return await RunStagedInstallerAndAlignAsync(
+            root, version, id, installerPath, progress, cancellationToken, pauseGate).ConfigureAwait(false);
+    }
 
+    private static async Task<string> RunLegacyInstallerAndAlignAsync(
+        string root,
+        ModLoaderVersionInfo version,
+        string id,
+        string installerPath,
+        IProgress<ModLoaderInstallProgress>? progress,
+        CancellationToken cancellationToken,
+        PauseGate? pauseGate)
+    {
         string versionsDirectory = Path.Combine(root, "versions");
         Directory.CreateDirectory(versionsDirectory);
         EnsureLauncherProfiles(root);
@@ -1289,7 +1430,7 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
         Report(progress, 68, "运行安装器", $"正在运行 {ModLoaderInstaller.DisplayName(version.Kind)} 安装器…");
         string output = await RunInstallerAttemptsAsync(
-            javaExecutable, installerPath, root, version.Kind, cancellationToken, pauseGate).ConfigureAwait(false);
+            javaExecutable, installerPath, root, version, id, cancellationToken, pauseGate).ConfigureAwait(false);
         await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
 
         Report(progress, 90, "整理版本目录", "正在把安装器产物对齐到实例目录…");
@@ -1311,6 +1452,68 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         Report(progress, 100, "安装完成", $"{id} 已就绪");
         return id;
     }
+
+    /// <summary>
+    /// 暂存安装：安装器只在 &lt;root&gt;/.mofu-loader-staging/&lt;guid&gt;/root 副本中运行并写产物，
+    /// 校验通过后才逐项并入真实根目录（覆盖前先备份，失败自动回滚），真实目录不会出现安装到一半的状态。
+    /// </summary>
+    internal static async Task<string> RunStagedInstallerAndAlignAsync(
+        string root,
+        ModLoaderVersionInfo version,
+        string id,
+        string installerPath,
+        IProgress<ModLoaderInstallProgress>? progress,
+        CancellationToken cancellationToken,
+        PauseGate? pauseGate = null,
+        Action<StagedGameRoot>? configureStaging = null)
+    {
+        string displayName = DisplayName(version.Kind);
+        EnsureLauncherProfiles(root);
+        using StagedGameRoot staged = StagedGameRoot.Create(root, version.MinecraftVersion);
+        configureStaging?.Invoke(staged);
+        string stagedVersions = staged.VersionsDirectory;
+        Directory.CreateDirectory(stagedVersions);
+
+        string javaExecutable = await ResolveJavaAsync(
+            root, version.MinecraftVersion, version.Kind, progress, cancellationToken, pauseGate).ConfigureAwait(false);
+
+        HashSet<string> before = SnapshotDirectories(stagedVersions);
+        await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
+        Report(progress, 68, "运行安装器", $"正在暂存目录中运行 {displayName} 安装器…");
+        string output = await RunInstallerAttemptsAsync(
+            javaExecutable, installerPath, staged.Root, version, id, cancellationToken, pauseGate).ConfigureAwait(false);
+        await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
+
+        Report(progress, 88, "校验安装产物", "正在校验安装器生成的版本配置与运行库…");
+        string sourceDirectory = DetectInstallerDirectory(
+            stagedVersions, before, version.MinecraftVersion, id, version.Kind);
+        string targetDirectory = Path.Combine(stagedVersions, id);
+        AlignInstanceDirectory(sourceDirectory, targetDirectory, id);
+        VerifyRuntimeArtifact(staged.Root, version.Kind);
+
+        string targetJson = Path.Combine(targetDirectory, id + ".json");
+        if (!File.Exists(targetJson))
+        {
+            string tail = Tail(output, 1600);
+            throw new InvalidOperationException(
+                $"{displayName} 安装器结束，但没有生成版本配置 {id}.json。" +
+                (tail.Length > 0 ? $"安装器输出：{tail}" : string.Empty));
+        }
+        InstallerPackageValidator.ValidateInstalledVersion(targetDirectory, id, version);
+
+        await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
+        Report(progress, 94, "并入实例目录", "正在把校验通过的安装产物并入实例目录（失败会自动回滚）…");
+        staged.Commit(targetDirectory, id);
+        await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
+        Report(progress, 100, "安装完成", $"{id} 已就绪");
+        return id;
+    }
+
+    /// <summary>仅供测试替换 Java 定位（避免联网自动下载运行时）；生产代码始终为 null。</summary>
+    internal static Func<string, string, ModLoaderKind, IProgress<ModLoaderInstallProgress>?, CancellationToken, PauseGate?, Task<string>>? JavaResolverForTests { get; set; }
+
+    /// <summary>仅供测试替换安装器进程执行（用委托模拟安装器写入暂存区）；生产代码始终为 null。</summary>
+    internal static Func<string, IReadOnlyList<string>, string, CancellationToken, Task<(int ExitCode, string Output)>>? ProcessRunnerForTests { get; set; }
 
     public static void Report(
         IProgress<ModLoaderInstallProgress>? progress,
@@ -1338,6 +1541,12 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         CancellationToken cancellationToken,
         PauseGate? pauseGate = null)
     {
+        if (JavaResolverForTests is not null)
+        {
+            return await JavaResolverForTests(
+                gameDirectory, minecraftVersion, kind, progress, cancellationToken, pauseGate).ConfigureAwait(false);
+        }
+
         string configured = string.Empty;
         try
         {
@@ -1412,11 +1621,13 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         string javaExecutable,
         string installerPath,
         string gameDirectory,
-        ModLoaderKind kind,
+        ModLoaderVersionInfo version,
+        string instanceName,
         CancellationToken cancellationToken,
         PauseGate? pauseGate = null)
     {
-        List<string[]> attempts = BuildInstallerAttempts(installerPath, gameDirectory, kind);
+        ModLoaderKind kind = version.Kind;
+        List<string[]> attempts = BuildInstallerAttempts(installerPath, gameDirectory, version, instanceName);
         string lastOutput = string.Empty;
         Exception? lastError = null;
 
@@ -1448,8 +1659,10 @@ private const string LoaderTemporarySuffix = ".mofu-download";
     private static List<string[]> BuildInstallerAttempts(
         string installerPath,
         string gameDirectory,
-        ModLoaderKind kind)
+        ModLoaderVersionInfo version,
+        string instanceName)
     {
+        ModLoaderKind kind = version.Kind;
         List<string[]> attempts = [];
         if (kind == ModLoaderKind.OptiFine)
         {
@@ -1467,6 +1680,14 @@ private const string LoaderTemporarySuffix = ".mofu-download";
                 arguments.AddRange(mirror);
                 attempts.Add([.. arguments]);
             }
+        }
+
+        if (kind == ModLoaderKind.Cleanroom)
+        {
+            // Cleanroom 0.7+ 的新安装器改成子命令式 CLI（client --dir ... --no-profile）；0.6.x 仍走上面的 Forge 式 --installClient。
+            // 只有前面的尝试明确报“未知选项”时才会走到这里。
+            attempts.Add(["-Djava.awt.headless=true", "-jar", installerPath, "client", "--dir", gameDirectory, "--no-profile", "--full"]);
+            attempts.Add(["-Djava.awt.headless=true", "-jar", installerPath, "client", "--dir", gameDirectory, "--no-profile"]);
         }
 
         return attempts;
@@ -1515,6 +1736,11 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         string workingDirectory,
         CancellationToken cancellationToken)
     {
+        if (ProcessRunnerForTests is not null)
+        {
+            return await ProcessRunnerForTests(executable, arguments, workingDirectory, cancellationToken).ConfigureAwait(false);
+        }
+
         ProcessStartInfo startInfo = new()
         {
             FileName = executable,
@@ -1589,7 +1815,10 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         string text = output.ToLowerInvariant();
         return text.Contains("is not a recognized option", StringComparison.Ordinal) ||
                text.Contains("unrecognized option", StringComparison.Ordinal) ||
-               text.Contains("unknown option", StringComparison.Ordinal);
+               text.Contains("unknown option", StringComparison.Ordinal) ||
+               text.Contains("unknown argument", StringComparison.Ordinal) ||
+               text.Contains("unrecognized argument", StringComparison.Ordinal) ||
+               text.Contains("invalid option", StringComparison.Ordinal);
     }
 
 
@@ -1642,7 +1871,11 @@ private const string LoaderTemporarySuffix = ".mofu-download";
             if (string.Equals(name, minecraftVersion, StringComparison.OrdinalIgnoreCase)) continue;
             if (string.Equals(name, instanceName, StringComparison.OrdinalIgnoreCase)) continue;
             if (before.Contains(name)) continue;
-            if (!name.Contains(marker, StringComparison.OrdinalIgnoreCase)) continue;
+            // Cleanroom 安装器基于 Forge 安装器，不同版本生成的目录名可能是 forge-* 也可能是 cleanroom-*。
+            bool matches = kind == ModLoaderKind.Cleanroom
+                ? name.Contains("forge", StringComparison.OrdinalIgnoreCase) || name.Contains("cleanroom", StringComparison.OrdinalIgnoreCase)
+                : name.Contains(marker, StringComparison.OrdinalIgnoreCase);
+            if (!matches) continue;
             return directory;
         }
 
@@ -1752,6 +1985,18 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         if (kind == ModLoaderKind.OptiFine) return;
 
         string libraries = Path.Combine(gameDirectory, "libraries");
+        if (kind == ModLoaderKind.Cleanroom)
+        {
+            // Cleanroom 0.6.x 是 Forge 1.12.2 安装器分支，产物布局与 Forge 1.13+ 的 SRG/patched 约定不同；
+            // 这里只要求安装器确实往 libraries 下写了运行库 jar，版本配置结构交给 ValidateInstalledVersion。
+            if (FindFile(libraries, "*.jar") is null)
+            {
+                throw new InvalidOperationException(
+                    "Cleanroom 安装器没有在 libraries 下生成任何运行库 jar，安装不完整。");
+            }
+            return;
+        }
+
         if (kind == ModLoaderKind.NeoForge)
         {
             // NeoForge 从 20.2 起就改用 classifier 形式的 PATCHED 产物
@@ -1865,14 +2110,14 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         }
     }
 
-    private static string ValidateInstanceName(string instanceName)
+    internal static string ValidateInstanceName(string instanceName)
     {
         string name = (instanceName ?? string.Empty).Trim();
         MinecraftDownload.ValidateVersionId(name);
         return name;
     }
 
-    private static string NormalizeGameDirectory(string gameDirectory)
+    internal static string NormalizeGameDirectory(string gameDirectory)
     {
         string root = (gameDirectory ?? string.Empty).Trim();
         if (root.Length == 0)
@@ -1897,6 +2142,33 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         catch (IOException)
         {
         }
+    }
+
+    /// <summary>
+    /// 创建本次安装专用的临时目录：优先系统临时目录；系统临时目录不可写（受限账户/sandbox/被杀软锁定）时
+    /// 退回程序目录，避免安装器下载/落盘因临时目录权限问题直接失败。
+    /// </summary>
+    internal static string CreateScratchDirectory(string prefix)
+    {
+        string name = prefix + Guid.NewGuid().ToString("N");
+        string[] roots = [Path.GetTempPath(), AppContext.BaseDirectory];
+        Exception? lastError = null;
+        foreach (string root in roots)
+        {
+            if (string.IsNullOrWhiteSpace(root)) continue;
+            try
+            {
+                string directory = Path.Combine(root, name);
+                Directory.CreateDirectory(directory);
+                return directory;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                lastError = e;
+            }
+        }
+        throw new InvalidOperationException(
+            $"无法创建加载器安装器所需的临时目录。{(lastError is null ? string.Empty : lastError.Message)}", lastError);
     }
 
     private static void TryDeleteDirectory(string path)

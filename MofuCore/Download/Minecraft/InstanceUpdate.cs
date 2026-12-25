@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -404,25 +404,43 @@ public sealed class InstanceUpdate
     {
         string inheritsFrom = ReadString(root, "inheritsFrom");
         string clientVersion = ReadString(root, "clientVersion");
+        string id = ReadString(root, "id");
         string json = root.GetRawText();
         bool optifine = json.Contains("optifine", StringComparison.OrdinalIgnoreCase);
-        bool quilt = json.Contains("org.quiltmc.loader", StringComparison.OrdinalIgnoreCase) ||
-                     json.Contains("quilt-loader", StringComparison.OrdinalIgnoreCase);
-        bool fabric = json.Contains("net.fabricmc.loader", StringComparison.OrdinalIgnoreCase) ||
-                      json.Contains("fabric-loader", StringComparison.OrdinalIgnoreCase);
+        bool legacyFabric = json.Contains("legacyfabric", StringComparison.OrdinalIgnoreCase) ||
+                            json.Contains("legacy-fabric", StringComparison.OrdinalIgnoreCase) ||
+                            id.StartsWith("legacy-fabric-", StringComparison.OrdinalIgnoreCase);
+        bool cleanroom = json.Contains("cleanroom", StringComparison.OrdinalIgnoreCase) ||
+                         id.StartsWith("cleanroom-", StringComparison.OrdinalIgnoreCase);
+        bool liteLoader = json.Contains("com.mumfrey:liteloader", StringComparison.OrdinalIgnoreCase) ||
+                          inheritsFrom.Contains("liteloader", StringComparison.OrdinalIgnoreCase) ||
+                          id.StartsWith("liteloader-", StringComparison.OrdinalIgnoreCase);
+        bool quilt = !legacyFabric &&
+                     (json.Contains("org.quiltmc.loader", StringComparison.OrdinalIgnoreCase) ||
+                      json.Contains("quilt-loader", StringComparison.OrdinalIgnoreCase) ||
+                      id.StartsWith("quilt-loader-", StringComparison.OrdinalIgnoreCase));
+        bool fabric = !legacyFabric && !quilt &&
+                      (json.Contains("net.fabricmc.loader", StringComparison.OrdinalIgnoreCase) ||
+                       json.Contains("fabric-loader", StringComparison.OrdinalIgnoreCase) ||
+                       id.StartsWith("fabric-loader-", StringComparison.OrdinalIgnoreCase));
         bool neoforge = json.Contains("net.neoforged", StringComparison.OrdinalIgnoreCase) ||
                         json.Contains("neoforge-", StringComparison.OrdinalIgnoreCase);
-        bool forge = json.Contains("net.minecraftforge", StringComparison.OrdinalIgnoreCase) ||
-                     json.Contains("minecraftforge", StringComparison.OrdinalIgnoreCase);
+        bool forge = !cleanroom &&
+                     (json.Contains("net.minecraftforge", StringComparison.OrdinalIgnoreCase) ||
+                      json.Contains("minecraftforge", StringComparison.OrdinalIgnoreCase));
 
         int knownFamilies = (optifine ? 1 : 0) + (quilt ? 1 : 0) + (fabric ? 1 : 0) +
-                            (neoforge ? 1 : 0) + (forge ? 1 : 0);
+                            (neoforge ? 1 : 0) + (forge ? 1 : 0) + (liteLoader ? 1 : 0) +
+                            (cleanroom ? 1 : 0) + (legacyFabric ? 1 : 0);
         if (knownFamilies > 1)
         {
             throw new InvalidOperationException(
                 "当前实例包含复合加载器，无法安全判断更新方式；请新建实例后迁移内容。");
         }
 
+        if (legacyFabric) return ModLoaderKind.LegacyFabric;
+        if (cleanroom) return ModLoaderKind.Cleanroom;
+        if (liteLoader) return ModLoaderKind.LiteLoader;
         if (quilt) return ModLoaderKind.Quilt;
         if (fabric) return ModLoaderKind.Fabric;
         if (neoforge) return ModLoaderKind.NeoForge;

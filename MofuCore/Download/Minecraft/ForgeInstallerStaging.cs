@@ -1,0 +1,766 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace MofuCore.Download.Minecraft;
+
+/// <summary>
+/// 安装器完整性校验：优先从官方 Maven 读取 <c>.sha256</c> / <c>.sha1</c> 侧车校验和，
+/// 在运行安装器前对下载到的安装器 JAR 做字节级哈希校验。
+/// </summary>
+internal sealed record InstallerDigest(string Algorithm, string Hex);
+
+internal static class InstallerIntegrity
+{
+    private const int MaxSidecarBytes = 4096;
+
+    /// <summary>返回官方侧车校验和地址（按可信度排序）；没有官方侧车来源时返回空集合。</summary>
+    internal static IReadOnlyList<string> GetSidecarBaseUrls(ModLoaderVersionInfo version)
+    {
+        string loader = (version.LoaderVersion ?? string.Empty).Trim();
+        string mc = (version.MinecraftVersion ?? string.Empty).Trim();
+        if (loader.Length == 0) return [];
+        switch (version.Kind)
+        {
+            case ModLoaderKind.Forge:
+                return
+                [
+                    ForgeDownload.InstallerUrl(loader, mc),
+                ];
+            case ModLoaderKind.NeoForge:
+                return
+                [
+                    $"https://maven.neoforged.net/releases/net/neoforged/neoforge/{Uri.EscapeDataString(loader)}/neoforge-{Uri.EscapeDataString(loader)}-installer.jar",
+                    $"https://maven.neoforged.net/releases/net/neoforged/forge/{Uri.EscapeDataString(mc + "-" + loader)}/forge-{Uri.EscapeDataString(mc + "-" + loader)}-installer.jar",
+                ];
+            case ModLoaderKind.Cleanroom:
+                return
+                [
+                    CleanroomDownload.InstallerUrl(loader),
+                ];
+            default:
+                return [];
+        }
+    }
+
+    /// <summary>
+    /// 尝试获取期望的安装器哈希。找不到（404/超时/内容不是十六进制摘要）时返回 null，
+    /// 由调用方明确提示后降级为结构校验；只有取消令牌被触发时才抛出取消异常。
+    /// </summary>
+    internal static async Task<InstallerDigest?> TryFetchExpectedDigestAsync(
+        ModLoaderVersionInfo version,
+        CancellationToken cancellationToken)
+    {
+        foreach (string baseUrl in GetSidecarBaseUrls(version))
+        {
+            if (string.IsNullOrWhiteSpace(baseUrl)) continue;
+            foreach ((string algorithm, string extension, int length) in new[]
+                     {
+                         ("SHA-256", ".sha256", 64),
+                         ("SHA-1", ".sha1", 40),
+                     })
+            {
+                string? hex = await TryFetchSidecarAsync(baseUrl + extension, length, cancellationToken).ConfigureAwait(false);
+                if (hex is not null)
+                {
+                    return new InstallerDigest(algorithm, hex);
+                }
+            }
+        }
+        return null;
+    }
+
+    internal static async Task<string?> TryFetchSidecarAsync(string url, int expectedHexLength, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(8));
+            using HttpResponseMessage response = await DownloadSourceProvider.Http
+                .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
+                .ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) return null;
+            string body = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+            return ParseSidecarHex(body, expectedHexLength);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>解析侧车文件：<c>hex</c>、<c>hex  filename</c>、<c>hex *filename</c>、<c>SHA256 (file) = hex</c> 均可。</summary>
+    internal static string? ParseSidecarHex(string? body, int expectedHexLength)
+    {
+        if (string.IsNullOrWhiteSpace(body) || body.Length > MaxSidecarBytes) return null;
+        string text = body.Trim();
+        int equals = text.LastIndexOf('=');
+        if (equals >= 0 && equals < text.Length - 1) text = text[(equals + 1)..];
+        string[] tokens = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length == 0) return null;
+        string candidate = tokens[0].Trim();
+        if (candidate.Length != expectedHexLength) return null;
+        foreach (char c in candidate)
+        {
+            if (!Uri.IsHexDigit(c)) return null;
+        }
+        return candidate.ToLowerInvariant();
+    }
+
+    internal static string ComputeHex(string algorithm, byte[] bytes)
+    {
+        byte[] hash = algorithm switch
+        {
+            "SHA-256" => SHA256.HashData(bytes),
+            "SHA-1" => SHA1.HashData(bytes),
+            "MD5" => MD5.HashData(bytes),
+            _ => throw new ArgumentOutOfRangeException(nameof(algorithm), algorithm, "不支持的哈希算法。"),
+        };
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+}
+
+/// <summary>
+/// 安装器 JAR 与安装产物校验：ZIP 条目 CRC、install_profile.json 的目标版本匹配、版本 JSON 结构。
+/// </summary>
+internal static class InstallerPackageValidator
+{
+    private static readonly uint[] CrcTable = BuildCrcTable();
+
+    /// <summary>安装器运行前校验：ZIP 所有条目 CRC 正确、install_profile.json 存在且与目标版本匹配。</summary>
+    internal static void ValidateInstallerPackage(byte[] bytes, ModLoaderVersionInfo version)
+    {
+        string display = ModLoaderInstaller.DisplayName(version.Kind);
+        ZipArchive archive;
+        try
+        {
+            archive = new ZipArchive(new MemoryStream(bytes, writable: false), ZipArchiveMode.Read);
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or ArgumentException)
+        {
+            throw new InvalidOperationException($"{display} 安装器不是有效的 JAR/ZIP 文件：{e.Message}", e);
+        }
+
+        using (archive)
+        {
+            byte[] buffer = new byte[81920];
+            foreach (ZipArchiveEntry entry in archive.Entries)
+            {
+                try
+                {
+                    using Stream stream = entry.Open();
+                    uint actual = ComputeCrc32(stream, buffer);
+                    if (actual != (uint)entry.Crc32)
+                    {
+                        throw new InvalidOperationException(
+                            $"{display} 安装器 JAR 校验失败：条目 {entry.FullName} 的 CRC32 不匹配（期望 {entry.Crc32:x8}，实际 {actual:x8}），下载内容可能已损坏或被篡改。");
+                    }
+                }
+                catch (Exception e) when (e is InvalidDataException or IOException)
+                {
+                    throw new InvalidOperationException(
+                        $"{display} 安装器 JAR 校验失败：条目 {entry.FullName} 无法解压（{e.Message}），下载内容可能已损坏或被篡改。", e);
+                }
+            }
+
+            ZipArchiveEntry? profileEntry = FindEntry(archive, "install_profile.json");
+            if (profileEntry is null)
+            {
+                throw new InvalidOperationException($"{display} 安装器缺少 install_profile.json，不是官方安装器或已损坏。");
+            }
+
+            string profileText;
+            try
+            {
+                using Stream stream = profileEntry.Open();
+                using StreamReader reader = new(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                profileText = reader.ReadToEnd();
+            }
+            catch (Exception e) when (e is InvalidDataException or IOException)
+            {
+                throw new InvalidOperationException($"{display} 安装器 install_profile.json 读取失败：{e.Message}", e);
+            }
+
+            JsonObject? profile;
+            try
+            {
+                profile = JsonNode.Parse(profileText) as JsonObject;
+            }
+            catch (JsonException e)
+            {
+                throw new InvalidOperationException($"{display} 安装器 install_profile.json 不是有效 JSON：{e.Message}", e);
+            }
+            if (profile is null)
+            {
+                throw new InvalidOperationException($"{display} 安装器 install_profile.json 格式无效（根节点不是对象）。");
+            }
+
+            ValidateProfile(archive, profile, version);
+        }
+    }
+
+    private static void ValidateProfile(ZipArchive archive, JsonObject profile, ModLoaderVersionInfo version)
+    {
+        string display = ModLoaderInstaller.DisplayName(version.Kind);
+        string mc = (version.MinecraftVersion ?? string.Empty).Trim();
+        string loader = (version.LoaderVersion ?? string.Empty).Trim();
+        bool lenient = version.Kind == ModLoaderKind.Cleanroom;
+
+        string? mcField;
+        string? profileVersion;
+
+        if (profile["install"] is JsonObject install)
+        {
+            // 旧版 Forge 安装器（1.7.10 ~ 1.12.2）与 Test 版 Cleanroom 安装器：install + versionInfo。
+            mcField = GetString(install, "minecraft") ?? GetString(profile, "minecraft");
+            profileVersion = GetString(install, "version") ?? GetString(install, "target");
+            bool hasVersionInfo = profile["versionInfo"] is JsonObject || install["versionInfo"] is JsonObject;
+            string? jsonName = GetString(install, "json");
+            string? filePath = GetString(install, "filePath");
+            if (jsonName is not null && FindEntry(archive, jsonName) is null)
+            {
+                throw new InvalidOperationException(
+                    $"{display} 安装器内容校验失败：install_profile.json 引用的版本配置 {jsonName} 不存在于安装器中。");
+            }
+            if (filePath is not null && FindEntry(archive, filePath) is null)
+            {
+                throw new InvalidOperationException(
+                    $"{display} 安装器内容校验失败：install_profile.json 引用的安装载荷 {filePath} 不存在于安装器中。");
+            }
+            if (!hasVersionInfo && jsonName is null && filePath is null && !lenient)
+            {
+                throw new InvalidOperationException(
+                    $"{display} 安装器内容校验失败：install 配置缺少 versionInfo / filePath / json，无法确认安装内容。");
+            }
+        }
+        else
+        {
+            // 新版 Forge / NeoForge 安装器（spec 1，处理器管线）以及新版 Cleanroom 安装器。
+            mcField = GetString(profile, "minecraft");
+            profileVersion = GetString(profile, "version") ?? GetString(profile, "target") ?? GetString(profile, "profileVersion");
+            bool looksLikeNew = profile.ContainsKey("spec") || profile.ContainsKey("processors")
+                || profile.ContainsKey("json") || profile.ContainsKey("libraries");
+            if (!looksLikeNew)
+            {
+                throw new InvalidOperationException(
+                    $"{display} 安装器内容校验失败：install_profile.json 既不是旧版 install/versionInfo 格式，也不是新版 spec 格式。");
+            }
+
+            string? jsonName = GetString(profile, "json");
+            if (string.IsNullOrWhiteSpace(jsonName))
+            {
+                if (!lenient || profile["processors"] is not JsonArray)
+                {
+                    throw new InvalidOperationException(
+                        $"{display} 安装器内容校验失败：install_profile.json 缺少 json 版本配置引用。");
+                }
+            }
+            else if (FindEntry(archive, jsonName) is null)
+            {
+                throw new InvalidOperationException(
+                    $"{display} 安装器内容校验失败：install_profile.json 引用的版本配置 {jsonName} 不存在于安装器中。");
+            }
+
+            if (!lenient && profile["processors"] is JsonArray processors)
+            {
+                foreach (JsonNode? node in processors)
+                {
+                    if (node is not JsonObject processor || GetString(processor, "jar") is not { Length: > 0 } jar)
+                    {
+                        throw new InvalidOperationException(
+                            $"{display} 安装器内容校验失败：processors 中存在缺少 jar 声明的处理器。");
+                    }
+                    if (FindEntry(archive, jar) is null && FindEntry(archive, "maven/" + jar) is null)
+                    {
+                        throw new InvalidOperationException(
+                            $"{display} 安装器内容校验失败：安装器缺少处理器 {jar}。");
+                    }
+                }
+            }
+        }
+
+        CheckCompatibility(display, mc, loader, mcField, profileVersion, lenient);
+    }
+
+    private static void CheckCompatibility(
+        string display,
+        string mc,
+        string loader,
+        string? mcField,
+        string? profileVersion,
+        bool lenient)
+    {
+        bool mcOk;
+        if (!string.IsNullOrWhiteSpace(mcField))
+        {
+            mcOk = string.Equals(mcField.Trim(), mc, StringComparison.OrdinalIgnoreCase);
+        }
+        else if (lenient)
+        {
+            mcOk = true;
+        }
+        else
+        {
+            mcOk = profileVersion is not null &&
+                   (profileVersion.StartsWith(mc + "-", StringComparison.OrdinalIgnoreCase) ||
+                    profileVersion.StartsWith(mc + "_", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(profileVersion, mc, StringComparison.OrdinalIgnoreCase));
+        }
+
+        bool versionOk;
+        if (string.IsNullOrWhiteSpace(profileVersion))
+        {
+            versionOk = lenient;
+        }
+        else
+        {
+            versionOk = profileVersion.Contains(loader, StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (lenient)
+        {
+            // Cleanroom 旧安装器是 Forge 安装器的分支，install_profile 的版本字段可能是 Forge 版本号；只硬校验 Minecraft 版本。
+            versionOk = true;
+        }
+
+        if (!mcOk || !versionOk)
+        {
+            throw new InvalidOperationException(
+                $"{display} 安装器与目标版本不匹配：安装器声明 Minecraft {mcField ?? "（未声明）"} / {profileVersion ?? "（未声明）"}，" +
+                $"期望 Minecraft {mc} / {display} {loader}。安装器文件可能下错版本或来自不可信来源。");
+        }
+    }
+
+    /// <summary>安装器运行后校验暂存区里生成的版本 JSON：id、mainClass、libraries、inheritsFrom。</summary>
+    internal static void ValidateInstalledVersion(string stagedVersionDirectory, string instanceId, ModLoaderVersionInfo version)
+    {
+        string display = ModLoaderInstaller.DisplayName(version.Kind);
+        string jsonPath = Path.Combine(stagedVersionDirectory, instanceId + ".json");
+        if (!File.Exists(jsonPath))
+        {
+            throw new InvalidOperationException($"{display} 安装器没有生成版本配置 {instanceId}.json，安装不完整。");
+        }
+
+        string text;
+        try
+        {
+            text = File.ReadAllText(jsonPath);
+        }
+        catch (IOException e)
+        {
+            throw new InvalidOperationException($"{display} 安装器生成的版本配置无法读取：{e.Message}", e);
+        }
+
+        JsonObject? root;
+        try
+        {
+            root = JsonNode.Parse(text) as JsonObject;
+        }
+        catch (JsonException e)
+        {
+            throw new InvalidOperationException($"{display} 安装器生成的版本配置不是有效 JSON：{e.Message}", e);
+        }
+        if (root is null)
+        {
+            throw new InvalidOperationException($"{display} 安装器生成的版本配置格式无效（根节点不是对象）。");
+        }
+
+        string? id = GetString(root, "id");
+        if (!string.IsNullOrWhiteSpace(id) && !string.Equals(id.Trim(), instanceId, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"{display} 安装器生成的版本配置 id 为 {id}，与实例名 {instanceId} 不一致。");
+        }
+
+        if (string.IsNullOrWhiteSpace(GetString(root, "mainClass")))
+        {
+            throw new InvalidOperationException($"{display} 安装器生成的版本配置缺少 mainClass。");
+        }
+
+        if (root["libraries"] is not JsonArray libraries || libraries.Count == 0)
+        {
+            throw new InvalidOperationException($"{display} 安装器生成的版本配置缺少 libraries，安装不完整。");
+        }
+        foreach (JsonNode? node in libraries)
+        {
+            if (node is not JsonObject library || string.IsNullOrWhiteSpace(GetString(library, "name")))
+            {
+                throw new InvalidOperationException($"{display} 安装器生成的版本配置中 libraries 条目缺少 name。");
+            }
+        }
+
+        string? inheritsFrom = GetString(root, "inheritsFrom");
+        if (!string.IsNullOrWhiteSpace(inheritsFrom) &&
+            !string.Equals(inheritsFrom.Trim(), version.MinecraftVersion, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"{display} 安装器生成的版本配置 inheritsFrom={inheritsFrom}，与目标 Minecraft {version.MinecraftVersion} 不一致。");
+        }
+    }
+
+    private static ZipArchiveEntry? FindEntry(ZipArchive archive, string name)
+    {
+        string trimmed = name.Trim().TrimStart('/', '\\').Replace('\\', '/');
+        if (trimmed.Length == 0) return null;
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            string entryName = entry.FullName.Replace('\\', '/');
+            if (string.Equals(entryName, trimmed, StringComparison.OrdinalIgnoreCase)) return entry;
+            if (entryName.Length == trimmed.Length + 1 && entryName[0] == '/' &&
+                string.Equals(entryName[1..], trimmed, StringComparison.OrdinalIgnoreCase))
+            {
+                return entry;
+            }
+        }
+        return null;
+    }
+
+    private static string? GetString(JsonObject obj, string property)
+        => obj[property] is JsonValue value && value.TryGetValue(out string? text) ? text : null;
+
+    private static uint[] BuildCrcTable()
+    {
+        uint[] table = new uint[256];
+        for (uint i = 0; i < 256; i++)
+        {
+            uint c = i;
+            for (int k = 0; k < 8; k++)
+            {
+                c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            }
+            table[i] = c;
+        }
+        return table;
+    }
+
+    private static uint ComputeCrc32(Stream stream, byte[] buffer)
+    {
+        uint crc = 0xFFFFFFFFu;
+        int read;
+        while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            for (int i = 0; i < read; i++)
+            {
+                crc = (crc >> 8) ^ CrcTable[(crc ^ buffer[i]) & 0xFF];
+            }
+        }
+        return ~crc;
+    }
+}
+
+/// <summary>
+/// 安装器暂存沙箱：先在 <c>&lt;root&gt;/.mofu-loader-staging/&lt;guid&gt;/root</c> 复制一份原版基础（versions/&lt;mc&gt; 与 launcher_profiles.json），
+/// 让安装器只往沙箱里写；全部校验通过后由 <see cref="Commit"/> 逐项并入真实根目录（被覆盖的旧文件/旧版本目录先备份），
+/// 任何一步失败按日志逆序回滚，真实目录不留半成品。无论成功失败，<see cref="Dispose"/> 都清理暂存目录。
+/// </summary>
+internal sealed class StagedGameRoot : IDisposable
+{
+    internal const string StagingDirectoryName = ".mofu-loader-staging";
+    private const string LauncherProfilesTemplate = """
+        {
+          "profiles": {},
+          "selectedProfile": "(Default)",
+          "clientToken": "mofumofu",
+          "authenticationDatabase": {}
+        }
+        """;
+
+    private readonly List<Placement> _placements = [];
+    private readonly List<string> _createdDirectories = [];
+    private readonly string _stagingDirectory;
+    private readonly string _parentDirectory;
+    private readonly string _backupDirectory;
+    private bool _committed;
+    private bool _disposed;
+
+    private StagedGameRoot(string gameRoot, string parentDirectory, string stagingDirectory, string root, string versionsDirectory)
+    {
+        GameRoot = gameRoot;
+        _parentDirectory = parentDirectory;
+        _stagingDirectory = stagingDirectory;
+        _backupDirectory = Path.Combine(stagingDirectory, "backup");
+        Root = root;
+        VersionsDirectory = versionsDirectory;
+    }
+
+    internal string GameRoot { get; }
+    internal string Root { get; }
+    internal string VersionsDirectory { get; }
+    internal string StagingDirectory => _stagingDirectory;
+    internal bool IsCommitted => _committed;
+
+    /// <summary>仅供测试注入提交期故障（参数为即将写入的真实目标路径）；生产代码始终为 null。</summary>
+    internal Action<string>? BeforePlaceForTests { get; set; }
+
+    /// <summary>已真正写入真实目录的条目数（提交成功后才有意义）。</summary>
+    internal int CommittedPlacementCount => _placements.Count;
+
+    internal static StagedGameRoot Create(string gameRoot, string minecraftVersion)
+    {
+        string root = Path.GetFullPath(gameRoot);
+        string parent = Path.Combine(root, StagingDirectoryName);
+        Directory.CreateDirectory(parent);
+        string staging = Path.Combine(parent, "run-" + Guid.NewGuid().ToString("N"));
+        string stagedRoot = Path.Combine(staging, "root");
+        string stagedVersions = Path.Combine(stagedRoot, "versions");
+        Directory.CreateDirectory(stagedVersions);
+
+        string profiles = Path.Combine(root, "launcher_profiles.json");
+        if (File.Exists(profiles))
+        {
+            File.Copy(profiles, Path.Combine(stagedRoot, "launcher_profiles.json"), overwrite: true);
+        }
+        else
+        {
+            File.WriteAllText(Path.Combine(stagedRoot, "launcher_profiles.json"), LauncherProfilesTemplate, new UTF8Encoding(false));
+        }
+
+        string sourceVersion = Path.Combine(root, "versions", minecraftVersion);
+        if (Directory.Exists(sourceVersion))
+        {
+            CopyDirectory(sourceVersion, Path.Combine(stagedVersions, minecraftVersion));
+        }
+
+        return new StagedGameRoot(root, parent, staging, stagedRoot, stagedVersions);
+    }
+
+    /// <summary>
+    /// 把暂存区里的版本目录与其余产物（libraries/** 等，排除 versions/ 与 launcher_profiles*.json）并入真实根目录。
+    /// 失败时自动回滚并把异常包装为带“已回滚”说明的 <see cref="InvalidOperationException"/>。
+    /// </summary>
+    internal void Commit(string stagedVersionDirectory, string instanceId)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_committed) throw new InvalidOperationException("安装事务已提交，不能重复提交。");
+        string fullSource = Path.GetFullPath(stagedVersionDirectory);
+        string versionsPrefix = Path.GetFullPath(Path.Combine(Root, "versions")) + Path.DirectorySeparatorChar;
+        if (!fullSource.StartsWith(versionsPrefix, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(fullSource))
+        {
+            throw new InvalidOperationException("暂存版本目录不在暂存区内或不存在，无法提交安装产物。");
+        }
+        if (string.IsNullOrWhiteSpace(instanceId) || instanceId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            throw new InvalidOperationException("实例名称无效，无法提交安装产物。");
+        }
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(GameRoot, "versions"));
+            PlaceDirectory(fullSource, Path.Combine(GameRoot, "versions", instanceId), Path.Combine("versions", instanceId));
+
+            foreach (string sourceFile in EnumerateStagedSideFiles().OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
+            {
+                string relative = Path.GetRelativePath(Root, sourceFile);
+                string target = Path.Combine(GameRoot, relative);
+                PlaceFile(sourceFile, target, relative);
+            }
+
+            _committed = true;
+        }
+        catch (Exception e)
+        {
+            string rollbackError = Rollback();
+            _committed = false;
+            if (rollbackError.Length > 0)
+            {
+                throw new InvalidOperationException(
+                    $"加载器安装产物写入实例目录失败，且回滚未完全成功：{e.Message}；回滚错误：{rollbackError}", e);
+            }
+            throw new InvalidOperationException($"加载器安装产物写入实例目录失败，已回滚到安装前状态：{e.Message}", e);
+        }
+    }
+
+    private IEnumerable<string> EnumerateStagedSideFiles()
+    {
+        foreach (string entry in Directory.EnumerateFileSystemEntries(Root))
+        {
+            string name = Path.GetFileName(entry);
+            if (string.Equals(name, "versions", StringComparison.OrdinalIgnoreCase)) continue;
+            if (name.StartsWith("launcher_profiles", StringComparison.OrdinalIgnoreCase)) continue;
+            if (Directory.Exists(entry))
+            {
+                IEnumerable<string> files;
+                try
+                {
+                    files = Directory.EnumerateFiles(entry, "*", SearchOption.AllDirectories).ToList();
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    throw new IOException($"无法枚举暂存安装产物 {name}：{e.Message}", e);
+                }
+                foreach (string file in files) yield return file;
+            }
+            else if (File.Exists(entry))
+            {
+                yield return entry;
+            }
+        }
+    }
+
+    private void PlaceDirectory(string sourceDirectory, string targetDirectory, string relative)
+    {
+        BeforePlaceForTests?.Invoke(targetDirectory);
+        string? backup = null;
+        if (Directory.Exists(targetDirectory))
+        {
+            backup = Path.Combine(_backupDirectory, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+            Directory.Move(targetDirectory, backup);
+            _placements.Add(new Placement(targetDirectory, backup, IsDirectory: true));
+        }
+        else if (File.Exists(targetDirectory))
+        {
+            throw new IOException($"目标路径 {relative} 已存在同名文件，无法写入版本目录。");
+        }
+        else
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(targetDirectory)!);
+            _placements.Add(new Placement(targetDirectory, null, IsDirectory: true));
+        }
+
+        string? parent = Path.GetDirectoryName(targetDirectory);
+        if (parent is not null) Directory.CreateDirectory(parent);
+        Directory.Move(sourceDirectory, targetDirectory);
+    }
+
+    private void PlaceFile(string sourceFile, string targetPath, string relative)
+    {
+        BeforePlaceForTests?.Invoke(targetPath);
+        if (Directory.Exists(targetPath))
+        {
+            throw new IOException($"目标路径 {relative} 已存在同名目录，无法写入文件。");
+        }
+        if (File.Exists(targetPath))
+        {
+            if (FilesAreEqual(sourceFile, targetPath)) return;
+            string backup = Path.Combine(_backupDirectory, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+            File.Move(targetPath, backup);
+            _placements.Add(new Placement(targetPath, backup, IsDirectory: false));
+        }
+        else
+        {
+            _placements.Add(new Placement(targetPath, null, IsDirectory: false));
+        }
+
+        string? parent = Path.GetDirectoryName(targetPath);
+        if (parent is not null) Directory.CreateDirectory(parent);
+        File.Move(sourceFile, targetPath, overwrite: false);
+    }
+
+    /// <summary>按置入日志的逆序撤销；返回空串表示全部回滚成功，否则返回错误摘要。</summary>
+    private string Rollback()
+    {
+        List<string> errors = [];
+        for (int i = _placements.Count - 1; i >= 0; i--)
+        {
+            Placement placement = _placements[i];
+            try
+            {
+                if (placement.IsDirectory)
+                {
+                    if (Directory.Exists(placement.Target)) Directory.Delete(placement.Target, recursive: true);
+                }
+                else if (File.Exists(placement.Target))
+                {
+                    File.Delete(placement.Target);
+                }
+
+                if (placement.Backup is not null)
+                {
+                    string? parent = Path.GetDirectoryName(placement.Target);
+                    if (parent is not null) Directory.CreateDirectory(parent);
+                    if (Directory.Exists(placement.Backup))
+                    {
+                        Directory.Move(placement.Backup, placement.Target);
+                    }
+                    else if (File.Exists(placement.Backup))
+                    {
+                        File.Move(placement.Backup, placement.Target, overwrite: true);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                errors.Add($"{placement.Target}: {e.Message}");
+            }
+        }
+
+        _placements.Clear();
+        return string.Join("; ", errors);
+    }
+
+    private static bool FilesAreEqual(string left, string right)
+    {
+        try
+        {
+            FileInfo leftInfo = new(left);
+            FileInfo rightInfo = new(right);
+            if (leftInfo.Length != rightInfo.Length) return false;
+            using FileStream leftStream = File.OpenRead(left);
+            using FileStream rightStream = File.OpenRead(right);
+            byte[] leftHash = SHA256.HashData(leftStream);
+            byte[] rightHash = SHA256.HashData(rightStream);
+            return leftHash.AsSpan().SequenceEqual(rightHash);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static void CopyDirectory(string source, string target)
+    {
+        Directory.CreateDirectory(target);
+        foreach (string directory in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
+        {
+            Directory.CreateDirectory(Path.Combine(target, Path.GetRelativePath(source, directory)));
+        }
+        foreach (string file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            string destination = Path.Combine(target, Path.GetRelativePath(source, file));
+            string? parent = Path.GetDirectoryName(destination);
+            if (parent is not null) Directory.CreateDirectory(parent);
+            File.Copy(file, destination, overwrite: true);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        if (!_committed && _placements.Count > 0)
+        {
+            Rollback();
+        }
+        TryDeleteDirectory(_stagingDirectory);
+        try
+        {
+            if (Directory.Exists(_parentDirectory) && !Directory.EnumerateFileSystemEntries(_parentDirectory).Any())
+            {
+                Directory.Delete(_parentDirectory);
+            }
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private sealed record Placement(string Target, string? Backup, bool IsDirectory);
+}

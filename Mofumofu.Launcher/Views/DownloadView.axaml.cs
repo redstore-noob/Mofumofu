@@ -305,6 +305,8 @@ public partial class DownloadView : UserControl, IRetainedPage
         "NeoForge" => DownloadIconConverter.AssetPath("neoforge"),
         "OptiFine" => DownloadIconConverter.AssetPath("command_block"),
         "LiteLoader" => DownloadIconConverter.AssetPath("liteloader"),
+        "Cleanroom" => DownloadIconConverter.AssetPath("forge"),
+        "LegacyFabric" => DownloadIconConverter.AssetPath("fabric"),
         _ => null,
     };
 
@@ -1255,6 +1257,9 @@ public partial class DownloadView : UserControl, IRetainedPage
                 ModLoaderKind.Quilt => $"quilt-loader-{_minecraftInstallVersionId}",
                 ModLoaderKind.NeoForge => $"neoforge-{_minecraftInstallVersionId}",
                 ModLoaderKind.OptiFine => $"OptiFine_{_minecraftInstallVersionId}",
+                ModLoaderKind.LiteLoader => $"liteloader-{_minecraftInstallVersionId}",
+                ModLoaderKind.Cleanroom => $"cleanroom-{_minecraftInstallVersionId}",
+                ModLoaderKind.LegacyFabric => $"legacy-fabric-{_minecraftInstallVersionId}",
                 _ => $"forge-{_minecraftInstallVersionId}",
             };
         }

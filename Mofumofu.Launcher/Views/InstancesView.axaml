@@ -949,6 +949,22 @@
                                                     </StackPanel>
                                                 </Grid>
                                             </Button>
+                                            <Button Classes="ghost manage-tile" Margin="0,0,8,8"
+                                                    Click="OnInstallAddonClick">
+                                                <Grid ColumnDefinitions="Auto,*">
+                                                    <Border Classes="manage-tile-icon">
+                                                        <neko:IconParkIcon Kind="IconFluentBox" Width="15" Height="15"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Spacing="2" Margin="10,0,0,0"
+                                                                VerticalAlignment="Center">
+                                                        <TextBlock Text="{DynamicResource L.Instances.Manage.InstallAddon}"
+                                                                   Classes="manage-tile-title" />
+                                                        <TextBlock Text="{DynamicResource L.Instances.Manage.InstallAddonHint}"
+                                                                   Classes="manage-tile-hint" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Button>
                                         </UniformGrid>
                                     </StackPanel>
                                 </Border>
