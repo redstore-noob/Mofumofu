@@ -120,6 +120,9 @@ public static class McbbsBundleMake
         return JsonSerializer.Serialize(manifest, WriteOptions);
     }
 
+    /// <summary>测试钩子：每个载荷条目写入压缩包之前调用（参数为源文件路径）。</summary>
+    internal static Action<string>? BeforeCopyFileForTests { get; set; }
+
     /// <summary>按勾选内容导出 MCBBS 整合包（.zip）。</summary>
     public static async Task<McbbsExportResult> ExportAsync(
         Modrinth.ModpackExportOptions options,
@@ -174,8 +177,13 @@ public static class McbbsBundleMake
         IProgress<Modrinth.ModpackExportProgress>? progress,
         CancellationToken cancellationToken)
     {
+        // 先逐文件边写入压缩包边计算 SHA-1，再根据「实际写入的字节」生成清单并补写到包尾：
+        // 清单哈希永远与归档内容一致，复制失败的条目也不会被声明。
         List<McbbsFileEntry> files = [];
-        List<(string ArchivePath, string SourcePath, string Hash)> accepted = [];
+
+        await using FileStream file = new(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        using ZipArchive archive = new(file, ZipArchiveMode.Create);
+
         for (int index = 0; index < payload.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -185,10 +193,14 @@ public static class McbbsBundleMake
                 result.Warnings.Add($"跳过不安全的路径：{archivePath}");
                 continue;
             }
+
+            progress?.Report(new Modrinth.ModpackExportProgress("正在写入 overrides", index, payload.Count));
             try
             {
-                string hash = ComputeSha1(sourcePath);
-                accepted.Add((normalized, sourcePath, hash));
+                BeforeCopyFileForTests?.Invoke(sourcePath);
+                string hash = await CopyAndHashFileAsync(archive, OverridesRoot + "/" + normalized, sourcePath, cancellationToken)
+                    .ConfigureAwait(false);
+                result.OverrideFiles++;
                 files.Add(new McbbsFileEntry
                 {
                     Kind = McbbsFileKind.Addon,
@@ -207,45 +219,16 @@ public static class McbbsBundleMake
                 result.Warnings.Add($"跳过 {archivePath}：{exception.Message}");
             }
         }
-        if (accepted.Count == 0) throw new InvalidOperationException("没有可写入整合包的内容。");
+
+        if (files.Count == 0) throw new InvalidOperationException("没有可写入整合包的内容。");
 
         McbbsManifest manifest = BuildManifest(options, files);
         string manifestJson = manifest.ToJson(indented: true);
         string curseManifestJson = BuildCurseManifestJson(options);
-
-        await using FileStream file = new(path, FileMode.Create, FileAccess.Write, FileShare.None);
-        using ZipArchive archive = new(file, ZipArchiveMode.Create);
         await WriteTextAsync(archive, McbbsManifest.PackMetaEntryName, manifestJson, cancellationToken).ConfigureAwait(false);
         await WriteTextAsync(archive, McbbsManifest.CurseManifestEntryName, curseManifestJson, cancellationToken).ConfigureAwait(false);
 
-        for (int index = 0; index < accepted.Count; index++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            progress?.Report(new Modrinth.ModpackExportProgress("正在写入 overrides", index, accepted.Count));
-            (string archivePath, string sourcePath, _) = accepted[index];
-            try
-            {
-                await CopyFileAsync(archive, OverridesRoot + "/" + archivePath, sourcePath, cancellationToken).ConfigureAwait(false);
-                result.OverrideFiles++;
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception exception)
-            {
-                result.Warnings.Add($"跳过 {archivePath}：{exception.Message}");
-            }
-        }
-
         await file.FlushAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    private static string ComputeSha1(string path)
-    {
-        using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        byte[] hash = SHA1.HashData(stream);
-        return Convert.ToHexString(hash);
     }
 
     private static async Task WriteTextAsync(ZipArchive archive, string entryName, string content, CancellationToken cancellationToken)
@@ -256,11 +239,22 @@ public static class McbbsBundleMake
         await writer.WriteAsync(content.AsMemory(), cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task CopyFileAsync(ZipArchive archive, string entryName, string sourcePath, CancellationToken cancellationToken)
+    /// <summary>把源文件写入压缩包条目的同时计算写入字节的 SHA-1（大写十六进制）。</summary>
+    private static async Task<string> CopyAndHashFileAsync(
+        ZipArchive archive, string entryName, string sourcePath, CancellationToken cancellationToken)
     {
+        await using FileStream source = new(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read);
         ZipArchiveEntry entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
         await using Stream target = entry.Open();
-        await using FileStream source = new(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        await source.CopyToAsync(target, cancellationToken).ConfigureAwait(false);
+        using IncrementalHash hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+        byte[] buffer = new byte[81920];
+        int read;
+        while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            hasher.AppendData(buffer, 0, read);
+            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+        }
+
+        return Convert.ToHexString(hasher.GetHashAndReset());
     }
 }

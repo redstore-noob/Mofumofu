@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using MofuCore.Download.ModpackFormats;
 using MofuCore.Download.Modrinth;
 
 namespace MofuCore.Download.CurseForge;
@@ -172,12 +173,12 @@ public static class CurseForgeBundleMake
         await file.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private static string MapLoaderKey(string loaderName) => (loaderName ?? string.Empty).Trim().ToLowerInvariant() switch
+    private static string MapLoaderKey(string loaderName) => ModpackLoaderInstall.NormalizeName(loaderName) switch
     {
-        "fabric" => "fabric",
-        "quilt" => "quilt",
-        "forge" => "forge",
-        "neoforge" => "neoforge",
+        ModpackLoaderInstall.Fabric => "fabric",
+        ModpackLoaderInstall.Quilt => "quilt",
+        ModpackLoaderInstall.Forge => "forge",
+        ModpackLoaderInstall.NeoForge => "neoforge",
         _ => string.Empty,
     };
 

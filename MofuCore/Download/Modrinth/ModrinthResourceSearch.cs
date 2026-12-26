@@ -500,6 +500,8 @@ internal static class ModrinthApiClient
                 {
                 }
             }
+
+            FastDownloader.DeleteResumeArtifacts(temporary);
         }
     }
 }

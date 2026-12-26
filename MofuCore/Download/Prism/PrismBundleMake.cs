@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using MofuCore.Download.ModpackFormats;
 
 namespace MofuCore.Download.Prism;
 
@@ -178,12 +179,12 @@ public static class PrismBundleMake
         return builder.ToString();
     }
 
-    private static string? MapLoaderUid(string loaderName) => loaderName.Trim().ToLowerInvariant() switch
+    private static string? MapLoaderUid(string loaderName) => ModpackLoaderInstall.NormalizeName(loaderName) switch
     {
-        "fabric" => "net.fabricmc.fabric-loader",
-        "quilt" => "org.quiltmc.quilt-loader",
-        "forge" => "net.minecraftforge",
-        "neoforge" => "net.neoforged",
+        ModpackLoaderInstall.Fabric => "net.fabricmc.fabric-loader",
+        ModpackLoaderInstall.Quilt => "org.quiltmc.quilt-loader",
+        ModpackLoaderInstall.Forge => "net.minecraftforge",
+        ModpackLoaderInstall.NeoForge => "net.neoforged",
         _ => null,
     };
 

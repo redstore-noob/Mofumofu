@@ -2059,6 +2059,7 @@ public sealed class MinecraftDownload
     private static void DeleteSegmentParts(string temporaryPath)
     {
         for (var i = 0; i < 8; i++) DeleteIfExists(temporaryPath + $".part{i}");
+        FastDownloader.DeleteResumeArtifacts(temporaryPath);
     }
 
     private static async Task<bool> IsExistingFileValidAsync(MinecraftDownloadFile file, CancellationToken cancellationToken)
@@ -2323,27 +2324,56 @@ public sealed class MinecraftDownload
 
     private static string NormalizeArchivePath(string path) => path.Replace('\\', '/').TrimStart('/');
 
-    /// <summary>校验版本 ID 只能作为 versions/ 下的单个文件夹名使用。</summary>
+    /// <summary>
+    /// 校验版本 ID 只能作为 versions/ 下的单个文件夹名使用：拒绝空值、路径分隔符、交叉平台非法字符、
+    /// 结尾点与 Windows 保留设备名（CON / NUL / COM1 / CON.txt 等，与 <c>VersionLoader.ValidateVersionId</c> 同口径）。
+    /// </summary>
     public static void ValidateVersionId(string versionId)
     {
         if (string.IsNullOrWhiteSpace(versionId)) throw new InvalidOperationException("版本 ID 不能为空。");
-        if (versionId is "." or ".." || versionId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
-            versionId.Contains('/') || versionId.Contains('\\'))
+        if (IsUnsafePathSegment(versionId))
         {
             throw new InvalidOperationException($"版本 ID 包含不安全字符：{versionId}");
         }
     }
 
-    /// <summary>拒绝路径分隔符 / .. / 非法文件名字符，杜绝越出 assets/log_configs 写文件（Zip Slip 式的远端清单注入）。</summary>
+    /// <summary>拒绝路径分隔符 / .. / 非法文件名字符 / Windows 保留设备名，杜绝越出 assets/log_configs 写文件（Zip Slip 式的远端清单注入）。</summary>
     public static string ResolveLoggingConfigPath(string minecraftDirectory, string id)
     {
-        if (string.IsNullOrWhiteSpace(id) || id is "." or ".." ||
-            id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
-            id.Contains('/') || id.Contains('\\'))
+        if (IsUnsafePathSegment(id))
         {
             throw new InvalidOperationException($"日志配置 ID 包含不安全字符：{id}");
         }
         return Path.Combine(minecraftDirectory, "assets", LoggingConfigDirectory, id);
+    }
+
+    private static bool IsUnsafePathSegment(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value is "." or "..") return true;
+        if (value.IndexOfAny(['/', '\\', '<', '>', ':', '"', '|', '?', '*']) >= 0) return true;
+        if (value.EndsWith('.')) return true;
+        if (value.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return true;
+        return IsWindowsReservedDeviceName(value);
+    }
+
+    /// <summary>CON/PRN/AUX/NUL/COM1-9/LPT1-9 在 Windows 上任意扩展名都指向设备（如 CON.txt），不能当文件或目录名。</summary>
+    private static bool IsWindowsReservedDeviceName(string name)
+    {
+        int dot = name.IndexOf('.');
+        string stem = (dot >= 0 ? name[..dot] : name).TrimEnd(' ');
+        if (stem.Length == 0) return false;
+        if (stem.Equals("CON", StringComparison.OrdinalIgnoreCase) ||
+            stem.Equals("PRN", StringComparison.OrdinalIgnoreCase) ||
+            stem.Equals("AUX", StringComparison.OrdinalIgnoreCase) ||
+            stem.Equals("NUL", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return stem.Length == 4 &&
+               (stem.StartsWith("COM", StringComparison.OrdinalIgnoreCase) ||
+                stem.StartsWith("LPT", StringComparison.OrdinalIgnoreCase)) &&
+               stem[3] is >= '1' and <= '9';
     }
 
     /// <summary>Maven 坐标 → 文件系统相对路径（支持 @extension 后缀）。</summary>

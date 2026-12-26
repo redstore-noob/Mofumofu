@@ -955,6 +955,8 @@ public class ModrinthBundleInstall
             {
             }
         }
+
+        FastDownloader.DeleteResumeArtifacts(path);
     }
 
     private static void Report(

@@ -4,6 +4,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MofuCore.Download.Minecraft;
+using MofuCore.Download.ModpackFormats;
 
 namespace MofuCore.Download.Modrinth;
 
@@ -580,12 +581,12 @@ public sealed class ModrinthBundleMake
         return JsonSerializer.Serialize(index, WriteOptions);
     }
 
-    private static string MapLoaderKey(string loaderName) => loaderName.Trim().ToLowerInvariant() switch
+    private static string MapLoaderKey(string loaderName) => ModpackLoaderInstall.NormalizeName(loaderName) switch
     {
-        "fabric" => "fabric-loader",
-        "quilt" => "quilt-loader",
-        "forge" => "forge",
-        "neoforge" => "neoforge",
+        ModpackLoaderInstall.Fabric => "fabric-loader",
+        ModpackLoaderInstall.Quilt => "quilt-loader",
+        ModpackLoaderInstall.Forge => "forge",
+        ModpackLoaderInstall.NeoForge => "neoforge",
         _ => string.Empty,
     };
 

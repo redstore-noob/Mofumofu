@@ -206,6 +206,7 @@ public static class CurseForgeBundleInstall
                 int reused = 0;
                 var errors = new List<string>();
                 var warnings = new List<string>();
+                var claimedTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var gate = new object();
 
                 progress?.Report(new ModpackInstallProgress(
@@ -285,15 +286,40 @@ public static class CurseForgeBundleInstall
                                 return;
                             }
 
-                            string? stagedDirectory = Path.GetDirectoryName(stagedTarget);
-                            if (!string.IsNullOrEmpty(stagedDirectory))
+                            // 不同项目/条目可能解析出同名文件：同一暂存路径只允许一个条目写入，避免并发互相覆盖
+                            // 却都计入 DownloadedFiles。抢占失败的条目告警跳过；下载失败时释放占用供后续条目重试。
+                            lock (gate)
                             {
-                                Directory.CreateDirectory(stagedDirectory);
+                                if (!claimedTargets.Add(relative))
+                                {
+                                    warnings.Add(
+                                        $"清单中已有其它文件条目写入 {relative}，已跳过项目 {file.ProjectId} / 文件 {file.FileId} 的重复下载");
+                                    return;
+                                }
                             }
 
-                            await DownloadAsync(url: resolved.Url, targetPath: stagedTarget, cancellationToken: token,
-                                expectedSize: resolved.Size, sha1: resolved.Sha1, sha256: resolved.Sha256,
-                                sha512: resolved.Sha512, md5: resolved.Md5).ConfigureAwait(false);
+                            try
+                            {
+                                string? stagedDirectory = Path.GetDirectoryName(stagedTarget);
+                                if (!string.IsNullOrEmpty(stagedDirectory))
+                                {
+                                    Directory.CreateDirectory(stagedDirectory);
+                                }
+
+                                await DownloadAsync(url: resolved.Url, targetPath: stagedTarget, cancellationToken: token,
+                                    expectedSize: resolved.Size, sha1: resolved.Sha1, sha256: resolved.Sha256,
+                                    sha512: resolved.Sha512, md5: resolved.Md5).ConfigureAwait(false);
+                            }
+                            catch
+                            {
+                                lock (gate)
+                                {
+                                    claimedTargets.Remove(relative);
+                                }
+
+                                throw;
+                            }
+
                             Interlocked.Increment(ref downloaded);
                         }
                         catch (OperationCanceledException)
@@ -902,6 +928,7 @@ public static class CurseForgeBundleInstall
             {
             }
 
+            FastDownloader.DeleteResumeArtifacts(temporary);
             throw;
         }
     }

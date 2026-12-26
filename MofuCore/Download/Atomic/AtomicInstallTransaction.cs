@@ -50,6 +50,9 @@ public sealed class AtomicInstallTransaction : IDisposable
     /// </summary>
     internal Action<string>? BeforeCommitFile { get; set; }
 
+    /// <summary>测试钩子：关闭跨进程锁句柄之后、释放锁之前调用（参数为锁文件路径）。</summary>
+    internal Action<string>? AfterLockHandleClosedForTests { get; set; }
+
     /// <summary>最终提交到的目标目录（gameDir）。暂存期间该目录不会被本事务写入。</summary>
     public string TargetDirectory => _targetRoot;
 
@@ -545,6 +548,8 @@ public sealed class AtomicInstallTransaction : IDisposable
         {
             try
             {
+                // DeleteOnClose 在关闭句柄时删除锁文件；其后绝不能再按路径 unlink：
+                // Unix 上文件锁不阻止删除，等待者可能已用同一路径创建并锁住新文件，补删会破坏跨进程互斥。
                 processLock.Dispose();
             }
             catch
@@ -553,7 +558,7 @@ public sealed class AtomicInstallTransaction : IDisposable
             }
         }
 
-        TryDeleteFile(_lockPath);
+        AfterLockHandleClosedForTests?.Invoke(_lockPath);
         _inProcessLock.Release();
 
         if (!_parentExisted && !_targetExisted)
@@ -596,21 +601,6 @@ public sealed class AtomicInstallTransaction : IDisposable
         string key = OperatingSystem.IsWindows() ? targetPath.ToUpperInvariant() : targetPath;
         byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes(key));
         return Convert.ToHexString(digest, 0, 8).ToLowerInvariant();
-    }
-
-    private static void TryDeleteFile(string path)
-    {
-        try
-        {
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
-        }
-        catch
-        {
-            // 清理失败不影响事务结果；锁文件为隐藏临时文件，不承载业务数据。
-        }
     }
 
     private static void TryDeleteDirectory(string path)

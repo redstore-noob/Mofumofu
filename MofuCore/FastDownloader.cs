@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -38,6 +39,8 @@ public static class FastDownloader
     private const long MinSegmentedSize = SizeLimits.SegmentedDownloadMinimumBytes;
     private const int DefaultAttempts = 3;
     private const int MaxSegments = 8;
+    // 与半成品同目录的断点校验信息（ETag / Last-Modified）：续传时作为 If-Range 发出，远端变更即整份重下。
+    private const string ResumeStateSuffix = ".mofu-resume";
 
     private static readonly HttpClient Http = CreateHttpClient();
 
@@ -149,9 +152,10 @@ public static class FastDownloader
             string url = urls[urlIndex];
             if (urlIndex > 0)
             {
-                // 换源后旧镜像留下的半成品不再可信，整份清掉重来。
+                // 换源后旧镜像留下的半成品与校验信息不再可信，整份清掉重来。
                 DeleteFile(item.TargetPath);
                 DeleteParts(item.TargetPath);
+                DeleteResumeState(item.TargetPath);
             }
 
             for (var attempt = 1; attempt <= DefaultAttempts; attempt++)
@@ -226,6 +230,7 @@ public static class FastDownloader
                         throw new DownloadValidationException($"下载文件 SHA-512 校验失败：{item.TargetPath}");
                     }
 
+                    DeleteResumeState(item.TargetPath);
                     return;
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -244,6 +249,7 @@ public static class FastDownloader
                     {
                         DeleteFile(item.TargetPath);
                         DeleteParts(item.TargetPath);
+                        DeleteResumeState(item.TargetPath);
                     }
 
                     try
@@ -274,7 +280,16 @@ public static class FastDownloader
         long existing = File.Exists(targetPath) ? new FileInfo(targetPath).Length : 0;
 
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        if (existing > 0) request.Headers.Range = new RangeHeaderValue(existing, null);
+        if (existing > 0)
+        {
+            request.Headers.Range = new RangeHeaderValue(existing, null);
+            // 带上次响应的 ETag / Last-Modified：远端文件已变化时服务器应忽略 Range 返回 200 整包，
+            // 避免把旧文件前缀和新文件后缀拼成等长的损坏文件。
+            if (ReadResumeValidator(targetPath) is { } resumeValidator)
+            {
+                request.Headers.IfRange = resumeValidator;
+            }
+        }
 
         using HttpResponseMessage response = await SendAsync(request, guardRedirects, cancellationToken)
             .ConfigureAwait(false);
@@ -282,24 +297,31 @@ public static class FastDownloader
         if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
         {
             DeleteFile(targetPath);
+            DeleteResumeState(targetPath);
             throw new DownloadValidationException($"断点与远端文件不一致，已重置下载：{targetPath}");
         }
 
         response.EnsureSuccessStatusCode();
 
-        // 服务器忽略 Range 直接回整包时不能追加，否则会拼出坏文件。
+        // 服务器忽略 Range 直接回整包（含 If-Range 判定远端已变化返回 200）时不能追加，否则会拼出坏文件。
         bool append = existing > 0 && response.StatusCode == HttpStatusCode.PartialContent;
 
         // 206 也可能是服务端返回了错误区间（例如始终从 0 开始）；必须确认起点与本地文件长度一致，
         // 否则追加会把两段内容拼在一起，且无哈希/大小校验的调用方会接受损坏文件。
+        ContentRangeHeaderValue? contentRange = response.Content.Headers.ContentRange;
         if (append)
         {
-            ContentRangeHeaderValue? contentRange = response.Content.Headers.ContentRange;
             if (contentRange is null || !contentRange.HasRange || contentRange.From != existing)
             {
                 throw new DownloadValidationException(
                     $"断点续传的 Content-Range 起点与本地文件不一致：{targetPath}");
             }
+        }
+
+        // 续传必须来自同一份远端文件：校验值变化说明服务器未按 If-Range 处理或下载期间文件被替换。
+        if (!ObserveResumeValidator(targetPath, response, allowReplace: !append))
+        {
+            throw new DownloadValidationException($"远端文件在下载期间发生变化，已放弃拼接并重下：{targetPath}");
         }
 
         await using Stream source = await response.Content
@@ -334,6 +356,13 @@ public static class FastDownloader
         }
 
         await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
+
+        // 206 声明的区间终点必须与实际写出的字节数一致：连接提前结束留下的截断文件不能当作下载成功。
+        if (append && contentRange!.To is { } rangeEnd && total != rangeEnd + 1)
+        {
+            throw new DownloadValidationException(
+                $"断点续传返回长度与 Content-Range 不符：{targetPath}（{total} != {rangeEnd + 1}）");
+        }
     }
 
     private static async Task<bool> TryDownloadSegmentedAsync(
@@ -367,7 +396,7 @@ public static class FastDownloader
                 partPaths[i] = partPath;
 
                 int index = i;
-                tasks[i] = DownloadRangeAsync(url, partPath, start, end, onBytes, cancellationToken, pauseGate, budget, guardRedirects);
+                tasks[i] = DownloadRangeAsync(url, targetPath, partPath, start, end, onBytes, cancellationToken, pauseGate, budget, guardRedirects);
             }
 
             await Task.WhenAll(tasks).ConfigureAwait(false);
@@ -413,6 +442,7 @@ public static class FastDownloader
 
     private static async Task DownloadRangeAsync(
         string url,
+        string targetPath,
         string partPath,
         long start,
         long end,
@@ -442,6 +472,11 @@ public static class FastDownloader
         long from = start + existing;
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Range = new RangeHeaderValue(from, end);
+        // 分片同样带 If-Range：远端文件变化时服务器返回 200，本分片走 RangeNotSupported 回退整份重下。
+        if (ReadResumeValidator(targetPath) is { } rangeValidator)
+        {
+            request.Headers.IfRange = rangeValidator;
+        }
 
         using HttpResponseMessage response = await SendAsync(request, guardRedirects, cancellationToken)
             .ConfigureAwait(false);
@@ -458,6 +493,12 @@ public static class FastDownloader
             contentRange.From != from || contentRange.To != end)
         {
             throw new RangeNotSupportedException();
+        }
+
+        // 服务器无视 If-Range 仍返回 206 时，只要校验值变了就必须丢弃本次分片、整份重下。
+        if (!ObserveResumeValidator(targetPath, response, allowReplace: false))
+        {
+            throw new DownloadValidationException($"远端文件在下载期间发生变化：{targetPath}");
         }
 
         await using Stream source = await response.Content
@@ -535,6 +576,18 @@ public static class FastDownloader
                     hopRequest.Headers.Range.Ranges.Add(new RangeItemHeaderValue(item.From, item.To));
                 }
             }
+
+            if (template.Headers.IfRange is { } ifRange)
+            {
+                if (ifRange.EntityTag is { } entityTag)
+                {
+                    hopRequest.Headers.IfRange = new RangeConditionHeaderValue(entityTag);
+                }
+                else if (ifRange.Date is { } date)
+                {
+                    hopRequest.Headers.IfRange = new RangeConditionHeaderValue(date);
+                }
+            }
             HttpResponseMessage response = await ActiveGuardedHttp
                 .SendAsync(hopRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                 .ConfigureAwait(false);
@@ -547,6 +600,105 @@ public static class FastDownloader
                 continue;
             }
             return response;
+        }
+    }
+
+    /// <summary>断点校验信息文件路径（与目标半成品同目录，完成后删除）。</summary>
+    private static string ResumeStatePath(string targetPath) => targetPath + ResumeStateSuffix;
+
+    /// <summary>供调用方清理半成品时一并删除断点校验信息（取消/失败保留半成品以续传时不要调用）。</summary>
+    internal static void DeleteResumeArtifacts(string targetPath) => DeleteResumeState(targetPath);
+
+    private static void DeleteResumeState(string targetPath) => DeleteFile(ResumeStatePath(targetPath));
+
+    private static string? ReadResumeState(string targetPath)
+    {
+        try
+        {
+            string path = ResumeStatePath(targetPath);
+            if (!File.Exists(path)) return null;
+            string value = File.ReadAllText(path).Trim();
+            return value.Length == 0 ? null : value;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static RangeConditionHeaderValue? ReadResumeValidator(string targetPath)
+    {
+        string? value = ReadResumeState(targetPath);
+        if (string.IsNullOrEmpty(value)) return null;
+        try
+        {
+            if (value.StartsWith('"'))
+            {
+                return new RangeConditionHeaderValue(new EntityTagHeaderValue(value));
+            }
+
+            if (DateTimeOffset.TryParseExact(
+                    value, "R", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTimeOffset lastModified))
+            {
+                return new RangeConditionHeaderValue(lastModified);
+            }
+        }
+        catch (FormatException)
+        {
+        }
+
+        return null;
+    }
+
+    private static string? GetResponseValidator(HttpResponseMessage response)
+    {
+        // 弱 ETag 不能用于 If-Range（RFC 9110），退到 Last-Modified；两者都没有则无法做条件续传。
+        if (response.Headers.ETag is { IsWeak: false } etag && !string.IsNullOrWhiteSpace(etag.Tag))
+        {
+            return etag.Tag;
+        }
+
+        if (response.Content.Headers.LastModified is { } lastModified)
+        {
+            return lastModified.ToUniversalTime().ToString("R", CultureInfo.InvariantCulture);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 记录/核对本次响应携带的远端校验值。续传或分片响应（<paramref name="allowReplace"/> 为 false）
+    /// 发现校验值与已记录的不同，说明远端文件在下载期间被替换，返回 false 由调用方整份重下。
+    /// </summary>
+    private static bool ObserveResumeValidator(string targetPath, HttpResponseMessage response, bool allowReplace)
+    {
+        string? validator = GetResponseValidator(response);
+        if (validator is null) return true;
+
+        string? stored = ReadResumeState(targetPath);
+        bool changed = stored is not null && !string.Equals(stored, validator, StringComparison.Ordinal);
+        if (changed && !allowReplace) return false;
+
+        if (!string.Equals(stored, validator, StringComparison.Ordinal))
+        {
+            TryWriteResumeState(targetPath, validator);
+        }
+
+        return true;
+    }
+
+    private static void TryWriteResumeState(string targetPath, string validator)
+    {
+        string path = ResumeStatePath(targetPath);
+        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temp, validator);
+            File.Move(temp, path, overwrite: true);
+        }
+        catch
+        {
+            DeleteFile(temp);
         }
     }
 

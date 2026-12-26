@@ -798,6 +798,8 @@ public sealed class InstanceUpdate
                 {
                 }
             }
+
+            FastDownloader.DeleteResumeArtifacts(temporary);
         }
     }
 
