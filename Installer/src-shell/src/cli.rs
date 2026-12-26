@@ -347,9 +347,10 @@ fn run_uninstall(options: &CliOptions) -> i32 {
         installer::wait_for_process(pid);
     }
 
-    // 卸载项写在 HKLM（提权补写过 / 装进 Program Files）时同样需要管理员权限才能删掉
+    // 卸载项写在 HKLM（提权补写过 / 装进 Program Files）时同样需要管理员权限才能删掉。
+    // 只认 InstallLocation 指向本安装目录的 HKLM 记录：机器上别处残留的卸载项不该触发提权。
     let need_admin = !installer::skip_elevation()
-        && (installer::needs_elevation(&root) || installer::machine_uninstall_entry_exists());
+        && (installer::needs_elevation(&root) || installer::machine_uninstall_entry_matches(&root));
     if need_admin && !installer::is_elevated() {
         let arguments = uninstall_arguments(&root, std::process::id());
         return match installer::relaunch_elevated(&arguments, false) {

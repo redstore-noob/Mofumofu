@@ -36,6 +36,8 @@ pub const PORTABLE_FLAG_NAME: &str = "portable.flag";
 pub const INSTALL_MARKER_NAME: &str = ".nekosolo-installed";
 /// 安装阶段清单：失败/取消时按它回滚
 pub const STAGE_MARKER_NAME: &str = ".nekosolo-installing";
+/// 覆盖已有文件前的留底目录：回滚时据此还原旧版本，成功后删除
+const STAGE_BACKUP_NAME: &str = ".nekosolo-backup";
 
 /// 尾标魔数：`NKSOLO1` + 0x01
 const TRAILER_MAGIC: &[u8; 8] = b"NKSOLO1\x01";
@@ -765,8 +767,9 @@ pub fn install(
     let started = Instant::now();
     reset_cancel();
 
-    // 不做 canonicalize：目标目录可能还不存在，且 Windows 上会带上 \\?\ 前缀影响展示
-    let target = options.target_dir.clone();
+    // 不做 canonicalize：目标目录可能还不存在，且 Windows 上会带上 \\?\ 前缀影响展示；
+    // 只把正斜杠统一成反斜杠（快捷方式/内核等 Windows API 对正斜杠支持不一致）
+    let target = crate::installer::normalize_root(&options.target_dir);
 
     let mut report = SoloInstallReport {
         success: false,
@@ -775,7 +778,7 @@ pub fn install(
         warning: None,
         pack_id: String::new(),
         pack_name: String::new(),
-        install_dir: options.target_dir.to_string_lossy().to_string(),
+        install_dir: target.to_string_lossy().to_string(),
         file_count: 0,
         written_bytes: 0,
         elapsed_ms: 0,
@@ -929,13 +932,13 @@ fn install_steps(
     step = SoloStep::Config;
     progress!(0.0, "");
     let config_path = target.join(CONFIG_FILE_NAME);
-    tracker.track(&config_path);
+    tracker.preserve(&config_path);
     write_solo_json(&config_path, &manifest, options)?;
     log_lines.push(format!("config: {}", config_path.display()));
 
     if options.portable {
         let flag = target.join(PORTABLE_FLAG_NAME);
-        tracker.track(&flag);
+        tracker.preserve(&flag);
         std::fs::write(&flag, b"").map_err(|e| format!("写入便携模式标记失败：{e}"))?;
         log_lines.push(format!("config: {}", flag.display()));
     }
@@ -989,7 +992,7 @@ fn install_steps(
     step = SoloStep::Finish;
     progress!(0.0, "");
     let marker_path = target.join(INSTALL_MARKER_NAME);
-    tracker.track(&marker_path);
+    tracker.preserve(&marker_path);
     write_install_marker(&marker_path, &manifest, started)?;
     log_lines.push(format!("marker: {}", marker_path.display()));
 
@@ -1152,20 +1155,70 @@ fn verify_entries<R: Read + Seek>(
     Ok(())
 }
 
-/// 条目路径合法性：拒绝绝对路径、盘符、.. 段与控制字符
+/// 条目路径合法性：拒绝绝对路径、盘符、.. 段、控制字符、保留设备名与结尾点/空格
 fn check_entry_name(name: &str) -> Result<(), String> {
     let normalized = name.replace('\\', "/");
+    // 目录条目以 / 结尾（用 zip/7-Zip 打的包常带这种条目），解压阶段会跳过它；
+    // 这里只去掉末尾这一个分隔符，中间的空段（"files//x"）仍然非法
+    let normalized = normalized.strip_suffix('/').unwrap_or(&normalized);
     if normalized.is_empty()
         || normalized.starts_with('/')
         || normalized.contains(':')
-        || normalized
-            .split('/')
-            .any(|part| part == ".." || part == ".")
         || normalized.chars().any(|ch| ch.is_control())
     {
         return Err(format!("整合包条目路径非法：{name}"));
     }
+    for part in normalized.split('/') {
+        if part.is_empty() || part == ".." || part == "." {
+            return Err(format!("整合包条目路径非法：{name}"));
+        }
+        // Windows 会悄悄吞掉结尾的点与空格（"a." 与 "a" 是同一个文件），
+        // 保留设备名（CON/NUL/COM1…）会打开设备而不是普通文件，都会让解压落到意料之外的地方。
+        if part.ends_with('.') || part.ends_with(' ') {
+            return Err(format!(
+                "整合包条目路径非法（结尾的点或空格会被 Windows 吞掉）：{name}"
+            ));
+        }
+        if is_windows_reserved_name(part) {
+            return Err(format!("整合包条目路径非法（Windows 保留设备名）：{name}"));
+        }
+    }
     Ok(())
+}
+
+/// Windows 保留设备名：主名（第一个点之前、去掉尾随空格）忽略大小写匹配
+fn is_windows_reserved_name(part: &str) -> bool {
+    let stem = part
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(' ')
+        .to_ascii_uppercase();
+    matches!(
+        stem.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
 }
 
 /// 找到启动器所在的前缀：新包用 files/，旧包用 overrides/
@@ -1209,7 +1262,7 @@ fn extract_prefix<R: Read + Seek>(
             .by_index(i)
             .map_err(|e| format!("读取整合包条目失败：{e}"))?;
         let name = entry.name().replace('\\', "/");
-        if !name.starts_with(prefix) || name.ends_with('/') {
+        if !has_prefix_ignore_ascii_case(&name, prefix) || name.ends_with('/') {
             continue;
         }
         let size = entry.size();
@@ -1238,13 +1291,21 @@ fn extract_prefix<R: Read + Seek>(
         let mut entry = archive
             .by_index(index)
             .map_err(|e| format!("读取整合包条目失败：{e}"))?;
-        let name = entry.name().to_string();
+        let name = entry.name().replace('\\', "/");
+        if !has_prefix_ignore_ascii_case(&name, prefix) {
+            continue;
+        }
+        // 按 ASCII 前缀长度切片：前缀不区分大小写但字节数不变，边界安全
         let relative = name[prefix.len()..].replace('/', "\\");
         let destination = safe_combine(target_root, &relative)?;
         if let Some(parent) = destination.parent() {
             std::fs::create_dir_all(parent)
                 .map_err(|e| format!("无法创建目录 {}：{e}", parent.display()))?;
         }
+
+        // 先登记并备份旧文件再写：写到一半失败（磁盘满、被占用）时目标路径已在清单里，
+        // 回滚能删掉半成品；覆盖已有文件则能把旧版本还原回来。
+        tracker.preserve(&destination);
 
         let mut output = File::create(&destination)
             .map_err(|e| format!("无法写入 {}：{e}", destination.display()))?;
@@ -1254,7 +1315,6 @@ fn extract_prefix<R: Read + Seek>(
             .flush()
             .map_err(|e| format!("写入 {} 失败：{e}", destination.display()))?;
 
-        tracker.track(&destination);
         written += copied;
         count += 1;
         emit_progress(
@@ -1270,9 +1330,17 @@ fn extract_prefix<R: Read + Seek>(
     Ok((count, written))
 }
 
+/// 前缀匹配不区分 ASCII 大小写（清单/解压对 Files/、Minecraft/、JRE/ 等大小写一致）
+fn has_prefix_ignore_ascii_case(name: &str, prefix: &str) -> bool {
+    name.len() >= prefix.len()
+        && name.is_char_boundary(prefix.len())
+        && name.as_bytes()[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes())
+}
+
 /// 拼接目标路径并断言没有越界
 fn safe_combine(root: &Path, relative: &str) -> Result<PathBuf, String> {
     let mut full = root.to_path_buf();
+    let mut first = true;
     for part in relative.split(['\\', '/']) {
         if part.is_empty() || part == "." {
             continue;
@@ -1280,6 +1348,11 @@ fn safe_combine(root: &Path, relative: &str) -> Result<PathBuf, String> {
         if part == ".." {
             return Err(format!("整合包条目路径越界：{relative}"));
         }
+        // 安装器自己的阶段清单 / 备份目录 / 完成标记是保留名，整合包条目不能覆盖或借用
+        if first && part.to_ascii_lowercase().starts_with(".nekosolo-") {
+            return Err(format!("整合包条目使用了安装器保留名：{relative}"));
+        }
+        first = false;
         full.push(part);
     }
     // 词法兜底：拼接结果必须仍在根目录内（根目录自身要带分隔符，避免 C:\a 匹配 C:\ab）
@@ -1400,14 +1473,17 @@ fn escape_marker_value(value: &str) -> String {
 /// 安装阶段清单：实时记录本次写出的相对路径
 struct StageTracker {
     marker_path: PathBuf,
+    /// 覆盖已有文件前的留底目录：失败/取消时按清单还原旧版本
+    backup_dir: PathBuf,
     root: PathBuf,
     file: Option<File>,
 }
 
 impl StageTracker {
-    /// 准备阶段清单：先清理上次异常退出留下的残留，再打开一个空清单
+    /// 准备阶段清单：先清理上次异常退出留下的残留（有备份就还原），再打开一个空清单
     fn prepare(root: &Path, log_lines: &mut Vec<String>) -> Result<Self, String> {
         let marker_path = root.join(STAGE_MARKER_NAME);
+        let backup_dir = root.join(STAGE_BACKUP_NAME);
         if marker_path.is_file() {
             let mut cleaned = 0;
             if let Ok(text) = std::fs::read_to_string(&marker_path) {
@@ -1416,7 +1492,7 @@ impl StageTracker {
                     if relative.is_empty() {
                         continue;
                     }
-                    if delete_tracked(root, relative) {
+                    if restore_or_delete(root, &backup_dir, relative) {
                         cleaned += 1;
                     }
                 }
@@ -1428,68 +1504,124 @@ impl StageTracker {
             }
             let _ = std::fs::remove_file(&marker_path);
         }
+        // 没有清单的备份目录说明不了改过哪些文件，直接清掉残留
+        if backup_dir.exists() {
+            let _ = std::fs::remove_dir_all(&backup_dir);
+        }
 
         std::fs::create_dir_all(root).map_err(|e| format!("无法创建安装目录：{e}"))?;
         let file = File::create(&marker_path)
             .map_err(|e| format!("无法创建阶段清单 {}：{e}", marker_path.display()))?;
         Ok(Self {
             marker_path,
+            backup_dir,
             root: root.to_path_buf(),
             file: Some(file),
         })
     }
 
-    /// 登记一个已写出的文件
-    fn track(&mut self, path: &Path) {
+    /// 写出文件之前调用：登记路径；目标位置已有旧文件时先挪进备份目录留底。
+    /// 之后写入失败、被取消或后续步骤失败时，回滚会把旧文件还原回原位。
+    fn preserve(&mut self, path: &Path) {
+        let Some(relative) = self.relative_of(path) else {
+            return;
+        };
+        if path.is_file() {
+            if let Ok(backup) = safe_combine(&self.backup_dir, &relative) {
+                if !backup.is_file() {
+                    if let Some(parent) = backup.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    if std::fs::rename(path, &backup).is_err() {
+                        // 挪不动（被占用 / 跨卷）就复制一份留底
+                        if std::fs::copy(path, &backup).is_err() {
+                            let _ = std::fs::remove_file(&backup);
+                        }
+                    }
+                }
+            }
+        }
+        self.append_record(&relative);
+    }
+
+    fn relative_of(&self, path: &Path) -> Option<String> {
+        let relative = path
+            .strip_prefix(&self.root)
+            .ok()?
+            .to_string_lossy()
+            .to_string();
+        // 不在安装目录内（如桌面快捷方式）或根目录自身不纳入回滚范围
+        if relative.is_empty() {
+            None
+        } else {
+            Some(relative)
+        }
+    }
+
+    fn append_record(&mut self, relative: &str) {
         let Some(file) = self.file.as_mut() else {
             return;
         };
-        let relative = match path.strip_prefix(&self.root) {
-            Ok(value) => value.to_string_lossy().to_string(),
-            // 不在安装目录内（如桌面快捷方式）不纳入回滚范围
-            Err(_) => return,
-        };
-        if relative.is_empty() {
-            return;
-        }
         let _ = writeln!(file, "{relative}");
         let _ = file.flush();
     }
 
-    /// 安装成功：删除阶段清单
+    /// 安装成功：删除阶段清单与备份
     fn finish(&mut self) {
         self.file = None;
         let _ = std::fs::remove_file(&self.marker_path);
+        let _ = std::fs::remove_dir_all(&self.backup_dir);
     }
 
-    /// 安装失败或取消：按清单删除本次写出的文件
+    /// 安装失败或取消：按清单还原旧文件 / 删除本次新写出的文件
     fn rollback(&mut self, log_lines: &mut Vec<String>) {
         self.file = None;
-        let mut removed = 0;
+        let mut cleaned = 0;
         if let Ok(text) = std::fs::read_to_string(&self.marker_path) {
             for line in text.lines() {
                 let relative = line.trim();
                 if relative.is_empty() {
                     continue;
                 }
-                if delete_tracked(&self.root, relative) {
-                    removed += 1;
+                if restore_or_delete(&self.root, &self.backup_dir, relative) {
+                    cleaned += 1;
                 }
             }
         }
         let _ = std::fs::remove_file(&self.marker_path);
-        if removed > 0 {
-            log_lines.push(format!("cleanup: 已回滚 {removed} 个文件"));
+        let _ = std::fs::remove_dir_all(&self.backup_dir);
+        if cleaned > 0 {
+            log_lines.push(format!("cleanup: 已回滚 {cleaned} 个文件"));
         }
     }
 }
 
-/// 删除清单里的一个相对路径文件：先断言仍落在安装目录内
-fn delete_tracked(root: &Path, relative: &str) -> bool {
-    let full = match safe_combine(root, relative) {
-        Ok(value) => value,
-        Err(_) => return false,
+/// 回滚清单里的一个相对路径：有备份就删掉本次写出的文件并把旧文件放回原位，
+/// 没有备份则删除本次新写出的文件。返回是否处理成功。
+fn restore_or_delete(root: &Path, backup_dir: &Path, relative: &str) -> bool {
+    let Ok(full) = safe_combine(root, relative) else {
+        return false;
     };
+    let backup = safe_combine(backup_dir, relative)
+        .ok()
+        .filter(|path| path.is_file());
+    if let Some(backup) = backup {
+        if full.is_file() {
+            let _ = std::fs::remove_file(&full);
+        }
+        if let Some(parent) = full.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if std::fs::rename(&backup, &full).is_ok() {
+            return true;
+        }
+        // 跨卷等情况 rename 失败：复制回原位再删备份
+        if std::fs::copy(&backup, &full).is_ok() {
+            let _ = std::fs::remove_file(&backup);
+            return true;
+        }
+        return false;
+    }
     if !full.is_file() {
         return false;
     }
@@ -2156,8 +2288,8 @@ mod tests {
         let mut logs: Vec<String> = Vec::new();
         let mut tracker = StageTracker::prepare(&root, &mut logs).expect("准备阶段清单失败");
         let written = root.join("written.txt");
+        tracker.preserve(&written);
         std::fs::write(&written, b"x").expect("写入文件失败");
-        tracker.track(&written);
         assert!(
             root.join(".nekosolo-installing").is_file(),
             "阶段清单应当存在"
@@ -2414,6 +2546,239 @@ mod tests {
             value["UpdateLink"],
             serde_json::json!("https://example.com/pack")
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extract_prefix_matches_case_and_separators() {
+        // Windows 上打的包可能是 Files/、Minecraft/、JRE/ 或反斜杠分隔：
+        // launcher_prefix 已经不区分大小写，解压也必须一致，否则校验通过却一个文件都释放不出来
+        let dir = temp_dir("mixed-case");
+        let package = write_package(
+            &dir,
+            &[
+                ("manifest.json", MANIFEST.as_bytes()),
+                ("Files/Mofumofu.Launcher.exe", b"launcher"),
+                ("Minecraft/versions/demo/demo.json", b"{}"),
+                ("JRE/bin/java.exe", b"java"),
+            ],
+        );
+        let target = dir.join("install");
+        let report = install(&options(&target, &package), &mut |_| {});
+        assert!(
+            report.success,
+            "大小写不同的包应当安装成功：{}",
+            report.message
+        );
+        assert!(target.join("Mofumofu.Launcher.exe").is_file());
+        assert!(target.join(".minecraft/versions/demo/demo.json").is_file());
+        assert!(target.join(".minecraft/runtime/jre/bin/java.exe").is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn entry_names_reject_windows_quirks() {
+        // Windows 保留设备名与结尾点/空格：解压会落到设备或其他文件上，必须整包拒绝
+        for bad in [
+            "files/CON",
+            "files/nul.txt",
+            "files/COM1",
+            "files/LPT9.log",
+            "files/aux ",
+            "files/foo.",
+            "files/foo ",
+            "files/sub/CON/x.txt",
+        ] {
+            assert!(
+                check_entry_name(bad).is_err(),
+                "应当拒绝 Windows 特殊路径：{bad}"
+            );
+        }
+        for good in ["files/console.txt", "files/.hidden", "files/.minecraft/x"] {
+            assert!(check_entry_name(good).is_ok(), "不应误伤：{good}");
+        }
+    }
+
+    #[test]
+    fn entry_names_accept_directory_entries() {
+        // 目录条目（以 / 结尾）在解压时会被跳过，校验不能当成非法路径整包拒绝
+        for good in ["files/", "Files/sub/", "files\\sub\\"] {
+            assert!(check_entry_name(good).is_ok(), "目录条目不应被拒绝：{good}");
+        }
+        // 只放行末尾一个分隔符，中间空段与根目录仍然非法
+        for bad in ["files//sub", "files//", "/"] {
+            assert!(check_entry_name(bad).is_err(), "应当拒绝：{bad}");
+        }
+    }
+
+    #[test]
+    fn install_accepts_package_with_directory_entries() {
+        use zip::write::SimpleFileOptions;
+
+        let dir = temp_dir("dir-entries");
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        writer
+            .add_directory("Files/", SimpleFileOptions::default())
+            .expect("写入目录条目失败");
+        writer
+            .add_directory("Files/sub/", SimpleFileOptions::default())
+            .expect("写入目录条目失败");
+        for (name, data) in [
+            ("manifest.json", MANIFEST.as_bytes()),
+            ("Files/Mofumofu.Launcher.exe", b"launcher".as_slice()),
+        ] {
+            writer
+                .start_file(name, SimpleFileOptions::default())
+                .expect("写入条目失败");
+            writer.write_all(data).expect("写入条目内容失败");
+        }
+        let bytes = writer.finish().expect("结束 ZIP 失败").into_inner();
+        let package = dir.join("pack.zip");
+        std::fs::write(&package, bytes).expect("写入 ZIP 失败");
+
+        let target = dir.join("install");
+        let report = install(&options(&target, &package), &mut |_| {});
+        assert!(
+            report.success,
+            "带目录条目的包应当安装成功：{}",
+            report.message
+        );
+        assert!(target.join("Mofumofu.Launcher.exe").is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn safe_combine_rejects_installer_reserved_names() {
+        let root = Path::new("inst");
+        for reserved in [
+            ".nekosolo-backup",
+            ".nekosolo-backup/x.bin",
+            ".nekosolo-installing",
+            ".nekosolo-installed",
+            ".NEKOSOLO-BACKUP/x",
+        ] {
+            assert!(
+                safe_combine(root, reserved).is_err(),
+                "整合包条目不能占用安装器保留名：{reserved}"
+            );
+        }
+        assert!(safe_combine(root, ".minecraft/versions/a.json").is_ok());
+        assert!(safe_combine(root, "sub/.nekosolo-backup").is_ok());
+    }
+
+    #[test]
+    fn rollback_restores_overwritten_files() {
+        let dir = temp_dir("restore");
+        let root = dir.join("install");
+        std::fs::create_dir_all(&root).expect("创建目录失败");
+        let existing = root.join("keep.txt");
+        let created = root.join("new.txt");
+        std::fs::write(&existing, b"old").expect("写入旧文件失败");
+
+        let mut logs: Vec<String> = Vec::new();
+        let mut tracker = StageTracker::prepare(&root, &mut logs).expect("准备阶段清单失败");
+
+        // 覆盖已有文件：旧内容先留底，回滚要还原而不是删掉
+        tracker.preserve(&existing);
+        std::fs::write(&existing, b"new").expect("覆盖文件失败");
+        // 新文件：回滚直接删掉
+        tracker.preserve(&created);
+        std::fs::write(&created, b"fresh").expect("写入新文件失败");
+
+        tracker.rollback(&mut logs);
+        assert_eq!(
+            std::fs::read(&existing).expect("旧文件应当还在"),
+            b"old",
+            "覆盖失败回滚必须还原旧版本内容"
+        );
+        assert!(!created.exists(), "本次新建的文件应当被删掉");
+        assert!(!root.join(STAGE_MARKER_NAME).exists());
+        assert!(!root.join(STAGE_BACKUP_NAME).exists(), "备份目录必须清理");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn failed_update_restores_previous_files() {
+        // 模拟覆盖更新中途失败：旧版本文件不能被回滚删掉
+        let dir = temp_dir("failed-update");
+        let package = write_package(
+            &dir,
+            &[
+                ("manifest.json", MANIFEST.as_bytes()),
+                ("files/Mofumofu.Launcher.exe", b"new-launcher"),
+                ("files/boom.txt", b"new"),
+            ],
+        );
+        let target = dir.join("install");
+        std::fs::create_dir_all(&target).expect("创建目录失败");
+        std::fs::write(target.join("Mofumofu.Launcher.exe"), b"old-launcher")
+            .expect("写旧文件失败");
+        std::fs::write(target.join("solo.json"), b"old-config").expect("写旧配置失败");
+        // 用目录占住目标文件名，让解压这一步必然失败
+        std::fs::create_dir_all(target.join("boom.txt")).expect("创建占位目录失败");
+
+        let report = install(&options(&target, &package), &mut |_| {});
+        assert!(!report.success, "解压失败时安装必须失败");
+        assert_eq!(
+            std::fs::read(target.join("Mofumofu.Launcher.exe")).expect("旧启动器应当被还原"),
+            b"old-launcher"
+        );
+        assert_eq!(
+            std::fs::read(target.join("solo.json")).expect("旧配置不应被改动"),
+            b"old-config"
+        );
+        assert!(target.join("boom.txt").is_dir(), "占位目录不应被删");
+        assert!(!target.join(STAGE_MARKER_NAME).exists());
+        assert!(!target.join(STAGE_BACKUP_NAME).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn prepare_recovers_from_a_crashed_install() {
+        // 上次安装中途崩溃（阶段清单与备份都还在）：下一次安装开始时先还原旧文件
+        let dir = temp_dir("crash-recover");
+        let root = dir.join("install");
+        std::fs::create_dir_all(&root).expect("创建目录失败");
+        let existing = root.join("keep.txt");
+        std::fs::write(&existing, b"old").expect("写入旧文件失败");
+
+        let mut logs: Vec<String> = Vec::new();
+        {
+            let mut crashed = StageTracker::prepare(&root, &mut logs).expect("准备阶段清单失败");
+            crashed.preserve(&existing);
+            std::fs::write(&existing, b"half-written").expect("覆盖文件失败");
+            // 模拟进程崩溃：不调用 finish/rollback，清单与备份原样留在磁盘上
+            drop(crashed);
+        }
+
+        let mut next = StageTracker::prepare(&root, &mut logs).expect("恢复准备失败");
+        assert_eq!(std::fs::read(&existing).expect("旧文件应当被还原"), b"old");
+        assert!(!root.join(STAGE_BACKUP_NAME).exists());
+        next.finish();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn install_normalizes_forward_slash_target() {
+        // 界面允许输入 C:/... 形式的目录，落盘前必须统一成反斜杠
+        let dir = temp_dir("slash-target");
+        let package = write_package(
+            &dir,
+            &[
+                ("manifest.json", MANIFEST.as_bytes()),
+                ("files/Mofumofu.Launcher.exe", b"launcher"),
+            ],
+        );
+        let target = dir.join("install slash");
+        let slash_target = PathBuf::from(target.to_string_lossy().replace('\\', "/"));
+        let report = install(&options(&slash_target, &package), &mut |_| {});
+        assert!(
+            report.success,
+            "正斜杠目标目录应当能安装：{}",
+            report.message
+        );
+        assert!(target.join("Mofumofu.Launcher.exe").is_file());
+        assert_eq!(report.install_dir, target.to_string_lossy());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

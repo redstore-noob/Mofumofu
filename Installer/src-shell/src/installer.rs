@@ -171,7 +171,7 @@ const COPY_PERCENT_END: u8 = 60;
 pub fn default_install_path() -> String {
     // 默认按用户安装：%LOCALAPPDATA%\Programs 不需要管理员权限，也就不会弹 UAC。
     // 想给所有用户装，用户自己在界面里把路径改成 Program Files，安装器到那时才申请提权。
-    if let Some(home) = std::env::var_os("LOCALAPPDATA") {
+    if let Some(home) = std::env::var_os("LOCALAPPDATA").filter(|value| !value.is_empty()) {
         return PathBuf::from(home)
             .join("Programs")
             .join(CONFIG.name)
@@ -182,7 +182,10 @@ pub fn default_install_path() -> String {
 }
 
 fn program_files_dir() -> Option<PathBuf> {
-    std::env::var_os("ProgramFiles").map(PathBuf::from)
+    // 空值会让 starts_with 对任何路径都为真，整台机器都会被误判成机器级安装
+    std::env::var_os("ProgramFiles")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
 }
 
 /// 探测目录是否可写：建一个临时目录再删掉，失败即视为不可写
@@ -209,7 +212,7 @@ pub fn install(
     options: InstallOptions,
     on_progress: &mut dyn FnMut(ProgressPayload),
 ) -> InstallReport {
-    let root = PathBuf::from(target_dir);
+    let root = normalize_root(Path::new(target_dir));
 
     on_progress(ProgressPayload {
         percent: 5,
@@ -335,6 +338,20 @@ fn fail(message: String) -> InstallReport {
 
 fn ensure_directory(path: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(path)
+}
+
+/// 统一路径分隔符：界面与命令行允许用户输入 `C:/Program Files/Mofumofu` 这样的正斜杠路径，
+/// 而 NSIS 内核的 SetOutPath 不认正斜杠（会直接以退出码 2 失败），cmd 自删除也一样。
+/// 所有目录落盘前先转成 Windows 原生反斜杠。
+pub(crate) fn normalize_root(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let text = path.to_string_lossy();
+        if text.contains('/') {
+            return PathBuf::from(text.replace('/', "\\"));
+        }
+    }
+    path.to_path_buf()
 }
 
 /// 内嵌载荷里的单个文件
@@ -464,10 +481,15 @@ fn remove_stale_files(root: &Path, old: &[String], new: &[String]) -> usize {
     if old.is_empty() {
         return 0;
     }
-    let keep: std::collections::HashSet<&str> = new.iter().map(|s| s.as_str()).collect();
+    // Windows 文件系统不区分大小写：旧清单写 A.dll、新清单写 a.dll 时它们是同一个文件，
+    // 按大小写敏感比较会把刚装好的新文件当成「旧版本残留」删掉，启动器直接坏掉。
+    let keep: std::collections::HashSet<String> = new
+        .iter()
+        .map(|rel| rel.replace('\\', "/").to_lowercase())
+        .collect();
     let mut removed = 0;
     for rel in old {
-        if keep.contains(rel.as_str()) || is_protected(rel) {
+        if is_protected(rel) || keep.contains(&rel.replace('\\', "/").to_lowercase()) {
             continue;
         }
         let Some(path) = safe_relative_path(rel) else {
@@ -518,6 +540,8 @@ fn prune_empty_dirs(root: &Path) {
 /// 有文件删不掉（多半是启动器还开着）时整体失败并保留清单与卸载程序，
 /// 用户关掉程序后可以再点一次卸载。
 pub fn uninstall(root: &Path, on_progress: &mut dyn FnMut(ProgressPayload)) -> InstallReport {
+    let root = normalize_root(root);
+    let root = root.as_path();
     on_progress(ProgressPayload {
         percent: 5,
         message: "读取安装记录…".into(),
@@ -537,7 +561,7 @@ pub fn uninstall(root: &Path, on_progress: &mut dyn FnMut(ProgressPayload)) -> I
     let mut locked = Vec::new();
     for rel in &manifest.files {
         // 卸载程序自己正在运行，交给最后的自删除脚本处理
-        if rel == UNINSTALLER_NAME {
+        if rel.eq_ignore_ascii_case(UNINSTALLER_NAME) {
             continue;
         }
         let Some(path) = safe_relative_path(rel) else {
@@ -574,7 +598,7 @@ pub fn uninstall(root: &Path, on_progress: &mut dyn FnMut(ProgressPayload)) -> I
         percent: 78,
         message: "移除卸载信息…".into(),
     });
-    remove_uninstall_entry();
+    remove_uninstall_entry(root);
 
     let _ = std::fs::remove_file(manifest_path(root));
     prune_empty_dirs(root);
@@ -911,11 +935,7 @@ fn launch_deelevated(exe: &Path, working_dir: &Path, arguments: &[String]) -> Re
 /// 用系统默认浏览器打开链接（整合包更新地址）。只接受 http/https，
 /// 免得清单里的任意字符串被当成命令或本地路径执行。
 pub fn open_url(url: &str) -> Result<(), String> {
-    let trimmed = url.trim();
-    let lower = trimmed.to_ascii_lowercase();
-    if !(lower.starts_with("http://") || lower.starts_with("https://")) {
-        return Err("更新链接必须是 http/https 地址".to_string());
-    }
+    let trimmed = validate_update_url(url)?;
 
     // explorer.exe 会按当前登录用户的令牌打开默认浏览器，提权进程也不会把浏览器带成管理员
     std::process::Command::new("explorer.exe")
@@ -923,6 +943,33 @@ pub fn open_url(url: &str) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|e| format!("打开链接失败：{}", e))
+}
+
+/// 校验更新链接并返回去掉首尾空白的地址。
+///
+/// 只接受干净的 http/https 地址：清单来自整合包作者，空白、引号、控制字符或
+/// 命令行元字符可能被 explorer.exe 当成参数分隔或命令行开关，不能原样交出去。
+fn validate_update_url(url: &str) -> Result<&str, String> {
+    let trimmed = url.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    let scheme_len = if lower.starts_with("https://") {
+        "https://".len()
+    } else if lower.starts_with("http://") {
+        "http://".len()
+    } else {
+        return Err("更新链接必须是 http/https 地址".to_string());
+    };
+    if trimmed.len() <= scheme_len {
+        return Err("更新链接缺少主机名".to_string());
+    }
+    if trimmed.chars().any(|ch| {
+        ch.is_control()
+            || ch.is_whitespace()
+            || matches!(ch, '"' | '\'' | '\\' | '<' | '>' | '|' | '^' | '`')
+    }) {
+        return Err("更新链接包含非法字符".to_string());
+    }
+    Ok(trimmed)
 }
 
 /// 等待指定进程退出。
@@ -1149,18 +1196,51 @@ pub fn relaunch_elevated_wait(arguments: &str, show_window: bool) -> Result<i32,
     }
 }
 
+/// 词法归一化路径：解析 `.` 与 `..`（不访问文件系统，目录可以还不存在）
+fn lexical_normalize(path: &Path) -> PathBuf {
+    use std::path::Component;
+
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => match out.components().next_back() {
+                Some(Component::Normal(_)) => {
+                    out.pop();
+                }
+                // 根目录之上没有上一级，留在根上
+                Some(Component::RootDir | Component::Prefix(_)) => {}
+                _ => out.push(".."),
+            },
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+/// path 是否位于 base 之下：先词法归一化（`..` 不能把 Program Files 变成别处，也不能反过来），
+/// 再按路径分量不区分大小写比较，避免 "Program FilesX" 被当成在 Program Files 下。
+fn path_starts_with_dir(path: &Path, base: &Path) -> bool {
+    fn parts(path: &Path) -> Vec<String> {
+        lexical_normalize(path)
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().to_lowercase())
+            .collect()
+    }
+
+    let base_parts = parts(base);
+    if base_parts.is_empty() {
+        return false;
+    }
+    parts(path).starts_with(&base_parts)
+}
+
 #[cfg(windows)]
 fn is_under_program_files(path: &Path) -> bool {
     let Some(pf) = program_files_dir() else {
         return false;
     };
-
-    // Windows 路径不区分大小写：用户手输 c:\program files\Mofumofu 也必须算机器级安装，
-    // 否则会写进 HKCU 与个人桌面，装出来的并不是机器级。
-    // 先统一成小写再按路径分量比较，避免 "Program FilesX" 被误判成在 Program Files 下。
-    let pf_lower = PathBuf::from(pf.to_string_lossy().to_lowercase());
-    let path_lower = PathBuf::from(path.to_string_lossy().to_lowercase());
-    path_lower.starts_with(&pf_lower)
+    path_starts_with_dir(path, &pf)
 }
 
 #[cfg(not(windows))]
@@ -1177,25 +1257,68 @@ fn uninstall_subkey() -> String {
     )
 }
 
-/// 删除卸载注册项。两个 hive 都试一遍：安装时可能写的是 HKCU 也可能是 HKLM
+/// 归一化目录字符串用于注册表 InstallLocation 比较：正反斜杠等价、解析 `.`/`..`、
+/// 去掉尾随分隔符、忽略大小写。与 Installer/nsis/path_helpers.nsh 的规则保持一致。
+fn normalize_install_dir(raw: &str) -> String {
+    let replaced = raw.trim().replace('/', "\\");
+    if replaced.is_empty() {
+        return String::new();
+    }
+    let has_root = replaced.starts_with('\\');
+    let mut parts: Vec<&str> = Vec::new();
+    for part in replaced.split('\\') {
+        match part {
+            "" | "." => {}
+            ".." => match parts.last() {
+                Some(last) if *last != ".." && !last.ends_with(':') => {
+                    parts.pop();
+                }
+                Some(_) => {}
+                None if !has_root => parts.push(".."),
+                None => {}
+            },
+            other => parts.push(other),
+        }
+    }
+    let mut text = parts.join("\\");
+    if has_root {
+        text.insert(0, '\\');
+    }
+    text.to_lowercase()
+}
+
+/// 注册表里的 InstallLocation 是否指向 root 这个安装目录
+fn same_install_dir(install_location: &str, root: &Path) -> bool {
+    let left = normalize_install_dir(install_location);
+    !left.is_empty() && left == normalize_install_dir(&root.to_string_lossy())
+}
+
+/// 只删除指向本次安装目录的卸载注册项。
+///
+/// 两个 hive 都看一遍（安装时可能写的是 HKCU 也可能是 HKLM），但机器上可能残留
+/// 另一次安装（或测试）的条目，不能把别人的「应用和功能」记录一起删掉。
 #[cfg(windows)]
-fn remove_uninstall_entry() {
+fn remove_uninstall_entry(root: &Path) {
     use windows::Win32::System::Registry::{RegDeleteTreeW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 
     let wide = to_wide(&uninstall_subkey());
-    unsafe {
-        for hive in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
-            let code = RegDeleteTreeW(hive, windows::core::PCWSTR(wide.as_ptr()));
-            // 键本来就不存在（装到另一个 hive / 已经被删过）不算失败
-            if code.0 != 0 && code.0 != 2 {
-                eprintln!("[installer] 无法删除卸载注册项（错误码 {}）", code.0);
-            }
+    for hive in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
+        let Some(location) = read_install_location(hive) else {
+            continue;
+        };
+        if !same_install_dir(&location, root) {
+            continue;
+        }
+        let code = unsafe { RegDeleteTreeW(hive, windows::core::PCWSTR(wide.as_ptr())) };
+        // 键本来就不存在（已经被删过）不算失败
+        if code.0 != 0 && code.0 != 2 {
+            eprintln!("[installer] 无法删除卸载注册项（错误码 {}）", code.0);
         }
     }
 }
 
 #[cfg(not(windows))]
-fn remove_uninstall_entry() {}
+fn remove_uninstall_entry(_root: &Path) {}
 
 #[cfg(windows)]
 fn remove_shortcuts() {
@@ -1225,35 +1348,19 @@ fn remove_shortcuts() {
 #[cfg(not(windows))]
 fn remove_shortcuts() {}
 
-/// 卸载注册项是否写在 HKLM（提权补写或装进 Program Files 时会这样）。
-/// 读 HKLM 普通用户也有权限，用它决定卸载时要不要提权。
+/// 机器级卸载项（HKLM）是否指向 root 这个安装目录。
+/// 读 HKLM 普通用户也有权限，用它决定卸载时要不要提权；
+/// 只认 InstallLocation 对得上的条目，别处残留的机器级记录不该让用户级卸载也弹 UAC。
 #[cfg(windows)]
-pub fn machine_uninstall_entry_exists() -> bool {
-    use windows::Win32::System::Registry::{
-        RegCloseKey, RegOpenKeyExW, HKEY, HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE,
-    };
+pub fn machine_uninstall_entry_matches(root: &Path) -> bool {
+    use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 
-    let wide = to_wide(&uninstall_subkey());
-    unsafe {
-        let mut key = HKEY::default();
-        let code = RegOpenKeyExW(
-            HKEY_LOCAL_MACHINE,
-            windows::core::PCWSTR(wide.as_ptr()),
-            None,
-            KEY_QUERY_VALUE,
-            &mut key,
-        );
-        if code.0 == 0 {
-            let _ = RegCloseKey(key);
-            true
-        } else {
-            false
-        }
-    }
+    read_install_location(HKEY_LOCAL_MACHINE)
+        .is_some_and(|location| same_install_dir(&location, root))
 }
 
 #[cfg(not(windows))]
-pub fn machine_uninstall_entry_exists() -> bool {
+pub fn machine_uninstall_entry_matches(_root: &Path) -> bool {
     false
 }
 
@@ -1341,7 +1448,7 @@ fn read_install_location(hive: windows::Win32::System::Registry::HKEY) -> Option
 /// 默认安装目录候选：%LOCALAPPDATA%\Programs\Mofumofu 与 %ProgramFiles%\Mofumofu
 fn default_install_candidates() -> Vec<PathBuf> {
     let mut candidates = Vec::new();
-    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+    if let Some(local) = std::env::var_os("LOCALAPPDATA").filter(|value| !value.is_empty()) {
         candidates.push(PathBuf::from(local).join("Programs").join(CONFIG.name));
     }
     if let Some(pf) = program_files_dir() {
@@ -1641,7 +1748,7 @@ fn run_kernel(
 /// 提权进程只放文件时由发起安装的用户进程调用：注册项与快捷方式必须写在用户自己的
 /// HKCU 与桌面上，提权进程（可能是另一个管理员账户）去写会落到管理员那边。
 pub fn integrate_with_kernel(target_dir: &str, shortcuts: bool) -> InstallReport {
-    let root = PathBuf::from(target_dir);
+    let root = normalize_root(Path::new(target_dir));
     if !root.join(CONFIG.exe_name).is_file() {
         return fail(format!(
             "{} 里没有 {}，无法补写卸载信息",
@@ -1808,6 +1915,169 @@ mod permission_tests {
             assert!(
                 account.contains('\\'),
                 "有域信息时应返回 DOMAIN\\user：{account}"
+            );
+        }
+    }
+}
+
+/// 第三轮审计补充：路径范围、卸载注册项匹配、旧文件清理、更新链接校验
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+
+    fn audit_temp(name: &str) -> PathBuf {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("audit-tests")
+            .join(format!("{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("创建测试目录");
+        dir
+    }
+
+    #[test]
+    fn program_files_scope_normalizes_dotdot_and_case() {
+        let pf = Path::new(r"C:\Program Files");
+        assert!(path_starts_with_dir(
+            Path::new(r"C:\Program Files\Mofumofu"),
+            pf
+        ));
+        // Windows 不区分大小写，正反斜杠等价
+        assert!(path_starts_with_dir(
+            Path::new(r"c:\program files\mofumofu"),
+            pf
+        ));
+        assert!(path_starts_with_dir(
+            Path::new("C:/Program Files/Mofumofu"),
+            pf
+        ));
+        // 从 Program Files 出去又绕回来，实际仍在 Program Files 下
+        assert!(path_starts_with_dir(
+            Path::new(r"C:\Program Files\..\Program Files\Mofumofu"),
+            pf
+        ));
+        assert!(path_starts_with_dir(
+            Path::new(r"C:\Users\Public\..\..\Program Files\Mofumofu"),
+            pf
+        ));
+        // 从 Program Files 用 .. 逃到别处：不能算机器级安装
+        assert!(!path_starts_with_dir(
+            Path::new(r"C:\Program Files\..\Users\Public\Mofumofu"),
+            pf
+        ));
+        assert!(!path_starts_with_dir(
+            Path::new(r"C:\Users\Public\..\..\Program FilesX\Mofumofu"),
+            pf
+        ));
+        assert!(!path_starts_with_dir(
+            Path::new(r"C:\Program FilesX\Mofumofu"),
+            pf
+        ));
+        assert!(!path_starts_with_dir(
+            Path::new(r"D:\Program Files\Mofumofu"),
+            pf
+        ));
+        // 空基准不能匹配任何路径（否则整机都会被判成机器级安装）
+        assert!(!path_starts_with_dir(
+            Path::new(r"C:\Program Files\Mofumofu"),
+            Path::new("")
+        ));
+    }
+
+    #[test]
+    fn scope_for_normalizes_dotdot_before_program_files_check() {
+        // 带 .. 的路径必须按实际落点判定集成范围，否则会写错 hive / 该提权的不提权
+        assert_eq!(
+            scope_for(Path::new(r"C:\Program Files\..\Users\Public\Mofumofu")),
+            IntegrationScope::User
+        );
+        assert_eq!(
+            scope_for(Path::new(r"C:\Users\Public\..\..\Program Files\Mofumofu")),
+            IntegrationScope::Machine
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn normalize_root_converts_forward_slashes() {
+        // 界面允许用户输入正斜杠路径；内核的 SetOutPath 只认反斜杠
+        assert_eq!(
+            normalize_root(Path::new("C:/Program Files/Mofumofu")),
+            PathBuf::from(r"C:\Program Files\Mofumofu")
+        );
+        assert_eq!(
+            normalize_root(Path::new(r"D:\Games\Mofumofu")),
+            PathBuf::from(r"D:\Games\Mofumofu")
+        );
+    }
+
+    #[test]
+    fn install_location_matching_normalizes_trailing_slash_and_case() {
+        let root = Path::new(r"C:\Program Files\Mofumofu");
+        assert!(same_install_dir(r"C:\Program Files\Mofumofu\", root));
+        assert!(same_install_dir(r"c:\program files\mofumofu", root));
+        assert!(same_install_dir("C:/Program Files/Mofumofu/", root));
+        assert!(same_install_dir(r"C:\Program Files\Sub\..\Mofumofu", root));
+
+        // 同前缀的另一目录、空值、盘符根都不能算同一个安装
+        assert!(!same_install_dir(r"C:\Program Files\Mofumofu2", root));
+        assert!(!same_install_dir(
+            r"C:\Program Files\Mofumofu\..\Other",
+            root
+        ));
+        assert!(!same_install_dir("", root));
+        assert!(!same_install_dir("   ", root));
+        assert!(same_install_dir(r"C:\", Path::new(r"C:\")));
+        assert!(!same_install_dir(r"C:\", root));
+    }
+
+    #[test]
+    fn stale_cleanup_compares_case_insensitively() {
+        let root = audit_temp("stale");
+        std::fs::write(root.join("A.dll"), b"new").unwrap();
+        std::fs::write(root.join("old.txt"), b"old").unwrap();
+        std::fs::write(root.join("keep.txt"), b"keep").unwrap();
+
+        // 旧清单写 a.dll、新清单写 A.dll：Windows 上是同一个文件，不能当残留删掉
+        let removed = remove_stale_files(
+            &root,
+            &["a.dll".into(), "old.txt".into()],
+            &["A.dll".into(), "keep.txt".into()],
+        );
+        assert_eq!(removed, 1, "只应删掉真正不在新清单里的旧文件");
+        assert!(
+            root.join("A.dll").is_file(),
+            "新清单里的文件不能被当成旧残留删掉"
+        );
+        assert!(!root.join("old.txt").exists());
+        assert!(root.join("keep.txt").is_file());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn update_url_rejects_command_characters() {
+        assert_eq!(
+            validate_update_url("  https://github.com/owner/repo/releases  ").unwrap(),
+            "https://github.com/owner/repo/releases"
+        );
+        assert!(validate_update_url("http://example.com/pack?a=1&b=2#top").is_ok());
+        assert!(validate_update_url("HTTPS://example.com/ok").is_ok());
+
+        for bad in [
+            "javascript:alert(1)",
+            "file:///C:/Windows/System32/calc.exe",
+            "https://",
+            "https://example.com/a b",
+            "https://example.com/a\" & calc.exe",
+            "https://example.com/a\nb",
+            "https://example.com/a\tb",
+            "https://example.com/a'calc",
+            "https://example.com/a|calc",
+            "https://example.com/a<calc",
+        ] {
+            assert!(
+                validate_update_url(bad).is_err(),
+                "应当拒绝危险链接：{bad:?}"
             );
         }
     }
