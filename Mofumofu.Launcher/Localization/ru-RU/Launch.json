@@ -45,7 +45,6 @@
   "Launch.Log.Real.Version": "[launcher] Целевая версия: {0} · Java: {1}",
   "Launch.Log.Real.WindowReady": "[launcher] Обнаружен вывод потока рендера — окно игры готово",
   "Launch.Phase.Finished": "Запуск завершён",
-  "Launch.Phase.Starting": "Запуск…",
   "Launch.Reason.DirectoryMissing": "Игровая папка не существует: {0}",
   "Launch.Reason.NoGameDirectory": "Игровая папка Minecraft не настроена",
   "Launch.Reason.NoInstance": "Нет доступных экземпляров",

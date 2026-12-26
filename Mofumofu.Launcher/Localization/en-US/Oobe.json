@@ -3,7 +3,6 @@
   "Oobe.Skip": "Skip",
   "Oobe.WelcomeTitle": "Welcome to Mofumofu Launcher",
   "Oobe.Language": "Language",
-  "Oobe.Theme": "Theme",
   "Oobe.Theme.System": "System",
   "Oobe.Theme.Dark": "Dark",
   "Oobe.Theme.Light": "Light",
@@ -65,6 +64,5 @@
   "Oobe.SummaryWallpaper": "Wallpaper",
   "Oobe.SummarySource": "Download source",
   "Oobe.Account.Ok": "This name works.",
-  "Oobe.Account.Invalid": "Use 1–16 letters, digits and underscores only.",
-  "Oobe.Account.Later": "No need to sign in now — you can add an account later on the Account page."
+  "Oobe.Account.Invalid": "Use 1–16 letters, digits and underscores only."
 }

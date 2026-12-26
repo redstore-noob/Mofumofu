@@ -45,7 +45,6 @@
   "Launch.Log.Real.Version": "[Launcher] Zielversion: {0} · Java: {1}",
   "Launch.Log.Real.WindowReady": "[Launcher] Ausgabe des Render-Threads erkannt, Fenster bereit",
   "Launch.Phase.Finished": "Start abgeschlossen",
-  "Launch.Phase.Starting": "Start läuft…",
   "Launch.Reason.DirectoryMissing": "Spielverzeichnis nicht gefunden: {0}",
   "Launch.Reason.NoGameDirectory": "Kein Minecraft-Spielverzeichnis konfiguriert",
   "Launch.Reason.NoInstance": "Keine verfügbare Instanz",

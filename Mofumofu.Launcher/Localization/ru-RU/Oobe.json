@@ -3,7 +3,6 @@
   "Oobe.Skip": "Пропустить",
   "Oobe.WelcomeTitle": "Добро пожаловать в Mofumofu Launcher",
   "Oobe.Language": "Язык",
-  "Oobe.Theme": "Оформление",
   "Oobe.Theme.System": "Как в системе",
   "Oobe.Theme.Dark": "Тёмная",
   "Oobe.Theme.Light": "Светлая",
@@ -65,6 +64,5 @@
   "Oobe.SummaryWallpaper": "Обои",
   "Oobe.SummarySource": "Источник загрузок",
   "Oobe.Account.Ok": "Это имя подойдёт.",
-  "Oobe.Account.Invalid": "Можно только 1–16 символов: буквы, цифры и _",
-  "Oobe.Account.Later": "Войти можно и позже — на странице «Аккаунт»."
+  "Oobe.Account.Invalid": "Можно только 1–16 символов: буквы, цифры и _"
 }

@@ -45,7 +45,6 @@
   "Launch.Log.Real.Version": "[launcher] target version: {0} · Java: {1}",
   "Launch.Log.Real.WindowReady": "[launcher] render-thread output detected; game window is ready",
   "Launch.Phase.Finished": "Launch finished",
-  "Launch.Phase.Starting": "Starting…",
   "Launch.Reason.DirectoryMissing": "game directory does not exist: {0}",
   "Launch.Reason.NoGameDirectory": "Minecraft game directory is not configured",
   "Launch.Reason.NoInstance": "no usable instance",

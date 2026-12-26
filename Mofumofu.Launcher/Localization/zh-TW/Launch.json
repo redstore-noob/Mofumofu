@@ -45,7 +45,6 @@
   "Launch.Log.Real.Version": "[launcher] 目標版本：{0} · Java：{1}",
   "Launch.Log.Real.WindowReady": "[launcher] 檢测到遊戲渲染執行緒輸出，視窗已就緒",
   "Launch.Phase.Finished": "啟動已結束",
-  "Launch.Phase.Starting": "正在啟動…",
   "Launch.Reason.DirectoryMissing": "遊戲目錄不存在：{0}",
   "Launch.Reason.NoGameDirectory": "未配置 Minecraft 遊戲目錄",
   "Launch.Reason.NoInstance": "没有可用的實例",

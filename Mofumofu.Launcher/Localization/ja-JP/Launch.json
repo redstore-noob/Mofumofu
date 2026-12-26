@@ -45,7 +45,6 @@
   "Launch.Log.Real.Version": "[launcher] 対象バージョン：{0} · Java：{1}",
   "Launch.Log.Real.WindowReady": "[launcher] ゲームのレンダリングスレッド出力を検出し、ウィンドウの準備が完了しました",
   "Launch.Phase.Finished": "起動を終了しました",
-  "Launch.Phase.Starting": "起動中…",
   "Launch.Reason.DirectoryMissing": "ゲームフォルダが存在しません：{0}",
   "Launch.Reason.NoGameDirectory": "Minecraft のゲームフォルダが未設定です",
   "Launch.Reason.NoInstance": "利用可能なインスタンスがありません",

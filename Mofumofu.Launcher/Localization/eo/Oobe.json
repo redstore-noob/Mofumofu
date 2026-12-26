@@ -3,7 +3,6 @@
   "Oobe.Skip": "Preterlasi",
   "Oobe.WelcomeTitle": "Bonvenon al Mofumofu Launcher",
   "Oobe.Language": "Lingvo",
-  "Oobe.Theme": "Aspekto",
   "Oobe.Theme.System": "Laŭ la sistemo",
   "Oobe.Theme.Dark": "Malhela",
   "Oobe.Theme.Light": "Hela",
@@ -65,6 +64,5 @@
   "Oobe.SummaryWallpaper": "Fonbildo",
   "Oobe.SummarySource": "Elŝutfonto",
   "Oobe.Account.Ok": "Ĉi tiu nomo taŭgas.",
-  "Oobe.Account.Invalid": "Nur 1–16 signoj: literoj, ciferoj kaj _",
-  "Oobe.Account.Later": "Ne necesas ensaluti nun — oni povas aldoni konton poste en la paĝo Konto."
+  "Oobe.Account.Invalid": "Nur 1–16 signoj: literoj, ciferoj kaj _"
 }

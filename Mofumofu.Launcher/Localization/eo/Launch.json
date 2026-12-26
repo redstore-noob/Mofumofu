@@ -45,7 +45,6 @@
   "Launch.Log.Real.Version": "[lanĉilo] cela versio: {0} · Java: {1}",
   "Launch.Log.Real.WindowReady": "[lanĉilo] eligo de la bildiga fadeno detektita; la fenestro estas preta",
   "Launch.Phase.Finished": "Lanĉo finita",
-  "Launch.Phase.Starting": "Startado…",
   "Launch.Reason.DirectoryMissing": "La luda dosierujo ne ekzistas: {0}",
   "Launch.Reason.NoGameDirectory": "Neniu Minecraft-luda dosierujo agordita",
   "Launch.Reason.NoInstance": "Neniu uzebla instanco",

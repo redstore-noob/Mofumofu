@@ -3,7 +3,6 @@
   "Oobe.Skip": "跳过",
   "Oobe.WelcomeTitle": "欢迎使用 Mofumofu Launcher",
   "Oobe.Language": "介面語言",
-  "Oobe.Theme": "外观主題",
   "Oobe.Theme.System": "跟隨系統",
   "Oobe.Theme.Dark": "深色",
   "Oobe.Theme.Light": "淺色",
@@ -65,6 +64,5 @@
   "Oobe.SummaryWallpaper": "桌布",
   "Oobe.SummarySource": "下載源",
   "Oobe.Account.Ok": "這個名字可以用。",
-  "Oobe.Account.Invalid": "只能用 1-16 位字母、數字和下劃線。",
-  "Oobe.Account.Later": "現在不登入也沒關係，之後可以在「帳戶」頁新增。"
+  "Oobe.Account.Invalid": "只能用 1-16 位字母、數字和下劃線。"
 }
