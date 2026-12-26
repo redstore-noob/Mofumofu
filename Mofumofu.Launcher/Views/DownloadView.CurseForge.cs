@@ -412,27 +412,33 @@ public partial class DownloadView
         await DownloadCurseForgeFileAtomicAsync(url, downloads, zipName, size, file.Sha1, downloadProgress, task.Token).ConfigureAwait(true);
 
         string instanceName = SanitizeDirectoryName(plan.DisplayName);
+        // 自包含实例：把真正的游戏根目录交给核心并显式传入实例 ID，
+        // overrides/下载文件/加载器版本目录由核心统一写进 versions/<instanceName>。
         string instanceDirectory = Path.Combine(gameDirectory, "versions", instanceName);
         bool existed = Directory.Exists(instanceDirectory);
-        Directory.CreateDirectory(instanceDirectory);
-        if (!existed) task.RegisterCleanup(instanceDirectory);
 
         var installProgress = new Progress<ModpackInstallProgress>(value => task.Report(
             17 + (value.TotalFiles > 0 ? Math.Clamp(value.CompletedFiles * 82.0 / value.TotalFiles, 0, 82) : 40),
             value.Phase));
         ModpackInstallResult result = await CurseForgeBundleInstall.InstallAsync(
             zipPath,
-            instanceDirectory,
+            gameDirectory,
             apiKey,
             new ModpackInstallOptions
             {
                 InstallLoader = true,
                 JavaExecutable = YamlRead.JavaExecutable,
+                InstanceId = instanceName,
             },
             installProgress,
             task.Token).ConfigureAwait(true);
         if (result.Errors.Count > 0)
         {
+            if (!existed && Directory.Exists(instanceDirectory)
+                && !Directory.EnumerateFileSystemEntries(instanceDirectory).Any())
+            {
+                try { Directory.Delete(instanceDirectory); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
             // 有错误时绝不报成功：任务失败并保留具体原因。
             throw new InvalidOperationException(string.Join("；", result.Errors));
         }

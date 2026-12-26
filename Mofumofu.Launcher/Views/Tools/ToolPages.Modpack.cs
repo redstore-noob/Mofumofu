@@ -26,6 +26,7 @@ using Avalonia.VisualTree;
 using MofuCore.Config;
 using MofuCore.Log;
 using MofuCore.Download.Modrinth;
+using MofuCore.Download.ModpackFormats;
 using MofuCore.Download.Prism;
 using MofuCore.Tools;
 using L = Mofumofu.Launcher.Localization.Localization;
@@ -312,8 +313,6 @@ internal static partial class ToolPages
                                 string instanceName = SanitizeFileName(Path.GetFileNameWithoutExtension(mrpackPath));
                                 string instanceDirectory = Path.Combine(gameRoot, "versions", instanceName);
                                 bool instanceExisted = Directory.Exists(instanceDirectory);
-                                Directory.CreateDirectory(instanceDirectory);
-                                if (!instanceExisted) task.RegisterCleanup(instanceDirectory);
 
                                 ModpackRequirements? requirements = await ModrinthBundleInstall.ReadRequirementsAsync(mrpackPath);
                                 if (requirements != null)
@@ -333,13 +332,19 @@ internal static partial class ToolPages
                                 {
                                     InstallLoader = true,
                                     ParallelDownloads = 4,
-                                    JavaExecutable = YamlRead.JavaExecutable
+                                    JavaExecutable = YamlRead.JavaExecutable,
+                                    InstanceId = instanceName,
                                 };
-                                ModpackInstallResult result = await ModrinthBundleInstall.InstallAsync(mrpackPath, instanceDirectory, options, reporter);
+                                ModpackInstallResult result = await ModrinthBundleInstall.InstallAsync(mrpackPath, gameRoot, options, reporter);
                                 stopwatch.Stop();
                                 if (!result.Success)
                                 {
                                     progress.Value = 0.0;
+                                    if (!instanceExisted && Directory.Exists(instanceDirectory)
+                                        && !Directory.EnumerateFileSystemEntries(instanceDirectory).Any())
+                                    {
+                                        try { Directory.Delete(instanceDirectory); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                                    }
                                     string errors = string.Join("； ", result.Errors.Take(MaxErrorMessages));
                                     task.Fail(errors);
                                     status.Text = L.T("Creator.Modpack.Install.FailedDetail", "安装失败：{0}", errors);
@@ -791,6 +796,11 @@ internal static partial class ToolPages
             string versionId = instanceDirectory.Length > 0
                 ? Path.GetFileName(Path.TrimEndingDirectorySeparator(instanceDirectory))
                 : info.Name;
+            string gameDirectory = YamlRead.GameDirectory;
+            // 清单不自己维护一套「打包内容」规则：所有行都从打包器的实际计划推导（与 Build 共用 CollectFiles）。
+            // 自包含实例因此不会虚报继承版本，不存在的 libraries/assets/共享目录也不会出现幽灵行。
+            SoloPackageBuilder.SoloPayloadPlan plan = SoloPackageBuilder.DescribePlan(
+                Environment.ProcessPath, gameDirectory, versionId, javaHome: null);
             void AddRow(string icon, string title, string detail) =>
                 target.Children.Add(PayloadRow(icon, title, detail));
 
@@ -799,36 +809,31 @@ internal static partial class ToolPages
             AddRow("IconFluentBox", "files/", L.T("Creator.Solo.Payload.Files", "Mofumofu 启动器与运行库"));
             AddRow("IconFluentBox", "minecraft/versions/" + versionId + "/", L.T("Creator.Solo.Payload.Instance", "实例目录（mods、config、saves 等）"));
 
-            string gameDirectory = YamlRead.GameDirectory;
-            if (!string.IsNullOrWhiteSpace(gameDirectory))
+            foreach (string parent in plan.ParentVersionIds)
             {
-                string parent = (info.Version ?? string.Empty).Trim();
-                if (parent.Length > 0 && !string.Equals(parent, versionId, StringComparison.OrdinalIgnoreCase))
-                {
-                    AddRow("IconFluentBox", "minecraft/versions/" + parent + "/", L.T("Creator.Solo.Payload.Parent", "继承版本（仅元数据与客户端 jar）"));
-                }
+                AddRow("IconFluentBox", "minecraft/versions/" + parent + "/",
+                    L.T("Creator.Solo.Payload.Parent", "继承版本（仅元数据与客户端 jar）"));
+            }
 
+            if (plan.HasLibraries)
+            {
                 AddRow("IconFluentBox", "minecraft/libraries/", L.T("Creator.Solo.Payload.Libraries", "游戏依赖库"));
+            }
+
+            if (plan.HasAssets)
+            {
                 AddRow("IconFluentBox", "minecraft/assets/", L.T("Creator.Solo.Payload.Assets", "游戏资源文件"));
+            }
 
-                foreach (string folder in new[] { "mods", "config", "defaultconfigs", "resourcepacks", "shaderpacks", "saves", "kubejs", "scripts" })
-                {
-                    bool shared = Directory.Exists(Path.Combine(gameDirectory, folder));
-                    bool inInstance = instanceDirectory.Length > 0 && Directory.Exists(Path.Combine(instanceDirectory, folder));
-                    if (!shared && !inInstance) continue;
-                    string detail = shared && inInstance
-                        ? L.T("Creator.Solo.Payload.FolderBoth", "游戏根目录共享目录与实例目录")
-                        : shared
-                            ? L.T("Creator.Solo.Payload.FolderGame", "游戏根目录共享目录")
-                            : L.T("Creator.Solo.Payload.FolderInstance", "仅实例目录");
-                    AddRow("IconFluentBox", "minecraft/" + folder + "/", detail);
-                }
+            foreach (string folder in plan.SharedFolders)
+            {
+                AddRow("IconFluentBox", "minecraft/" + folder + "/",
+                    L.T("Creator.Solo.Payload.FolderGame", "游戏根目录共享目录"));
+            }
 
-                foreach (string fileName in new[] { "options.txt", "servers.dat" })
-                {
-                    if (File.Exists(Path.Combine(gameDirectory, fileName)))
-                        AddRow("IconFluentDocument", "minecraft/" + fileName, L.T("Creator.Solo.Payload.GameFile", "游戏根目录文件"));
-                }
+            foreach (string fileName in plan.SharedRootFiles)
+            {
+                AddRow("IconFluentDocument", "minecraft/" + fileName, L.T("Creator.Solo.Payload.GameFile", "游戏根目录文件"));
             }
 
             bool embedJava = includeJava.IsChecked == true;
@@ -1027,12 +1032,20 @@ internal static partial class ToolPages
     }
 
     /// <summary>
-    /// 从实例版本 id 里读出加载器版本：Fabric/Quilt 形如 <c>fabric-loader-0.16.10-1.21.4</c>，
-    /// Forge 形如 <c>forge-1.21.4-54.0.0</c>，NeoForge 形如 <c>neoforge-21.8.54</c>。
+    /// 读出实例的加载器版本：优先解析实例磁盘上版本 JSON 的加载器坐标（自包含实例目录名可以是任意整合包名，
+    /// 如 <c>My Pack</c>，此时名称里没有版本信息）；读不到再退回旧式版本 id
+    /// （<c>fabric-loader-0.16.10-1.21.4</c> / <c>forge-1.21.4-54.0.0</c> / <c>neoforge-21.8.54</c>）的名称解析。
     /// 读不出来就留空——索引里不写加载器依赖，安装方会提示需要手动装加载器。
     /// </summary>
     internal static string ResolveLoaderVersion(InstanceInfo instance)
     {
+        foreach (string instanceId in new[] { instance.Name, instance.Id })
+        {
+            if (string.IsNullOrWhiteSpace(instanceId)) continue;
+            InstanceLoaderMetadata? metadata = InstanceLoaderMetadataReader.Read(YamlRead.GameDirectory, instanceId);
+            if (!string.IsNullOrWhiteSpace(metadata?.LoaderVersion)) return metadata!.LoaderVersion;
+        }
+
         foreach (string candidate in new[] { instance.Name, instance.Version })
         {
             if (string.IsNullOrWhiteSpace(candidate)) continue;
@@ -1210,28 +1223,12 @@ internal static partial class ToolPages
                 {
                     try
                     {
-                        MofuCore.Launch.LaunchProfile launchProfile = new MofuCore.Launch.VersionLoader().Load(text, fileName);
-                        string text3 = (launchProfile.InheritsFrom + " " + launchProfile.MainClass + " " + launchProfile.SourceId + " " + fileName).ToLowerInvariant();
-                        string loader;
-                        if (text3.Contains("neoforge"))
-                        {
-                            loader = "NeoForge";
-                        }
-                        else if (text3.Contains("quilt"))
-                        {
-                            loader = "Quilt";
-                        }
-                        else if (text3.Contains("fabric"))
-                        {
-                            loader = "Fabric";
-                        }
-                        else
-                        {
-                            loader = (text3.Contains("forge") ? "Forge" : "Vanilla");
-                        }
-                        string version = !string.IsNullOrWhiteSpace(launchProfile.InheritsFrom)
-                            ? launchProfile.InheritsFrom
-                            : !string.IsNullOrWhiteSpace(launchProfile.ClientVersion) ? launchProfile.ClientVersion : fileName;
+                        // 加载器元数据统一从核心读取（mainClass + libraries 优先，名称仅兜底）：
+                        // 自包含实例目录名是整合包名，不能靠目录名/继承字段猜加载器或 Minecraft 版本。
+                        InstanceLoaderMetadata? metadata = InstanceLoaderMetadataReader.Read(text, fileName);
+                        if (metadata is null) continue;
+                        string loader = metadata.LoaderName;
+                        string version = string.IsNullOrWhiteSpace(metadata.MinecraftVersion) ? fileName : metadata.MinecraftVersion;
                         int count = realModNames(text2).Count;
                         list.Add(new InstanceInfo(fileName, fileName, version, loader, InstanceIcons.AssetPath("vanilla"), File.GetLastWriteTime(path2).ToString("yyyy-MM-dd HH:mm"), string.Empty, YamlRead.JavaExecutable, maximumMemoryMb, count, 0));
                     }

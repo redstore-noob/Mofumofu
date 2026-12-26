@@ -50,10 +50,57 @@ internal static class SoloPackageBuilder
         if (!File.Exists(launcherPath) || !launcherPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("NekoSolo 需要从 Windows 启动器导出。");
 
+        Dictionary<string, string> files = CollectFiles(launcherPath, gameDirectory, versionId, javaHome, outputPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
+        string temporary = outputPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            int done = 0;
+            int total = files.Count + 2;
+            using (var archive = ZipFile.Open(temporary, ZipArchiveMode.Create))
+            {
+                using (var writer = new StreamWriter(archive.CreateEntry("manifest.json").Open()))
+                    writer.Write(manifestJson);
+                using (Stream destination = archive.CreateEntry("icon.png").Open()) destination.Write(icon);
+                done = 2;
+                foreach ((string entry, string source) in files)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    try
+                    {
+                        archive.CreateEntryFromFile(source, entry, CompressionLevel.Optimal);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // 记录具体失败文件，避免单个被占用/无权限文件导致无头绪地中断整包构建。
+                        LogWrite.Write("ERROR", "[SoloPackageBuilder] 写入打包文件失败：" + source + " — " + ex.Message);
+                        throw;
+                    }
+                    done++;
+                    progress?.Report((done, total));
+                }
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporary, outputPath, overwrite: true);
+            return (done, new FileInfo(outputPath).Length);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
+    }
+
+    /// <summary>
+    /// 计算 NekoSolo 包将写入的全部内容条目（不含 manifest.json / icon.png）。Build 与清单预览共用这一份，
+    /// 保证「实际打包结果」和「打包内容清单」不会各维护一套规则而出现幽灵行。
+    /// </summary>
+    private static Dictionary<string, string> CollectFiles(string launcherPath, string gameDirectory,
+        string versionId, string? javaHome, string? outputPath)
+    {
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         void Add(string source, string entry)
         {
-            if (string.Equals(Path.GetFullPath(source), outputPath, StringComparison.OrdinalIgnoreCase)) return;
+            if (outputPath is not null && string.Equals(Path.GetFullPath(source), outputPath, StringComparison.OrdinalIgnoreCase)) return;
             files.TryAdd(entry.Replace('\\', '/'), source);
         }
         void AddTree(string directory, string prefix)
@@ -129,42 +176,78 @@ internal static class SoloPackageBuilder
             AddTree(javaHome, "jre/");
         }
 
-        Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
-        string temporary = outputPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
+        return files;
+    }
+
+    /// <summary>清单预览用的实际打包计划：所有行项目都由真正会写入的条目推导，没有内容就不产生对应行。</summary>
+    internal sealed record SoloPayloadPlan(
+        IReadOnlyList<string> Entries,
+        IReadOnlyList<string> ParentVersionIds,
+        IReadOnlyList<string> SharedFolders,
+        IReadOnlyList<string> SharedRootFiles,
+        bool HasLauncherFiles,
+        bool HasLibraries,
+        bool HasAssets,
+        bool HasJava,
+        string VersionId);
+
+    /// <summary>
+    /// 预览打包计划：与 <see cref="Build"/> 调用同一个 <see cref="CollectFiles"/>，只统计真实会写进 zip 的条目。
+    /// 预览遇到缺失/非法路径时不抛异常（这是界面提示，不是导出），返回空条目集合。
+    /// </summary>
+    internal static SoloPayloadPlan DescribePlan(string? launcherPath, string? gameDirectory, string? versionId, string? javaHome)
+    {
+        string id = (versionId ?? string.Empty).Trim();
+        var entries = new List<string>();
+        if (!string.IsNullOrWhiteSpace(launcherPath) && !string.IsNullOrWhiteSpace(gameDirectory) && id.Length > 0)
         {
-            int done = 0;
-            int total = files.Count + 2;
-            using (var archive = ZipFile.Open(temporary, ZipArchiveMode.Create))
+            try
             {
-                using (var writer = new StreamWriter(archive.CreateEntry("manifest.json").Open()))
-                    writer.Write(manifestJson);
-                using (Stream destination = archive.CreateEntry("icon.png").Open()) destination.Write(icon);
-                done = 2;
-                foreach ((string entry, string source) in files)
+                string launcher = Path.GetFullPath(launcherPath.Trim());
+                if (File.Exists(launcher) && launcher.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    try
-                    {
-                        archive.CreateEntryFromFile(source, entry, CompressionLevel.Optimal);
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    {
-                        // 记录具体失败文件，避免单个被占用/无权限文件导致无头绪地中断整包构建。
-                        LogWrite.Write("ERROR", "[SoloPackageBuilder] 写入打包文件失败：" + source + " — " + ex.Message);
-                        throw;
-                    }
-                    done++;
-                    progress?.Report((done, total));
+                    entries.AddRange(CollectFiles(launcher, gameDirectory, id, javaHome, outputPath: null).Keys);
                 }
             }
-            cancellationToken.ThrowIfCancellationRequested();
-            File.Move(temporary, outputPath, overwrite: true);
-            return (done, new FileInfo(outputPath).Length);
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+                                           or ArgumentException or NotSupportedException)
+            {
+                entries.Clear();
+            }
         }
-        finally
+
+        static bool HasPrefix(List<string> values, string prefix) =>
+            values.Any(value => value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+
+        var parents = new List<string>();
+        const string versionPrefix = "minecraft/versions/";
+        foreach (string entry in entries)
         {
-            if (File.Exists(temporary)) File.Delete(temporary);
+            if (!entry.StartsWith(versionPrefix, StringComparison.OrdinalIgnoreCase)) continue;
+            string rest = entry[versionPrefix.Length..];
+            int slash = rest.IndexOf('/');
+            if (slash <= 0) continue;
+            string parentId = rest[..slash];
+            if (string.Equals(parentId, id, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!parents.Contains(parentId, StringComparer.OrdinalIgnoreCase)) parents.Add(parentId);
         }
+
+        string[] candidateFolders = ["mods", "config", "defaultconfigs", "resourcepacks", "shaderpacks", "saves", "kubejs", "scripts"];
+        List<string> folders = candidateFolders
+            .Where(folder => HasPrefix(entries, "minecraft/" + folder + "/"))
+            .ToList();
+        List<string> rootFiles = new[] { "options.txt", "servers.dat" }
+            .Where(name => entries.Any(entry => string.Equals(entry, "minecraft/" + name, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        return new SoloPayloadPlan(
+            entries,
+            parents,
+            folders,
+            rootFiles,
+            HasPrefix(entries, "files/"),
+            HasPrefix(entries, "minecraft/libraries/"),
+            HasPrefix(entries, "minecraft/assets/"),
+            HasPrefix(entries, "jre/"),
+            id);
     }
 }

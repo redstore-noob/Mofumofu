@@ -88,7 +88,9 @@ public class NekoSoloChecklistTests
                 Button checklistButton = Named<Button>(page, "SoloChecklistButton");
                 Assert.True(checklistButton.IsVisible);
                 Assert.True(checklistButton.IsEnabled);
-                Assert.Equal("查看打包内容清单（11 项）", checklistButton.Content as string);
+                // 旧夹具：实例目录 + 继承的 1.21.4 元数据 + 文件三类固定项 + jre 状态行；
+                // 游戏根目录没有 libraries/assets/共享 mods/config/saves，清单不再虚报这些行。
+                Assert.Equal("查看打包内容清单（6 项）", checklistButton.Content as string);
                 TextBlock hint = Named<TextBlock>(page, "SoloChecklistHint");
                 Assert.Equal("按当前实例与设置生成；点击查看将写入 NekoSolo 包的条目。", hint.Text);
 
@@ -122,23 +124,25 @@ public class NekoSoloChecklistTests
                 ViewSmokeTests.Relayout(dialogWindow);
                 Shot(dialogWindow, "solo-checklist-dialog");
                 string dialogText = UiText.Of(dialog);
-                Assert.Contains("当前实例「" + VersionId + "」将写入以下 11 项内容：", dialogText);
+                Assert.Contains("当前实例「" + VersionId + "」将写入以下 6 项内容：", dialogText);
                 Assert.Contains("manifest.json", dialogText);
                 Assert.Contains("icon.png", dialogText);
                 Assert.Contains("files/", dialogText);
                 Assert.Contains("minecraft/versions/" + VersionId + "/", dialogText);
                 Assert.Contains("minecraft/versions/1.21.4/", dialogText);
-                Assert.Contains("minecraft/libraries/", dialogText);
-                Assert.Contains("minecraft/assets/", dialogText);
-                Assert.Contains("minecraft/mods/", dialogText);
-                Assert.Contains("minecraft/config/", dialogText);
-                Assert.Contains("minecraft/saves/", dialogText);
                 Assert.Contains("jre/", dialogText);
                 Assert.Contains("内嵌 Java 运行时（写入包内）", dialogText);
                 Assert.Contains("整合包标识、版本、加载器与安装开关", dialogText);
+                // 该夹具实例的 mods/config/saves 只在实例目录内，会随实例目录整体写入；
+                // 游戏根目录没有 libraries/assets/共享目录，清单不得声称会写这些路径。
+                Assert.DoesNotContain("minecraft/libraries/", dialogText);
+                Assert.DoesNotContain("minecraft/assets/", dialogText);
+                Assert.DoesNotContain("minecraft/mods/", dialogText);
+                Assert.DoesNotContain("minecraft/config/", dialogText);
+                Assert.DoesNotContain("minecraft/saves/", dialogText);
 
                 StackPanel rows = Named<StackPanel>(dialog, "SoloChecklistRows");
-                Assert.Equal(11, rows.Children.Count);
+                Assert.Equal(6, rows.Children.Count);
                 ScrollViewer scroll = Named<ScrollViewer>(dialog, "SoloChecklistScroll");
                 Assert.Equal(380, scroll.MaxHeight);
                 Assert.Same(rows, scroll.Content);
@@ -152,7 +156,7 @@ public class NekoSoloChecklistTests
                 includeJava.IsChecked = false;
                 includeJava.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 ViewSmokeTests.Relayout(window);
-                Assert.Equal("查看打包内容清单（11 项）", checklistButton.Content as string);
+                Assert.Equal("查看打包内容清单（6 项）", checklistButton.Content as string);
 
                 capturedTitle = null;
                 capturedContent = null;
@@ -165,10 +169,10 @@ public class NekoSoloChecklistTests
                 ViewSmokeTests.Relayout(dialogWindow);
                 Shot(dialogWindow, "solo-checklist-dialog-no-java");
                 string toggledText = UiText.Of(dialogAfterToggle);
-                Assert.Contains("当前实例「" + VersionId + "」将写入以下 11 项内容：", toggledText);
+                Assert.Contains("当前实例「" + VersionId + "」将写入以下 6 项内容：", toggledText);
                 Assert.Contains("未内嵌，安装器将使用本机 Java", toggledText);
                 Assert.DoesNotContain("内嵌 Java 运行时（写入包内）", toggledText);
-                Assert.Equal(11, Named<StackPanel>(dialogAfterToggle, "SoloChecklistRows").Children.Count);
+                Assert.Equal(6, Named<StackPanel>(dialogAfterToggle, "SoloChecklistRows").Children.Count);
             }
             finally
             {

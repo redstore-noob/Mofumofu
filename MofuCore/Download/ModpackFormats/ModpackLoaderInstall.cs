@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using MofuCore.Download.Minecraft;
 
 namespace MofuCore.Download.ModpackFormats;
@@ -101,6 +103,9 @@ public static class ModpackLoaderInstall
             }
 
             string vanillaJson = await File.ReadAllTextAsync(vanillaJsonPath, cancellationToken).ConfigureAwait(false);
+            // 原版版本 JSON 没有 clientVersion；自包含实例的目录名是实例名而非 Minecraft 版本号，
+            // 补上 clientVersion 后实例列表/导出才能识别真实 MC 版本（加载器分支的扁平化产物同样带该字段）。
+            vanillaJson = EnsureClientVersion(vanillaJson, minecraftVersion);
             await ModLoaderInstaller.WriteProfileVersionAsync(gameRoot, request.InstanceName, vanillaJson, null, cancellationToken)
                 .ConfigureAwait(false);
             // 自包含实例需要自己的客户端 jar（原版版本 json 不携带 inheritsFrom）。
@@ -145,5 +150,23 @@ public static class ModpackLoaderInstall
             .InstallAsync(version, gameRoot, request.InstanceName, mapped, cancellationToken)
             .ConfigureAwait(false);
         return installedId;
+    }
+
+    private static string EnsureClientVersion(string vanillaJson, string minecraftVersion)
+    {
+        try
+        {
+            if (JsonNode.Parse(vanillaJson) is JsonObject root && root["clientVersion"] is null)
+            {
+                root["clientVersion"] = minecraftVersion;
+                return root.ToJsonString();
+            }
+        }
+        catch (JsonException)
+        {
+            // 非标准 JSON 原样写入，由后续启动/解析报出具体问题。
+        }
+
+        return vanillaJson;
     }
 }

@@ -684,20 +684,21 @@ public static class DragImportService
         bool existed = Directory.Exists(instanceDirectory);
         try
         {
-            Directory.CreateDirectory(instanceDirectory);
-            if (!existed) task.RegisterCleanup(instanceDirectory);
-
+            // 自包含实例：把真正的游戏根目录交给核心并把实例 ID 显式传入，
+            // 覆盖文件/下载/加载器版本目录由核心统一落到 versions/<displayName> 内，不再预先建出半成品目录。
             var progress = new Progress<ModpackInstallProgress>(value => task.Report(
                 value.TotalFiles > 0 ? Math.Clamp(value.CompletedFiles * 100.0 / value.TotalFiles, 0, 100) : 0,
                 value.Phase));
 
             ModpackInstallResult result = await ModrinthBundleInstall.InstallAsync(
                 packagePath,
-                instanceDirectory,
+                gameDirectory,
                 new ModpackInstallOptions
                 {
                     InstallLoader = true,
                     JavaExecutable = YamlRead.JavaExecutable,
+                    InstanceId = displayName,
+                    LoaderInstaller = LoaderInstallerOverride,
                 },
                 progress,
                 task.Token);
@@ -750,9 +751,8 @@ public static class DragImportService
         bool existed = Directory.Exists(instanceDirectory);
         try
         {
-            Directory.CreateDirectory(instanceDirectory);
-            if (!existed) task.RegisterCleanup(instanceDirectory);
-
+            // 自包含实例：把真正的游戏根目录交给核心并把实例 ID 显式传入，
+            // overrides、下载文件、manifest 与加载器版本目录统一落到 versions/<displayName> 内。
             var progress = new Progress<ModpackInstallProgress>(value => task.Report(
                 value.TotalFiles > 0
                     ? Math.Clamp(value.CompletedFiles * 100.0 / value.TotalFiles, 0, 100)
@@ -761,12 +761,14 @@ public static class DragImportService
 
             ModpackInstallResult result = await CurseForgeBundleInstall.InstallAsync(
                 packagePath,
-                instanceDirectory,
+                gameDirectory,
                 apiKey,
                 new ModpackInstallOptions
                 {
                     InstallLoader = true,
                     JavaExecutable = YamlRead.JavaExecutable,
+                    InstanceId = displayName,
+                    LoaderInstaller = LoaderInstallerOverride,
                 },
                 progress,
                 task.Token);

@@ -4,6 +4,8 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using MofuCore.Download.Atomic;
 using MofuCore.Download.Minecraft;
+using MofuCore.Download.ModpackFormats;
+using MofuCore.Launch;
 
 using MofuCore.Config;
 namespace MofuCore.Download.Modrinth;
@@ -57,6 +59,16 @@ public class ModpackInstallOptions
     public int MaximumRetries { get; set; } = 2;
 
     public string JavaExecutable { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 非空时把整合包安装为自包含实例 <c>gameDirectory/versions/{InstanceId}</c>：覆盖文件、依赖下载、
+    /// 加载器版本 JSON 与客户端 JAR 都落在该实例目录内，gameDirectory 仍是 Minecraft 根目录。
+    /// 为空时保持旧语义：直接把 gameDirectory 当作安装根目录。
+    /// </summary>
+    public string InstanceId { get; set; } = string.Empty;
+
+    /// <summary>可选的加载器安装处理器（测试/自定义）；为空时走内置安装。请求里的 GameRoot 是安装暂存根。</summary>
+    public ModpackLoaderInstallHandler? LoaderInstaller { get; set; }
 
     /// <summary>测试用失败注入：提交阶段替换每个文件前回调（抛出异常模拟提交中途失败）。</summary>
     internal Action<string>? BeforeCommitFileForTests { get; set; }
@@ -157,6 +169,7 @@ public class ModrinthBundleInstall
         }
 
         string gameRoot = Path.GetFullPath(gameDirectory.Trim());
+        string instanceId = ResolveInstanceId(options);
 
         ModpackInstallResult result = new();
         await using FileStream stream = new(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -210,15 +223,19 @@ public class ModrinthBundleInstall
             transaction = await AtomicInstallTransaction.BeginAsync(gameRoot, cancellationToken).ConfigureAwait(false);
             transaction.BeforeCommitFile = options.BeforeCommitFileForTests;
             string stagingRoot = transaction.StagingDirectory;
+            // InstanceId 为空时内容根就是 gameDirectory；非空时是 <root>/versions/<id>（自包含实例目录）。
+            // 加载器仍以 stagingRoot 为游戏根安装并显式指定实例名，因此版本 JSON/JAR 会落在同一实例目录内。
+            string stagingContentRoot = ResolveContentRoot(stagingRoot, instanceId);
+            string existingContentRoot = ResolveContentRoot(gameRoot, instanceId);
 
             long extractedBytes = 0;
             await ExtractLayeredAsync(
-                archive, indexEntry, stagingRoot, result, archiveNames,
+                archive, indexEntry, stagingContentRoot, result, archiveNames,
                 totalArchiveBytes, progress, cancellationToken).ConfigureAwait(false);
 
             long declaredDownloadBytes = (index.Files ?? []).Where(file => file.FileSize > 0).Sum(file => file.FileSize);
             List<DependencyJob> jobs = result.Errors.Count == 0
-                ? CollectDependencyJobs(index, archiveNames, gameRoot, stagingRoot, result)
+                ? CollectDependencyJobs(index, archiveNames, existingContentRoot, stagingContentRoot, result)
                 : [];
             if (jobs.Count > 0)
             {
@@ -228,16 +245,20 @@ public class ModrinthBundleInstall
                     result, progress, cancellationToken).ConfigureAwait(false);
             }
 
-            if (result.Errors.Count == 0
-                && options.InstallLoader && requirements is not null && requirements.Loader != ModpackLoader.Vanilla)
+            bool shouldInstallLoader = options.InstallLoader && requirements is not null
+                && (requirements.Loader != ModpackLoader.Vanilla || instanceId.Length > 0);
+            if (result.Errors.Count == 0 && shouldInstallLoader)
             {
-                if (requirements.LoaderSupported)
+                // 自包含实例即使只声明原版也必须产出 <instanceId>.json，否则实例不会被实例目录/启动器发现。
+                bool loaderSupported = requirements!.LoaderSupported
+                    || (instanceId.Length > 0 && requirements.Loader == ModpackLoader.Vanilla);
+                if (loaderSupported)
                 {
                     try
                     {
                         Report(progress, "安装加载器…", 0, 0, 0, 0);
-                        result.InstalledLoaderVersionId = await InstallLoaderAsync(
-                            stagingRoot, requirements, options, null, cancellationToken).ConfigureAwait(false);
+                        result.InstalledLoaderVersionId = await InstallRequirementsAsync(
+                            stagingRoot, requirements, options, instanceId, progress, cancellationToken).ConfigureAwait(false);
                         result.Warnings.Add(
                             $"已安装 {requirements.LoaderName} {requirements.LoaderVersion}（版本目录 {result.InstalledLoaderVersionId}）。");
                     }
@@ -361,6 +382,9 @@ public class ModrinthBundleInstall
         }
 
         string gameRoot = Path.GetFullPath(gameDirectory.Trim());
+        string? instanceName = options is not null && !string.IsNullOrWhiteSpace(options.InstanceId)
+            ? ResolveInstanceId(options)
+            : null;
         ModLoaderKind kind = requirements.Loader switch
         {
             ModpackLoader.Fabric => ModLoaderKind.Fabric,
@@ -382,7 +406,77 @@ public class ModrinthBundleInstall
                 progress.Report($"{update.StageName} · {update.Detail}"));
 
         return await ModLoaderInstaller.InstallAsync(
-            version, gameRoot, null, loaderProgress, cancellationToken).ConfigureAwait(false);
+            version, gameRoot, instanceName, loaderProgress, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>校验可选的实例 ID；为空表示沿用旧语义（gameDirectory 即安装根）。</summary>
+    internal static string ResolveInstanceId(ModpackInstallOptions options)
+        => string.IsNullOrWhiteSpace(options.InstanceId)
+            ? string.Empty
+            : VersionLoader.ValidateVersionId(options.InstanceId);
+
+    /// <summary>
+    /// 实例内容在安装根/游戏根下的位置：InstanceId 非空时是 <c>versions/{InstanceId}</c>，否则就是根目录。
+    /// 覆盖文件、依赖文件、复用校验都以此为内容根，保证它们和加载器版本目录落在同一处。
+    /// </summary>
+    internal static string ResolveContentRoot(string root, string instanceId)
+        => instanceId.Length == 0 ? root : Path.Combine(root, "versions", instanceId);
+
+    /// <summary>
+    /// 安装整合包声明的运行环境：自包含实例模式统一由 <see cref="ModpackLoaderInstall.Default"/> 显式指定
+    /// 实例名安装（Vanilla 也能生成独立的版本 JSON/JAR）；旧模式保持 Modrinth 原有安装路径；
+    /// 测试通过 <see cref="ModpackInstallOptions.LoaderInstaller"/> 注入假安装器。
+    /// </summary>
+    internal static async Task<string> InstallRequirementsAsync(
+        string stagingRoot,
+        ModpackRequirements requirements,
+        ModpackInstallOptions options,
+        string instanceId,
+        IProgress<ModpackInstallProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        IProgress<string>? textProgress = progress is null
+            ? null
+            : new Progress<string>(text => progress.Report(new ModpackInstallProgress(text, 0, 0, 0, 0)));
+        string instanceName = instanceId.Length > 0 ? instanceId : DefaultLoaderInstanceName(requirements);
+
+        if (options.LoaderInstaller is { } custom)
+        {
+            var request = new ModpackLoaderInstallRequest(
+                stagingRoot,
+                instanceName,
+                requirements.MinecraftVersion.Trim(),
+                requirements.LoaderName,
+                requirements.LoaderVersion.Trim(),
+                options.JavaExecutable,
+                textProgress);
+            return await custom(request, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (instanceId.Length == 0)
+        {
+            return await InstallLoaderAsync(stagingRoot, requirements, options, null, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await ModpackLoaderInstall.Default(
+            new ModpackLoaderInstallRequest(
+                stagingRoot,
+                instanceName,
+                requirements.MinecraftVersion.Trim(),
+                requirements.LoaderName,
+                requirements.LoaderVersion.Trim(),
+                options.JavaExecutable,
+                textProgress),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string DefaultLoaderInstanceName(ModpackRequirements requirements)
+    {
+        string minecraftVersion = (requirements.MinecraftVersion ?? string.Empty).Trim();
+        string loaderVersion = (requirements.LoaderVersion ?? string.Empty).Trim();
+        return ModpackLoaderInstall.TryGetKind(requirements.LoaderName, out ModLoaderKind kind)
+            ? ModLoaderInstaller.DefaultInstanceName(kind, minecraftVersion, loaderVersion)
+            : loaderVersion;
     }
 
     private static async Task ExtractLayeredAsync(

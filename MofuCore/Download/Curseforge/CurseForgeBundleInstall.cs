@@ -178,6 +178,7 @@ public static class CurseForgeBundleInstall
         }
 
         string gameRoot = Path.GetFullPath(gameDirectory.Trim());
+        string instanceId = ModrinthBundleInstall.ResolveInstanceId(options);
 
         progress?.Report(new ModpackInstallProgress("正在解压整合包内容…", 0, 0, 0, manifest.Files.Count));
 
@@ -193,8 +194,12 @@ public static class CurseForgeBundleInstall
             transaction = await AtomicInstallTransaction.BeginAsync(gameRoot, cancellationToken).ConfigureAwait(false);
             transaction.BeforeCommitFile = options.BeforeCommitFileForTests;
             string stagingRoot = transaction.StagingDirectory;
+            // InstanceId 为空时内容根就是 gameDirectory；非空时是 <root>/versions/<id>（自包含实例目录）。
+            // 覆盖文件、下载目标、复用校验与加载器版本目录都必须落在同一个内容根下。
+            string stagingContentRoot = ModrinthBundleInstall.ResolveContentRoot(stagingRoot, instanceId);
+            string existingContentRoot = ModrinthBundleInstall.ResolveContentRoot(gameRoot, instanceId);
 
-            result.InstalledFiles = ExtractDirectory(archive, overrides + "/", stagingRoot, cancellationToken);
+            result.InstalledFiles = ExtractDirectory(archive, overrides + "/", stagingContentRoot, cancellationToken);
 
             var resolvedFiles = new ConcurrentDictionary<(int ProjectId, int FileId), ResolvedCurseForgeFile>();
 
@@ -244,8 +249,8 @@ public static class CurseForgeBundleInstall
                             string existingTarget;
                             try
                             {
-                                stagedTarget = ResolveInsideDirectory(stagingRoot, relative);
-                                existingTarget = ResolveInsideDirectory(gameRoot, relative);
+                                stagedTarget = ResolveInsideDirectory(stagingContentRoot, relative);
+                                existingTarget = ResolveInsideDirectory(existingContentRoot, relative);
                             }
                             catch (InvalidOperationException error)
                             {
@@ -350,18 +355,22 @@ public static class CurseForgeBundleInstall
                 result.Errors.AddRange(errors);
             }
 
-            if (result.Errors.Count == 0 && options.InstallLoader && requirements is { LoaderSupported: true })
+            bool shouldInstallLoader = options.InstallLoader && requirements is not null
+                && (requirements.Loader != ModpackLoader.Vanilla || instanceId.Length > 0);
+            bool loaderSupported = requirements is not null
+                && (requirements.LoaderSupported || (instanceId.Length > 0 && requirements.Loader == ModpackLoader.Vanilla));
+            if (result.Errors.Count == 0 && shouldInstallLoader && loaderSupported)
             {
                 try
                 {
                     progress?.Report(new ModpackInstallProgress("正在安装加载器…", 0, 0, 0, 0));
 
-                    result.InstalledLoaderVersionId = await ModrinthBundleInstall.InstallLoaderAsync(
+                    result.InstalledLoaderVersionId = await ModrinthBundleInstall.InstallRequirementsAsync(
                             stagingRoot,
-                            requirements,
+                            requirements!,
                             options,
-                            new Progress<string>(text => progress?.Report(
-                                new ModpackInstallProgress(text, 0, 0, 0, 0))),
+                            instanceId,
+                            progress,
                             cancellationToken)
                         .ConfigureAwait(false);
                 }
@@ -378,6 +387,11 @@ public static class CurseForgeBundleInstall
             {
                 result.Warnings.Add("清单没有声明可识别的加载器，已跳过加载器安装。");
             }
+            else if (result.Errors.Count == 0 && options.InstallLoader && shouldInstallLoader && !loaderSupported)
+            {
+                string loaderLabel = string.IsNullOrWhiteSpace(requirements!.RawLoaderKey) ? requirements.LoaderName : requirements.RawLoaderKey;
+                result.Warnings.Add($"整合包声明的加载器 {loaderLabel} {requirements.LoaderVersion} 暂不支持自动安装，需要手动装好加载器后再启动。");
+            }
 
             if (result.Errors.Count > 0)
             {
@@ -390,8 +404,11 @@ public static class CurseForgeBundleInstall
             // manifest.json（先写入暂存目录，随事务一起提交），供后续重装/导出复用内嵌元数据。
             if (files.Count > 0)
             {
+                string completedManifestRelative = instanceId.Length == 0
+                    ? "manifest.json"
+                    : Path.Combine("versions", instanceId, "manifest.json");
                 WriteCompletedManifest(
-                    manifest, resolvedFiles, transaction.ResolveStagingPath("manifest.json"), cancellationToken);
+                    manifest, resolvedFiles, transaction.ResolveStagingPath(completedManifestRelative), cancellationToken);
             }
 
             cancellationToken.ThrowIfCancellationRequested();

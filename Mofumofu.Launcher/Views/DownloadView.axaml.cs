@@ -1899,10 +1899,10 @@ public partial class DownloadView : UserControl, IRetainedPage
 
         string instanceName = SanitizeDirectoryName(
             version.Name.Length > 0 ? version.Name : version.VersionNumber);
+        // 自包含实例：核心直接把版本 JSON/JAR、mods/config 等写进 versions/<instanceName>，
+        // 不再在实例目录里嵌套 versions/ 后再复制出来。
         string instanceDirectory = Path.Combine(gameDirectory, "versions", instanceName);
         bool instanceExisted = Directory.Exists(instanceDirectory);
-        Directory.CreateDirectory(instanceDirectory);
-        if (!instanceExisted) task.RegisterCleanup(instanceDirectory);
 
         string mrpack = await ModrinthResourceDownload.DownloadVersionFileAsync(
             primary, temporary, null, cancellationToken);
@@ -1912,41 +1912,24 @@ public partial class DownloadView : UserControl, IRetainedPage
 
         ModpackInstallResult result = await ModrinthBundleInstall.InstallAsync(
             mrpack,
-            instanceDirectory,
+            gameDirectory,
             new ModpackInstallOptions
             {
                 InstallLoader = true,
                 JavaExecutable = YamlRead.JavaExecutable,
+                InstanceId = instanceName,
             },
             installProgress,
             cancellationToken);
 
-        string instanceVersions = Path.Combine(instanceDirectory, "versions");
-        if (Directory.Exists(instanceVersions))
-        {
-            string gameVersions = Path.Combine(gameDirectory, "versions");
-            Directory.CreateDirectory(gameVersions);
-            foreach (string directory in Directory.GetDirectories(instanceVersions))
-            {
-                CopyDirectory(directory, Path.Combine(gameVersions, Path.GetFileName(directory)));
-            }
-        }
-
         if (result.Errors.Count > 0)
         {
+            if (!instanceExisted && Directory.Exists(instanceDirectory)
+                && !Directory.EnumerateFileSystemEntries(instanceDirectory).Any())
+            {
+                try { Directory.Delete(instanceDirectory); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
             throw new InvalidOperationException(string.Join("；", result.Errors));
-        }
-    }
-
-    private static void CopyDirectory(string source, string target)
-    {
-        Directory.CreateDirectory(target);
-        foreach (string file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
-        {
-            string relative = Path.GetRelativePath(source, file);
-            string destination = Path.Combine(target, relative);
-            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            File.Copy(file, destination, true);
         }
     }
 

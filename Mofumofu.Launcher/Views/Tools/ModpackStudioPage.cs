@@ -403,16 +403,28 @@ internal sealed class ModpackStudioPage : UserControl
         _instances.Clear();
         _instances.AddRange(ToolPages.RealInstances());
 
+        // 实例页「导出整合包」/底栏切换会先把当前实例写入 LocalSettings.SelectedInstanceId；
+        // 创作中心优先选中它，找不到（已删除/当前是隐藏的原版基础版本）再退回第一个实例。
+        int preferred = 0;
+        string selectedId = (LocalSettings.Current.SelectedInstanceId ?? string.Empty).Trim();
+        if (selectedId.Length > 0)
+        {
+            int match = _instances.FindIndex(item =>
+                string.Equals(item.Name, selectedId, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(item.Id, selectedId, StringComparison.OrdinalIgnoreCase));
+            if (match >= 0) preferred = match;
+        }
+
         _suppressInstanceChange = true;
         _instanceCombo.ItemsSource = _instances.Select(instance => instance.Name).ToList();
-        _instanceCombo.SelectedIndex = _instances.Count > 0 ? 0 : -1;
+        _instanceCombo.SelectedIndex = _instances.Count > 0 ? preferred : -1;
         _instanceCombo.PlaceholderText = _instances.Count > 0 ? string.Empty : L.T("Creator.Modpack.NoInstances", "本机还没有 Minecraft 实例。");
         _suppressInstanceChange = false;
         _instanceCombo.IsEnabled = _instances.Count > 0;
 
         if (_instances.Count > 0)
         {
-            LoadInstance(0, keepMeta: false);
+            LoadInstance(preferred, keepMeta: false);
             return;
         }
 
