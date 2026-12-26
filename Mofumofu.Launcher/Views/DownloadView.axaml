@@ -724,13 +724,14 @@
                                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock Text="{DynamicResource L.Download.Detail.Loader}"
                                                    Classes="caption" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                        <CheckBox x:Name="DetailFabricCheck" IsChecked="True" FontSize="12" Content="Fabric"
+                                        <!-- 默认全部不勾选 = 不按加载器过滤，展示所有加载器的版本；勾选后只保留所选加载器。 -->
+                                        <CheckBox x:Name="DetailFabricCheck" IsChecked="False" FontSize="12" Content="Fabric"
                                                   Margin="0,0,8,0" IsCheckedChanged="OnDetailLoaderChanged" />
-                                        <CheckBox x:Name="DetailForgeCheck" IsChecked="True" FontSize="12" Content="Forge"
+                                        <CheckBox x:Name="DetailForgeCheck" IsChecked="False" FontSize="12" Content="Forge"
                                                   Margin="0,0,8,0" IsCheckedChanged="OnDetailLoaderChanged" />
-                                        <CheckBox x:Name="DetailNeoForgeCheck" IsChecked="True" FontSize="12" Content="NeoForge"
+                                        <CheckBox x:Name="DetailNeoForgeCheck" IsChecked="False" FontSize="12" Content="NeoForge"
                                                   Margin="0,0,8,0" IsCheckedChanged="OnDetailLoaderChanged" />
-                                        <CheckBox x:Name="DetailQuiltCheck" IsChecked="True" FontSize="12" Content="Quilt"
+                                        <CheckBox x:Name="DetailQuiltCheck" IsChecked="False" FontSize="12" Content="Quilt"
                                                   Margin="0,0,8,0" IsCheckedChanged="OnDetailLoaderChanged" />
                                         <TextBlock x:Name="DetailVersionCountText" Classes="caption"
                                                    VerticalAlignment="Center" Margin="4,0,0,0" />

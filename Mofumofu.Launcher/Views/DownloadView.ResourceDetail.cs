@@ -224,6 +224,14 @@ public partial class DownloadView
         UiAnimations.Reset(ResourceDetailPanel);
         UiAnimations.FadeSlideIn(ResourceDetailPanel, 0.99, 6, 170);
         _ = LoadDetailRequestIconAsync(request);
+        // 资源详情默认展示所有加载器的内容：四个加载器复选框全部留空（未勾选 = 不按加载器过滤），
+        // 只有用户手动勾选或显式切换目标实例时才收窄到具体加载器。
+        _detailSuppress = true;
+        DetailFabricCheck.IsChecked = false;
+        DetailForgeCheck.IsChecked = false;
+        DetailNeoForgeCheck.IsChecked = false;
+        DetailQuiltCheck.IsChecked = false;
+        _detailSuppress = false;
         LoadTargetInstances();
         _ = LoadDetailVersionsAsync(request.ProjectId);
         _ = LoadDetailInfoAsync(request, force: false);
@@ -917,10 +925,19 @@ public partial class DownloadView
         string? loader = LoaderOfInstance(targetId);
         if (loader is null or "vanilla")
         {
-            if (_detailType is "mod" or "modpack") loader = SelectedLoaders().FirstOrDefault();
+            // 默认不勾选任何加载器（显示全部加载器版本）：星图分析跟随当前所选版本自身的加载器，
+            // 而不是强行指定 Forge / Fabric；用户手动勾选加载器后仍以勾选为准。
+            if (_detailType is "mod" or "modpack") loader = SelectedLoaders().FirstOrDefault() ?? SelectedVersionLoader();
             else loader = null;
         }
         return new ResourceGraphRequest(_detailSelectedVersion?.Id, gameVersion, loader);
+    }
+
+    /// <summary>当前选中版本自身声明的加载器：未勾选加载器筛选时用于星图分析 / 冲突检查的兜底。</summary>
+    private string? SelectedVersionLoader()
+    {
+        string? loader = _detailSelectedVersion?.Loaders?.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+        return string.IsNullOrWhiteSpace(loader) ? null : loader.Trim().ToLowerInvariant();
     }
 
     private static string BuildGraphSignature(ResourceDetailRequest request, ResourceGraphRequest graphRequest) =>
@@ -1057,8 +1074,8 @@ public partial class DownloadView
         string? loader = LoaderOfInstance(targetId);
         if (string.IsNullOrWhiteSpace(targetId) && (string.IsNullOrWhiteSpace(loader) || string.Equals(loader, "vanilla", StringComparison.OrdinalIgnoreCase)) && _detailType is "mod" or "modpack")
         {
-            // 目标是共享游戏根目录：按详情页勾选的加载器作为冲突检查基准。
-            loader = SelectedLoaders().FirstOrDefault();
+            // 目标是共享游戏根目录：按详情页勾选的加载器作为冲突检查基准；默认不勾选时跟随所选版本的加载器。
+            loader = SelectedLoaders().FirstOrDefault() ?? SelectedVersionLoader();
         }
         if (string.IsNullOrWhiteSpace(targetId) && string.IsNullOrWhiteSpace(gameVersion))
         {

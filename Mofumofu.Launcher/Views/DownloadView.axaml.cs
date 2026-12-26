@@ -2021,8 +2021,10 @@ public partial class DownloadView : UserControl, IRetainedPage
             string.Equals(target.Id, selectedId, StringComparison.OrdinalIgnoreCase)) ?? targets[0];
         _detailSuppress = false;
         // 打开详情页时下拉会默认选中当前 Minecraft 版本对应的实例（如 1.21.4-fabric）；
-        // 这是程序化选中，不会走 SelectionChanged，必须显式按该实例的 游戏版本/加载器 过滤版本列表。
-        ApplyDetailTargetSelection(DetailTargetCombo.SelectedItem as TargetInstance);
+        // 这是程序化选中，不会走 SelectionChanged，必须显式按该实例的 游戏版本 过滤版本列表。
+        // 但加载器不跟着默认目标实例收窄：默认展示所有加载器的内容（Forge 等都不默认勾选），
+        // 只有用户显式切换目标实例时才按该实例加载器同步勾选。
+        ApplyDetailTargetSelection(DetailTargetCombo.SelectedItem as TargetInstance, syncLoaders: false);
     }
 
     private async Task LoadDetailVersionsAsync(string projectId)
@@ -2088,7 +2090,8 @@ public partial class DownloadView : UserControl, IRetainedPage
     }
 
     /// <summary>把目标实例的 Minecraft 版本与加载器应用到详情页的版本筛选；共享游戏根目录则只清除实例约束。</summary>
-    private void ApplyDetailTargetSelection(TargetInstance? target)
+    /// <param name="syncLoaders">是否按目标实例加载器改写「下载」标签的加载器复选框；打开详情时的默认实例只同步游戏版本。</param>
+    private void ApplyDetailTargetSelection(TargetInstance? target, bool syncLoaders = true)
     {
         if (target is null || string.IsNullOrWhiteSpace(target.Id))
         {
@@ -2105,7 +2108,7 @@ public partial class DownloadView : UserControl, IRetainedPage
         if (string.IsNullOrWhiteSpace(instanceGameVersion)) return;
         _detailTargetGameVersion = instanceGameVersion;
         string? loader = LoaderOfInstance(target.Id);
-        if (_detailType is "mod" or "modpack")
+        if (syncLoaders && _detailType is "mod" or "modpack")
         {
             _detailSuppress = true;
             DetailFabricCheck.IsChecked = loader == "fabric";

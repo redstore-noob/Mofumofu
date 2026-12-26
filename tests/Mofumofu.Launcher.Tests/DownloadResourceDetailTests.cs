@@ -525,6 +525,44 @@ public sealed class DownloadResourceDetailTests
         });
     }
 
+    [Fact]
+    public void Detail_page_defaults_to_all_loaders_unchecked_and_shows_every_loader_versions()
+    {
+        HeadlessUi.Run(() =>
+        {
+            Localization.Localization.Initialize();
+            Localization.Localization.SetLanguage("zh-CN");
+            using var env = new DetailHarness();
+            DownloadView view = env.View;
+            ResourceDetailRequest request = Request("P7dR8mSH", "fabric-api", "Fabric API");
+            ModrinthVersion[] versions =
+            [
+                Version("v-fabric", "Fabric 版 1.0", "1.0", "2026-01-02T10:00:00Z", null, ["1.21.4"], ["fabric"]),
+                Version("v-forge", "Forge 版 1.0", "1.0", "2026-01-01T10:00:00Z", null, ["1.21.4"], ["forge"]),
+                Version("v-neoforge", "NeoForge 版 1.0", "1.0", "2026-01-01T09:00:00Z", null, ["1.21.4"], ["neoforge"]),
+                Version("v-quilt", "Quilt 版 1.0", "1.0", "2026-01-01T08:00:00Z", null, ["1.21.4"], ["quilt"]),
+                Version("v-legacy", "旧加载器版 1.0", "1.0", "2026-01-01T07:00:00Z", null, ["1.21.4"], ["liteloader"]),
+            ];
+            OpenDetail(env, request, versions);
+
+            // 默认一个加载器都不勾选（尤其不能默认勾选 Forge）：不按加载器过滤，展示所有加载器的版本。
+            Assert.False(view.FindControl<CheckBox>("DetailFabricCheck")!.IsChecked ?? true);
+            Assert.False(view.FindControl<CheckBox>("DetailForgeCheck")!.IsChecked ?? true);
+            Assert.False(view.FindControl<CheckBox>("DetailNeoForgeCheck")!.IsChecked ?? true);
+            Assert.False(view.FindControl<CheckBox>("DetailQuiltCheck")!.IsChecked ?? true);
+            Assert.Equal(5, view.FindControl<ItemsControl>("DetailVersionList")!.ItemCount);
+
+            // 主动勾选 Forge 后才收窄到 Forge 版本；取消勾选恢复全部加载器。
+            CheckBox forge = view.FindControl<CheckBox>("DetailForgeCheck")!;
+            forge.IsChecked = true;
+            env.Relayout();
+            Assert.Equal(1, view.FindControl<ItemsControl>("DetailVersionList")!.ItemCount);
+            forge.IsChecked = false;
+            env.Relayout();
+            Assert.Equal(5, view.FindControl<ItemsControl>("DetailVersionList")!.ItemCount);
+        });
+    }
+
     // ── ② Mod信息：图库 / 正文 / 元数据 / 灯箱 / 空态 ────────────────────────────
 
     [Fact]
