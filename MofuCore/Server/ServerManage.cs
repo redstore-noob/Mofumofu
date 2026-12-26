@@ -12,6 +12,7 @@ using System.Text.RegularExpressions;
 
 using MofuCore.Config;
 using MofuCore.Java;
+using MofuCore.Worlds;
 
 namespace MofuCore.Server;
 
@@ -60,8 +61,10 @@ public class ServerManage
     {
         // "." 会让 ServerDirectory(id) 指回 ServerRootDirectory 本身：DeleteServer(".") 会删掉全部服务器目录。
         // 空白 id 同样没有意义；".." 已由 Contains("..") 拦截。
+        // 另外拒绝 Windows 会静默改写的名字（结尾点/空格、保留设备名、非法字符）：
+        // 例如 "srv." 在 Windows 上与 "srv" 指向同一目录，DeleteServer("srv.") 会误删 "srv"。
         if (string.IsNullOrWhiteSpace(id) || id is "." or ".." || id.IndexOfAny(new[] { '/', '\\' }) >= 0 ||
-            id.Contains("..", StringComparison.Ordinal))
+            id.Contains("..", StringComparison.Ordinal) || !SafeNames.IsValidSegment(id))
         {
             throw new ArgumentException("服务器 id 非法");
         }
@@ -94,7 +97,19 @@ public class ServerManage
         }
         try
         {
-            return JsonSerializer.Deserialize<ServerConfig>(File.ReadAllText(path), ServerJson.Options);
+            ServerConfig? config = JsonSerializer.Deserialize<ServerConfig>(File.ReadAllText(path), ServerJson.Options);
+            if (config is not null)
+            {
+                // server.json 里的 Id 必须与文件夹名一致：否则 GetServerInfo(id) 返回的 Id 会指向别的目录，
+                // 后续按 Id 的操作（启动 / 删除 / 改配置）会落到错误的服务器上。
+                string folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)));
+                if (!string.IsNullOrEmpty(folderName))
+                {
+                    config.Id = folderName;
+                }
+            }
+
+            return config;
         }
         catch (Exception)
         {
@@ -131,6 +146,28 @@ public class ServerManage
         }
         result.Sort((left, right) => string.CompareOrdinal(left.Name, right.Name));
         return result;
+    }
+
+    /// <summary>在线程池上异步加载服务器列表（避免在 UI 线程同步读取全部 server.json）。</summary>
+    public static Task<IReadOnlyList<ServerConfig>> LoadServersAsync(CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled<IReadOnlyList<ServerConfig>>(cancellationToken);
+        }
+
+        return Task.Run(LoadServers, cancellationToken);
+    }
+
+    /// <summary>在线程池上异步列举服务器信息，结果与 <see cref="ListServerInfos"/> 一致。</summary>
+    public static Task<IReadOnlyList<ServerInfo>> ListServerInfosAsync(CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled<IReadOnlyList<ServerInfo>>(cancellationToken);
+        }
+
+        return Task.Run(ListServerInfos, cancellationToken);
     }
 
     public static string WorldDirectory(string id)
@@ -1080,7 +1117,9 @@ public class ServerManage
         {
             if (Directory.Exists(directory))
             {
-                Directory.Delete(directory, true);
+                // 服务器目录（尤其是 world）里可能有用户/数据包留下的目录联接或符号链接：
+                // 递归删除到联接点会中途失败并留下半删目录，这里只删链接本身，不触碰链接目标。
+                SafeFileSystem.DeleteDirectoryTree(directory);
             }
         }
         catch (Exception e)
@@ -1757,16 +1796,23 @@ public static class ServerProperties
                 lines.Add(new PropertyLine { Comment = raw });
                 continue;
             }
-            int index = text.IndexOf('=');
+            // 用原始行而不是 Trim 后的行切分值：值末尾的空格可能有意义，重写配置时不能悄悄丢掉。
+            int index = raw.IndexOf('=');
             if (index < 0)
+            {
+                lines.Add(new PropertyLine { Comment = raw });
+                continue;
+            }
+            string key = raw[..index].Trim();
+            if (key.Length == 0)
             {
                 lines.Add(new PropertyLine { Comment = raw });
                 continue;
             }
             lines.Add(new PropertyLine
             {
-                Key = text[..index].Trim(),
-                Value = text[(index + 1)..],
+                Key = key,
+                Value = raw[(index + 1)..],
             });
         }
         return lines;
@@ -1778,10 +1824,17 @@ public static class ServerProperties
         Dictionary<string, string> wanted = new(StringComparer.Ordinal);
         foreach (ServerProperty property in updates)
         {
-            if (!string.IsNullOrEmpty(property.Key))
+            if (string.IsNullOrEmpty(property.Key))
             {
-                wanted[property.Key] = property.Value;
+                continue;
             }
+            // 键直接写进 server.properties 的 "键=值" 行：换行 / '=' / 首尾空白都会破坏文件结构或被静默丢弃。
+            if (!string.Equals(property.Key, property.Key.Trim(), StringComparison.Ordinal) ||
+                property.Key.IndexOfAny(new[] { '=', '\r', '\n', '\0' }) >= 0)
+            {
+                throw new InvalidOperationException($"配置键不合法：\"{property.Key}\"");
+            }
+            wanted[property.Key] = property.Value;
         }
         HashSet<string> seen = new(StringComparer.Ordinal);
         StringBuilder builder = new();
@@ -2533,15 +2586,33 @@ public static class ServerBackup
 
         try
         {
+            // 先在打开 ZIP 前检查条目数，避免被替换成海量条目的恶意备份拖垮中央目录解析。
+            WorldArchive.ZipPreflight.Read(archive, WorldArchive.MaxEntryCount);
             using ZipArchive zip = ZipFile.OpenRead(archive);
+            if (zip.Entries.Count > WorldArchive.MaxEntryCount)
+            {
+                throw new InvalidOperationException($"备份条目数量过多（{zip.Entries.Count} 个），已拒绝恢复");
+            }
+
             foreach (ZipArchiveEntry entry in zip.Entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                string target = SafeArchiveTarget(directory, entry.FullName);
-                if (entry.FullName.EndsWith('/'))
+                // 备份内路径统一做安全名校验（拒绝 ..、结尾点/空格、保留设备名、非法字符等别名覆盖）。
+                string normalized = WorldArchive.NormalizeEntryName(entry.FullName, out bool isDirectory);
+                if (WorldArchive.IsSymbolicLink(entry))
+                {
+                    continue;
+                }
+
+                string target = SafeArchiveTarget(directory, normalized);
+                if (isDirectory)
                 {
                     Directory.CreateDirectory(target);
                     continue;
+                }
+                if (Directory.Exists(target))
+                {
+                    throw new InvalidOperationException($"备份内文件与同名目录冲突：「{entry.FullName}」");
                 }
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 entry.ExtractToFile(target, true);
@@ -2645,7 +2716,16 @@ public static class ServerBackup
         long written = 0;
         using FileStream file = File.Create(target);
         using ZipArchive archive = new(file, ZipArchiveMode.Create);
-        foreach (string path in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+        // 不跟随服务器目录里的联接点 / 符号链接（例如 world 里指向外部目录的 junction），
+        // 避免把服务器目录之外的文件备份进归档并在恢复时写回。
+        EnumerationOptions options = new()
+        {
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            IgnoreInaccessible = false,
+            ReturnSpecialDirectories = false,
+        };
+        foreach (string path in Directory.EnumerateFiles(directory, "*", options))
         {
             cancellationToken.ThrowIfCancellationRequested();
             string relative = Path.GetRelativePath(directory, path);
@@ -2830,7 +2910,8 @@ public static class ServerFiles
 
         if (Directory.Exists(target))
         {
-            Directory.Delete(target, true);
+            // 目录里可能有目录联接 / 符号链接：只删链接本身，避免递归删除中途失败留下半删目录或误删链接目标。
+            SafeFileSystem.DeleteDirectoryTree(target);
         }
         else if (File.Exists(target))
         {
@@ -2856,9 +2937,213 @@ public static class ServerFiles
             throw new InvalidOperationException("服务器运行中，请先停止再导入存档");
         }
         ServerManage.ValidateId(id);
-        string worldDirectory = Path.Combine(ServerManage.ServerDirectory(id), WorldDirectoryName(id));
-        Directory.CreateDirectory(worldDirectory);
-        ExtractZipRoot(zipPath, worldDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(zipPath);
+        string sourceZip = Path.GetFullPath(zipPath);
+        if (!File.Exists(sourceZip))
+        {
+            throw new FileNotFoundException("要导入的存档 ZIP 不存在：" + sourceZip, sourceZip);
+        }
+
+        string serverDirectory = Path.GetFullPath(ServerManage.ServerDirectory(id));
+        string worldDirectory = Path.Combine(serverDirectory, WorldDirectoryName(id));
+
+        // 与 WorldArchive 相同的导入口径：先做 EOCD 条目数预检，再校验条目名 / 冲突 / 体积 / 压缩比 / 磁盘空间，
+        // 全部通过后才在临时目录解压，校验为可读存档后用目录替换的方式换入，失败不破坏现有世界。
+        WorldArchive.ZipPreflight.Read(sourceZip, WorldArchive.MaxEntryCount);
+        using ZipArchive archive = OpenArchive(sourceZip);
+        if (archive.Entries.Count > WorldArchive.MaxEntryCount)
+        {
+            throw new InvalidOperationException(
+                $"ZIP 条目数量过多（{archive.Entries.Count} 个，上限 {WorldArchive.MaxEntryCount} 个），已拒绝导入（疑似压缩炸弹）");
+        }
+
+        WorldArchiveLimits limits = WorldArchiveLimits.Default;
+        HashSet<string> files = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> directories = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> rootCandidates = new(StringComparer.OrdinalIgnoreCase);
+        bool rootHasLevel = false;
+        long declaredTotal = 0;
+        List<(ZipArchiveEntry Entry, string Relative, bool IsDirectory)> planned = [];
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            string normalized = WorldArchive.NormalizeEntryName(entry.FullName, out bool isDirectory);
+            if (WorldArchive.IsSymbolicLink(entry))
+            {
+                continue;
+            }
+
+            if (isDirectory)
+            {
+                WorldArchive.RegisterDirectory(normalized, directories, files, entry.FullName);
+                planned.Add((entry, normalized, true));
+                continue;
+            }
+
+            WorldArchive.RegisterFile(normalized, files, directories, entry.FullName);
+            WorldArchive.ValidateEntrySize(entry, limits);
+            long length = entry.Length;
+            if (length > limits.MaxTotalUncompressedBytes || declaredTotal > limits.MaxTotalUncompressedBytes - length)
+            {
+                throw new WorldArchiveException("ZIP 解压后的总大小超过上限，已拒绝导入（疑似压缩炸弹）");
+            }
+
+            declaredTotal += length;
+            if (normalized is "level.dat" or "special_level.dat")
+            {
+                rootHasLevel = true;
+            }
+            else
+            {
+                int slash = normalized.IndexOf('/');
+                if (slash > 0)
+                {
+                    string rest = normalized[(slash + 1)..];
+                    if (rest is "level.dat" or "special_level.dat")
+                    {
+                        rootCandidates.Add(normalized[..slash]);
+                    }
+                }
+            }
+
+            planned.Add((entry, normalized, false));
+        }
+
+        if (files.Count == 0)
+        {
+            throw new InvalidOperationException("ZIP 内没有任何文件，不是有效的存档归档");
+        }
+
+        string prefix;
+        if (rootHasLevel)
+        {
+            prefix = string.Empty;
+        }
+        else if (rootCandidates.Count == 1)
+        {
+            prefix = rootCandidates.First() + "/";
+        }
+        else if (rootCandidates.Count > 1)
+        {
+            throw new InvalidOperationException("ZIP 内包含多个顶层存档文件夹，无法确定要导入哪一个");
+        }
+        else
+        {
+            throw new InvalidOperationException("ZIP 内不是有效的存档（缺少 level.dat / special_level.dat）");
+        }
+
+        WorldArchive.ValidateArchiveRatio(declaredTotal, new FileInfo(sourceZip).Length, limits);
+        WorldArchive.EnsureFreeSpace(serverDirectory, declaredTotal, limits.FreeSpaceReserveBytes, null);
+
+        Directory.CreateDirectory(serverDirectory);
+        string staging = Path.Combine(serverDirectory, ".mofu-world-import-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(staging);
+        string? oldWorld = null;
+        try
+        {
+            string stagingFull = Path.GetFullPath(staging);
+            long writtenTotal = 0;
+            foreach ((ZipArchiveEntry entry, string normalized, bool isDirectory) in planned)
+            {
+                string relative = normalized;
+                if (prefix.Length > 0)
+                {
+                    if (!relative.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    relative = relative[prefix.Length..];
+                }
+
+                if (relative.Length == 0)
+                {
+                    continue;
+                }
+
+                string destination = Path.GetFullPath(Path.Combine(stagingFull, relative.Replace('/', Path.DirectorySeparatorChar)));
+                string check = Path.GetRelativePath(stagingFull, destination);
+                if (Path.IsPathRooted(check) || check == ".." ||
+                    check.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                {
+                    throw new WorldArchiveException("ZIP 内路径越出目标目录：「" + entry.FullName + "」");
+                }
+
+                if (isDirectory)
+                {
+                    Directory.CreateDirectory(destination);
+                    continue;
+                }
+
+                if (string.Equals(relative, WorldLock.SessionLockFileName, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                if (File.Exists(destination) || Directory.Exists(destination))
+                {
+                    throw new WorldArchiveException("ZIP 内存在重复或冲突的条目：「" + entry.FullName + "」");
+                }
+
+                WorldArchive.CopyEntryWithBudget(entry, destination, limits, ref writtenTotal, CancellationToken.None);
+            }
+
+            if (!WorldMetadata.TryLoad(staging, out _, out string? error))
+            {
+                throw new InvalidOperationException("导入的文件不是可读取的存档：" + error);
+            }
+
+            if (Directory.Exists(worldDirectory))
+            {
+                oldWorld = worldDirectory + ".mofu-old-" + Guid.NewGuid().ToString("N");
+                Directory.Move(worldDirectory, oldWorld);
+            }
+
+            try
+            {
+                Directory.Move(staging, worldDirectory);
+            }
+            catch
+            {
+                if (oldWorld is not null && !Directory.Exists(worldDirectory) && Directory.Exists(oldWorld))
+                {
+                    try
+                    {
+                        Directory.Move(oldWorld, worldDirectory);
+                        oldWorld = null;
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+
+                throw;
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(staging))
+            {
+                try
+                {
+                    SafeFileSystem.DeleteDirectoryTree(staging);
+                }
+                catch (Exception)
+                {
+                }
+            }
+
+            if (oldWorld is not null && Directory.Exists(oldWorld))
+            {
+                try
+                {
+                    SafeFileSystem.DeleteDirectoryTree(oldWorld);
+                }
+                catch (Exception)
+                {
+                }
+            }
+        }
     }
 
     public static void ImportMod(string id, string jarPath)
@@ -2925,62 +3210,6 @@ public static class ServerFiles
         string destinationDirectory = Path.Combine(ServerManage.ServerDirectory(id), subdirectory);
         Directory.CreateDirectory(destinationDirectory);
         File.Copy(sourcePath, Path.Combine(destinationDirectory, Path.GetFileName(sourcePath)), true);
-    }
-
-    private static void ExtractZipRoot(string zipPath, string target)
-    {
-        using ZipArchive archive = OpenArchive(zipPath);
-        List<(string Name, ZipArchiveEntry Entry)> entries = [];
-        foreach (ZipArchiveEntry entry in archive.Entries)
-        {
-            string cleaned = CleanZipPath(entry.FullName);
-            if (cleaned.Length == 0)
-            {
-                continue;
-            }
-            entries.Add((cleaned, entry));
-        }
-
-        string root = string.Empty;
-        if (entries.Count > 0)
-        {
-            string first = entries[0].Name.Split('/')[0];
-            bool only = true;
-            bool nested = false;
-            foreach ((string name, _) in entries)
-            {
-                if (name.StartsWith(first + "/", StringComparison.Ordinal))
-                {
-                    nested = true;
-                }
-                if (name != first && !name.StartsWith(first + "/", StringComparison.Ordinal))
-                {
-                    only = false;
-                    break;
-                }
-            }
-            if (only && first.Length > 0 && nested)
-            {
-                root = first + "/";
-            }
-        }
-
-        foreach ((string name, ZipArchiveEntry entry) in entries)
-        {
-            string relative = name.StartsWith(root, StringComparison.Ordinal) ? name[root.Length..] : name;
-            if (relative.Length == 0)
-            {
-                continue;
-            }
-            string destination = Path.Combine(target, relative.Replace('/', Path.DirectorySeparatorChar));
-            if (entry.FullName.EndsWith('/'))
-            {
-                Directory.CreateDirectory(destination);
-                continue;
-            }
-            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            CopyZipEntry(entry, destination);
-        }
     }
 
     internal static ZipArchive OpenArchive(string path)
@@ -3236,7 +3465,12 @@ public static class ServerContent
         }
         if (!enabled && !disabled)
         {
-            File.Move(source, source + DisabledSuffix);
+            string target = source + DisabledSuffix;
+            if (File.Exists(target))
+            {
+                throw new InvalidOperationException($"同名文件已存在：{Path.GetFileName(target)}");
+            }
+            File.Move(source, target);
         }
     }
 
@@ -3389,11 +3623,29 @@ public static class ServerPackage
         {
             throw new InvalidOperationException("服务器不存在");
         }
+        string destinationFull = Path.GetFullPath(destinationZip);
+        string? destinationDirectory = Path.GetDirectoryName(destinationFull);
+        if (!string.IsNullOrEmpty(destinationDirectory))
+        {
+            Directory.CreateDirectory(destinationDirectory);
+        }
 
         List<(string Path, string Relative, long Size)> tasks = [];
         long totalBytes = 0;
-        foreach (string path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+        // 不跟随服务器目录里的联接点 / 符号链接；排除导出目标自身（位于服务器目录内时，上一次导出的旧包不能被打进新包）。
+        EnumerationOptions options = new()
         {
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            IgnoreInaccessible = false,
+            ReturnSpecialDirectories = false,
+        };
+        foreach (string path in Directory.EnumerateFiles(root, "*", options))
+        {
+            if (WorldArchive.PathsEqual(Path.GetFullPath(path), destinationFull))
+            {
+                continue;
+            }
             FileInfo info = new(path);
             string relative = Path.GetRelativePath(root, path);
             tasks.Add((path, relative, info.Length));
@@ -3438,29 +3690,67 @@ public static class ServerPackage
     public static async Task<string> ImportAsync(string zipPath,
         IProgress<ServerTransferProgress>? progress = null, CancellationToken cancellationToken = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(zipPath);
+        string archivePath = Path.GetFullPath(zipPath);
+        if (!File.Exists(archivePath))
+        {
+            throw new FileNotFoundException("要导入的服务器包不存在：" + archivePath, archivePath);
+        }
+
+        // 打开 ZIP 前先检查 EOCD 声明条目数；随后按与 WorldArchive 相同的安全名校验、冲突检测、
+        // 体积 / 压缩比上限与磁盘空间预检拦下恶意或损坏的服务器包，预检全部通过才创建目标目录。
+        WorldArchive.ZipPreflight.Read(archivePath, WorldArchive.MaxEntryCount);
+        WorldArchiveLimits limits = WorldArchiveLimits.Default;
         Dictionary<string, ZipArchiveEntry> entries = new(StringComparer.Ordinal);
+        HashSet<string> files = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> directories = new(StringComparer.OrdinalIgnoreCase);
         ServerConfig? config = null;
         long totalBytes = 0;
-        using (ZipArchive archive = ServerFiles.OpenArchive(zipPath))
+        using (ZipArchive archive = ServerFiles.OpenArchive(archivePath))
         {
+            if (archive.Entries.Count > WorldArchive.MaxEntryCount)
+            {
+                throw new InvalidOperationException(
+                    $"服务器包条目数量过多（{archive.Entries.Count} 个，上限 {WorldArchive.MaxEntryCount} 个），已拒绝导入（疑似压缩炸弹）");
+            }
+
             foreach (ZipArchiveEntry entry in archive.Entries)
             {
-                string cleaned = ServerFiles.CleanZipPath(entry.FullName);
-                if (cleaned.Length == 0 || entries.ContainsKey(cleaned))
+                string normalized = WorldArchive.NormalizeEntryName(entry.FullName, out bool isDirectory);
+                if (WorldArchive.IsSymbolicLink(entry))
                 {
                     continue;
                 }
-                entries[cleaned] = entry;
-                if (!entry.FullName.EndsWith('/'))
+
+                if (isDirectory)
                 {
-                    totalBytes += entry.Length;
+                    WorldArchive.RegisterDirectory(normalized, directories, files, entry.FullName);
+                    continue;
                 }
-                if (cleaned == "server.json")
+
+                WorldArchive.RegisterFile(normalized, files, directories, entry.FullName);
+                WorldArchive.ValidateEntrySize(entry, limits);
+                if (entry.Length > limits.MaxTotalUncompressedBytes ||
+                    totalBytes > limits.MaxTotalUncompressedBytes - entry.Length)
                 {
-                    await using Stream stream = entry.Open();
-                    config = await JsonSerializer
-                        .DeserializeAsync<ServerConfig>(stream, ServerJson.Options, cancellationToken)
-                        .ConfigureAwait(false);
+                    throw new WorldArchiveException("服务器包解压后的总大小超过上限，已拒绝导入（疑似压缩炸弹）");
+                }
+
+                totalBytes += entry.Length;
+                entries[normalized] = entry;
+                if (normalized == "server.json")
+                {
+                    try
+                    {
+                        await using Stream stream = entry.Open();
+                        config = await JsonSerializer
+                            .DeserializeAsync<ServerConfig>(stream, ServerJson.Options, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                    catch (JsonException e)
+                    {
+                        throw new InvalidOperationException("服务器包里的 server.json 不是合法 JSON：" + e.Message, e);
+                    }
                 }
             }
 
@@ -3468,6 +3758,9 @@ public static class ServerPackage
             {
                 throw new InvalidOperationException("不是有效的 .mofuser 服务器包（缺少 server.json）");
             }
+
+            WorldArchive.ValidateArchiveRatio(totalBytes, new FileInfo(archivePath).Length, limits);
+            WorldArchive.EnsureFreeSpace(ServerManage.ServerRootDirectory, totalBytes, limits.FreeSpaceReserveBytes, null);
 
             string name = ServerManage.SanitizeServerName(config.Name);
             if (string.IsNullOrEmpty(name))
@@ -3480,17 +3773,21 @@ public static class ServerPackage
 
             try
             {
+                string directoryFull = Path.GetFullPath(directory);
                 TransferReporter reporter = new(id, "import", totalBytes, progress);
                 long written = 0;
                 foreach ((string relative, ZipArchiveEntry entry) in entries)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (entry.FullName.EndsWith('/'))
+                    string destination = Path.GetFullPath(Path.Combine(directoryFull,
+                        relative.Replace('/', Path.DirectorySeparatorChar)));
+                    string check = Path.GetRelativePath(directoryFull, destination);
+                    if (Path.IsPathRooted(check) || check == ".." ||
+                        check.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
                     {
-                        continue;
+                        throw new WorldArchiveException("服务器包内路径越出目标目录：「" + entry.FullName + "」");
                     }
-                    string destination = Path.Combine(directory,
-                        relative.Replace('/', Path.DirectorySeparatorChar));
+
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                     ServerFiles.CopyZipEntry(entry, destination);
                     written += entry.Length;
@@ -3506,7 +3803,10 @@ public static class ServerPackage
             {
                 try
                 {
-                    Directory.Delete(directory, true);
+                    if (Directory.Exists(directory))
+                    {
+                        SafeFileSystem.DeleteDirectoryTree(directory);
+                    }
                 }
                 catch (Exception)
                 {
@@ -3580,7 +3880,9 @@ public static class OrphanCleaner
         int pid = ReadPidFile(absolute);
         if (pid > 0)
         {
-            if (ProcessAlive(pid))
+            // 只结束看起来是 Java 的进程：PID 文件可能来自重启前的旧会话，PID 被系统复用给任意进程时
+            // 不能凭一个过期数字就把无关进程（例如浏览器或资源管理器）整棵进程树杀掉。
+            if (ProcessAlive(pid) && IsJavaProcess(pid))
             {
                 if (KillProcessTree(pid))
                 {
@@ -3672,8 +3974,12 @@ public static class OrphanCleaner
             startInfo.ArgumentList.Add("/T");
             startInfo.ArgumentList.Add("/F");
             using Process? taskkill = Process.Start(startInfo);
-            taskkill?.WaitForExit(5000);
-            return true;
+            if (taskkill is null)
+            {
+                return false;
+            }
+            taskkill.WaitForExit(5000);
+            return taskkill.HasExited && taskkill.ExitCode == 0;
         }
         catch (Exception)
         {
@@ -3719,14 +4025,40 @@ public static class OrphanCleaner
     private static bool ServerFilesLocked(string directory)
     {
         string path = Path.Combine(directory, "logs", "latest.log");
+        if (!File.Exists(path))
+        {
+            // 不存在就不可能被占用；不要用 FileMode.Append 探测，否则会顺手创建空的 latest.log。
+            return false;
+        }
+
         try
         {
-            using FileStream stream = new(path, FileMode.Append, FileAccess.Write, FileShare.None);
+            using FileStream stream = new(path, FileMode.Open, FileAccess.Write, FileShare.None);
             return false;
         }
         catch (Exception)
         {
-            return File.Exists(path) || Directory.Exists(Path.GetDirectoryName(path));
+            return true;
+        }
+    }
+
+    private static bool IsJavaProcess(int pid)
+    {
+        try
+        {
+            using Process process = Process.GetProcessById(pid);
+            if (process.HasExited)
+            {
+                return false;
+            }
+
+            string name = process.ProcessName;
+            return name.Equals("java", StringComparison.OrdinalIgnoreCase) ||
+                   name.Equals("javaw", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 }

@@ -140,6 +140,237 @@ public sealed class ServerListFile
         return entry;
     }
 
+    /// <summary>
+    /// 把第 <paramref name="fromIndex"/> 个条目移到 <paramref name="toIndex"/>（移动后的最终下标）并立即写盘；
+    /// 写盘失败时恢复原顺序并回滚内存状态。
+    /// </summary>
+    public void Move(int fromIndex, int toIndex)
+    {
+        lock (_gate)
+        {
+            EnsureIndex(fromIndex, nameof(fromIndex));
+            EnsureIndex(toIndex, nameof(toIndex));
+            if (fromIndex == toIndex)
+            {
+                return;
+            }
+
+            MoveEntryLocked(fromIndex, toIndex);
+        }
+
+        RaiseChanged();
+    }
+
+    /// <summary>把指定条目移到 <paramref name="toIndex"/>（移动后的最终下标）并立即写盘；失败时回滚。</summary>
+    public void Move(ServerEntry entry, int toIndex)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        bool moved = false;
+        lock (_gate)
+        {
+            int fromIndex = _entries.IndexOf(entry);
+            if (fromIndex < 0)
+            {
+                throw new InvalidOperationException("该服务器条目已被删除或不属于当前列表，无法移动");
+            }
+
+            EnsureIndex(toIndex, nameof(toIndex));
+            if (fromIndex != toIndex)
+            {
+                MoveEntryLocked(fromIndex, toIndex);
+                moved = true;
+            }
+        }
+
+        if (moved)
+        {
+            RaiseChanged();
+        }
+    }
+
+    private void MoveEntryLocked(int fromIndex, int toIndex)
+    {
+        ServerEntry entry = _entries[fromIndex];
+        _entries.RemoveAt(fromIndex);
+        _entries.Insert(toIndex, entry);
+        try
+        {
+            SaveCore();
+        }
+        catch
+        {
+            _entries.RemoveAt(toIndex);
+            _entries.Insert(fromIndex, entry);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// 复制指定条目（深拷贝 NBT，未知字段一并保留）并插入到原条目之后，立即写盘；返回新条目。
+    /// 写盘失败时新条目不会留在列表中。
+    /// </summary>
+    public ServerEntry Copy(ServerEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ServerEntry copy;
+        lock (_gate)
+        {
+            int index = _entries.IndexOf(entry);
+            if (index < 0)
+            {
+                throw new InvalidOperationException("该服务器条目已被删除或不属于当前列表，无法复制");
+            }
+
+            copy = CopyEntryLocked(index);
+        }
+
+        RaiseChanged();
+        return copy;
+    }
+
+    /// <summary>复制第 <paramref name="index"/> 个条目到其后并立即写盘；返回新条目。</summary>
+    public ServerEntry Copy(int index)
+    {
+        ServerEntry copy;
+        lock (_gate)
+        {
+            EnsureIndex(index, nameof(index));
+            copy = CopyEntryLocked(index);
+        }
+
+        RaiseChanged();
+        return copy;
+    }
+
+    private ServerEntry CopyEntryLocked(int index)
+    {
+        ServerEntry source = _entries[index];
+        ServerEntry copy = new(this, source.Server.Clone());
+        _entries.Insert(index + 1, copy);
+        try
+        {
+            SaveCore();
+        }
+        catch
+        {
+            _entries.RemoveAt(index + 1);
+            throw;
+        }
+
+        return copy;
+    }
+
+    /// <summary>按给定比较器稳定排序整个列表并立即写盘；写盘失败时恢复原顺序。顺序未变化时不写盘也不触发 <see cref="Changed"/>。</summary>
+    public void Sort(Comparison<MinecraftServer> comparison)
+    {
+        ArgumentNullException.ThrowIfNull(comparison);
+        bool changed = false;
+        lock (_gate)
+        {
+            if (_entries.Count >= 2)
+            {
+                Comparer<MinecraftServer> comparer = Comparer<MinecraftServer>.Create(comparison);
+                List<ServerEntry> ordered = _entries.OrderBy(entry => entry.Server, comparer).ToList();
+                if (!ordered.SequenceEqual(_entries))
+                {
+                    ReplaceEntriesLocked(ordered);
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed)
+        {
+            RaiseChanged();
+        }
+    }
+
+    /// <summary>按名称（忽略大小写，其次地址）排序并立即写盘。</summary>
+    public void SortByName(bool descending = false)
+    {
+        Sort((left, right) =>
+        {
+            int result = string.Compare(left.Name ?? string.Empty, right.Name ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+            if (result == 0)
+            {
+                result = string.Compare(left.Address ?? string.Empty, right.Address ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+            }
+
+            return descending ? -result : result;
+        });
+    }
+
+    /// <summary>按地址（忽略大小写，其次名称）排序并立即写盘。</summary>
+    public void SortByAddress(bool descending = false)
+    {
+        Sort((left, right) =>
+        {
+            int result = string.Compare(left.Address ?? string.Empty, right.Address ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+            if (result == 0)
+            {
+                result = string.Compare(left.Name ?? string.Empty, right.Name ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+            }
+
+            return descending ? -result : result;
+        });
+    }
+
+    private void ReplaceEntriesLocked(List<ServerEntry> ordered)
+    {
+        List<ServerEntry> original = new(_entries);
+        _entries.Clear();
+        _entries.AddRange(ordered);
+        try
+        {
+            SaveCore();
+        }
+        catch
+        {
+            _entries.Clear();
+            _entries.AddRange(original);
+            throw;
+        }
+    }
+
+    /// <summary>设置 / 取消第 <paramref name="index"/> 个条目的隐藏标记并立即写盘。</summary>
+    public void SetHidden(int index, bool hidden) => ModifyAt(index, server => server.WithHidden(hidden));
+
+    /// <summary>
+    /// 设置第 <paramref name="index"/> 个条目的图标（64×64 PNG 的 Base64 文本；null 或空白表示清除）并立即写盘。
+    /// 图标不合法时抛 <see cref="ArgumentException"/>，不改动列表也不写盘。
+    /// </summary>
+    public void SetIcon(int index, string? iconBase64)
+    {
+        string? normalized = ServerIcon.NormalizeIcon(iconBase64);
+        ModifyAt(index, server => server.WithIcon(normalized));
+    }
+
+    /// <summary>用 64×64 PNG 字节设置第 <paramref name="index"/> 个条目的图标（null / 空数组清除）并立即写盘。</summary>
+    public void SetIconFromPng(int index, byte[]? png)
+    {
+        string? encoded = ServerIcon.FromPng(png);
+        ModifyAt(index, server => server.WithIcon(encoded));
+    }
+
+    private void ModifyAt(int index, Func<MinecraftServer, MinecraftServer> update)
+    {
+        lock (_gate)
+        {
+            EnsureIndex(index, nameof(index));
+            _entries[index].ModifyCore(update);
+        }
+
+        RaiseChanged();
+    }
+
+    private void EnsureIndex(int index, string parameterName)
+    {
+        if (index < 0 || index >= _entries.Count)
+        {
+            throw new ArgumentOutOfRangeException(parameterName);
+        }
+    }
+
     private void ReloadCore()
     {
         _entries.Clear();
@@ -277,21 +508,46 @@ public sealed class ServerListFile
                     throw new InvalidOperationException("该服务器条目已被删除或不属于当前列表，无法修改");
                 }
 
-                MinecraftServer old = _server;
-                MinecraftServer updated = update(old) ?? throw new InvalidOperationException("更新函数不能返回 null");
-                _server = updated;
-                try
-                {
-                    _owner.SaveCore();
-                }
-                catch
-                {
-                    _server = old;
-                    throw;
-                }
+                ModifyCore(update);
             }
 
             _owner.RaiseChanged();
+        }
+
+        internal void ModifyCore(Func<MinecraftServer, MinecraftServer> update)
+        {
+            MinecraftServer old = _server;
+            MinecraftServer updated = update(old) ?? throw new InvalidOperationException("更新函数不能返回 null");
+            _server = updated;
+            try
+            {
+                _owner.SaveCore();
+            }
+            catch
+            {
+                _server = old;
+                throw;
+            }
+        }
+
+        /// <summary>设置 / 取消隐藏标记并立即写盘（隐藏写 <c>hidden = 1</c>，取消则移除该标签）。</summary>
+        public void SetHidden(bool hidden) => Modify(server => server.WithHidden(hidden));
+
+        /// <summary>
+        /// 设置图标（64×64 PNG 的 Base64 文本；null 或空白表示清除图标）并立即写盘。
+        /// 图标不是 64×64 PNG 的 Base64 时抛 <see cref="ArgumentException"/>，不写盘。
+        /// </summary>
+        public void SetIcon(string? iconBase64)
+        {
+            string? normalized = ServerIcon.NormalizeIcon(iconBase64);
+            Modify(server => server.WithIcon(normalized));
+        }
+
+        /// <summary>用 64×64 PNG 字节设置图标（null 或空数组清除图标）并立即写盘。</summary>
+        public void SetIconFromPng(byte[]? png)
+        {
+            string? encoded = ServerIcon.FromPng(png);
+            Modify(server => server.WithIcon(encoded));
         }
 
         /// <summary>删除当前条目并立即写盘；写盘失败时条目恢复到原位置。</summary>
