@@ -160,7 +160,11 @@ public final class TokenService {
             throw ApiException.conflict("invalid_token", "An expired or revoked token cannot be rotated.");
         }
         Instant now = now();
-        Instant previousExpiry = now.plus(Protocol.ROTATION_GRACE_MILLIS, ChronoUnit.MILLIS);
+        Instant graceExpiry = now.plus(Protocol.ROTATION_GRACE_MILLIS, ChronoUnit.MILLIS);
+        // Rotation grants the old token at most the grace window; it must never
+        // extend a token that already expires sooner than that.
+        Instant previousExpiry = previous.notAfter() != null && previous.notAfter().isBefore(graceExpiry)
+                ? previous.notAfter() : graceExpiry;
         String plaintext = SecurityUtils.newToken();
         TokenRegistry.Entry replacement = new TokenRegistry.Entry(SecurityUtils.randomHex(16), SecurityUtils.sha256Hex(plaintext),
                 previous.scopes(), now, previous.notAfter(), false, previous.root());

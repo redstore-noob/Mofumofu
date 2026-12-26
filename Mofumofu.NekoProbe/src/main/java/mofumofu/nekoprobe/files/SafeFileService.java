@@ -122,7 +122,7 @@ public final class SafeFileService {
         if (exists && Files.isDirectory(resolved.path(), LinkOption.NOFOLLOW_LINKS)) {
             throw ApiException.conflict("conflict", "A directory exists at the requested path.");
         }
-        verifyRevision(resolved.path(), expectedRevision, exists);
+        verifyRevision(resolved, expectedRevision, exists);
         try {
             AtomicFiles.write(resolved.path(), bytes, false);
             Resolved verify = resolve(requestedPath, true, false);
@@ -176,7 +176,7 @@ public final class SafeFileService {
                 || protectedStatePath.startsWith(source.relative().toLowerCase(Locale.ROOT) + "/"))) {
             throw new ApiException(403, "forbidden", "A parent of the protected state directory cannot be renamed.");
         }
-        verifyRevision(source.path(), expectedRevision, true);
+        verifyRevision(source, expectedRevision, true);
         try {
             Files.move(source.path(), target.path(), StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException e) {
@@ -192,7 +192,7 @@ public final class SafeFileService {
 
     public synchronized Map<String, Object> delete(String requestedPath, String expectedRevision) {
         Resolved resolved = resolve(requestedPath, true, false);
-        verifyRevision(resolved.path(), expectedRevision, true);
+        verifyRevision(resolved, expectedRevision, true);
         try {
             if (Files.isDirectory(resolved.path(), LinkOption.NOFOLLOW_LINKS)) {
                 try (Stream<Path> walk = Files.walk(resolved.path())) {
@@ -333,7 +333,8 @@ public final class SafeFileService {
         return root.relativize(stateDirectory).toString().replace(root.getFileSystem().getSeparator(), "/").toLowerCase(Locale.ROOT);
     }
 
-    private void verifyRevision(Path path, String expectedRevision, boolean exists) {
+    private void verifyRevision(Resolved resolved, String expectedRevision, boolean exists) {
+        Path path = resolved.path();
         if (!exists) {
             if (expectedRevision != null && !expectedRevision.isEmpty()) {
                 throw ApiException.conflict("revision_conflict", "The file no longer exists.");
@@ -341,6 +342,17 @@ public final class SafeFileService {
             return;
         }
         if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+            // The listing API reports no revision for directories, so the Launcher
+            // renames/deletes folders without one and an absent revision is allowed.
+            // When a caller supplies a directory revision (from a create/rename
+            // response) it must still describe the directory as it is right now;
+            // previously stale revisions were silently accepted.
+            if (expectedRevision == null || expectedRevision.isEmpty()) {
+                return;
+            }
+            if (!directoryRevision(resolved.relative()).equalsIgnoreCase(expectedRevision)) {
+                throw ApiException.conflict("revision_conflict", "The directory has changed since it was read.");
+            }
             return;
         }
         if (expectedRevision == null || expectedRevision.isEmpty()) {
