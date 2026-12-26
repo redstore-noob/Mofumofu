@@ -57,8 +57,14 @@ public sealed class ServerDownload
     private static readonly char[] ScriptUnsafeChars = new[] { '"', '\'', '&', '|', '<', '>', '^', '%', '!', '$', '`', ';', '\r', '\n', '\0' };
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
-    private static readonly HttpClient Http = CreateClient();
+    private static HttpClient Http = CreateClient();
     private static readonly TimeSpan MinecraftVersionCacheTtl = TimeSpan.FromHours(6);
+
+    /// <summary>仅供测试替换 HTTP 客户端（与 FastDownloader.SetHttpForTests 同口径）。</summary>
+    internal static void SetHttpForTests(HttpClient? client)
+    {
+        Http = client ?? CreateClient();
+    }
     private static readonly TimeSpan CoreVersionCacheTtl = TimeSpan.FromMinutes(30);
     private static readonly object CacheGate = new();
     private static readonly Dictionary<string, CacheEntry> Cache = new(StringComparer.OrdinalIgnoreCase);
@@ -201,11 +207,8 @@ public sealed class ServerDownload
             Dictionary<string, bool> supported = new(StringComparer.OrdinalIgnoreCase);
             foreach (string version in versions?.Versions ?? [])
             {
-                string[] parts = version.Split('.');
-                if (parts.Length < 2) continue;
-                string minecraft = parts[0] + "." + parts[1];
-                if (!int.TryParse(parts[0], out int major) || major < 26) minecraft = "1." + minecraft;
-                supported[minecraft] = true;
+                string minecraft = NeoForgeMinecraftVersion(version);
+                if (minecraft.Length > 0) supported[minecraft] = true;
             }
             return supported;
         }, cancellationToken);
@@ -217,7 +220,26 @@ public sealed class ServerDownload
         string trimmed = minecraftVersion.Trim();
         if (trimmed.StartsWith("1.", StringComparison.Ordinal)) trimmed = trimmed[2..];
         if (trimmed.Length == 0 || trimmed.StartsWith('.')) throw new InvalidOperationException("NeoForge 不支持 Minecraft " + minecraftVersion);
+        // 1.20.1 的 NeoForge 沿用 47.x 版本号（47.1.x…），不是 20.1.x。
+        if (trimmed == "20.1") return "47.";
+        // 两位的 1.21 对应 NeoForge 21.0.x：只写 "21." 会误匹配 1.21.1 / 1.21.4 等其它 Minecraft 版本的构建。
+        if (!trimmed.Contains('.')) return trimmed + ".0.";
         return trimmed + ".";
+    }
+
+    /// <summary>NeoForge Maven 版本号 → 对应 Minecraft 版本；无法判断时返回空串。</summary>
+    internal static string NeoForgeMinecraftVersion(string? neoForgeVersion)
+    {
+        string version = (neoForgeVersion ?? string.Empty).Trim();
+        string[] parts = version.Split('.');
+        if (parts.Length < 2) return string.Empty;
+        if (!int.TryParse(parts[0], out int major) || !int.TryParse(parts[1], out int minor)) return string.Empty;
+        // 1.20.1 的 NeoForge 沿用 47.x 版本号（47.1.x…），与 Minecraft 版本号不对应。
+        if (major == 47) return "1.20.1";
+        // 26.x 起 NeoForge 与 Minecraft 版本号同形（26.1.x ↔ 26.1）。
+        if (major >= 26) return $"{major}.{minor}";
+        // 1.21 对应 NeoForge 21.0.x：minor 为 0 时 Minecraft 版本是两位的 1.21。
+        return minor == 0 ? $"1.{major}" : $"1.{major}.{minor}";
     }
 
     private static async Task<T> FetchCachedAsync<T>(string key, TimeSpan ttl, Func<Task<T>> fetch, CancellationToken cancellationToken)
@@ -631,7 +653,7 @@ public sealed class ServerDownload
         return await JsonSerializer.DeserializeAsync<T>(stream, JsonOptions, cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task DownloadFileAsync(string url, string targetPath, IProgress<InstallProgress>? progress,
+    internal static async Task DownloadFileAsync(string url, string targetPath, IProgress<InstallProgress>? progress,
         CancellationToken cancellationToken, long expectedSize = 0, string? expectedSha1 = null)
     {
         if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
@@ -665,7 +687,9 @@ public sealed class ServerDownload
 
         long downloaded = 0;
         await FastDownloader.DownloadFileAsync(
-            new FastDownloadItem(url, targetPath, verifiedSize, verifiedSha1),
+            // 与 ServerNetworkGuard.DownloadToFileAsync 同口径：重定向逐跳做 HTTPS / 私网校验，并把流式体积上限交给下载器。
+            new FastDownloadItem(url, targetPath, verifiedSize, verifiedSha1,
+                MaxBytes: MaxCoreDownloadBytes, GuardRedirects: true),
             segments: 4,
             onBytes: bytes =>
             {

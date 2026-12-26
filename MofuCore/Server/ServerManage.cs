@@ -2322,7 +2322,10 @@ public static class ServerBackup
         }
     }
 
-    public static async Task<ServerBackupInfo> CreateAsync(string id, CancellationToken cancellationToken = default)
+    public static Task<ServerBackupInfo> CreateAsync(string id, CancellationToken cancellationToken = default) =>
+        CreateBackupAsync(id, protectName: null, cancellationToken);
+
+    private static async Task<ServerBackupInfo> CreateBackupAsync(string id, string? protectName, CancellationToken cancellationToken)
     {
         ServerManage.ValidateId(id);
         string directory = ServerManage.ServerDirectory(id);
@@ -2375,7 +2378,7 @@ public static class ServerBackup
             long size = new FileInfo(target).Length;
             try
             {
-                Prune(id);
+                Prune(id, protectName);
             }
             catch (Exception e)
             {
@@ -2461,7 +2464,9 @@ public static class ServerBackup
         File.Delete(target);
     }
 
-    public static int Prune(string id)
+    public static int Prune(string id) => Prune(id, protectName: null);
+
+    private static int Prune(string id, string? protectName)
     {
         IReadOnlyList<ServerBackupInfo> backups = List(id);
         if (backups.Count == 0)
@@ -2481,6 +2486,11 @@ public static class ServerBackup
             bool overAge = keepDays > 0 &&
                            DateTimeOffset.FromUnixTimeSeconds(backup.CreatedAt).UtcDateTime < deadline;
             if ((!overCount && !overAge) || index == 0)
+            {
+                continue;
+            }
+            // 恢复流程创建安全备份时会顺带清理旧备份；正在恢复的那个备份不能被清理掉，否则恢复必然失败且备份丢失。
+            if (protectName is not null && string.Equals(backup.Name, protectName, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -2514,7 +2524,7 @@ public static class ServerBackup
 
         try
         {
-            await CreateAsync(id, cancellationToken).ConfigureAwait(false);
+            await CreateBackupAsync(id, protectName: safe, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception e)
         {
@@ -2782,6 +2792,11 @@ public static class ServerFiles
     public static string Rename(string id, string relativePath, string newName)
     {
         string source = ResolvePath(id, relativePath);
+        string root = Path.GetFullPath(ServerManage.ServerDirectory(id));
+        if (string.Equals(source, root, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("不能重命名服务器根目录");
+        }
         ValidateEntryName(newName);
 
         string parent = Path.GetDirectoryName(source) ?? ServerManage.ServerDirectory(id);
@@ -3200,7 +3215,8 @@ public static class ServerContent
             {
                 throw new InvalidOperationException($"文件不存在：{safe}");
             }
-            if (enabled == !disabled)
+            // source 不存在、文件实际在 alternate 上：此时「当前是否启用」等于 disabled（safe 以 .disabled 结尾说明真实文件是启用态）。
+            if (enabled == disabled)
             {
                 return;
             }

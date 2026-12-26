@@ -213,9 +213,11 @@ public class RewindSystem
             string repo = RepoDirectory(normalized);
             RewindSnapshotManifest target = LoadManifest(repo, snapshotId);
 
-            // 回滚前先给当前状态打安全快照，失败/后悔都能还原
+            // 回滚前先给当前状态打安全快照，失败/后悔都能还原。
+            // 安全快照落盘后会触发保留策略清理；必须钉住本次要恢复的目标快照，否则旧快照会被删掉并从 GC 里回收数据块，回滚必然失败。
             RewindSnapshot safety = await CreateSnapshotLockedAsync(
-                kind, normalized, "回滚前自动快照", RewindReasons.BeforeRollback, string.Empty, DefaultRetention(), cancellationToken)
+                kind, normalized, "回滚前自动快照", RewindReasons.BeforeRollback, string.Empty, DefaultRetention(), cancellationToken,
+                preserveSnapshotId: target.Id)
                 .ConfigureAwait(false);
 
             try
@@ -525,7 +527,8 @@ public class RewindSystem
         string reason,
         string? color,
         RewindRetention retention,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? preserveSnapshotId = null)
     {
         string repo = RepoDirectory(directory);
         string manifestsDirectory = Path.Combine(repo, ManifestsDirectoryName);
@@ -608,7 +611,7 @@ public class RewindSystem
             };
             WriteManifest(repo, manifest);
 
-            PruneLocked(repo, manifest.Id, retention);
+            PruneLocked(repo, manifest.Id, retention, preserveSnapshotId);
             return ToSnapshot(manifest);
         }
         finally
@@ -947,7 +950,7 @@ public class RewindSystem
         }
     }
 
-    private static int PruneLocked(string repo, string keepId, RewindRetention retention)
+    private static int PruneLocked(string repo, string keepId, RewindRetention retention, string? preserveId = null)
     {
         List<RewindSnapshotManifest> manifests = LoadManifests(repo);
         if (manifests.Count == 0)
@@ -957,6 +960,10 @@ public class RewindSystem
 
         manifests.Sort(CompareNewestFirst);
         HashSet<string> remove = new(StringComparer.Ordinal);
+        // keepId 是本次刚创建的快照；preserveId 是调用方马上还要读取/恢复的快照（例如回滚目标），二者都不能被清理。
+        bool IsPinned(RewindSnapshotManifest manifest) =>
+            string.Equals(manifest.Id, keepId, StringComparison.Ordinal) ||
+            (preserveId is not null && string.Equals(manifest.Id, preserveId, StringComparison.Ordinal));
 
         int autoKept = 0;
         foreach (RewindSnapshotManifest manifest in manifests)
@@ -967,7 +974,7 @@ public class RewindSystem
             }
 
             autoKept++;
-            if (string.Equals(manifest.Id, keepId, StringComparison.Ordinal))
+            if (IsPinned(manifest))
             {
                 continue;
             }
@@ -983,7 +990,7 @@ public class RewindSystem
             for (int index = retention.KeepLastCount; index < manifests.Count; index++)
             {
                 RewindSnapshotManifest manifest = manifests[index];
-                if (string.Equals(manifest.Id, keepId, StringComparison.Ordinal) || IsProtected(manifest))
+                if (IsPinned(manifest) || IsProtected(manifest))
                 {
                     continue;
                 }
@@ -998,7 +1005,7 @@ public class RewindSystem
             foreach (RewindSnapshotManifest manifest in manifests)
             {
                 if (manifest.CreatedAt >= cutoff
-                    || string.Equals(manifest.Id, keepId, StringComparison.Ordinal)
+                    || IsPinned(manifest)
                     || IsProtected(manifest))
                 {
                     continue;
@@ -1026,7 +1033,7 @@ public class RewindSystem
                 {
                     RewindSnapshotManifest manifest = manifests[index];
                     if (remove.Contains(manifest.Id)
-                        || string.Equals(manifest.Id, keepId, StringComparison.Ordinal)
+                        || IsPinned(manifest)
                         || IsProtected(manifest))
                     {
                         continue;
