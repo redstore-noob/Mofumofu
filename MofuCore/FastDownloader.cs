@@ -50,6 +50,9 @@ public static class FastDownloader
 
     internal static void SetHttpForTests(HttpClient? client) => _testHttp = client;
 
+    /// <summary>仅供测试缩短单次尝试超时；生产使用 <see cref="NetworkDefaults.DownloadHttpTimeout"/>。</summary>
+    internal static TimeSpan? AttemptTimeoutForTests { get; set; }
+
     private static HttpClient CreateHttpClient(bool allowAutoRedirect = true)
     {
         var handler = new SocketsHttpHandler
@@ -155,9 +158,12 @@ public static class FastDownloader
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                // 每次尝试单独兜底超时，避免只依赖外部 CancellationToken 时连接永久挂起
+                // 每次尝试单独兜底超时，避免只依赖外部 CancellationToken 时连接永久挂起。
+                // 暂停期间不计入超时：否则一次长暂停会把尝试取消，重试预算耗尽后下载在用户仍暂停时失败。
                 using CancellationTokenSource attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                attemptCts.CancelAfter(NetworkDefaults.DownloadHttpTimeout);
+                using PauseAwareAttemptTimeout timeoutGuard = new(
+                    attemptCts, pauseGate ?? DownloadPauseGate.Shared,
+                    AttemptTimeoutForTests ?? NetworkDefaults.DownloadHttpTimeout);
 
                 // 本次尝试累计的字节；失败或分片回退时按同一数值扣回，保证增减同源
                 long attemptBytes = 0;
@@ -612,6 +618,58 @@ public static class FastDownloader
         }
         catch
         {
+        }
+    }
+
+    /// <summary>单次尝试的超时计时器：暂停期间不累计耗时，恢复后继续使用剩余预算。</summary>
+    private sealed class PauseAwareAttemptTimeout : IDisposable
+    {
+        private readonly CancellationTokenSource _cts;
+        private readonly PauseGate _pauseGate;
+        private readonly Timer _timer;
+        private long _lastTicks;
+        private long _remainingMs;
+        private int _disposed;
+
+        public PauseAwareAttemptTimeout(CancellationTokenSource cts, PauseGate pauseGate, TimeSpan timeout)
+        {
+            _cts = cts;
+            _pauseGate = pauseGate;
+            _remainingMs = Math.Max(1L, (long)timeout.TotalMilliseconds);
+            _lastTicks = Environment.TickCount64;
+            int interval = (int)Math.Clamp(_remainingMs / 4, 25, 5000);
+            _timer = new Timer(_ => Tick(), null, interval, interval);
+        }
+
+        private void Tick()
+        {
+            if (Volatile.Read(ref _disposed) != 0) return;
+            long now = Environment.TickCount64;
+            long last = Interlocked.Exchange(ref _lastTicks, now);
+            // 暂停期间把计时基准不断顺延，本次暂停不消耗任何超时预算。
+            if (_pauseGate.IsPaused) return;
+
+            long remaining = Interlocked.Read(ref _remainingMs) - Math.Max(0, now - last);
+            if (remaining <= 0)
+            {
+                Interlocked.Exchange(ref _remainingMs, 0);
+                try
+                {
+                    _cts.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+                return;
+            }
+
+            Interlocked.Exchange(ref _remainingMs, remaining);
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+            _timer.Dispose();
         }
     }
 

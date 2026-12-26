@@ -383,6 +383,69 @@ public sealed class LoaderInstallTests : IDisposable
     }
 
     [Fact]
+    public async Task Forge_reinstall_into_existing_instance_preserves_user_content()
+    {
+        const string mc = "1.20.1";
+        const string id = "forge-existing";
+        PrepareVanilla(mc);
+
+        // 默认版本隔离下 versions/<id> 就是该实例的完整游戏目录：已有存档、模组、配置与选项都在这里。
+        string instanceDir = Path.Combine(_root, "versions", id);
+        Directory.CreateDirectory(Path.Combine(instanceDir, "mods"));
+        Directory.CreateDirectory(Path.Combine(instanceDir, "saves", "world"));
+        Directory.CreateDirectory(Path.Combine(instanceDir, "config"));
+        await File.WriteAllTextAsync(Path.Combine(instanceDir, "mods", "keep-mod.jar"), "user-mod");
+        await File.WriteAllTextAsync(Path.Combine(instanceDir, "saves", "world", "level.dat"), "user-world");
+        await File.WriteAllTextAsync(Path.Combine(instanceDir, "config", "keep.cfg"), "user-config");
+        await File.WriteAllTextAsync(Path.Combine(instanceDir, "options.txt"), "user-options");
+        await File.WriteAllTextAsync(
+            Path.Combine(instanceDir, id + ".json"),
+            "{\"id\":\"" + id + "\",\"mainClass\":\"old.OldLauncher\"}",
+            new UTF8Encoding(false));
+
+        ModLoaderVersionInfo version = ModLoaderInstaller.CreateVersion(ModLoaderKind.Forge, mc, "47.2.0");
+        string installerUrl = version.InstallSource;
+        byte[] installer = BuildZip(
+            ("install_profile.json", """{"spec":1,"minecraft":"1.20.1","version":"47.2.0","json":"/version.json"}"""),
+            ("version.json", """{"id":"1.20.1-forge-47.2.0","mainClass":"cpw.mods.bootstraplauncher.BootstrapLauncher","libraries":[{"name":"net.minecraftforge:forge:1.20.1-47.2.0"}]}"""));
+        _responder = request =>
+        {
+            string url = request.RequestUri!.AbsoluteUri;
+            if (url == installerUrl) return Bytes(installer);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        };
+        ModLoaderInstaller.JavaResolverForTests = (_, _, _, _, _, _) => Task.FromResult("java");
+        ModLoaderInstaller.ProcessRunnerForTests = async (_, arguments, workingDirectory, _) =>
+        {
+            string forgeDir = Path.Combine(workingDirectory, "versions", "1.20.1-forge-47.2.0");
+            Directory.CreateDirectory(forgeDir);
+            await File.WriteAllTextAsync(
+                Path.Combine(forgeDir, "1.20.1-forge-47.2.0.json"),
+                """{"id":"1.20.1-forge-47.2.0","inheritsFrom":"1.20.1","type":"release","mainClass":"cpw.mods.bootstraplauncher.BootstrapLauncher","libraries":[{"name":"net.minecraftforge:forge:1.20.1-47.2.0"}]}""",
+                new UTF8Encoding(false));
+            string srgDir = Path.Combine(workingDirectory, "libraries", "net", "minecraft", "client", "1.20.1-20230612.114412");
+            Directory.CreateDirectory(srgDir);
+            await File.WriteAllBytesAsync(Path.Combine(srgDir, "client-1.20.1-20230612.114412-srg.jar"), [9, 9, 9]);
+            return (0, "Successfully installed client profile");
+        };
+
+        string installedId = await ModLoaderInstaller.InstallAsync(version, _root, id);
+
+        Assert.Equal(id, installedId);
+        // 玩家内容必须原样保留：旧实现会把整个 versions/<id> 换成暂存目录，提交后连同备份一起删除。
+        Assert.Equal("user-mod", await File.ReadAllTextAsync(Path.Combine(instanceDir, "mods", "keep-mod.jar")));
+        Assert.Equal("user-world", await File.ReadAllTextAsync(Path.Combine(instanceDir, "saves", "world", "level.dat")));
+        Assert.Equal("user-config", await File.ReadAllTextAsync(Path.Combine(instanceDir, "config", "keep.cfg")));
+        Assert.Equal("user-options", await File.ReadAllTextAsync(Path.Combine(instanceDir, "options.txt")));
+        // 版本描述与客户端 JAR 必须刷新为本次安装的加载器配置。
+        string json = await File.ReadAllTextAsync(Path.Combine(instanceDir, id + ".json"));
+        Assert.Contains("net.minecraftforge:forge:1.20.1-47.2.0", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("old.OldLauncher", json, StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(instanceDir, id + ".jar")));
+        Assert.False(Directory.Exists(Path.Combine(_root, StagedGameRoot.StagingDirectoryName)));
+    }
+
+    [Fact]
     public async Task Forge_install_aborts_on_installer_hash_mismatch_before_running_installer()
     {
         PrepareVanilla("1.20.1");

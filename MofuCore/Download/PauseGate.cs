@@ -20,18 +20,24 @@ public sealed class PauseGate
 
     public void Pause()
     {
-        if (_paused) return;
-        _paused = true;
+        lock (_gate)
+        {
+            if (_paused) return;
+            _paused = true;
+        }
+
         StateChanged?.Invoke();
     }
 
     public void Resume()
     {
-        if (!_paused) return;
-        _paused = false;
         TaskCompletionSource resumed;
         lock (_gate)
         {
+            if (!_paused) return;
+            // 必须在同一把锁里清除暂停标记并替换信号源：等待方在同一把锁下读取「是否暂停 + 当前信号源」，
+            // 否则等待方可能在读到旧标记后拿到新的（尚未完成的）信号源，永久丢失这次唤醒。
+            _paused = false;
             resumed = _resume;
             _resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         }
@@ -42,10 +48,15 @@ public sealed class PauseGate
 
     public async Task WaitAsync(CancellationToken cancellationToken = default)
     {
-        while (_paused)
+        while (true)
         {
             Task signal;
-            lock (_gate) signal = _resume.Task;
+            lock (_gate)
+            {
+                if (!_paused) return;
+                signal = _resume.Task;
+            }
+
             await signal.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
     }

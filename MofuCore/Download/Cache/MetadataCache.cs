@@ -183,7 +183,7 @@ public static class DownloadMetadataCache
             CacheEntry? existing = entries[url];
             try
             {
-                using HttpResponseMessage response = await SendConditionalAsync(url, existing, options.AttemptTimeout, cancellationToken).ConfigureAwait(false);
+                ConditionalResponse response = await SendConditionalAsync(url, existing, options.AttemptTimeout, cancellationToken).ConfigureAwait(false);
 
                 if (response.StatusCode == HttpStatusCode.NotModified)
                 {
@@ -201,8 +201,8 @@ public static class DownloadMetadataCache
                     CacheEntry renewed = new()
                     {
                         Url = url,
-                        ETag = response.Headers.ETag?.ToString() ?? existing!.ETag,
-                        LastModified = response.Content.Headers.LastModified?.ToString("R") ?? existing!.LastModified,
+                        ETag = response.ETag ?? existing!.ETag,
+                        LastModified = response.LastModified ?? existing!.LastModified,
                         FetchedAt = DateTimeOffset.UtcNow,
                         ContentBase64 = existing!.ContentBase64,
                     };
@@ -210,13 +210,14 @@ public static class DownloadMetadataCache
                     return new MetadataFetchResult(cached, MetadataCacheStatus.Revalidated, renewed.FetchedAt, renewed.ETag, renewed.LastModified, url);
                 }
 
-                if (!response.IsSuccessStatusCode)
+                if (!response.IsSuccess)
                 {
                     errors.Add($"{url}: HTTP {(int)response.StatusCode}");
                     continue;
                 }
 
-                byte[] payload = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+                // 正文已在 SendConditionalAsync 的超时预算内读完，响应头到达后卡住的连接不会无限挂起。
+                byte[] payload = response.Body;
                 if (payload.Length == 0)
                 {
                     errors.Add($"{url}: 响应内容为空");
@@ -231,8 +232,8 @@ public static class DownloadMetadataCache
                 CacheEntry fresh = new()
                 {
                     Url = url,
-                    ETag = response.Headers.ETag?.ToString(),
-                    LastModified = response.Content.Headers.LastModified?.ToString("R"),
+                    ETag = response.ETag,
+                    LastModified = response.LastModified,
                     FetchedAt = DateTimeOffset.UtcNow,
                     ContentBase64 = Convert.ToBase64String(payload),
                 };
@@ -300,7 +301,7 @@ public static class DownloadMetadataCache
         return urls;
     }
 
-    private static async Task<HttpResponseMessage> SendConditionalAsync(
+    private static async Task<ConditionalResponse> SendConditionalAsync(
         string url,
         CacheEntry? existing,
         TimeSpan timeout,
@@ -319,15 +320,37 @@ public static class DownloadMetadataCache
         }
         try
         {
-            return await DownloadSourceProvider.Http
+            using HttpResponseMessage response = await DownloadSourceProvider.Http
                 .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, attemptCts.Token)
                 .ConfigureAwait(false);
+
+            // 正文读取必须留在本次尝试的超时预算内：响应头到达后若服务器卡住正文，
+            // 之前只把 attemptCts 用在 SendAsync 上、正文用外部令牌读，导致超时形同虚设。
+            byte[] body = [];
+            if (response.StatusCode != HttpStatusCode.NotModified && response.IsSuccessStatusCode)
+            {
+                body = await response.Content.ReadAsByteArrayAsync(attemptCts.Token).ConfigureAwait(false);
+            }
+
+            return new ConditionalResponse(
+                response.StatusCode,
+                response.IsSuccessStatusCode,
+                response.Headers.ETag?.ToString(),
+                response.Content.Headers.LastModified?.ToString("R"),
+                body);
         }
         catch (OperationCanceledException e) when (!cancellationToken.IsCancellationRequested)
         {
             throw new TimeoutException($"请求超时（{timeout.TotalSeconds:0.#} 秒）", e);
         }
     }
+
+    private sealed record ConditionalResponse(
+        HttpStatusCode StatusCode,
+        bool IsSuccess,
+        string? ETag,
+        string? LastModified,
+        byte[] Body);
 
     private static byte[]? Decode(CacheEntry entry)
     {

@@ -10,7 +10,7 @@ public static class ArchivePathSafety
 {
     private static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "CON", "PRN", "AUX", "NUL",
+        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     };
@@ -113,7 +113,7 @@ public static class ArchivePathSafety
             string fallbackName = SanitizeInstanceNameCore(fallback);
             sanitized = fallbackName.Length > 0 ? fallbackName : "imported-modpack";
         }
-        return sanitized;
+        return AvoidReservedDeviceName(sanitized);
     }
 
     /// <summary>在 <c>versions/</c> 下挑一个尚未被占用的实例名（"name"、"name (2)"…）。</summary>
@@ -185,6 +185,20 @@ public static class ArchivePathSafety
             if (builder.Length >= 80) break;
         }
         string value = builder.ToString().Trim().TrimEnd('.', ' ');
-        return value is "." or ".." ? string.Empty : value;
+        return value is "." or ".." ? string.Empty : AvoidReservedDeviceName(value);
+    }
+
+    /// <summary>
+    /// Windows 把 CON / NUL / COM1 等保留设备名（即使带扩展名，如 CON.txt）解析为设备而不是普通文件，
+    /// 作为 versions/ 下的实例目录名会创建失败或指向设备。对首个点号前的基名追加下划线规避。
+    /// </summary>
+    private static string AvoidReservedDeviceName(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return name;
+        int dot = name.IndexOf('.');
+        string head = dot >= 0 ? name[..dot] : name;
+        string stem = head.TrimEnd(' ');
+        if (!ReservedDeviceNames.Contains(stem)) return name;
+        return head + "_" + (dot >= 0 ? name[dot..] : string.Empty);
     }
 }

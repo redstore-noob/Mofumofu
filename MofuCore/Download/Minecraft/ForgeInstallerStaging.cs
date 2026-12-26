@@ -551,7 +551,17 @@ internal sealed class StagedGameRoot : IDisposable
         try
         {
             Directory.CreateDirectory(Path.Combine(GameRoot, "versions"));
-            PlaceDirectory(fullSource, Path.Combine(GameRoot, "versions", instanceId), Path.Combine("versions", instanceId));
+            string targetVersionDirectory = Path.Combine(GameRoot, "versions", instanceId);
+            if (Directory.Exists(targetVersionDirectory))
+            {
+                // 目标实例已存在（重装 / 修复加载器）：逐文件并入，保留 mods / saves / config / options.txt 等玩家内容，
+                // 只替换安装器新生成的版本配置与客户端 JAR。整体目录替换会把已有实例内容连同备份一起删掉。
+                MergeVersionDirectory(fullSource, targetVersionDirectory, Path.Combine("versions", instanceId));
+            }
+            else
+            {
+                PlaceDirectory(fullSource, targetVersionDirectory, Path.Combine("versions", instanceId));
+            }
 
             foreach (string sourceFile in EnumerateStagedSideFiles().OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
             {
@@ -599,6 +609,29 @@ internal sealed class StagedGameRoot : IDisposable
             {
                 yield return entry;
             }
+        }
+    }
+
+    /// <summary>把暂存版本目录里的产物逐文件并入已存在的实例目录（只备份被覆盖的文件，保留其余玩家内容）。</summary>
+    private void MergeVersionDirectory(string sourceDirectory, string targetDirectory, string relativePrefix)
+    {
+        string[] files;
+        try
+        {
+            files = Directory.GetFiles(sourceDirectory, "*", SearchOption.AllDirectories);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException($"无法枚举暂存版本目录 {relativePrefix}：{e.Message}", e);
+        }
+
+        Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+        foreach (string sourceFile in files)
+        {
+            string relativeToVersion = Path.GetRelativePath(sourceDirectory, sourceFile);
+            string targetPath = Path.Combine(targetDirectory, relativeToVersion);
+            string relative = Path.Combine(relativePrefix, relativeToVersion);
+            PlaceFile(sourceFile, targetPath, relative);
         }
     }
 

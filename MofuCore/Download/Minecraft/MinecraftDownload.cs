@@ -428,6 +428,8 @@ public static class DownloadSourceProvider
         AddEndpoint(ApiEndpoints.ForgeMaven);
         AddEndpoint(ApiEndpoints.ForgeFiles);
         AddEndpoint(ApiEndpoints.NeoForgeMaven);
+        AddEndpoint(ApiEndpoints.LegacyFabricMeta);
+        AddEndpoint(ApiEndpoints.LegacyFabricMaven);
         AddEndpoint(ApiEndpoints.BmclApi);
         AddEndpoint(ApiEndpoints.MavenCentral);
         AddEndpoint(ApiEndpoints.TencentMavenMirror);
