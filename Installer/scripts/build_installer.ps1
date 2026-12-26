@@ -62,6 +62,11 @@ Write-Host "安装器版本：$Version"
 
 # 1) payload：与安装器、便携版共用同一份发布产物
 if (-not $SkipPublish) {
+    # dotnet publish 不会清掉输出目录里上一版的旧文件；残留的旧程序集会被一起打进
+    # 安装载荷并写进 manifest，新版本会带着上一版的废弃文件
+    if (Test-Path $payloadDir) {
+        Remove-Item -Recurse -Force $payloadDir
+    }
     Invoke-Step '发布启动器 payload' {
         dotnet publish (Join-Path $repo 'Mofumofu.Launcher/Mofumofu.Launcher.csproj') -c Release -r win-x64 `
             -p:PublishSingleFile=true `

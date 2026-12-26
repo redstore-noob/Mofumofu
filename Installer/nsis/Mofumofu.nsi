@@ -60,6 +60,7 @@ ShowInstDetails nevershow
 ShowUninstDetails nevershow
 
 !include LogicLib.nsh
+!include "path_helpers.nsh"
 !include "${GEN_DIR}\payload.nsh"
 
 Var InstDirEnv
@@ -190,8 +191,10 @@ Function un.onInit
   SetRegView 64
   ReadRegStr $0 HKLM "${UNINSTKEY}" "InstallLocation"
   ${If} $0 != ""
-    System::Call 'kernel32::lstrcmpi(t "$0", t "$InstDir") i .r1'
-    ${If} $1 == 0
+    ; 归一化后比较（尾随反斜杠、正斜杠、..、大小写都不影响），否则带尾随 \ 的
+    ; 机器级安装会认不出自己，不弹 UAC 也删不掉 HKLM 与 Program Files 里的文件
+    !insertmacro MOFU_SAME_DIR $0 $InstDir
+    ${If} $R9 == 1
       System::Call 'shell32::IsUserAnAdmin() i .r2'
       ${If} $2 == 0
         System::Call 'Shell32::ShellExecuteW(i 0, w "runas", w "$InstDir\${UNINSTALLER}", w "/S", w 0, i 1) i .r3'
@@ -216,17 +219,22 @@ Section "Uninstall"
   Delete "$DESKTOP\${APPNAME}.lnk"
   Delete "$SMPROGRAMS\${APPNAME}.lnk"
 
-  ; 只删指向本安装目录的那条记录，别把机器上另一次安装的卸载项一起清掉
+  ; 只删指向本安装目录的那条记录，别把机器上另一次安装的卸载项一起清掉。
+  ; InstallLocation 先归一化再比较：安装时用户给的路径可能带尾随 \、/ 或 ..
   SetRegView 64
   ReadRegStr $0 HKCU "${UNINSTKEY}" "InstallLocation"
-  System::Call 'kernel32::lstrcmpi(t "$0", t "$InstDir") i .r1'
-  ${If} $1 == 0
-    DeleteRegKey HKCU "${UNINSTKEY}"
+  ${If} $0 != ""
+    !insertmacro MOFU_SAME_DIR $0 $InstDir
+    ${If} $R9 == 1
+      DeleteRegKey HKCU "${UNINSTKEY}"
+    ${EndIf}
   ${EndIf}
   ReadRegStr $0 HKLM "${UNINSTKEY}" "InstallLocation"
-  System::Call 'kernel32::lstrcmpi(t "$0", t "$InstDir") i .r1'
-  ${If} $1 == 0
-    DeleteRegKey HKLM "${UNINSTKEY}"
+  ${If} $0 != ""
+    !insertmacro MOFU_SAME_DIR $0 $InstDir
+    ${If} $R9 == 1
+      DeleteRegKey HKLM "${UNINSTKEY}"
+    ${EndIf}
   ${EndIf}
 
   ; 非递归：目录里还有用户数据就留着
