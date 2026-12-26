@@ -1616,9 +1616,9 @@ public partial class MainWindow : NekoWindow
             var toolRow = new Button
             {
                 Classes = { "neko-row" },
-                Content = BuildMenuRowContent(tool.Title, new IconParkIcon { Kind = tool.IconKey }),
+                Content = BuildMenuRowContent(ToolTitle(tool), new IconParkIcon { Kind = tool.IconKey }),
             };
-            ToolTip.SetTip(toolRow, tool.Description);
+            ToolTip.SetTip(toolRow, ToolDescription(tool));
             AttachTaskbarToggleMenu(toolRow, toolPageId);
             toolRow.Click += (_, _) =>
             {
@@ -1786,7 +1786,7 @@ public partial class MainWindow : NekoWindow
     {
         if (id == "home") return PageLabel(id, "桌面");
         if (ToolPages.ToolIdOf(id) is { } toolId && CreatorToolCatalog.Find(toolId) is { } tool)
-            return L.T($"Creator.Tool.{tool.Id}.Title", tool.Title);
+            return ToolTitle(tool);
         if (PluginPages.TryGetValue(id, out var pluginPage)) return pluginPage.Label;
 
         foreach (var entry in PageRegistry)
@@ -3877,7 +3877,7 @@ public partial class MainWindow : NekoWindow
         var children = CreatorToolCatalog.Tools
             .Select(tool => new LaunchpadEntry(
                 "tool:" + tool.Id,
-                tool.Title,
+                ToolTitle(tool),
                 tool.IconKey,
                 LaunchpadEntryKind.Tool,
                 null,
@@ -3885,6 +3885,14 @@ public partial class MainWindow : NekoWindow
             .ToList();
         return new LaunchpadEntry("creator", label, iconKey, LaunchpadEntryKind.ToolFolder, children);
     }
+
+    /// <summary>工具标题：目录里写的是中文兜底，界面按当前语言读取 Creator.Tool.&lt;id&gt;.Title。</summary>
+    private static string ToolTitle(Mofumofu.Launcher.Models.CreatorTool tool) =>
+        L.T($"Creator.Tool.{tool.Id}.Title", tool.Title);
+
+    /// <summary>工具简介：与标题同一套本地化 key。</summary>
+    private static string ToolDescription(Mofumofu.Launcher.Models.CreatorTool tool) =>
+        L.T($"Creator.Tool.{tool.Id}.Desc", tool.Description);
 
     private static bool MatchesLaunchpad(LaunchpadEntry entry, string query) =>
         query.Length == 0
