@@ -1,0 +1,14 @@
+{
+  "Settings.Network.Proxy.Title": "ゲームプロキシ",
+  "Settings.Network.Proxy.Mode": "プロキシモード",
+  "Settings.Network.Proxy.ModeSystem": "システムに従う",
+  "Settings.Network.Proxy.ModeDirect": "直接接続",
+  "Settings.Network.Proxy.ModeHttp": "HTTP プロキシ",
+  "Settings.Network.Proxy.ModeSocks5": "SOCKS5 プロキシ",
+  "Settings.Network.Proxy.Host": "ホスト",
+  "Settings.Network.Proxy.Port": "ポート",
+  "Settings.Network.Proxy.Username": "ユーザー名",
+  "Settings.Network.Proxy.Password": "パスワード",
+  "Settings.Network.Proxy.PasswordPlaceholder": "空欄でパスワードなし",
+  "Settings.Network.Proxy.Invalid": "プロキシホストまたはポートが無効です（ポート 1–65535）。"
+}

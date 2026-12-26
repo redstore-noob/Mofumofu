@@ -1499,6 +1499,79 @@
                                 </Border>
                             </StackPanel>
                         </neko:NekoCard>
+
+                        <neko:NekoCard Tag="代理 proxy socks socks5 http 游戏 game 启动 launch 网络 network" Classes="setting-group" CornerRadius="{DynamicResource ShapeCard}" Padding="18,14" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
+                                    <Border Width="30" Height="30" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                            Background="{DynamicResource NekoAccentSoftBrush}">
+                                        <neko:IconParkIcon Kind="IconFluentGlobe" Width="15" Height="15"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Margin="10,0,0,0"
+                                               Text="{DynamicResource L.Settings.Network.Proxy.Title}" Classes="group-title"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <Border Classes="setting-row" Tag="代理模式 proxy mode 系统 system 直连 direct http socks5">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Network.Proxy.Mode}" Classes="row-label" />
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" x:Name="GameProxyModeCombo" MinWidth="150"
+                                                  SelectionChanged="OnGameProxyModeChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Proxy.ModeSystem}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Proxy.ModeDirect}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Proxy.ModeHttp}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Proxy.ModeSocks5}" />
+                                        </ComboBox>
+                                    </Grid>
+                                </Border>
+                                <StackPanel x:Name="GameProxyDetailsPanel">
+                                    <Border Classes="setting-row" Tag="代理主机 proxy host 地址 address">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Spacing="2" Margin="0,0,16,0">
+                                                <TextBlock Text="{DynamicResource L.Settings.Network.Proxy.Host}" Classes="row-label" />
+                                            </StackPanel>
+                                            <TextBox Grid.Column="1" x:Name="GameProxyHostBox" Width="250" Height="32"
+                                                     PlaceholderText="127.0.0.1"
+                                                     LostFocus="OnGameProxyFieldLostFocus" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="setting-row" Tag="代理端口 proxy port 端口">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Spacing="2" Margin="0,0,16,0">
+                                                <TextBlock Text="{DynamicResource L.Settings.Network.Proxy.Port}" Classes="row-label" />
+                                            </StackPanel>
+                                            <TextBox Grid.Column="1" x:Name="GameProxyPortBox" Width="110" Height="32"
+                                                     PlaceholderText="7890"
+                                                     LostFocus="OnGameProxyFieldLostFocus" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="setting-row" Tag="代理用户名 proxy username 鉴权 auth">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Spacing="2" Margin="0,0,16,0">
+                                                <TextBlock Text="{DynamicResource L.Settings.Network.Proxy.Username}" Classes="row-label" />
+                                            </StackPanel>
+                                            <TextBox Grid.Column="1" x:Name="GameProxyUsernameBox" Width="250" Height="32"
+                                                     LostFocus="OnGameProxyFieldLostFocus" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="setting-row" Tag="代理密码 proxy password 鉴权 auth">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Spacing="2" Margin="0,0,16,0">
+                                                <TextBlock Text="{DynamicResource L.Settings.Network.Proxy.Password}" Classes="row-label" />
+                                            </StackPanel>
+                                            <TextBox Grid.Column="1" x:Name="GameProxyPasswordBox" Width="250" Height="32"
+                                                     PasswordChar="●"
+                                                     PlaceholderText="{DynamicResource L.Settings.Network.Proxy.PasswordPlaceholder}"
+                                                     LostFocus="OnGameProxyFieldLostFocus" />
+                                        </Grid>
+                                    </Border>
+                                    <TextBlock x:Name="GameProxyErrorText" Classes="caption" IsVisible="False"
+                                               Foreground="{DynamicResource NekoDangerBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </StackPanel>
+                        </neko:NekoCard>
                     </StackPanel>
                     </ControlTemplate>
 
@@ -2688,6 +2761,79 @@
                                                       IsCheckedChanged="OnAutoDependenciesChanged" />
                                     </Grid>
                                 </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Tag="代理 proxy socks socks5 http 游戏 game 启动 launch 网络 network" Classes="setting-group ore-group ore-card" Padding="18,14" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
+                                    <Border Width="30" Height="30" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                            Background="{DynamicResource NekoAccentSoftBrush}">
+                                        <neko:IconParkIcon Kind="IconFluentGlobe" Width="15" Height="15"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Margin="10,0,0,0"
+                                               Text="{DynamicResource L.Settings.Network.Proxy.Title}" Classes="group-title"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <Border Classes="setting-row ore-row" Tag="代理模式 proxy mode 系统 system 直连 direct http socks5">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Network.Proxy.Mode}" Classes="row-label" />
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" x:Name="GameProxyModeCombo" MinWidth="150"
+                                                  SelectionChanged="OnGameProxyModeChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Proxy.ModeSystem}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Proxy.ModeDirect}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Proxy.ModeHttp}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.Network.Proxy.ModeSocks5}" />
+                                        </ComboBox>
+                                    </Grid>
+                                </Border>
+                                <StackPanel x:Name="GameProxyDetailsPanel">
+                                    <Border Classes="setting-row" Tag="代理主机 proxy host 地址 address">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Spacing="2" Margin="0,0,16,0">
+                                                <TextBlock Text="{DynamicResource L.Settings.Network.Proxy.Host}" Classes="row-label" />
+                                            </StackPanel>
+                                            <TextBox Grid.Column="1" x:Name="GameProxyHostBox" Width="250" Height="32"
+                                                     PlaceholderText="127.0.0.1"
+                                                     LostFocus="OnGameProxyFieldLostFocus" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="setting-row" Tag="代理端口 proxy port 端口">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Spacing="2" Margin="0,0,16,0">
+                                                <TextBlock Text="{DynamicResource L.Settings.Network.Proxy.Port}" Classes="row-label" />
+                                            </StackPanel>
+                                            <TextBox Grid.Column="1" x:Name="GameProxyPortBox" Width="110" Height="32"
+                                                     PlaceholderText="7890"
+                                                     LostFocus="OnGameProxyFieldLostFocus" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="setting-row" Tag="代理用户名 proxy username 鉴权 auth">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Spacing="2" Margin="0,0,16,0">
+                                                <TextBlock Text="{DynamicResource L.Settings.Network.Proxy.Username}" Classes="row-label" />
+                                            </StackPanel>
+                                            <TextBox Grid.Column="1" x:Name="GameProxyUsernameBox" Width="250" Height="32"
+                                                     LostFocus="OnGameProxyFieldLostFocus" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="setting-row" Tag="代理密码 proxy password 鉴权 auth">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Spacing="2" Margin="0,0,16,0">
+                                                <TextBlock Text="{DynamicResource L.Settings.Network.Proxy.Password}" Classes="row-label" />
+                                            </StackPanel>
+                                            <TextBox Grid.Column="1" x:Name="GameProxyPasswordBox" Width="250" Height="32"
+                                                     PasswordChar="●"
+                                                     PlaceholderText="{DynamicResource L.Settings.Network.Proxy.PasswordPlaceholder}"
+                                                     LostFocus="OnGameProxyFieldLostFocus" />
+                                        </Grid>
+                                    </Border>
+                                    <TextBlock x:Name="GameProxyErrorText" Classes="caption" IsVisible="False"
+                                               Foreground="{DynamicResource NekoDangerBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                     </StackPanel>

@@ -917,6 +917,9 @@ public sealed class MinecraftLaunchOptions
 
     public string WrapperCommand { get; set; } = string.Empty;
 
+    /// <summary>游戏启动代理；默认跟随系统，设置页可改为直连 / HTTP / SOCKS5。</summary>
+    public LaunchProxySettings Proxy { get; set; } = LaunchProxySettings.System;
+
     public IDictionary<string, string> EnvironmentVariables { get; set; } = new Dictionary<string, string>();
 
     public bool LaunchFullscreen { get; set; }
@@ -1327,6 +1330,15 @@ public sealed class MinecraftArgumentBuilder
 
         // 子进程输出按 UTF-8 解码，JVM 侧也要用 UTF-8 输出，否则中文 mod 日志是乱码
         AppendEncodingArguments(result, userJvmArguments);
+
+        // 游戏启动代理（对齐 HMCL DefaultLauncher 的 ProxyOption）：用户或版本 JSON 已显式写代理参数时
+        // 由用户参数覆盖，不再追加默认值；放在用户参数之前，后出现的同名 -D 仍然生效。
+        LaunchProxySettings proxySettings = options.Proxy ?? LaunchProxySettings.System;
+        if (proxySettings.IsValid)
+        {
+            result.AddRange(proxySettings.BuildJvmArguments(userJvmArguments.Concat(profileJvmArguments)));
+        }
+
         // 分档调优：按实际 Java 主版本 / 32·64 位 / 物理内存 / 用户 GC 选择，Java 8 以下不加 G1。
         result.AddRange(LaunchJvmTuning.Build(options.JvmTuning, tuningMemoryMb, jvmRuntime,
             userJvmArguments, profileJvmArguments));
@@ -1434,6 +1446,16 @@ public sealed class MinecraftArgumentBuilder
             !result.Any(argument => string.Equals(argument, "--fullscreen", StringComparison.Ordinal)))
         {
             result.Add("--fullscreen");
+        }
+
+        // SOCKS5 代理同时通过 Minecraft 的 --proxyHost/--proxyPort（及可选鉴权）传给游戏；
+        // HTTP 代理只作用于 JVM。用户或整合包已自带 --proxyHost 时不重复添加。
+        if (proxySettings.IsValid &&
+            proxySettings.Mode == LaunchProxyMode.Socks5 &&
+            !result.Any(argument => string.Equals(argument, "--proxyHost", StringComparison.Ordinal) ||
+                                    argument.StartsWith("--proxyHost=", StringComparison.Ordinal)))
+        {
+            result.AddRange(proxySettings.BuildGameArguments());
         }
 
         return result;
@@ -2391,7 +2413,7 @@ public sealed class CrashDiagnosis
 
     // 崩溃日志/证据里可能回显启动参数，令牌必须在进入诊断与对外展示前脱敏。
     private static readonly Regex SensitiveArgumentPattern = new(
-        @"(?i)(--accessToken|auth_access_token|auth_session|access_token|refresh_token|Bearer|token:)([\s:=]+)(\S+)",
+        @"(?i)(--accessToken|auth_access_token|auth_session|access_token|refresh_token|Bearer|token:|proxyPassword|proxyPass|socks\.password)([\s:=]+)(\S+)",
         RegexOptions.Compiled);
 
     public static string RedactSecrets(string? text)

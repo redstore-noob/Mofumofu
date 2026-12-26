@@ -1,0 +1,14 @@
+{
+  "Settings.Network.Proxy.Title": "游戏代理",
+  "Settings.Network.Proxy.Mode": "代理模式",
+  "Settings.Network.Proxy.ModeSystem": "跟随系统",
+  "Settings.Network.Proxy.ModeDirect": "直连",
+  "Settings.Network.Proxy.ModeHttp": "HTTP 代理",
+  "Settings.Network.Proxy.ModeSocks5": "SOCKS5 代理",
+  "Settings.Network.Proxy.Host": "主机",
+  "Settings.Network.Proxy.Port": "端口",
+  "Settings.Network.Proxy.Username": "用户名",
+  "Settings.Network.Proxy.Password": "密码",
+  "Settings.Network.Proxy.PasswordPlaceholder": "留空表示无密码",
+  "Settings.Network.Proxy.Invalid": "代理主机或端口无效（端口 1–65535）。"
+}

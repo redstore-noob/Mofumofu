@@ -996,6 +996,8 @@ internal static class LaunchRequestResolver
             WindowHeight = settings.WindowHeight,
             ProcessPriority = settings.ProcessPriority,
             WrapperCommand = settings.WrapperCommand,
+            // 代理设置保存在 Launcher 的 LocalSettings（含加密密码），不在 MofuCore 的 GlobalLaunchSettings 里。
+            Proxy = LocalSettings.Current.BuildLaunchProxySettings(),
             LaunchFullscreen = settings.LaunchFullscreen,
             JvmTuning = settings.JvmTuning,
             AllowUnsafeVersionJvmArguments = settings.AllowUnsafeVersionJvmArguments,

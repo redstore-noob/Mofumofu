@@ -325,6 +325,73 @@ public partial class SettingsView : UserControl, IRetainedPage
 
         CurseForgeKeyBox.Text = settings.CurseForgeApiKey;
         AutoDependenciesToggle.IsChecked = settings.AutoInstallDependencies;
+        LoadGameProxyControls(settings);
+    }
+
+    private void LoadGameProxyControls(LocalSettings settings)
+    {
+        GameProxyModeCombo.SelectedIndex = GameProxyModeIndex(settings.GameProxyMode);
+        GameProxyHostBox.Text = settings.GameProxyHost ?? string.Empty;
+        GameProxyPortBox.Text = settings.GameProxyPort > 0
+            ? settings.GameProxyPort.ToString(CultureInfo.InvariantCulture)
+            : string.Empty;
+        GameProxyUsernameBox.Text = settings.GameProxyUsername ?? string.Empty;
+        GameProxyPasswordBox.Text = settings.GameProxyPassword ?? string.Empty;
+        UpdateGameProxyState(settings.BuildLaunchProxySettings());
+    }
+
+    private static int GameProxyModeIndex(string? mode) => (mode ?? string.Empty).Trim().ToLowerInvariant() switch
+    {
+        "direct" => 1,
+        "http" => 2,
+        "socks5" => 3,
+        _ => 0,
+    };
+
+    private static string GameProxyModeKey(int index) => index switch
+    {
+        1 => "direct",
+        2 => "http",
+        3 => "socks5",
+        _ => "system",
+    };
+
+    private void OnGameProxyModeChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        LocalSettings.Current.GameProxyMode = GameProxyModeKey(GameProxyModeCombo.SelectedIndex);
+        UpdateGameProxyState(LocalSettings.Current.BuildLaunchProxySettings());
+    }
+
+    private void OnGameProxyFieldLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        CommitGameProxyFields();
+    }
+
+    private void CommitGameProxyFields()
+    {
+        LocalSettings settings = LocalSettings.Current;
+        settings.GameProxyHost = (GameProxyHostBox.Text ?? string.Empty).Trim();
+        settings.GameProxyPort = int.TryParse(
+            (GameProxyPortBox.Text ?? string.Empty).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int port)
+            ? Math.Clamp(port, 0, 65535)
+            : 0;
+        settings.GameProxyUsername = (GameProxyUsernameBox.Text ?? string.Empty).Trim();
+        settings.GameProxyPassword = GameProxyPasswordBox.Text ?? string.Empty;
+        UpdateGameProxyState(settings.BuildLaunchProxySettings());
+    }
+
+    private void UpdateGameProxyState(LaunchProxySettings proxy)
+    {
+        bool manual = proxy.Mode is LaunchProxyMode.Http or LaunchProxyMode.Socks5;
+        GameProxyDetailsPanel.IsVisible = manual;
+        bool invalid = manual && !proxy.IsValid;
+        GameProxyErrorText.IsVisible = invalid;
+        if (invalid)
+        {
+            GameProxyErrorText.Text = L.T("Settings.Network.Proxy.Invalid", "代理主机或端口无效（端口 1–65535）。");
+        }
     }
 
     internal static string AccentKey(string key) =>
@@ -2239,6 +2306,13 @@ public partial class SettingsView : UserControl, IRetainedPage
     private Slider ParallelSlider => Part<Slider>(Tab.Network);
     private TextBox CurseForgeKeyBox => Part<TextBox>(Tab.Network);
     private ToggleSwitch AutoDependenciesToggle => Part<ToggleSwitch>(Tab.Network);
+    private ComboBox GameProxyModeCombo => Part<ComboBox>(Tab.Network);
+    private StackPanel GameProxyDetailsPanel => Part<StackPanel>(Tab.Network);
+    private TextBox GameProxyHostBox => Part<TextBox>(Tab.Network);
+    private TextBox GameProxyPortBox => Part<TextBox>(Tab.Network);
+    private TextBox GameProxyUsernameBox => Part<TextBox>(Tab.Network);
+    private TextBox GameProxyPasswordBox => Part<TextBox>(Tab.Network);
+    private TextBlock GameProxyErrorText => Part<TextBlock>(Tab.Network);
 
     private AgentSettingsPanel AgentSettingsControl => Part<AgentSettingsPanel>(Tab.Agent);
 

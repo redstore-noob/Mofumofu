@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using MofuCore.Config;
+using MofuCore.Launch;
 using MofuCore.Log;
 using Mofumofu.Launcher.Services.Agent;
 using YamlDotNet.Serialization;
@@ -158,6 +159,47 @@ public sealed class LocalSettings
     public string CustomDownloadSourceUrl { get; set; } = "";
 
     public int ParallelDownloads { get; set; } = 32;
+
+    /// <summary>启动游戏时代理模式：system（跟随系统）/ direct（直连）/ http / socks5。</summary>
+    public string GameProxyMode { get; set; } = "system";
+
+    public string GameProxyHost { get; set; } = string.Empty;
+    public int GameProxyPort { get; set; }
+    public string GameProxyUsername { get; set; } = string.Empty;
+
+    [YamlIgnore]
+    public string GameProxyPassword { get; set; } = string.Empty;
+
+    [YamlMember(Alias = "GameProxyPassword")]
+    public string GameProxyPasswordProtected
+    {
+        get
+        {
+            try
+            {
+                return AgentSecretProtector.Protect(GameProxyPassword);
+            }
+            catch (System.Security.Cryptography.CryptographicException)
+            {
+                AgentSecretProtector.MarkSecretDropped();
+                return string.Empty;
+            }
+        }
+        set => GameProxyPassword = AgentSecretProtector.Unprotect(value);
+    }
+
+    /// <summary>把当前设置转换为启动器核心使用的代理参数；模式非法时回退为跟随系统。</summary>
+    public LaunchProxySettings BuildLaunchProxySettings()
+    {
+        string mode = (GameProxyMode ?? string.Empty).Trim().ToLowerInvariant();
+        return mode switch
+        {
+            "direct" => LaunchProxySettings.Direct,
+            "http" => LaunchProxySettings.Http(GameProxyHost ?? string.Empty, GameProxyPort, GameProxyUsername, GameProxyPassword),
+            "socks5" => LaunchProxySettings.Socks5(GameProxyHost ?? string.Empty, GameProxyPort, GameProxyUsername, GameProxyPassword),
+            _ => LaunchProxySettings.System,
+        };
+    }
 
     [YamlIgnore]
     public string CurseForgeApiKey { get; set; } = string.Empty;
@@ -329,6 +371,8 @@ public sealed class LocalSettings
                     // 兼容反序列化直接命中明文属性的情形：仍带密文前缀时补做解密。
                     if (AgentSecretProtector.LooksEncrypted(parsed.CurseForgeApiKey))
                         parsed.CurseForgeApiKey = AgentSecretProtector.Unprotect(parsed.CurseForgeApiKey);
+                    if (AgentSecretProtector.LooksEncrypted(parsed.GameProxyPassword))
+                        parsed.GameProxyPassword = AgentSecretProtector.Unprotect(parsed.GameProxyPassword);
                     parsed.Normalize();
                     Current = parsed;
                     decryptFailed = AgentSecretProtector.DecryptFailed;
@@ -392,6 +436,19 @@ public sealed class LocalSettings
         BackgroundOpacity = Math.Clamp(BackgroundOpacity, 0, 100);
         HomeGridColumns = NormalizeHomeGridColumns(HomeGridColumns);
         HomeGridRows = NormalizeHomeGridRows(HomeGridRows);
+
+        // 启动代理：未知模式回退跟随系统；旧别名 socks 归一为 socks5。
+        GameProxyMode = (GameProxyMode ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "direct" => "direct",
+            "http" => "http",
+            "socks" or "socks5" => "socks5",
+            _ => "system",
+        };
+        GameProxyHost = (GameProxyHost ?? string.Empty).Trim();
+        GameProxyPort = Math.Clamp(GameProxyPort, 0, 65535);
+        GameProxyUsername = (GameProxyUsername ?? string.Empty).Trim();
+        GameProxyPassword ??= string.Empty;
     }
 
     /// <summary>面板不透明度归一：0 / 负数视为损坏配置回默认值，其余夹到可读下限以上。</summary>

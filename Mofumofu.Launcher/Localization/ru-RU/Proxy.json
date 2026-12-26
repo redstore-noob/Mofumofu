@@ -1,0 +1,14 @@
+{
+  "Settings.Network.Proxy.Title": "Прокси для игры",
+  "Settings.Network.Proxy.Mode": "Режим прокси",
+  "Settings.Network.Proxy.ModeSystem": "Как в системе",
+  "Settings.Network.Proxy.ModeDirect": "Напрямую",
+  "Settings.Network.Proxy.ModeHttp": "HTTP-прокси",
+  "Settings.Network.Proxy.ModeSocks5": "SOCKS5-прокси",
+  "Settings.Network.Proxy.Host": "Хост",
+  "Settings.Network.Proxy.Port": "Порт",
+  "Settings.Network.Proxy.Username": "Имя пользователя",
+  "Settings.Network.Proxy.Password": "Пароль",
+  "Settings.Network.Proxy.PasswordPlaceholder": "Оставьте пустым, если пароля нет",
+  "Settings.Network.Proxy.Invalid": "Недопустимый хост или порт прокси (порт 1–65535)."
+}

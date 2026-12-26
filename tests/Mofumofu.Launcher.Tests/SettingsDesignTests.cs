@@ -228,4 +228,94 @@ public sealed class SettingsDesignTests
             Assert.Equal(expected, panel.FindControl<Slider>("BackgroundOpacitySlider")!.IsEffectivelyVisible);
         });
     }
+
+    [Fact]
+    public void Game_proxy_card_builds_in_both_designs_and_toggles_details()
+    {
+        HeadlessUi.Run(() =>
+        {
+            foreach (var style in new[] { "neko", "oreui" })
+            {
+                using var env = new Env(style);
+                LocalSettings settings = env.Settings;
+                string oldMode = settings.GameProxyMode;
+                string oldHost = settings.GameProxyHost;
+                int oldPort = settings.GameProxyPort;
+                string oldUser = settings.GameProxyUsername;
+                string oldPassword = settings.GameProxyPassword;
+                try
+                {
+                    settings.GameProxyMode = "system";
+                    settings.GameProxyHost = string.Empty;
+                    settings.GameProxyPort = 0;
+                    settings.GameProxyUsername = string.Empty;
+                    settings.GameProxyPassword = string.Empty;
+
+                    var view = new SettingsView();
+                    env.Window.Content = view;
+                    env.Window.Show();
+                    Dispatcher.UIThread.RunJobs();
+
+                    view.FindControl<TextBox>("SearchBox")!.Text = "proxy";
+                    Dispatcher.UIThread.RunJobs();
+
+                    var host = view.FindControl<StackPanel>(style == "oreui" ? "OreTabsHost" : "TabsHost")!;
+                    var panel = Assert.Single(host.Children.Skip(1).Cast<StackPanel>(), p => p.Name == "NetworkPanel");
+                    var mode = panel.FindControl<ComboBox>("GameProxyModeCombo")!;
+                    var details = panel.FindControl<StackPanel>("GameProxyDetailsPanel")!;
+                    var hostBox = panel.FindControl<TextBox>("GameProxyHostBox")!;
+                    var portBox = panel.FindControl<TextBox>("GameProxyPortBox")!;
+                    var userBox = panel.FindControl<TextBox>("GameProxyUsernameBox")!;
+                    var passwordBox = panel.FindControl<TextBox>("GameProxyPasswordBox")!;
+                    var error = panel.FindControl<TextBlock>("GameProxyErrorText")!;
+
+                    Assert.Equal(0, mode.SelectedIndex);
+                    Assert.False(details.IsVisible);
+                    Assert.False(error.IsVisible);
+
+                    mode.SelectedIndex = 2;
+                    Dispatcher.UIThread.RunJobs();
+                    Assert.True(details.IsVisible);
+                    Assert.Equal("http", settings.GameProxyMode);
+                    Assert.True(error.IsVisible);
+
+                    hostBox.Text = "127.0.0.1";
+                    portBox.Text = "7890";
+                    userBox.Text = "alice";
+                    passwordBox.Text = "secret";
+                    portBox.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Input.InputElement.LostFocusEvent));
+                    Dispatcher.UIThread.RunJobs();
+                    Assert.Equal("127.0.0.1", settings.GameProxyHost);
+                    Assert.Equal(7890, settings.GameProxyPort);
+                    Assert.Equal("alice", settings.GameProxyUsername);
+                    Assert.Equal("secret", settings.GameProxyPassword);
+                    Assert.False(error.IsVisible);
+
+                    portBox.Text = "not-a-port";
+                    portBox.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Input.InputElement.LostFocusEvent));
+                    Dispatcher.UIThread.RunJobs();
+                    Assert.Equal(0, settings.GameProxyPort);
+                    Assert.True(error.IsVisible);
+
+                    mode.SelectedIndex = 3;
+                    Dispatcher.UIThread.RunJobs();
+                    Assert.Equal("socks5", settings.GameProxyMode);
+                    Assert.True(details.IsVisible);
+
+                    mode.SelectedIndex = 1;
+                    Dispatcher.UIThread.RunJobs();
+                    Assert.Equal("direct", settings.GameProxyMode);
+                    Assert.False(details.IsVisible);
+                }
+                finally
+                {
+                    settings.GameProxyMode = oldMode;
+                    settings.GameProxyHost = oldHost;
+                    settings.GameProxyPort = oldPort;
+                    settings.GameProxyUsername = oldUser;
+                    settings.GameProxyPassword = oldPassword;
+                }
+            }
+        });
+    }
 }

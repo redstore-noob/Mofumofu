@@ -1,0 +1,14 @@
+{
+  "Settings.Network.Proxy.Title": "Game proxy",
+  "Settings.Network.Proxy.Mode": "Proxy mode",
+  "Settings.Network.Proxy.ModeSystem": "Follow system",
+  "Settings.Network.Proxy.ModeDirect": "Direct",
+  "Settings.Network.Proxy.ModeHttp": "HTTP proxy",
+  "Settings.Network.Proxy.ModeSocks5": "SOCKS5 proxy",
+  "Settings.Network.Proxy.Host": "Host",
+  "Settings.Network.Proxy.Port": "Port",
+  "Settings.Network.Proxy.Username": "Username",
+  "Settings.Network.Proxy.Password": "Password",
+  "Settings.Network.Proxy.PasswordPlaceholder": "Leave empty for no password",
+  "Settings.Network.Proxy.Invalid": "Proxy host or port is invalid (port 1–65535)."
+}

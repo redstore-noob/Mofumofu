@@ -1,0 +1,14 @@
+{
+  "Settings.Network.Proxy.Title": "Spielproxy",
+  "Settings.Network.Proxy.Mode": "Proxy-Modus",
+  "Settings.Network.Proxy.ModeSystem": "System folgen",
+  "Settings.Network.Proxy.ModeDirect": "Direkt",
+  "Settings.Network.Proxy.ModeHttp": "HTTP-Proxy",
+  "Settings.Network.Proxy.ModeSocks5": "SOCKS5-Proxy",
+  "Settings.Network.Proxy.Host": "Host",
+  "Settings.Network.Proxy.Port": "Port",
+  "Settings.Network.Proxy.Username": "Benutzername",
+  "Settings.Network.Proxy.Password": "Passwort",
+  "Settings.Network.Proxy.PasswordPlaceholder": "Leer lassen für kein Passwort",
+  "Settings.Network.Proxy.Invalid": "Proxy-Host oder Port ist ungültig (Port 1–65535)."
+}

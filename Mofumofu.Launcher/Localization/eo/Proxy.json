@@ -1,0 +1,14 @@
+{
+  "Settings.Network.Proxy.Title": "Luda prokuro",
+  "Settings.Network.Proxy.Mode": "Prokura reĝimo",
+  "Settings.Network.Proxy.ModeSystem": "Sekvi sistemon",
+  "Settings.Network.Proxy.ModeDirect": "Rekte",
+  "Settings.Network.Proxy.ModeHttp": "HTTP-prokuro",
+  "Settings.Network.Proxy.ModeSocks5": "SOCKS5-prokuro",
+  "Settings.Network.Proxy.Host": "Gastiganto",
+  "Settings.Network.Proxy.Port": "Pordo",
+  "Settings.Network.Proxy.Username": "Uzantnomo",
+  "Settings.Network.Proxy.Password": "Pasvorto",
+  "Settings.Network.Proxy.PasswordPlaceholder": "Lasu malplena por neniu pasvorto",
+  "Settings.Network.Proxy.Invalid": "Nevalida prokura gastiganto aŭ pordo (pordo 1–65535)."
+}
