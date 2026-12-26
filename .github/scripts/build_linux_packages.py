@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,8 @@ sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 DEB_DEPENDS = ["libwebkit2gtk-4.1-0", "libayatana-appindicator3-1", "libgbm1", "libgtk-3-0", "openssl", "bubblewrap"]
 RPM_DEPENDS = ["webkit2gtk4.1", "libayatana-appindicator-gtk3", "mesa-libgbm", "gtk3", "openssl-libs", "bubblewrap"]
 ARCH_DEPENDS = ["webkit2gtk-4.1", "libayatana-appindicator", "mesa", "gtk3", "openssl", "bubblewrap"]
+# 版本字段会被拼进文件名与 nfpm 配置：只允许各包格式实际用到的版本字符，排除路径分隔符与 ".."。
+VERSION_FIELD = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+~_-]*$")
 
 
 def render_config(template: str, version: str, release: str, depends: list[str]) -> str:
@@ -57,26 +60,35 @@ def main() -> int:
     if not nfpm:
         print(f"::error title=找不到 nFPM::{args.nfpm}")
         return 1
-    template = args.template.read_text(encoding="utf-8")
-    config_dir = args.work_dir if args.work_dir.is_absolute() else repo / args.work_dir
-    config_dir.mkdir(parents=True, exist_ok=True)
-    # 发布目录使用 type: tree 整体搬运；其余单文件路径相对仓库根目录解析。
-    dist = args.dist if args.dist.is_absolute() else repo / args.dist
-    targets = {
-        "deb": (
-            dist / f"mofumofu_{args.deb_version}_amd64.deb",
-            render_config(template, args.deb_version, "", DEB_DEPENDS),
-        ),
-        "rpm": (
-            dist / f"mofumofu-{args.version}-{args.rpm_release}.x86_64.rpm",
-            render_config(template, args.version, args.rpm_release, RPM_DEPENDS),
-        ),
-        "archlinux": (
-            dist / f"mofumofu-{args.pacman}-1-x86_64.pkg.tar.zst",
-            render_config(template, args.pacman, "1", ARCH_DEPENDS),
-        ),
-    }
     try:
+        for name, value in (
+            ("--version", args.version),
+            ("--deb-version", args.deb_version),
+            ("--rpm-release", args.rpm_release),
+            ("--pacman", args.pacman),
+        ):
+            if not VERSION_FIELD.match(value):
+                raise ValueError(f"{name} 含非法版本字符：{value!r}")
+        template_path = args.template if args.template.is_absolute() else repo / args.template
+        template = template_path.read_text(encoding="utf-8")
+        config_dir = args.work_dir if args.work_dir.is_absolute() else repo / args.work_dir
+        config_dir.mkdir(parents=True, exist_ok=True)
+        # 发布目录使用 type: tree 整体搬运；其余单文件路径相对仓库根目录解析。
+        dist = args.dist if args.dist.is_absolute() else repo / args.dist
+        targets = {
+            "deb": (
+                dist / f"mofumofu_{args.deb_version}_amd64.deb",
+                render_config(template, args.deb_version, "", DEB_DEPENDS),
+            ),
+            "rpm": (
+                dist / f"mofumofu-{args.version}-{args.rpm_release}.x86_64.rpm",
+                render_config(template, args.version, args.rpm_release, RPM_DEPENDS),
+            ),
+            "archlinux": (
+                dist / f"mofumofu-{args.pacman}-1-x86_64.pkg.tar.zst",
+                render_config(template, args.pacman, "1", ARCH_DEPENDS),
+            ),
+        }
         for packager, (target, config_text) in targets.items():
             build(nfpm, config_text, packager, target, config_dir, repo)
             print(f"已生成 {packager}: {target}")

@@ -98,7 +98,8 @@ fi
 [[ "$INSTANCE" != *$'\n'* && "$DOMAIN" != *$'\n'* ]] || die "Invalid newline in input"
 
 install_dependencies() {
-    ((INSTALL_DEPS)) || return
+    # 必须显式返回 0：((0)) 的退出码是 1，裸 return 会继承它，在顶层 set -e 下直接中止整个脚本。
+    ((INSTALL_DEPS)) || return 0
     command -v apt-get >/dev/null 2>&1 || die "Automatic dependency installation currently supports apt-based distributions"
     export DEBIAN_FRONTEND=noninteractive
     apt-get update
@@ -230,7 +231,7 @@ EOF
     if [[ ! -f "$SERVER_DIR/server.json" ]]; then
         jq -n --arg id "$INSTANCE" --arg name "$INSTANCE" --arg version "$MC_VERSION" \
             --argjson memory "$MEMORY_MB" \
-            '{id:$id,name:$name,core:"paper",coreVersion:"",mcVersion:$version,port:25565,maxPlayers:20,javaPath:"/usr/bin/java",memoryMB:$memory,memoryMinMB:($memory/2),extraJavaArgs:[],autoRestart:true}' \
+            '{id:$id,name:$name,core:"paper",coreVersion:"",mcVersion:$version,port:25565,maxPlayers:20,javaPath:"/usr/bin/java",memoryMB:$memory,memoryMinMB:($memory/2|floor),extraJavaArgs:[],autoRestart:true}' \
             >"$SERVER_DIR/server.json"
     fi
 

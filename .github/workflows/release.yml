@@ -44,6 +44,9 @@ jobs:
     needs: verify
     name: Windows 安装器 + 便携版
     runs-on: windows-latest
+    # 只有 release job 需要写权限；构建 job 只需要读仓库。
+    permissions:
+      contents: read
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -175,6 +178,8 @@ jobs:
     needs: verify
     name: macOS dmg
     runs-on: macos-latest
+    permissions:
+      contents: read
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -277,6 +282,8 @@ jobs:
     needs: verify
     name: Remote Agent/Probe
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4

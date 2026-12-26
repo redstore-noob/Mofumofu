@@ -76,7 +76,7 @@ function helpResponse(host) {
     routes: {
       "/api/*": "https://api.github.com/*  （Release 查询，边缘缓存 120~300s）",
       "/repos/*": "https://api.github.com/repos/*  （/api 的简写）",
-      "/dl/*": "https://github.com/*  （安装包下载，边缘 + 浏览器缓存 1 年，支持 Range）",
+      "/dl/*": "https://github.com/*  （安装包下载，边缘 + 浏览器缓存 7 天，支持 Range）",
     },
     examples: [
       `https://${host}/api/repos/redstore-noob/Mofumofu/releases/latest`,

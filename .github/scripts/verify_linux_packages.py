@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -14,6 +15,8 @@ sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 DEB_DEPENDS = ["libwebkit2gtk-4.1-0", "libayatana-appindicator3-1", "libgbm1", "libgtk-3-0", "openssl", "bubblewrap"]
 RPM_DEPENDS = ["webkit2gtk4.1", "libayatana-appindicator-gtk3", "mesa-libgbm", "gtk3", "openssl-libs", "bubblewrap"]
 ARCH_DEPENDS = ["webkit2gtk-4.1", "libayatana-appindicator", "mesa", "gtk3", "openssl", "bubblewrap"]
+# 版本字段会拼进包文件名：只允许各包格式实际用到的版本字符，彻底排除路径分隔符与 ".."。
+VERSION_FIELD = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+~_-]*$")
 REQUIRED_FILES = [
     "usr/bin/mofumofu",
     "usr/lib/mofumofu/Mofumofu.Launcher",
@@ -54,13 +57,15 @@ def parse_mode_listing(text: str) -> dict[str, str]:
     return listing
 
 
-def require_files(label: str, listing: dict[str, str]) -> None:
+def require_files(label: str, listing: dict[str, str], *, require_exec: bool = True) -> None:
     missing = [path for path in REQUIRED_FILES if path not in listing]
     if missing:
         raise AssertionError(f"{label} 缺少文件：{', '.join(missing)}")
     nested = [path for path in listing if path.startswith("mofumofu/")]
     if nested:
         raise AssertionError(f"{label} 安装树多套了一层：{nested[:3]}")
+    if not require_exec:
+        return
     for path in ("usr/bin/mofumofu", "usr/lib/mofumofu/Mofumofu.Launcher", "usr/lib/mofumofu/PluginHost/Mofumofu.PluginHost"):
         mode = listing[path]
         if (
@@ -101,10 +106,10 @@ def check_rpm(path: pathlib.Path, version: str, release: str) -> None:
     modes = run(["rpm", "-qp", "--qf", "[%{FILEMODES:perms} %{FILENAMES}\n]", str(path)])
     listing = parse_mode_listing(modes)
     if not listing:
-        # rpm 旧版 queryformat 可能不支持 FILEMODES:perms，退回只检查文件清单。
+        # rpm 旧版 queryformat 可能不支持 FILEMODES:perms，退回只检查文件清单（没有权限位，不能断言可执行位）。
         files = run(["rpm", "-qlp", str(path)]).splitlines()
         listing = {normalize(line): "-" for line in files if line.strip()}
-        require_files("rpm", listing)
+        require_files("rpm", listing, require_exec=False)
         return
     require_files("rpm", listing)
 
@@ -166,18 +171,26 @@ def main() -> int:
     parser.add_argument("--rpm-release", required=True)
     parser.add_argument("--pacman", required=True)
     args = parser.parse_args()
-    packages = {
-        "deb": args.dist / f"mofumofu_{args.deb_version}_amd64.deb",
-        "rpm": args.dist / f"mofumofu-{args.version}-{args.rpm_release}.x86_64.rpm",
-        "arch": args.dist / f"mofumofu-{args.pacman}-1-x86_64.pkg.tar.zst",
-    }
     try:
+        for name, value in (
+            ("--version", args.version),
+            ("--deb-version", args.deb_version),
+            ("--rpm-release", args.rpm_release),
+            ("--pacman", args.pacman),
+        ):
+            if not VERSION_FIELD.match(value):
+                raise AssertionError(f"{name} 含非法版本字符：{value!r}")
+        packages = {
+            "deb": args.dist / f"mofumofu_{args.deb_version}_amd64.deb",
+            "rpm": args.dist / f"mofumofu-{args.version}-{args.rpm_release}.x86_64.rpm",
+            "arch": args.dist / f"mofumofu-{args.pacman}-1-x86_64.pkg.tar.zst",
+        }
         for package in packages.values():
             require_file(package)
         check_deb(packages["deb"], args.deb_version)
         check_rpm(packages["rpm"], args.version, args.rpm_release)
         check_arch(packages["arch"], args.pacman)
-    except (AssertionError, FileNotFoundError) as error:
+    except (AssertionError, OSError) as error:
         print(f"::error title=Linux 包校验失败::{error}")
         return 1
     for kind, package in packages.items():
