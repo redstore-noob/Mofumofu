@@ -307,6 +307,12 @@ public sealed class DownloadResourceDetailTests
         Subtitle = request.Slug,
         Summary = "轻量级模组开发框架，提供大量通用 API。",
         Body = "## 关于 Fabric API\n\n这是 **正文** 内容，用于验证 Markdown 渲染。\n\n- 条目一\n- 条目二",
+        ChangelogEntries =
+        [
+            new ResourceChangelogEntry { VersionId = "v-new", Title = "Fabric API 0.100.0 · 2026-01-02", Date = "2026-01-02", VersionType = "正式版", Changelog = "## 0.100.0\n- 新增了星图功能" },
+            new ResourceChangelogEntry { VersionId = "v-old", Title = "Fabric API 0.99.0 · 2025-12-01", Date = "2025-12-01", VersionType = "正式版", Changelog = "## 0.99.0\n- 修复了旧版本问题" },
+        ],
+        // 旧字段仍保留：真实 Provider 会同时填充它们，新版 UI 优先使用上面的项目级条目。
         Changelog = "## 快照更新日志\n- 来自详情快照",
         ChangelogVersion = "0.100.0 · 2026-01-02",
         License = "Apache License 2.0",
@@ -641,17 +647,21 @@ public sealed class DownloadResourceDetailTests
             Assert.False(view.FindControl<Border>("DetailInfoError")!.IsVisible);
             Assert.False(view.FindControl<TextBlock>("DetailInfoNotice")!.IsVisible);
 
-            // 更新日志跟随选中版本（最新版 0.100.0），默认折叠；展开后能看到该版本正文。
+            // 更新日志按整个项目汇总：默认折叠；展开后同时列出所有写了日志的版本（从新到旧），而不是只显示当前选中的下载版本。
             NekoExpander expander = view.FindControl<NekoExpander>("DetailChangelogExpander")!;
             Assert.True(expander.IsVisible);
             Assert.False(expander.IsExpanded);
-            Assert.Contains("0.100.0", view.FindControl<TextBlock>("DetailChangelogVersionText")!.Text);
+            Assert.Equal("共 2 个版本", view.FindControl<TextBlock>("DetailChangelogVersionText")!.Text);
             expander.IsExpanded = true;
             env.Relayout();
             Assert.True(expander.IsExpanded);
-            Assert.Contains("新增了星图功能", TextOf(view.FindControl<ContentControl>("DetailChangelogHost")!));
+            string projectChangelog = TextOf(view.FindControl<ContentControl>("DetailChangelogHost")!);
+            Assert.Contains("新增了星图功能", projectChangelog);
+            Assert.Contains("修复了旧版本问题", projectChangelog);
+            Assert.True(projectChangelog.IndexOf("0.100.0", StringComparison.Ordinal) < projectChangelog.IndexOf("0.99.0", StringComparison.Ordinal), "项目级更新日志应按版本从新到旧排列");
+            Assert.False(view.FindControl<Button>("DetailChangelogMoreButton")!.IsVisible, "只有两条日志时不需要「显示更多」");
 
-            // 在下载标签切到 1.21.1 并点旧版本：更新日志跟着切到旧版本。
+            // 在下载标签切到 1.21.1 并点旧版本：下载选择切到旧版本，但项目级更新日志保持不变。
             view.SelectDetailTabForTests("download");
             env.Relayout();
             view.FindControl<ListBox>("DetailGameVersionList")!.SelectedItem = "1.21.1";
@@ -663,10 +673,16 @@ public sealed class DownloadResourceDetailTests
             Assert.NotNull(oldVersionButton);
             Click(oldVersionButton!);
             env.Relayout();
-            Assert.Contains("0.99.0", view.FindControl<TextBlock>("DetailChangelogVersionText")!.Text);
-            Assert.Contains("修复了旧版本问题", TextOf(view.FindControl<ContentControl>("DetailChangelogHost")!));
+            // 选中旧版本后，更新日志仍是整个项目的两条日志，不会缩成只显示 0.99.0。
+            Assert.Contains("已选择 Fabric API 0.99.0", view.FindControl<TextBlock>("DetailStatusText")!.Text);
+            Assert.Equal("共 2 个版本", view.FindControl<TextBlock>("DetailChangelogVersionText")!.Text);
+            string afterSelection = TextOf(view.FindControl<ContentControl>("DetailChangelogHost")!);
+            Assert.Contains("新增了星图功能", afterSelection);
+            Assert.Contains("修复了旧版本问题", afterSelection);
             view.SelectDetailTabForTests("info");
             env.Relayout();
+            Assert.True(expander.IsExpanded);
+            Assert.Equal("共 2 个版本", view.FindControl<TextBlock>("DetailChangelogVersionText")!.Text);
 
             // 图库灯箱：点击第 2 张缩略图 -> 显示 2 / 3 与标题/说明；下一张 -> 3 / 3；Esc 关闭。
             List<Button> shots = galleryList.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("gallery-shot")).ToList();
@@ -725,7 +741,7 @@ public sealed class DownloadResourceDetailTests
             Assert.Empty(gallerySection.GetVisualDescendants().OfType<Image>());
             Assert.False(view.FindControl<NekoExpander>("DetailChangelogExpander")!.IsVisible);
             Assert.True(view.FindControl<Border>("DetailChangelogEmpty")!.IsVisible);
-            Assert.Contains("没有提供更新日志", view.FindControl<TextBlock>("DetailChangelogEmptyText")!.Text);
+            Assert.Equal("该项目暂未提供更新日志", view.FindControl<TextBlock>("DetailChangelogEmptyText")!.Text);
             Assert.Equal("—", view.FindControl<TextBlock>("DetailDownloadsValue")!.Text);
             Assert.False(view.FindControl<Grid>("DetailLicenseRow")!.IsVisible);
 
@@ -864,10 +880,9 @@ public sealed class DownloadResourceDetailTests
             env.Relayout();
             StarMapView map = view.FindControl<StarMapView>("DetailStarMap")!;
             Assert.NotNull(map.Graph);
-            Assert.True(env.Provider.GraphCalls >= 1);
-            Assert.Equal("v-new", env.Provider.LastGraphRequest?.SelectedVersionId);
-            Assert.Equal("fabric", env.Provider.LastGraphRequest?.Loader);
-            Assert.Equal("1.21.4", env.Provider.LastGraphRequest?.GameVersion);
+            Assert.Equal(1, env.Provider.GraphCalls);
+            Assert.NotNull(env.Provider.LastGraphRequest);
+            Assert.Contains("全部版本", view.FindControl<TextBlock>("DetailStarMapHintText")!.Text);
 
             // 泳道顺序：前置 / 可选 / 不兼容 / 内嵌 / 被依赖。
             Assert.Equal(
@@ -962,7 +977,7 @@ public sealed class DownloadResourceDetailTests
     }
 
     [Fact]
-    public void StarMap_uses_selected_versions_own_loader_when_target_instance_uses_another_loader()
+    public void StarMap_represents_the_whole_project_even_when_target_instance_uses_another_loader()
     {
         HeadlessUi.Run(() =>
         {
@@ -972,9 +987,9 @@ public sealed class DownloadResourceDetailTests
             using var env = new DetailHarness(tempInstanceId: "1.20.1-forge");
             DownloadView view = env.View;
             ResourceDetailRequest request = Request("YL57xq9U", "cross-loader-sample", "Cross Loader Mod", icon: assets.Image(0));
-            env.Provider.InfoHandler = (req, _) => Task.FromResult(MinimalInfo(req));
+            env.Provider.InfoHandler = (req, _) => Task.FromResult(SampleInfo(assets, req));
             env.Provider.GraphHandler = (req, _, _) => Task.FromResult(SampleGraph(req, assets));
-            // 目标实例是 Forge，但列表默认展示全部加载器，选中的根版本是 Fabric 版。
+            // 目标实例是 Forge，列表里只有 Fabric 版本；星图与更新日志仍代表整个项目，不跟随目标实例或所选版本的加载器。
             OpenDetail(env, request,
             [
                 Version("v-iris-fabric", "Iris 1.7.5", "1.7.5+1.20.1", "2026-01-02T10:00:00Z", null, ["1.20.1", "1.20.2"], ["fabric"]),
@@ -988,16 +1003,25 @@ public sealed class DownloadResourceDetailTests
             tabs.SelectedIndex = 2;
             env.Relayout();
             Assert.True(WaitFor(() => env.Provider.LastGraphRequest is not null && env.Provider.GraphCalls >= 1), "星图请求应已发出");
+            Assert.Equal(1, env.Provider.GraphCalls);
+            Assert.NotNull(env.Provider.LastGraphRequest);
 
-            // 依赖解析跟随所选根版本自身的 Fabric 加载器，而不是目标实例的 Forge；
-            // 否则未固定 version_id 的前置（如 Iris -> Sodium）会按 Forge 查不到版本而丢失。
-            var graphRequest = env.Provider.LastGraphRequest!;
-            Assert.Equal("v-iris-fabric", graphRequest.SelectedVersionId);
-            Assert.Equal("fabric", graphRequest.Loader);
-            Assert.Equal("1.20.1", graphRequest.GameVersion);
             StarMapView map = view.FindControl<StarMapView>("DetailStarMap")!;
             Assert.True(WaitFor(() => map.Graph is { Nodes.Count: > 0 }), "星图应渲染出依赖节点");
+            Assert.Equal("Cross Loader Mod", map.Graph!.Root?.Title);
+            Assert.Contains("全部版本", view.FindControl<TextBlock>("DetailStarMapHintText")!.Text);
             Assert.True(view.FindControl<Grid>("DetailStarMapTab")!.IsVisible);
+
+            // 更新日志同样不跟随所选版本/目标实例：Fake 快照里的两条项目日志都应出现。
+            tabs.SelectedIndex = 1;
+            env.Relayout();
+            Assert.Equal("共 2 个版本", view.FindControl<TextBlock>("DetailChangelogVersionText")!.Text);
+            NekoExpander expander = view.FindControl<NekoExpander>("DetailChangelogExpander")!;
+            expander.IsExpanded = true;
+            env.Relayout();
+            string logs = TextOf(view.FindControl<ContentControl>("DetailChangelogHost")!);
+            Assert.Contains("新增了星图功能", logs);
+            Assert.Contains("修复了旧版本问题", logs);
         });
     }
 
@@ -1040,17 +1064,19 @@ public sealed class DownloadResourceDetailTests
             Click(view.FindControl<Button>("DetailStarMapRetryButton")!);
             env.Relayout();
             Assert.Equal(2, attempts);
-            // 重试成功但当前版本没有声明任何依赖：星图只保留根节点，同时显示醒目的「未声明依赖」说明空态，而不是让大片空画布看起来像坏了。
+            // 重试成功但汇总全部版本后仍然没有任何依赖：星图只保留根节点，同时显示醒目的项目级说明空态，而不是让大片空画布看起来像坏了。
             Assert.True(empty.IsVisible);
             Assert.False(loading.IsVisible);
             Assert.NotNull(map.Graph);
             Assert.Single(map.NodeLayouts);
             Assert.True(map.NodeLayouts[0].IsRoot);
             Assert.Empty(map.EdgeLayouts);
-            Assert.Contains("未声明依赖", view.FindControl<TextBlock>("DetailStarMapEmptyText")!.Text);
-            Assert.Contains("切换版本", view.FindControl<TextBlock>("DetailStarMapEmptyHint")!.Text);
+            Assert.Equal("该项目未声明任何依赖关系", view.FindControl<TextBlock>("DetailStarMapEmptyText")!.Text);
+            Assert.Contains("所有版本", view.FindControl<TextBlock>("DetailStarMapEmptyHint")!.Text);
+            Assert.Contains("不兼容", view.FindControl<TextBlock>("DetailStarMapEmptyHint")!.Text);
             Assert.False(view.FindControl<Button>("DetailStarMapRetryButton")!.IsVisible, "没有依赖不是加载失败，不显示重试按钮");
-            Assert.Contains("未声明依赖", view.FindControl<TextBlock>("DetailStarMapHintText")!.Text);
+            Assert.Contains("汇总全部版本", view.FindControl<TextBlock>("DetailStarMapHintText")!.Text);
+            Assert.Contains("未发现任何依赖", view.FindControl<TextBlock>("DetailStarMapHintText")!.Text);
             Assert.Contains("0 个依赖", view.FindControl<TextBlock>("DetailStarMapCountText")!.Text);
         });
     }
@@ -1106,6 +1132,146 @@ public sealed class DownloadResourceDetailTests
             Click(view.FindControl<Button>("DetailStarMapResetButton")!);
             Assert.True(map.IsAutoFit);
             Assert.Equal(expected + "%", zoomText.Text);
+        });
+    }
+
+    [Fact]
+    public void Project_changelog_lists_all_versions_paginates_and_stays_stable_when_download_selection_changes()
+    {
+        HeadlessUi.Run(() =>
+        {
+            Localization.Localization.Initialize();
+            Localization.Localization.SetLanguage("zh-CN");
+            using var env = new DetailHarness();
+            DownloadView view = env.View;
+            ResourceDetailRequest request = Request("P7dR8mSH", "demo-project", "Demo Project");
+            List<ModrinthVersion> versions = Enumerable.Range(1, 7).Reverse()
+                .Select(i => Version($"v{i}", $"Demo {i}.0.0", $"{i}.0.0", $"2026-01-{i:00}T10:00:00Z", $"## {i}.0.0\n- 第{i}条更新说明", ["1.21.4"], ["fabric"], i == 7 ? "release" : "beta"))
+                .ToList();
+            ResourceInfoSnapshot snapshot = new()
+            {
+                Source = "modrinth",
+                ProjectId = request.ProjectId,
+                Title = request.Title,
+                Summary = "项目级更新日志",
+                ChangelogEntries = versions.Select(version => new ResourceChangelogEntry
+                {
+                    VersionId = version.Id,
+                    Title = $"{version.DisplayName} · {version.DateDisplay}",
+                    Date = version.DateDisplay,
+                    VersionType = version.VersionTypeDisplay,
+                    Changelog = version.Changelog!,
+                }).ToList(),
+            };
+            env.Provider.InfoHandler = (_, _) => Task.FromResult(snapshot);
+            OpenDetail(env, request, versions);
+            view.SelectDetailTabForTests("info");
+            env.Relayout();
+
+            NekoExpander expander = view.FindControl<NekoExpander>("DetailChangelogExpander")!;
+            TextBlock chip = view.FindControl<TextBlock>("DetailChangelogVersionText")!;
+            Button more = view.FindControl<Button>("DetailChangelogMoreButton")!;
+            ContentControl host = view.FindControl<ContentControl>("DetailChangelogHost")!;
+            Assert.True(expander.IsVisible);
+            Assert.False(expander.IsExpanded);
+            Assert.Equal("共 7 个版本", chip.Text);
+            Assert.True(more.IsVisible);
+            Assert.True(more.IsEnabled);
+            Assert.Equal("显示更多更新日志", view.FindControl<TextBlock>("DetailChangelogMoreText")!.Text);
+
+            expander.IsExpanded = true;
+            env.Relayout();
+            string firstPage = TextOf(host);
+            Assert.Contains("第7条更新说明", firstPage);
+            Assert.Contains("第6条更新说明", firstPage);
+            Assert.Contains("第5条更新说明", firstPage);
+            Assert.Contains("第4条更新说明", firstPage);
+            Assert.Contains("第3条更新说明", firstPage);
+            Assert.Contains("Demo 7.0.0 · 2026-01-07", firstPage);
+            Assert.DoesNotContain("第2条更新说明", firstPage);
+            Assert.DoesNotContain("第1条更新说明", firstPage);
+            Assert.True(firstPage.IndexOf("第7条更新说明", StringComparison.Ordinal) < firstPage.IndexOf("第3条更新说明", StringComparison.Ordinal), "更新日志应按版本从新到旧排列");
+
+            Click(more);
+            env.Relayout();
+            string allPages = TextOf(host);
+            foreach (int i in Enumerable.Range(1, 7))
+            {
+                Assert.Contains($"第{i}条更新说明", allPages);
+            }
+            Assert.False(more.IsVisible, "7 条日志全部显示后不再需要「显示更多」");
+            Assert.Equal("共 7 个版本", chip.Text);
+
+            // 在下载标签选中旧版本：安装/状态仍针对所选版本，但更新日志仍是整个项目的 7 条，分页状态不丢失。
+            view.SelectDetailTabForTests("download");
+            env.Relayout();
+            ItemsControl versionList = view.FindControl<ItemsControl>("DetailVersionList")!;
+            Assert.Equal(7, versionList.ItemCount);
+            Button? oldVersionButton = versionList.GetVisualDescendants().OfType<Button>()
+                .FirstOrDefault(button => button.Tag is object tag && tag.GetType().Name == "DetailVersionRow" && button.GetVisualDescendants().OfType<TextBlock>().Any(t => (t.Text ?? string.Empty).Contains("Demo 1.0.0")));
+            Assert.NotNull(oldVersionButton);
+            Click(oldVersionButton!);
+            env.Relayout();
+            Assert.Contains("已选择 Demo 1.0.0", view.FindControl<TextBlock>("DetailStatusText")!.Text);
+            Assert.Equal(7, versionList.ItemCount);
+
+            view.SelectDetailTabForTests("info");
+            env.Relayout();
+            Assert.True(expander.IsExpanded);
+            Assert.False(more.IsVisible);
+            Assert.Equal("共 7 个版本", chip.Text);
+            Assert.Equal(allPages, TextOf(host));
+            foreach (int i in Enumerable.Range(1, 7))
+            {
+                Assert.Contains($"第{i}条更新说明", TextOf(host));
+            }
+        });
+    }
+
+    [Fact]
+    public void StarMap_is_loaded_once_per_project_and_not_reloaded_when_download_version_changes()
+    {
+        HeadlessUi.Run(() =>
+        {
+            Localization.Localization.Initialize();
+            Localization.Localization.SetLanguage("zh-CN");
+            using var assets = new TempGalleryAssets();
+            using var env = new DetailHarness();
+            DownloadView view = env.View;
+            ResourceDetailRequest request = Request("P7dR8mSH", "fabric-api", "Fabric API", icon: assets.Image(0));
+            env.Provider.InfoHandler = (req, _) => Task.FromResult(SampleInfo(assets, req));
+            env.Provider.GraphHandler = (req, _, _) => Task.FromResult(SampleGraph(req, assets));
+            OpenDetail(env, request);
+
+            view.SelectDetailTabForTests("starmap");
+            env.Relayout();
+            StarMapView map = view.FindControl<StarMapView>("DetailStarMap")!;
+            Assert.True(WaitFor(() => env.Provider.GraphCalls >= 1 && map.Graph is not null), "星图请求应已完成");
+            Assert.Equal(1, env.Provider.GraphCalls);
+            StarMapGraph firstGraph = map.Graph!;
+            Assert.Contains("全部版本", view.FindControl<TextBlock>("DetailStarMapHintText")!.Text);
+
+            // 回下载标签选中旧版本，再回星图：星图是项目级的，不重新请求也不变。
+            view.SelectDetailTabForTests("download");
+            env.Relayout();
+            // 默认筛选可能只显示目标实例对应的版本；切到两个版本共有的 1.21.1，让新旧版本都出现在列表里。
+            view.FindControl<ListBox>("DetailGameVersionList")!.SelectedItem = "1.21.1";
+            env.Relayout();
+            ItemsControl versionList = view.FindControl<ItemsControl>("DetailVersionList")!;
+            Assert.Equal(2, versionList.ItemCount);
+            Button? oldVersionButton = versionList.GetVisualDescendants().OfType<Button>()
+                .FirstOrDefault(button => button.Tag is object tag && tag.GetType().Name == "DetailVersionRow" && button.GetVisualDescendants().OfType<TextBlock>().Any(t => (t.Text ?? string.Empty).Contains("0.99.0")));
+            Assert.NotNull(oldVersionButton);
+            Click(oldVersionButton!);
+            env.Relayout();
+            Assert.Contains("已选择 Fabric API 0.99.0", view.FindControl<TextBlock>("DetailStatusText")!.Text);
+            Assert.Equal(1, env.Provider.GraphCalls);
+
+            view.SelectDetailTabForTests("starmap");
+            env.Relayout();
+            Assert.Equal(1, env.Provider.GraphCalls);
+            Assert.Same(firstGraph, map.Graph);
+            Assert.Contains("全部版本", view.FindControl<TextBlock>("DetailStarMapHintText")!.Text);
         });
     }
 
@@ -1580,10 +1746,20 @@ public sealed class DownloadResourceDetailTests
             Assert.True(expander.IsVisible);
             expander.IsExpanded = true;
             env.Relayout();
-            StackPanel changelogDoc = Assert.IsType<StackPanel>(view.FindControl<ContentControl>("DetailChangelogHost")!.Content);
+            // 旧快照只带单条 Changelog 字段时仍按一条项目级日志渲染：外层是条目列表，每条有版本标题 + 文档排版的正文。
+            StackPanel changelogContent = Assert.IsType<StackPanel>(view.FindControl<ContentControl>("DetailChangelogHost")!.Content);
+            StackPanel changelogDoc = Assert.Single(changelogContent.Children.OfType<StackPanel>().SelectMany(block => block.Children.OfType<StackPanel>()).Where(panel => panel.Classes.Contains("md-doc")));
             Assert.Contains("md-doc", changelogDoc.Classes);
+            // 条目自己的版本标题（14px、带专属类）与正文内 Markdown 二级标题（md-doc-h2，16px）互不混淆。
+            TextBlock changelogHeading = Assert.Single(changelogContent.Children.OfType<StackPanel>().SelectMany(block => block.Children.OfType<StackPanel>()).SelectMany(heading => heading.Children.OfType<TextBlock>()), t => t.Classes.Contains("changelog-version-title"));
+            Assert.Contains("md-doc-title", changelogHeading.Classes);
+            Assert.Equal("0.100.0", changelogHeading.Text);
+            Assert.Equal(14, changelogHeading.FontSize);
+            Assert.DoesNotContain(changelogHeading.Classes, name => name.StartsWith("md-doc-h", StringComparison.Ordinal));
             TextBlock changelogH2 = Assert.Single(changelogDoc.GetVisualDescendants().OfType<TextBlock>(), t => t.Classes.Contains("md-doc-h2"));
             Assert.Equal(16, changelogH2.FontSize);
+            TextBlock changelogH2Title = Assert.Single(changelogDoc.GetVisualDescendants().OfType<TextBlock>(), t => t.Classes.Contains("md-doc-title"));
+            Assert.Equal(16, changelogH2Title.FontSize);
             Run changelogBold = changelogDoc.GetVisualDescendants().OfType<TextBlock>()
                 .SelectMany(t => t.Inlines?.OfType<Run>() ?? Enumerable.Empty<Run>())
                 .Single(r => (r.Text ?? string.Empty) == "星图");

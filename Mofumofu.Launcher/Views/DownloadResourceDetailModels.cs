@@ -120,6 +120,17 @@ internal sealed class ModGalleryItem : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }
 
+/// <summary>项目级更新日志里的一条：某个版本的更新说明，不再绑定「当前选中的下载版本」。</summary>
+internal sealed record ResourceChangelogEntry
+{
+    public string VersionId { get; init; } = string.Empty;
+    /// <summary>条目标题，例如「Fabric API 0.100.0 · 2026-01-02」。</summary>
+    public string Title { get; init; } = string.Empty;
+    public string? Date { get; init; }
+    public string? VersionType { get; init; }
+    public string Changelog { get; init; } = string.Empty;
+}
+
 /// <summary>「Mod信息」标签页的数据：简介、图库、更新日志、分类、加载器、版本、许可证、链接、日期与统计。</summary>
 internal sealed class ResourceInfoSnapshot
 {
@@ -129,9 +140,12 @@ internal sealed class ResourceInfoSnapshot
     public string? Subtitle { get; init; }
     public string Summary { get; init; } = string.Empty;
     public string? Body { get; init; }
+    /// <summary>项目级更新日志（按发布时间从新到旧）。Modrinth 在详情快照里一次性给出所有声明了日志的版本；CurseForge 由界面按需补充。</summary>
+    public IReadOnlyList<ResourceChangelogEntry> ChangelogEntries { get; init; } = [];
+    /// <summary>旧快照的单个日志字段，仅在 <see cref="ChangelogEntries"/> 为空时作为兜底展示。</summary>
     public string? Changelog { get; init; }
     public string? ChangelogVersion { get; init; }
-    /// <summary>快照里的更新日志属于哪个版本（CurseForge 文件 id 字符串）；Modrinth 快照为 null，表示日志不绑定具体版本。</summary>
+    /// <summary>旧快照里的更新日志属于哪个版本（CurseForge 文件 id 字符串）；Modrinth 快照为 null，表示日志不绑定具体版本。</summary>
     public string? ChangelogFileKey { get; init; }
     public string? License { get; init; }
     public IReadOnlyList<string> Categories { get; init; } = [];
@@ -148,7 +162,7 @@ internal sealed class ResourceInfoSnapshot
     /// <summary>详情接口不可用时只由搜索命中拼出的降级快照（仍有标题/简介/图标/统计，但没有图库/更新日志）。</summary>
     public bool IsPartial { get; init; }
     public bool HasGallery => Gallery.Count > 0;
-    public bool HasChangelog => !string.IsNullOrWhiteSpace(Changelog);
+    public bool HasChangelog => ChangelogEntries.Any(entry => !string.IsNullOrWhiteSpace(entry.Changelog)) || !string.IsNullOrWhiteSpace(Changelog);
     public bool HasBody => !string.IsNullOrWhiteSpace(Body);
 }
 
@@ -200,6 +214,8 @@ internal sealed class StarMapGraph
     public StarMapNode? Root { get; init; }
     public IReadOnlyList<StarMapNode> Nodes { get; init; } = [];
     public IReadOnlyList<StarMapEdge> Edges { get; init; } = [];
+    /// <summary>项目级星图汇总的依赖或反向依赖数量超过画布上限时为 true，此时只展示了一部分。</summary>
+    public bool Truncated { get; init; }
 
     public bool IsEmpty => Root is null;
 

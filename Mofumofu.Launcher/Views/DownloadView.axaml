@@ -870,7 +870,17 @@
                                                         </StackPanel>
                                                     </neko:NekoExpander.Header>
                                                     <Border Padding="10,4,10,8">
-                                                        <ContentControl x:Name="DetailChangelogHost" HorizontalContentAlignment="Stretch" />
+                                                        <StackPanel Spacing="6">
+                                                            <ContentControl x:Name="DetailChangelogHost" HorizontalContentAlignment="Stretch" />
+                                                            <Button x:Name="DetailChangelogMoreButton" IsVisible="False" Classes="ghost"
+                                                                    Height="32" Padding="13,0" HorizontalAlignment="Center"
+                                                                    Click="OnChangelogMoreClick">
+                                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                    <neko:IconParkIcon Kind="IconChevronDown" Width="14" Height="14" VerticalAlignment="Center" />
+                                                                    <TextBlock x:Name="DetailChangelogMoreText" FontSize="12.5" FontWeight="Medium" VerticalAlignment="Center" />
+                                                                </StackPanel>
+                                                            </Button>
+                                                        </StackPanel>
                                                     </Border>
                                                 </neko:NekoExpander>
                                                 <Border x:Name="DetailChangelogEmpty" IsVisible="False" Classes="card-soft" Padding="12">

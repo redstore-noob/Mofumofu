@@ -68,7 +68,17 @@ public partial class DownloadView
     private bool _detailTabSuppress;
     private string _detailGraphSignature = string.Empty;
     private string _activeDetailTab = "download";
-    private string? _changelogSource;
+    private const int ChangelogPageSize = 5;
+    /// <summary>项目级更新日志的全部条目（按发布时间从新到旧；CurseForge 会按需追加已加载的条目）。</summary>
+    private readonly List<ResourceChangelogEntry> _changelogEntries = [];
+    /// <summary>当前已经渲染的条目数量：Modrinth 每点一次「显示更多」增加一页；CurseForge 为当前已加载的条目数。</summary>
+    private int _changelogShown;
+    /// <summary>上一次渲染进 DetailChangelogHost 的条目指纹，避免切回标签时重复构建同一份内容。</summary>
+    private string _changelogRenderKey = string.Empty;
+    /// <summary>当前更新日志条目来自哪一份详情快照；快照换了就重新初始化条目与分页。</summary>
+    private ResourceInfoSnapshot? _changelogSeedInfo;
+    /// <summary>CurseForge 是否正在拉取一批文件的更新日志。</summary>
+    private bool _changelogLoadingMore;
     /// <summary>用户在下拉里选中的目标实例对应的游戏版本；选中后版本列表优先按它过滤，直到用户手动改游戏版本。</summary>
     private string? _detailTargetGameVersion;
     private readonly List<ResourceDetailRequest> _detailBackStack = new();
@@ -95,6 +105,7 @@ public partial class DownloadView
         DetailAboutTitle.Text = L.T("Download.Detail.About.Title", "简介");
         DetailChangelogTitle.Text = L.T("Download.Detail.Changelog.Title", "更新日志");
         DetailChangelogEmptyText.Text = L.T("Download.Detail.Changelog.Empty", "该项目暂未提供更新日志");
+        if (DetailChangelogMoreText is not null) DetailChangelogMoreText.Text = L.T("Download.Detail.Changelog.More", "显示更多更新日志");
         DetailBodyEmptyText.Text = L.T("Download.Detail.About.Empty", "该项目没有填写简介。");
         DetailFactsTitle.Text = L.T("Download.Detail.Facts.Title", "项目信息");
         DetailDownloadsLabel.Text = L.T("Download.Detail.Facts.Downloads", "下载量");
@@ -181,7 +192,7 @@ public partial class DownloadView
         _detailGraphLoading = false;
         _detailInfoFailed = false;
         ResetCurseForgeDetailState();
-        _changelogSource = null;
+        ResetChangelogState();
         _galleryItems.Clear();
         _galleryIndex = -1;
         _detailInstallBusy = false;
@@ -326,7 +337,7 @@ public partial class DownloadView
         _detailGraphSignature = string.Empty;
         _activeDetailTab = "download";
         _detailTabSuppress = false;
-        _changelogSource = null;
+        ResetChangelogState();
         _galleryItems.Clear();
         _galleryIndex = -1;
         _detailVersions = [];
@@ -443,11 +454,10 @@ public partial class DownloadView
         DetailBodyHost.IsVisible = false;
         DetailBodyEmptyText.IsVisible = false;
         DetailSummaryText.Text = string.Empty;
+        ResetChangelogState();
         DetailChangelogExpander.IsVisible = false;
         DetailChangelogExpander.IsExpanded = false;
-        DetailChangelogHost.Content = null;
         DetailChangelogEmpty.IsVisible = false;
-        DetailChangelogVersionText.Text = string.Empty;
         DetailFactsTitle.IsVisible = true;
         DetailDownloadsValue.Text = "—";
         DetailFollowsValue.Text = "—";
@@ -464,7 +474,20 @@ public partial class DownloadView
         DetailLinksEmpty.IsVisible = false;
         DetailTaxonomyCard.IsVisible = true;
         DetailLinksCard.IsVisible = true;
-        _changelogSource = null;
+    }
+
+    /// <summary>清空项目级更新日志的条目、分页与待加载状态（打开另一项目 / 重置信息标签时调用）。</summary>
+    private void ResetChangelogState()
+    {
+        CancelCts(ref _cfChangelogCts);
+        _changelogLoadingMore = false;
+        _changelogEntries.Clear();
+        _changelogShown = 0;
+        _changelogRenderKey = string.Empty;
+        _changelogSeedInfo = null;
+        if (DetailChangelogHost is not null) DetailChangelogHost.Content = null;
+        if (DetailChangelogVersionText is not null) DetailChangelogVersionText.Text = string.Empty;
+        if (DetailChangelogMoreButton is not null) DetailChangelogMoreButton.IsVisible = false;
     }
 
     private async Task LoadDetailInfoAsync(ResourceDetailRequest request, bool force = false)
@@ -534,10 +557,13 @@ public partial class DownloadView
         if (_detailRequest is null) return;
         _detailInfoFailed = false;
         DetailInfoError.IsVisible = false;
-        if (IsCurseForgeDetail && _detailSelectedVersion is { } selectedVersion)
+        if (IsCurseForgeDetail)
         {
-            // 重试时同时允许重新拉取所选 CF 文件的更新日志（上次失败 / 为空的会再次请求）。
-            _cfChangelogAttempted.Remove(selectedVersion.Id);
+            // 重试时允许重新拉取之前失败或为空的 CF 文件更新日志：清空已尝试标记与旧条目，详情返回后重新按项目汇总。
+            CancelCts(ref _cfChangelogCts);
+            _changelogLoadingMore = false;
+            _cfChangelogAttempted.Clear();
+            _changelogSeedInfo = null;
         }
         _ = LoadDetailInfoAsync(_detailRequest, force: true);
     }
@@ -588,9 +614,8 @@ public partial class DownloadView
         }
         DetailAboutSection.IsVisible = true;
 
-        // 更新日志跟随当前选中版本；星图尚未选版本时用快照里的最新版本日志
-        ApplyChangelogForSelectedVersion(fallbackToInfo: true);
-        if (IsCurseForgeDetail) _ = EnsureCurseForgeChangelogAsync();
+        // 项目级更新日志：汇总所有版本，不随下载版本的选择变化。
+        ApplyProjectChangelog(info);
 
         // 统计 / 元数据
         DetailDownloadsValue.Text = CleanMetric(info.Downloads);
@@ -673,80 +698,156 @@ public partial class DownloadView
         _ => CapitalizedCategory(loader),
     };
 
-    private void ApplyChangelogForSelectedVersion(bool fallbackToInfo = true)
+    /// <summary>
+    /// 项目级更新日志：Modrinth 直接展示所有版本的非空日志；CurseForge 先展示快照里的主文件日志，
+    /// 其余文件由 <see cref="EnsureCurseForgeChangelogAsync"/> 按批懒加载。切换下载版本不会重置这里的分页。
+    /// </summary>
+    private void ApplyProjectChangelog(ResourceInfoSnapshot info)
     {
-        string? markdown = null;
-        string? label = null;
-        ModrinthVersion? selected = _detailSelectedVersion;
-        if (selected is not null)
+        if (!ReferenceEquals(_changelogSeedInfo, info))
         {
-            if (!string.IsNullOrWhiteSpace(selected.Changelog))
+            _changelogSeedInfo = info;
+            _changelogEntries.Clear();
+            _changelogRenderKey = string.Empty;
+            _changelogShown = 0;
+            if (info.ChangelogEntries.Count > 0)
             {
-                markdown = selected.Changelog;
-                label = BuildVersionLabel(selected);
+                foreach (ResourceChangelogEntry entry in info.ChangelogEntries)
+                {
+                    if (entry is null || string.IsNullOrWhiteSpace(entry.Changelog)) continue;
+                    _changelogEntries.Add(entry);
+                }
             }
-            else if (fallbackToInfo && _detailInfo is { HasChangelog: true } selectedInfo &&
-                     !string.IsNullOrWhiteSpace(selectedInfo.ChangelogFileKey) &&
-                     string.Equals(selectedInfo.ChangelogFileKey, selected.Id, StringComparison.Ordinal))
+            else if (!string.IsNullOrWhiteSpace(info.Changelog))
             {
-                // CurseForge：快照里的更新日志属于当前选中的文件（Modrinth 快照的 ChangelogFileKey 为 null，不会走这里）。
-                markdown = selectedInfo.Changelog;
-                label = string.IsNullOrWhiteSpace(selectedInfo.ChangelogVersion) ? BuildVersionLabel(selected) : selectedInfo.ChangelogVersion;
+                // 兼容旧快照（以及 CurseForge Provider 目前只预取主文件日志的快照）：单条日志同样按项目级条目展示。
+                _changelogEntries.Add(new ResourceChangelogEntry
+                {
+                    VersionId = info.ChangelogFileKey ?? string.Empty,
+                    Title = string.IsNullOrWhiteSpace(info.ChangelogVersion)
+                        ? L.T("Download.Detail.Changelog.Current", "当前版本")
+                        : info.ChangelogVersion!,
+                    Changelog = info.Changelog!,
+                });
             }
+            if (IsCurseForgeDetail && info.HasChangelog && !string.IsNullOrWhiteSpace(info.ChangelogFileKey))
+            {
+                // 快照里的主文件日志已经拿到，避免懒加载时重复请求同一文件。
+                _cfChangelogAttempted.Add(info.ChangelogFileKey!);
+            }
+            _changelogShown = Math.Min(_changelogEntries.Count, ChangelogPageSize);
         }
-        else if (fallbackToInfo && _detailInfo is not null && _detailInfo.HasChangelog)
-        {
-            markdown = _detailInfo.Changelog;
-            label = _detailInfo.ChangelogVersion;
-        }
+        RenderChangelog();
+        if (IsCurseForgeDetail) _ = EnsureCurseForgeChangelogAsync();
+    }
 
-        if (string.IsNullOrWhiteSpace(markdown))
+    /// <summary>按当前条目数、已显示数量与 CurseForge 待加载状态刷新更新日志展开器；不修改下载版本列表。</summary>
+    private void RenderChangelog()
+    {
+        int visible = Math.Min(_changelogShown, _changelogEntries.Count);
+        bool cfWaitingForFiles = IsCurseForgeDetail && _detailLoading && _cfFiles.Count == 0;
+        bool cfBusy = IsCurseForgeDetail && (_changelogLoadingMore || cfWaitingForFiles);
+        bool cfPending = cfBusy || (IsCurseForgeDetail && HasPendingCurseForgeChangelogFiles());
+
+        if (_changelogEntries.Count == 0)
         {
             DetailChangelogExpander.IsExpanded = false;
             DetailChangelogExpander.IsVisible = false;
             DetailChangelogHost.Content = null;
-            _changelogSource = null;
-            DetailChangelogEmpty.IsVisible = _detailInfo is not null && !_detailInfo.IsPartial;
-            DetailChangelogEmptyText.Text = selected is not null
-                ? L.T("Download.Detail.Changelog.EmptyVersion", "所选版本没有提供更新日志" )
-                : L.T("Download.Detail.Changelog.Empty", "该项目暂未提供更新日志");
+            DetailChangelogMoreButton.IsVisible = false;
+            DetailChangelogVersionText.Text = string.Empty;
+            _changelogRenderKey = string.Empty;
+            DetailChangelogEmpty.IsVisible = _detailInfo is not null && !_detailInfo.IsPartial && !cfPending;
+            DetailChangelogEmptyText.Text = L.T("Download.Detail.Changelog.Empty", "该项目暂未提供更新日志");
             return;
         }
 
         DetailChangelogEmpty.IsVisible = false;
         DetailChangelogTitle.Text = L.T("Download.Detail.Changelog.Title", "更新日志");
-        string versionLabel = string.IsNullOrWhiteSpace(label)
-            ? L.T("Download.Detail.Changelog.Current", "当前版本")
-            : label!;
-        if (versionLabel.Length > 34) versionLabel = versionLabel[..33] + "…";
-        DetailChangelogVersionText.Text = versionLabel;
-        if (!string.Equals(_changelogSource, markdown, StringComparison.Ordinal))
+        DetailChangelogVersionText.Text = cfPending
+            ? L.T("Download.Detail.Changelog.LoadedCount", "已加载 {0} 个版本", _changelogEntries.Count)
+            : L.T("Download.Detail.Changelog.Count", "共 {0} 个版本", _changelogEntries.Count);
+        ToolTip.SetTip(DetailChangelogVersionText, L.T("Download.Detail.Changelog.CountHint", "汇总该项目所有提供更新日志的版本，与当前选中的下载版本无关"));
+        string renderKey = string.Join("\u001f", _changelogEntries.Take(visible).Select(entry =>
+            entry.VersionId + "\u001e" + entry.Title + "\u001e" + entry.Changelog));
+        if (!string.Equals(_changelogRenderKey, renderKey, StringComparison.Ordinal) || DetailChangelogHost.Content is null)
         {
-            DetailChangelogHost.Content = MofuMarkdown.Render(markdown, document: true);
-            _changelogSource = markdown;
+            DetailChangelogHost.Content = BuildChangelogContent(visible);
+            _changelogRenderKey = renderKey;
         }
         DetailChangelogExpander.IsVisible = true;
+        bool hasMore = visible < _changelogEntries.Count || cfPending;
+        DetailChangelogMoreButton.IsVisible = hasMore;
+        DetailChangelogMoreButton.IsEnabled = hasMore && !cfBusy;
+        DetailChangelogMoreText.Text = cfBusy
+            ? L.T("Download.Detail.Changelog.LoadingMore", "正在加载…")
+            : L.T("Download.Detail.Changelog.More", "显示更多更新日志");
     }
 
-    private static string BuildVersionLabel(ModrinthVersion version)
+    /// <summary>把前 count 条日志排成一篇「发行说明集」：每条有独立的版本标题、正文排版与分隔线。</summary>
+    private Control BuildChangelogContent(int count)
     {
-        string name = version.DisplayName;
-        string date = version.DateDisplay;
-        if (string.IsNullOrWhiteSpace(name)) name = version.VersionNumber;
-        return string.IsNullOrWhiteSpace(date) ? name : name + " · " + date;
+        var root = new StackPanel { Spacing = 2 };
+        for (int i = 0; i < count && i < _changelogEntries.Count; i++)
+        {
+            ResourceChangelogEntry entry = _changelogEntries[i];
+            if (i > 0) root.Children.Add(new Border { Classes = { "md-doc-rule" } });
+            var block = new StackPanel { Spacing = 6 };
+            string title = string.IsNullOrWhiteSpace(entry.Title)
+                ? L.T("Download.Detail.Changelog.Current", "当前版本")
+                : entry.Title;
+            var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            heading.Children.Add(new TextBlock
+            {
+                Text = title,
+                FontSize = 14,
+                FontWeight = FontWeight.SemiBold,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center,
+                Classes = { "md-doc-title", "changelog-version-title" },
+            });
+            if (!string.IsNullOrWhiteSpace(entry.VersionType))
+            {
+                heading.Children.Add(new Border
+                {
+                    Background = (IBrush?)Application.Current?.FindResource("NekoAccentSoftBrush"),
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(7, 2),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock
+                    {
+                        Text = entry.VersionType,
+                        FontSize = 10.5,
+                        FontWeight = FontWeight.Medium,
+                        Foreground = (IBrush?)Application.Current?.FindResource("NekoAccentBrush"),
+                    },
+                });
+            }
+            block.Children.Add(heading);
+            block.Children.Add(MofuMarkdown.Render(entry.Changelog, document: true));
+            root.Children.Add(block);
+        }
+        return root;
     }
 
-    /// <summary>下载标签里切换版本 / 筛选后同步更新日志与星图（跟随当前选中版本）。</summary>
+    /// <summary>「显示更多」：Modrinth 直接展开下一页；CurseForge 再懒加载一批文件的更新日志。</summary>
+    private void OnChangelogMoreClick(object? sender, RoutedEventArgs e)
+    {
+        if (_changelogLoadingMore) return;
+        if (IsCurseForgeDetail)
+        {
+            _ = EnsureCurseForgeChangelogAsync();
+            return;
+        }
+        _changelogShown = Math.Min(_changelogEntries.Count, _changelogShown + ChangelogPageSize);
+        RenderChangelog();
+    }
+
+    /// <summary>下载标签里切换版本 / 筛选后只同步 CurseForge 懒加载；更新日志与星图都是项目级，不随所选版本变化。</summary>
     private void OnDetailVersionsFiltered()
     {
         if (_detailRequest is null) return;
-        ApplyChangelogForSelectedVersion();
         if (IsCurseForgeDetail) _ = EnsureCurseForgeChangelogAsync();
-        _detailGraphSignature = string.Empty;
-        if (_activeDetailTab == "starmap" && ResourceDetailPanel.IsVisible && !_detailGraphLoading)
-        {
-            _ = LoadDetailGraphAsync(force: true);
-        }
     }
 
     // ── 图库灯箱 ──────────────────────────────────────────────────────────────
@@ -916,54 +1017,18 @@ public partial class DownloadView
 
     // ── 星图 ──────────────────────────────────────────────────────────────────
 
-    private ResourceGraphRequest BuildGraphRequest()
-    {
-        string? targetId = (DetailTargetCombo.SelectedItem as TargetInstance)?.Id;
-        string? targetGameVersion = string.IsNullOrWhiteSpace(targetId) ? null : GameVersionOfInstance(targetId);
-        string? gameVersion = targetGameVersion ?? _detailGameVersion;
-        string? loader;
-        if (_detailType is "mod" or "modpack")
-        {
-            // 星图的根节点是当前选中的版本，依赖解析必须用这个版本自己的加载器 / 游戏版本。
-            // 目标实例可以属于另一个加载器（例如 1.20.1-forge 实例下查看 Fabric 模组）：
-            // 若把目标实例的 Forge 当成依赖的加载器，未固定 version_id 的前置就会查不到版本、星图缺节点。
-            // 用户手动勾选加载器时以勾选为准；默认未勾选时用所选版本自身的加载器，最后才回退到目标实例。
-            loader = SelectedLoaders().FirstOrDefault() ?? SelectedVersionLoader() ?? NullIfVanilla(LoaderOfInstance(targetId));
-            gameVersion = SelectedVersionGameVersion(targetGameVersion ?? _detailGameVersion) ?? gameVersion;
-        }
-        else
-        {
-            loader = LoaderOfInstance(targetId);
-            if (loader is null or "vanilla") loader = null;
-        }
-        return new ResourceGraphRequest(_detailSelectedVersion?.Id, gameVersion, loader);
-    }
+    /// <summary>星图按项目本身汇总全部版本的依赖声明，与当前选中的下载版本、筛选条件或目标实例无关。</summary>
+    private ResourceGraphRequest BuildGraphRequest() => new();
 
-    private static string? NullIfVanilla(string? loader) => loader is null or "vanilla" ? null : loader;
-
-    /// <summary>当前选中版本自身声明的加载器：未勾选加载器筛选时用于星图分析 / 冲突检查的兜底。</summary>
+    /// <summary>当前选中版本自身声明的加载器：未勾选加载器筛选时用于安装冲突检查的兜底。</summary>
     private string? SelectedVersionLoader()
     {
         string? loader = _detailSelectedVersion?.Loaders?.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
         return string.IsNullOrWhiteSpace(loader) ? null : loader.Trim().ToLowerInvariant();
     }
 
-    /// <summary>当前选中版本声明的游戏版本；优先沿用筛选条件 / 目标实例的版本，其次取版本声明的第一个版本。</summary>
-    private string? SelectedVersionGameVersion(string? preferred)
-    {
-        List<string>? declared = _detailSelectedVersion?.GameVersions;
-        if (declared is null || declared.Count == 0) return null;
-        if (!string.IsNullOrWhiteSpace(preferred))
-        {
-            string? match = declared.FirstOrDefault(value => string.Equals(value, preferred, StringComparison.OrdinalIgnoreCase));
-            if (!string.IsNullOrWhiteSpace(match)) return match;
-        }
-        string? first = declared.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
-        return string.IsNullOrWhiteSpace(first) ? null : first;
-    }
-
-    private static string BuildGraphSignature(ResourceDetailRequest request, ResourceGraphRequest graphRequest) =>
-        string.Join("|", request.ProjectId, request.Slug, graphRequest.SelectedVersionId ?? string.Empty, graphRequest.GameVersion ?? string.Empty, graphRequest.Loader ?? string.Empty);
+    private static string BuildGraphSignature(ResourceDetailRequest request) =>
+        string.Join("|", request.Source ?? string.Empty, request.ProjectId, request.Slug);
 
     private async Task LoadDetailGraphAsync(bool force = false)
     {
@@ -976,7 +1041,7 @@ public partial class DownloadView
             return;
         }
         ResourceGraphRequest graphRequest = BuildGraphRequest();
-        string signature = BuildGraphSignature(request, graphRequest);
+        string signature = BuildGraphSignature(request);
         if (!force && _detailGraph is not null && string.Equals(_detailGraphSignature, signature, StringComparison.Ordinal))
         {
             DetailStarMapLoading.IsVisible = false;
@@ -987,7 +1052,7 @@ public partial class DownloadView
         _detailGraphCts = new CancellationTokenSource();
         CancellationToken token = _detailGraphCts.Token;
         _detailGraphLoading = true;
-        DetailStarMapLoadingText.Text = L.T("Download.Detail.StarMap.Loading", "正在分析依赖关系…");
+        DetailStarMapLoadingText.Text = L.T("Download.Detail.StarMap.Loading", "正在汇总全部版本的依赖关系…");
         DetailStarMapLoading.IsVisible = true;
         DetailStarMapEmpty.IsVisible = false;
         try
@@ -1026,7 +1091,7 @@ public partial class DownloadView
     }
 
     /// <summary>
-    /// 应用一份依赖图到星图：正常有依赖时直接绘制；只有根节点（当前版本没有声明任何依赖）时显示醒目的说明空态，
+    /// 应用一份项目级依赖图到星图：正常有依赖时直接绘制；汇总全部版本后仍未发现任何依赖时显示醒目的说明空态，
     /// 避免一大片空画布让用户误以为星图加载失败；加载异常仍由调用方设置错误空态。
     /// </summary>
     private void ApplyStarMapGraphState(StarMapGraph graph)
@@ -1037,8 +1102,8 @@ public partial class DownloadView
         DetailStarMapRetryButton.IsVisible = false;
         if (rootOnly)
         {
-            DetailStarMapEmptyText.Text = L.T("Download.Detail.StarMap.NoDependencies", "当前版本未声明依赖关系");
-            DetailStarMapEmptyHint.Text = L.T("Download.Detail.StarMap.NoDependenciesHint", "前置、可选、不兼容与内嵌依赖均为空，因此星图只包含当前项目。可以切换版本、加载器或目标实例后重新分析。");
+            DetailStarMapEmptyText.Text = L.T("Download.Detail.StarMap.NoDependencies", "该项目未声明任何依赖关系");
+            DetailStarMapEmptyHint.Text = L.T("Download.Detail.StarMap.NoDependenciesHint", "已汇总该项目所有版本的依赖声明，前置、可选、不兼容与内嵌依赖均为空，因此星图只包含当前项目本身。");
         }
         UpdateStarMapFooter();
     }
@@ -1048,14 +1113,19 @@ public partial class DownloadView
         StarMapGraph? graph = _detailGraph;
         int nodeCount = graph?.Nodes.Count ?? 0;
         int edgeCount = graph?.Edges.Count ?? 0;
+        bool truncated = graph?.Truncated == true;
         DetailStarMapCountText.Text = graph is null || graph.IsEmpty
             ? string.Empty
-            : L.T("Download.Detail.StarMap.Count", "{0} 个依赖 · {1} 条连线", nodeCount, edgeCount);
+            : truncated
+                ? L.T("Download.Detail.StarMap.CountTruncated", "{0}+ 个依赖 · {1} 条连线", nodeCount, edgeCount)
+                : L.T("Download.Detail.StarMap.Count", "{0} 个依赖 · {1} 条连线", nodeCount, edgeCount);
         DetailStarMapHintText.Text = graph is null || graph.IsEmpty
             ? string.Empty
             : nodeCount == 0
-                ? L.T("Download.Detail.StarMap.None", "当前版本未声明依赖关系，星图只包含当前项目；切换版本、加载器或目标实例后会重新分析。")
-                : L.T("Download.Detail.StarMap.Hint", "滚轮缩放 · 拖拽平移 · 点击节点打开对应项目");
+                ? L.T("Download.Detail.StarMap.None", "汇总全部版本的依赖声明后未发现任何依赖；星图只包含当前项目本身。")
+                : truncated
+                    ? L.T("Download.Detail.StarMap.TruncatedHint", "基于全部版本声明的依赖汇总，仅展示前 {0} 个依赖 · 滚轮缩放 · 拖拽平移 · 点击节点打开对应项目", nodeCount)
+                    : L.T("Download.Detail.StarMap.Hint", "基于全部版本声明的依赖汇总 · 滚轮缩放 · 拖拽平移 · 点击节点打开对应项目");
     }
 
     private void OnStarMapNodeActivated(object? sender, StarMapNode node)

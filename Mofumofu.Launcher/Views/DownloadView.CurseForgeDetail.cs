@@ -12,7 +12,7 @@ using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
 
-// CurseForge 详情页接入：同一套 下载 / Mod信息 / 星图 标签，CF 文件映射为版本行，更新日志跟随所选文件懒加载。
+// CurseForge 详情页接入：同一套 下载 / Mod信息 / 星图 标签，CF 文件映射为版本行；更新日志按项目汇总全部文件的日志并分页懒加载。
 public partial class DownloadView
 {
     private CurseForgeResourceDetailProvider? _curseForgeDetailProvider;
@@ -135,41 +135,105 @@ public partial class DownloadView
         return dependencies;
     }
 
-    /// <summary>CF 更新日志跟随所选文件：当前文件没有日志时按文件 id 懒加载一次并转成纯文本。</summary>
+    /// <summary>是否还有尚未拉取过更新日志的 CurseForge 文件（决定项目级日志是否显示「显示更多」）。</summary>
+    private bool HasPendingCurseForgeChangelogFiles()
+    {
+        if (!IsCurseForgeDetail || _cfFiles.Count == 0) return false;
+        foreach (CurseForgeFile file in _cfFiles)
+        {
+            if (!_cfChangelogAttempted.Contains(file.Id.ToString(CultureInfo.InvariantCulture))) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// CurseForge 的更新日志按文件提供，这里按项目汇总：信息快照已带出主文件日志，文件列表就绪后每次再懒加载
+    /// 一页（<see cref="ChangelogPageSize"/> 个最新文件）并转成纯文本追加到项目级列表；空日志与失败的文件会被跳过，
+    /// 若整页都没有新日志则自动继续下一页，直到拿到新条目或所有文件都尝试过。切换下载版本不会影响已加载的条目。
+    /// </summary>
     private async Task EnsureCurseForgeChangelogAsync()
     {
-        if (!IsCurseForgeDetail) return;
+        if (!IsCurseForgeDetail || _changelogLoadingMore) return;
         ResourceDetailRequest? request = _detailRequest;
-        ModrinthVersion? selected = _detailSelectedVersion;
-        if (request is null || selected is null) return;
-        if (_detailInfo is { HasChangelog: true } info && !string.IsNullOrWhiteSpace(info.ChangelogFileKey) &&
-            string.Equals(info.ChangelogFileKey, selected.Id, StringComparison.Ordinal))
+        if (request is null || _detailInfo is null || !ReferenceEquals(_changelogSeedInfo, _detailInfo)) return;
+        if (_cfFiles.Count == 0)
         {
-            ApplyChangelogForSelectedVersion();
+            // 文件列表还没到（或加载失败）：刷新一次日志区域，避免信息快照先到时空态一直被隐藏。
+            RenderChangelog();
             return;
         }
-        if (!string.IsNullOrWhiteSpace(selected.Changelog)) return;
-        if (!_cfChangelogAttempted.Add(selected.Id)) return;
-        CurseForgeFile? file = ResolveCurseForgeFile(selected.Id);
-        if (file is null) return;
+        List<CurseForgeFile> batch = _cfFiles
+            .Where(file => !_cfChangelogAttempted.Contains(file.Id.ToString(CultureInfo.InvariantCulture)))
+            .OrderByDescending(file => ParseDate(file.FileDate))
+            .ThenByDescending(file => file.Id)
+            .Take(ChangelogPageSize)
+            .ToList();
+        if (batch.Count == 0)
+        {
+            RenderChangelog();
+            return;
+        }
+        foreach (CurseForgeFile file in batch) _cfChangelogAttempted.Add(file.Id.ToString(CultureInfo.InvariantCulture));
         CancelCts(ref _cfChangelogCts);
-        _cfChangelogCts = new CancellationTokenSource();
-        CancellationToken token = _cfChangelogCts.Token;
+        var source = new CancellationTokenSource();
+        _cfChangelogCts = source;
+        CancellationToken token = source.Token;
+        _changelogLoadingMore = true;
+        RenderChangelog();
+        bool changed = false;
         try
         {
-            int modId = file.ModId > 0 ? file.ModId : CurseForgeResourceDetailProvider.ParseModId(request.ProjectId);
-            string? text = await EnsureCurseForgeDetailProvider().LoadChangelogTextAsync(modId, file.Id, token);
-            if (token.IsCancellationRequested || !ReferenceEquals(_detailRequest, request) || !ReferenceEquals(_detailSelectedVersion, selected)) return;
-            selected.Changelog = string.IsNullOrWhiteSpace(text) ? null : text;
-            ApplyChangelogForSelectedVersion();
+            foreach (CurseForgeFile file in batch)
+            {
+                token.ThrowIfCancellationRequested();
+                int modId = file.ModId > 0 ? file.ModId : CurseForgeResourceDetailProvider.ParseModId(request.ProjectId);
+                string? text;
+                try
+                {
+                    text = await EnsureCurseForgeDetailProvider().LoadChangelogTextAsync(modId, file.Id, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception)
+                {
+                    // 单个文件失败不影响其它文件；重试按钮会清空已尝试标记后重新拉取。
+                    continue;
+                }
+                if (token.IsCancellationRequested || !ReferenceEquals(_detailRequest, request) || !ReferenceEquals(_changelogSeedInfo, _detailInfo)) return;
+                if (string.IsNullOrWhiteSpace(text)) continue;
+                string key = file.Id.ToString(CultureInfo.InvariantCulture);
+                if (_changelogEntries.Any(entry => string.Equals(entry.VersionId, key, StringComparison.Ordinal))) continue;
+                string title = string.IsNullOrWhiteSpace(file.DisplayTitle) ? file.FileName : file.DisplayTitle;
+                string date = file.DateDisplay;
+                _changelogEntries.Add(new ResourceChangelogEntry
+                {
+                    VersionId = key,
+                    Title = string.IsNullOrWhiteSpace(date) ? title : title + " · " + date,
+                    Date = string.IsNullOrWhiteSpace(date) ? null : date,
+                    VersionType = file.ReleaseTypeDisplay,
+                    Changelog = text,
+                });
+                changed = true;
+            }
+            if (changed) _changelogShown = _changelogEntries.Count;
         }
         catch (OperationCanceledException)
         {
-            _cfChangelogAttempted.Remove(selected.Id);
+            return;
         }
-        catch (Exception)
+        finally
         {
-            // 日志读取失败保持空态；点「重试」会清掉标记后重新拉取。
+            // 只有本次加载仍是最新的一次时才更新界面状态：重试 / 切换项目 / 重新进入详情都会取消并替换 _cfChangelogCts，
+            // 旧任务收尾时不能把新任务的加载标记清掉，也不能用旧数据重绘。
+            if (ReferenceEquals(_cfChangelogCts, source) && ReferenceEquals(_detailRequest, request) && ReferenceEquals(_changelogSeedInfo, _detailInfo))
+            {
+                _changelogLoadingMore = false;
+                RenderChangelog();
+                // 这一页全是空日志 / 失败：如果还有未尝试的文件，自动接着拉下一页，避免「显示更多」看似无反应。
+                if (!changed && HasPendingCurseForgeChangelogFiles()) _ = EnsureCurseForgeChangelogAsync();
+            }
         }
     }
 

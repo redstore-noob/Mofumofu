@@ -2181,6 +2181,8 @@ public partial class DownloadView : UserControl, IRetainedPage
         _detailLoading = false;
         DetailVersionsLoading.IsVisible = false;
         BuildDetailGameVersions();
+        // CurseForge 的更新日志按文件提供：文件列表就绪后按项目级分页懒加载其余文件的日志。
+        if (IsCurseForgeDetail) _ = EnsureCurseForgeChangelogAsync();
     }
 
     private static DateTimeOffset ParseDate(string value) =>
@@ -2227,7 +2229,6 @@ public partial class DownloadView : UserControl, IRetainedPage
         // 版本数据可能还没加载完（打开详情页时 LoadTargetInstances 先于 LoadDetailVersionsAsync）：
         // 此时只记录实例约束，等 LoadDetailVersionsAsync 完成后的 BuildDetailGameVersions 会按它过滤。
         if (_detailVersions.Count > 0) BuildDetailGameVersions();
-        if (_activeDetailTab == "starmap") _ = LoadDetailGraphAsync();
     }
 
     private void BuildDetailGameVersions()

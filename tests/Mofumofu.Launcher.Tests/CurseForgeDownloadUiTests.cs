@@ -975,30 +975,32 @@ public sealed class CurseForgeDownloadUiTests
             Assert.DoesNotContain("&amp;", bodyText);
             Assert.DoesNotContain("<", bodyText);
 
-            // 更新日志：默认折叠，来自主文件（9002）；展开后是纯文本。
+            // 更新日志是项目级的：默认折叠，主文件（9002）的日志随详情返回，其余文件的日志懒加载汇总；展开后是纯文本。
             NekoExpander expander = view.FindControl<NekoExpander>("DetailChangelogExpander")!;
             TextBlock changelogVersion = view.FindControl<TextBlock>("DetailChangelogVersionText")!;
             ContentControl changelogHost = view.FindControl<ContentControl>("DetailChangelogHost")!;
-            Assert.True(WaitFor(() => expander.IsVisible), "应显示所选文件的更新日志折叠区");
+            Assert.True(WaitFor(() => expander.IsVisible && changelogVersion.Text == "共 2 个版本"), "应汇总项目所有文件的更新日志并显示版本数量");
             Assert.False(expander.IsExpanded, "更新日志默认保持折叠");
-            Assert.Contains("JEI 15.3.0 for 1.21.4", changelogVersion.Text);
             expander.IsExpanded = true;
             env.Relayout();
+            Assert.True(WaitFor(() => TextOf(changelogHost).Contains("新版更新：修复了配方查询") && TextOf(changelogHost).Contains("旧版更新：支持 1.21.1")),
+                "项目级更新日志应同时包含新文件和旧文件的日志");
             string changelogText = TextOf(changelogHost);
-            Assert.Contains("新版更新：修复了配方查询", changelogText);
+            Assert.Contains("JEI 15.3.0 for 1.21.4", changelogText);
+            Assert.Contains("JEI 15.2.0 for 1.21.4", changelogText);
             Assert.DoesNotContain("<b>", changelogText);
-            expander.IsExpanded = false;
-            env.Relayout();
+            Assert.True(CfRequests(env, "/files/9001/changelog").Count >= 1, "旧文件的更新日志应被懒加载");
 
-            // 切到旧文件：更新日志跟随所选版本（懒加载 9001 的日志）。
+            // 切到旧文件：下载选择/安装目标切到旧文件，但更新日志仍是整个项目的两条，既不变内容也不重新折叠。
             Click(VersionRow(env, "JEI 15.2.0 for 1.21.4"));
             env.Relayout();
-            Assert.True(WaitFor(() => changelogVersion.Text?.Contains("JEI 15.2.0 for 1.21.4") == true && TextOf(changelogHost).Contains("旧版更新：支持 1.21.1")),
-                "选择旧版 CF 文件后更新日志应切换到该文件的日志");
             Assert.Contains("JEI 15.2.0", status.Text);
+            Assert.True(WaitFor(() => changelogVersion.Text == "共 2 个版本"));
             Assert.True(expander.IsVisible);
-            Assert.False(expander.IsExpanded);
-            Assert.True(CfRequests(env, "/files/9001/changelog").Count >= 1);
+            Assert.True(expander.IsExpanded, "切换下载版本不应影响项目级更新日志的展开状态");
+            Assert.Equal(changelogText, TextOf(changelogHost));
+            Assert.Contains("新版更新：修复了配方查询", TextOf(changelogHost));
+            Assert.Contains("旧版更新：支持 1.21.1", TextOf(changelogHost));
 
             // 星图：CF 没有依赖图接口 → 现有空状态 UI + 诚实说明，无重试按钮 / 加载态。
             view.SelectDetailTabForTests("starmap");
@@ -1052,7 +1054,18 @@ public sealed class CurseForgeDownloadUiTests
                 "点击重试后应重新加载 CF 详情并填充统计 / 更新日志");
             Assert.Equal("1.2M", view.FindControl<TextBlock>("DetailDownloadsValue")!.Text);
             Assert.Equal("—", view.FindControl<TextBlock>("DetailFollowsValue")!.Text);
-            Assert.Contains("JEI 15.3.0 for 1.21.4", view.FindControl<TextBlock>("DetailChangelogVersionText")!.Text);
+            Assert.True(WaitFor(() => view.FindControl<TextBlock>("DetailChangelogVersionText")!.Text == "共 2 个版本"), "重试后项目级更新日志应重新汇总两个文件的日志");
+            // 切到 Mod信息 标签并展开日志：能看到主文件的日志和懒加载回来的旧文件日志。
+            view.SelectDetailTabForTests("info");
+            env.Relayout();
+            NekoExpander retryExpander = view.FindControl<NekoExpander>("DetailChangelogExpander")!;
+            retryExpander.IsExpanded = true;
+            env.Relayout();
+            ContentControl retryChangelogHost = view.FindControl<ContentControl>("DetailChangelogHost")!;
+            Assert.True(WaitFor(() => TextOf(retryChangelogHost).Contains("新版更新：修复了配方查询") && TextOf(retryChangelogHost).Contains("旧版更新：支持 1.21.1")),
+                $"重试后展开更新日志应能看到主文件与懒加载文件的日志；实际=[{TextOf(retryChangelogHost)}]");
+            Assert.Contains("新版更新：修复了配方查询", TextOf(retryChangelogHost));
+            Assert.Contains("旧版更新：支持 1.21.1", TextOf(retryChangelogHost));
         });
     }
 
