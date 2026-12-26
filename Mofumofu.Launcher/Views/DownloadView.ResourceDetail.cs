@@ -578,7 +578,7 @@ public partial class DownloadView
         DetailSummaryText.Text = info.Summary ?? string.Empty;
         if (!string.IsNullOrWhiteSpace(info.Body))
         {
-            DetailBodyHost.Content = MofuMarkdown.Render(info.Body);
+            DetailBodyHost.Content = MofuMarkdown.Render(info.Body, document: true);
             DetailBodyHost.IsVisible = true;
             DetailBodyEmptyText.IsVisible = false;
         }
@@ -724,7 +724,7 @@ public partial class DownloadView
         DetailChangelogVersionText.Text = versionLabel;
         if (!string.Equals(_changelogSource, markdown, StringComparison.Ordinal))
         {
-            DetailChangelogHost.Content = MofuMarkdown.Render(markdown);
+            DetailChangelogHost.Content = MofuMarkdown.Render(markdown, document: true);
             _changelogSource = markdown;
         }
         DetailChangelogExpander.IsVisible = true;

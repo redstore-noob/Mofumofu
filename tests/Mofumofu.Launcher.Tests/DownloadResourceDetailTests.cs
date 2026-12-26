@@ -1354,5 +1354,94 @@ public sealed class DownloadResourceDetailTests
             CaptureDetailAt(1000, 700, assets, directory);
         });
     }
+
+    [Fact]
+    public void Mod_info_tab_applies_document_typography_in_view()
+    {
+        HeadlessUi.Run(() =>
+        {
+            Localization.Localization.Initialize();
+            Localization.Localization.SetLanguage("zh-CN");
+            using var assets = new TempGalleryAssets();
+            using var env = new DetailHarness(width: 1000, height: 700);
+            DownloadView view = env.View;
+            const string body = "# Fabric API\n\nEssential hooks for modding with Fabric.\n\n## Using Fabric API to play with mods\n\nThe downloaded jar file should be placed in your `mods` folder.\n\n- Exposing functionality\n  - 嵌套子项\n- Adding events\n\nAlso check out [Fabric Loader](https://github.com/FabricMC/fabric-loader) for more.";
+            const string changelog = "## 快照更新日志\n\n- 修复 **星图** 问题\n- 优化 `Markdown` 排版";
+            env.Provider.InfoHandler = (req, _) => Task.FromResult(new ResourceInfoSnapshot
+            {
+                Source = ResourceDetailRequest.ModrinthSource,
+                ProjectId = req.ProjectId,
+                Title = req.Title,
+                Summary = "轻量级模组开发框架",
+                Body = body,
+                Changelog = changelog,
+                ChangelogVersion = "0.100.0",
+                Gallery = [],
+            });
+            OpenDetail(env, Request("P7dR8mSH", "fabric-api", "Fabric API", icon: assets.Image(0)),
+                [Version("v1", "0.100.0", "0.100.0", "2026-01-02T10:00:00Z", changelog, ["1.21.4"], ["fabric"])]);
+            view.SelectDetailTabForTests("info");
+            env.Relayout();
+
+            // 介绍正文走文档排版：标题层级、行高/字号、嵌套列表缩进与链接色在真实 DownloadView 中生效。
+            ContentControl bodyHost = view.FindControl<ContentControl>("DetailBodyHost")!;
+            Assert.True(bodyHost.IsVisible);
+            StackPanel doc = Assert.IsType<StackPanel>(bodyHost.Content);
+            Assert.Contains("md-doc", doc.Classes);
+            List<TextBlock> texts = doc.GetVisualDescendants().OfType<TextBlock>().ToList();
+            TextBlock h1 = Assert.Single(texts, t => t.Classes.Contains("md-doc-h1"));
+            Assert.Equal(21, h1.FontSize);
+            Assert.Equal(FontWeight.SemiBold, h1.FontWeight);
+            Assert.Equal("Fabric API", InlineText(h1));
+            TextBlock h2 = Assert.Single(texts, t => t.Classes.Contains("md-doc-h2"));
+            Assert.Equal(16, h2.FontSize);
+            Assert.Contains(h2.GetVisualAncestors(), a => a is Border b && b.Classes.Contains("md-doc-h2-wrap"));
+            List<TextBlock> bodies = texts.Where(t => t.Classes.Contains("md-doc-body") && !t.Classes.Contains("md-marker")).ToList();
+            Assert.NotEmpty(bodies);
+            Assert.All(bodies, t => { Assert.Equal(13.5, t.FontSize); Assert.Equal(23, t.LineHeight); });
+            TextBlock linkParagraph = Assert.Single(bodies, t => InlineText(t).Contains("Also check out"));
+            List<Run> runs = linkParagraph.Inlines!.OfType<Run>().ToList();
+            Run link = Assert.Single(runs, r => (r.Text ?? string.Empty) == "Fabric Loader");
+            Assert.NotNull(link.Foreground);
+            Assert.NotNull(link.TextDecorations);
+            Assert.Equal(FontWeight.SemiBold, link.FontWeight);
+            Assert.DoesNotContain(runs, r => (r.Text ?? string.Empty).Contains("github.com", StringComparison.OrdinalIgnoreCase));
+            TextBlock modsParagraph = Assert.Single(bodies, t => InlineText(t).Contains("downloaded jar"));
+            Run inlineCode = Assert.Single(modsParagraph.Inlines!.OfType<Run>(), r => (r.Text ?? string.Empty) == "mods");
+            Assert.NotNull(inlineCode.Foreground);
+            Assert.NotNull(inlineCode.FontFamily);
+
+            // 无序 + 嵌套列表：marker 仍为项目符号，子项相对父项缩进 18px。
+            List<TextBlock> markers = texts.Where(t => t.Classes.Contains("md-doc-marker")).ToList();
+            Assert.Equal(["•", "◦", "•"], markers.Select(m => m.Text ?? string.Empty).ToArray());
+            Grid row0 = Assert.IsType<Grid>(markers[0].Parent);
+            Grid row1 = Assert.IsType<Grid>(markers[1].Parent);
+            Grid row2 = Assert.IsType<Grid>(markers[2].Parent);
+            Assert.Equal(0, row0.Margin.Left);
+            Assert.Equal(18, row1.Margin.Left);
+            Assert.Equal(0, row2.Margin.Left);
+
+            // 更新日志同样使用文档排版。
+            NekoExpander expander = view.FindControl<NekoExpander>("DetailChangelogExpander")!;
+            Assert.True(expander.IsVisible);
+            expander.IsExpanded = true;
+            env.Relayout();
+            StackPanel changelogDoc = Assert.IsType<StackPanel>(view.FindControl<ContentControl>("DetailChangelogHost")!.Content);
+            Assert.Contains("md-doc", changelogDoc.Classes);
+            TextBlock changelogH2 = Assert.Single(changelogDoc.GetVisualDescendants().OfType<TextBlock>(), t => t.Classes.Contains("md-doc-h2"));
+            Assert.Equal(16, changelogH2.FontSize);
+            Run changelogBold = changelogDoc.GetVisualDescendants().OfType<TextBlock>()
+                .SelectMany(t => t.Inlines?.OfType<Run>() ?? Enumerable.Empty<Run>())
+                .Single(r => (r.Text ?? string.Empty) == "星图");
+            Assert.Equal(FontWeight.SemiBold, changelogBold.FontWeight);
+            expander.IsExpanded = false;
+            env.Relayout();
+        });
+    }
+
+    private static string InlineText(TextBlock text) =>
+        text.Inlines is { Count: > 0 } inlines
+            ? string.Concat(inlines.OfType<Run>().Select(run => run.Text ?? string.Empty))
+            : text.Text ?? string.Empty;
 }
 

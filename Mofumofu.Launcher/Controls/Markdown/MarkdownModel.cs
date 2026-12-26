@@ -24,9 +24,12 @@ internal sealed record MdTitle(int Level, IReadOnlyList<MdInline> Body) : MdBloc
 
 internal sealed record MdProse(IReadOnlyList<MdInline> Body) : MdBlock;
 
-internal sealed record MdBullets(IReadOnlyList<IReadOnlyList<MdInline>> Items) : MdBlock;
+/// <summary>列表项：Level 为相对缩进层级（0 起），Ordered/Number 保留混合嵌套列表的原始编号，Checked 对应任务列表。</summary>
+internal sealed record MdListItem(int Level, int Number, bool Ordered, IReadOnlyList<MdInline> Body, bool? Checked = null);
 
-internal sealed record MdNumbers(IReadOnlyList<IReadOnlyList<MdInline>> Items) : MdBlock;
+internal sealed record MdBullets(IReadOnlyList<MdListItem> Items) : MdBlock;
+
+internal sealed record MdNumbers(IReadOnlyList<MdListItem> Items) : MdBlock;
 
 internal sealed record MdCallout(IReadOnlyList<MdInline> Body) : MdBlock;
 

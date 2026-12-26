@@ -17,6 +17,11 @@
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
     </Style>
+    <Style Selector="TextBlock.md-h3">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
     <Style Selector="TextBlock.md-marker">
         <Setter Property="Foreground" Value="{DynamicResource NekoDimBrush}" />
         <Setter Property="FontFamily" Value="{DynamicResource NekoMonoFontFamily}" />
@@ -70,7 +75,10 @@
         <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
     </Style>
     <Style Selector="Border.md-rule">
-        <Setter Property="Margin" Value="0,4" />
+        <Setter Property="Height" Value="1" />
+        <Setter Property="MinHeight" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource NekoBorderBrush}" />
+        <Setter Property="Margin" Value="0,6" />
     </Style>
     <Style Selector="Button.md-mini">
         <Setter Property="FontSize" Value="10.5" />
@@ -86,6 +94,93 @@
     <Style Selector="Button.md-mini:pointerover /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource NekoControlHoverBrush}" />
         <Setter Property="TextBlock.Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+
+    <!-- 资源详情文档排版（MofuMarkdown.Render(..., document: true)）：比聊天更明显的标题层级、段落节奏与列表缩进 -->
+    <Style Selector="TextBlock.md-doc-body">
+        <Setter Property="FontSize" Value="13.5" />
+        <Setter Property="LineHeight" Value="23" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.md-doc-title">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.md-doc-h1">
+        <Setter Property="FontSize" Value="21" />
+        <Setter Property="LineHeight" Value="29" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.md-doc-h2">
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="LineHeight" Value="24" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="Border.md-doc-h2-wrap">
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+        <Setter Property="Padding" Value="0,0,0,6" />
+        <Setter Property="Margin" Value="0,6,0,0" />
+    </Style>
+    <Style Selector="TextBlock.md-doc-h3">
+        <Setter Property="FontSize" Value="14.5" />
+        <Setter Property="LineHeight" Value="22" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
+    </Style>
+    <Style Selector="TextBlock.md-doc-marker">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="LineHeight" Value="23" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.md-doc-marker.md-check">
+        <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
+        <Setter Property="FontWeight" Value="Normal" />
+    </Style>
+    <Style Selector="TextBlock.md-doc-quote">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="LineHeight" Value="22" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+    </Style>
+    <Style Selector="Border.md-doc-quote-card">
+        <Setter Property="BorderThickness" Value="3,0,0,0" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeLeftMedium}" />
+        <Setter Property="Padding" Value="12,9" />
+        <Setter Property="Margin" Value="0,2" />
+    </Style>
+    <Style Selector="Border.md-doc-code-card">
+        <Setter Property="Padding" Value="12,9,12,11" />
+        <Setter Property="Margin" Value="0,2" />
+    </Style>
+    <Style Selector="TextBlock.md-doc-code-lang">
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="LetterSpacing" Value="1.1" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+    </Style>
+    <Style Selector="TextBlock.md-doc-code">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="LineHeight" Value="20" />
+    </Style>
+    <Style Selector="Border.md-doc-table-card">
+        <Setter Property="Padding" Value="2" />
+        <Setter Property="Margin" Value="0,2" />
+    </Style>
+    <Style Selector="TextBlock.md-doc-table-cell">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="Padding" Value="9,6" />
+    </Style>
+    <Style Selector="TextBlock.md-doc-table-head">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+    </Style>
+    <Style Selector="Border.md-doc-rule">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="MinHeight" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource NekoBorderBrush}" />
+        <Setter Property="Margin" Value="0,8" />
     </Style>
 
     <!-- MofuAgent 聊天界面：面板走 NekoCard，这里只留消息气泡 / 工具卡 / 会话行等轻量表面 -->

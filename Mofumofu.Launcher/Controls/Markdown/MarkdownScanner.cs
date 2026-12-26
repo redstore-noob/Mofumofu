@@ -102,31 +102,10 @@ internal static class MarkdownScanner
                 continue;
             }
 
-            if (TryMarker(line, out string bulletText, ordered: false))
+            if (TryMarker(line, out _, ordered: false, out _) || TryMarker(line, out _, ordered: true, out _))
             {
                 FlushProse();
-                var items = new List<IReadOnlyList<MdInline>>();
-                while (at < lines.Length && TryMarker(lines[at].Trim(), out string item, ordered: false))
-                {
-                    items.Add(Inline(item));
-                    at++;
-                }
-
-                blocks.Add(new MdBullets(items));
-                continue;
-            }
-
-            if (TryMarker(line, out string numberText, ordered: true))
-            {
-                FlushProse();
-                var items = new List<IReadOnlyList<MdInline>>();
-                while (at < lines.Length && TryMarker(lines[at].Trim(), out string item, ordered: true))
-                {
-                    items.Add(Inline(item));
-                    at++;
-                }
-
-                blocks.Add(new MdNumbers(items));
+                blocks.Add(ParseList(lines, ref at));
                 continue;
             }
 
@@ -221,9 +200,109 @@ internal static class MarkdownScanner
         return true;
     }
 
-    private static bool TryMarker(string line, out string text, bool ordered)
+    private sealed class ListDraft
+    {
+        public int Level;
+        public int Number;
+        public bool Ordered;
+        public bool? Checked;
+        public StringBuilder Text = new();
+    }
+
+    /// <summary>
+    /// 解析一段连续列表：支持无序 / 有序 / 混合嵌套（按前导缩进分层）、任务列表（- [ ] / - [x]）
+    /// 以及缩进更深的续行；遇到空行、标题、围栏、引用、表格或回到基准缩进的另一类列表就停。
+    /// </summary>
+    private static MdBlock ParseList(string[] lines, ref int at)
+    {
+        string firstRaw = lines[at];
+        int baseIndent = IndentOf(firstRaw);
+        bool blockOrdered = TryMarker(firstRaw.Trim(), out _, ordered: true, out _);
+        var drafts = new List<ListDraft>();
+
+        while (at < lines.Length)
+        {
+            string raw = lines[at];
+            string trimmed = raw.Trim();
+            if (trimmed.Length == 0) break;
+            if (IsFenceStart(trimmed) || IsBreak(trimmed) || IsSheetHeader(lines, at)) break;
+            if (TryTitle(trimmed, out _, out _)) break;
+            if (trimmed.StartsWith('>')) break;
+
+            int indent = IndentOf(raw);
+            int number = 0;
+            bool isBullet = TryMarker(trimmed, out string markerText, ordered: false, out _);
+            bool isNumber = !isBullet && TryMarker(trimmed, out markerText, ordered: true, out number);
+            if (isBullet || isNumber)
+            {
+                bool ordered = isNumber;
+                // 回到基准缩进却换成另一种列表：结束当前块，交给外层重新起块；缩进更深的异类列表视为嵌套子项。
+                if (indent <= baseIndent && ordered != blockOrdered) break;
+                var draft = new ListDraft
+                {
+                    Level = Math.Max(0, (indent - baseIndent) / 2),
+                    Ordered = ordered,
+                    Number = ordered ? number : 0,
+                };
+                if (!ordered && TryCheckbox(ref markerText, out bool? check)) draft.Checked = check;
+                draft.Text.Append(markerText);
+                drafts.Add(draft);
+                at++;
+                continue;
+            }
+
+            // 缩进续行：并入上一条列表项，避免多行列表项被拆成普通段落。
+            if (drafts.Count > 0 && indent > baseIndent)
+            {
+                drafts[^1].Text.Append(' ').Append(trimmed);
+                at++;
+                continue;
+            }
+
+            break;
+        }
+
+        var items = new List<MdListItem>(drafts.Count);
+        foreach (ListDraft draft in drafts)
+        {
+            items.Add(new MdListItem(draft.Level, draft.Number, draft.Ordered, Inline(draft.Text.ToString()), draft.Checked));
+        }
+
+        return blockOrdered ? new MdNumbers(items) : new MdBullets(items);
+    }
+
+    private static int IndentOf(string raw)
+    {
+        int indent = 0;
+        foreach (char ch in raw)
+        {
+            if (ch == ' ') indent++;
+            else if (ch == '\t') indent += 2;
+            else break;
+        }
+        return indent;
+    }
+
+    private static bool TryCheckbox(ref string text, out bool? check)
+    {
+        check = null;
+        if (text.Length >= 3 && text[0] == '[' && text[2] == ']' && (text.Length == 3 || text[3] == ' '))
+        {
+            char mark = text[1];
+            if (mark == ' ' || mark == 'x' || mark == 'X')
+            {
+                check = mark != ' ';
+                text = text.Length > 4 ? text[4..].TrimStart() : string.Empty;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool TryMarker(string line, out string text, bool ordered, out int number)
     {
         text = string.Empty;
+        number = 0;
 
         if (ordered)
         {
@@ -235,6 +314,7 @@ internal static class MarkdownScanner
             if (punct != '.' && punct != ')') return false;
             if (line[digits + 1] != ' ') return false;
 
+            if (int.TryParse(line[..digits], out int parsed)) number = parsed;
             text = line[(digits + 1)..].Trim();
             return true;
         }
