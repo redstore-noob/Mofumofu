@@ -581,6 +581,99 @@ public sealed class LaunchArgumentCompatibilityTests : IDisposable
         Assert.Contains("--illegal-access=permit", args16);
     }
 
+    [Fact]
+    public void Real_26_1_jvm_arguments_pass_the_version_whitelist()
+    {
+        // 真实 Mojang 26.1 / 26.2 版本清单的 arguments.jvm（节选自官方元数据）：
+        // 顶层直接带 --sun-misc-unsafe-memory-access=allow 与 --enable-native-access=ALL-UNNAMED。
+        LaunchProfile profile = NewModernProfile("26.1", clientVersion: "26.1", inheritsFrom: "");
+        profile.ClientJarVersionId = "26.1";
+        profile.MainClass = "net.minecraft.client.main.Main";
+        profile.JvmArguments = JsonElements("""
+        [
+          {"rules":[{"action":"allow","os":{"name":"osx"}}],"value":["-XstartOnFirstThread"]},
+          {"rules":[{"action":"allow","os":{"name":"windows"}}],"value":"-XX:HeapDumpPath=MojangTricksIntelDriversForPerformance_javaw.exe_minecraft.exe.heapdump"},
+          {"rules":[{"action":"allow","os":{"arch":"x86"}}],"value":["-Xss1M","-XX:+UnlockDiagnosticVMOptions","-XX:-UseBASE64Intrinsics"]},
+          "--sun-misc-unsafe-memory-access=allow",
+          "--enable-native-access=ALL-UNNAMED",
+          "-Djava.library.path=${natives_directory}",
+          "-Djna.tmpdir=${natives_directory}",
+          "-Dorg.lwjgl.system.SharedLibraryExtractPath=${natives_directory}",
+          "-Dio.netty.native.workdir=${natives_directory}",
+          "-Dminecraft.launcher.brand=${launcher_name}",
+          "-Dminecraft.launcher.version=${launcher_version}",
+          "-cp",
+          "${classpath}"
+        ]
+        """);
+
+        // 默认（不信任版本自带 JVM 参数）也必须放行官方清单里的这个 JDK 迁移开关。
+        MinecraftLaunchOptions options = NewOptions();
+        IReadOnlyList<string> arguments = Build(profile, options,
+            runtime: new LaunchJvmRuntimeInfo("25.0.2", 25, "x64", 16384));
+
+        Assert.Contains("--sun-misc-unsafe-memory-access=allow", arguments);
+        Assert.Contains("--enable-native-access=ALL-UNNAMED", arguments);
+        Assert.Equal(1, arguments.Count(argument => argument == "--sun-misc-unsafe-memory-access=allow"));
+        Assert.Equal(1, arguments.Count(argument => argument == "-cp"));
+    }
+
+    [Fact]
+    public void Real_1_18_2_windows_version_rule_is_applied_on_windows_10_or_newer()
+    {
+        if (!OperatingSystem.IsWindows() || Environment.OSVersion.Version.Major < 10)
+        {
+            return; // 该规则只在 Windows 10/11 上应命中；其他平台由 MinecraftRuleEvaluator 的显式 osVersion 测试覆盖。
+        }
+
+        // 真实 Mojang 1.18.2 清单：-Dos.name=Windows 10 / -Dos.version=10.0 由 os.version "^10\." 规则控制。
+        LaunchProfile profile = NewModernProfile("1.18.2", clientVersion: "1.18.2", inheritsFrom: "");
+        profile.ClientJarVersionId = "1.18.2";
+        profile.MainClass = "net.minecraft.client.main.Main";
+        profile.JvmArguments = JsonElements("""
+        [
+          {"rules":[{"action":"allow","os":{"name":"osx"}}],"value":["-XstartOnFirstThread"]},
+          {"rules":[{"action":"allow","os":{"name":"windows"}}],"value":"-XX:HeapDumpPath=MojangTricksIntelDriversForPerformance_javaw.exe_minecraft.exe.heapdump"},
+          {"rules":[{"action":"allow","os":{"name":"windows","version":"^10\\."}}],"value":["-Dos.name=Windows 10","-Dos.version=10.0"]},
+          {"rules":[{"action":"allow","os":{"arch":"x86"}}],"value":["-Xss1M","-XX:+UnlockDiagnosticVMOptions","-XX:-UseBASE64Intrinsics"]},
+          "-Djava.library.path=${natives_directory}",
+          "-Dminecraft.launcher.brand=${launcher_name}",
+          "-Dminecraft.launcher.version=${launcher_version}",
+          "-cp",
+          "${classpath}"
+        ]
+        """);
+
+        IReadOnlyList<string> arguments = Build(profile, NewOptions(),
+            runtime: new LaunchJvmRuntimeInfo("17.0.5", 17, "x64", 16384));
+
+        // 现代档案不会走旧版默认 JVM 参数补丁：这两个属性只能来自真实清单规则命中。
+        Assert.Contains("-Dos.name=Windows 10", arguments);
+        Assert.Contains("-Dos.version=10.0", arguments);
+        Assert.DoesNotContain("-Xss1M", arguments);
+    }
+
+    [Fact]
+    public void Os_version_rule_matches_real_numeric_windows_versions_with_find_semantics()
+    {
+        const string template = """
+            {"rules":[{"action":"allow","os":{"name":"__OS__","version":"^10\\."}}],"value":["-Dos.name=Windows 10","-Dos.version=10.0"]}
+            """;
+        using JsonDocument document = JsonDocument.Parse(template.Replace("__OS__", MinecraftRuleEvaluator.OperatingSystemName));
+        JsonElement rule = document.RootElement;
+        IReadOnlyDictionary<string, bool> features = MinecraftRuleEvaluator.CreateDefaultFeatures(false);
+
+        // 真实 Windows 10/11 的 Environment.OSVersion.Version.ToString() 是 10.0.19045.0 / 10.0.22631.0；
+        // 清单里的 ^10\. 必须命中（整串匹配会让 1.13–1.19.4 永远拿不到 -Dos.name=Windows 10）。
+        Assert.True(MinecraftRuleEvaluator.IsAllowed(rule, features, "10.0.19045.0"));
+        Assert.True(MinecraftRuleEvaluator.IsAllowed(rule, features, "10.0"));
+        Assert.True(MinecraftRuleEvaluator.IsAllowed(rule, features, "10.0.22631.0"));
+        // 仍然要求从开头匹配：Windows 7 / 非 10 开头 / 空版本号都不命中。
+        Assert.False(MinecraftRuleEvaluator.IsAllowed(rule, features, "6.1.7601"));
+        Assert.False(MinecraftRuleEvaluator.IsAllowed(rule, features, "110.0.1"));
+        Assert.False(MinecraftRuleEvaluator.IsAllowed(rule, features, ""));
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private LaunchProfile NewModernProfile(string id, string clientVersion, string inheritsFrom) => new()

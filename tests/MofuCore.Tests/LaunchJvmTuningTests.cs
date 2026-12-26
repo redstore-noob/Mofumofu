@@ -253,6 +253,39 @@ public sealed class LaunchJvmTuningTests
         Assert.DoesNotContain(compatibility, static argument => argument.StartsWith("--", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Unknown_architecture_is_not_treated_as_64bit_for_jit_and_code_cache_tuning()
+    {
+        // Java 8 的 32 位 Client VM 执行 java -version 只输出 "Client VM"，既没有 "32-bit" 也没有 "x86_64"，
+        // JavaPathSearch.DetectArchitecture 因而返回空架构。未知架构不能按 64 位追加 400M 代码缓存 /
+        // 大内存 JIT 参数，否则 32 位 JVM 会被塞进 64 位专用档。
+        LaunchJvmRuntimeInfo unknown = new("1.8.0_402", 8, "", 16384);
+        IReadOnlyList<string> tuning = LaunchJvmTuning.Build(MinecraftArgumentBuilder.TuningDefault, 4096, unknown);
+        Assert.Contains("-XX:+UseG1GC", tuning);
+        Assert.Contains("-XX:MaxInlineLevel=15", tuning);
+        Assert.DoesNotContain("-XX:-DontCompileHugeMethods", tuning);
+        Assert.DoesNotContain("-XX:ReservedCodeCacheSize=400M", tuning);
+        Assert.DoesNotContain("-XX:NonNMethodCodeHeapSize=12M", tuning);
+        Assert.DoesNotContain("-XX:ProfiledCodeHeapSize=194M", tuning);
+        Assert.DoesNotContain("-Xss1m", tuning);
+
+        // 明确识别出的 64 位架构（x64 与 aarch64）仍获得大内存 JIT 档，且不追加 -Xss1m。
+        foreach (string architecture in new[] { "x64", "amd64", "x86_64", "aarch64", "arm64" })
+        {
+            LaunchJvmRuntimeInfo known64 = new("21.0.5", 21, architecture, 16384);
+            IReadOnlyList<string> knownTuning = LaunchJvmTuning.Build(MinecraftArgumentBuilder.TuningDefault, 4096, known64);
+            Assert.Contains("-XX:ReservedCodeCacheSize=400M", knownTuning);
+            Assert.Contains("-XX:-DontCompileHugeMethods", knownTuning);
+            Assert.DoesNotContain("-Xss1m", knownTuning);
+        }
+
+        // 已知 32 位仍然只加 -Xss1m，不加 64 位档。
+        LaunchJvmRuntimeInfo x86 = new("1.8.0_402", 8, "x86", 16384);
+        IReadOnlyList<string> x86Tuning = LaunchJvmTuning.Build(MinecraftArgumentBuilder.TuningDefault, 4096, x86);
+        Assert.Contains("-Xss1m", x86Tuning);
+        Assert.DoesNotContain("-XX:ReservedCodeCacheSize=400M", x86Tuning);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private static LaunchJvmRuntimeInfo Runtime(

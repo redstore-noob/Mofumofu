@@ -145,6 +145,21 @@ public static class VersionMetadataRepair
             JsonObject profile = await FetchJsonObjectAsync(url, "Fabric Meta", cancellationToken).ConfigureAwait(false);
             return await WriteProfileAsync(root, localId, baseMc, profile, cancellationToken).ConfigureAwait(false);
         }
+        if (loader.Kind == "legacyfabric")
+        {
+            string loaderVersion = loader.Version ?? string.Empty;
+            if (loaderVersion.Length == 0)
+            {
+                IReadOnlyList<ModLoaderVersionInfo> available = await LegacyFabricDownload.GetVersionsAsync(baseMc, cancellationToken).ConfigureAwait(false);
+                ModLoaderVersionInfo? pick = available.FirstOrDefault(v => v.IsStable) ?? available.FirstOrDefault();
+                if (pick is null)
+                    throw new InvalidOperationException($"本地版本配置 {localId} 已损坏，且 Legacy Fabric Meta 没有 Minecraft {baseMc} 的可用加载器版本。");
+                loaderVersion = pick.LoaderVersion;
+            }
+            string url = $"{LegacyFabricDownload.MetaRoot}/versions/loader/{Uri.EscapeDataString(baseMc)}/{Uri.EscapeDataString(loaderVersion)}/profile/json";
+            JsonObject profile = await FetchJsonObjectAsync(url, "Legacy Fabric Meta", cancellationToken).ConfigureAwait(false);
+            return await WriteProfileAsync(root, localId, baseMc, profile, cancellationToken).ConfigureAwait(false);
+        }
         if (loader.Kind == "quilt")
         {
             string loaderVersion = loader.Version ?? string.Empty;
@@ -274,6 +289,11 @@ public static class VersionMetadataRepair
             return new LoaderInfo("neoforge", ExtractLoaderVersion(id, "neoforge-"));
         if (lowerId.Contains("quilt", StringComparison.Ordinal) || mainClass.Contains("quiltmc", StringComparison.Ordinal) || libText.Contains("org.quiltmc:quilt-loader", StringComparison.Ordinal))
             return new LoaderInfo("quilt", ExtractLibraryVersion(libraries, "org.quiltmc:quilt-loader") ?? ExtractLoaderVersion(id, "quilt-loader-"));
+        // LegacyFabric 的主类与 fabric-loader 坐标和 Fabric 相同，必须靠 net.legacyfabric 库或实例名先区分；
+        // 否则会把 LegacyFabric 实例当成普通 Fabric 去请求 meta.fabricmc.net（旧 MC 版本不存在）并覆盖成错误配置。
+        if (lowerId.Contains("legacyfabric", StringComparison.Ordinal) || lowerId.Contains("legacy-fabric", StringComparison.Ordinal) ||
+            lowerId.Contains("legacy_fabric", StringComparison.Ordinal) || libText.Contains("net.legacyfabric", StringComparison.Ordinal))
+            return new LoaderInfo("legacyfabric", ExtractLibraryVersion(libraries, "net.fabricmc:fabric-loader") ?? ExtractLoaderVersion(id, "fabric-loader-"));
         if (lowerId.Contains("fabric", StringComparison.Ordinal) || mainClass.Contains("fabricmc", StringComparison.Ordinal) || libText.Contains("net.fabricmc:fabric-loader", StringComparison.Ordinal))
             return new LoaderInfo("fabric", ExtractLibraryVersion(libraries, "net.fabricmc:fabric-loader") ?? ExtractLoaderVersion(id, "fabric-loader-"));
         if (lowerId.Contains("forge", StringComparison.Ordinal) || libText.Contains("net.minecraftforge:forge", StringComparison.Ordinal) || mainClass.Contains("bootstraplauncher", StringComparison.Ordinal))
@@ -400,9 +420,26 @@ public static class VersionMetadataRepair
         return null;
     }
 
+    /// <summary>
+    /// 官方加载器仓库中不在 MinecraftDownload 下载源主机表里的主机。LegacyFabric Meta 返回的官方
+    /// profile 把 net.legacyfabric:intermediary 固定在 https://maven.legacyfabric.net/；
+    /// 该主机是可信的官方加载器 Maven，不能因为下载管线还没收录它就把正常实例判成被篡改并尝试重建。
+    /// </summary>
+    private static readonly HashSet<string> TrustedLoaderRepositoryHosts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "maven.legacyfabric.net",
+    };
+
     private static string? CheckUrl(string? url, string where)
     {
         if (string.IsNullOrWhiteSpace(url)) return null;
+        if (Uri.TryCreate(url, UriKind.Absolute, out Uri? trusted) &&
+            string.Equals(trusted.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) &&
+            TrustedLoaderRepositoryHosts.Contains(trusted.Host))
+        {
+            return null;
+        }
+
         try
         {
             DownloadSourceProvider.EnsureAllowedUrl(url);

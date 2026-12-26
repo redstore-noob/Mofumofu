@@ -224,6 +224,78 @@ public sealed class VersionMetadataRepairTests : IDisposable
         Assert.Contains("example.invalid", ReadVersion(VersionPath("1.20.1-forge")));
     }
 
+    private const string LegacyFabricMaven = "https://maven.legacyfabric.net/";
+    private const string LegacyFabricProfileUrl = "https://meta.legacyfabric.net/v2/versions/loader/1.12.2/0.20.1/profile/json";
+
+    private const string ValidVanilla12 = """
+        {"id":"1.12.2","type":"release","mainClass":"net.minecraft.client.main.Main","downloads":{"client":{"url":"https://piston-data.mojang.com/v1/objects/aa/client.jar","sha1":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","size":1234}},"libraries":[]}
+        """;
+
+    // 真实 LegacyFabric Meta 的 profile 结构（libraries 的 net.legacyfabric:intermediary 指向 maven.legacyfabric.net）。
+    private const string LegacyFabricProfileBody = """
+        {"id":"fabric-loader-0.20.1-1.12.2","inheritsFrom":"1.12.2","type":"release","mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient","arguments":{"game":[],"jvm":[]},"libraries":[{"name":"org.ow2.asm:asm:9.10.1","url":"https://maven.fabricmc.net/"},{"name":"net.fabricmc:sponge-mixin:0.17.5+mixin.0.8.7","url":"https://maven.fabricmc.net/"},{"name":"net.legacyfabric:intermediary:1.12.2","url":"https://maven.legacyfabric.net/"},{"name":"net.fabricmc:fabric-loader:0.20.1","url":"https://maven.fabricmc.net/"}]}
+        """;
+
+    [Fact]
+    public async Task Valid_legacy_fabric_profile_with_official_legacyfabric_maven_is_not_treated_as_corrupt()
+    {
+        WriteVersion("1.12.2", ValidVanilla12);
+        WriteVersion("legacy-fabric-0.20.1-1.12.2", LegacyFabricProfileBody);
+        int requests = 0;
+        Use(_ =>
+        {
+            requests++;
+            return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+        });
+
+        VersionMetadataRepairResult result = await VersionMetadataRepair.RepairAsync(_root, "legacy-fabric-0.20.1-1.12.2");
+
+        // maven.legacyfabric.net 是 LegacyFabric 官方仓库：不能把正常实例判成被篡改，更不能因此联网重建。
+        Assert.False(result.Repaired);
+        Assert.Empty(result.RebuiltVersions);
+        Assert.Equal(0, requests);
+        Assert.Equal(LegacyFabricProfileBody, ReadVersion(VersionPath("legacy-fabric-0.20.1-1.12.2")));
+        Assert.False(File.Exists(VersionPath("legacy-fabric-0.20.1-1.12.2") + ".corrupt.bak"));
+    }
+
+    [Fact]
+    public async Task Corrupt_legacy_fabric_alias_is_rebuilt_from_legacy_fabric_meta_not_fabric_meta()
+    {
+        const string corrupt = """
+            {"id":"legacy-fabric-0.20.1-1.12.2","inheritsFrom":"1.12.2","type":"release","mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient","downloads":{"client":{"url":"https://example.invalid/client.jar","sha1":"0000000000000000000000000000000000000000","size":1}},"libraries":[{"name":"net.fabricmc:fabric-loader:0.20.1","url":"https://maven.fabricmc.net/"},{"name":"net.legacyfabric:intermediary:1.12.2","url":"https://maven.legacyfabric.net/"}]}
+            """;
+        WriteVersion("1.12.2", ValidVanilla12);
+        WriteVersion("legacy-fabric-0.20.1-1.12.2", corrupt);
+        List<string> requested = [];
+        Use(request =>
+        {
+            string url = request.RequestUri?.AbsoluteUri ?? string.Empty;
+            requested.Add(url);
+            if (url == PistonMeta + "/mc/game/version_manifest_v2.json") return Ok(ManifestBody);
+            if (url == LegacyFabricProfileUrl) return Ok(LegacyFabricProfileBody);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        VersionMetadataRepairResult result = await VersionMetadataRepair.RepairAsync(_root, "legacy-fabric-0.20.1-1.12.2");
+
+        Assert.True(result.Repaired);
+        Assert.Contains("legacy-fabric-0.20.1-1.12.2", result.RebuiltVersions);
+        // 校验通过且未缺失的 1.12.2 父版本不该被重写。
+        Assert.DoesNotContain("1.12.2", result.RebuiltVersions);
+        Assert.Contains(requested, url => url == LegacyFabricProfileUrl);
+        // 旧检测把 LegacyFabric 主类（fabricmc）误判成普通 Fabric，会去请求不存在的 1.12.2 Fabric profile。
+        Assert.DoesNotContain(requested, url => url.Contains("meta.fabricmc.net/v2/versions/loader/1.12.2", StringComparison.Ordinal));
+
+        string rebuilt = ReadVersion(VersionPath("legacy-fabric-0.20.1-1.12.2"));
+        Assert.DoesNotContain("example.invalid", rebuilt);
+        JsonNode leaf = JsonNode.Parse(rebuilt)!;
+        Assert.Equal("legacy-fabric-0.20.1-1.12.2", leaf["id"]!.GetValue<string>());
+        Assert.Equal("1.12.2", leaf["inheritsFrom"]!.GetValue<string>());
+        Assert.Contains(leaf["libraries"]!.AsArray(), lib => lib!["name"]!.GetValue<string>() == "net.legacyfabric:intermediary:1.12.2");
+        Assert.Contains(leaf["libraries"]!.AsArray(), lib => lib!["name"]!.GetValue<string>() == "net.fabricmc:fabric-loader:0.20.1");
+        Assert.True(File.Exists(VersionPath("legacy-fabric-0.20.1-1.12.2") + ".corrupt.bak"));
+    }
+
     private sealed class DelegateHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

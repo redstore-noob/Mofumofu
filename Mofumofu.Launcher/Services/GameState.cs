@@ -101,13 +101,29 @@ public static class GameState
 
     public static void SetVersion(string version)
     {
+        string trimmed = (version ?? string.Empty).Trim();
+        if (trimmed.Length == 0) return;
         lock (_sync)
         {
-            if (string.IsNullOrWhiteSpace(version) || version == SelectedVersion) return;
-            _selectedVersion = version;
+            if (trimmed == SelectedVersion) return;
+            _selectedVersion = trimmed;
             _versionExplicitlySet = true;
         }
+
+        // 当前实例选择必须同时落进 LocalSettings：启动管线、Agent 工具、插件 API 以及下次启动
+        // 都按 LocalSettings.SelectedInstanceId 读取「当前实例」。只在 GameState 里记一份的话，
+        // 下载页安装新版本 / 实例更新 / 桌面小组件选中实例后，按启动键拉起的仍是旧实例。
+        PersistSelectedVersion(trimmed);
         RaiseChanged();
+    }
+
+    private static void PersistSelectedVersion(string version)
+    {
+        if (!string.Equals(LocalSettings.Current.SelectedInstanceId, version, StringComparison.Ordinal))
+        {
+            LocalSettings.Current.SelectedInstanceId = version;
+            LocalSettings.Save();
+        }
     }
 
     public static void SetAccount(string account)
@@ -133,6 +149,18 @@ public static class GameState
             _selectedAccount = DefaultAccount();
         }
         RaiseChanged();
+    }
+
+    /// <summary>测试用：清掉显式选择，回到 LocalSettings 里的默认值（不触发持久化、不改运行状态）。</summary>
+    internal static void ResetForTests()
+    {
+        lock (_sync)
+        {
+            _versionExplicitlySet = false;
+            _accountExplicitlySet = false;
+            _selectedVersion = DefaultVersion();
+            _selectedAccount = DefaultAccount();
+        }
     }
 
     /// <summary>状态变更统一派发到 UI 线程，避免后台回调直接触发 UI。</summary>

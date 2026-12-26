@@ -14,6 +14,16 @@ namespace Mofumofu.Launcher.Services;
 /// </summary>
 public static class LaunchAccountResolver
 {
+    /// <summary>
+    /// 正版访问令牌是否需要刷新。除 MofuCore 的过期判定外，额外把 <c>ExpiresAt == default</c>
+    /// 视为过期：<see cref="MicrosoftAccount.IsExpired"/> 对默认值会因 <c>MinValue.AddMinutes(-5)</c> 溢出抛异常。
+    /// </summary>
+    internal static bool IsMicrosoftTokenExpired(MicrosoftAccount account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        return account.ExpiresAt == default || account.IsExpired;
+    }
+
     public static async Task<(IMinecraftAccount? Account, string Reason)> ResolveAsync(
         string? selectedName,
         CancellationToken cancellationToken = default,
@@ -43,7 +53,10 @@ public static class LaunchAccountResolver
                 if (!string.Equals(account.Username, name, StringComparison.OrdinalIgnoreCase)) continue;
 
                 MicrosoftAccount current = account;
-                if (current.IsExpired)
+                // 旧版本 / 手改凭据里 ExpiresAt 可能是 default(DateTimeOffset)：MofuCore 的
+                // MicrosoftAccount.IsExpired 直接对 MinValue.AddMinutes(-5)，会抛 ArgumentOutOfRangeException，
+                // 这里先判默认值，把「从未记录过期时间」当作已过期走刷新，而不是让启动报「读取凭据失败」。
+                if (IsMicrosoftTokenExpired(current))
                 {
                     try
                     {

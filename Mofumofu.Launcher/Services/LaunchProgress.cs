@@ -142,6 +142,7 @@ public sealed class LaunchProgress
     private RewindSnapshot? _rescueSnapshot;
     private string _gameDirectory = string.Empty;
     private LaunchCompletedEventArgs? _lastCompleted;
+    private long _runGeneration;
 
     private const int MaxLogEntries = 200;
 
@@ -202,6 +203,15 @@ public sealed class LaunchProgress
         get { lock (_sync) return _running; }
     }
 
+    /// <summary>
+    /// 当前（或最近一次）启动运行的代号：每次 <see cref="ResetForRun"/> 自增。
+    /// 上一轮迟到的异步续体（例如被停止进程的 WaitForExit 回调）据此识别自己已过期，不再改写新一轮的状态。
+    /// </summary>
+    internal long RunGeneration
+    {
+        get { lock (_sync) return _runGeneration; }
+    }
+
     public CancellationToken CancellationToken
     {
         get { lock (_sync) return _cts?.Token ?? CancellationToken.None; }
@@ -258,10 +268,20 @@ public sealed class LaunchProgress
         }
 
         CancellationToken token;
-        lock (_sync) token = _cts?.Token ?? CancellationToken.None;
+        long runGeneration;
+        lock (_sync)
+        {
+            token = _cts?.Token ?? CancellationToken.None;
+            runGeneration = _runGeneration;
+        }
 
-        options.LogCallback = message => WriteLog(LaunchLogLevel.Info, "[launch] " + message);
-        options.GameOutputCallback = HandleGameOutput;
+        // 回调绑定到本轮运行代号：上一轮被停止的进程 / 启动流程残留的日志与输出，
+        // 绝不能写进新一轮的日志尾部（会影响崩溃诊断）或被当作新一轮的窗口就绪信号。
+        options.LogCallback = message =>
+        {
+            if (IsCurrentRun(runGeneration)) WriteLog(LaunchLogLevel.Info, "[launch] " + message);
+        };
+        options.GameOutputCallback = (line, isError) => HandleGameOutput(line, isError, runGeneration);
 
         WriteLog(LaunchLogLevel.Info, L.T("Launch.Log.Real.Start", "[launcher] 游戏目录：{0}", options.MinecraftDirectory));
         WriteLog(LaunchLogLevel.Info, L.T("Launch.Log.Real.Version", "[launcher] 目标版本：{0} · Java：{1}", versionId, options.JavaExecutable));
@@ -270,7 +290,7 @@ public sealed class LaunchProgress
 
         // 即发即忘但观察异常：RunRealAsync 内部已兜底，这里再挂 continuation 读取 Exception，
         // 避免任何漏出的异常（例如非取消型 OperationCanceledException）变成未观察异常。
-        _ = RunRealAsync(options, token).ContinueWith(
+        _ = RunRealAsync(options, token, runGeneration).ContinueWith(
             static t => { _ = t.Exception; }, TaskScheduler.Default);
         return true;
     }
@@ -300,13 +320,19 @@ public sealed class LaunchProgress
         }
 
         GameLaunch.Shared.TryStopGame();
-        FinishRun(false, true, launching?.ExitCode, L.T("Launch.Status.Cancelled", "已取消"), TimeSpan.Zero);
+        // 进程还在退出途中时 ExitCode 仍是 int.MinValue 占位值：必须按「没有退出码」上报，
+        // 否则插件会话会收到 -2147483648 而不是约定的 -1，日志/分享里也会出现这个假退出码。
+        int? exitCode = launching is not null && launching.HasExited ? launching.ExitCode : null;
+        FinishRun(false, true, exitCode, L.T("Launch.Status.Cancelled", "已取消"), TimeSpan.Zero);
         return true;
     }
 
     public void Complete(int? exitCode = null, string? message = null)
+        => CompleteCore(exitCode, message, null);
+
+    private void CompleteCore(int? exitCode, string? message, long? runGeneration)
     {
-        if (!IsRunning) return;
+        if (!IsCurrentRun(runGeneration)) return;
         foreach (LaunchStage stage in _stages)
         {
             if (stage.State is LaunchStageState.Pending or LaunchStageState.Running)
@@ -314,7 +340,7 @@ public sealed class LaunchProgress
                 SetStage(stage.Id, 1, LaunchStageState.Succeeded, stage.Detail);
             }
         }
-        FinishRun(true, false, exitCode, message ?? L.T("Launch.Phase.Finished", "启动已结束"), _stopwatch.Elapsed);
+        FinishRun(true, false, exitCode, message ?? L.T("Launch.Phase.Finished", "启动已结束"), _stopwatch.Elapsed, runGeneration);
     }
 
     public void Fail(string message)
@@ -328,8 +354,11 @@ public sealed class LaunchProgress
     /// <paramref name="exitCode"/>，这样 LaunchController 只展示崩溃分析弹窗，不再叠加通用失败弹窗。
     /// </summary>
     public void FailStage(string stageId, string message, int? exitCode = null)
+        => FailStageCore(stageId, message, exitCode, null);
+
+    private void FailStageCore(string stageId, string message, int? exitCode, long? runGeneration)
     {
-        if (!IsRunning) return;
+        if (!IsCurrentRun(runGeneration)) return;
         LaunchStage? stage = _stages.FirstOrDefault(item => string.Equals(item.Id, stageId, StringComparison.OrdinalIgnoreCase));
         if (stage is not null)
         {
@@ -340,8 +369,16 @@ public sealed class LaunchProgress
             }
         }
         WriteLog(LaunchLogLevel.Error, L.T("Launch.Log.Real.Failed", "[launcher] 启动失败：{0}", message));
-        FinishRun(false, false, exitCode, message, _stopwatch.Elapsed);
+        FinishRun(false, false, exitCode, message, _stopwatch.Elapsed, runGeneration);
     }
+
+    /// <summary>测试接缝：模拟上一轮运行迟到的收尾，必须以运行代号校验后安全丢弃。</summary>
+    internal void CompleteForRun(long runGeneration, int? exitCode = null, string? message = null)
+        => CompleteCore(exitCode, message, runGeneration);
+
+    /// <summary>测试接缝：模拟上一轮运行迟到的失败上报。</summary>
+    internal void FailStageForRun(long runGeneration, string stageId, string message, int? exitCode = null)
+        => FailStageCore(stageId, message, exitCode, runGeneration);
 
     internal void ReportStage(string stageId, double progress, string? detail = null, LaunchStageState state = LaunchStageState.Running)
         => SetStage(stageId, Math.Clamp(progress, 0, 1), state, detail);
@@ -454,17 +491,19 @@ public sealed class LaunchProgress
         SetStage(stageId, Math.Clamp(progress, 0, 1), LaunchStageState.Running, null);
     }
 
-    private async Task RunRealAsync(MinecraftLaunchOptions options, CancellationToken token)
+    private async Task RunRealAsync(MinecraftLaunchOptions options, CancellationToken token, long runGeneration)
     {
         try
         {
             WriteLog(LaunchLogLevel.Info, L.T("Launch.Log.Real.CallingGameLaunch", "[launcher] 调用 MofuCore.GameLaunch 开始启动…"));
             (bool hooksProceed, string? hookReason) = await Services.Plugins.PluginManager
                 .RunLaunchHooks(options, VersionId).ConfigureAwait(false);
+            // 取消 / 停止或新一轮启动可能发生在上面的 await 期间：旧运行直接退出，不再碰当前状态。
+            if (!IsCurrentRun(runGeneration)) return;
             if (!hooksProceed)
             {
                 WriteLog(LaunchLogLevel.Warning, L.T("Launch.Log.HookBlocked", "[launcher] 插件阻止了启动：{0}", hookReason));
-                FailStage("verify", L.T("Launch.Hook.Blocked", "插件阻止了启动：{0}", hookReason));
+                FailStageCore("verify", L.T("Launch.Hook.Blocked", "插件阻止了启动：{0}", hookReason), null, runGeneration);
                 return;
             }
 
@@ -475,13 +514,19 @@ public sealed class LaunchProgress
                         L.T("Launch.Log.Language", "[launcher] {0}", message)));
             }
 
-            // 账号：按当前选中的账号名从凭据存储解析（正版会先刷新令牌，皮肤站会 validate / refresh）
+            // 账号：按当前选中的账号解析（正版会先刷新令牌，皮肤站会 validate / refresh）。
+            // 优先读 GameState 的实时选择：开始栏在「选中账号已被删除」时会自动回退到现存账号，
+            // 回退结果只写进 GameState，LocalSettings 里仍是旧名字；只读 LocalSettings 会拿已删账号去启动。
+            string selectedAccount = GameState.HasSelectedAccount
+                ? GameState.SelectedAccount
+                : (LocalSettings.Current.SelectedAccountName ?? string.Empty);
             (IMinecraftAccount? account, string accountReason) = await LaunchAccountResolver
-                .ResolveAsync(LocalSettings.Current.SelectedAccountName, token).ConfigureAwait(false);
+                .ResolveAsync(selectedAccount, token).ConfigureAwait(false);
+            if (!IsCurrentRun(runGeneration)) return;
             if (account is null)
             {
                 WriteLog(LaunchLogLevel.Error, L.T("Launch.Log.Account.Failed", "[launcher] 账号不可用：{0}", accountReason));
-                FailStage("verify", accountReason);
+                FailStageCore("verify", accountReason, null, runGeneration);
                 return;
             }
 
@@ -491,12 +536,26 @@ public sealed class LaunchProgress
 
             // 救砖保障：启动前给实例目录打还原点快照，崩溃时可一键回档
             await PrepareRescueSnapshotAsync(options, token).ConfigureAwait(false);
+            if (!IsCurrentRun(runGeneration)) return;
 
             MinecraftLaunchResult result = await GameLaunch.Shared.LaunchAsync(options, token).ConfigureAwait(false);
             if (token.IsCancellationRequested)
             {
                 // Cancel() 在进程刚创建、_launchResult 尚未发布时看不到它；
                 // 这里补一次收尾，避免点了取消后游戏仍被拉起。
+                try
+                {
+                    result.Kill();
+                }
+                catch (Exception)
+                {
+                }
+                return;
+            }
+
+            // 这一轮已被取消 / 被新一轮取代：刚拉起的进程属于旧运行，必须关掉，不能发布到新运行上。
+            if (!IsCurrentRun(runGeneration))
+            {
                 try
                 {
                     result.Kill();
@@ -521,12 +580,17 @@ public sealed class LaunchProgress
             WriteLog(LaunchLogLevel.Success, pidText);
 
             int exitCode = await result.WaitForExitAsync().ConfigureAwait(false);
-            lock (_sync) _launchResult = null;
-            if (!IsRunning) return;
+            // 只清理属于本轮的 _launchResult：若用户已停止并立刻重新启动，这里迟到回来时
+            // 绝不能把新一轮刚发布的进程引用清空，也不能替新一轮收尾。
+            lock (_sync)
+            {
+                if (runGeneration == _runGeneration) _launchResult = null;
+            }
+            if (!IsCurrentRun(runGeneration)) return;
 
             if (result.StoppedManually || token.IsCancellationRequested)
             {
-                FinishRun(true, true, exitCode, L.T("Launch.Log.Real.Stopped", "游戏已停止"), _stopwatch.Elapsed);
+                FinishRun(true, true, exitCode, L.T("Launch.Log.Real.Stopped", "游戏已停止"), _stopwatch.Elapsed, runGeneration);
                 return;
             }
 
@@ -537,7 +601,7 @@ public sealed class LaunchProgress
             {
                 MarkStage("process", L.T("Launch.Detail.ProcessExit", "游戏进程已退出"));
                 MarkStage("window", L.T("Launch.Detail.WindowClosed", "游戏窗口已正常关闭"));
-                Complete(0, L.T("Launch.Log.Real.Exited", "游戏已正常退出"));
+                CompleteCore(0, L.T("Launch.Log.Real.Exited", "游戏已正常退出"), runGeneration);
                 return;
             }
 
@@ -551,26 +615,40 @@ public sealed class LaunchProgress
                 _ => L.T("Launch.Detail.ProcessCrash", "游戏进程异常退出（exit {0}）", exitCode),
             };
             MarkStage("process", stageDetail);
-            FailStage("window", crashSummary, exitCode);
+            FailStageCore("window", crashSummary, exitCode, runGeneration);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            FinishRun(false, true, null, L.T("Launch.Status.Cancelled", "启动已取消"), TimeSpan.Zero);
+            FinishRun(false, true, null, L.T("Launch.Status.Cancelled", "启动已取消"), TimeSpan.Zero, runGeneration);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e)
         {
+            // 这里也包括与本次启动取消令牌无关的 OperationCanceledException
+            // （例如账号令牌刷新、插件钩子或外部 HTTP 的内部超时）。
+            // 旧实现的过滤器把它排除在外，异常直接漏出 RunRealAsync：阶段永远停在「进行中」、
+            // 启动器一直显示忙，既没有失败弹窗也无法再次启动。除 token 明确取消外，任何异常都必须落成一次失败收尾。
+            if (!IsCurrentRun(runGeneration)) return;
             WriteLog(LaunchLogLevel.Error, L.T("Launch.Log.Real.Failed", "[launcher] 启动失败：{0}", e.Message));
-            FailStage(ResolveFailingStage(), e.Message);
+            FailStageCore(ResolveFailingStage(), e.Message, null, runGeneration);
         }
     }
 
-    private void HandleGameOutput(string line, bool isError)
+    private void HandleGameOutput(string line, bool isError, long runGeneration)
     {
+        // 进程被停止 / 取消后仍可能有已排队的输出到达：此时这一轮已结束，绝不能再把它判成「窗口就绪」，
+        // 否则 LaunchController 会被 WindowReady 重新拉回 Running 并卡在「停止游戏」状态。
+        // 新一轮启动开始后，上一轮进程残留的输出同样按运行代号丢弃。
+        lock (_sync)
+        {
+            if (!_running || runGeneration != _runGeneration) return;
+        }
+
         WriteLog(isError ? LaunchLogLevel.Error : LaunchLogLevel.Info, line);
 
         bool justReady = false;
         lock (_sync)
         {
+            if (!_running || runGeneration != _runGeneration) return;
             if (!_windowReady)
             {
                 foreach (string hint in WindowReadyHints)
@@ -584,13 +662,17 @@ public sealed class LaunchProgress
                 }
             }
         }
-        if (!justReady) return;
+        if (!justReady || !IsCurrentRun(runGeneration)) return;
 
         MarkStage("process", L.T("Launch.Detail.ProcessStart", "Java 进程已启动"));
         MarkStage("window", L.T("Launch.Detail.WindowReady", "游戏窗口已就绪（检测到渲染线程输出）"));
         WriteLog(LaunchLogLevel.Success, L.T("Launch.Log.Real.WindowReady", "[launcher] 检测到游戏渲染线程输出，窗口已就绪"));
         WindowReady?.Invoke();
     }
+
+    /// <summary>测试接缝：按运行代号投递一行游戏输出（走完整的阶段推断 / WindowReady 路径）。</summary>
+    internal void HandleSimulatedGameOutput(long runGeneration, string line, bool isError = false)
+        => HandleGameOutput(line, isError, runGeneration);
 
     private async Task PrepareRescueSnapshotAsync(MinecraftLaunchOptions options, CancellationToken token)
     {
@@ -740,6 +822,15 @@ public sealed class LaunchProgress
         return running?.Id ?? "verify";
     }
 
+    /// <summary>本轮是否仍是当前运行中的那一轮（未被取消、停止或被新一轮 ResetForRun 取代）。</summary>
+    private bool IsCurrentRun(long? runGeneration)
+    {
+        lock (_sync)
+        {
+            return _running && (runGeneration is null || runGeneration.Value == _runGeneration);
+        }
+    }
+
     private void AppendLogTail(string text)
     {
         _logTail.Append(text).Append('\n');
@@ -766,6 +857,7 @@ public sealed class LaunchProgress
         {
             _cts = cts;
             _running = true;
+            _runGeneration++;
             _windowReady = false;
             _lastDuration = TimeSpan.Zero;
             _stopwatch.Restart();
@@ -838,12 +930,15 @@ public sealed class LaunchProgress
         });
     }
 
-    private void FinishRun(bool success, bool cancelled, int? exitCode, string message, TimeSpan duration)
+    private void FinishRun(bool success, bool cancelled, int? exitCode, string message, TimeSpan duration,
+        long? runGeneration = null)
     {
         TimeSpan total;
         lock (_sync)
         {
             if (!_running) return;
+            // 带运行代号的收尾只允许作用于发起它的那一轮；上一轮迟到的回调直接作废。
+            if (runGeneration is { } expected && expected != _runGeneration) return;
             _running = false;
             _lastDuration = duration > TimeSpan.Zero ? duration : _stopwatch.Elapsed;
             _stopwatch.Stop();
@@ -1021,7 +1116,11 @@ internal static class LaunchRequestResolver
             string versionsRoot = Path.Combine(root, "versions");
             if (!Directory.Exists(versionsRoot)) return null;
 
-            string selectedId = LocalSettings.Current.SelectedInstanceId;
+            // 用 GameState 的实时选择：开始栏 / 小组件 / 下载页安装后选中实例都走 SetVersion（同时写入 LocalSettings）；
+            // ApplyInstanceSnapshots 的兜底选中只写 GameState。只读 LocalSettings 会拉起旧实例。
+            string selectedId = GameState.HasSelectedVersion
+                ? GameState.SelectedVersion.Trim()
+                : (LocalSettings.Current.SelectedInstanceId ?? string.Empty).Trim();
             List<string> candidateIds = [];
             foreach (string directory in Directory.GetDirectories(versionsRoot))
             {

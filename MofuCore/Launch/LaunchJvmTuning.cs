@@ -9,10 +9,19 @@ public sealed record LaunchJvmRuntimeInfo(string VersionString, int MajorVersion
 {
     public static LaunchJvmRuntimeInfo Unknown { get; } = new(string.Empty, 0, string.Empty, 0);
 
-    /// <summary>已知是 32 位；架构未知时按 64 位保守处理（不追加 -Xss1m，也不加 64 位专用参数）。</summary>
+    /// <summary>
+    /// 已知是 32 位（仅 JavaPathSearch 输出含 "32-bit" 时才为 x86）。Java 8 的 32 位 Client VM
+    /// 只打印 "Client VM"，没有 "32-bit"/"x86_64" 字样，探测结果是空架构。
+    /// </summary>
     public bool Is32Bit => string.Equals(Architecture, "x86", StringComparison.OrdinalIgnoreCase);
 
-    public bool Is64Bit => !Is32Bit;
+    /// <summary>
+    /// 明确识别为 64 位架构时才为 true（x64 / amd64 / x86_64 / aarch64 / arm64）。
+    /// 架构未知时按「既非已知 32 位也非已知 64 位」保守处理：不追加 -Xss1m，也不追加
+    /// ReservedCodeCacheSize=400M / NonNMethodCodeHeapSize 等 64 位大内存 JIT 参数——
+    /// 否则 32 位 Java 8（探测结果为空架构）会被当成 64 位，在 32 位 JVM 上塞入 400M 代码缓存档。
+    /// </summary>
+    public bool Is64Bit => Architecture.ToLowerInvariant() is "x64" or "amd64" or "x86_64" or "aarch64" or "arm64";
 
     /// <summary>HMCL 的 is64Bit 判断：System.getProperty("os.arch") 为 x86 才算 32 位；这里的 x64/amd64/x86_64 都算 64 位。</summary>
     public bool IsX64 => string.Equals(Architecture, "x64", StringComparison.OrdinalIgnoreCase) ||

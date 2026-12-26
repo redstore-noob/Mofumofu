@@ -503,11 +503,12 @@ public static class MinecraftRuleEvaluator
         try
         {
             // os.version 来自外部 version JSON，是任意正则：必须带超时防病态回溯卡死规则评估。
-            // 与 HMCL 一致，用纯数字版本号（如 10.0.19045.0）匹配；VersionString 带
-            // "Microsoft Windows NT " 前缀，会让 "^10\." 这类规则永远命中不了。
-            // HMCL 用 Matcher.matches()：必须整串匹配（"^10\." 能命中 "10.0.19045.0"，
-            // 而 "10\." 不算命中），这里用 \A(?:...)\z 复刻。
-            return Regex.IsMatch(currentVersion ?? string.Empty, FullMatchPattern(pattern),
+            // 与官方启动器一致，用纯数字版本号（如 10.0.19045.0）并按正则「查找」语义匹配。
+            // 真实 Mojang 清单（1.13–1.19.4，以及 HMCL Arguments.DEFAULT_JVM_ARGUMENTS）用
+            // "^10\\." 表示 Windows 10+；而真实版本号是 "10.0.19045.0"（Windows 11 也是 10.0.x），
+            // 整串匹配永远不命中，会让 -Dos.name=Windows 10 / -Dos.version=10.0 在 1.13–1.19.4 上丢失。
+            // 前置 ^ 仍然锚定开头，所以只匹配前缀（10.0.x）；不带锚点的模式按正则常规做子串查找。
+            return Regex.IsMatch(currentVersion ?? string.Empty, pattern,
                 RegexOptions.None, TimeSpan.FromMilliseconds(200));
         }
         catch (Exception e) when (e is ArgumentException or RegexMatchTimeoutException)

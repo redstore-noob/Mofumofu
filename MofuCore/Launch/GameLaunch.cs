@@ -1165,6 +1165,9 @@ public sealed class MinecraftArgumentBuilder
         "-cp", "-classpath", "-p", "--add-opens", "--add-exports", "--add-reads", "--add-modules",
         "--upgrade-module-path", "--module-path", "--patch-module", "--enable-preview",
         "--enable-native-access", "--enable-native-access=", "--illegal-access=",
+        // 真实 Mojang 26.1–26.2 清单在顶层直接写 --sun-misc-unsafe-memory-access=allow（Java 24/25 的 JDK 迁移开关，非代码执行参数）。
+        // 不在白名单里会让版本自带的 JVM 参数被 fail-closed 拒绝，26.1/26.2 直接无法启动。
+        "--sun-misc-unsafe-memory-access",
         "-verbose:", "-ea", "-da", "-esa", "-dsa",
         "-client", "-server", "-d64", "-showversion", "-version",
     ];

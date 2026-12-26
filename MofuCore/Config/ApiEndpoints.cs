@@ -22,6 +22,12 @@ public static class ApiEndpoints
 
     public const string NeoForgeMaven = "https://maven.neoforged.net/releases";
 
+    /// <summary>Legacy Fabric 元数据（profile 与版本列表）。</summary>
+    public const string LegacyFabricMeta = "https://meta.legacyfabric.net";
+
+    /// <summary>Legacy Fabric 官方 Maven；其 profile 的 net.legacyfabric:intermediary 指向这里。</summary>
+    public const string LegacyFabricMaven = "https://maven.legacyfabric.net";
+
     public const string BmclApi = "https://bmclapi2.bangbang93.com";
 
     /// <summary>Maven Central 官方地址；部分加载器 / 第三方库的 version JSON 会直接引用这里。</summary>
