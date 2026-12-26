@@ -78,6 +78,33 @@
             <Setter Property="FontSize" Value="10.5" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
+        <Style Selector="Border.servers-error">
+            <Setter Property="Background" Value="{DynamicResource NekoDangerSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoDangerBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
+            <Setter Property="Padding" Value="12,9" />
+        </Style>
+        <Style Selector="Border.server-icon">
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconContainer}" />
+            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+        <Style Selector="ListBox.saved-servers">
+            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
+            <Setter Property="Padding" Value="4" />
+        </Style>
+        <Style Selector="ListBox.saved-servers ListBoxItem">
+            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="Margin" Value="0,1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeListItem}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
     </UserControl.Styles>
 
     <Grid RowDefinitions="Auto,*">
@@ -253,6 +280,136 @@
                             </neko:NekoCard>
                         </TabItem>
                     </neko:NekoTabControl>
+
+                    <!-- 已保存的服务器：当前实例的 servers.dat；选中行可编辑、删除、Ping 或直接启动进入 -->
+                    <neko:NekoCard x:Name="SavedServersCard" CornerRadius="{DynamicResource ShapeCard}" Padding="20">
+                        <StackPanel Spacing="11">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <neko:IconParkIcon Kind="IconFluentServer" Width="15" Height="15" />
+                                    <TextBlock Text="{DynamicResource L.Online.Servers.Title}" Classes="section-title" VerticalAlignment="Center" />
+                                    <Border Classes="chip" Padding="9,3" VerticalAlignment="Center">
+                                        <TextBlock x:Name="SavedServersInstanceText" Classes="badge-text" Foreground="{DynamicResource NekoMutedBrush}" TextTrimming="CharacterEllipsis" MaxWidth="280" />
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <TextBlock x:Name="SavedServersCountText" Classes="caption" VerticalAlignment="Center" />
+                                    <Button x:Name="SavedServersReloadButton" Classes="ghost" Height="32" Padding="10,0" Click="OnReloadSavedServersClick" ToolTip.Tip="{DynamicResource L.Online.Servers.ReloadTip}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <neko:IconParkIcon Kind="IconFluentArrowClockwise" Width="12" Height="12" />
+                                            <TextBlock Text="{DynamicResource L.Online.Servers.Reload}" FontSize="11.5" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+
+                            <Border x:Name="SavedServersErrorPanel" Classes="servers-error" IsVisible="False">
+                                <StackPanel Spacing="3">
+                                    <TextBlock x:Name="SavedServersErrorTitle" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource NekoDangerBrush}" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="SavedServersErrorDetail" Classes="caption" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock x:Name="SavedServersEmptyText" Classes="caption" TextWrapping="Wrap" IsVisible="False" />
+
+                            <ListBox x:Name="SavedServersList" Classes="saved-servers"
+                                     IsVisible="False" MaxHeight="188"
+                                     SelectionChanged="OnSavedServerSelectionChanged">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                            <Border Classes="server-icon" VerticalAlignment="Center">
+                                                <Grid>
+                                                    <neko:IconParkIcon Kind="IconFluentServer" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding ShowDefaultIcon}" />
+                                                    <Image Source="{Binding Icon}" Width="32" Height="32" Stretch="UniformToFill" IsVisible="{Binding HasIcon}" />
+                                                </Grid>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="320" VerticalAlignment="Center" />
+                                                    <Border Classes="chip" Padding="7,1" VerticalAlignment="Center" IsVisible="{Binding ShowPackPolicyBadge}">
+                                                        <TextBlock Text="{Binding PackPolicyBadge}" FontSize="10" Foreground="{DynamicResource NekoMutedBrush}" />
+                                                    </Border>
+                                                    <Border Classes="chip" Padding="7,1" VerticalAlignment="Center" IsVisible="{Binding ShowHiddenBadge}">
+                                                        <TextBlock Text="{Binding HiddenBadge}" FontSize="10" Foreground="{DynamicResource NekoWarningBrush}" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Address}" Classes="caption" FontFamily="{DynamicResource NekoMonoFontFamily}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <Button Grid.Column="2" Classes="icon" Width="28" Height="28" VerticalAlignment="Center"
+                                                    ToolTip.Tip="{DynamicResource L.Online.Servers.DeleteTip}"
+                                                    IsEnabled="{Binding CanEdit}"
+                                                    Click="OnSavedServerDeleteClick">
+                                                <neko:IconParkIcon Kind="IconClose" Width="12" Height="12" />
+                                            </Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+
+                            <Border x:Name="SavedServersConfirmPanel" Background="{DynamicResource NekoDangerSoftBrush}" BorderBrush="{DynamicResource NekoDangerBrush}" BorderThickness="1" CornerRadius="{DynamicResource ShapeCard}" Padding="12,8" IsVisible="False">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                    <TextBlock x:Name="SavedServersConfirmText" Classes="caption" Foreground="{DynamicResource NekoTextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    <Button x:Name="CancelDeleteServerButton" Grid.Column="1" Classes="ghost" Height="30" Padding="12,0" VerticalAlignment="Center" Click="OnCancelDeleteServerClick">
+                                        <TextBlock Text="{DynamicResource L.Common.Cancel}" FontSize="11.5" />
+                                    </Button>
+                                    <Button x:Name="ConfirmDeleteServerButton" Grid.Column="2" Classes="danger" Height="30" Padding="12,0" VerticalAlignment="Center" Click="OnConfirmDeleteServerClick">
+                                        <TextBlock Text="{DynamicResource L.Online.Servers.Delete}" FontSize="11.5" />
+                                    </Button>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="divider" />
+
+                            <!-- 添加 / 编辑共用一个表单：选中列表行即进入编辑，点「新建」取消选中回到添加模式 -->
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <TextBlock x:Name="SavedServersFormTitle" Classes="field-label" VerticalAlignment="Center" Text="{DynamicResource L.Online.Servers.AddTitle}" />
+                                <Button x:Name="SavedServerCancelEditButton" Grid.Column="1" Classes="ghost" Height="28" Padding="10,0" Click="OnCancelEditServerClick" IsVisible="False">
+                                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                        <neko:IconParkIcon Kind="IconPlus" Width="11" Height="11" />
+                                        <TextBlock Text="{DynamicResource L.Online.Servers.New}" FontSize="11" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                            <Grid x:Name="SavedServerForm" ColumnDefinitions="*,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="6">
+                                <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
+                                    <TextBlock Text="{DynamicResource L.Online.Servers.Name}" Classes="stat-label" />
+                                    <TextBox x:Name="SavedServerNameBox" Height="34" MaxLength="32" PlaceholderText="{DynamicResource L.Online.Servers.NamePlaceholder}" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="0" Grid.Column="1" Spacing="4">
+                                    <TextBlock Text="{DynamicResource L.Online.Servers.Address}" Classes="stat-label" />
+                                    <TextBox x:Name="SavedServerAddressBox" Height="34" PlaceholderText="{DynamicResource L.Online.Servers.AddressPlaceholder}" />
+                                </StackPanel>
+                                <StackPanel Grid.Row="0" Grid.Column="2" Spacing="4" MinWidth="168">
+                                    <TextBlock Text="{DynamicResource L.Online.Servers.PackPolicy}" Classes="stat-label" />
+                                    <ComboBox x:Name="SavedServerPackCombo" Height="34" HorizontalAlignment="Stretch" SelectedIndex="0">
+                                        <ComboBoxItem Content="{DynamicResource L.Online.Servers.PackPolicy.Prompt}" />
+                                        <ComboBoxItem Content="{DynamicResource L.Online.Servers.PackPolicy.Enabled}" />
+                                        <ComboBoxItem Content="{DynamicResource L.Online.Servers.PackPolicy.Disabled}" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <TextBlock x:Name="SavedServerFormError" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Classes="caption" Foreground="{DynamicResource NekoDangerBrush}" TextWrapping="Wrap" IsVisible="False" />
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Button x:Name="SavedServerPingButton" Classes="ghost" Height="32" Padding="12,0" Click="OnPingSavedServerClick" IsEnabled="False" ToolTip.Tip="{DynamicResource L.Online.Servers.PingTip}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <neko:IconParkIcon Kind="IconNetwork" Width="12" Height="12" />
+                                            <TextBlock Text="{DynamicResource L.Online.Servers.Ping}" FontSize="11.5" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="SavedServerJoinButton" Classes="primary" Height="32" Padding="14,0" Click="OnJoinSavedServerClick" IsEnabled="False" ToolTip.Tip="{DynamicResource L.Online.Servers.JoinTip}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <neko:IconParkIcon Kind="IconPlay" Width="12" Height="12" />
+                                            <TextBlock Text="{DynamicResource L.Online.Servers.Join}" FontSize="11.5" FontWeight="SemiBold" />
+                                        </StackPanel>
+                                    </Button>
+                                    <TextBlock x:Name="SavedServerPingText" Classes="caption" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="320" />
+                                </StackPanel>
+                                <Button x:Name="SavedServerSubmitButton" Grid.Column="1" Classes="primary" Height="34" Padding="18,0" VerticalAlignment="Center" Click="OnSubmitSavedServerClick" Content="{DynamicResource L.Common.Add}" />
+                            </Grid>
+                        </StackPanel>
+                    </neko:NekoCard>
 
                     <!-- 服务与设置：横跨整行，内部左右并排，不再是侧栏 -->
                     <neko:NekoCard x:Name="SettingsPanel" CornerRadius="{DynamicResource ShapeCard}" Padding="20">
