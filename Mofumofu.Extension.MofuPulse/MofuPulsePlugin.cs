@@ -19,6 +19,7 @@ public sealed class MofuPulsePlugin : IMofuPlugin
 {
     private IPluginContext _context = null!;
     private IDisposable? _widget;
+    private bool _themeSubscribed;
 
     public string Name => "Mofu 面板示例";
 
@@ -144,7 +145,18 @@ public sealed class MofuPulsePlugin : IMofuPlugin
                     Ui.Text("当前主题色 " + _context.UI.Theme.AccentHex, tone: _context.UI.Theme.AccentHex),
                     Ui.Toggle("跟随主题切换提示", true, on =>
                     {
-                        if (on) _context.UI.Theme.Changed += OnThemeChanged;
+                        // 订阅只保留一份：页面每次重建 / 反复开关都 += 会让主题切换提示重复弹出。
+                        if (on)
+                        {
+                            if (_themeSubscribed) return;
+                            _themeSubscribed = true;
+                            _context.UI.Theme.Changed += OnThemeChanged;
+                        }
+                        else if (_themeSubscribed)
+                        {
+                            _themeSubscribed = false;
+                            _context.UI.Theme.Changed -= OnThemeChanged;
+                        }
                     })),
                 Ui.Progress(100, 240),
                 Ui.Muted("图标库共 " + _context.UI.Icons.All.Count.ToString(CultureInfo.InvariantCulture) + " 个内置图标")));

@@ -13,14 +13,47 @@ internal sealed class CallbackRegistry
 {
     private const int MaxCallbacks = 50_000;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Action<CallbackArgs>> _handlers = new();
+    // 登记顺序：达到上限时淘汰最旧的（通常是早已重建掉的旧界面回调或一次性的弹窗/编辑回调），
+    // 而不是抛异常让之后所有界面构建永久失败。撤销时 O(1) 从链表和字典同时移除，不留垃圾。
+    private readonly LinkedList<string> _order = new();
+    private readonly Dictionary<string, LinkedListNode<string>> _nodes = new();
+    private readonly object _gate = new();
     private long _next;
 
     public string Register(Action<CallbackArgs> handler)
     {
-        if (_handlers.Count >= MaxCallbacks) throw new InvalidOperationException("回调数量超过上限。");
-        string id = "cb" + Interlocked.Increment(ref _next);
-        _handlers[id] = handler;
+        string id;
+        lock (_gate)
+        {
+            while (_handlers.Count >= MaxCallbacks && _order.First is { } oldest)
+            {
+                _order.RemoveFirst();
+                _handlers.TryRemove(oldest.Value, out _);
+                _nodes.Remove(oldest.Value);
+            }
+            id = "cb" + Interlocked.Increment(ref _next);
+            _handlers[id] = handler;
+            _nodes[id] = _order.AddLast(id);
+        }
         return id;
+    }
+
+    public void Unregister(string? id)
+    {
+        if (string.IsNullOrEmpty(id)) return;
+        lock (_gate)
+        {
+            if (_nodes.Remove(id, out LinkedListNode<string>? node))
+            {
+                _order.Remove(node);
+            }
+            _handlers.TryRemove(id, out _);
+        }
+    }
+
+    public int Count
+    {
+        get { lock (_gate) return _handlers.Count; }
     }
 
     public void Invoke(string id, string? text, bool? flag)
@@ -46,6 +79,9 @@ internal sealed class PluginWorker
     private readonly object _factoriesGate = new();
     private readonly Dictionary<string, Func<UiNode>> _factories = new();
     private readonly Dictionary<string, Func<WidgetLayoutContext, UiNode>> _responsiveFactories = new();
+    private readonly object _scopesGate = new();
+    // 句柄 → 当前这一轮界面构建绑定出去的回调 id；下次重建或撤销句柄时整批回收。
+    private readonly Dictionary<string, List<string>> _handleCallbacks = new(StringComparer.Ordinal);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Action<JsonElement>> _progress = new();
     private long _nextHandle;
     private long _nextProgress;
@@ -92,6 +128,8 @@ internal sealed class PluginWorker
 
     public string RegisterCallback(Action<CallbackArgs> handler) => _callbacks.Register(handler);
 
+    public void UnregisterCallback(string? callbackId) => _callbacks.Unregister(callbackId);
+
     public void RegisterFactory(string handle, Func<UiNode> factory)
     {
         lock (_factoriesGate) _factories[handle] = factory;
@@ -102,41 +140,97 @@ internal sealed class PluginWorker
         lock (_factoriesGate) _responsiveFactories[handle] = factory;
     }
 
-    /// <summary>把节点树里的委托换成回调标识，并限制树的深度与节点数；返回的树只含纯数据。</summary>
-    public UiNode Bind(UiNode root)
+    /// <summary>
+    /// 句柄即将重建界面：先撤销上一轮构建登记的全部回调，避免每次重建都在工作进程里永久累积。
+    /// 必须在调用工厂 / Bind 之前调用。
+    /// </summary>
+    public void BeginBuildScope(string handle)
+    {
+        if (string.IsNullOrEmpty(handle)) return;
+        List<string>? previous;
+        lock (_scopesGate) _handleCallbacks.Remove(handle, out previous);
+        if (previous is not null)
+        {
+            foreach (string id in previous) _callbacks.Unregister(id);
+        }
+    }
+
+    /// <summary>句柄被插件撤销（Dispose）或登记失败时回收它的界面工厂与全部回调。</summary>
+    public void ReleaseHandle(string handle)
+    {
+        if (string.IsNullOrEmpty(handle)) return;
+        BeginBuildScope(handle);
+        lock (_factoriesGate)
+        {
+            _factories.Remove(handle);
+            _responsiveFactories.Remove(handle);
+        }
+    }
+
+    /// <summary>
+    /// 把节点树里的委托换成回调标识，并限制树的深度与节点数；返回的树只含纯数据。
+    /// <paramref name="scope"/> 非空时（界面工厂 / 长期注册的资源）回调归属该句柄，重建或撤销时可整批回收；
+    /// 为空时是一次性绑定（弹窗 / 编辑内容），仅在注册表达到上限时按最旧优先淘汰。
+    /// </summary>
+    public UiNode Bind(UiNode root, string? scope = null)
     {
         if (root is null) throw new ArgumentNullException(nameof(root));
 
         int count = 0;
+        List<string>? registered = scope is null ? null : new List<string>();
         var stack = new Stack<(UiNode Node, int Depth)>();
         stack.Push((root, 1));
-        while (stack.Count > 0)
+        try
         {
-            (UiNode node, int depth) = stack.Pop();
-            if (depth > MaxUiDepth) throw new InvalidOperationException("界面节点树嵌套过深。");
-            if (++count > MaxUiNodes) throw new InvalidOperationException("界面节点数量超过上限。");
-
-            if (node.OnClick is { } onClick)
+            while (stack.Count > 0)
             {
-                node.Callback = _callbacks.Register(_ => onClick());
-            }
+                (UiNode node, int depth) = stack.Pop();
+                if (depth > MaxUiDepth) throw new InvalidOperationException("界面节点树嵌套过深。");
+                if (++count > MaxUiNodes) throw new InvalidOperationException("界面节点数量超过上限。");
 
-            if (node.OnTextChanged is { } onTextChanged)
-            {
-                node.Callback = _callbacks.Register(args => onTextChanged(args.Text ?? string.Empty));
-            }
-
-            if (node.OnToggled is { } onToggled)
-            {
-                node.Callback = _callbacks.Register(args => onToggled(args.Flag ?? false));
-            }
-
-            if (node.Children is { } children)
-            {
-                foreach (UiNode child in children)
+                // 只绑定该节点类型真正会触发的委托：旧实现把三个委托都注册上去，后者覆盖 Callback，
+                // 前者永远不会被调用却永久占着注册表。
+                string? id = node.Type switch
                 {
-                    if (child is not null) stack.Push((child, depth + 1));
+                    UiNodeTypes.Input when node.OnTextChanged is { } onTextChanged =>
+                        _callbacks.Register(args => onTextChanged(args.Text ?? string.Empty)),
+                    UiNodeTypes.Toggle when node.OnToggled is { } onToggled =>
+                        _callbacks.Register(args => onToggled(args.Flag ?? false)),
+                    UiNodeTypes.Input or UiNodeTypes.Toggle => null,
+                    _ when node.OnClick is { } onClick => _callbacks.Register(_ => onClick()),
+                    _ => null,
+                };
+                if (id is not null)
+                {
+                    node.Callback = id;
+                    registered?.Add(id);
                 }
+
+                if (node.Children is { } children)
+                {
+                    foreach (UiNode child in children)
+                    {
+                        if (child is not null) stack.Push((child, depth + 1));
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // 构建失败（超深 / 超节点 / 委托异常）：本次已登记的回调全部回滚，不能留在注册表里。
+            if (registered is not null)
+            {
+                foreach (string id in registered) _callbacks.Unregister(id);
+            }
+            throw;
+        }
+
+        if (scope is not null && registered is { Count: > 0 })
+        {
+            lock (_scopesGate)
+            {
+                if (_handleCallbacks.TryGetValue(scope, out List<string>? existing)) existing.AddRange(registered);
+                else _handleCallbacks[scope] = registered;
             }
         }
 
@@ -183,7 +277,7 @@ internal sealed class PluginWorker
         {
             string directory = Path.GetFullPath(args.PluginDirectory);
             string? dllPath = ResolveDllPath(directory);
-            if (dllPath is null) return new RpcPluginInitResult { Accepted = false, Error = "插件目录里没有 DLL" };
+            if (dllPath is null) return new RpcPluginInitResult { Accepted = false, Error = "插件目录里没有可加载的插件程序集（缺少 extension.dll，且没有 DLL 声明 IMofuPlugin 实现）" };
 
             var alc = new PluginAssemblyLoadContext(args.Id, directory);
             Assembly assembly = alc.LoadFromAssemblyPath(Path.GetFullPath(dllPath));
@@ -232,21 +326,9 @@ internal sealed class PluginWorker
         }
     }
 
-    private static string? ResolveDllPath(string directory)
-    {
-        string preferred = Path.Combine(directory, "extension.dll");
-        if (File.Exists(preferred)) return preferred;
-
-        try
-        {
-            return Directory.GetFiles(directory, "*.dll")
-                .FirstOrDefault(path => Path.GetFileName(path).Equals("extension.dll", StringComparison.OrdinalIgnoreCase) == false);
-        }
-        catch
-        {
-            return null;
-        }
-    }
+    // 与宿主 PluginManager.ResolveDllPath 共用 PluginProtocol 里的同一套规则：
+    // 优先 extension.dll；否则只选元数据里确实实现 IMofuPlugin 的 DLL，跳过依赖 / 框架程序集。
+    private static string? ResolveDllPath(string directory) => PluginAssemblyResolver.Resolve(directory);
 
     private static Type? FindPluginEntry(Assembly assembly)
     {
@@ -268,20 +350,22 @@ internal sealed class PluginWorker
                 lock (_factoriesGate) _responsiveFactories.TryGetValue(args.Handle, out factory);
                 if (factory is null) return new RpcUiBuildResult { Error = "未找到界面工厂" };
 
+                BeginBuildScope(args.Handle);
                 var layout = new WidgetLayoutContext(
                     args.Width ?? 1,
                     args.Height ?? 1,
                     (WidgetBreakpoint)Math.Clamp(args.Breakpoint ?? (int)WidgetBreakpoint.Medium, 0, 2));
                 UiNode? node = factory(layout);
-                return new RpcUiBuildResult { Node = node is null ? null : Bind(node) };
+                return new RpcUiBuildResult { Node = node is null ? null : Bind(node, args.Handle) };
             }
 
             Func<UiNode>? plain;
             lock (_factoriesGate) _factories.TryGetValue(args.Handle, out plain);
             if (plain is null) return new RpcUiBuildResult { Error = "未找到界面工厂" };
 
+            BeginBuildScope(args.Handle);
             UiNode? built = plain();
-            return new RpcUiBuildResult { Node = built is null ? null : Bind(built) };
+            return new RpcUiBuildResult { Node = built is null ? null : Bind(built, args.Handle) };
         }
         catch (Exception error)
         {

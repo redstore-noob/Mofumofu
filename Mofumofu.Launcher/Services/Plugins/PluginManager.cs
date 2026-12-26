@@ -476,7 +476,7 @@ public static class PluginManager
             if (dllPath is null)
             {
                 runtime.State = PluginRuntimeState.Broken;
-                runtime.Error = "插件目录里没有 DLL";
+                runtime.Error = "插件目录里没有可加载的插件程序集（缺少 extension.dll，且没有 DLL 声明 IMofuPlugin 实现）";
                 return;
             }
 
@@ -637,11 +637,13 @@ public static class PluginManager
         return declared.Minor < HostApiVersion.Minor || declared.Build <= HostApiVersion.Build;
     }
 
-    internal static string? ResolveDllPath(PluginManifest manifest) =>
-        File.Exists(manifest.DllPath)
-            ? manifest.DllPath
-            : Directory.GetFiles(manifest.Directory, "*.dll")
-                .FirstOrDefault(path => Path.GetFileName(path).Equals("extension.dll", StringComparison.OrdinalIgnoreCase) == false);
+    internal static string? ResolveDllPath(PluginManifest manifest)
+    {
+        if (File.Exists(manifest.DllPath)) return manifest.DllPath;
+        // 与工作进程 PluginWorker.ResolveDllPath 共用同一套规则（PluginProtocol 的 PluginAssemblyResolver），
+        // 只接受元数据里确实实现 IMofuPlugin 的 DLL，不能按文件名把依赖 DLL 当插件主程序集。
+        return PluginAssemblyResolver.Resolve(manifest.Directory);
+    }
 
     public static void Unload(string pluginId)
     {

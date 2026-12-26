@@ -344,7 +344,39 @@ internal sealed class PluginSession : IDisposable
 
     private void AddHandle(string handle, IDisposable registration)
     {
-        lock (_gate) _handles[handle] = registration;
+        bool duplicate;
+        lock (_gate)
+        {
+            if (_handles.ContainsKey(handle))
+            {
+                duplicate = true;
+            }
+            else
+            {
+                _handles[handle] = registration;
+                duplicate = false;
+            }
+        }
+
+        if (!duplicate) return;
+
+        // 重复句柄不能静默覆盖：被覆盖的旧注册会脱离 _handles 的回收列表，插件卸载 / 重登后仍留在宿主里
+        //（例如 Styles 永久挂在 App.Styles 上）。撤销这次刚创建的新注册并把错误回传插件。
+        void Release()
+        {
+            try { registration.Dispose(); }
+            catch (Exception error) { PluginLog.Host($"撤销 {_pluginId} 重复句柄 {handle} 的注册失败：{error.Message}"); }
+        }
+        try
+        {
+            if (!PluginUiDispatch.HasApplication || Dispatcher.UIThread.CheckAccess()) Release();
+            else Dispatcher.UIThread.Post(Release);
+        }
+        catch
+        {
+            Release();
+        }
+        throw new InvalidOperationException("句柄已被占用：" + handle);
     }
 
     private void AddSessionRegistration(IDisposable registration)
@@ -496,10 +528,16 @@ internal sealed class PluginSession : IDisposable
                     return null;
 
                 case PluginHostApi.IconHas:
-                    return IsKnownIcon(Req<RpcKindArgs>(parameters).Kind);
+                {
+                    string kind = Req<RpcKindArgs>(parameters).Kind;
+                    // IconParkGlyphs 里的 Geometry 是线程亲和的 Avalonia 对象：静态构造归属首次访问的线程。
+                    // RPC 请求跑在线程池线程上，必须回到 UI 线程查表，避免把整份图标缓存归属到后台线程。
+                    return await OnUiAsync(() => IsKnownIcon(kind)).ConfigureAwait(false);
+                }
 
                 case PluginHostApi.IconKinds:
-                    return IconParkGlyphs.ByKey.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray();
+                    return await OnUiAsync(() =>
+                        IconParkGlyphs.ByKey.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray()).ConfigureAwait(false);
 
                 case PluginHostApi.PopupToast:
                 {

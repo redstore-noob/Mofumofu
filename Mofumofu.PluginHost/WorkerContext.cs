@@ -86,9 +86,28 @@ internal sealed class WorkerContext : IPluginContext
     internal void RequestSyncVoid(string method, object? args = null) =>
         RequestRawAsync(method, args).GetAwaiter().GetResult();
 
-    internal UiNode Bind(UiNode node) => _worker.Bind(node);
+    /// <summary>登记句柄的宿主请求失败时（权限不足 / 参数被拒 / 连接断开）回收本地工厂与回调，不能把它们留在注册表里。</summary>
+    internal void RegisterHandleOrRelease(string handle, string method, object? args, string? extraCallback = null)
+    {
+        try
+        {
+            RequestSyncVoid(method, args);
+        }
+        catch
+        {
+            _worker.ReleaseHandle(handle);
+            if (extraCallback is not null) _worker.UnregisterCallback(extraCallback);
+            throw;
+        }
+    }
+
+    internal UiNode Bind(UiNode node, string? scope = null) => _worker.Bind(node, scope);
 
     internal string RegisterCallback(Action<CallbackArgs> handler) => _worker.RegisterCallback(handler);
+
+    internal void UnregisterCallback(string callbackId) => _worker.UnregisterCallback(callbackId);
+
+    internal void ReleaseHandle(string handle) => _worker.ReleaseHandle(handle);
 
     internal IDisposable TrackHandle(string handle) => new HandleToken(this, handle);
 
@@ -131,6 +150,7 @@ internal sealed class WorkerContext : IPluginContext
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
             try { _owner.RequestSyncVoid(PluginHostApi.Dispose, new RpcHandleArgs { Handle = _handle }); }
             catch { /* 宿主已断开 / 已回收，静默忽略 */ }
+            finally { _owner.ReleaseHandle(_handle); }
         }
     }
 }
@@ -193,7 +213,7 @@ internal sealed class WorkerUi : IUi
             ArgumentNullException.ThrowIfNull(content);
             string handle = _ctx.Worker.NextHandle();
             _ctx.Worker.RegisterFactory(handle, content);
-            _ctx.RequestSyncVoid(PluginHostApi.PagesInject, new RpcPagesInjectArgs
+            _ctx.RegisterHandleOrRelease(handle, PluginHostApi.PagesInject, new RpcPagesInjectArgs
             {
                 PageId = pageId ?? string.Empty,
                 Slot = slot,
@@ -208,10 +228,13 @@ internal sealed class WorkerUi : IUi
             ArgumentNullException.ThrowIfNull(content);
             string handle = _ctx.Worker.NextHandle();
             _ctx.Worker.RegisterFactory(handle, content);
-            _ctx.RequestSyncVoid(PluginHostApi.PagesRegister, new RpcPagesRegisterArgs
+            // 图标只在注册时绑定一次，不属于页面内容工厂的重建批次；若归到页面句柄上，
+            // 首次重建页面内容时的 BeginBuildScope 会把导航图标的回调一并回收。
+            UiNode? boundIcon = icon is null ? null : _ctx.Bind(icon);
+            _ctx.RegisterHandleOrRelease(handle, PluginHostApi.PagesRegister, new RpcPagesRegisterArgs
             {
                 Name = name ?? string.Empty,
-                Icon = icon is null ? null : _ctx.Bind(icon),
+                Icon = boundIcon,
                 IsTool = isTool,
                 Handle = handle,
             });
@@ -223,7 +246,7 @@ internal sealed class WorkerUi : IUi
             ArgumentNullException.ThrowIfNull(content);
             string handle = _ctx.Worker.NextHandle();
             _ctx.Worker.RegisterFactory(handle, content);
-            _ctx.RequestSyncVoid(PluginHostApi.PagesRegisterTool, new RpcPagesRegisterToolArgs
+            _ctx.RegisterHandleOrRelease(handle, PluginHostApi.PagesRegisterTool, new RpcPagesRegisterToolArgs
             {
                 Id = id ?? string.Empty,
                 Title = title ?? string.Empty,
@@ -243,10 +266,11 @@ internal sealed class WorkerUi : IUi
         public IDisposable Add(string id, UiNode content)
         {
             string handle = _ctx.Worker.NextHandle();
-            _ctx.RequestSyncVoid(PluginHostApi.WidgetsAdd, new RpcWidgetsAddArgs
+            UiNode boundContent = _ctx.Bind(content ?? new UiNode(), handle);
+            _ctx.RegisterHandleOrRelease(handle, PluginHostApi.WidgetsAdd, new RpcWidgetsAddArgs
             {
                 Id = id ?? string.Empty,
-                Content = _ctx.Bind(content ?? new UiNode()),
+                Content = boundContent,
                 Handle = handle,
             });
             return _ctx.TrackHandle(handle);
@@ -257,7 +281,7 @@ internal sealed class WorkerUi : IUi
             ArgumentNullException.ThrowIfNull(content);
             string handle = _ctx.Worker.NextHandle();
             _ctx.Worker.RegisterResponsiveFactory(handle, content);
-            _ctx.RequestSyncVoid(PluginHostApi.WidgetsAddResponsive, new RpcWidgetsAddResponsiveArgs
+            _ctx.RegisterHandleOrRelease(handle, PluginHostApi.WidgetsAddResponsive, new RpcWidgetsAddResponsiveArgs
             {
                 Id = id ?? string.Empty,
                 Handle = handle,
@@ -290,13 +314,14 @@ internal sealed class WorkerUi : IUi
             ArgumentNullException.ThrowIfNull(onClick);
             string callbackId = _ctx.RegisterCallback(_ => onClick());
             string handle = _ctx.Worker.NextHandle();
-            _ctx.RequestSyncVoid(PluginHostApi.TaskbarAdd, new RpcTaskbarAddArgs
+            UiNode boundIcon = _ctx.Bind(icon ?? new UiNode(), handle);
+            _ctx.RegisterHandleOrRelease(handle, PluginHostApi.TaskbarAdd, new RpcTaskbarAddArgs
             {
                 Id = id ?? string.Empty,
-                Icon = _ctx.Bind(icon ?? new UiNode()),
+                Icon = boundIcon,
                 CallbackId = callbackId,
                 Handle = handle,
-            });
+            }, callbackId);
             return _ctx.TrackHandle(handle);
         }
 
@@ -314,12 +339,12 @@ internal sealed class WorkerUi : IUi
             ArgumentNullException.ThrowIfNull(onClick);
             string callbackId = _ctx.RegisterCallback(_ => onClick());
             string handle = _ctx.Worker.NextHandle();
-            _ctx.RequestSyncVoid(PluginHostApi.TrayAddMenuItem, new RpcTrayMenuItemArgs
+            _ctx.RegisterHandleOrRelease(handle, PluginHostApi.TrayAddMenuItem, new RpcTrayMenuItemArgs
             {
                 Label = label ?? string.Empty,
                 CallbackId = callbackId,
                 Handle = handle,
-            });
+            }, callbackId);
             return _ctx.TrackHandle(handle);
         }
 
@@ -339,9 +364,10 @@ internal sealed class WorkerUi : IUi
         public IDisposable TakeOver(UiNode content)
         {
             string handle = _ctx.Worker.NextHandle();
-            _ctx.RequestSyncVoid(PluginHostApi.WallpaperTakeOver, new RpcWallpaperArgs
+            UiNode boundContent = _ctx.Bind(content ?? new UiNode(), handle);
+            _ctx.RegisterHandleOrRelease(handle, PluginHostApi.WallpaperTakeOver, new RpcWallpaperArgs
             {
-                Content = _ctx.Bind(content ?? new UiNode()),
+                Content = boundContent,
                 Handle = handle,
             });
             return _ctx.TrackHandle(handle);
