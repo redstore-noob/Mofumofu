@@ -456,7 +456,7 @@ internal static partial class WidgetCards
     public static Control Network() =>
         WidgetChrome.EmptyStateCard(
             "IconFluentGlobe",
-            L.T("Home.Network.EmptyHint", "下载源测速还没有接入真实后端；接入后会在这里显示各源延迟"),
+            L.T("Home.Network.EmptyHint", "下载源测速暂未接入"),
             L.T("Home.Network.Open", "前往下载设置"),
             () => Shell.Go("settings"));
 

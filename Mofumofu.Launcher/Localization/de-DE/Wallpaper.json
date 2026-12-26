@@ -8,7 +8,6 @@
   "Wallpaper.PickImage": "Bild auswählen",
   "Wallpaper.AddImages": "Bilder hinzufügen",
   "Wallpaper.ImageEmpty": "Noch keine Bilder ausgewählt",
-  "Wallpaper.RotateHint": "Bei jedem Start des Launchers wird zum nächsten Bild gewechselt.",
   "Wallpaper.SlideshowEmpty": "Nach dem Hinzufügen von Bildern wechselt die Diashow automatisch im festgelegten Intervall.",
   "Wallpaper.Interval": "Wechselintervall",
   "Wallpaper.Interval.Value": "{0} Sekunden",
@@ -24,8 +23,5 @@
   "Wallpaper.RestoreDefaults": "Standardbilder wiederherstellen",
   "Wallpaper.Current": "Aktuell",
   "Wallpaper.Count": "{0} Hintergrundbilder",
-  "Wallpaper.SlideshowHint": "Wechselt automatisch im festgelegten Intervall.",
-  "Wallpaper.ImageHint": "Zeigt immer das ausgewählte Bild.",
-  "Wallpaper.NoneHint": "Kein Hintergrundbild.",
   "Wallpaper.Error.ImportFailed": "Keine Bilder zum Importieren"
 }

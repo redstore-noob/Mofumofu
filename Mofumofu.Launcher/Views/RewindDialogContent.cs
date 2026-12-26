@@ -311,13 +311,6 @@ public static class RewindDialogContent
                             FontSize = 12.5,
                             HorizontalAlignment = HorizontalAlignment.Center,
                         },
-                        new TextBlock
-                        {
-                            Text = L.T("Home.Rewind.EmptyHint", "在实例页的 Rewind 弹窗里新建快照"),
-                            Foreground = DimBrush,
-                            FontSize = 11,
-                            HorizontalAlignment = HorizontalAlignment.Center,
-                        },
                     },
                 });
                 return;
@@ -1286,7 +1279,7 @@ public static class RewindDialogContent
 
         var footerText = new TextBlock
         {
-            Text = L.T("Rewind.Footer", "横向时间轴：旧 → 新（最右为最新）。每次快照只保存与上一份不同的文件，回滚前会自动创建安全快照。"),
+            Text = L.T("Rewind.Footer", "旧 → 新（最右为最新）"),
             FontSize = 10.5,
             Foreground = DimBrush,
             TextWrapping = TextWrapping.Wrap,

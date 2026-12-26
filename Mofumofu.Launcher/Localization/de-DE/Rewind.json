@@ -37,7 +37,7 @@
   "Rewind.Color.Success": "Grün",
   "Rewind.Color.Danger": "Rot",
   "Rewind.Empty": "Noch keine Snapshots",
-  "Rewind.Footer": "Horizontaler Zeitstrahl: alt → neu (ganz rechts = neuester). Jeder Snapshot speichert nur Dateien, die sich vom vorherigen unterscheiden; vor dem Zurücksetzen wird automatisch ein Sicherheits-Snapshot erstellt.",
+  "Rewind.Footer": "Alt → Neu (neuestes rechts)",
   "Rewind.Toast.Created": "Snapshot erstellt",
   "Rewind.Toast.RolledBack": "Auf den Snapshot von {0} zurückgesetzt (Sicherheits-Snapshot {1} erstellt)",
   "Rewind.Toast.RolledBackMock": "Auf den Snapshot von {0} zurückgesetzt",

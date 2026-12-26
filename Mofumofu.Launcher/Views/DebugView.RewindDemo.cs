@@ -50,29 +50,6 @@ public partial class DebugView
         ];
     }
 
-    /// <summary>
-    /// 内嵌预览：把 Rewind 弹窗的内容原样塞进调试页，不需要弹窗也能看排版。
-    ///
-    /// 注意：这里刻意不内嵌带时间轴的那份内容。时间轴自带 ScrollViewer，
-    /// 嵌进调试页这个已有的滚动容器里会让 Avalonia 在遍历/滚动时踩到原生崩溃，
-    /// 所以完整效果一律走「打开弹窗」按钮，内嵌区只放说明。
-    /// </summary>
-    private void BuildRewindDemo()
-    {
-        if (RewindDemoHost is null)
-        {
-            return;
-        }
-
-        RewindDemoHost.Content = new TextBlock
-        {
-            Text = "时间轴与卡片在弹窗里看：点下面的「打开完整弹窗」。",
-            FontSize = 11.5,
-            Foreground = ThemeTokens.Brush("NekoDimBrush"),
-            TextWrapping = TextWrapping.Wrap,
-        };
-    }
-
     /// <summary>打开带演示数据的完整弹窗（含遮罩、卡片、入场动画）。</summary>
     private void OnOpenRewindDemoClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {

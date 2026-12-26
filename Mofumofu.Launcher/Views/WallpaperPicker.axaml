@@ -77,10 +77,7 @@
 
             <Border Classes="setting-row" Tag="壁纸 模式 mode 轮播 slideshow 单张 image 启动 rotate 关闭 none">
                 <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel Spacing="2" Margin="0,0,16,0">
-                        <TextBlock Text="{DynamicResource L.Wallpaper.Mode}" Classes="wp-label" />
-                        <TextBlock x:Name="ModeHintText" Classes="wp-caption" TextWrapping="Wrap" />
-                    </StackPanel>
+                    <TextBlock Text="{DynamicResource L.Wallpaper.Mode}" Classes="wp-label" />
                     <Border Grid.Column="1" CornerRadius="{DynamicResource ShapeButton}" Padding="3"
                             Background="{DynamicResource NekoFieldSoftBrush}"
                             VerticalAlignment="Center">

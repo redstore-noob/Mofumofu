@@ -8,7 +8,6 @@
   "Wallpaper.PickImage": "选择图片",
   "Wallpaper.AddImages": "添加图片",
   "Wallpaper.ImageEmpty": "还没有选择图片",
-  "Wallpaper.RotateHint": "每次启动启动器时切换到下一张图片。",
   "Wallpaper.SlideshowEmpty": "添加图片后按间隔自动轮播。",
   "Wallpaper.Interval": "轮播间隔",
   "Wallpaper.Interval.Value": "{0} 秒",
@@ -24,8 +23,5 @@
   "Wallpaper.RestoreDefaults": "恢复默认壁纸",
   "Wallpaper.Current": "当前",
   "Wallpaper.Count": "{0} 张壁纸",
-  "Wallpaper.SlideshowHint": "按设定的间隔自动轮播。",
-  "Wallpaper.ImageHint": "固定显示选中的那一张。",
-  "Wallpaper.NoneHint": "不显示壁纸。",
   "Wallpaper.Error.ImportFailed": "没有可导入的图片"
 }

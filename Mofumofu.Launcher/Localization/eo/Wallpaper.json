@@ -8,7 +8,6 @@
   "Wallpaper.PickImage": "Elekti bildon",
   "Wallpaper.AddImages": "Aldoni bildojn",
   "Wallpaper.ImageEmpty": "Ankoraŭ neniu bildo elektita",
-  "Wallpaper.RotateHint": "Ĉiufoje kiam la lanĉilo startas, ĝi ŝanĝas al la sekva bildo.",
   "Wallpaper.SlideshowEmpty": "Post aldono de bildoj ili aŭtomate rotacios laŭ la intervalo.",
   "Wallpaper.Interval": "Intervalo de rotacio",
   "Wallpaper.Interval.Value": "{0} sekundoj",
@@ -24,8 +23,5 @@
   "Wallpaper.RestoreDefaults": "Restarigi defaŭltajn fonbildojn",
   "Wallpaper.Current": "Nuna",
   "Wallpaper.Count": "{0} fonbildoj",
-  "Wallpaper.SlideshowHint": "Aŭtomate rotacias laŭ la agordita intervalo.",
-  "Wallpaper.ImageHint": "Ĉiam montras la elektitan bildon.",
-  "Wallpaper.NoneHint": "Neniu fonbildo.",
   "Wallpaper.Error.ImportFailed": "Neniu bildo importeblas"
 }

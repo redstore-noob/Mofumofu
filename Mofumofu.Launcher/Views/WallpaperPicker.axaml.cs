@@ -92,14 +92,6 @@ public partial class WallpaperPicker : UserControl
             DimValue.Text = $"{settings.DimPercent}%";
 
             SlideshowRow.IsVisible = settings.Mode == WallpaperModes.Slideshow;
-            ModeHintText.Text = settings.Mode switch
-            {
-                WallpaperModes.Rotate => L.T("Wallpaper.RotateHint", "每次启动启动器时切换到下一张图片。"),
-                WallpaperModes.Slideshow => L.T("Wallpaper.SlideshowHint", "按设定的间隔自动轮播。"),
-                WallpaperModes.Image => L.T("Wallpaper.ImageHint", "固定显示选中的那一张。"),
-                _ => L.T("Wallpaper.NoneHint", "不显示壁纸。"),
-            };
-
             StatusText.Text = service.LastError.Length > 0
                 ? L.T("Wallpaper.Status.Error", "壁纸未生效：{0}", service.LastError)
                 : settings.Enabled

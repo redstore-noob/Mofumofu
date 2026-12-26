@@ -8,7 +8,6 @@
   "Wallpaper.PickImage": "画像を選択",
   "Wallpaper.AddImages": "画像を追加",
   "Wallpaper.ImageEmpty": "画像がまだ選択されていません",
-  "Wallpaper.RotateHint": "起動するたびに次の画像に切り替えます。",
   "Wallpaper.SlideshowEmpty": "画像を追加すると設定した間隔で自動的に切り替わります。",
   "Wallpaper.Interval": "切替間隔",
   "Wallpaper.Interval.Value": "{0} 秒",
@@ -24,8 +23,5 @@
   "Wallpaper.RestoreDefaults": "既定の壁紙に戻す",
   "Wallpaper.Current": "現在",
   "Wallpaper.Count": "壁紙 {0} 枚",
-  "Wallpaper.SlideshowHint": "設定した間隔で自動的に切り替わります。",
-  "Wallpaper.ImageHint": "選択した画像を常に表示します。",
-  "Wallpaper.NoneHint": "壁紙を表示しません。",
   "Wallpaper.Error.ImportFailed": "取り込める画像がありません"
 }

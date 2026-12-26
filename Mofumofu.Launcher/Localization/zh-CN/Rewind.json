@@ -37,7 +37,7 @@
   "Rewind.Color.Success": "绿色",
   "Rewind.Color.Danger": "红色",
   "Rewind.Empty": "暂无快照",
-  "Rewind.Footer": "横向时间轴：旧 → 新（最右为最新）。每次快照只保存与上一份不同的文件，回滚前会自动创建安全快照。",
+  "Rewind.Footer": "旧 → 新（最右为最新）",
   "Rewind.Toast.Created": "快照已创建",
   "Rewind.Toast.RolledBack": "已回滚到 {0} 的快照（已自动创建安全快照 {1}）",
   "Rewind.Toast.RolledBackMock": "已回滚到 {0} 的快照",

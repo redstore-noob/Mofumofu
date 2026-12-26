@@ -37,7 +37,7 @@
   "Rewind.Color.Success": "Verda",
   "Rewind.Color.Danger": "Ruĝa",
   "Rewind.Empty": "Neniuj momentokopioj",
-  "Rewind.Footer": "Horizontala tempolinio: malnova → nova (plej dekstre la lasta). Ĉiu kopio konservas nur la dosierojn malsamajn de la antaŭa; antaŭ restaŭro aŭtomate kreiĝos sekureca kopio.",
+  "Rewind.Footer": "Malnovaj → novaj (plej nova dekstre)",
   "Rewind.Toast.Created": "Momentokopio kreita",
   "Rewind.Toast.RolledBack": "Restaŭris la momentokopion de {0} (aŭtomate kreis la sekurecan kopion {1})",
   "Rewind.Toast.RolledBackMock": "Restaŭris la momentokopion de {0}",

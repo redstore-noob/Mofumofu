@@ -461,13 +461,13 @@ public partial class MusicView : UserControl, IRetainedPage
                 : L.T("Pages.Music.Empty.Search", "没有匹配的歌曲，换个关键词试试。"),
             MusicSource.Favorites => _client.IsLoggedIn && !_cloudLikedLoaded
                 ? L.T("Pages.Music.Empty.FavoritesSyncing", "正在同步网易云「我喜欢」…")
-                : L.T("Pages.Music.Empty.Favorites", "还没有收藏的歌曲，点播放条上的爱心收藏当前歌曲。"),
-            MusicSource.Roam => L.T("Pages.Music.Empty.Roam", "暂无漫游歌曲，点击侧栏「漫游」重新获取。"),
+                : L.T("Pages.Music.Empty.Favorites", "还没有收藏的歌曲。"),
+            MusicSource.Roam => L.T("Pages.Music.Empty.Roam", "暂无漫游歌曲。"),
             MusicSource.Playlists => _activePlaylist is null
-                ? L.T("Pages.Music.Playlists.Empty", "还没有歌单，输入名称后点「新建」。")
-                : L.T("Pages.Music.Playlists.EmptyTracks", "这个歌单还没有歌曲，选中歌曲后点「加入歌曲」。"),
+                ? L.T("Pages.Music.Playlists.Empty", "还没有歌单。")
+                : L.T("Pages.Music.Playlists.EmptyTracks", "这个歌单还没有歌曲。"),
             _ => _local.Count == 0
-                ? L.T("Pages.Music.Empty.Local", "还没有本地歌曲，点「选择文件夹」添加音乐目录。")
+                ? L.T("Pages.Music.Empty.Local", "还没有本地歌曲。")
                 : L.T("Pages.Music.Empty.Search", "没有匹配的歌曲，换个关键词试试。"),
         };
         EmptyHint.IsVisible = _view.Count == 0;
@@ -799,8 +799,6 @@ public partial class MusicView : UserControl, IRetainedPage
         cancelButton = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => CloseActiveDialog(cancelButton));
 
         var content = MofuDialog.Stack(width: 340, spacing: 10);
-        content.Children.Add(MofuDialog.Message(L.T("Pages.Music.LoginHint",
-            "在系统浏览器中打开网易云扫码页，用网易云 App 扫码确认后会自动完成登录；也可以直接粘贴 Cookie。")));
         content.Children.Add(browserButton);
         content.Children.Add(new Border { Height = 1, Background = ThemeTokens.Brush("NekoBorderBrush") });
         content.Children.Add(MofuDialog.Field(L.T("Pages.Music.CookieLabel", "已有 Cookie？直接粘贴"), cookie));

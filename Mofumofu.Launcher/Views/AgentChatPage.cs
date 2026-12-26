@@ -573,7 +573,6 @@ public partial class AgentChatPage : UserControl
             HorizontalAlignment = HorizontalAlignment.Center,
             Foreground = ThemeTokens.Brush("NekoTextBrush"),
         });
-        panel.Children.Add(Muted(L.T("Agent.Chat.HelloHint", "我可以查看实例、启动游戏、跳转页面，也可以直接聊 Minecraft。"), 12));
 
         var quickPanel = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center };
         quickPanel.Children.Add(Muted(L.T("Agent.Chat.QuickTitle", "快捷操作"), 11));

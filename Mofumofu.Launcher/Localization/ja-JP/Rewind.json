@@ -37,7 +37,7 @@
   "Rewind.Color.Success": "緑",
   "Rewind.Color.Danger": "赤",
   "Rewind.Empty": "スナップショットはありません",
-  "Rewind.Footer": "横方向のタイムライン：古い → 新しい（右端が最新）。各スナップショットは前回と異なるファイルのみ保存し、ロールバック前に自動で安全スナップショットを作成します。",
+  "Rewind.Footer": "古い → 新しい（右端が最新）",
   "Rewind.Toast.Created": "スナップショットを作成しました",
   "Rewind.Toast.RolledBack": "{0} のスナップショットへロールバックしました（安全スナップショット {1} を自動作成しました）",
   "Rewind.Toast.RolledBackMock": "{0} のスナップショットへロールバックしました",

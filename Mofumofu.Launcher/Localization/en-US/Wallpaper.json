@@ -8,7 +8,6 @@
   "Wallpaper.PickImage": "Pick image",
   "Wallpaper.AddImages": "Add images",
   "Wallpaper.ImageEmpty": "No image selected",
-  "Wallpaper.RotateHint": "Switches to the next image each time the launcher starts.",
   "Wallpaper.SlideshowEmpty": "Add images to start the slideshow.",
   "Wallpaper.Interval": "Interval",
   "Wallpaper.Interval.Value": "{0}s",
@@ -24,8 +23,5 @@
   "Wallpaper.RestoreDefaults": "Restore defaults",
   "Wallpaper.Current": "Current",
   "Wallpaper.Count": "{0} wallpapers",
-  "Wallpaper.SlideshowHint": "Rotates automatically at the chosen interval.",
-  "Wallpaper.ImageHint": "Always shows the selected image.",
-  "Wallpaper.NoneHint": "No wallpaper.",
   "Wallpaper.Error.ImportFailed": "No images could be imported"
 }

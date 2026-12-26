@@ -74,7 +74,6 @@ public partial class DebugView : UserControl
 
         BuildRuntimeInfo();
         BuildNukeDemo();
-        BuildRewindDemo();
 
         _loading = true;
         DebugBlurToggle.IsChecked = GlassEffects.Enabled;
@@ -242,10 +241,10 @@ public partial class DebugView : UserControl
         bool active = GlassEffects.BlurActive;
         BlurChipText.Text = active ? "BLUR on" : "BLUR off";
         BlurHintText.Text = active
-            ? $"NekoGlass.Enabled = true · Radius = {NekoGlass.BlurRadius:0} · 所有卡片 / 弹层 / 普通 Border 面板共用这一档"
+            ? $"NekoGlass.Enabled = true · Radius = {NekoGlass.BlurRadius:0}"
             : GlassEffects.Enabled
-                ? "开关已打开，但当前壁纸模式下无法采样背景（视频壁纸会暂时关闭玻璃）"
-                : "全局毛玻璃已关闭：面板会切回实色底，新建的 NekoCard 也不会再带模糊";
+                ? "开关已打开，但当前壁纸模式下无法采样背景"
+                : "全局毛玻璃已关闭：面板会切回实色底";
     }
 
     private void OnRefreshAllClick(object? sender, RoutedEventArgs e)
@@ -735,7 +734,7 @@ public partial class DebugView : UserControl
 
         LogStatusText.Text = filter.Length > 0
             ? $"筛选：“{filter}”"
-            : "显示最近 1000 行；可切换文件或使用筛选定位问题";
+            : "显示最近 1000 行";
 
         if (AutoRefreshCheck.IsChecked == true)
             ScrollLogToEnd();

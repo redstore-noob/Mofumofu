@@ -88,7 +88,7 @@ public class RewindLayoutTests
             // 页脚（最后一行）必须还在卡片里
             TextBlock footer = host.GetVisualDescendants()
                 .OfType<TextBlock>()
-                .First(text => (text.Text ?? string.Empty).Contains("横向时间轴"));
+                .First(text => (text.Text ?? string.Empty).Contains("旧 → 新"));
             Point? footerBottom = footer.TranslatePoint(new Point(0, footer.Bounds.Height), card);
             Assert.True(
                 footerBottom != null && footerBottom.Value.Y <= card.Bounds.Height + 0.5,

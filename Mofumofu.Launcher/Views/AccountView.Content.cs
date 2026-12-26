@@ -301,7 +301,7 @@ public partial class AccountView
             ContentSkinSourceTag.Text = L.T("Account.Content.Skin.Tag.Local", "本机预览");
             ContentSkinStateText.Text = L.T("Account.Content.Skin.State.LocalOnly", "当前：{0} · {1}", source, model);
             ContentSkinHintText.Text = L.T("Account.Content.Skin.Hint.LocalOnly",
-                "离线账户与皮肤站账户无法上传官方皮肤；可使用「本地皮肤」更换本机预览，或在底栏使用皮肤编辑器 / 皮肤库。");
+                "离线账户与皮肤站账户无法上传官方皮肤；可使用「本地皮肤」更换本机预览。");
         }
     }
 
@@ -494,10 +494,10 @@ public partial class AccountView
                 : L.T("Account.Content.Cape.Current", "当前：{0}", activeCape?.DisplayName ?? snapshot.ActiveCapeId))
                 + (hasLocal ? L.T("Account.Content.Cape.CurrentLocalSuffix", "（3D 预览：本机披风）") : string.Empty);
             ContentCapeHintText.Text = hasLocal
-                ? L.T("Account.Content.Cape.HintLocalOverride", "当前 3D 预览使用本机自定义披风（仅本机预览）。选择下方官方披风或「不显示」将停用本机披风预览，并同步到 Mojang 档案。")
+                ? L.T("Account.Content.Cape.HintLocalOverride", "当前 3D 预览使用本机自定义披风。选择官方披风或「不显示」会停用本机披风预览并同步到 Mojang 档案。")
                 : snapshot.Capes.Count == 0
-                    ? L.T("Account.Content.Cape.HintEmpty", "该账户目前没有可用的官方披风；「不显示」表示不在游戏内显示披风。")
-                    : L.T("Account.Content.Cape.HintOfficial", "选择后立即同步到 Mojang 档案并更新 3D 预览；「不显示」会关闭官方披风显示。");
+                    ? L.T("Account.Content.Cape.HintEmpty", "该账户目前没有可用的官方披风。")
+                    : L.T("Account.Content.Cape.HintOfficial", "选择后同步到 Mojang 档案。");
 
             ContentCapeList.Children.Add(CreateCapeChoiceButton(
                 L.T("Account.Content.Cape.None", "不显示"),
@@ -526,8 +526,8 @@ public partial class AccountView
             ? L.T("Account.Content.Cape.CurrentLocal", "当前：本机披风（仅预览）")
             : L.T("Account.Content.Cape.CurrentNone", "当前：不显示披风");
         ContentCapeHintText.Text = hasLocalCape
-            ? L.T("Account.Content.Cape.HintOfflineLocal", "离线账户 / 皮肤站账户仅支持本机披风预览（当前已设置本机披风）。选择「不显示」只会关闭本机预览，不会删除披风文件；官方披风需使用正版账户。")
-            : L.T("Account.Content.Cape.HintOfflineNone", "离线账户 / 皮肤站账户没有官方披风，仅支持本机披风预览：请在右侧「外观卡 → 披风 → 修改」选择披风 PNG，或使用「编辑皮肤」创建。");
+            ? L.T("Account.Content.Cape.HintOfflineLocal", "离线账户 / 皮肤站账户仅支持本机披风预览（当前已设置本机披风）。选择「不显示」只会关闭本机预览，不会删除披风文件。")
+            : L.T("Account.Content.Cape.HintOfflineNone", "离线账户 / 皮肤站账户仅支持本机披风预览。");
         ContentCapeList.Children.Add(CreateCapeChoiceButton(
             L.T("Account.Content.Cape.None", "不显示"),
             null,

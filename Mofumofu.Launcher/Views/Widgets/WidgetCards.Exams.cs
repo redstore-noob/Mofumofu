@@ -51,7 +51,7 @@ internal static partial class WidgetCards
 
             if (zhongkao is null)
             {
-                zhongkaoDate.Text = L.T("Home.Exams.NeedsDateHint", "各地日期不同，填一次以后每年自动倒数");
+                zhongkaoDate.Text = string.Empty;
                 zhongkaoDays.Text = "—";
                 zhongkaoDays.IsVisible = false;
                 setDateButton.IsVisible = true;

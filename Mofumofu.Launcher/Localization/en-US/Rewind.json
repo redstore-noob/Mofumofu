@@ -37,7 +37,7 @@
   "Rewind.Color.Success": "Green",
   "Rewind.Color.Danger": "Red",
   "Rewind.Empty": "No snapshots yet",
-  "Rewind.Footer": "Horizontal timeline: old → new (latest on the right). Each snapshot only stores files changed since the previous one; a safety snapshot is created before rolling back.",
+  "Rewind.Footer": "Old → new (latest on the right)",
   "Rewind.Toast.Created": "Snapshot created",
   "Rewind.Toast.RolledBack": "Rolled back to the snapshot at {0} (safety snapshot {1} created)",
   "Rewind.Toast.RolledBackMock": "Rolled back to the snapshot at {0}",

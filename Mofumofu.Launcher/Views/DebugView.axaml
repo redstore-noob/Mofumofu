@@ -100,7 +100,7 @@
             <controls:PageHeader.Actions>
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <Border Classes="debug-chip" VerticalAlignment="Center">
-                        <TextBlock Text="DEV MODE · 关于页 5 连点解锁" Classes="debug-chip-text"
+                        <TextBlock Text="DEV MODE" Classes="debug-chip-text"
                                    Foreground="{DynamicResource NekoWarningBrush}" />
                     </Border>
                     <Button Classes="ghost" Height="36" Padding="14,0" Click="OnRefreshAllClick">
@@ -143,8 +143,6 @@
                                 <StackPanel Grid.Column="1" Margin="14,0,16,0" Spacing="3"
                                             VerticalAlignment="Center">
                                     <TextBlock Text="控件调试台" Classes="debug-title" />
-                                    <TextBlock Classes="debug-sub"
-                                               Text="检查主题令牌、毛玻璃、性能和帧率状态，并在独立窗口中查看 NekoUI 与 OreUI 两套控件展示。默认隐藏；在关于页版本号上 5 连点即可解锁，CI 版同样可用。" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6"
                                             VerticalAlignment="Center">
@@ -168,8 +166,6 @@
                                     </Border>
                                     <StackPanel VerticalAlignment="Center" Spacing="1">
                                         <TextBlock Text="控件展示窗口" Classes="debug-section-title" />
-                                        <TextBlock Text="分别弹出 NekoUI 与 OreUI 两套控件展示窗口；两扇窗口各自隔离样式，互不影响，可以同时打开"
-                                                   Classes="debug-section-desc" />
                                     </StackPanel>
                                 </StackPanel>
 
@@ -202,7 +198,6 @@
                                     </Border>
                                     <StackPanel VerticalAlignment="Center" Spacing="1">
                                         <TextBlock Text="运行环境与毛玻璃" Classes="debug-section-title" />
-                                        <TextBlock Text="实时修改会立即同步到启动器全局状态" Classes="debug-section-desc" />
                                     </StackPanel>
                                 </StackPanel>
 
@@ -261,7 +256,7 @@
                                     <StackPanel Spacing="2" VerticalAlignment="Center">
                                         <TextBlock Text="跳过启动动画" FontSize="12.5"
                                                    Foreground="{DynamicResource NekoTextBrush}" />
-                                        <TextBlock Text="下次启动不显示启动页，直接进主窗口（省掉约 1.7s）"
+                                        <TextBlock Text="下次启动直接进入主窗口"
                                                    Classes="debug-section-desc" />
                                     </StackPanel>
                                     <ToggleSwitch Grid.Column="2" x:Name="SkipSplashToggle" Width="54"
@@ -273,7 +268,7 @@
                                     <StackPanel Spacing="2" VerticalAlignment="Center">
                                         <TextBlock Text="性能诊断" FontSize="12.5"
                                                    Foreground="{DynamicResource NekoTextBrush}" />
-                                        <TextBlock Text="按需采样启动阶段耗时、内存、GC、页面与图片缓存占用；关闭后不产生任何采样开销。"
+                                        <TextBlock Text="采样启动耗时、内存、GC 与缓存占用"
                                                    Classes="debug-section-desc" />
                                     </StackPanel>
                                     <ToggleSwitch Grid.Column="2" x:Name="PerfDiagnosticsToggle" Width="54"
@@ -290,7 +285,7 @@
                                         <TextBlock Text="FPS 叠层 / UI 帧间隔" FontSize="12.5"
                                                    Foreground="{DynamicResource NekoTextBrush}" />
                                         <TextBlock x:Name="FpsHintText" Classes="debug-section-desc"
-                                                   Text="开启后显示 Avalonia FPS 叠层；RequestAnimationFrame 采样约 120 帧，显示 avg / 1% low。" />
+                                                   Text="显示 FPS 叠层与 UI 帧间隔（avg / 1% low）" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10"
                                                 VerticalAlignment="Center">
@@ -327,20 +322,8 @@
                                     </Border>
                                     <StackPanel VerticalAlignment="Center" Spacing="1">
                                         <TextBlock Text="Rewind 弹窗 · UI 演示" Classes="debug-section-title" />
-                                        <TextBlock Text="用假快照预览快照时间线的排版；不读磁盘、不建快照、不起定时器"
-                                                   Classes="debug-section-desc" />
                                     </StackPanel>
                                 </StackPanel>
-
-                                <Border Classes="debug-preview">
-                                    <StackPanel Spacing="8">
-                                        <TextBlock Text="内嵌预览（点开完整弹窗看遮罩与入场动画）"
-                                                   Classes="debug-label" />
-                                        <ContentControl x:Name="RewindDemoHost" />
-                                        <TextBlock Text="演示数据可回滚 / 删除 / 新建，改动只在内存里，不会动真实存档。"
-                                                   Classes="debug-section-desc" />
-                                    </StackPanel>
-                                </Border>
 
                                 <WrapPanel Orientation="Horizontal">
                                     <Button Classes="ghost" Height="32" Padding="12,0" Margin="0,0,10,0"
@@ -371,7 +354,7 @@
                                     </Border>
                                     <StackPanel VerticalAlignment="Center" Spacing="1">
                                         <TextBlock Text="核弹按钮与重置演示 · NukeHoldButton / 热核战争超事件" Classes="debug-section-title" />
-                                        <TextBlock Text="演示不会真的重置设置：按住发射后只播放爆炸和超事件动画" Classes="debug-section-desc" />
+                                        <TextBlock Text="仅播放演示动画，不会修改设置" Classes="debug-section-desc" />
                                     </StackPanel>
                                 </StackPanel>
 
@@ -380,15 +363,13 @@
                                         <StackPanel Spacing="10">
                                             <TextBlock Text="核弹按钮演示（内嵌）" Classes="debug-label" />
                                             <ContentControl x:Name="NukeDemoHost" />
-                                            <TextBlock Text="按住 10 秒发射；发射后自动换一颗新的，可以反复试。"
+                                            <TextBlock Text="按住 10 秒发射"
                                                        Classes="debug-section-desc" />
                                         </StackPanel>
                                     </Border>
                                     <Border Grid.Column="1" Classes="debug-preview">
                                         <StackPanel Spacing="10">
                                             <TextBlock Text="重置演示（确认弹窗）" Classes="debug-label" />
-                                            <TextBlock Text="打开和关于页一样的确认弹窗，流程走完只提示、不落盘。"
-                                                       Classes="debug-section-desc" />
                                             <Button Classes="ghost" HorizontalAlignment="Left" Height="32"
                                                     Padding="12,0" Click="OnOpenResetDemoClick">
                                                 <StackPanel Orientation="Horizontal" Spacing="7">

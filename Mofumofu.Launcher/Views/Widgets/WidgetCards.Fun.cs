@@ -116,7 +116,7 @@ internal static partial class WidgetCards
     public static Control RssFeed() =>
         WidgetChrome.EmptyStateCard(
             "IconFluentRss",
-            L.T("Home.Rss.EmptyHint", "RSS 订阅还没有接入真实后端；接入后会在这里显示订阅条目"),
+            L.T("Home.Rss.EmptyHint", "RSS 订阅暂未接入"),
             L.T("Home.Rss.Manage", "管理订阅"),
             () => Shell.Go("plugins"));
 
@@ -636,7 +636,7 @@ internal static partial class WidgetCards
     public static Control Goal() =>
         WidgetChrome.EmptyStateCard(
             "IconFluentTarget",
-            L.T("Home.Goal.EmptyHint", "游玩时长统计还没有接入真实数据，暂时无法计算目标进度"),
+            L.T("Home.Goal.EmptyHint", "游玩时长统计暂未接入"),
             L.T("Home.Goal.Open", "前往实例页"),
             () => Shell.Go("instances"));
 
@@ -827,7 +827,6 @@ internal static partial class WidgetCards
             L.T("Home.DailySeed.Copy", "复制种子"), CopySeed);
         var body = WidgetChrome.Column(8,
             dateText,
-            WidgetChrome.Caption(L.T("Home.DailySeed.Hint", "同一天保持不变，可粘贴到创建世界的种子栏")),
             WidgetChrome.LinkButton(L.T("Home.DailySeed.Copy", "复制种子"), CopySeed, "IconFluentDocument"));
 
         (card, valueText) = WidgetChrome.CardWithValue(string.Empty, copyAction, body);
