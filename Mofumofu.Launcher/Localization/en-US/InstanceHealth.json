@@ -1,6 +1,13 @@
 ﻿{
   "Creator.Tool.instancehealth.Title": "Instance Health",
   "Creator.Tool.instancehealth.Desc": "Offline checks for mod dependencies, version ranges and loader compatibility—spot problems without an internet connection.",
+  "Instances.Health.Action": "Health check",
+  "Instances.Health.ActionTip": "Offline check of this instance's mod dependencies, versions and loader match; read-only, starts no game and changes no files.",
+  "Instances.Health.ActionBusy": "Checking…",
+  "Instances.Health.Verdict.Healthy": "Healthy",
+  "Instances.Health.Verdict.Problems": "Found {0} issue(s)",
+  "Instances.Health.OpenTool": "Open full health tool",
+  "Instances.Health.OpenToolTip": "Open the Instance Health tool to switch instances, copy the report, and review the scope and limits of the check.",
   "Creator.InstanceHealth.Page.Title": "Instance Health",
   "Creator.InstanceHealth.Group.Instance": "Choose an instance",
   "Creator.InstanceHealth.Group.InstanceHint": "The check runs on this instance's mods folder; with version isolation off, several instances share one folder.",

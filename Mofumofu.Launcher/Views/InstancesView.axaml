@@ -458,7 +458,7 @@
                             </Button>
 
                             <!-- 次要操作独占一行并可换行：窗口变窄时按钮折行，不再和实例名挤在一起 -->
-                            <WrapPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3"
+                            <WrapPanel x:Name="DetailActionBar" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3"
                                        Orientation="Horizontal" ItemSpacing="8" LineSpacing="8"
                                        Margin="0,12,0,0">
                                 <Button Classes="ghost" Height="34" Padding="10,0" Click="OnAgentInstanceCheck"
@@ -466,6 +466,17 @@
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                         <neko:IconParkIcon Kind="IconRobot" Width="13" Height="13" />
                                         <TextBlock Text="{DynamicResource L.Agent.Task.Instance.Action}" FontSize="12" />
+                                    </StackPanel>
+                                </Button>
+                                <!-- 实例体检：离线扫描当前实例的模组依赖 / 版本 / 加载器，结果在弹窗里呈现；无实例时禁用 -->
+                                <Button x:Name="InstanceHealthButton" Classes="ghost" Height="34" Padding="10,0"
+                                        Click="OnInstanceHealthClick" IsEnabled="False"
+                                        AutomationProperties.Name="{DynamicResource L.Instances.Health.Action}"
+                                        ToolTip.Tip="{DynamicResource L.Instances.Health.ActionTip}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <neko:IconParkIcon Kind="IconFluentHeart" Width="13" Height="13" />
+                                        <TextBlock x:Name="InstanceHealthActionText"
+                                                   Text="{DynamicResource L.Instances.Health.Action}" FontSize="12" />
                                     </StackPanel>
                                 </Button>
                                 <Button Classes="ghost" Height="34" Padding="12,0"

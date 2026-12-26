@@ -105,6 +105,8 @@ public partial class InstancesView : UserControl, IRetainedPage
     private bool _installing;
     private bool _updating;
     private bool _updateDialogOpen;
+    private bool _healthChecking;
+    private int _healthCheckGeneration;
     private string _gameDirectory = string.Empty;
     private bool _loadingMemory;
     private int _contentSection;
@@ -224,6 +226,9 @@ public partial class InstancesView : UserControl, IRetainedPage
     }
 
     public string? CurrentInstanceId => _current?.Id;
+
+    /// <summary>实例体检的执行器；默认调用真实扫描，测试可替换以验证忙碌、过期结果与异常路径。</summary>
+    internal Func<InstanceHealthRequest, InstanceHealthReport> HealthInspector { get; set; } = InstanceHealthInspector.Inspect;
 
     public static string? ResolveDroppedInstanceId(object? source)
     {
@@ -751,6 +756,8 @@ public partial class InstancesView : UserControl, IRetainedPage
 
     private void ShowInstance(InstanceInfo info, bool loadDetails)
     {
+        // 切到别的实例或刷新列表时，作废还在路上的体检，按钮回到新实例的可点击状态。
+        InvalidateInstanceHealthCheck();
         _current = info;
         LocalSettings.Current.SelectedInstanceId = info.Id;
         LocalSettings.Save();
@@ -758,6 +765,7 @@ public partial class InstancesView : UserControl, IRetainedPage
         DetailIcon.Source = LoadBitmap(info.Icon);
         DetailName.Text = info.Name;
         DetailSub.Text = $"{info.Version} · {info.Loader}";
+        UpdateInstanceHealthAction();
         if (!loadDetails) return;
 
         LoadInstanceDetails(info);
@@ -991,6 +999,7 @@ public partial class InstancesView : UserControl, IRetainedPage
         LaunchController.Shared.StateChanged -= OnLaunchStateChanged;
         DragImportService.Imported -= OnDragImported;
         CancelCts(ref _javaCts);
+        InvalidateInstanceHealthCheck();
         ReplayPanel.Content = null;
         PacksPanel.Content = null;
     }
@@ -1041,6 +1050,101 @@ public partial class InstancesView : UserControl, IRetainedPage
             Shell.Toast(L.T("Agent.Task.Instance.CheckFailed", "无法读取该实例的启动资料。"));
         }
         finally { button.IsEnabled = true; }
+    }
+
+    /// <summary>作废正在进行的实例体检：编号递增让旧任务的结果被丢弃，按钮立即回到可点击状态。</summary>
+    private void InvalidateInstanceHealthCheck()
+    {
+        _healthCheckGeneration++;
+        if (!_healthChecking) return;
+        _healthChecking = false;
+        UpdateInstanceHealthAction();
+    }
+
+    /// <summary>同步实例头部「实例体检」按钮的可用状态与忙碌文案。</summary>
+    private void UpdateInstanceHealthAction()
+    {
+        if (InstanceHealthButton is null) return;
+        bool hasInstance = _current is not null;
+        if (!hasInstance) _healthChecking = false;
+        InstanceHealthButton.IsEnabled = hasInstance && !_healthChecking;
+        InstanceHealthActionText.Text = _healthChecking
+            ? L.T("Instances.Health.ActionBusy", "正在体检…")
+            : L.T("Instances.Health.Action", "实例体检");
+    }
+
+    private async void OnInstanceHealthClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button button) await RunInstanceHealthCheckAsync(button);
+    }
+
+    /// <summary>
+    /// 对当前选中的实例做一次离线体检：后台线程扫描，完成后用结果弹窗展示这份报告。
+    /// 体检期间按钮禁用并显示忙碌文案；切换实例、刷新列表或页面停用都会让旧任务的结果作废，
+    /// 不会再弹出过期报告，异常只以 Toast 提示而不会打断页面。
+    /// </summary>
+    internal async Task RunInstanceHealthCheckAsync(Button anchor)
+    {
+        if (_current is not { } instance || _healthChecking) return;
+
+        int generation = ++_healthCheckGeneration;
+        _healthChecking = true;
+        UpdateInstanceHealthAction();
+        string gameDirectory = _gameDirectory;
+        try
+        {
+            InstanceHealthReport report = await Task.Run(() => HealthInspector(CreateHealthRequest(instance, gameDirectory)));
+            if (generation != _healthCheckGeneration || !IsLoaded || !_pageActive || !ReferenceEquals(_current, instance)) return;
+
+            var content = new InstanceHealthDialogContent(instance, report);
+            Shell.Dialog(content, L.T("Creator.InstanceHealth.Page.Title", "实例体检"), anchor);
+        }
+        catch (Exception ex)
+        {
+            if (generation == _healthCheckGeneration && IsLoaded && _pageActive && ReferenceEquals(_current, instance))
+                Shell.Toast(L.T("Creator.InstanceHealth.Status.Failed", "体检失败：{0}", ex.Message));
+        }
+        finally
+        {
+            if (generation == _healthCheckGeneration)
+            {
+                _healthChecking = false;
+                UpdateInstanceHealthAction();
+            }
+        }
+    }
+
+    /// <summary>
+    /// 按实例页当前游戏目录与版本隔离设置构造体检请求，字段口径与「实例体检」工具页一致
+    /// （InstanceId / InstanceDirectory / ModsDirectory / Loader / MinecraftVersion / SharedModsDirectory）；
+    /// 区别只是实例页只扫描它当前展示的游戏目录。
+    /// </summary>
+    private static InstanceHealthRequest CreateHealthRequest(InstanceInfo instance, string gameDirectory)
+    {
+        bool isolated = YamlRead.DefaultVersionIsolation;
+        string root = string.IsNullOrWhiteSpace(gameDirectory) ? gameDirectory : Path.GetFullPath(gameDirectory);
+        string instanceDirectory = isolated ? Path.Combine(root, "versions", instance.Id) : root;
+        string modsDirectory;
+        try
+        {
+            modsDirectory = VersionIsolation.ResolveContentDirectory(root, instance.Id, "mods", isolated);
+        }
+        catch (Exception)
+        {
+            modsDirectory = Path.Combine(instanceDirectory, "mods");
+        }
+
+        string minecraftVersion = InstanceHealthInspector.ResolveMinecraftVersion(root, instance.Id);
+        if (string.IsNullOrWhiteSpace(minecraftVersion)) minecraftVersion = instance.Version ?? "";
+        return new InstanceHealthRequest
+        {
+            InstanceId = instance.Id,
+            InstanceDirectory = instanceDirectory,
+            ModsDirectory = modsDirectory,
+            Loader = instance.Loader ?? "",
+            MinecraftVersion = minecraftVersion,
+            SharedModsDirectory = !isolated,
+        };
     }
 
     private void OnLaunchClick(object? sender, RoutedEventArgs e)
@@ -1138,9 +1242,16 @@ public partial class InstancesView : UserControl, IRetainedPage
             _lastInstanceIndex = IndexOfInstance(selected);
             ShowInstance(selected);
         }
-        else if (_activeTabIndex == ReplayTabIndex || _activeTabIndex == PacksTabIndex)
+        else
         {
-            RefreshContentTab(_activeTabIndex);
+            // 最后一个实例被删除 / 目录清空：不再保留旧实例，实例体检入口随之禁用。
+            _current = null;
+            InvalidateInstanceHealthCheck();
+            UpdateInstanceHealthAction();
+            if (_activeTabIndex == ReplayTabIndex || _activeTabIndex == PacksTabIndex)
+            {
+                RefreshContentTab(_activeTabIndex);
+            }
         }
 
         _ = UpdateDiskUsageAsync(_gameDirectory);

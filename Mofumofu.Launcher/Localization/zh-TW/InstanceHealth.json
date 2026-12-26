@@ -1,6 +1,13 @@
 ﻿{
   "Creator.Tool.instancehealth.Title": "實例健檢",
   "Creator.Tool.instancehealth.Desc": "離線檢查模組相依、版本區間與載入器是否相符，不連網也能發現問題。",
+  "Instances.Health.Action": "實例健檢",
+  "Instances.Health.ActionTip": "離線檢查目前實例的模組相依、版本與載入器是否相符；唯讀，不啟動遊戲、不改檔案。",
+  "Instances.Health.ActionBusy": "健檢中…",
+  "Instances.Health.Verdict.Healthy": "健康",
+  "Instances.Health.Verdict.Problems": "發現 {0} 項問題",
+  "Instances.Health.OpenTool": "開啟完整健檢工具",
+  "Instances.Health.OpenToolTip": "開啟「實例健檢」工具頁：可切換實例、複製報告並查看檢查範圍與限制。",
   "Creator.InstanceHealth.Page.Title": "實例健檢",
   "Creator.InstanceHealth.Group.Instance": "選擇實例",
   "Creator.InstanceHealth.Group.InstanceHint": "健檢針對目前實例的 mods 目錄；關閉版本隔離時多個實例共用同一個目錄。",

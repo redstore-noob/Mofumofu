@@ -1,6 +1,13 @@
 ﻿{
   "Creator.Tool.instancehealth.Title": "Проверка экземпляра",
   "Creator.Tool.instancehealth.Desc": "Офлайн-проверка зависимостей модов, диапазонов версий и совместимости загрузчика — находит проблемы без интернета.",
+  "Instances.Health.Action": "Проверка экземпляра",
+  "Instances.Health.ActionTip": "Офлайн-проверка зависимостей модов, версий и совместимости загрузчика этого экземпляра; только чтение, без запуска игры и изменения файлов.",
+  "Instances.Health.ActionBusy": "Проверка…",
+  "Instances.Health.Verdict.Healthy": "Здоров",
+  "Instances.Health.Verdict.Problems": "Найдено проблем: {0}",
+  "Instances.Health.OpenTool": "Открыть полную проверку",
+  "Instances.Health.OpenToolTip": "Открыть инструмент «Проверка экземпляра»: можно сменить экземпляр, скопировать отчёт и посмотреть охват и ограничения проверки.",
   "Creator.InstanceHealth.Page.Title": "Проверка экземпляра",
   "Creator.InstanceHealth.Group.Instance": "Выбор экземпляра",
   "Creator.InstanceHealth.Group.InstanceHint": "Проверяется папка mods этого экземпляра; при отключённой изоляции версий несколько экземпляров используют одну папку.",

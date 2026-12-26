@@ -262,7 +262,7 @@ public sealed class InstanceHealthPage : UserControl
         _report = null;
         _summaryHost.Children.Clear();
         _findingsHost.Children.Clear();
-        _summaryHost.Children.Add(PlaceholderCard(L.T("Creator.InstanceHealth.Status.Inspecting", "正在体检…")));
+        _summaryHost.Children.Add(InstanceHealthRendering.PlaceholderCard(L.T("Creator.InstanceHealth.Status.Inspecting", "正在体检…")));
         _statusText.Text = L.T("Creator.InstanceHealth.Status.Inspecting", "正在体检…");
         UpdateActionState();
 
@@ -326,7 +326,7 @@ public sealed class InstanceHealthPage : UserControl
         _report = null;
         _summaryHost.Children.Clear();
         _findingsHost.Children.Clear();
-        _summaryHost.Children.Add(PlaceholderCard(L.T("Creator.InstanceHealth.Empty.NotRun", "还没有开始体检。")));
+        _summaryHost.Children.Add(InstanceHealthRendering.PlaceholderCard(L.T("Creator.InstanceHealth.Empty.NotRun", "还没有开始体检。")));
         _statusText.Text = _options.Count == 0
             ? L.T("Creator.InstanceHealth.Status.NoInstances", "没有找到实例。先在「实例」页创建或导入一个实例，再回来体检。")
             : L.T("Creator.InstanceHealth.Status.NotRun", "选好实例后点击「开始体检」。");
@@ -374,25 +374,25 @@ public sealed class InstanceHealthPage : UserControl
 
         var summary = new StackPanel { Spacing = 8 };
         var badges = new WrapPanel { Orientation = Orientation.Horizontal };
-        badges.Children.Add(CounterBadge(
+        badges.Children.Add(InstanceHealthRendering.CounterBadge(
             L.T("Creator.InstanceHealth.Summary.Errors", "错误"),
             report.ErrorCount,
             "NekoDangerBrush",
             "NekoDangerSoftBrush",
             "InstanceHealthErrorCount"));
-        badges.Children.Add(CounterBadge(
+        badges.Children.Add(InstanceHealthRendering.CounterBadge(
             L.T("Creator.InstanceHealth.Summary.Warnings", "警告"),
             report.WarningCount,
             "NekoWarningBrush",
             "NekoWarningSoftBrush",
             "InstanceHealthWarningCount"));
-        badges.Children.Add(CounterBadge(
+        badges.Children.Add(InstanceHealthRendering.CounterBadge(
             L.T("Creator.InstanceHealth.Summary.Infos", "提示"),
             report.InfoCount,
             "NekoInfoBrush",
             "NekoInfoSoftBrush",
             "InstanceHealthInfoCount"));
-        badges.Children.Add(VerdictBadge(report));
+        badges.Children.Add(InstanceHealthRendering.VerdictBadge(report));
         summary.Children.Add(badges);
         summary.Children.Add(ToolUi.Caption(L.T(
             "Creator.InstanceHealth.Summary.Scope",
@@ -403,7 +403,7 @@ public sealed class InstanceHealthPage : UserControl
 
         if (report.Findings.Count == 0)
         {
-            _findingsHost.Children.Add(PlaceholderCard(
+            _findingsHost.Children.Add(InstanceHealthRendering.PlaceholderCard(
                 L.T("Creator.InstanceHealth.Empty.None", "没有发现依赖或加载器问题。"),
                 "IconFluentCheck",
                 "NekoSuccessBrush"));
@@ -411,182 +411,12 @@ public sealed class InstanceHealthPage : UserControl
         else
         {
             foreach (InstanceHealthFinding finding in report.Findings)
-                _findingsHost.Children.Add(BuildFindingCard(finding));
+                _findingsHost.Children.Add(InstanceHealthRendering.BuildFindingCard(finding));
         }
 
         _statusText.Text = report.ErrorCount == 0 && report.WarningCount == 0
             ? L.T("Creator.InstanceHealth.Status.Clean", "体检完成：没有发现错误或警告。")
             : L.T("Creator.InstanceHealth.Status.Done", "体检完成：{0} 个错误，{1} 个警告，{2} 条提示。", report.ErrorCount, report.WarningCount, report.InfoCount);
-    }
-
-    private static Control CounterBadge(string label, int count, string accentKey, string softKey, string countName)
-    {
-        var countBlock = new TextBlock
-        {
-            Name = countName,
-            Text = count.ToString(CultureInfo.InvariantCulture),
-            FontSize = 18,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = ThemeTokens.Brush(accentKey),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        var labelBlock = new TextBlock
-        {
-            Text = label,
-            FontSize = 12,
-            Foreground = ThemeTokens.Brush(accentKey),
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, 0, 2),
-        };
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
-        row.Children.Add(countBlock);
-        row.Children.Add(labelBlock);
-        return new Border
-        {
-            Background = ThemeTokens.Brush(softKey),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(12, 5),
-            Child = row,
-        };
-    }
-
-    private static Control VerdictBadge(InstanceHealthReport report)
-    {
-        bool errors = report.ErrorCount > 0;
-        bool warnings = report.WarningCount > 0;
-        string accentKey = errors ? "NekoDangerBrush" : warnings ? "NekoWarningBrush" : "NekoSuccessBrush";
-        string softKey = errors ? "NekoDangerSoftBrush" : warnings ? "NekoWarningSoftBrush" : "NekoSuccessSoftBrush";
-        string text = errors || warnings
-            ? L.T("Creator.InstanceHealth.Summary.NeedsAttention", "需要处理")
-            : L.T("Creator.InstanceHealth.Summary.Passed", "通过");
-
-        return new Border
-        {
-            Background = ThemeTokens.Brush(softKey),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(12, 5),
-            Child = new TextBlock
-            {
-                Name = "InstanceHealthVerdict",
-                Text = text,
-                FontSize = 12.5,
-                FontWeight = FontWeight.SemiBold,
-                Foreground = ThemeTokens.Brush(accentKey),
-                VerticalAlignment = VerticalAlignment.Center,
-            },
-        };
-    }
-
-    private static Control PlaceholderCard(string text, string glyphKey = "IconFluentList", string brushKey = "NekoMutedBrush")
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        row.Children.Add(new IconParkIcon
-        {
-            Kind = glyphKey,
-            Width = 15,
-            Height = 15,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        row.Children.Add(new TextBlock
-        {
-            Text = text,
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = 12.5,
-            Foreground = ThemeTokens.Brush(brushKey),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-
-        return new Border
-        {
-            Background = ThemeTokens.Brush("NekoCardSoftBrush"),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(12, 10),
-            Child = row,
-        };
-    }
-
-    private static Control BuildFindingCard(InstanceHealthFinding finding)
-    {
-        (string accentKey, string softKey, string severityKey) = SeverityStyle(finding.Severity);
-        (string title, string detail, string suggestion) = LocalizeFinding(finding);
-
-        var body = new StackPanel { Spacing = 6 };
-
-        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        head.Children.Add(new TextBlock
-        {
-            Text = L.T(severityKey, finding.Severity.ToString()),
-            FontSize = 11,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = ThemeTokens.Brush(accentKey),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        head.Children.Add(new TextBlock
-        {
-            Text = title,
-            FontSize = 13,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = ThemeTokens.Brush("NekoTextBrush"),
-            TextWrapping = TextWrapping.Wrap,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        body.Children.Add(head);
-
-        body.Children.Add(new TextBlock
-        {
-            Text = detail,
-            FontSize = 12.5,
-            Foreground = ThemeTokens.Brush("NekoTextBrush"),
-            TextWrapping = TextWrapping.Wrap,
-        });
-
-        body.Children.Add(new TextBlock
-        {
-            Text = L.T("Creator.InstanceHealth.Suggestion.Prefix", "建议：") + suggestion,
-            FontSize = 12,
-            Foreground = ThemeTokens.Brush(accentKey),
-            TextWrapping = TextWrapping.Wrap,
-        });
-
-        if (finding.Files.Count > 0)
-        {
-            const int maxFiles = 8;
-            string files = string.Join(", ", finding.Files.Take(maxFiles));
-            if (finding.Files.Count > maxFiles)
-                files += " … (+" + (finding.Files.Count - maxFiles).ToString(CultureInfo.InvariantCulture) + ")";
-            body.Children.Add(new TextBlock
-            {
-                Text = L.T("Creator.InstanceHealth.Files.Prefix", "相关文件：{0}", files),
-                FontSize = 11.5,
-                Foreground = ThemeTokens.Brush("NekoMutedBrush"),
-                TextWrapping = TextWrapping.Wrap,
-            });
-        }
-
-        return new Border
-        {
-            Background = ThemeTokens.Brush(softKey),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(12, 10),
-            Child = body,
-        };
-    }
-
-    private static (string AccentKey, string SoftKey, string SeverityKey) SeverityStyle(InstanceHealthSeverity severity) => severity switch
-    {
-        InstanceHealthSeverity.Error => ("NekoDangerBrush", "NekoDangerSoftBrush", "Creator.InstanceHealth.Severity.Error"),
-        InstanceHealthSeverity.Warning => ("NekoWarningBrush", "NekoWarningSoftBrush", "Creator.InstanceHealth.Severity.Warning"),
-        _ => ("NekoInfoBrush", "NekoInfoSoftBrush", "Creator.InstanceHealth.Severity.Info"),
-    };
-
-    private static (string Title, string Detail, string Suggestion) LocalizeFinding(InstanceHealthFinding finding)
-    {
-        object?[] args = finding.Args.Select(arg => (object?)arg).ToArray();
-        string prefix = "Creator.InstanceHealth.Finding." + finding.Code;
-        return (
-            L.T(prefix + ".Title", finding.Title, args),
-            L.T(prefix + ".Detail", finding.Detail, args),
-            L.T(prefix + ".Suggestion", finding.Suggestion, args));
     }
 
     private async Task CopyReportAsync()
@@ -637,8 +467,8 @@ public sealed class InstanceHealthPage : UserControl
 
         foreach (InstanceHealthFinding finding in report.Findings)
         {
-            var (_, _, severityKey) = SeverityStyle(finding.Severity);
-            (string title, string detail, string suggestion) = LocalizeFinding(finding);
+            var (_, _, severityKey) = InstanceHealthRendering.SeverityStyle(finding.Severity);
+            (string title, string detail, string suggestion) = InstanceHealthRendering.LocalizeFinding(finding);
             builder.Append('[').Append(L.T(severityKey, finding.Severity.ToString())).Append("] ").AppendLine(title);
             builder.AppendLine(detail);
             builder.AppendLine(L.T("Creator.InstanceHealth.Report.Suggestion", "建议：{0}", suggestion));

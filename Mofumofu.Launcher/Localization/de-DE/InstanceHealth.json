@@ -1,6 +1,13 @@
 ﻿{
   "Creator.Tool.instancehealth.Title": "Instanz-Gesundheitscheck",
   "Creator.Tool.instancehealth.Desc": "Prüft offline Mod-Abhängigkeiten, Versionsbereiche und Loader-Kompatibilität – Probleme finden ohne Internet.",
+  "Instances.Health.Action": "Gesundheitscheck",
+  "Instances.Health.ActionTip": "Prüft offline Mod-Abhängigkeiten, Versionen und Loader-Kompatibilität dieser Instanz; schreibgeschützt, startet kein Spiel und ändert keine Dateien.",
+  "Instances.Health.ActionBusy": "Prüfe…",
+  "Instances.Health.Verdict.Healthy": "Gesund",
+  "Instances.Health.Verdict.Problems": "{0} Problem(e) gefunden",
+  "Instances.Health.OpenTool": "Gesundheitscheck öffnen",
+  "Instances.Health.OpenToolTip": "Öffnet das Tool „Instanz-Gesundheitscheck“: Instanzen wechseln, Bericht kopieren und Prüfumfang sowie Grenzen ansehen.",
   "Creator.InstanceHealth.Page.Title": "Instanz-Gesundheitscheck",
   "Creator.InstanceHealth.Group.Instance": "Instanz wählen",
   "Creator.InstanceHealth.Group.InstanceHint": "Geprüft wird der mods-Ordner dieser Instanz; ohne Versionsisolation teilen sich mehrere Instanzen einen Ordner.",

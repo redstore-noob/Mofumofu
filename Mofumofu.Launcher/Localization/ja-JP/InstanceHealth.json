@@ -1,6 +1,13 @@
 ﻿{
   "Creator.Tool.instancehealth.Title": "インスタンス診断",
   "Creator.Tool.instancehealth.Desc": "MOD の依存関係・バージョン範囲・ローダーの一致をオフラインで確認。ネットなしでも問題を見つけられます。",
+  "Instances.Health.Action": "インスタンス診断",
+  "Instances.Health.ActionTip": "このインスタンスの MOD 依存関係・バージョン・ローダーの一致をオフラインで確認します。読み取り専用で、ゲームの起動やファイルの変更は行いません。",
+  "Instances.Health.ActionBusy": "診断中…",
+  "Instances.Health.Verdict.Healthy": "健康",
+  "Instances.Health.Verdict.Problems": "{0} 件の問題が見つかりました",
+  "Instances.Health.OpenTool": "診断ツールを開く",
+  "Instances.Health.OpenToolTip": "「インスタンス診断」ツールを開き、インスタンスの切り替え・レポートのコピー・検査範囲と限界の確認ができます。",
   "Creator.InstanceHealth.Page.Title": "インスタンス診断",
   "Creator.InstanceHealth.Group.Instance": "インスタンスを選択",
   "Creator.InstanceHealth.Group.InstanceHint": "このインスタンスの mods フォルダーが対象です。バージョン分離が無効な場合、複数インスタンスが同じフォルダーを共有します。",

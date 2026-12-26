@@ -1,6 +1,13 @@
 ﻿{
   "Creator.Tool.instancehealth.Title": "Ekzemplera sanokontrolo",
   "Creator.Tool.instancehealth.Desc": "Senreta kontrolo de mod-dependecoj, versiaj intervaloj kaj ŝargila kongruo — trovu problemojn sen interreto.",
+  "Instances.Health.Action": "Sanokontrolo",
+  "Instances.Health.ActionTip": "Senreta kontrolo de mod-dependecoj, versioj kaj ŝargila kongruo de ĉi tiu ekzemplero; nurlege, ne lanĉas ludon kaj ne ŝanĝas dosierojn.",
+  "Instances.Health.ActionBusy": "Kontrolante…",
+  "Instances.Health.Verdict.Healthy": "Sana",
+  "Instances.Health.Verdict.Problems": "Trovitaj problemoj: {0}",
+  "Instances.Health.OpenTool": "Malfermi plenan sanokontrolon",
+  "Instances.Health.OpenToolTip": "Malfermas la ilon «Ekzemplera sanokontrolo»: eblas ŝanĝi ekzempleron, kopii la raporton kaj vidi la kontrolan amplekson kaj limojn.",
   "Creator.InstanceHealth.Page.Title": "Ekzemplera sanokontrolo",
   "Creator.InstanceHealth.Group.Instance": "Elekti ekzempleron",
   "Creator.InstanceHealth.Group.InstanceHint": "Oni kontrolas la mods dosierujon de ĉi tiu ekzemplero; sen versia izolo pluraj ekzempleroj kunhavas unu dosierujon.",

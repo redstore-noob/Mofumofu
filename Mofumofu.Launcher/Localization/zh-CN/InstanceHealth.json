@@ -1,6 +1,13 @@
 ﻿{
   "Creator.Tool.instancehealth.Title": "实例体检",
   "Creator.Tool.instancehealth.Desc": "离线检查模组依赖、版本区间与加载器匹配，不联网也能发现问题。",
+  "Instances.Health.Action": "实例体检",
+  "Instances.Health.ActionTip": "离线检查当前实例的模组依赖、版本与加载器匹配；只读，不启动游戏、不改文件。",
+  "Instances.Health.ActionBusy": "正在体检…",
+  "Instances.Health.Verdict.Healthy": "健康",
+  "Instances.Health.Verdict.Problems": "发现 {0} 项问题",
+  "Instances.Health.OpenTool": "打开完整体检工具",
+  "Instances.Health.OpenToolTip": "打开「实例体检」工具页：可切换实例、复制报告并查看检查范围与局限。",
   "Creator.InstanceHealth.Page.Title": "实例体检",
   "Creator.InstanceHealth.Group.Instance": "选择实例",
   "Creator.InstanceHealth.Group.InstanceHint": "体检针对当前实例的 mods 目录；关闭版本隔离时多个实例共用同一个目录。",
