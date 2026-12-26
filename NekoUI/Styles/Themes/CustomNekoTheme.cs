@@ -13,10 +13,10 @@ namespace NekoUI.Themes;
 public class CustomNekoTheme : NekoThemeBase, IDisposable {
 
     public static readonly StyledProperty<Color?> PrimaryColorProperty =
-        AvaloniaProperty.Register<NekoTheme, Color?>(nameof(PrimaryColor));
+        AvaloniaProperty.Register<CustomNekoTheme, Color?>(nameof(PrimaryColor));
 
     public static readonly StyledProperty<Color?> SecondaryColorProperty =
-        AvaloniaProperty.Register<NekoTheme, Color?>(nameof(SecondaryColor));
+        AvaloniaProperty.Register<CustomNekoTheme, Color?>(nameof(SecondaryColor));
 
     private readonly ITheme _theme = new Theme();
 

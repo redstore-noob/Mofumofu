@@ -270,6 +270,14 @@ public class ColorWheel : Control
         e.Handled = true;
     }
 
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        // 捕获被抢走 / 窗口失活 / 控件被摘下时不会收到 PointerReleased，必须在这里结束拖动，
+        // 否则之后只是把鼠标移过控件也会继续改色。
+        _dragMode = 0;
+    }
+
     // 键盘微调：左右=色相，上下=明度，Ctrl+左右=饱和度；按住 Shift 步进放大
     protected override void OnKeyDown(KeyEventArgs e)
     {

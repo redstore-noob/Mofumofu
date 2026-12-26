@@ -22,6 +22,9 @@ public class NekoTabControl : TabControl
     private int _contentGeneration;
     private bool _contentReady;
     private int _previousIndex = -1;
+    private int _pendingDirection = 1;
+    private bool _contentTransitionScheduled;
+    private int _scheduledTransitionGeneration;
 
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
@@ -86,18 +89,38 @@ public class NekoTabControl : TabControl
             UpdateIndicator();
             if (_contentReady)
             {
-                int generation = ++_contentGeneration;
-                int direction = SelectedIndex >= _previousIndex ? 1 : -1;
+                _pendingDirection = SelectedIndex >= _previousIndex ? 1 : -1;
                 _previousIndex = SelectedIndex;
-                // 等 SelectedContent / ContentTemplate 更新完再取新内容，避免读到上一项。
-                Dispatcher.UIThread.Post(() => BeginContentTransition(generation, direction),
-                    DispatcherPriority.Loaded);
+                ScheduleContentTransition();
             }
             else
             {
                 _previousIndex = SelectedIndex;
             }
         }
+        else if (change.Property == SelectedContentProperty || change.Property == SelectedContentTemplateProperty)
+        {
+            // 选中项的 Content / ContentTemplate 在选中之后才赋值或替换时，基类 TabControl 只会更新
+            // SelectedContent，不再触发 SelectedIndex；这里补一次铺陈，否则新内容永远进不了内容层。
+            if (_contentReady) ScheduleContentTransition();
+        }
+    }
+
+    private void ScheduleContentTransition()
+    {
+        int generation = ++_contentGeneration;
+        _scheduledTransitionGeneration = generation;
+        if (_contentTransitionScheduled) return;
+
+        _contentTransitionScheduled = true;
+        // 等 SelectedContent / ContentTemplate 更新完再取新内容，避免读到上一项；
+        // 连续变更只保留最后一次，回调按最新代次与方向执行。
+        Dispatcher.UIThread.Post(() =>
+        {
+            _contentTransitionScheduled = false;
+            if (_scheduledTransitionGeneration != _contentGeneration) return;
+            BeginContentTransition(_scheduledTransitionGeneration, _pendingDirection);
+        }, DispatcherPriority.Loaded);
     }
 
     private void InitializeContent()

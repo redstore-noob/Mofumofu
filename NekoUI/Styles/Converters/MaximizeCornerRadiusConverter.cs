@@ -27,8 +27,10 @@ namespace NekoUI.Converters
                 return BindingOperations.DoNothing;
 
             // Convert 的 fallback 返回 CornerRadius(double.MaxValue)，乘 2 会溢出，不可逆。
-            if (!double.IsFinite(cornerRadius.TopLeft) || !double.IsFinite(cornerRadius.TopRight) ||
-                !double.IsFinite(cornerRadius.BottomRight) || !double.IsFinite(cornerRadius.BottomLeft))
+            static bool CanDouble(double value) =>
+                double.IsFinite(value) && Math.Abs(value) <= double.MaxValue / 2;
+            if (!CanDouble(cornerRadius.TopLeft) || !CanDouble(cornerRadius.TopRight) ||
+                !CanDouble(cornerRadius.BottomRight) || !CanDouble(cornerRadius.BottomLeft))
                 return BindingOperations.DoNothing;
 
             // 严格镜像 Convert 的映射：TopLeft=Left/2、TopRight=Top/2、BottomRight=Right/2、BottomLeft=Bottom/2。

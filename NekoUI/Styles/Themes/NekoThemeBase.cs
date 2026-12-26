@@ -74,7 +74,6 @@ public class NekoThemeBase : Avalonia.Styling.Styles, IResourceNode {
             if (EqualityComparer<IReadOnlyTheme>.Default.Equals(oldTheme, newTheme))
                 return;
 
-            _currentTheme = newTheme;
             SetAndRaise(CurrentThemeProperty, ref _currentTheme, newTheme);
             StartUpdatingTheme(oldTheme, newTheme);
             Owner?.NotifyHostedResourcesChanged(ResourcesChangedEventArgs.Create());

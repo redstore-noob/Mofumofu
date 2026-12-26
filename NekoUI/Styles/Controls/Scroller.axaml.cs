@@ -18,7 +18,7 @@ namespace NekoUI.Controls {
             AvaloniaProperty.Register<Scroller, Orientation>(nameof(Orientation));
 
         public static readonly StyledProperty<bool> HandleMouseWheelProperty =
-            AvaloniaProperty.Register<Scroller, bool>(nameof(CanHorizontallyScroll));
+            AvaloniaProperty.Register<Scroller, bool>(nameof(HandleMouseWheel));
 
         /// <summary>
         /// Defines the <see cref="CanHorizontallyScroll"/> property.
@@ -62,13 +62,13 @@ namespace NekoUI.Controls {
         /// Defines the <see cref="SmallScrollMultiplier"/> property.
         /// </summary>
         public static readonly StyledProperty<double> SmallScrollMultiplierProperty =
-            AvaloniaProperty.Register<Scroller, double>(nameof(CanScrollToStart));
+            AvaloniaProperty.Register<Scroller, double>(nameof(SmallScrollMultiplier));
 
         /// <summary>
         /// Defines the <see cref="ScrollSpeed"/> property.
         /// </summary>
         public static readonly StyledProperty<double> ScrollSpeedProperty =
-            AvaloniaProperty.Register<Scroller, double>(nameof(CanScrollToEnd));
+            AvaloniaProperty.Register<Scroller, double>(nameof(ScrollSpeed));
         private bool _canScrollToEnd;
         private bool _canScrollToStart;
 

@@ -101,6 +101,7 @@ public class NekoColorPicker : TemplatedControl
 
         _hexError = new TextBlock
         {
+            Text = DefaultInvalidHexMessage,
             FontSize = 11,
             Foreground = NekoTokens.Brush("NekoDangerBrush"),
             IsVisible = false,
