@@ -195,7 +195,7 @@ public class LibraryResolver
 
             File.WriteAllText(Path.Combine(stagingDirectory, NativeCacheMarker), directoryName);
             TryDeleteDirectory(nativeDirectory);
-            Directory.Move(stagingDirectory, nativeDirectory);
+            MoveNativeStagingDirectory(stagingDirectory, nativeDirectory, cancellationToken);
         }
         catch
         {
@@ -208,6 +208,34 @@ public class LibraryResolver
 
     /// <summary>native 缓存完整标记：存在才认为目录可用。</summary>
     public const string NativeCacheMarker = ".mofu-natives-complete";
+
+    /// <summary>
+    /// 刚解压完的原生库目录可能正被杀毒/索引/同步软件短暂扫描，直接改名会偶发「拒绝访问」；
+    /// 仅在目标仍不存在时做有限退避重试，持久性权限问题仍原样抛出。
+    /// </summary>
+    internal static void MoveNativeStagingDirectory(
+        string stagingDirectory,
+        string nativeDirectory,
+        CancellationToken cancellationToken,
+        int maxAttempts = 6,
+        int retryDelayMilliseconds = 40)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.Move(stagingDirectory, nativeDirectory);
+                return;
+            }
+            catch (Exception exception) when ((exception is IOException or UnauthorizedAccessException) &&
+                                              attempt < maxAttempts &&
+                                              !Directory.Exists(nativeDirectory))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                Thread.Sleep(retryDelayMilliseconds * attempt);
+            }
+        }
+    }
 
     private static string ComputeNativesFingerprint(string versionId, IReadOnlyList<NativeLibrary> nativeLibraries)
     {
