@@ -14,8 +14,13 @@ Mofumofu 是一套以 Mofumofu Launcher(.NET 10 + Avalonia)为中心的 Minecraf
 | `Mofumofu.Launcher/` | C# 13 / .NET 10 / Avalonia 12.2 | 主程序,日常开发入口 |
 | `MofuCore/` | C# / .NET 10 | 启动器核心类库(版本加载、启动、服务器管理),可脱离 UI 复用 |
 | `Mofumofu.ExtensionAPI/` | C# | 插件 API:UI 扩展、主题、托盘、壁纸、页面注册 |
+| `Mofumofu.PluginProtocol/` | C# | 宿主 ↔ 插件工作进程 RPC 协议与消息契约 |
+| `Mofumofu.PluginHost/` | C# / .NET 10 | 插件独立工作进程宿主(进程隔离、沙箱加载与崩溃上报) |
+| `Mofumofu.Extension.MofuPulse/` | C# / 插件 API 1.0 | 官方示例插件「Mofu 面板示例」(演示沙箱、响应式小组件、页面与工具注册) |
 | `Mofumofu.RemoteProtocol/` | C# | Launcher ↔ Agent 通信协议 + DTO,**跨语言契约,改字段要同步 Go 侧** |
 | `NekoUI/` | C# / Avalonia | 内部 UI 控件库与主题(`NekoTokens.axaml` / `NekoTheme.axaml`) |
+| `OreUI/` | C# / Avalonia | 第二套界面风格(`OreTheme` 挂载 Fluent + Ore 样式,与 NekoUI 并存、可运行时切换) |
+| `Mofumofu.SeedMap/` | C# / cubiomes 原生引擎 | 种子地图库(`RZeroF1.Minecraft.SeedMap`,群系/结构/地形高度查询,`native/` 内含 C 源码) |
 | `Mofumofu.Skin3D/` | C# | 3D 皮肤预览与纹理捕获 |
 | `Mofumofu.ServerAgent/` | Go 1.24 | VPS 服务端 Agent,Bubble Tea TUI,单二进制 |
 | `Installer/src-shell/` | Rust 1.89 / CPUI | 安装器外壳(纯 CPU 渲染,不用 WebView2) |
