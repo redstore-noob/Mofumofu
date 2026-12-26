@@ -135,7 +135,8 @@ public class ResourcePackMake
 
         try
         {
-            using JsonDocument document = JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json);
+            // 允许带 UTF-8 BOM 的 JSON 文本（Windows 记事本等保存的模型文件很常见），解析前去掉 BOM 字符。
+            using JsonDocument document = JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json.TrimStart('\uFEFF'));
         }
         catch (JsonException e)
         {
@@ -225,7 +226,7 @@ public class ResourcePackMake
     {
         try
         {
-            if (JsonNode.Parse(source) is not JsonObject root || root["pack"] is not JsonObject pack)
+            if (JsonNode.Parse(source.TrimStart('\uFEFF')) is not JsonObject root || root["pack"] is not JsonObject pack)
             {
                 return null;
             }
@@ -297,13 +298,15 @@ public class ResourcePackMake
         }
 
         string target = ResolveTargetPath(targetPath);
-        Dictionary<string, byte[]> payloads = new(StringComparer.Ordinal);
+        var payloads = new Dictionary<string, (string EntryName, byte[] Payload)>(StringComparer.Ordinal);
         long total = 0;
         foreach (ResourcePackFile file in project.Files)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            // 写入前同样校验包内路径：草稿可被手工编辑，不能让 .. 或绝对路径进入导出的 zip。
+            string entryName = CleanArchivePath(file.Path);
             byte[] payload = DecodeFilePayload(file);
-            if (!payloads.TryAdd(file.Path.ToLowerInvariant(), payload))
+            if (!payloads.TryAdd(entryName.ToLowerInvariant(), (entryName, payload)))
             {
                 throw new InvalidOperationException("包内路径重复：" + file.Path);
             }
@@ -329,15 +332,12 @@ public class ResourcePackMake
             using (ZipArchive archive = new(stream, ZipArchiveMode.Create))
             {
                 int index = 0;
-                foreach ((string path, byte[] payload) in payloads)
+                foreach (KeyValuePair<string, (string EntryName, byte[] Payload)> item in payloads)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    string entryName = project.Files
-                        .First(file => string.Equals(file.Path.ToLowerInvariant(), path, StringComparison.Ordinal))
-                        .Path;
-                    ZipArchiveEntry entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
+                    ZipArchiveEntry entry = archive.CreateEntry(item.Value.EntryName, CompressionLevel.Optimal);
                     await using Stream entryStream = entry.Open();
-                    await entryStream.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
+                    await entryStream.WriteAsync(item.Value.Payload, cancellationToken).ConfigureAwait(false);
                     progress?.Report($"正在打包 {++index}/{payloads.Count}");
                 }
             }
@@ -721,7 +721,14 @@ public class ResourcePackMake
 
         try
         {
-            using JsonDocument document = JsonDocument.Parse(bytes);
+            ReadOnlyMemory<byte> json = bytes;
+            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+            {
+                // 带 UTF-8 BOM 的 pack.mcmeta（Windows 编辑器常见）不能被 System.Text.Json 直接解析。
+                json = bytes.AsMemory(3);
+            }
+
+            using JsonDocument document = JsonDocument.Parse(json);
             if (document.RootElement.ValueKind != JsonValueKind.Object ||
                 !document.RootElement.TryGetProperty("pack", out JsonElement pack) ||
                 pack.ValueKind != JsonValueKind.Object)

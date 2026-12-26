@@ -466,7 +466,7 @@ public static class ResourcePackPng
                         target[o] = gray;
                         target[o + 1] = gray;
                         target[o + 2] = gray;
-                        target[o + 3] = 255;
+                        target[o + 3] = (byte)(sample == transparentGray ? 0 : 255);
                         o += 4;
                     }
                 }

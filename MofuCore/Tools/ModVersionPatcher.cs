@@ -72,12 +72,15 @@ public static class ModVersionPatcher
         (ForgeEntry, ModMetadataKind.Forge),
     };
 
-    /// <summary>mods.toml 里的一段 [[dependencies.xxx]]。</summary>
+    /// <summary>mods.toml 里的一段依赖声明：Forge / NeoForge 标准的 [[dependencies.xxx]] 以及等价的单表 [dependencies.xxx]。</summary>
     private static readonly Regex TomlDependencyBlock = new(
-        @"(?ms)^\s*\[\[dependencies\.[^\]]+\]\](?<body>.*?)(?=^\s*\[\[|\z)");
+        @"(?ms)^[ \t]*(?:\[\[dependencies\.[^\]\r\n]+\]\]|\[dependencies\.[^\]\r\n]+\])[ \t]*(?:#[^\r\n]*)?\r?$(?<body>.*?)(?=^[ \t]*\[|\z)");
 
-    private static readonly Regex TomlModId = new(@"(?m)^\s*modId\s*=\s*[""']?(?<id>[^""'\r\n]+)[""']?\s*$");
-    private static readonly Regex TomlVersionRange = new(@"(?m)^(?<head>\s*versionRange\s*=\s*)(?<quote>[""'])(?<value>[^""']*)(?<tail>\k<quote>)\s*$");
+    private static readonly Regex TomlModId = new(
+        @"(?m)^[ \t]*modId[ \t]*=[ \t]*[""']?(?<id>[^""'#\r\n]+?)[""']?[ \t]*(?:#[^\r\n]*)?\r?$");
+
+    private static readonly Regex TomlVersionRange = new(
+        @"(?m)^(?<head>[ \t]*versionRange[ \t]*=[ \t]*)(?<quote>[""'])(?<value>[^""'\r\n]*)(?<tail>\k<quote>)(?<trailing>[ \t]*(?:#[^\r\n]*)?)(?<eol>\r?)$");
 
     /// <summary>读出 jar 里的 Minecraft 版本依赖；没有可识别的元数据时返回 null。</summary>
     public static ModVersionInfo? Inspect(string jarPath)
@@ -220,6 +223,27 @@ public static class ModVersionPatcher
                 }
             }
         }
+        else if (root["quilt_loader"] is JsonObject quiltLoader &&
+                 quiltLoader["depends"] is JsonArray quiltDepends)
+        {
+            // 真实 quilt.mod.json 的依赖在 quilt_loader.depends 数组里：{ "id": "minecraft", "versions": ">=1.20" }。
+            foreach (JsonNode? node in quiltDepends)
+            {
+                if (node is not JsonObject dependency) continue;
+                string id = QuiltDependencyId(dependency);
+                if (id.Length == 0) continue;
+
+                string value = DescribeQuiltRange(dependency);
+                if (string.Equals(id, "minecraft", StringComparison.OrdinalIgnoreCase))
+                {
+                    minecraft = value;
+                }
+                else
+                {
+                    others.Add($"{id} = {value}");
+                }
+            }
+        }
 
         return new ModVersionInfo(kind, entryName, minecraft, others);
     }
@@ -236,6 +260,32 @@ public static class ModVersionPatcher
         JsonObject root = ParseJson(text);
         if (root["depends"] is not JsonObject depends)
         {
+            if (root["quilt_loader"] is JsonObject quiltLoader && quiltLoader["depends"] is JsonArray quiltDepends)
+            {
+                JsonObject? minecraft = null;
+                foreach (JsonNode? node in quiltDepends)
+                {
+                    if (node is JsonObject dependency &&
+                        string.Equals(QuiltDependencyId(dependency), "minecraft", StringComparison.OrdinalIgnoreCase))
+                    {
+                        minecraft = dependency;
+                        break;
+                    }
+                }
+
+                if (minecraft is null)
+                {
+                    oldVersion = null;
+                    throw new InvalidDataException("quilt_loader.depends 里没有 minecraft 这一项。");
+                }
+
+                oldVersion = DescribeQuiltRange(minecraft);
+                // Quilt 依赖项使用 versions（字符串或数组）；数组里每一项都是「或」关系，直接替换为单个新版本。
+                minecraft["versions"] = JsonValue.Create(newVersion);
+                minecraft.Remove("version");
+                return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            }
+
             oldVersion = null;
             throw new InvalidDataException("元数据里没有 depends 字段，无法定位 Minecraft 版本依赖。");
         }
@@ -317,8 +367,9 @@ public static class ModVersionPatcher
 
             found ??= range.Groups["value"].Value;
             patched = true;
-            string newBody = TomlVersionRange.Replace(body, range =>
-                range.Groups["head"].Value + range.Groups["quote"].Value + newVersion + range.Groups["tail"].Value, 1);
+            string newBody = TomlVersionRange.Replace(body, foundRange =>
+                foundRange.Groups["head"].Value + foundRange.Groups["quote"].Value + newVersion +
+                foundRange.Groups["tail"].Value + foundRange.Groups["trailing"].Value + foundRange.Groups["eol"].Value, 1);
             return match.Value.Replace(body, newBody);
         });
 
@@ -352,6 +403,20 @@ public static class ModVersionPatcher
         JsonArray array => string.Join(" 或 ", array.Select(item => item?.ToString() ?? "null")),
         _ => node.ToString()
     };
+
+    private static string QuiltDependencyId(JsonObject dependency)
+    {
+        return dependency["id"] is JsonNode idNode && idNode is JsonValue idValue && idValue.TryGetValue<string>(out string? id)
+            ? (id ?? string.Empty).Trim()
+            : string.Empty;
+    }
+
+    private static string DescribeQuiltRange(JsonObject dependency)
+    {
+        if (dependency["versions"] is JsonNode versions) return DescribeValue(versions);
+        if (dependency["version"] is JsonNode single) return DescribeValue(single);
+        return "*";
+    }
 
     private static ZipArchiveEntry? FindMetadataEntry(ZipArchive archive, out ModMetadataKind kind)
     {
