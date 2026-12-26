@@ -207,18 +207,11 @@ public sealed class InstancesLayoutTests
                             $"指标卡数值被截断：「{value.Text}」需要 {full:0.#}px，只有 {value.Bounds.Width:0.#}px");
                     }
 
-                    // 头部状态芯片与指标卡一致：模组 / 世界 / 磁盘占用
-                    Assert.Equal("模组 5", view.FindControl<TextBlock>("HeroChipModsText")!.Text);
-                    Assert.Equal("世界 3", view.FindControl<TextBlock>("HeroChipWorldsText")!.Text);
-                    TextBlock diskChip = view.FindControl<TextBlock>("HeroChipDiskText")!;
-                    PumpUntil(() =>
-                    {
-                        string? text = diskChip.Text;
-                        return !string.IsNullOrWhiteSpace(text)
-                               && text.StartsWith("占用 ", StringComparison.Ordinal)
-                               && !text.Contains("计算中", StringComparison.Ordinal);
-                    }, "头部磁盘占用芯片没有在后台统计完成后更新");
-                    Assert.Matches(@"^占用 \S+", diskChip.Text!);
+                    // 实例头部不再显示「模组 / 世界 / 占用」状态芯片（概览指标卡已承担这些信息）。
+                    Assert.Null(view.FindControl<WrapPanel>("DetailChips"));
+                    Assert.Null(view.FindControl<TextBlock>("HeroChipModsText"));
+                    Assert.Null(view.FindControl<TextBlock>("HeroChipWorldsText"));
+                    Assert.Null(view.FindControl<TextBlock>("HeroChipDiskText"));
 
                     // 快捷操作：四格入口（启动游戏 / 启动设置 / 内容 / 游戏设置）
                     Button[] quickTiles = overview.GetVisualDescendants().OfType<Button>()

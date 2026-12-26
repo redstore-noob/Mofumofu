@@ -107,7 +107,6 @@ public partial class InstancesView : UserControl, IRetainedPage
     private string _gameDirectory = string.Empty;
     private bool _loadingMemory;
     private int _contentSection;
-    private int _detailDiskRequest;
 
     private List<ModrinthUpdateCandidate> _modUpdates = [];
     private bool _modUpdateBusy;
@@ -797,10 +796,7 @@ public partial class InstancesView : UserControl, IRetainedPage
         StatWorlds.Text = L.T("Instances.Count.Units", "{0} 个", activity.WorldCount);
         StatLastPlayed.Text = lastPlayed;
 
-        // 头部状态芯片与管理页的实例信息：都跟随当前选中的实例刷新。
-        HeroChipModsText.Text = L.T("Instances.Hero.Mods", "模组 {0}", info.ModCount);
-        HeroChipWorldsText.Text = L.T("Instances.Hero.Worlds", "世界 {0}", activity.WorldCount);
-        _ = UpdateDetailDiskChipAsync(info);
+        // 管理页的实例信息跟随当前选中的实例刷新。
         ManageInfoName.Text = info.Name;
         ManageInfoVersion.Text = $"{info.Version} · {info.Loader}";
         ManageInfoPath.Text = InstanceRoot(info.Id);
@@ -1874,26 +1870,6 @@ public partial class InstancesView : UserControl, IRetainedPage
         ManageMaintainHint.Text = L.T("Instances.Manage.MaintainHint", "更新 Minecraft 版本、重命名实例，或为 Fabric / Quilt 实例补充加载器 API。");
         ManageMigrationTitle.Text = L.T("Instances.Manage.MigrationTitle", "复制与迁移");
         ManageMigrationHint.Text = L.T("Instances.Manage.MigrationHint", "复制一份相同实例、打开实例所在目录，或打包成可分享的整合包。");
-    }
-
-    /// <summary>后台统计当前实例目录的磁盘占用并写入头部芯片；切换实例后旧请求的结果直接丢弃。</summary>
-    private async Task UpdateDetailDiskChipAsync(InstanceInfo info)
-    {
-        int request = ++_detailDiskRequest;
-        string id = info.Id;
-        HeroChipDiskText.Text = L.T("Instances.Hero.DiskComputing", "占用 计算中…");
-        long bytes;
-        try
-        {
-            bytes = await Task.Run(() => GetDirectorySize(InstanceRoot(id)));
-        }
-        catch (Exception)
-        {
-            return;
-        }
-
-        if (request != _detailDiskRequest || !string.Equals(_current?.Id, id, StringComparison.OrdinalIgnoreCase)) return;
-        HeroChipDiskText.Text = L.T("Instances.Hero.Disk", "占用 {0}", FormatSize(bytes));
     }
 
     /// <summary>切到指定详情标签（概览快捷入口 / 存档入口共用），复用正常的标签持久化与切换动画。</summary>

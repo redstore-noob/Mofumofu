@@ -434,27 +434,6 @@
                                 <TextBlock x:Name="DetailSub" Text="—"
                                            Classes="muted" MaxLines="1"
                                            TextTrimming="CharacterEllipsis" />
-                                <!-- 关键状态芯片：模组 / 世界 / 磁盘占用，窄窗口下自动换行 -->
-                                <WrapPanel x:Name="DetailChips" Orientation="Horizontal" ItemSpacing="6" LineSpacing="6" Margin="0,4,0,0">
-                                    <Border Classes="hero-chip">
-                                        <StackPanel Orientation="Horizontal" Spacing="5">
-                                            <neko:IconParkIcon Kind="IconFluentBox" Width="12" Height="12" VerticalAlignment="Center" />
-                                            <TextBlock x:Name="HeroChipModsText" Classes="hero-chip-text" Text="—" />
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Classes="hero-chip">
-                                        <StackPanel Orientation="Horizontal" Spacing="5">
-                                            <neko:IconParkIcon Kind="IconFluentGlobe" Width="12" Height="12" VerticalAlignment="Center" />
-                                            <TextBlock x:Name="HeroChipWorldsText" Classes="hero-chip-text" Text="—" />
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Classes="hero-chip">
-                                        <StackPanel Orientation="Horizontal" Spacing="5">
-                                            <neko:IconParkIcon Kind="IconFluentFolder" Width="12" Height="12" VerticalAlignment="Center" />
-                                            <TextBlock x:Name="HeroChipDiskText" Classes="hero-chip-text" Text="—" />
-                                        </StackPanel>
-                                    </Border>
-                                </WrapPanel>
                             </StackPanel>
 
                             <!-- 主操作固定在头部右侧，主次分明；窄窗口下仍给名称留出足够宽度 -->
