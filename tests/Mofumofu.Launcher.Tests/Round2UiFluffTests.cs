@@ -270,36 +270,6 @@ public class Round2UiFluffTests
     }
 
     [Fact]
-    public void UnimplementedWidgets_ShowShortNotConnectedStatus_WithoutBackendParagraph()
-    {
-        HeadlessUi.Run(() =>
-        {
-            ViewSmokeTests.Prepare();
-            (Control Card, string Kept, string Dropped)[] cases =
-            [
-                (WidgetCards.RssFeed(), "RSS 订阅暂未接入", "接入后会在这里显示订阅条目"),
-                (WidgetCards.Goal(), "游玩时长统计暂未接入", "暂时无法计算目标进度"),
-                (WidgetCards.Network(), "下载源测速暂未接入", "接入后会在这里显示各源延迟"),
-            ];
-            foreach (var item in cases)
-            {
-                Window window = ViewSmokeTests.Host(item.Card);
-                try
-                {
-                    string text = UiText.Of(item.Card);
-                    Assert.Contains(item.Kept, text);
-                    Assert.DoesNotContain(item.Dropped, text);
-                    Assert.DoesNotContain("真实后端", text);
-                }
-                finally
-                {
-                    window.Close();
-                }
-            }
-        });
-    }
-
-    [Fact]
     public void RemovedFluffKeys_AreGoneFromAllLanguageTables_AndSurvivorsKeepShortCopy()
     {
         HeadlessUi.Run(() =>
@@ -311,10 +281,23 @@ public class Round2UiFluffTests
                 "Wallpaper.ImageHint", "Wallpaper.NoneHint",
                 "Home.Exams.NeedsDateHint", "Home.DailySeed.Hint",
                 "Pages.Music.LoginHint",
+                "Home.Rss.Manage", "Home.Rss.EmptyHint",
+                "Home.Network.EmptyHint", "Home.Network.Open",
+                "Home.Goal.EmptyHint", "Home.Goal.Open",
+                "Home.Empty.NoData",
+                "Widgets.playtime.Title", "Widgets.playtime.Desc",
+                "Widgets.rss.Title", "Widgets.rss.Desc",
+                "Widgets.network.Title", "Widgets.network.Desc",
+                "Widgets.goal.Title", "Widgets.goal.Desc",
             ];
             foreach (string key in removed)
             {
                 Assert.False(L.Has(key), key + " 已无界面引用，应从全部语言表删除");
+            }
+
+            foreach (string id in new[] { "playtime", "rss", "network", "goal" })
+            {
+                Assert.Null(WidgetRegistry.ById(id));
             }
 
             Assert.Equal("旧 → 新（最右为最新）", L.T("Rewind.Footer"));
@@ -323,9 +306,6 @@ public class Round2UiFluffTests
             Assert.Equal("暂无漫游歌曲。", L.T("Pages.Music.Empty.Roam"));
             Assert.Equal("还没有歌单。", L.T("Pages.Music.Playlists.Empty"));
             Assert.Equal("这个歌单还没有歌曲。", L.T("Pages.Music.Playlists.EmptyTracks"));
-            Assert.Equal("下载源测速暂未接入", L.T("Home.Network.EmptyHint"));
-            Assert.Equal("RSS 订阅暂未接入", L.T("Home.Rss.EmptyHint"));
-            Assert.Equal("游玩时长统计暂未接入", L.T("Home.Goal.EmptyHint"));
 
             // 仍然保留的说明不误删：设置中考日期的弹窗说明、插件风险提示、壁纸标题。
             Assert.True(L.Has("Home.Exams.DialogHint"));

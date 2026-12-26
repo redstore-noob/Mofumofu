@@ -113,13 +113,6 @@ internal static partial class WidgetCards
             root);
     }
 
-    public static Control RssFeed() =>
-        WidgetChrome.EmptyStateCard(
-            "IconFluentRss",
-            L.T("Home.Rss.EmptyHint", "RSS 订阅暂未接入"),
-            L.T("Home.Rss.Manage", "管理订阅"),
-            () => Shell.Go("plugins"));
-
     public static Control DailyLuck()
     {
         var now = DateTime.Now;
@@ -632,13 +625,6 @@ internal static partial class WidgetCards
         Refresh();
         return card;
     }
-
-    public static Control Goal() =>
-        WidgetChrome.EmptyStateCard(
-            "IconFluentTarget",
-            L.T("Home.Goal.EmptyHint", "游玩时长统计暂未接入"),
-            L.T("Home.Goal.Open", "前往实例页"),
-            () => Shell.Go("instances"));
 
     public static Control Pomodoro()
     {

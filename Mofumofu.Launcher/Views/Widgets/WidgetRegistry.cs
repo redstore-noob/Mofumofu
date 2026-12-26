@@ -179,8 +179,6 @@ public static class WidgetRegistry
             "IconFluentDocument", 7, 3, 3, 2, WidgetCards.LaunchLog),
         new("memory", "内存监控", "启动器与 JVM 内存占用、Java 进程数",
             "IconFluentDesktop", 4, 3, 3, 2, WidgetCards.Memory),
-        new("rss", "RSS 订阅", "订阅任意 RSS / Atom 源，点击条目打开原文",
-            "IconFluentRss", 6, 4, 3, 2, WidgetCards.RssFeed),
         new("performance", "性能监控", "CPU / GPU / 内存占用折线图，任务管理器同款",
             "IconFluentTarget", 7, 4, 4, 3,
             () => WidgetCards.Performance(WidgetSizeContext.Default),
@@ -199,8 +197,6 @@ public static class WidgetRegistry
             "IconFluentBox", 4, 3, 3, 2,
             () => WidgetCards.Disk(WidgetSizeContext.Default),
             WidgetCards.Disk),
-        new("network", "网络状态", "BMCLAPI / 官方源延迟与可用性，点进下载设置",
-            "IconFluentGlobe", 4, 3, 3, 2, WidgetCards.Network),
         new("hitokoto", "一言", "Hitokoto 每日一言，可刷新换一条",
             "IconFluentChat", 5, 3, 3, 2, WidgetCards.Hitokoto),
         new("countdown", "假期倒计时", "距离周末还有几天，以及最近几个假期",
@@ -219,8 +215,6 @@ public static class WidgetRegistry
             "IconFluentStar", 6, 3, 3, 2,
             () => WidgetCards.Favorites(WidgetSizeContext.Default),
             WidgetCards.Favorites),
-        new("goal", "成就目标", "自定义游玩时长目标（累计/本周），进度条跟进",
-            "IconFluentTarget", 5, 3, 3, 2, WidgetCards.Goal),
         new("rewind", "时光回溯", "快照总数、存储占用与最近快照时间线，直达实例页管理",
             "IconFluentHistory", 4, 3, 3, 2, WidgetCards.Rewind),
         new("screenshots", "截图墙", "轮播当前实例的截图，点击可打开",
@@ -229,5 +223,5 @@ public static class WidgetRegistry
             "IconFluentFolder", 6, 4, 3, 2,
             () => WidgetCards.SaveGallery(WidgetSizeContext.Default),
             WidgetCards.SaveGallery),
-    }.Where(widget => widget.Id is not ("playtime" or "rss" or "network" or "goal")).ToList();
+    };
 }

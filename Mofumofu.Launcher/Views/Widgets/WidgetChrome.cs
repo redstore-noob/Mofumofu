@@ -353,32 +353,6 @@ internal static class WidgetChrome
         },
     };
 
-    public static Border EmptyStateCard(string iconKey, string hint, string actionText, Action action)
-    {
-        var tile = IconTile(iconKey, 32);
-        tile.HorizontalAlignment = HorizontalAlignment.Center;
-
-        var hintText = new TextBlock
-        {
-            Text = hint,
-            FontSize = CaptionSize + 0.5,
-            Foreground = ThemeTokens.Brush("NekoDimBrush"),
-            TextWrapping = TextWrapping.Wrap,
-            TextAlignment = TextAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center,
-        };
-
-        var button = LinkButton(actionText, action);
-        button.HorizontalAlignment = HorizontalAlignment.Center;
-
-        var body = new StackPanel { Spacing = 8 };
-        body.Children.Add(tile);
-        body.Children.Add(hintText);
-        body.Children.Add(button);
-
-        return Card(L.T("Home.Empty.NoData", "暂无数据"), null, body);
-    }
-
     public static Border Notice(string text, string foregroundToken = "NekoDangerBrush", string backgroundToken = "NekoDangerSoftBrush") =>
         new()
         {
