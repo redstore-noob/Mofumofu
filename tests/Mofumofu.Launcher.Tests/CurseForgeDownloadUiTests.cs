@@ -946,7 +946,7 @@ public sealed class CurseForgeDownloadUiTests
             env.Relayout();
             Assert.True(WaitFor(() => view.FindControl<ItemsControl>("DetailGalleryList")!.ItemCount == 2), "CF 截图画廊应映射到图库");
             Assert.True(view.FindControl<StackPanel>("DetailGallerySection")!.IsVisible);
-            Assert.False(view.FindControl<Border>("DetailGalleryFallback")!.IsVisible);
+            Assert.False(view.FindControl<TextBlock>("DetailGalleryEmptyText")!.IsVisible);
             Assert.Contains("2", view.FindControl<TextBlock>("DetailGalleryCountText")!.Text);
             Assert.False(view.FindControl<Border>("DetailInfoError")!.IsVisible);
             Assert.False(view.FindControl<TextBlock>("DetailInfoNotice")!.IsVisible);

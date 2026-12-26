@@ -91,8 +91,7 @@ public partial class DownloadView
         ToolTip.SetTip(DetailOpenSourceButton, L.T("Download.Detail.OpenSource.Tip", "在浏览器中打开项目页面"));
 
         DetailGalleryTitle.Text = L.T("Download.Detail.Gallery.Title", "预览图");
-        DetailGalleryFallbackTitle.Text = L.T("Download.Detail.Gallery.EmptyTitle", "暂无预览图");
-        DetailGalleryFallbackText.Text = L.T("Download.Detail.Gallery.EmptyHint", "该项目还没有上传截图，这里用项目图标作为占位。");
+        DetailGalleryEmptyText.Text = L.T("Download.Detail.Gallery.Empty", "空");
         DetailAboutTitle.Text = L.T("Download.Detail.About.Title", "简介");
         DetailChangelogTitle.Text = L.T("Download.Detail.Changelog.Title", "更新日志");
         DetailChangelogEmptyText.Text = L.T("Download.Detail.Changelog.Empty", "该项目暂未提供更新日志");
@@ -278,7 +277,6 @@ public partial class DownloadView
     private void ApplyDetailIcon(Bitmap bitmap)
     {
         DetailIcon.Source = bitmap;
-        DetailGalleryFallbackIcon.Source = bitmap;
         foreach (ModGalleryItem item in _galleryItems) item.FallbackIcon = bitmap;
     }
 
@@ -439,7 +437,7 @@ public partial class DownloadView
         DetailInfoNotice.Text = string.Empty;
         DetailGallerySection.IsVisible = false;
         DetailGalleryList.ItemsSource = null;
-        DetailGalleryFallback.IsVisible = false;
+        DetailGalleryEmptyText.IsVisible = false;
         DetailGalleryCountText.Text = string.Empty;
         DetailBodyHost.Content = null;
         DetailBodyHost.IsVisible = false;
@@ -571,8 +569,8 @@ public partial class DownloadView
         DetailGalleryList.ItemsSource = _galleryItems.Count > 0 ? _galleryItems : null;
         DetailGalleryCountText.Text = _galleryItems.Count > 0 ? L.T("Download.Detail.Gallery.Count", "共 {0} 张", _galleryItems.Count) : string.Empty;
         DetailGalleryScroll.IsVisible = _galleryItems.Count > 0;
-        DetailGalleryFallback.IsVisible = _galleryItems.Count == 0;
-        DetailGalleryFallbackIcon.Source = fallbackIcon;
+        // 没有预览图时不画占位卡，直接在「预览图」下显示「空」；有图时保留图库与灯箱。
+        DetailGalleryEmptyText.IsVisible = _galleryItems.Count == 0;
 
         // 简介 / 正文
         DetailSummaryText.Text = info.Summary ?? string.Empty;

@@ -837,19 +837,9 @@
                                                     </ItemsControl.ItemsPanel>
                                                 </ItemsControl>
                                             </ScrollViewer>
-                                            <Border x:Name="DetailGalleryFallback" IsVisible="False" Classes="card-soft" Padding="12">
-                                                <StackPanel Orientation="Horizontal" Spacing="12">
-                                                    <Border Width="46" Height="46" CornerRadius="{DynamicResource ShapeIconContainer}"
-                                                            Background="{DynamicResource NekoFieldBrush}">
-                                                        <Image x:Name="DetailGalleryFallbackIcon" Width="46" Height="46" Stretch="UniformToFill" />
-                                                    </Border>
-                                                    <StackPanel VerticalAlignment="Center" Spacing="2">
-                                                        <TextBlock x:Name="DetailGalleryFallbackTitle" FontSize="12.5" FontWeight="SemiBold"
-                                                                   Foreground="{DynamicResource NekoTextBrush}" />
-                                                        <TextBlock x:Name="DetailGalleryFallbackText" Classes="caption" TextWrapping="Wrap" />
-                                                    </StackPanel>
-                                                </StackPanel>
-                                            </Border>
+                                            <!-- 没有预览图时不显示占位卡，直接显示文字「空」；有图时仍走上面的图库列表。 -->
+                                            <TextBlock x:Name="DetailGalleryEmptyText" IsVisible="False" Text="空" FontSize="13"
+                                                       Foreground="{DynamicResource NekoTextBrush}" Margin="0,2,0,2" />
                                         </StackPanel>
 
                                         <Grid ColumnDefinitions="*,244">

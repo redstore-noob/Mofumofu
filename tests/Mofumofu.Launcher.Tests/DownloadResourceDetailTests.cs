@@ -482,7 +482,7 @@ public sealed class DownloadResourceDetailTests
             Assert.True(infoContent.IsVisible);
             Assert.False(view.FindControl<Border>("DetailInfoError")!.IsVisible);
             Assert.Equal(3, view.FindControl<ItemsControl>("DetailGalleryList")!.ItemCount);
-            Assert.False(view.FindControl<Border>("DetailGalleryFallback")!.IsVisible);
+            Assert.False(view.FindControl<TextBlock>("DetailGalleryEmptyText")!.IsVisible);
             NekoExpander expander = view.FindControl<NekoExpander>("DetailChangelogExpander")!;
             Assert.True(expander.IsVisible);
             Assert.False(expander.IsExpanded);
@@ -666,7 +666,7 @@ public sealed class DownloadResourceDetailTests
     }
 
     [Fact]
-    public void Mod_info_tab_shows_icon_fallback_when_gallery_is_empty_or_images_fail()
+    public void Mod_info_tab_shows_empty_text_when_gallery_is_empty()
     {
         HeadlessUi.Run(() =>
         {
@@ -691,16 +691,46 @@ public sealed class DownloadResourceDetailTests
             env.Relayout();
             Assert.Equal(0, view.FindControl<ItemsControl>("DetailGalleryList")!.ItemCount);
             Assert.False(view.FindControl<ScrollViewer>("DetailGalleryScroll")!.IsVisible);
-            Border fallback = view.FindControl<Border>("DetailGalleryFallback")!;
-            Assert.True(fallback.IsVisible);
-            Image fallbackIcon = view.FindControl<Image>("DetailGalleryFallbackIcon")!;
-            Assert.True(WaitFor(() => fallbackIcon.Source is not null), "无图时应显示项目图标作为占位");
-            Assert.Contains("暂无预览图", TextOf(fallback));
+            // 无预览图时不显示旧的图标 +「暂无预览图」占位卡，直接在「预览图」下显示文字「空」。
+            TextBlock emptyGallery = view.FindControl<TextBlock>("DetailGalleryEmptyText")!;
+            Assert.True(emptyGallery.IsVisible);
+            Assert.Equal("空", emptyGallery.Text);
+            StackPanel gallerySection = view.FindControl<StackPanel>("DetailGallerySection")!;
+            Assert.DoesNotContain("暂无预览图", TextOf(gallerySection));
+            Assert.Empty(gallerySection.GetVisualDescendants().OfType<Image>());
             Assert.False(view.FindControl<NekoExpander>("DetailChangelogExpander")!.IsVisible);
             Assert.True(view.FindControl<Border>("DetailChangelogEmpty")!.IsVisible);
             Assert.Contains("没有提供更新日志", view.FindControl<TextBlock>("DetailChangelogEmptyText")!.Text);
             Assert.Equal("—", view.FindControl<TextBlock>("DetailDownloadsValue")!.Text);
             Assert.False(view.FindControl<Grid>("DetailLicenseRow")!.IsVisible);
+
+            // 切到有图项目：图库滚动区与列表恢复，文字「空」隐藏；再切回无图项目时重新显示「空」。
+            env.Provider.InfoHandler = (req, _) => Task.FromResult(SampleInfo(assets, req));
+            OpenDetail(env, Request("WITHPICS", "with-pics", "有图项目", icon: assets.Image(1)));
+            view.SelectDetailTabForTests("info");
+            env.Relayout();
+            Assert.False(emptyGallery.IsVisible);
+            Assert.True(view.FindControl<ScrollViewer>("DetailGalleryScroll")!.IsVisible);
+            Assert.Equal(3, view.FindControl<ItemsControl>("DetailGalleryList")!.ItemCount);
+            Assert.DoesNotContain("暂无预览图", TextOf(gallerySection));
+
+            env.Provider.InfoHandler = (req, _) => Task.FromResult(new ResourceInfoSnapshot
+            {
+                Source = ResourceDetailRequest.ModrinthSource,
+                ProjectId = req.ProjectId,
+                Title = req.Title,
+                Body = "## 再次无图",
+                Gallery = [],
+            });
+            OpenDetail(env, Request("EMPTYAGAIN", "empty-again", "再次无图项目", icon: assets.Image(2)));
+            view.SelectDetailTabForTests("info");
+            env.Relayout();
+            Assert.True(emptyGallery.IsVisible);
+            Assert.Equal("空", emptyGallery.Text);
+            Assert.False(view.FindControl<ScrollViewer>("DetailGalleryScroll")!.IsVisible);
+            // 从有图项目切回无图项目：图库数据源必须清空（隐藏的 ScrollViewer 不再承载任何图库项），只显示「空」。
+            Assert.Null(view.FindControl<ItemsControl>("DetailGalleryList")!.ItemsSource);
+            Assert.DoesNotContain("暂无预览图", TextOf(gallerySection));
         });
     }
 
@@ -774,7 +804,7 @@ public sealed class DownloadResourceDetailTests
             Assert.Equal("重试项目", view.FindControl<TextBlock>("DetailTitleText")!.Text);
             Assert.Contains("列表页带来的简介", view.FindControl<TextBlock>("DetailSummaryText")!.Text);
             Assert.True(view.FindControl<TextBlock>("DetailInfoNotice")!.IsVisible);
-            Assert.True(view.FindControl<Border>("DetailGalleryFallback")!.IsVisible);
+            Assert.True(view.FindControl<TextBlock>("DetailGalleryEmptyText")!.IsVisible);
             Assert.Equal(1, attempts);
 
             Click(view.FindControl<Button>("DetailInfoRetryButton")!);
