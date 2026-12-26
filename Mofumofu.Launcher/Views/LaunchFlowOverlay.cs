@@ -16,6 +16,7 @@ using Avalonia.VisualTree;
 using MofuCore.Log;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
+using Mofumofu.Launcher.Services.LogShare;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
@@ -977,24 +978,39 @@ public static class LaunchFailureGuidance
     };
 }
 
-/// <summary>启动日志弹窗：最近日志全文 + 复制 / 打开日志文件夹 / 关闭。</summary>
+/// <summary>
+/// 启动日志弹窗：最近日志全文 + 复制 / 打开日志文件夹 / 分享到 mclo.gs / 关闭。
+/// 分享会公开上传：先说明并让用户确认，确认后才上传；上传中显示进度并禁用操作；
+/// 成功后展示可复制 / 可打开的分享链接，失败给出可读原因并可重试。
+/// </summary>
 public static class LaunchLogDialogContent
 {
-    public static Control Build()
+    public static Control Build() => Build(
+        McloGsService.Shared,
+        LaunchProgress.Shared.LogEntries,
+        LaunchProgress.Shared.Elapsed.TotalSeconds);
+
+    internal static Control Build(McloGsService shareService, IReadOnlyList<LaunchLogEntry> entries, double elapsedSeconds = 0)
     {
-        LaunchProgress progress = LaunchProgress.Shared;
-        IReadOnlyList<LaunchLogEntry> entries = progress.LogEntries;
+        ArgumentNullException.ThrowIfNull(shareService);
+        ArgumentNullException.ThrowIfNull(entries);
         string text = BuildLogText(entries);
+        bool hasLogs = entries.Count > 0;
 
         IBrush textBrush = ThemeTokens.Brush("NekoTextBrush");
         IBrush muted = ThemeTokens.Brush("NekoMutedBrush");
+
+        const double LogScrollMaxHeight = 400;
+        // 分享面板展开后（公开说明 + 确认/结果/重试按钮）需要约 130px 高度；
+        // 紧凑窗口（720p 或高缩放）里把日志区上限收紧，避免把底部操作按钮顶出卡片被裁切。
+        const double LogScrollMaxHeightWithShare = 240;
 
         var panel = new StackPanel { Width = 620, Spacing = 12 };
 
         TextBlock subtitle = new()
         {
             Text = L.T("Launch.Flow.LogSubtitle", "本次启动共 {0} 条日志 · 用时 {1:0.0}s",
-                entries.Count, progress.Elapsed.TotalSeconds),
+                entries.Count, elapsedSeconds),
             FontSize = 12,
             Foreground = muted,
             TextWrapping = TextWrapping.Wrap,
@@ -1003,7 +1019,7 @@ public static class LaunchLogDialogContent
 
         var scroll = new ScrollViewer
         {
-            MaxHeight = 400,
+            MaxHeight = LogScrollMaxHeight,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = new Border
@@ -1026,19 +1042,118 @@ public static class LaunchLogDialogContent
         };
         panel.Children.Add(scroll);
 
-        var buttons = new StackPanel
+        // ── 分享到 mclo.gs：确认公开上传 → 上传中 → 成功链接 / 失败重试 ─────────────
+        TextBlock noticeText = new()
+        {
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12.5,
+            LineHeight = 20,
+            Foreground = ThemeTokens.Brush("NekoWarningBrush"),
+        };
+        noticeText.Name = "LaunchLogShareNotice";
+
+        Border noticeCard = new()
+        {
+            Background = ThemeTokens.Brush("NekoWarningSoftBrush"),
+            BorderBrush = ThemeTokens.Brush("NekoWarningBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = UiShapes.Card,
+            Padding = new Thickness(12, 10),
+            Child = noticeText,
+        };
+
+        ProgressBar shareProgress = new()
+        {
+            IsIndeterminate = true,
+            Width = 160,
+            Height = 6,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        shareProgress.Name = "LaunchLogShareProgress";
+
+        TextBlock uploadingText = new()
+        {
+            Text = L.T("Launch.Flow.ShareUploading", "正在上传到 mclo.gs…"),
+            FontSize = 12.5,
+            Foreground = muted,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        uploadingText.Name = "LaunchLogShareUploadingText";
+
+        var uploadingRow = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 10,
+            IsVisible = false,
+            Children = { shareProgress, uploadingText },
+        };
+
+        SelectableTextBlock shareLink = new()
+        {
+            Text = string.Empty,
+            FontFamily = ThemeTokens.MonoFont,
+            FontSize = 12,
+            Foreground = textBrush,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        shareLink.Name = "LaunchLogShareLink";
+
+        var linkCard = new Border
+        {
+            Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
+            BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = UiShapes.Card,
+            Padding = new Thickness(12, 9),
+            IsVisible = false,
+            Child = shareLink,
+        };
+
+        // 用 MofuDialog 的 Primary / Secondary / Cancel 创建按钮（图标 + 文字由弹窗按钮统一样式负责），按语义指定左侧图标。
+        Button confirmShare = MofuDialog.Primary(L.T("Launch.Flow.ShareConfirm", "确认公开上传"), () => { }, DialogIcon.Upload);
+        confirmShare.Name = "LaunchLogConfirmShareButton";
+        Button cancelShare = MofuDialog.Secondary(L.T("Launch.Flow.ShareCancel", "取消"), () => { }, DialogIcon.Close);
+        cancelShare.Name = "LaunchLogCancelShareButton";
+        Button retryShare = MofuDialog.Primary(L.T("Launch.Failed.Retry", "重试"), () => { }, DialogIcon.Refresh);
+        retryShare.Name = "LaunchLogRetryShareButton";
+        Button copyLink = MofuDialog.Primary(L.T("Launch.Flow.ShareCopyLink", "复制链接"), () => { }, DialogIcon.Copy);
+        copyLink.Name = "LaunchLogCopyLinkButton";
+        Button openLink = MofuDialog.Secondary(L.T("Launch.Flow.ShareOpenLink", "打开链接"), () => { }, DialogIcon.ArrowRight);
+        openLink.Name = "LaunchLogOpenLinkButton";
+
+        var shareActions = new WrapPanel
+        {
+            Orientation = Orientation.Horizontal,
+            ItemSpacing = 10,
+            LineSpacing = 8,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Children = { cancelShare, openLink, retryShare, confirmShare, copyLink },
+        };
+
+        var sharePanel = new StackPanel
+        {
+            Spacing = 8,
+            IsVisible = false,
+            Children = { noticeCard, uploadingRow, linkCard, shareActions },
+        };
+        panel.Children.Add(sharePanel);
+
+        var buttons = new WrapPanel
+        {
+            Orientation = Orientation.Horizontal,
+            ItemSpacing = 10,
+            LineSpacing = 8,
             HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 4, 0, 0),
         };
 
-        Button copy = new()
-        {
-            Content = L.T("Launch.Flow.CopyLogs", "复制日志"),
-            Classes = { "dialog-secondary", "dialog-action" },
-        };
+        Button share = MofuDialog.Primary(L.T("Launch.Flow.ShareButton", "分享到 mclo.gs"), () => { }, DialogIcon.Upload);
+        share.Name = "LaunchLogShareButton";
+        buttons.Children.Add(share);
+
+        Button copy = MofuDialog.Secondary(L.T("Launch.Flow.CopyLogs", "复制日志"), () => { }, DialogIcon.Copy);
+        copy.Name = "LaunchLogCopyButton";
         copy.Click += async (_, _) =>
         {
             if (TopLevel.GetTopLevel(copy)?.Clipboard is { } clipboard)
@@ -1053,18 +1168,225 @@ public static class LaunchLogDialogContent
         };
         buttons.Children.Add(copy);
 
-        Button folder = new()
-        {
-            Content = L.T("Launch.Flow.OpenLogFolder", "打开日志文件夹"),
-            Classes = { "dialog-secondary", "dialog-action" },
-        };
+        Button folder = MofuDialog.Secondary(L.T("Launch.Flow.OpenLogFolder", "打开日志文件夹"), () => { }, DialogIcon.Folder);
+        folder.Name = "LaunchLogFolderButton";
         folder.Click += (_, _) => LaunchShellActions.OpenLogFolder();
         buttons.Children.Add(folder);
 
-        buttons.Children.Add(MofuDialog.Cancel(L.T("Launch.Failed.Close", "关闭"), () => MofuDialog.Close(buttons)));
+        Button close = MofuDialog.Cancel(L.T("Launch.Failed.Close", "关闭"), () => { });
+        close.Name = "LaunchLogCloseButton";
+        close.Click += (_, _) => MofuDialog.Close(buttons);
+        buttons.Children.Add(close);
         panel.Children.Add(buttons);
 
+        bool uploading = false;
+        bool canShare = hasLogs;
+        int uploadAttempt = 0;
+        string shareUrl = string.Empty;
+
+        void SetNotice(string tone, string message)
+        {
+            noticeCard.Background = ThemeTokens.Brush(tone + "SoftBrush");
+            noticeCard.BorderBrush = ThemeTokens.Brush(tone + "Brush");
+            noticeText.Foreground = ThemeTokens.Brush(tone + "Brush");
+            noticeText.Text = message;
+        }
+
+        void SetActionsEnabled(bool enabled)
+        {
+            share.IsEnabled = enabled && canShare;
+            copy.IsEnabled = enabled;
+            folder.IsEnabled = enabled;
+        }
+
+        void ApplyIdle()
+        {
+            scroll.MaxHeight = LogScrollMaxHeight;
+            uploading = false;
+            shareUrl = string.Empty;
+            shareLink.Text = string.Empty;
+            sharePanel.IsVisible = false;
+            SetActionsEnabled(true);
+        }
+
+        void ApplyConfirm()
+        {
+            scroll.MaxHeight = LogScrollMaxHeightWithShare;
+            uploading = false;
+            shareUrl = string.Empty;
+            shareLink.Text = string.Empty;
+            SetNotice("NekoWarning", L.T("Launch.Flow.ShareNotice", "日志将公开上传到 mclo.gs，任何获得链接的人都能查看。上传前会自动脱敏令牌、密码与本机用户名，但仍请确认日志中没有不希望公开的内容。"));
+            linkCard.IsVisible = false;
+            uploadingRow.IsVisible = false;
+            cancelShare.IsVisible = true;
+            cancelShare.IsEnabled = true;
+            confirmShare.IsVisible = true;
+            confirmShare.IsEnabled = true;
+            retryShare.IsVisible = false;
+            copyLink.IsVisible = false;
+            openLink.IsVisible = false;
+            sharePanel.IsVisible = true;
+            share.IsEnabled = false;
+            copy.IsEnabled = true;
+            folder.IsEnabled = true;
+        }
+
+        void ApplyUploading()
+        {
+            scroll.MaxHeight = LogScrollMaxHeightWithShare;
+            uploading = true;
+            SetNotice("NekoWarning", L.T("Launch.Flow.ShareNotice", "日志将公开上传到 mclo.gs，任何获得链接的人都能查看。上传前会自动脱敏令牌、密码与本机用户名，但仍请确认日志中没有不希望公开的内容。"));
+            uploadingRow.IsVisible = true;
+            linkCard.IsVisible = false;
+            cancelShare.IsVisible = true;
+            cancelShare.IsEnabled = false;
+            confirmShare.IsVisible = true;
+            confirmShare.IsEnabled = false;
+            retryShare.IsVisible = false;
+            copyLink.IsVisible = false;
+            openLink.IsVisible = false;
+            sharePanel.IsVisible = true;
+            SetActionsEnabled(false);
+        }
+
+        void ApplySuccess(McloGsShareResult result)
+        {
+            scroll.MaxHeight = LogScrollMaxHeightWithShare;
+            uploading = false;
+            shareUrl = result.Url;
+            shareLink.Text = result.Url;
+            linkCard.IsVisible = true;
+            uploadingRow.IsVisible = false;
+            SetNotice("NekoSuccess", L.T("Launch.Flow.ShareSuccess", "日志已公开上传到 mclo.gs，可用下面的链接分享："));
+            cancelShare.IsVisible = false;
+            confirmShare.IsVisible = false;
+            retryShare.IsVisible = false;
+            copyLink.IsVisible = true;
+            copyLink.IsEnabled = true;
+            openLink.IsVisible = true;
+            openLink.IsEnabled = true;
+            sharePanel.IsVisible = true;
+            share.IsEnabled = false;
+            copy.IsEnabled = true;
+            folder.IsEnabled = true;
+        }
+
+        void ApplyError(string message)
+        {
+            scroll.MaxHeight = LogScrollMaxHeightWithShare;
+            uploading = false;
+            shareUrl = string.Empty;
+            shareLink.Text = string.Empty;
+            linkCard.IsVisible = false;
+            uploadingRow.IsVisible = false;
+            SetNotice("NekoDanger", L.T("Launch.Flow.ShareFailed", "分享失败：{0}", message));
+            cancelShare.IsVisible = true;
+            cancelShare.IsEnabled = true;
+            confirmShare.IsVisible = false;
+            retryShare.IsVisible = canShare;
+            retryShare.IsEnabled = canShare;
+            copyLink.IsVisible = false;
+            openLink.IsVisible = false;
+            sharePanel.IsVisible = true;
+            share.IsEnabled = canShare;
+            copy.IsEnabled = true;
+            folder.IsEnabled = true;
+        }
+
+        async Task UploadAsync()
+        {
+            if (uploading) return;
+            if (!canShare)
+            {
+                ApplyError(L.T("Launch.Flow.ShareErrorEmpty", "暂无日志可分享，请先启动一次游戏后再试。"));
+                return;
+            }
+
+            int attempt = ++uploadAttempt;
+            ApplyUploading();
+            McloGsShareResult result;
+            try
+            {
+                // 上传的是 BuildLogText 生成的本次启动日志，McloGsService 会先脱敏再发给 mclo.gs。
+                result = await shareService.ShareAsync(text);
+            }
+            catch (Exception error)
+            {
+                result = McloGsShareResult.Failed(McloGsShareErrorKind.Network, error.Message);
+            }
+
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (attempt != uploadAttempt) return;
+                if (result.Success) ApplySuccess(result);
+                else ApplyError(DescribeShareError(result));
+            });
+        }
+
+        share.Click += (_, _) =>
+        {
+            if (uploading || !canShare) return;
+            ApplyConfirm();
+        };
+        confirmShare.Click += (_, _) => _ = UploadAsync();
+        retryShare.Click += (_, _) => _ = UploadAsync();
+        cancelShare.Click += (_, _) => ApplyIdle();
+        copyLink.Click += async (_, _) =>
+        {
+            if (string.IsNullOrEmpty(shareUrl)) return;
+            if (TopLevel.GetTopLevel(copyLink)?.Clipboard is { } clipboard)
+            {
+                await clipboard.SetTextAsync(shareUrl);
+                Shell.Toast(L.T("Launch.Flow.ShareLinkCopied", "已复制分享链接"));
+            }
+            else
+            {
+                Shell.Toast(L.T("Launch.Flow.NoClipboard", "剪贴板不可用"));
+            }
+        };
+        openLink.Click += (_, _) =>
+        {
+            if (string.IsNullOrEmpty(shareUrl)) return;
+            if (!OpenLinkBrowser.TryOpen(shareUrl, out string error))
+            {
+                Shell.Toast(L.T("Launch.Flow.ShareOpenFailed", "无法打开链接：{0}", error));
+            }
+        };
+
+        ApplyIdle();
+        if (!canShare)
+        {
+            share.IsEnabled = false;
+            ToolTip.SetTip(share, L.T("Launch.Flow.ShareErrorEmpty", "暂无日志可分享，请先启动一次游戏后再试。"));
+        }
+
         return panel;
+    }
+
+    /// <summary>把 mclo.gs 客户端的错误分类翻译成用户可读的本地化提示。</summary>
+    private static string DescribeShareError(McloGsShareResult result)
+    {
+        switch (result.ErrorKind)
+        {
+            case McloGsShareErrorKind.EmptyContent:
+                return L.T("Launch.Flow.ShareErrorEmpty", "暂无日志可分享，请先启动一次游戏后再试。");
+            case McloGsShareErrorKind.TooLarge:
+                return L.T("Launch.Flow.ShareErrorTooLarge", "日志超过 mclo.gs 限制（最大 10 MiB / 25,000 行），无法分享。");
+            case McloGsShareErrorKind.Timeout:
+                return L.T("Launch.Flow.ShareErrorTimeout", "连接 mclo.gs 超时，请检查网络后重试。");
+            case McloGsShareErrorKind.RateLimited:
+                return L.T("Launch.Flow.ShareErrorRateLimited", "上传过于频繁，请稍等片刻后重试。");
+            case McloGsShareErrorKind.Rejected when !string.IsNullOrWhiteSpace(result.Error):
+                return L.T("Launch.Flow.ShareErrorRejected", "mclo.gs 拒绝了本次上传：{0}", result.Error);
+            case McloGsShareErrorKind.Rejected:
+            case McloGsShareErrorKind.HttpError:
+                return L.T("Launch.Flow.ShareErrorHttp", "mclo.gs 暂时不可用（HTTP {0}），请稍后重试。", result.StatusCode);
+            case McloGsShareErrorKind.InvalidResponse:
+                return L.T("Launch.Flow.ShareErrorInvalidResponse", "mclo.gs 返回了无法识别的响应，请稍后重试。");
+            case McloGsShareErrorKind.Network:
+            default:
+                return L.T("Launch.Flow.ShareErrorNetwork", "无法连接到 mclo.gs，请检查网络连接后重试。");
+        }
     }
 
     internal static string BuildLogText(IReadOnlyList<LaunchLogEntry> entries)

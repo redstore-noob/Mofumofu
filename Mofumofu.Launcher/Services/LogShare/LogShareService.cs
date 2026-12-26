@@ -81,13 +81,22 @@ public static class LogShareService
         redacted = Regex.Replace(redacted,
             @"(--accessToken|--uuid|--username|auth_access_token|auth_session|accessToken|clientToken)\s*[=:]\s*\S+",
             "${1}=[已脱敏]", RegexOptions.IgnoreCase);
-        redacted = Regex.Replace(redacted,
-            @"(Authorization|Cookie|Set-Cookie|token|password|secret|api[_-]?key)\s*[:=]\s*\S+",
-            "${1}: [已脱敏]", RegexOptions.IgnoreCase);
-
+        // Bearer / Basic 凭据必须先于下面的 [:=] 规则处理：否则 "Authorization: Bearer xxx"
+        // 只会被通用规则吃掉 "Bearer" 一词，真正的令牌反而留在日志里。
         redacted = Regex.Replace(redacted,
             @"(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+",
             "${1} [已脱敏]", RegexOptions.IgnoreCase);
+
+        // Authorization / Cookie 的值可能含空格（如 "Bearer xxx"、"a=1; b=2"），整行剩余部分一起脱敏。
+        // 不用 ^ 锚定行首：启动日志每行带 "· [1.2s] [launcher] " 前缀，头部字段出现在行中间。
+        // 用 [^\r\n]* 而不是 .*，避免把 CRLF 里的 \r 吃掉导致换行被改写。
+        redacted = Regex.Replace(redacted,
+            @"(Authorization|Cookie|Set-Cookie)[ \t]*[:=][ \t]*[^\r\n]*",
+            "${1}: [已脱敏]", RegexOptions.IgnoreCase);
+
+        redacted = Regex.Replace(redacted,
+            @"(token|password|secret|api[_-]?key)\s*[:=]\s*\S+",
+            "${1}: [已脱敏]", RegexOptions.IgnoreCase);
 
         // C:\Users\<name>\... 会泄漏本机用户名。
         redacted = Regex.Replace(redacted,
