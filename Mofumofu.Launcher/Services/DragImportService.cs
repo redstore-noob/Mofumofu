@@ -520,9 +520,39 @@ public static class DragImportService
                     UniqueDirectory(Path.Combine(targetRoot, SafeName(plan.FileName))));
                 break;
             default:
-                string target = UniqueFile(Path.Combine(targetRoot, SafeName(plan.FileName)));
-                File.Copy(plan.SourcePath, target, overwrite: false);
+                if (plan.IsDirectory || Directory.Exists(plan.SourcePath))
+                {
+                    // 未识别的普通文件夹（ClassifyDirectory 的兜底）：必须按目录整体复制。
+                    // 以前一律走 File.Copy，对目录直接抛 UnauthorizedAccessException，拖任何普通文件夹都导入失败。
+                    CopyDirectory(plan.SourcePath, UniqueDirectory(Path.Combine(targetRoot, SafeName(plan.FileName))));
+                }
+                else
+                {
+                    string target = UniqueFile(Path.Combine(targetRoot, SafeName(plan.FileName)));
+                    File.Copy(plan.SourcePath, target, overwrite: false);
+                }
                 break;
+        }
+    }
+
+    /// <summary>
+    /// 全新整合包实例安装失败 / 取消后清掉预建的空壳版本目录：MofuCore 事务回滚通常会把它删掉，
+    /// 但压缩包或清单在事务开始前就校验失败时，目录是我们预建的，空目录留存会让下次重试误判「实例已存在」。
+    /// 只删空目录，绝不动已有内容。
+    /// </summary>
+    private static void RemoveEmptyInstanceDirectory(string instanceDirectory, bool existed)
+    {
+        if (existed) return;
+        try
+        {
+            if (Directory.Exists(instanceDirectory) && !Directory.EnumerateFileSystemEntries(instanceDirectory).Any())
+                Directory.Delete(instanceDirectory);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
         }
     }
 
@@ -609,8 +639,10 @@ public static class DragImportService
 
     private static void SaveSkin(string path)
     {
-        string account = GameState.SelectedAccount;
-        if (string.IsNullOrWhiteSpace(account)) account = "local";
+        // 未选账号时 GameState.SelectedAccount 返回的是本地化占位文案（「未选择账号」），
+        // 不能拿它当账号名：否则皮肤文件落在占位名目录下（还随语言变化），真实账号永远读不到。
+        string account = GameState.HasSelectedAccount ? GameState.SelectedAccount.Trim() : string.Empty;
+        if (account.Length == 0) account = "local";
         SkinTextureService.SaveCustomSkin(path, account);
     }
 
@@ -648,10 +680,10 @@ public static class DragImportService
         var task = DownloadTaskService.Start(displayName,
             L.T("Download.Version.Preparing", "准备下载"));
 
+        string instanceDirectory = Path.Combine(gameDirectory, "versions", displayName);
+        bool existed = Directory.Exists(instanceDirectory);
         try
         {
-            string instanceDirectory = Path.Combine(gameDirectory, "versions", displayName);
-            bool existed = Directory.Exists(instanceDirectory);
             Directory.CreateDirectory(instanceDirectory);
             if (!existed) task.RegisterCleanup(instanceDirectory);
 
@@ -675,6 +707,7 @@ public static class DragImportService
                 // 事务可能已经回滚；有错误时绝不能对用户报「安装成功」。
                 string message = JoinErrors(result.Errors);
                 task.Fail(message);
+                RemoveEmptyInstanceDirectory(instanceDirectory, existed);
                 return PartialFailureMessage(displayName, result.Errors);
             }
 
@@ -686,11 +719,13 @@ public static class DragImportService
         catch (OperationCanceledException)
         {
             task.MarkCancelled();
+            RemoveEmptyInstanceDirectory(instanceDirectory, existed);
             return L.T("Download.Resource.InstallCancelled", "已取消安装「{0}」", displayName);
         }
         catch (Exception error)
         {
             task.Fail(error.Message);
+            RemoveEmptyInstanceDirectory(instanceDirectory, existed);
             return L.T("Download.Resource.InstallFailed", "安装「{0}」失败：{1}", displayName, error.Message);
         }
     }
@@ -711,10 +746,10 @@ public static class DragImportService
         var task = DownloadTaskService.Start(displayName,
             L.T("Download.Version.Preparing", "准备下载"));
 
+        string instanceDirectory = Path.Combine(gameDirectory, "versions", displayName);
+        bool existed = Directory.Exists(instanceDirectory);
         try
         {
-            string instanceDirectory = Path.Combine(gameDirectory, "versions", displayName);
-            bool existed = Directory.Exists(instanceDirectory);
             Directory.CreateDirectory(instanceDirectory);
             if (!existed) task.RegisterCleanup(instanceDirectory);
 
@@ -741,6 +776,7 @@ public static class DragImportService
                 // 事务可能已经回滚；有错误时绝不能对用户报「安装成功」。
                 string message = JoinErrors(result.Errors);
                 task.Fail(message);
+                RemoveEmptyInstanceDirectory(instanceDirectory, existed);
                 return PartialFailureMessage(displayName, result.Errors);
             }
 
@@ -756,11 +792,13 @@ public static class DragImportService
         catch (OperationCanceledException)
         {
             task.MarkCancelled();
+            RemoveEmptyInstanceDirectory(instanceDirectory, existed);
             return L.T("Download.Resource.InstallCancelled", "已取消安装「{0}」", displayName);
         }
         catch (Exception error)
         {
             task.Fail(error.Message);
+            RemoveEmptyInstanceDirectory(instanceDirectory, existed);
             return L.T("Download.Resource.InstallFailed", "安装「{0}」失败：{1}", displayName, error.Message);
         }
     }

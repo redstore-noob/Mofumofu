@@ -634,6 +634,12 @@ internal sealed class DownloadTaskCore
         {
             entries = [.. _tasks];
             _tasks.Clear();
+            // 回到「刚启动」：Restore 的单次闸门、任务序号与短 ID 分配都要复位，
+            // 否则同一进程里的下一个用例既恢复不了任务，也可能拿到不稳定的短 ID。
+            _restored = false;
+            _sequence = 0;
+            _nextShortId = 1;
+            _lastPersistTicks = 0;
         }
 
         foreach (Entry entry in entries)

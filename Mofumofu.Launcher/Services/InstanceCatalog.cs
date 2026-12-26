@@ -115,6 +115,9 @@ public static class InstanceCatalog
             _generation++;
             _hasSnapshot = false;
             _snapshotStamp = 0;
+            // 关键：把在途扫描从「可合并」里摘掉。它属于旧代号，Refresh 不会发布它的结果；
+            // 若还留着 _refreshing，失效后的下一次 ScanAsync 会直接拿到这份过期结果（且缓存仍为空）。
+            _refreshing = null;
         }
     }
 
