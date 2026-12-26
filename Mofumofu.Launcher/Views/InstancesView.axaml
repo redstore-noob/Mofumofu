@@ -92,11 +92,19 @@
                     <StackPanel Grid.Column="1" Margin="10,0" Spacing="1"
                                 VerticalAlignment="Center">
                         <TextBlock Text="{Binding Name}" FontSize="12.5"
-                                   TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{Binding Version}" Classes="caption" />
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding ToolTipText}" />
+                        <TextBlock Text="{Binding Version}" Classes="caption"
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding Version}" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2"
                                 VerticalAlignment="Center">
+                        <Button Classes="icon" Width="28" Height="28"
+                                ToolTip.Tip="{DynamicResource L.Instances.Worlds.Details}"
+                                Click="OnWorldDetailsClick">
+                            <neko:IconParkIcon Kind="IconFluentDocument" Width="12" Height="12" />
+                        </Button>
                         <Button Classes="icon" Width="28" Height="28"
                                 ToolTip.Tip="{DynamicResource L.Instances.Worlds.Rewind}"
                                 Click="OnWorldRewindClick">
@@ -116,6 +124,11 @@
                                 ToolTip.Tip="{DynamicResource L.Instances.Worlds.Enter}"
                                 Click="OnWorldOpenClick">
                             <neko:IconParkIcon Kind="IconFolder" Width="12" Height="12" />
+                        </Button>
+                        <Button Classes="icon" Width="28" Height="28"
+                                ToolTip.Tip="{DynamicResource L.World.Delete.Title}"
+                                Click="OnDeleteWorldClick">
+                            <neko:IconParkIcon Kind="IconClose" Width="12" Height="12" />
                         </Button>
                     </StackPanel>
                 </Grid>
@@ -562,18 +575,24 @@
                                                               Margin="0,4">
                                                             <Border Width="34" Height="34" CornerRadius="{DynamicResource ShapeIconContainer}"
                                                                     Background="{DynamicResource NekoFieldBrush}">
-                                                                <neko:IconParkIcon Kind="{Binding IconKey}"
-                                                                          Width="15" Height="15"
-                                                                          HorizontalAlignment="Center"
-                                                                          VerticalAlignment="Center" />
+                                                                <Grid>
+                                                                    <neko:IconParkIcon Kind="{Binding IconKey}"
+                                                                              Width="15" Height="15"
+                                                                              HorizontalAlignment="Center"
+                                                                              VerticalAlignment="Center" />
+                                                                    <Image Tag="{Binding}" Loaded="OnWorldIconLoaded"
+                                                                           Width="34" Height="34" Stretch="UniformToFill" />
+                                                                </Grid>
                                                             </Border>
                                                             <StackPanel Grid.Column="1" Margin="10,0" Spacing="1"
                                                                         VerticalAlignment="Center">
                                                                 <TextBlock Text="{Binding Name}" FontSize="12.5" MaxLines="1"
-                                                                           TextTrimming="CharacterEllipsis" />
+                                                                           TextTrimming="CharacterEllipsis"
+                                                                           ToolTip.Tip="{Binding ToolTipText}" />
                                                                 <TextBlock Text="{Binding Version}"
                                                                            Classes="caption" MaxLines="1"
-                                                                           TextTrimming="CharacterEllipsis" />
+                                                                           TextTrimming="CharacterEllipsis"
+                                                                           ToolTip.Tip="{Binding Version}" />
                                                             </StackPanel>
                                                             <StackPanel Grid.Column="2" Orientation="Horizontal"
                                                                         Spacing="2" VerticalAlignment="Center">
@@ -585,7 +604,7 @@
                                                                 </Button>
                                                                 <Button Classes="icon" Width="30" Height="30"
                                                                         ToolTip.Tip="{DynamicResource L.Instances.Worlds.Enter}"
-                                                                        Tag="{Binding Name}"
+                                                                        Tag="{Binding}"
                                                                         Click="OnEnterWorldClick">
                                                                     <neko:IconParkIcon Kind="IconPlay"
                                                                               Width="12" Height="12" />

@@ -1,0 +1,16 @@
+{
+  "World.Delete.Title": "ワールドを削除",
+  "World.Delete.Confirm": "ワールドを削除",
+  "World.Delete.Cancel": "キャンセル",
+  "World.Delete.Message": "ワールド「{0}」を完全に削除しますか？この操作は元に戻せません。セーブフォルダーとその中のすべてのファイルが削除されます。",
+  "World.Delete.Folder": "セーブフォルダー：{0}",
+  "World.Delete.Path": "セーブ場所：{0}",
+  "World.Delete.Hint": "削除されるのはこのセーブフォルダーのみです。他のワールドや saves ディレクトリ外のファイルには影響しません。先にバックアップすることをおすすめします。",
+  "World.Delete.LockedInline": "このワールドは現在実行中のゲームによって使用されています。ゲームを終了してから削除してください。",
+  "World.Delete.Locked": "ワールド「{0}」は実行中のゲームによって使用されています。ゲームを終了してから削除してください。",
+  "World.Delete.NotFound": "セーブフォルダーはすでに存在しません：{0}",
+  "World.Delete.Unsafe": "セーブパスが安全ではありません（このインスタンスの saves ディレクトリ外です）。削除を拒否しました。",
+  "World.Delete.Failed": "ワールドの削除に失敗しました：{0}",
+  "World.Delete.Done": "ワールドを削除しました：{0}",
+  "World.Delete.NotConfirmed": "まだ確認されていないため、何も削除されていません。"
+}

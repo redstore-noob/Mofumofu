@@ -1,0 +1,16 @@
+{
+  "World.Delete.Title": "删除存档",
+  "World.Delete.Confirm": "删除存档",
+  "World.Delete.Cancel": "取消",
+  "World.Delete.Message": "确定要永久删除存档「{0}」吗？此操作不可撤销，存档文件夹及其中的所有文件都会被删除。",
+  "World.Delete.Folder": "存档文件夹：{0}",
+  "World.Delete.Path": "存档位置：{0}",
+  "World.Delete.Hint": "只会删除这一个存档文件夹，不会影响其它世界或存档目录之外的任何文件。建议先备份。",
+  "World.Delete.LockedInline": "这个存档当前正被运行中的游戏占用，请先退出游戏后再删除。",
+  "World.Delete.Locked": "存档「{0}」正被运行中的游戏占用，请先退出游戏后再删除。",
+  "World.Delete.NotFound": "存档目录已不存在：{0}",
+  "World.Delete.Unsafe": "存档路径不安全（不在当前实例的 saves 目录内），已拒绝删除。",
+  "World.Delete.Failed": "删除存档失败：{0}",
+  "World.Delete.Done": "已删除存档：{0}",
+  "World.Delete.NotConfirmed": "尚未确认，未删除任何文件。"
+}

@@ -1,0 +1,16 @@
+{
+  "World.Delete.Title": "刪除存檔",
+  "World.Delete.Confirm": "刪除存檔",
+  "World.Delete.Cancel": "取消",
+  "World.Delete.Message": "確定要永久刪除存檔「{0}」嗎？此操作無法復原，存檔資料夾及其中的所有檔案都會被刪除。",
+  "World.Delete.Folder": "存檔資料夾：{0}",
+  "World.Delete.Path": "存檔位置：{0}",
+  "World.Delete.Hint": "只會刪除這一個存檔資料夾，不會影響其他世界或存檔目錄之外的任何檔案。建議先備份。",
+  "World.Delete.LockedInline": "這個存檔目前正被執行中的遊戲佔用，請先退出遊戲後再刪除。",
+  "World.Delete.Locked": "存檔「{0}」正被執行中的遊戲佔用，請先退出遊戲後再刪除。",
+  "World.Delete.NotFound": "存檔目錄已不存在：{0}",
+  "World.Delete.Unsafe": "存檔路徑不安全（不在目前實例的 saves 目錄內），已拒絕刪除。",
+  "World.Delete.Failed": "刪除存檔失敗：{0}",
+  "World.Delete.Done": "已刪除存檔：{0}",
+  "World.Delete.NotConfirmed": "尚未確認，未刪除任何檔案。"
+}

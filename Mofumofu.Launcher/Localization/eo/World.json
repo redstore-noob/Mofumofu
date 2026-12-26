@@ -1,0 +1,16 @@
+{
+  "World.Delete.Title": "Forigi mondon",
+  "World.Delete.Confirm": "Forigi mondon",
+  "World.Delete.Cancel": "Nuligi",
+  "World.Delete.Message": "Ĉu vi certe volas permanente forigi la mondon «{0}»? Tio ne estas malfarebla. La konserva dosierujo kaj ĉiuj dosieroj en ĝi estos forigitaj.",
+  "World.Delete.Folder": "Konserva dosierujo: {0}",
+  "World.Delete.Path": "Konserva loko: {0}",
+  "World.Delete.Hint": "Nur ĉi tiu konserva dosierujo estos forigita; aliaj mondoj kaj ĉio ekster la dosierujo saves restas netuŝitaj. Konsideru unue fari sekurkopion.",
+  "World.Delete.LockedInline": "Ĉi tiu mondo estas nuntempe uzata de funkcianta ludo. Ĉesigu la ludon antaŭ ol forigi ĝin.",
+  "World.Delete.Locked": "La mondo «{0}» estas uzata de funkcianta ludo. Ĉesigu la ludon antaŭ ol forigi ĝin.",
+  "World.Delete.NotFound": "La konserva dosierujo ne plu ekzistas: {0}",
+  "World.Delete.Unsafe": "Nesekura konserva vojo (ekster la dosierujo saves de ĉi tiu instanco). Forigo malakceptita.",
+  "World.Delete.Failed": "Forigi la mondon malsukcesis: {0}",
+  "World.Delete.Done": "Mondo forigita: {0}",
+  "World.Delete.NotConfirmed": "Ne konfirmite; nenio estis forigita."
+}

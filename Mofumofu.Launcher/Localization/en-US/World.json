@@ -1,0 +1,16 @@
+{
+  "World.Delete.Title": "Delete world",
+  "World.Delete.Confirm": "Delete world",
+  "World.Delete.Cancel": "Cancel",
+  "World.Delete.Message": "Permanently delete the world “{0}”? This cannot be undone. The save folder and everything inside it will be removed.",
+  "World.Delete.Folder": "Save folder: {0}",
+  "World.Delete.Path": "Save location: {0}",
+  "World.Delete.Hint": "Only this save folder will be removed; other worlds and anything outside the saves directory are untouched. Consider backing it up first.",
+  "World.Delete.LockedInline": "This world is currently in use by a running game. Quit the game before deleting it.",
+  "World.Delete.Locked": "World “{0}” is in use by a running game. Quit the game before deleting it.",
+  "World.Delete.NotFound": "The save folder no longer exists: {0}",
+  "World.Delete.Unsafe": "Unsafe save path (outside this instance's saves directory). Deletion refused.",
+  "World.Delete.Failed": "Failed to delete the world: {0}",
+  "World.Delete.Done": "Deleted world: {0}",
+  "World.Delete.NotConfirmed": "Not confirmed; nothing was deleted."
+}

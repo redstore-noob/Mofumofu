@@ -1,0 +1,16 @@
+{
+  "World.Delete.Title": "Welt löschen",
+  "World.Delete.Confirm": "Welt löschen",
+  "World.Delete.Cancel": "Abbrechen",
+  "World.Delete.Message": "Die Welt „{0}“ wirklich dauerhaft löschen? Dies kann nicht rückgängig gemacht werden. Der Speicherordner und alle darin enthaltenen Dateien werden entfernt.",
+  "World.Delete.Folder": "Speicherordner: {0}",
+  "World.Delete.Path": "Speicherort: {0}",
+  "World.Delete.Hint": "Nur dieser Speicherordner wird entfernt; andere Welten und Dateien außerhalb des saves-Ordners bleiben unberührt. Erstelle am besten vorher ein Backup.",
+  "World.Delete.LockedInline": "Diese Welt wird gerade von einem laufenden Spiel verwendet. Beende das Spiel, bevor du sie löschst.",
+  "World.Delete.Locked": "Die Welt „{0}“ wird gerade von einem laufenden Spiel verwendet. Beende das Spiel, bevor du sie löschst.",
+  "World.Delete.NotFound": "Der Speicherordner existiert nicht mehr: {0}",
+  "World.Delete.Unsafe": "Unsicherer Speicherpfad (außerhalb des saves-Ordners dieser Instanz). Löschen abgelehnt.",
+  "World.Delete.Failed": "Welt konnte nicht gelöscht werden: {0}",
+  "World.Delete.Done": "Welt gelöscht: {0}",
+  "World.Delete.NotConfirmed": "Nicht bestätigt; es wurde nichts gelöscht."
+}

@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -28,10 +27,12 @@ using MofuCore.Download.Modrinth;
 using MofuCore.Java;
 using MofuCore.Launch;
 using MofuCore.Tools;
+using MofuCore.Worlds;
 using Mofumofu.Launcher.Mock;
 using Mofumofu.Launcher.Models;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Agent;
+using Mofumofu.Launcher.Services.Worlds;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
@@ -125,7 +126,7 @@ public partial class InstancesView : UserControl, IRetainedPage
         });
 
         RestoreActiveTab();
-        WorldsList.ItemsSource = Array.Empty<WorldInfo>();
+        WorldsList.ItemsSource = Array.Empty<WorldRow>();
         ApplyStaticText();
         ShowContentSection(0);
     }
@@ -430,17 +431,14 @@ public partial class InstancesView : UserControl, IRetainedPage
         ShadersEmptyHint.IsVisible = shaders.Count == 0;
         ShaderContentCount.Text = L.T("Instances.Count.Units", "{0} 个", shaders.Count);
 
-        List<ContentEntry> worlds = ScanSaves(info);
+        // 存档列表来自 WorldCatalog：真实 LevelName / 最后游玩时间 / 版本 / 图标；损坏的存档也保留在列表里。
+        List<WorldRow> worlds = ScanWorlds(info);
         WorldsContentList.ItemsSource = worlds;
         WorldsContentList.IsVisible = worlds.Count > 0;
         WorldsContentEmptyHint.IsVisible = worlds.Count == 0;
         WorldContentCount.Text = L.T("Instances.Count.Units", "{0} 个", worlds.Count);
-        // 概览的「最近世界」显示世界目录的最后修改时间，方便辨认最近玩过的存档。
-        WorldsList.ItemsSource = worlds
-            .Select(world => new WorldInfo(world.Name,
-                L.T("Instances.Worlds.Modified", "最后修改于 {0}", world.Version),
-                string.Empty, "IconFluentGlobe", world.FilePath))
-            .ToList();
+        // 概览的「最近世界」与存档页共用同一份真实元数据（已按最近游玩排序）。
+        WorldsList.ItemsSource = worlds;
         WorldsList.IsVisible = worlds.Count > 0;
         WorldsEmptyHint.IsVisible = worlds.Count == 0;
         WorldsManageButton.IsVisible = worlds.Count > 0;
@@ -486,51 +484,38 @@ public partial class InstancesView : UserControl, IRetainedPage
         return result;
     }
 
-    private List<ContentEntry> ScanSaves(InstanceInfo info)
+    /// <summary>扫描存档：隔离目录优先、共享目录去重；真实元数据来自 WorldCatalog / WorldMetadata。</summary>
+    private List<WorldRow> ScanWorlds(InstanceInfo info)
     {
-        List<ContentEntry> result = [];
-        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
-        foreach (string directory in new[]
-                 {
-                     Path.Combine(InstanceRoot(info.Id), "saves"),
-                     Path.Combine(_gameDirectory, "saves"),
-                 })
-        {
-            if (!Directory.Exists(directory)) continue;
-            foreach (string save in Directory.GetDirectories(directory))
-            {
-                string name = Path.GetFileName(save);
-                if (!seen.Add(name)) continue;
-                string icon = Path.Combine(save, "icon.png");
-                result.Add(new ContentEntry
-                {
-                    Name = name,
-                    Version = File.GetLastWriteTime(Path.Combine(save, "level.dat")) is { } levelTime &&
-                              File.Exists(Path.Combine(save, "level.dat"))
-                        ? levelTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
-                        : Directory.GetLastWriteTime(save).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
-                    Enabled = true,
-                    FilePath = save,
-                    IconPath = File.Exists(icon) ? icon : null,
-                });
-            }
-        }
-
-        result.Sort((left, right) => string.Compare(left.Name, right.Name, StringComparison.OrdinalIgnoreCase));
-        return result;
+        IReadOnlyList<WorldCatalogEntry> entries = WorldManagement.Scan(
+            Path.Combine(InstanceRoot(info.Id), "saves"),
+            Path.Combine(_gameDirectory, "saves"));
+        return WorldRowFactory.Create(entries);
     }
 
-    private void OnContentIconLoaded(object? sender, RoutedEventArgs e)
+    private void OnContentIconLoaded(object? sender, RoutedEventArgs e) => LoadContentIcon(sender);
+
+    private void OnWorldIconLoaded(object? sender, RoutedEventArgs e) => LoadContentIcon(sender);
+
+    /// <summary>内容行（模组 / 资源包 / 光影）与存档行共用图标加载：存档行可能带真实 icon.png。</summary>
+    private void LoadContentIcon(object? sender)
     {
-        if (sender is not Image { Tag: ContentEntry entry } image) return;
-        if (string.IsNullOrWhiteSpace(entry.IconPath) || !File.Exists(entry.IconPath))
+        if (sender is not Image image) return;
+        (string IconPath, string Key)? source = image.Tag switch
+        {
+            ContentEntry entry when !string.IsNullOrWhiteSpace(entry.IconPath)
+                => (entry.IconPath!, $"instance:{_current?.Id}:{Path.GetFileName(entry.FilePath)}"),
+            WorldRow world when !string.IsNullOrWhiteSpace(world.IconPath)
+                => (world.IconPath!, $"world:{_current?.Id}:{Path.GetFileName(world.FilePath)}"),
+            _ => null,
+        };
+        if (source is null || !File.Exists(source.Value.IconPath))
         {
             IconPlaceholder.SetVisible(image, true);
             return;
         }
 
-        string key = $"instance:{_current?.Id}:{Path.GetFileName(entry.FilePath)}";
-        _ = ResourceIconCache.LoadAsync(entry.IconPath, key).ContinueWith(task =>
+        _ = ResourceIconCache.LoadAsync(source.Value.IconPath, source.Value.Key).ContinueWith(task =>
         {
             if (!task.IsCompletedSuccessfully || task.Result is null)
             {
@@ -2288,54 +2273,25 @@ public partial class InstancesView : UserControl, IRetainedPage
 
     private void OnEnterWorldClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string name } || _current is null) return;
-        string saves = ContentDirectoryFor(_current.Id, "saves");
-        string target = Path.Combine(saves, name);
+        if (sender is not Button button) return;
+        WorldRow? world = ResolveWorldRow(button.DataContext) ?? button.Tag as WorldRow;
+        if (world is not null) OpenWorldFolder(world);
+    }
+
+    private static WorldRow? ResolveWorldRow(object? dataContext) =>
+        dataContext is WorldRow { FilePath.Length: > 0 } world ? world : null;
+
+    private void OpenWorldFolder(WorldRow world)
+    {
         try
         {
-            if (!Directory.Exists(target))
+            if (!Directory.Exists(world.FilePath))
             {
-                Shell.Toast(L.T("Instances.Worlds.Missing", "世界目录不存在：{0}", target));
+                Shell.Toast(L.T("Instances.Worlds.Missing", "世界目录不存在：{0}", world.FilePath));
                 return;
             }
 
-            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
-            Shell.Toast(L.T("Instances.Worlds.Opened", "已打开世界目录：{0}", name));
-        }
-        catch (Exception ex)
-        {
-            Shell.Toast(L.T("Instances.Worlds.OpenFailed", "打开世界目录失败：{0}", ex.Message));
-        }
-    }
-
-    private static (string Name, string Directory)? ResolveWorldRow(object? dataContext)
-    {
-        return dataContext switch
-        {
-            ContentEntry entry when !string.IsNullOrWhiteSpace(entry.FilePath) => (entry.Name, entry.FilePath),
-            WorldInfo world when !string.IsNullOrWhiteSpace(world.FilePath) => (world.Name, world.FilePath),
-            _ => null,
-        };
-    }
-
-    private void OnWorldRewindClick(object? sender, RoutedEventArgs e)
-    {
-        if (sender is not Button button || ResolveWorldRow(button.DataContext) is not { } world) return;
-        Shell.Dialog(RewindDialogContent.Build(world.Name, null, world.Directory), "Rewind", sender as Control);
-    }
-
-    private void OnWorldOpenClick(object? sender, RoutedEventArgs e)
-    {
-        if (sender is not Button button || ResolveWorldRow(button.DataContext) is not { } world) return;
-        try
-        {
-            if (!Directory.Exists(world.Directory))
-            {
-                Shell.Toast(L.T("Instances.Worlds.Missing", "世界目录不存在：{0}", world.Directory));
-                return;
-            }
-
-            Process.Start(new ProcessStartInfo(world.Directory) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(world.FilePath) { UseShellExecute = true });
             Shell.Toast(L.T("Instances.Worlds.Opened", "已打开世界目录：{0}", world.Name));
         }
         catch (Exception ex)
@@ -2344,28 +2300,48 @@ public partial class InstancesView : UserControl, IRetainedPage
         }
     }
 
+    private void OnWorldRewindClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || ResolveWorldRow(button.DataContext) is not { } world) return;
+        Shell.Dialog(RewindDialogContent.Build(world.Name, null, world.FilePath), "Rewind", sender as Control);
+    }
+
+    private void OnWorldOpenClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || ResolveWorldRow(button.DataContext) is not { } world) return;
+        OpenWorldFolder(world);
+    }
+
+    /// <summary>世界详情 / 编辑：真实元数据 + 名称 / 难度 / 极限 / 作弊 / 玩家模式，保存走带锁与 *_old 备份的 WorldMetadata.Save。</summary>
+    private void OnWorldDetailsClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || ResolveWorldRow(button.DataContext) is not { } world) return;
+        WorldDetailsDialog dialog = WorldDetailsDialog.Create(world.FilePath, saved =>
+        {
+            if (_current is not null) LoadContentLists(_current);
+            string savedName = world.Name;
+            if (WorldMetadata.TryLoad(world.FilePath, out WorldMetadata? updated, out _) && updated is not null)
+            {
+                savedName = updated.DisplayName;
+            }
+
+            Shell.Toast(L.T("Instances.Worlds.Details.Saved", "已保存世界「{0}」的设置", savedName));
+        });
+        Shell.Dialog(dialog.Panel, L.T("Instances.Worlds.Details.Title", "世界详情"), sender as Control);
+    }
+
     private void OnBackupWorldClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button button || ResolveWorldRow(button.DataContext) is not { } world) return;
         try
         {
-            if (!Directory.Exists(world.Directory))
-            {
-                Shell.Toast(L.T("Instances.Worlds.Missing", "世界目录不存在：{0}", world.Directory));
-                return;
-            }
-
-            string savesRoot = Path.GetDirectoryName(
-                world.Directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))!;
-            string stamp = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            string target = Path.Combine(savesRoot, $"{world.Name} copy {stamp}");
-            for (int suffix = 2; Directory.Exists(target); suffix++)
-            {
-                target = Path.Combine(savesRoot, $"{world.Name} copy {stamp} ({suffix})");
-            }
-
-            CopyDirectoryRecursive(world.Directory, target);
+            string target = WorldManagement.Backup(world.FilePath);
             Shell.Toast(L.T("Instances.Worlds.Backup.Done", "已备份：{0}", Path.GetFileName(target)));
+            if (_current is not null) LoadContentLists(_current);
+        }
+        catch (WorldLockedException)
+        {
+            Shell.Toast(L.T("Instances.Worlds.LockedWarning", "存档「{0}」正被运行中的游戏占用，请先退出游戏后再操作。", world.Name));
         }
         catch (Exception ex)
         {
@@ -2377,24 +2353,33 @@ public partial class InstancesView : UserControl, IRetainedPage
     {
         if (sender is not Button button || ResolveWorldRow(button.DataContext) is not { } world) return;
         TopLevel? topLevel = TopLevel.GetTopLevel(this);
-        if (topLevel is null || !Directory.Exists(world.Directory)) return;
+        if (topLevel is null) return;
+        // 先做一次占用检查再弹选择器：运行中的存档不打扰用户选路径；真正导出时还会在锁内再检查一次。
+        if (WorldManagement.IsLocked(world.FilePath))
+        {
+            Shell.Toast(L.T("Instances.Worlds.LockedWarning", "存档「{0}」正被运行中的游戏占用，请先退出游戏后再操作。", world.Name));
+            return;
+        }
+
         try
         {
             Avalonia.Platform.Storage.IStorageFile? target =
                 await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
                 Title = L.T("Instances.Worlds.Export.Title", "导出存档为 ZIP"),
-                SuggestedFileName = SanitizeFileName(world.Name),
+                SuggestedFileName = WorldManagement.SanitizeFolderName(world.Name),
                 DefaultExtension = "zip",
                 FileTypeChoices = [new FilePickerFileType("ZIP") { Patterns = ["*.zip"] }],
             });
             if (target is null) return;
 
             string zipPath = target.Path.LocalPath;
-            if (File.Exists(zipPath)) File.Delete(zipPath);
-            ZipFile.CreateFromDirectory(world.Directory, zipPath, CompressionLevel.Optimal,
-                includeBaseDirectory: false);
+            WorldManagement.ExportZip(world.FilePath, zipPath);
             Shell.Toast(L.T("Instances.Worlds.Export.Done", "已导出：{0}", Path.GetFileName(zipPath)));
+        }
+        catch (WorldLockedException)
+        {
+            Shell.Toast(L.T("Instances.Worlds.LockedWarning", "存档「{0}」正被运行中的游戏占用，请先退出游戏后再操作。", world.Name));
         }
         catch (Exception ex)
         {
@@ -2419,7 +2404,8 @@ public partial class InstancesView : UserControl, IRetainedPage
             if (files.Count == 0) return;
 
             string savesRoot = ContentDirectoryFor(_current.Id, "saves");
-            string worldName = ImportWorldFromZip(files[0].Path.LocalPath, savesRoot);
+            // 解压与路径校验、level.dat 可读性校验、跳过 session.lock 都在 WorldManagement.ImportZip 内完成。
+            string worldName = WorldManagement.ImportZip(files[0].Path.LocalPath, savesRoot);
             Shell.Toast(L.T("Instances.Worlds.Import.Done", "已导入存档：{0}", worldName));
             if (_current is not null) LoadContentLists(_current);
         }
@@ -2428,89 +2414,6 @@ public partial class InstancesView : UserControl, IRetainedPage
             Shell.Toast(L.T("Instances.Worlds.Import.Failed", "导入存档失败：{0}", ex.Message));
         }
     }
-
-    /// <summary>
-    /// 从 zip 导入世界：兼容两种打包方式——level.dat 在压缩包根目录，
-    /// 或整个世界在压缩包里唯一的子文件夹中。返回导入后的世界名。
-    /// </summary>
-    private string ImportWorldFromZip(string zipPath, string savesRoot)
-    {
-        string temporary = Path.Combine(Path.GetTempPath(), "mofumofu-import-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            Directory.CreateDirectory(temporary);
-            ZipFile.ExtractToDirectory(zipPath, temporary, overwriteFiles: false);
-
-            string worldRoot;
-            string worldName;
-            if (File.Exists(Path.Combine(temporary, "level.dat")))
-            {
-                worldRoot = temporary;
-                worldName = Path.GetFileNameWithoutExtension(zipPath);
-            }
-            else
-            {
-                string? candidate = Directory.GetDirectories(temporary).FirstOrDefault(directory =>
-                    File.Exists(Path.Combine(directory, "level.dat")));
-                if (candidate is null)
-                {
-                    throw new InvalidOperationException(L.T("Instances.Worlds.Import.NoLevel",
-                        "ZIP 里没有找到 level.dat（需要放在压缩包根目录或唯一子文件夹内）"));
-                }
-
-                worldRoot = candidate;
-                worldName = Path.GetFileName(candidate);
-            }
-
-            Directory.CreateDirectory(savesRoot);
-            worldName = SanitizeFileName(worldName);
-            if (worldName.Length == 0) worldName = "world";
-
-            string target = Path.Combine(savesRoot, worldName);
-            for (int suffix = 2; Directory.Exists(target); suffix++)
-            {
-                target = Path.Combine(savesRoot, $"{worldName} ({suffix})");
-            }
-
-            CopyDirectoryRecursive(worldRoot, target);
-            return Path.GetFileName(target);
-        }
-        finally
-        {
-            try
-            {
-                Directory.Delete(temporary, true);
-            }
-            catch
-            {
-            }
-        }
-    }
-
-    private static void CopyDirectoryRecursive(string source, string target)
-    {
-        Directory.CreateDirectory(target);
-        foreach (string file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
-        {
-            string relative = file[(source.Length + 1)..];
-            string destination = Path.Combine(target, relative);
-            string? destinationDirectory = Path.GetDirectoryName(destination);
-            if (!string.IsNullOrEmpty(destinationDirectory))
-            {
-                Directory.CreateDirectory(destinationDirectory);
-            }
-
-            File.Copy(file, destination, overwrite: true);
-        }
-    }
-
-    private static string SanitizeFileName(string name)
-    {
-        string cleaned = string.Concat(
-            name.Select(character => Path.GetInvalidFileNameChars().Contains(character) ? '_' : character));
-        return cleaned.Trim();
-    }
-
     private void OnOptionSliderChanged(object? sender, RangeBaseValueChangedEventArgs e)
     {
         if (RenderDistanceValue is null) return;
