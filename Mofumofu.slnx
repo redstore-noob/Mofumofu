@@ -12,4 +12,7 @@
   <Project Path="Mofumofu.SeedMap/Mofumofu.SeedMap.csproj" />
   <Project Path="tests/MofuCore.Tests/MofuCore.Tests.csproj" />
   <Project Path="tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj" />
+  <!-- 测试插件夹具：必须在解决方案里，否则解决方案构建会按 Debug 构建它们，与解析出的 Release 输出路径不一致。 -->
+  <Project Path="tests/PluginFixtures/AdversaryFixture/AdversaryFixture.csproj" />
+  <Project Path="tests/PluginFixtures/BenignFixture/BenignFixture.csproj" />
 </Solution>
