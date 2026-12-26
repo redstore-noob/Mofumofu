@@ -3,9 +3,11 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:controls="clr-namespace:Mofumofu.Launcher.Controls"
+             xmlns:vm="using:Mofumofu.Launcher.ViewModels"
         xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
              mc:Ignorable="d" d:DesignWidth="720" d:DesignHeight="520"
-             x:Class="Mofumofu.Launcher.Views.ServerCreateDialog">
+             x:Class="Mofumofu.Launcher.Views.ServerCreateDialog"
+             x:DataType="vm:ServerCreateViewModel" x:CompileBindings="True">
 
     <UserControl.Styles>
         <Style Selector="Button.core-card">
@@ -60,6 +62,12 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="Transparent" />
         </Style>
+        <Style Selector="TextBlock.status">
+            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+        </Style>
+        <Style Selector="TextBlock.status.error">
+            <Setter Property="Foreground" Value="{DynamicResource NekoDangerBrush}" />
+        </Style>
     </UserControl.Styles>
 
     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14" Width="720">
@@ -72,12 +80,14 @@
                 <StackPanel Spacing="6">
                     <TextBlock Text="{DynamicResource L.Servers.Create.Name}" Classes="field-label" />
                     <TextBox x:Name="NameBox" Height="38" Classes="field"
+                             Text="{Binding Name, Mode=TwoWay}"
                              PlaceholderText="{DynamicResource L.Servers.Create.NamePlaceholder}" />
                 </StackPanel>
 
                 <StackPanel Spacing="6">
                     <TextBlock Text="{DynamicResource L.Servers.Create.Port}" Classes="field-label" />
-                    <TextBox x:Name="PortBox" Height="38" Classes="field" Text="25565"
+                    <TextBox x:Name="PortBox" Height="38" Classes="field"
+                             Text="{Binding PortText, Mode=TwoWay}"
                              PlaceholderText="{DynamicResource L.Servers.Create.PortPlaceholder}" />
                 </StackPanel>
 
@@ -86,7 +96,8 @@
                     <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,*"
                           RowSpacing="8" ColumnSpacing="8">
                         <Button x:Name="CoreVanillaButton" Classes="core-card" Tag="Vanilla"
-                                Click="OnCoreClick">
+                                Classes.active="{Binding IsVanillaCore}"
+                                Command="{Binding SelectCoreCommand}" CommandParameter="Vanilla">
                             <Grid ColumnDefinitions="Auto,*">
                                 <Border Width="28" Height="28" CornerRadius="{DynamicResource ShapeIconContainer}"
                                         Background="{DynamicResource NekoFieldBrush}">
@@ -103,7 +114,8 @@
                             </Grid>
                         </Button>
                         <Button x:Name="CorePaperButton" Grid.Column="1" Classes="core-card" Tag="Paper"
-                                Click="OnCoreClick">
+                                Classes.active="{Binding IsPaperCore}"
+                                Command="{Binding SelectCoreCommand}" CommandParameter="Paper">
                             <Grid ColumnDefinitions="Auto,*">
                                 <Border Width="28" Height="28" CornerRadius="{DynamicResource ShapeIconContainer}"
                                         Background="{DynamicResource NekoFieldBrush}">
@@ -120,7 +132,8 @@
                             </Grid>
                         </Button>
                         <Button x:Name="CoreFabricButton" Grid.Row="1" Classes="core-card" Tag="Fabric"
-                                Click="OnCoreClick">
+                                Classes.active="{Binding IsFabricCore}"
+                                Command="{Binding SelectCoreCommand}" CommandParameter="Fabric">
                             <Grid ColumnDefinitions="Auto,*">
                                 <Border Width="28" Height="28" CornerRadius="{DynamicResource ShapeIconContainer}"
                                         Background="{DynamicResource NekoFieldBrush}">
@@ -137,7 +150,9 @@
                             </Grid>
                         </Button>
                         <Button x:Name="CoreNeoForgeButton" Grid.Row="1" Grid.Column="1"
-                                Classes="core-card" Tag="NeoForge" Click="OnCoreClick">
+                                Classes="core-card" Tag="NeoForge"
+                                Classes.active="{Binding IsNeoForgeCore}"
+                                Command="{Binding SelectCoreCommand}" CommandParameter="NeoForge">
                             <Grid ColumnDefinitions="Auto,*">
                                 <Border Width="28" Height="28" CornerRadius="{DynamicResource ShapeIconContainer}"
                                         Background="{DynamicResource NekoFieldBrush}">
@@ -160,8 +175,9 @@
 
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <CheckBox x:Name="EulaCheck" VerticalAlignment="Center"
+                              IsChecked="{Binding AcceptEula, Mode=TwoWay}"
                               Content="{DynamicResource L.Servers.Create.Eula}" FontSize="12" />
-                    <Button Classes="link" Padding="0" FontSize="11.5" Click="OnEulaClick"
+                    <Button Classes="link" Padding="0" FontSize="11.5" Command="{Binding OpenEulaCommand}"
                             Content="{DynamicResource L.Servers.Create.EulaView}" />
                 </StackPanel>
             </StackPanel>
@@ -172,17 +188,19 @@
                         <TextBlock Text="{DynamicResource L.Servers.Create.Version}"
                                    Classes="field-label" VerticalAlignment="Center" />
                         <TextBlock x:Name="VersionCountText" Grid.Column="1"
-                                   Text="—" Classes="caption" VerticalAlignment="Center" />
+                                   Text="{Binding VersionCountText}" Classes="caption" VerticalAlignment="Center" />
                     </Grid>
                     <TextBox x:Name="VersionSearch" Grid.Row="1" Height="34" Classes="search"
+                             Text="{Binding VersionSearch, Mode=TwoWay}"
                              PlaceholderText="{DynamicResource L.Servers.Create.VersionSearch}"
-                             TextChanged="OnVersionSearchChanged" />
+                             />
                     <Grid Grid.Row="2">
                         <ListBox x:Name="VersionList" Background="Transparent" BorderThickness="0"
                                  Padding="0" MaxHeight="260"
-                                 SelectionChanged="OnVersionSelectionChanged">
+                                 ItemsSource="{Binding VisibleVersions}"
+                                 SelectedItem="{Binding SelectedVersion, Mode=TwoWay}">
                             <ListBox.ItemTemplate>
-                                <DataTemplate>
+                                <DataTemplate x:DataType="vm:ServerVersionOption">
                                     <Grid ColumnDefinitions="Auto,*,Auto" Margin="2,1">
                                         <Border Classes="version-dot" Margin="2,0,10,0" />
                                         <TextBlock Grid.Column="1" Text="{Binding Name}"
@@ -200,11 +218,12 @@
                             </ListBox.ItemTemplate>
                         </ListBox>
                         <TextBlock x:Name="VersionEmptyText"
-                                   Text="{DynamicResource L.Servers.Create.LoadingVersions}"
+                                   Text="{Binding EmptyMessage}"
                                    Classes="caption" HorizontalAlignment="Center"
-                                   VerticalAlignment="Center" IsVisible="False" />
+                                   VerticalAlignment="Center" IsVisible="{Binding IsEmptyVisible}" />
                     </Grid>
                     <TextBlock x:Name="VersionHint" Grid.Row="3" Classes="caption"
+                               Text="{Binding VersionHint}"
                                TextWrapping="Wrap" />
                 </Grid>
             </Border>
@@ -213,14 +232,17 @@
         <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
             <StackPanel Spacing="6" VerticalAlignment="Center">
                 <TextBlock x:Name="StatusText" FontSize="11.5" TextWrapping="Wrap"
-                           Foreground="{DynamicResource NekoMutedBrush}" />
+                           Classes="status" Classes.error="{Binding IsStatusError}"
+                           Text="{Binding StatusMessage}" />
                 <ProgressBar x:Name="CreateProgress" Height="5" MinWidth="320"
-                             HorizontalAlignment="Left" IsVisible="False"
+                             HorizontalAlignment="Left" IsVisible="{Binding IsBusy}"
+                             Value="{Binding ProgressValue}"
                              Minimum="0" Maximum="100" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
                         VerticalAlignment="Center">
-                <Button x:Name="CancelButton" Classes="dialog-secondary dialog-action" Click="OnCancelClick">
+                <Button x:Name="CancelButton" Classes="dialog-secondary dialog-action"
+                        IsEnabled="{Binding CanCancel}" Command="{Binding CancelCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <Viewbox Width="15" Height="15" VerticalAlignment="Center">
                             <Canvas Width="18" Height="18">
@@ -232,7 +254,8 @@
                         <TextBlock Text="{DynamicResource L.Common.Cancel}" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <Button x:Name="CreateButton" Classes="primary dialog-action" Click="OnCreateClick">
+                <Button x:Name="CreateButton" Classes="primary dialog-action"
+                        IsEnabled="{Binding CanCreate}" Command="{Binding CreateCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <Viewbox Width="15" Height="15" VerticalAlignment="Center">
                             <Canvas Width="18" Height="18">

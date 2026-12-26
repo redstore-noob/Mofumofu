@@ -15,6 +15,7 @@ using MofuCore.Download.Minecraft;
 using MofuCore.Log;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
+using Mofumofu.Launcher.ViewModels;
 using Mofumofu.Launcher.Views;
 using Xunit;
 using L = Mofumofu.Launcher.Localization.Localization;
@@ -176,7 +177,18 @@ public sealed class PageFeatureAuditToolsTests
 
     private static void Click(Control control)
     {
-        control.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        // 绑定 Command 的按钮由命令执行（RaiseEvent 只触发 Click 事件，不会走 Button.OnClick 的命令分发）。
+        if (control is Button { Command: { } command } button)
+        {
+            if (command.CanExecute(button.CommandParameter))
+            {
+                command.Execute(button.CommandParameter);
+            }
+        }
+        else
+        {
+            control.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
         Dispatcher.UIThread.RunJobs();
     }
 
@@ -473,14 +485,11 @@ public sealed class PageFeatureAuditToolsTests
 
     // ---------- 新建服务器对话框 ----------
 
-    private static void SeedVersions(ServerCreateDialog dialog, params string[] versions)
+    private static ServerCreateDialog CreateSeededDialog(params string[] versions)
     {
-        typeof(ServerCreateDialog).GetField("_allVersions", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .SetValue(dialog, versions);
-        typeof(ServerCreateDialog).GetField("_ready", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .SetValue(dialog, true);
-        typeof(ServerCreateDialog).GetMethod("ApplyVersionFilter", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(dialog, new object[] { true });
+        var viewModel = new ServerCreateViewModel(new FakeServerCreationService(versions));
+        viewModel.InitializeAsync().GetAwaiter().GetResult();
+        return new ServerCreateDialog(viewModel);
     }
 
     [Fact]
@@ -488,8 +497,7 @@ public sealed class PageFeatureAuditToolsTests
     {
         HeadlessUi.Run(() =>
         {
-            var dialog = new ServerCreateDialog();
-            SeedVersions(dialog, "1.21.4", "1.21.1", "1.20.4");
+            var dialog = CreateSeededDialog("1.21.4", "1.21.1", "1.20.4");
 
             var eula = dialog.FindControl<CheckBox>("EulaCheck")!;
             var list = dialog.FindControl<ListBox>("VersionList")!;
@@ -535,8 +543,7 @@ public sealed class PageFeatureAuditToolsTests
     {
         HeadlessUi.Run(() =>
         {
-            var dialog = new ServerCreateDialog();
-            SeedVersions(dialog, "1.21.4", "1.21.1", "1.20.4");
+            var dialog = CreateSeededDialog("1.21.4", "1.21.1", "1.20.4");
             var search = dialog.FindControl<TextBox>("VersionSearch")!;
             var list = dialog.FindControl<ListBox>("VersionList")!;
             var count = dialog.FindControl<TextBlock>("VersionCountText")!;

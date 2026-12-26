@@ -155,7 +155,18 @@ public sealed class PageFeatureAuditCoreTests
 
     private static void Click(Button button, Window window)
     {
-        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        // 绑定 Command 的按钮由命令执行（RaiseEvent 只触发 Click 事件，不会走 Button.OnClick 的命令分发）。
+        if (button.Command is { } command)
+        {
+            if (command.CanExecute(button.CommandParameter))
+            {
+                command.Execute(button.CommandParameter);
+            }
+        }
+        else
+        {
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
         Relayout(window);
     }
 

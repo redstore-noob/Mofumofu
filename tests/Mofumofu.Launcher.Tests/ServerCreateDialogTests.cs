@@ -3,13 +3,19 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
+
 using Mofumofu.Launcher.Services;
+using Mofumofu.Launcher.ViewModels;
 using Mofumofu.Launcher.Views;
 using Xunit;
+using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Tests;
 
@@ -78,6 +84,66 @@ public class ServerCreateDialogTests
         });
     }
 
+    [Trait("Category", "UI")]
+    [Fact]
+    public void StatusUsesDangerColorForErrorsAndMutedColorForProgress()
+    {
+        HeadlessUi.Run(() =>
+        {
+            ViewSmokeTests.Prepare();
+            ThemeManager.Apply("light", "klein");
+
+            var pending = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var service = new FakeServerCreationService("1.21.4") { CreateHandler = (_, _) => pending.Task };
+            var viewModel = new ServerCreateViewModel(service);
+            viewModel.InitializeAsync().GetAwaiter().GetResult();
+            var view = new ServerCreateDialog(viewModel);
+            Window window = ViewSmokeTests.Host(view);
+            Dispatcher.UIThread.RunJobs();
+
+            TextBlock status = view.FindControl<TextBlock>("StatusText")!;
+            Button create = view.FindControl<Button>("CreateButton")!;
+            Application.Current!.TryGetResource("NekoDangerBrush", null, out object? danger);
+            Application.Current!.TryGetResource("NekoMutedBrush", null, out object? muted);
+            Color dangerColor = Assert.IsType<SolidColorBrush>(danger).Color;
+            Color mutedColor = Assert.IsType<SolidColorBrush>(muted).Color;
+            Assert.NotEqual(dangerColor, mutedColor);
+
+            // 校验失败：状态文字用危险色。
+            create.Command!.Execute(null);
+            RunJobs(window);
+            Assert.Equal(L.T("Servers.Create.EulaRequired", "需要先勾选同意 Minecraft EULA 才能创建服务器"), status.Text);
+            Assert.Contains("error", status.Classes);
+            Assert.Equal(dangerColor, Assert.IsType<SolidColorBrush>(status.Foreground).Color);
+
+            // 创建进行中：状态文字回到弱化色，进度条出现。
+            viewModel.AcceptEula = true;
+            viewModel.SelectedVersion = viewModel.VisibleVersions[0];
+            create.Command!.Execute(null);
+            RunJobs(window);
+            Assert.True(viewModel.IsBusy);
+            Assert.Equal(L.T("Servers.Create.Preparing", "正在准备服务端…"), status.Text);
+            Assert.DoesNotContain("error", status.Classes);
+            Assert.Equal(mutedColor, Assert.IsType<SolidColorBrush>(status.Foreground).Color);
+            Assert.True(view.FindControl<ProgressBar>("CreateProgress")!.IsVisible);
+            Assert.False(create.IsEnabled);
+
+            pending.TrySetResult("server-77");
+            for (int i = 0; i < 200 && viewModel.IsBusy; i++)
+            {
+                RunJobs(window);
+                Thread.Sleep(5);
+            }
+
+            Assert.False(viewModel.IsBusy);
+            Assert.Equal(L.T("Servers.Create.Done", "服务器创建完成"), status.Text);
+            Assert.Equal(mutedColor, Assert.IsType<SolidColorBrush>(status.Foreground).Color);
+            Assert.True(create.IsEnabled);
+            Assert.False(view.FindControl<ProgressBar>("CreateProgress")!.IsVisible);
+            window.Close();
+        });
+    }
+
     [Fact]
     public void CreateDialogStringsExistInEveryLocale()
     {
@@ -119,5 +185,13 @@ public class ServerCreateDialogTests
     {
         using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
         return document.RootElement.EnumerateObject().Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
+    }
+
+    private static void RunJobs(Window window)
+    {
+        Dispatcher.UIThread.RunJobs();
+        window.Measure(new Size(900, 700));
+        window.Arrange(new Rect(0, 0, 900, 700));
+        Dispatcher.UIThread.RunJobs();
     }
 }
