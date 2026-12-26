@@ -244,6 +244,8 @@
   "Pages.Music.RemovedFromQueueToast": "„{0}“ forigita el la vico",
   "Pages.Music.ClearQueue": "Malplenigi vicon",
   "Pages.Music.QueueClearedToast": "Ludvico malplenigita",
+  "Pages.Music.Queue.Show": "Malfermi ludvicon",
+  "Pages.Music.Queue.Hide": "Kaŝi ludvicon",
   "Pages.Music.QueueFinished": "Vico elĉerpita",
   "Pages.Music.SessionExpired": "NetEase-seanco eksvalidiĝis, bonvolu ensaluti denove",
   "Pages.Music.QrRefreshed": "QR-kodo eksvalidiĝis, nova estis kreita",

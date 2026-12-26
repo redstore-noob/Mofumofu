@@ -11,6 +11,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Music;
+using NekoUI.Controls;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
@@ -27,6 +28,235 @@ public partial class MusicView
     private bool _lyricsVisible;
     private string? _lyricsForId;
     private CancellationTokenSource? _lyricsCts;
+
+    // ---------------- 响应式布局 ----------------
+
+    private MusicLayoutPlan _layout = MusicLayout.Default;
+    private bool _layoutApplied;
+    private bool _applyingLayout;
+    private bool _queueDrawerOpen;
+
+    /// <summary>当前队列是否应当显示：停靠模式恒显示；抽屉模式只在用户打开时显示。</summary>
+    private bool WantsQueueVisible => _layout.IsQueueDocked || _queueDrawerOpen;
+
+    /// <summary>当前音乐页侧栏占用的横向空间（含右边距）：直接取目标宽度，不依赖动画进行中的实测宽度。</summary>
+    private double CurrentNavExtent()
+    {
+        double navWidth = MusicNav.IsPaneOpen ? MusicNav.ExpandedWidth : MusicNav.CollapsedWidth;
+        if (!double.IsFinite(navWidth) || navWidth <= 0) navWidth = MusicNav.IsPaneOpen ? 236d : 56d;
+        return navWidth + MusicNav.Margin.Left + MusicNav.Margin.Right;
+    }
+
+    private void AttachResponsiveLayout()
+    {
+        MusicStage.SizeChanged += OnMusicStageSizeChanged;
+        MusicNav.PropertyChanged += OnMusicNavPropertyChanged;
+    }
+
+    private void OnMusicStageSizeChanged(object? sender, SizeChangedEventArgs e) => ApplyResponsiveLayout();
+
+    private void OnMusicNavPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property.Name is nameof(NekoSideView.IsPaneOpen) or nameof(NekoSideView.ExpandedWidth)
+            or nameof(NekoSideView.CollapsedWidth))
+        {
+            ApplyResponsiveLayout();
+        }
+    }
+
+    /// <summary>
+    /// 根据 MusicStage 的实测宽高和侧栏目标宽度重算整套尺寸。只写几何属性，
+    /// 队列的显示/隐藏与推页动画由 SwitchPanes 负责，避免在 SizeChanged 里递归触发布局。
+    /// </summary>
+    private void ApplyResponsiveLayout()
+    {
+        if (_applyingLayout) return;
+        double stageWidth = MusicStage.Bounds.Width;
+        double stageHeight = MusicStage.Bounds.Height;
+        if (!(stageWidth > 1) || !(stageHeight > 1)) return;
+
+        MusicLayoutPlan plan = MusicLayout.Compute(stageWidth, stageHeight, CurrentNavExtent());
+        if (_layoutApplied && plan == _layout) return;
+
+        _applyingLayout = true;
+        try
+        {
+            bool placementChanged = plan.QueuePlacement != _layout.QueuePlacement;
+            _layout = plan;
+            ApplyPlan(plan, placementChanged);
+            _layoutApplied = true;
+            if (placementChanged) SwitchPanes(animate: false);
+        }
+        finally
+        {
+            _applyingLayout = false;
+        }
+    }
+
+    private void ApplyPlan(MusicLayoutPlan plan, bool placementChanged)
+    {
+        NowContent.Margin = new Thickness(plan.NowPaddingX, plan.NowPaddingY);
+
+        var heroMargin = new Thickness(0, plan.HeroMarginTop, 0, plan.HeroMarginBottom);
+        NowCoverHost.Width = plan.CoverSize;
+        NowCoverHost.Height = plan.CoverSize;
+        NowCoverHost.Margin = heroMargin;
+        LyricsHost.Width = plan.CoverSize;
+        LyricsHost.Height = plan.CoverSize;
+        LyricsHost.Margin = heroMargin;
+        LyricsHost.Padding = new Thickness(plan.LyricsPadding);
+
+        NowTitle.FontSize = plan.TitleFontSize;
+        NowMeta.FontSize = plan.MetaFontSize;
+
+        PlayButton.Width = plan.PlayButtonSize;
+        PlayButton.Height = plan.PlayButtonSize;
+        PrevButton.Width = RewindButton.Width = ForwardButton.Width = NextButton.Width = plan.TransportButtonSize;
+        PrevButton.Height = RewindButton.Height = ForwardButton.Height = NextButton.Height = plan.TransportButtonSize;
+        TransportCenter.Spacing = plan.TransportSpacing;
+        FavButton.Width = ModeButton.Width = LyricsButton.Width = StopButton.Width = QueueToggleButton.Width = plan.TopActionSize;
+        FavButton.Height = ModeButton.Height = LyricsButton.Height = StopButton.Height = QueueToggleButton.Height = plan.TopActionSize;
+        MuteButton.Width = MuteButton.Height = 32d;
+
+        ProgressRow.Margin = new Thickness(0, plan.ProgressMarginTop, 0, 0);
+        TransportRow.Margin = new Thickness(0, plan.TransportMarginTop, 0, 0);
+        VolumeRow.Margin = new Thickness(0, plan.VolumeMarginTop, 0, 0);
+
+        if (plan.IsQueueOverlay)
+        {
+            // 抽屉：压在正在播放上方、贴内容区右缘；第三列留空，正在播放独占星号列。
+            Grid.SetColumn(QueuePane, 1);
+            Grid.SetColumnSpan(QueuePane, 2);
+            QueuePane.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right;
+            QueuePane.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch;
+            QueuePane.Margin = new Thickness(0);
+            QueuePane.ZIndex = 20;
+            QueueScrim.ZIndex = 15;
+            if (placementChanged)
+            {
+                _queueDrawerOpen = false;
+                QueueScrim.IsVisible = false;
+                QueuePane.IsVisible = false;
+                UiAnimations.Reset(QueuePane);
+            }
+        }
+        else
+        {
+            Grid.SetColumn(QueuePane, 2);
+            Grid.SetColumnSpan(QueuePane, 1);
+            QueuePane.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+            QueuePane.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch;
+            QueuePane.Margin = new Thickness(plan.QueueGap, 0, 0, 0);
+            QueuePane.ZIndex = 0;
+            if (_queueDrawerOpen || QueueScrim.IsVisible)
+            {
+                _queueDrawerOpen = false;
+                QueueScrim.IsVisible = false;
+                UiAnimations.Reset(QueueScrim);
+                UiAnimations.Reset(QueuePane);
+            }
+        }
+
+        QueuePane.Width = plan.QueueWidth;
+        UpdateQueueChrome();
+    }
+
+    private void UpdateQueueChrome()
+    {
+        bool overlay = _layout.IsQueueOverlay;
+        QueueToggleButton.IsVisible = overlay && UseThreePane;
+        QueueCloseButton.IsVisible = overlay;
+        QueueToggleButton.Classes.Set("active", overlay && _queueDrawerOpen);
+        ToolTip.SetTip(QueueToggleButton, _queueDrawerOpen
+            ? L.T("Pages.Music.Queue.Hide", "收起播放队列")
+            : L.T("Pages.Music.Queue.Show", "打开播放队列"));
+        ToolTip.SetTip(QueueCloseButton, L.T("Pages.Music.Queue.Hide", "收起播放队列"));
+    }
+
+    /// <summary>从本地切到其它来源时抽屉立即收起；停靠/隐藏交给 SwitchPanes 的推页动画处理。</summary>
+    private void CloseQueueDrawerImmediately()
+    {
+        bool wasOpen = _queueDrawerOpen || QueueScrim.IsVisible;
+        _queueDrawerOpen = false;
+        if (QueueScrim.IsVisible)
+        {
+            QueueScrim.IsVisible = false;
+            UiAnimations.Reset(QueueScrim);
+        }
+        if (wasOpen && _layout.IsQueueOverlay && !UseThreePane)
+        {
+            QueuePane.IsVisible = false;
+            UiAnimations.Reset(QueuePane);
+        }
+        UpdateQueueChrome();
+    }
+
+    private void SetQueueDrawer(bool open, bool animate = true)
+    {
+        if (!_layout.IsQueueOverlay || !UseThreePane)
+        {
+            if (_queueDrawerOpen || QueueScrim.IsVisible) CloseQueueDrawerImmediately();
+            return;
+        }
+
+        if (_queueDrawerOpen == open)
+        {
+            QueuePane.IsVisible = open;
+            QueueScrim.IsVisible = open;
+            UpdateQueueChrome();
+            return;
+        }
+
+        _queueDrawerOpen = open;
+        bool motion = animate && UiAnimations.Enabled && IsEffectivelyVisible;
+        if (open)
+        {
+            UiAnimations.Reset(QueuePane);
+            UiAnimations.Reset(QueueScrim);
+            QueuePane.IsVisible = true;
+            QueueScrim.IsVisible = true;
+            if (motion)
+            {
+                UiAnimations.FadeIn(QueueScrim, 170);
+                UiAnimations.SlideInFromRight(QueuePane, 44, 240);
+            }
+        }
+        else if (motion)
+        {
+            UiAnimations.PushOut(QueuePane, 1, () =>
+            {
+                if (_queueDrawerOpen) return;
+                QueuePane.IsVisible = false;
+                UiAnimations.Reset(QueuePane);
+            }, 170);
+            UiAnimations.FadeOut(QueueScrim, 140);
+            DispatcherTimer.RunOnce(() =>
+            {
+                if (_queueDrawerOpen) return;
+                QueueScrim.IsVisible = false;
+                UiAnimations.Reset(QueueScrim);
+            }, TimeSpan.FromMilliseconds(180));
+        }
+        else
+        {
+            UiAnimations.Reset(QueuePane);
+            UiAnimations.Reset(QueueScrim);
+            QueuePane.IsVisible = false;
+            QueueScrim.IsVisible = false;
+        }
+
+        UpdateQueueChrome();
+    }
+
+    private void OnQueueToggleClick(object? sender, RoutedEventArgs e) => SetQueueDrawer(!_queueDrawerOpen);
+
+    private void OnQueueCloseClick(object? sender, RoutedEventArgs e) => SetQueueDrawer(false);
+
+    private void OnQueueScrimPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        SetQueueDrawer(false);
+        e.Handled = true;
+    }
 
     // ---------------- 播放模式 ----------------
 
@@ -239,7 +469,13 @@ public partial class MusicView
         base.OnKeyDown(e);
         if (e.Handled) return;
 
-        // 输入框里打字不触发播放快捷键
+        // 抽屉打开时 Esc 先收起抽屉；输入框里打字不触发播放快捷键。
+        if (e.Key == Key.Escape && _queueDrawerOpen)
+        {
+            SetQueueDrawer(false);
+            e.Handled = true;
+            return;
+        }
         if (e.Source is TextBox) return;
 
         switch (e.Key)

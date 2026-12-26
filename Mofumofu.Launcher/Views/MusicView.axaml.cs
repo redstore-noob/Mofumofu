@@ -74,6 +74,7 @@ public partial class MusicView : UserControl, IRetainedPage
     public MusicView()
     {
         InitializeComponent();
+        AttachResponsiveLayout();
 
         VolumeSlider.Value = _settings.Volume;
         VolumeText.Text = _settings.Volume + "%";
@@ -156,6 +157,8 @@ public partial class MusicView : UserControl, IRetainedPage
 
         if (tag == "search")
         {
+            // 抽屉模式下搜索框默认藏在队列里：点「搜索」时先把队列抽屉叫出来，再聚焦输入框。
+            if (UseThreePane && _layout.IsQueueOverlay && !_queueDrawerOpen) SetQueueDrawer(true);
             TextBox box = UseThreePane ? SearchBox : ListSearch;
             box.Focus();
             SyncNavSelection();
@@ -317,10 +320,13 @@ public partial class MusicView : UserControl, IRetainedPage
     /// 按当前来源切换面板形态：本地是「正在播放 + 队列」，其余来源是整幅列表。
     /// 形态变化时走统一的推页动画（和侧栏切页同一套引擎）；形态没变只更新内容，不重播。
     /// </summary>
-    private void SwitchPanes()
+    /// <param name="animate">尺寸变化导致停靠/抽屉切换时直接落位，不重播推页；导航切换仍走动画。</param>
+    private void SwitchPanes(bool animate = true)
     {
         bool threePane = UseThreePane;
-        if (NowPane.IsVisible == threePane && QueuePane.IsVisible == threePane && ListPane.IsVisible == !threePane)
+        // 队列是否可见不再等于「是否三栏」：极窄时队列收进抽屉，默认隐藏、由开关呼出。
+        bool queueVisible = threePane && WantsQueueVisible;
+        if (NowPane.IsVisible == threePane && QueuePane.IsVisible == queueVisible && ListPane.IsVisible == !threePane)
         {
             return;
         }
@@ -328,30 +334,43 @@ public partial class MusicView : UserControl, IRetainedPage
         // 顺着导航方向推：本地是导航第一项，进列表是往下走（+1），回本地是往上走（-1）。
         int direction = threePane ? -1 : 1;
 
-        if (!IsEffectivelyVisible)
+        if (!animate || !IsEffectivelyVisible)
         {
-            // 页面不可见时不播动画：看不见的过渡只会白跑帧循环。
+            // 页面不可见或仅尺寸变化时不播动画：看不见的过渡只会白跑帧循环。
             NowPane.IsVisible = threePane;
-            QueuePane.IsVisible = threePane;
+            QueuePane.IsVisible = queueVisible;
             ListPane.IsVisible = !threePane;
+            if (!queueVisible) UiAnimations.Reset(QueuePane);
             return;
         }
 
-        // 三块面板每次切换都会参与（旧页被推走 / 新页推入），并先把可见性摆回起点：
-        // 上一次切换被打断时不会留下多出来的面板，下一次切换自己会把状态接回来。
+        // 面板切换先把可见性摆回起点：上一次切换被打断时不会留下多出来的面板，下一次切换会把状态接回来。
         ListPane.IsVisible = true;
         NowPane.IsVisible = true;
-        QueuePane.IsVisible = true;
 
         if (threePane)
         {
             UiAnimations.PushSwap(ListPane, NowPane, direction);
-            UiAnimations.PushIn(QueuePane, direction);
+            if (queueVisible)
+            {
+                QueuePane.IsVisible = true;
+                UiAnimations.PushIn(QueuePane, direction);
+            }
+            else
+            {
+                // 抽屉默认关闭：回到本地时不把队列短暂闪出来，只恢复正在播放。
+                QueuePane.IsVisible = false;
+                UiAnimations.Reset(QueuePane);
+            }
         }
         else
         {
+            // 只有队列当前确实可见（停靠或抽屉已打开）才推走它，避免抽屉关闭状态下切来源时闪一下空队列。
+            if (QueuePane.IsVisible)
+            {
+                UiAnimations.PushOut(QueuePane, direction, () => QueuePane.IsVisible = UseThreePane && WantsQueueVisible);
+            }
             UiAnimations.PushSwap(NowPane, ListPane, direction);
-            UiAnimations.PushOut(QueuePane, direction, () => QueuePane.IsVisible = UseThreePane);
         }
     }
 
@@ -359,7 +378,9 @@ public partial class MusicView : UserControl, IRetainedPage
     {
         SyncNavSelection();
 
+        if (!UseThreePane) CloseQueueDrawerImmediately();
         SwitchPanes();
+        UpdateQueueChrome();
         PlaylistBar.IsVisible = _source == MusicSource.Playlists;
 
         LoginButton.IsVisible = _source == MusicSource.Cloud || _source == MusicSource.Roam;

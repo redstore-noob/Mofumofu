@@ -244,6 +244,8 @@
   "Pages.Music.RemovedFromQueueToast": "«{0}» убрана из очереди",
   "Pages.Music.ClearQueue": "Очистить очередь",
   "Pages.Music.QueueClearedToast": "Очередь очищена",
+  "Pages.Music.Queue.Show": "Открыть очередь воспроизведения",
+  "Pages.Music.Queue.Hide": "Скрыть очередь воспроизведения",
   "Pages.Music.QueueFinished": "Очередь доиграна",
   "Pages.Music.SessionExpired": "Сессия NetEase истекла, войдите снова",
   "Pages.Music.QrRefreshed": "QR-код истёк, создан новый",

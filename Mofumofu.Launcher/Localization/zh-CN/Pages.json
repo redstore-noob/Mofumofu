@@ -244,6 +244,8 @@
   "Pages.Music.RemovedFromQueueToast": "已从队列移除「{0}」",
   "Pages.Music.ClearQueue": "清空队列",
   "Pages.Music.QueueClearedToast": "已清空播放队列",
+  "Pages.Music.Queue.Show": "打开播放队列",
+  "Pages.Music.Queue.Hide": "收起播放队列",
   "Pages.Music.QueueFinished": "队列已播完",
   "Pages.Music.SessionExpired": "网易云登录已失效，请重新登录",
   "Pages.Music.QrRefreshed": "二维码已过期，已自动换一张新的",

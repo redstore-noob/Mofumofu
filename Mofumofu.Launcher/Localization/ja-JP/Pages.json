@@ -244,6 +244,8 @@
   "Pages.Music.RemovedFromQueueToast": "「{0}」をキューから削除しました",
   "Pages.Music.ClearQueue": "キューを空にする",
   "Pages.Music.QueueClearedToast": "再生キューを空にしました",
+  "Pages.Music.Queue.Show": "再生キューを開く",
+  "Pages.Music.Queue.Hide": "再生キューを隠す",
   "Pages.Music.QueueFinished": "キューを再生し終えました",
   "Pages.Music.SessionExpired": "NetEase のログインが期限切れです。再度ログインしてください",
   "Pages.Music.QrRefreshed": "QR コードの期限が切れたため、新しく発行しました",

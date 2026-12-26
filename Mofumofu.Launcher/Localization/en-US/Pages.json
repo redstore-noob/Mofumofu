@@ -244,6 +244,8 @@
   "Pages.Music.RemovedFromQueueToast": "Removed \"{0}\" from the queue",
   "Pages.Music.ClearQueue": "Clear queue",
   "Pages.Music.QueueClearedToast": "Queue cleared",
+  "Pages.Music.Queue.Show": "Open play queue",
+  "Pages.Music.Queue.Hide": "Hide play queue",
   "Pages.Music.QueueFinished": "Queue finished",
   "Pages.Music.SessionExpired": "NetEase session expired, please sign in again",
   "Pages.Music.QrRefreshed": "QR code expired, a new one was generated",
