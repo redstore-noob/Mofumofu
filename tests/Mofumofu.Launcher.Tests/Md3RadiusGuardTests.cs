@@ -24,6 +24,8 @@ public class Md3RadiusGuardTests
     {
         "bin", "obj", "target", "build", "node_modules", "dist", "publish",
         ".git", ".gradle", ".idea", ".tmp", ".workbuddy", ".dsh-tmp", "docs",
+        // gitignored 的本地宣传物料与构建/代理沙盒：不属于仓库源码，跳过以与 CI 干净检出保持一致。
+        "promo", "artifacts",
     };
 
     private static string? RepoRoot()
