@@ -20,8 +20,6 @@ public static class WallpaperDefaults
         ("Wallpapers/6.png", "6.png"),
         ("Wallpapers/7.png", "7.png"),
         ("Wallpapers/8.png", "8.png"),
-        ("Wallpapers/9.png", "9.png"),
-        ("Wallpapers/10.png", "10.png"),
         ("Wallpapers/11.png", "11.png"),
         ("Wallpapers/12.png", "12.png"),
     ];
@@ -45,6 +43,8 @@ public static class WallpaperDefaults
         "default-mofu-13.png",
         "default-mofu-14.png",
         "default-mofu-15.png",
+        "9.png",
+        "10.png",
     ];
 
     internal static IReadOnlyList<string> RetiredDefaults => RetiredFileNames;
