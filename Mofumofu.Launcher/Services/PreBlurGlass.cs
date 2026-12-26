@@ -48,6 +48,12 @@ public static class PreBlurGlass
     private static bool _offsetUpdateQueued;
     private static bool _hooked;
 
+    // 开场动画（NekoWindow 210 ms 缩放淡入）期间暂缓构建：一次快照是 UI 线程同步 60–100 ms 的
+    // 渲染 + 模糊，和开场动画抢同一段帧；延后到动画结束、卡片先继续用原生毛玻璃（画面等价）。
+    private static bool _holdBuilds;
+    private static long _deferBuildUntilTicks;
+    private static readonly List<WeakReference<Window>> DeferredBuildWindows = [];
+
     // 尺寸 / DPI 变了，快照的采样坐标就全错了，必须重建。
     private static readonly HashSet<Window> SizedWindows = [];
 
@@ -78,6 +84,35 @@ public static class PreBlurGlass
         if (!IsStaticWallpaper()) return;
         if (!GlassEffects.Enabled) return;
         RequestBuild(window);
+    }
+
+    /// <summary>
+    /// 开场动画期间暂缓构建：<paramref name="duration"/> 内被要求构建的窗口先登记下来，
+    /// 到点后自动补建一次。期间卡片保持原生毛玻璃，画面与预模糊底图等价，不会缺玻璃。
+    /// </summary>
+    /// <summary>首帧还没渲染出来前先扣住构建（没有到期时间），由 <see cref="DeferBuildFor"/> 在首帧后放行并计时。</summary>
+    public static void HoldBuilds() => _holdBuilds = true;
+
+    public static void DeferBuildFor(TimeSpan duration)
+    {
+        _holdBuilds = false;
+        if (duration <= TimeSpan.Zero) return;
+        long until = Stopwatch.GetTimestamp() + (long)(duration.TotalSeconds * Stopwatch.Frequency);
+        bool extend = until > _deferBuildUntilTicks;
+        if (extend) _deferBuildUntilTicks = until;
+
+        DispatcherTimer.RunOnce(() =>
+        {
+            if (_holdBuilds || Stopwatch.GetTimestamp() < _deferBuildUntilTicks) return;
+            List<Window> windows = [];
+            foreach (WeakReference<Window> reference in DeferredBuildWindows)
+            {
+                if (reference.TryGetTarget(out Window? window) && !windows.Contains(window)) windows.Add(window);
+            }
+
+            DeferredBuildWindows.Clear();
+            foreach (Window window in windows) RequestBuild(window);
+        }, duration);
     }
 
     /// <summary>壁纸 / 主题 / 透明度变了：作废所有快照，下次求值时重建。</summary>
@@ -391,17 +426,20 @@ public static class PreBlurGlass
     private static bool IsFullyTransparent(IBrush brush) =>
         brush is ISolidColorBrush { Color.A: 0 };
 
-    private static bool TryGetSnapshot(Window window, out Snapshot snapshot)
+    private static bool IsFresh(Snapshot snapshot, Window window)
     {
         double width = window.Bounds.Width;
         double height = window.Bounds.Height;
         double scaling = window.RenderScaling;
+        return snapshot.Revision == _revision &&
+               Math.Abs(snapshot.Width - width) < 0.5 &&
+               Math.Abs(snapshot.Height - height) < 0.5 &&
+               Math.Abs(snapshot.Scaling - scaling) < 0.01;
+    }
 
-        if (Snapshots.TryGetValue(window, out Snapshot? existing) &&
-            existing.Revision == _revision &&
-            Math.Abs(existing.Width - width) < 0.5 &&
-            Math.Abs(existing.Height - height) < 0.5 &&
-            Math.Abs(existing.Scaling - scaling) < 0.01)
+    private static bool TryGetSnapshot(Window window, out Snapshot snapshot)
+    {
+        if (Snapshots.TryGetValue(window, out Snapshot? existing) && IsFresh(existing, window))
         {
             snapshot = existing;
             return true;
@@ -418,12 +456,37 @@ public static class PreBlurGlass
     /// </summary>
     private static void RequestBuild(Window window)
     {
+        // 已有当前代次、当前尺寸的快照就不重复构建：按需构建和预热计时器可能先后到达。
+        if (Snapshots.TryGetValue(window, out Snapshot? current) && IsFresh(current, window)) return;
+
+        if (_holdBuilds || Stopwatch.GetTimestamp() < _deferBuildUntilTicks)
+        {
+            bool known = false;
+            foreach (WeakReference<Window> reference in DeferredBuildWindows)
+            {
+                if (reference.TryGetTarget(out Window? pending) && ReferenceEquals(pending, window))
+                {
+                    known = true;
+                    break;
+                }
+            }
+
+            if (!known) DeferredBuildWindows.Add(new WeakReference<Window>(window));
+            return;
+        }
+
         if (!Building.Add(window)) return;
 
         Dispatcher.UIThread.Post(() =>
         {
             Building.Remove(window);
             if (!window.IsVisible || window.Bounds.Width < 2 || window.Bounds.Height < 2) return;
+            if (_holdBuilds || Stopwatch.GetTimestamp() < _deferBuildUntilTicks)
+            {
+                // 开场动画还没放完：登记到点补建，别在这里同步渲染 + 模糊 60–100 ms。
+                DeferredBuildWindows.Add(new WeakReference<Window>(window));
+                return;
+            }
 
             Stopwatch watch = Stopwatch.StartNew();
             Snapshot? snapshot = Build(window);
@@ -436,6 +499,8 @@ public static class PreBlurGlass
             LogWrite.Write("INFO",
                 $"[PreBlurGlass] 预模糊底图 {snapshot.PixelSize.Width}x{snapshot.PixelSize.Height}，" +
                 $"用时 {watch.Elapsed.TotalMilliseconds:0.0} ms");
+
+            PerfTrace.Mark("preblur-snapshot");
 
             // 贴图就绪：把已经挂着原生毛玻璃的卡片换成采样这张图的玻璃层。
             ReevaluateAll();

@@ -1292,3 +1292,40 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 - 设置页在「通用 → 性能」，打开后需**重启**才生效；默认（关闭）仍走 `AngleEgl → Wgl → Software` 的 ANGLE 路径，与之前相同。
 - 只有明确需要降低 GPU 侧内存（或 ANGLE/D3D 不可用）的用户才建议开启：可省 ~190–200 MB private、峰值 WS 减半并去掉 0x404；代价是 CPU 渲染。
 - 未改 `MainWindow.axaml(.cs)`、`MemoryReclaimer`、`PerformancePolicy` 或页面缓存预算。
+
+## 25. 第十二轮：开场动画期间预模糊快照抢帧（首帧开销后移）
+
+### 25.1 病根：真机 70.6 ms 的同步构建贴着首帧执行
+- 第 16 轮加的预模糊底图在 `PreBlurGlass.Build` 里是**纯 UI 线程同步**工作：`RenderTargetBitmap(窗口设备像素)` 渲染窗口背景 → 离屏 `Border`（`BlurEffect` 半径 50）再渲染 → 得到快照。
+- 真机安装版日志 `AppData/Local/Programs/Mofumofu/Mofumofu/log/2026-12-26_17-53-30-409.txt`：`[PreBlurGlass] 预模糊底图 1960x1292，用时 70.6 ms`；headless（980×640）同一构建 3 次为 57.3 / 63.2 / 66.6 ms。
+- 旧时序：`MainWindow` 构造时就 `Navigate("home")` 挂上首页卡片；首帧渲染时 `Evaluate` 找不到快照就 `RequestBuild`，而 `Opened` 的 `Background` 任务又立即 `PreBlurGlass.Prewarm` + `StartPagePrewarm`。结果快照构建排在首帧后紧邻的 `Background` 回调里，正好落进 `NekoWindow` 的 210 ms 开场缩放淡入（`OpenMs=210`）。
+- 修复前 headless 启动实测（3 次，独立进程）：`main-window-first-frame` → `preblur-snapshot` 为 **121.8 / 192.4 / 187.4 ms（中位 187.4 ms）**，全部 < 210 ms，即开场动画的中后段被 60–100 ms 的同步构建截断；同期 `StartPagePrewarm` 首个页面也在 200 ms 后构造 + 挂树（实例页约 100 ms 级）。
+
+### 25.2 改动
+- `Services/PreBlurGlass.cs`：
+  - `HoldBuilds()` + `DeferBuildFor(TimeSpan)`：首帧尚未渲染时先扣住所有构建请求（登记到 `DeferredBuildWindows` 弱引用表），首帧后设定到期时间，到点自动为登记窗口 `RequestBuild` 一次；期间卡片保持原生 `BackdropEffect`（第 16 轮已验证与预模糊画面逐像素一致，不会缺玻璃）。
+  - `RequestBuild` 加 `IsFresh` 去重：已有当前代次且尺寸/DPI 相符的快照直接返回；`TryGetSnapshot` 复用同一判断。修掉了延后期间的“按需构建 + 延时预热各建一次”双重构建（中间版本日志见过 77.4 ms + 22.7 ms 两条）。
+  - 构建完成记 `PerfTrace.Mark("preblur-snapshot")`，启动计时 / `--perf-report` 的 `[startup phases]` 能直接看到快照相对首帧的位置。
+- `MainWindow.axaml.cs`：
+  - 构造时（非 `--perf-frames` 探针）先 `PreBlurGlass.HoldBuilds()`；首帧 `Background` 任务里 `SchedulePostOpenWarmup()` 以首帧为基准 `DeferBuildFor(动画开启 ? 320 ms : 60 ms)`（210 ms 开场 + 110 ms 余量），并在同一延时后执行 `Prewarm` 与 `StartPagePrewarm`；窗口已关闭 / 隐藏 / 最小化时回调直接跳过。
+  - `--perf-frames` 保持原即时预热时序，避免 70–100 ms 构建掉进帧采样窗口；`--perf-report` 只延后快照构建（320 ms 后开始，仍在 900 ms 探针开始前完成），页面预热保持原时序，不改变冷/热切页口径。
+
+### 25.3 实测（同口径：headless MainWindow 980×640，同一测试，3 次独立进程）
+| 指标 | 修复前 | 修复后 |
+|---|---:|---:|
+| 首帧 → 快照完成 | 121.8 / 192.4 / 187.4 ms（中位 **187.4**） | 400.6 / 429.6 / 422.4 ms（中位 **422.4**） |
+| 是否在 210 ms 开场动画内 | 3/3 全部在动画内 | 3/3 全部在动画结束后（约 +190–220 ms 才开始构建） |
+| 启动期快照构建次数 | 1 | 1（中间版本曾 2，已由 `IsFresh` 去重修掉） |
+
+- 后段 400–430 ms = 320 ms 延时 + 构建 50–110 ms；`preblur-snapshot` 标记在构建完成后写入，所以首帧后 ≥300 ms 即证明构建不再与 210 ms 开场动画重叠。
+- 真机 70.6 ms 的构建代价与 headless 一致（同函数），本轮未在真机重跑 `--perf-frames`（lead 会真机验证）；机制上首帧不再被这 70 ms 阻塞，开场动画期间也不再插入同步渲染 + 模糊。
+
+### 25.4 验证
+- `dotnet build Mofumofu.Launcher/Mofumofu.Launcher.csproj -c Release -v q`：0 警告 0 错误。
+- `dotnet build tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj -c Release -v q`：0 错误（仅既有 xunit 分析器警告）。
+- 新增 `tests/Mofumofu.Launcher.Tests/StartupWarmupSchedulingTests.cs`：`Preblur_snapshot_is_built_after_first_frame_gate_and_only_once` 独立运行 **3/3 通过**；断言首帧→快照 ≥300 ms、日志中构建恰好 1 次、毛玻璃保持启用。
+- 相关回归子集（新测试 + `PreBlurGlassTests` + `HomeWidgetGlassTests` + `RetainedPageNavigationTests` + `WallpaperGlassSurfaceTests` + `DebugViewPerfTests`）：**18/18 通过**（合并运行，验证测试不依赖单测顺序）。
+
+### 25.5 未采用 / 后续
+- 停用页小组件计时器实测单次时钟 layout 仅 0.31–0.63 ms/s，Memory 的 `SnapshotAsync` 16.9 ms 每 2 s 在后台线程；收益量级小，本轮未改 HomeView/Widget 时序以避免扩大边界。
+- `NekoWindow.PlaySettle` 的果冻抖动每帧 `TransformOperations.Parse` 与 `UiAnimations` 单次动画分配属微优化；`NekoSwing` 3D 切换是否值得加位图缓存需真机帧数据，留待后续。

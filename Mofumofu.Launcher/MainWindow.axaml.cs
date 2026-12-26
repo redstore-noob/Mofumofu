@@ -134,6 +134,12 @@ public partial class MainWindow : NekoWindow
             LocalSettings.Current.WindowAnimations && PerformancePolicy.AnimationsAllowed;
         NekoWindow.GlobalCustomChrome = LocalSettings.Current.CustomWindowChrome;
 
+        // 开场动画（NekoWindow 210 ms 缩放淡入）期间先不构建预模糊快照：它是 UI 线程同步
+        // 60–100 ms 的渲染 + 模糊，放在首帧后会直接截断开场动画；延后到动画结束再补建，
+        // 期间卡片保持原生毛玻璃，画面等价。帧率探针沿用原时序，免得构建落进采样窗口。
+        if (!FrameProbe.ProbeMode)
+            PreBlurGlass.HoldBuilds();
+
         InitializeComponent();
         _lastOreUiStyle = ThemeManager.IsOreUI;
 
@@ -210,8 +216,7 @@ public partial class MainWindow : NekoWindow
                 PerfTrace.ReportStartupOnce();
                 RunPerformanceProbeIfRequested();
                 RunFrameProbeIfRequested();
-                PreBlurGlass.Prewarm(this);
-                StartPagePrewarm();
+                SchedulePostOpenWarmup();
                 TouchIdleReclaim();
             }, DispatcherPriority.Background);
         };
@@ -982,6 +987,38 @@ public partial class MainWindow : NekoWindow
             host.IsHitTestVisible = true;
             PageHost.Children.Remove(host);
         }
+    }
+
+    /// <summary>
+    /// 开场动画结束后的空闲窗口：预模糊快照（真机实测 60–100 ms 的同步渲染 + 模糊）与页面预热
+    /// 都要占用 UI 线程，紧贴首帧执行会和 NekoWindow 的 210 ms 开场缩放淡入抢帧，把动画截断。
+    /// 正常使用时延后到动画结束后再跑；帧率探针保持原时序（预热在采样开始前完成），
+    /// 性能报告探针只延后快照、页面预热保持原时序，好让 900 ms 后的切页测量仍量到预热后的热页。
+    /// </summary>
+    private const int PostOpenWarmupDelayMs = 320;
+
+    private void SchedulePostOpenWarmup()
+    {
+        if (FrameProbe.ProbeMode)
+        {
+            PreBlurGlass.Prewarm(this);
+            StartPagePrewarm();
+            return;
+        }
+
+        bool reportProbe = PerfTrace.ProbeMode;
+        int delay = AnimationsEnabled ? PostOpenWarmupDelayMs : 60;
+        // 以首帧为基准重新计时：开场动画从首帧开始播 210 ms，构建必须排到它放完之后，
+        // 不能被启动耗时（构造 → 首帧）把延后窗口提前吃掉。
+        PreBlurGlass.DeferBuildFor(TimeSpan.FromMilliseconds(delay));
+        DispatcherTimer.RunOnce(() =>
+        {
+            if (_navigationClosed || !IsVisible || WindowState == WindowState.Minimized) return;
+            PreBlurGlass.Prewarm(this);
+            if (!reportProbe) StartPagePrewarm();
+        }, TimeSpan.FromMilliseconds(delay));
+
+        if (reportProbe) StartPagePrewarm();
     }
 
     /// <summary>
