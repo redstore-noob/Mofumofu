@@ -193,13 +193,15 @@ public static class CrashDialogContent
             Content = L.T("Crash.Rescue.Action.Pick", "选择其他快照"),
             Classes = { "dialog-secondary", "dialog-action" },
         };
+        rollback.WithIcon(DialogIcon.Refresh);
+        pick.WithIcon(DialogIcon.ArrowRight);
 
         rollback.Click += async (_, _) =>
         {
             rollback.IsEnabled = false;
             pick.IsEnabled = false;
             object originalContent = rollback.Content!;
-            rollback.Content = L.T("Crash.Rescue.Action.Busy", "正在救砖…");
+            MofuDialog.SetText(rollback, L.T("Crash.Rescue.Action.Busy", "正在救砖…"));
             try
             {
                 RewindRollbackResult result = await RewindSystem.RollbackAsync(
@@ -224,6 +226,7 @@ public static class CrashDialogContent
                     Content = L.T("Crash.Rescue.Action.Relaunch", "重新启动游戏"),
                     Classes = { "primary", "dialog-action" },
                 };
+                relaunch.WithIcon(DialogIcon.Play);
                 relaunch.Click += (_, _) =>
                 {
                     MofuDialog.Close(relaunch);
@@ -393,6 +396,7 @@ public static class CrashDialogContent
             Content = L.T("Crash.Action.Copy", "复制诊断"),
             Classes = { "primary", "dialog-action" },
         };
+        copyButton.WithIcon(DialogIcon.Copy);
         copyButton.Click += async (_, _) =>
         {
             try
@@ -400,7 +404,7 @@ public static class CrashDialogContent
                 if (TopLevel.GetTopLevel(copyButton)?.Clipboard is { } clipboard)
                 {
                     await clipboard.SetTextAsync(result.BuildPlainText());
-                    copyButton.Content = L.T("Crash.Action.Copied", "已复制 ✓");
+                    MofuDialog.SetText(copyButton, L.T("Crash.Action.Copied", "已复制 ✓"));
                 }
             }
             catch
@@ -413,6 +417,7 @@ public static class CrashDialogContent
             Content = L.T("Agent.Task.Crash.Action", "用 MofuAgent 排查"),
             Classes = { "dialog-secondary", "dialog-action" },
         };
+        agentButton.WithIcon(DialogIcon.ArrowRight);
         agentButton.Click += (_, _) =>
         {
             if (Shell.OpenAgentTask(LauncherAgentTasks.DiagnoseCrash(result)))
@@ -442,6 +447,7 @@ public static class CrashDialogContent
             Content = L.T("Crash.Action.Share", "上传崩溃日志获取分享链接"),
             Classes = { "dialog-secondary", "dialog-action" },
         };
+        button.WithIcon(DialogIcon.Upload);
         button.Click += async (_, _) => await ShareCrashLogAsync(button, result);
         return button;
     }
@@ -455,7 +461,7 @@ public static class CrashDialogContent
         confirm.Children.Add(DimLine(L.T("Crash.Share.Eula", LogShareClient.EulaNotice)));
 
         Button cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => { });
-        Button agree = MofuDialog.Primary(L.T("Crash.Share.Agree", "同意并上传"), () => { });
+        Button agree = MofuDialog.Primary(L.T("Crash.Share.Agree", "同意并上传"), () => { }, DialogIcon.Upload);
         cancel.Click += (_, _) => MofuDialog.Close(cancel);
         agree.Click += async (_, _) =>
         {
@@ -513,7 +519,7 @@ public static class CrashDialogContent
             L.T("Crash.Share.Done", "崩溃日志已上传，分享链接：")));
         panel.Children.Add(BuildLinkBox(outcome.Url));
 
-        Button copy = MofuDialog.Primary(L.T("Crash.Share.Copy", "复制链接"), () => { });
+        Button copy = MofuDialog.Primary(L.T("Crash.Share.Copy", "复制链接"), () => { }, DialogIcon.Copy);
         copy.Click += async (_, _) =>
         {
             try
@@ -521,7 +527,7 @@ public static class CrashDialogContent
                 if (TopLevel.GetTopLevel(copy)?.Clipboard is { } clipboard)
                 {
                     await clipboard.SetTextAsync(outcome.Url);
-                    copy.Content = L.T("Crash.Share.Copied", "已复制 ✓");
+                    MofuDialog.SetText(copy, L.T("Crash.Share.Copied", "已复制 ✓"));
                 }
             }
             catch
@@ -601,6 +607,7 @@ public static class CrashDialogContent
     private static Button BuildOpenButton(string text, string path)
     {
         Button button = new() { Content = text, Classes = { "dialog-secondary", "dialog-action" } };
+        button.WithIcon(DialogIcon.Folder);
         button.Click += (_, _) =>
         {
             try

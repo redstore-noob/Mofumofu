@@ -749,7 +749,7 @@ public partial class PluginsView : UserControl
         Button cancel = MofuDialog.Secondary(L.T("Common.Cancel", "取消"), () => { });
         cancel.Click += (_, _) => MofuDialog.Close(cancel);
 
-        Button confirm = MofuDialog.Primary(L.T("Pages.Plugins.Rollback.Action", "回滚"), () => { });
+        Button confirm = MofuDialog.Primary(L.T("Pages.Plugins.Rollback.Action", "回滚"), () => { }, DialogIcon.Refresh);
         confirm.Click += (_, _) =>
         {
             MofuDialog.Close(confirm);

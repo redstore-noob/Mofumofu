@@ -663,9 +663,12 @@ public sealed class PageFeatureAuditCoreTests
             Assert.Equal("删除页面", env.Dialogs[0].Title);
             Assert.Contains("确定删除「2」吗？", UiText.Of(env.DialogHost));
 
-            // MofuDialog.Confirm 是纯图标圆按钮，文字在 ToolTip 里，UiText 里没有「确定」。
+            // MofuDialog.Confirm 现在是「对勾图标 + 文字」按钮：文字直接可读，不再只藏在 ToolTip 里。
             Button confirm = Buttons(env.DialogHost).Single(b => b.Classes.Contains("dialog-confirm"));
-            Assert.True(HasTip(confirm, "确定"));
+            Assert.Equal("确定", MofuDialog.GetText(confirm));
+            Assert.True(MofuDialog.HasIcon(confirm), "确认按钮应带图标");
+            Assert.DoesNotContain("dialog-round", confirm.Classes);
+            Assert.Contains("确定", UiText.Of(confirm));
             Click(confirm, env.Window);
             Assert.Contains(env.Toasts, t => t.Contains("已删除组件页面", StringComparison.Ordinal));
             Assert.Single(tabs.Children);

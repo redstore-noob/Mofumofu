@@ -757,7 +757,8 @@ public sealed class ResourcePackStudioTests
                 Assert.Equal("未保存的更改", dialogTitle);
                 StackPanel secondDialog = Assert.IsType<StackPanel>(dialogContent);
                 Button discard = secondDialog.GetVisualDescendants().OfType<Button>()
-                    .Single(button => (button.Content as string) == "不保存");
+                    .Single(button => MofuDialog.GetText(button) == "不保存");
+                Assert.True(MofuDialog.HasIcon(discard), "不保存按钮应带图标");
                 Click(discard);
                 Dispatcher.UIThread.RunJobs();
                 Relayout(window, 1400, 900);
@@ -831,7 +832,7 @@ public sealed class ResourcePackStudioTests
                 SelectFile(fileList, window, pngIndex);
                 Assert.Equal("未保存的更改", dialogTitle);
                 StackPanel dialog = Assert.IsType<StackPanel>(dialogContent);
-                Button discard = dialog.GetVisualDescendants().OfType<Button>().Single(button => (button.Content as string) == "不保存");
+                Button discard = dialog.GetVisualDescendants().OfType<Button>().Single(button => MofuDialog.GetText(button) == "不保存");
                 Click(discard);
                 Dispatcher.UIThread.RunJobs();
                 Relayout(window, 1400, 900);
@@ -935,7 +936,7 @@ public sealed class ResourcePackStudioTests
                 Relayout(window, 1400, 900);
                 Assert.Equal("未保存的更改", dialogTitle);
                 StackPanel secondDialog = Assert.IsType<StackPanel>(dialogContent);
-                Button discard = secondDialog.GetVisualDescendants().OfType<Button>().Single(button => (button.Content as string) == "不保存");
+                Button discard = secondDialog.GetVisualDescendants().OfType<Button>().Single(button => MofuDialog.GetText(button) == "不保存");
                 Click(discard);
                 Dispatcher.UIThread.RunJobs();
                 Relayout(window, 1400, 900);
@@ -1019,7 +1020,7 @@ public sealed class ResourcePackStudioTests
                 Assert.Equal("未保存的更改", dialogTitle);
 
                 StackPanel dialog = Assert.IsType<StackPanel>(dialogContent);
-                Button save = dialog.GetVisualDescendants().OfType<Button>().Single(button => (button.Content as string) == "保存并继续");
+                Button save = dialog.GetVisualDescendants().OfType<Button>().Single(button => MofuDialog.GetText(button) == "保存并继续");
                 Click(save);
                 Dispatcher.UIThread.RunJobs();
                 PumpUntil(() =>
@@ -1085,7 +1086,7 @@ public sealed class ResourcePackStudioTests
 
                 StackPanel dialog = Assert.IsType<StackPanel>(dialogContent);
                 Assert.DoesNotContain(dialog.GetVisualDescendants().OfType<Button>(), button => UiText.Of(button).Contains("保存并继续", StringComparison.Ordinal));
-                Button discard = dialog.GetVisualDescendants().OfType<Button>().Single(button => (button.Content as string) == "不保存");
+                Button discard = dialog.GetVisualDescendants().OfType<Button>().Single(button => MofuDialog.GetText(button) == "不保存");
                 Click(discard);
                 Dispatcher.UIThread.RunJobs();
                 PumpUntil(() => UiText.Of(page).Contains("已删除草稿：删除确认测试", StringComparison.Ordinal), "删除草稿后应完成刷新");

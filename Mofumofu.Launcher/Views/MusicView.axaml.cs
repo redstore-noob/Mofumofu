@@ -786,13 +786,13 @@ public partial class MusicView : UserControl, IRetainedPage
         };
         cookie.Classes.Add("field");
 
-        var browserButton = MofuDialog.Primary(L.T("Pages.Music.LoginBrowser", "使用浏览器扫码登录"), () => { });
+        var browserButton = MofuDialog.Primary(L.T("Pages.Music.LoginBrowser", "使用浏览器扫码登录"), () => { }, DialogIcon.Login);
         browserButton.HorizontalAlignment = HorizontalAlignment.Stretch;
 
-        var cookieButton = MofuDialog.Secondary(L.T("Pages.Music.LoginCookie", "用 Cookie 登录"), () => { });
+        var cookieButton = MofuDialog.Secondary(L.T("Pages.Music.LoginCookie", "用 Cookie 登录"), () => { }, DialogIcon.Login);
         cookieButton.HorizontalAlignment = HorizontalAlignment.Stretch;
 
-        var logoutButton = MofuDialog.Secondary(L.T("Pages.Music.Logout", "退出登录"), () => { });
+        var logoutButton = MofuDialog.Secondary(L.T("Pages.Music.Logout", "退出登录"), () => { }, DialogIcon.Logout);
         logoutButton.IsVisible = _client.IsLoggedIn;
 
         Button cancelButton = null!;

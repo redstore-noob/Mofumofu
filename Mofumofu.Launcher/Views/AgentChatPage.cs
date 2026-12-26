@@ -1159,7 +1159,7 @@ public partial class AgentChatPage : UserControl
             Shell.Toast(message);
             RebuildMessages();
             SyncInspector();
-        });
+        }, DialogIcon.Refresh);
         var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => MofuDialog.Close(panel));
         panel.Children.Add(MofuDialog.Footer(cancel, confirm));
         Shell.Dialog(panel, L.T("Agent.Tool.UndoTitle", "撤销文件写入"), this);
@@ -1433,7 +1433,7 @@ public partial class AgentChatPage : UserControl
         {
             _ = CopyAsync(markdown);
             MofuDialog.Close(panel);
-        });
+        }, DialogIcon.Copy);
         var close = MofuDialog.Secondary(L.T("Common.Close", "关闭"), () => MofuDialog.Close(panel));
         panel.Children.Add(MofuDialog.Footer(close, copy));
         Shell.Dialog(panel, L.T("Agent.Chat.Export", "导出 Markdown"), this);

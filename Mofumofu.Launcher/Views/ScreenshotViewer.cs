@@ -119,16 +119,16 @@ internal static class ScreenshotViewer
 
         Button previous = null!;
         Button next = null!;
-        previous = MofuDialog.Secondary(L.T("Screenshots.Prev", "上一张"), () => Move(-1));
-        next = MofuDialog.Secondary(L.T("Screenshots.Next", "下一张"), () => Move(1));
+        previous = MofuDialog.Secondary(L.T("Screenshots.Prev", "上一张"), () => Move(-1), DialogIcon.ArrowLeft);
+        next = MofuDialog.Secondary(L.T("Screenshots.Next", "下一张"), () => Move(1), DialogIcon.ArrowRight);
 
         navRow.Children.Add(previous);
         navRow.Children.Add(counter);
         navRow.Children.Add(next);
 
         var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        footer.Children.Add(MofuDialog.Secondary(L.T("Screenshots.OpenFolder", "打开所在文件夹"), OpenFolder));
-        footer.Children.Add(MofuDialog.Secondary(L.T("Screenshots.CopyPath", "复制路径"), CopyPath));
+        footer.Children.Add(MofuDialog.Secondary(L.T("Screenshots.OpenFolder", "打开所在文件夹"), OpenFolder, DialogIcon.Folder));
+        footer.Children.Add(MofuDialog.Secondary(L.T("Screenshots.CopyPath", "复制路径"), CopyPath, DialogIcon.Copy));
 
         var body = new StackPanel { Spacing = 10, MaxWidth = 720, MinWidth = 420 };
         body.Children.Add(stage);

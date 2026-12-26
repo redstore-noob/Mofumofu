@@ -772,8 +772,9 @@
         <Setter Property="Foreground" Value="#1A1206" />
     </Style>
 
-    <!-- 圆形图标按钮：确认（绿）/ 取消（红）/ 危险动作（红）共用同一套几何，只换底色 -->
-    <Style Selector="Button.dialog-round">
+    <!-- 标题栏右上角的关闭按钮：仍是红底圆形纯图标（文字进 ToolTip），只表示关闭弹窗；
+         「右下角按钮统一为图标+文字」不改变它，避免标题栏多出一个大号红色文字胶囊。 -->
+    <Style Selector="Button.dialog-title-close">
         <Setter Property="Width" Value="36" />
         <Setter Property="Height" Value="36" />
         <Setter Property="MinWidth" Value="0" />
@@ -781,36 +782,61 @@
         <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconButton}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Background" Value="{DynamicResource NekoDangerBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoDangerOnBrush}" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="RenderTransform" Value="none" />
     </Style>
-    <Style Selector="Button.dialog-round:pointerover">
+    <Style Selector="Button.dialog-title-close:pointerover">
         <Setter Property="RenderTransform" Value="none" />
     </Style>
-    <Style Selector="Button.dialog-round:pressed">
+    <Style Selector="Button.dialog-title-close:pressed">
         <Setter Property="RenderTransform" Value="none" />
     </Style>
     <!-- 按钮模板最底层还有 PART_RootBorder 画 Button.Background（主题默认洋红），统一压透明 -->
-    <Style Selector="Button.dialog-round /template/ Border#PART_RootBorder">
+    <Style Selector="Button.dialog-title-close /template/ Border#PART_RootBorder">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
     </Style>
-    <Style Selector="Button.dialog-round /template/ ContentPresenter">
+    <Style Selector="Button.dialog-title-close /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource NekoDangerBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconButton}" />
         <Setter Property="HorizontalAlignment" Value="Center" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <Style Selector="Button.dialog-title-close:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource NekoDangerHoverBrush}" />
+    </Style>
+    <Style Selector="Button.dialog-title-close:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource NekoDangerPressedBrush}" />
+    </Style>
 
+    <!-- 弹窗操作按钮统一为「图标 + 文字」并排（图标在左、文字在右）。
+         确认（绿）/ 取消（红）/ 危险动作（红）沿用语义底色，但和主要/次要按钮一样是带文字的操作按钮，不再画成无文字的圆形。 -->
     <Style Selector="Button.dialog-confirm">
         <Setter Property="Background" Value="{DynamicResource NekoSuccessBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoSuccessOnBrush}" />
+    </Style>
+    <!-- 按钮模板最底层还有 PART_RootBorder 画 Button.Background（主题默认洋红），统一压透明 -->
+    <Style Selector="Button.dialog-confirm /template/ Border#PART_RootBorder">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
     </Style>
     <Style Selector="Button.dialog-confirm /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource NekoSuccessBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoSuccessOnBrush}" />
+    </Style>
+    <Style Selector="Button.dialog-confirm:pointerover">
+        <Setter Property="Foreground" Value="{DynamicResource NekoSuccessOnBrush}" />
     </Style>
     <Style Selector="Button.dialog-confirm:pointerover /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource NekoSuccessHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoSuccessOnBrush}" />
+    </Style>
+    <Style Selector="Button.dialog-confirm:pressed">
+        <Setter Property="Foreground" Value="{DynamicResource NekoSuccessOnBrush}" />
     </Style>
     <Style Selector="Button.dialog-confirm:pressed /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource NekoSuccessPressedBrush}" />
@@ -818,12 +844,25 @@
 
     <Style Selector="Button.dialog-cancel">
         <Setter Property="Background" Value="{DynamicResource NekoDangerBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoDangerOnBrush}" />
+    </Style>
+    <Style Selector="Button.dialog-cancel /template/ Border#PART_RootBorder">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
     </Style>
     <Style Selector="Button.dialog-cancel /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource NekoDangerBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoDangerOnBrush}" />
+    </Style>
+    <Style Selector="Button.dialog-cancel:pointerover">
+        <Setter Property="Foreground" Value="{DynamicResource NekoDangerOnBrush}" />
     </Style>
     <Style Selector="Button.dialog-cancel:pointerover /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource NekoDangerHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoDangerOnBrush}" />
+    </Style>
+    <Style Selector="Button.dialog-cancel:pressed">
+        <Setter Property="Foreground" Value="{DynamicResource NekoDangerOnBrush}" />
     </Style>
     <Style Selector="Button.dialog-cancel:pressed /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource NekoDangerPressedBrush}" />
@@ -831,12 +870,25 @@
 
     <Style Selector="Button.dialog-danger">
         <Setter Property="Background" Value="{DynamicResource NekoDangerBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoDangerOnBrush}" />
+    </Style>
+    <Style Selector="Button.dialog-danger /template/ Border#PART_RootBorder">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
     </Style>
     <Style Selector="Button.dialog-danger /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource NekoDangerBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoDangerOnBrush}" />
+    </Style>
+    <Style Selector="Button.dialog-danger:pointerover">
+        <Setter Property="Foreground" Value="{DynamicResource NekoDangerOnBrush}" />
     </Style>
     <Style Selector="Button.dialog-danger:pointerover /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource NekoDangerHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoDangerOnBrush}" />
+    </Style>
+    <Style Selector="Button.dialog-danger:pressed">
+        <Setter Property="Foreground" Value="{DynamicResource NekoDangerOnBrush}" />
     </Style>
     <Style Selector="Button.dialog-danger:pressed /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource NekoDangerPressedBrush}" />
@@ -902,10 +954,11 @@
         <Setter Property="BorderThickness" Value="0" />
     </Style>
 
+    <!-- 弹窗操作按钮的公共骨架：图标（15）+ 间距（6）+ 文字，高度 36 时垂直居中不裁字。 -->
     <Style Selector="Button.dialog-action">
         <Setter Property="Height" Value="36" />
         <Setter Property="MinWidth" Value="88" />
-        <Setter Property="Padding" Value="18,0" />
+        <Setter Property="Padding" Value="14,0" />
         <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="RenderTransform" Value="none" />

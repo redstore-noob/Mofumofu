@@ -47,6 +47,9 @@ public class MofuDialogHost : Panel
         _card = card;
         _popover = false;
 
+        // 兜底：卡片里手写的弹窗操作按钮（dialog-action / dialog-secondary 等）如果还是纯文字，进宿主前统一补成图标+文字。
+        MofuDialog.DecorateActionButtons(card);
+
         // 居中弹窗的遮罩走 NekoOverlayBrush 令牌：深色下仍是 40% 压暗，浅色下减到 20%，不会把整个窗口压成一片黑。
         var scrim = CreateScrim(Res("NekoOverlayBrush", Color.FromArgb(0x66, 0x00, 0x00, 0x00)), blur: true);
 
@@ -424,7 +427,7 @@ public class DialogBuilder
 
             if (_showCloseButton)
             {
-                var close = MofuDialog.Cancel(L.T("Common.Close", "关闭"), () => _host.Dismiss());
+                var close = MofuDialog.TitleBarClose(L.T("Common.Close", "关闭"), () => _host.Dismiss());
                 Grid.SetColumn(close, 1);
                 header.Children.Add(close);
             }
@@ -440,7 +443,7 @@ public class DialogBuilder
         else if (_showCloseButton)
         {
             // 没有标题文字时，关闭按钮单独浮在内容右上角，不占整行高度
-            var close = MofuDialog.Cancel(L.T("Common.Close", "关闭"), () => _host.Dismiss());
+            var close = MofuDialog.TitleBarClose(L.T("Common.Close", "关闭"), () => _host.Dismiss());
             close.HorizontalAlignment = HorizontalAlignment.Right;
             close.Margin = new Thickness(0, 8, 10, 0);
             body.Children.Add(close);

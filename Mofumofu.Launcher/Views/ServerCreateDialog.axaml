@@ -220,10 +220,30 @@
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
                         VerticalAlignment="Center">
-                <Button x:Name="CancelButton" Classes="ghost" Height="36" Padding="16,0"
-                        Content="{DynamicResource L.Common.Cancel}" Click="OnCancelClick" />
-                <Button x:Name="CreateButton" Classes="primary" Height="36" Padding="18,0"
-                        Content="{DynamicResource L.Servers.Create.Create}" Click="OnCreateClick" />
+                <Button x:Name="CancelButton" Classes="dialog-secondary dialog-action" Click="OnCancelClick">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Viewbox Width="15" Height="15" VerticalAlignment="Center">
+                            <Canvas Width="18" Height="18">
+                                <Path Data="M5.2,5.2 L12.8,12.8 M12.8,5.2 L5.2,12.8"
+                                      Stroke="{DynamicResource NekoTextBrush}" StrokeThickness="2"
+                                      StrokeLineCap="Round" StrokeJoin="Round" />
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="{DynamicResource L.Common.Cancel}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="CreateButton" Classes="primary dialog-action" Click="OnCreateClick">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Viewbox Width="15" Height="15" VerticalAlignment="Center">
+                            <Canvas Width="18" Height="18">
+                                <Path Data="M4.5,9.6 L7.8,12.9 L13.6,5.8"
+                                      Stroke="{DynamicResource NekoAccentOnBrush}" StrokeThickness="2"
+                                      StrokeLineCap="Round" StrokeJoin="Round" />
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="{DynamicResource L.Servers.Create.Create}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
             </StackPanel>
         </Grid>
     </Grid>

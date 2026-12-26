@@ -67,14 +67,14 @@ public static class UpdateUi
         });
 
         var later = MofuDialog.Secondary(L.T("Settings.About.Update.Later", "稍后"), () =>
-            MofuDialog.Close(content));
+            MofuDialog.Close(content), DialogIcon.Clock);
 
         var skip = MofuDialog.Secondary(L.T("Settings.About.Update.SkipVersion", "跳过此版本"), () =>
         {
             UpdateCenter.Skip(release.Tag);
             MofuDialog.Close(content);
             Shell.Toast(L.T("Settings.About.Update.Skipped", "已跳过 {0}，之后手动检查仍会提示。", tag));
-        });
+        }, DialogIcon.ArrowRight);
 
         string primaryText = release.AssetUrl is null
             ? L.T("Settings.About.Update.OpenRelease", "打开发布页")
@@ -99,7 +99,7 @@ public static class UpdateUi
             // 旧弹窗的关闭动画约 160ms 后才真正收尾；等它收尾再开新弹窗，
             // 否则上一次的收尾计时器会把刚打开的新弹窗一起关掉。
             DispatcherTimer.RunOnce(() => _ = ShowDownloadAsync(), TimeSpan.FromMilliseconds(220));
-        });
+        }, release.AssetUrl is null ? DialogIcon.ArrowRight : DialogIcon.Download);
 
         content.Children.Add(MofuDialog.Footer(later, skip, primary));
         Shell.Dialog(content, L.T("Settings.About.UpdateFound", "发现新版本 {0}", tag));
@@ -166,7 +166,7 @@ public static class UpdateUi
                         background = true;
                         showing = false;
                         MofuDialog.Close(content);
-                    }));
+                    }, DialogIcon.Download));
                     actions.Children.Add(MofuDialog.Secondary(L.T("Settings.About.Update.CancelDownload", "取消下载"), () =>
                         UpdateCenter.CancelDownload()));
                     break;
@@ -176,12 +176,12 @@ public static class UpdateUi
                     status.Text = L.T("Settings.About.Update.ReadyHint",
                         "更新包已下载并通过校验。重启启动器即可完成安装，选择「稍后」下次打开仍可直接安装。");
                     actions.Children.Add(MofuDialog.Secondary(L.T("Settings.About.Update.Later", "稍后"), () =>
-                        MofuDialog.Close(content)));
+                        MofuDialog.Close(content), DialogIcon.Clock));
                     actions.Children.Add(MofuDialog.Primary(L.T("Settings.About.Update.InstallNow", "重启并安装"), () =>
                     {
                         MofuDialog.Close(content);
                         _ = InstallAsync();
-                    }));
+                    }, DialogIcon.Refresh));
                     break;
 
                 case UpdateStage.Failed:
@@ -193,7 +193,7 @@ public static class UpdateUi
                     if (snapshot.Release is not null)
                     {
                         actions.Children.Add(MofuDialog.Primary(L.T("Settings.About.Update.Retry", "重试"), () =>
-                            _ = UpdateCenter.DownloadAsync()));
+                            _ = UpdateCenter.DownloadAsync(), DialogIcon.Refresh));
                     }
                     break;
 

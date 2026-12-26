@@ -1226,6 +1226,7 @@ public partial class SettingsView : UserControl, IRetainedPage
             Content = L.T("Common.Apply", "应用"),
             Classes = { "primary", "dialog-action" },
         };
+        apply.WithIcon(DialogIcon.Check);
         var cancel = MofuDialog.Cancel(L.T("Common.Cancel", "取消"), () => { });
 
         var content = new StackPanel

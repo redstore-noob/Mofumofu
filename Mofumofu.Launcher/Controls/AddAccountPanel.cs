@@ -148,7 +148,7 @@ public sealed class AddAccountPanel : UserControl
         var cts = new CancellationTokenSource();
         _loginCts = cts;
         SetBusy(true);
-        _microsoftButton.Content = L.T("Oobe.Account.CancelLogin", "取消登录");
+        MofuDialog.SetText(_microsoftButton, L.T("Oobe.Account.CancelLogin", "取消登录"));
         SetStatus(_microsoftStatus, L.T("Oobe.Account.WaitingBrowser", "请在浏览器完成 Microsoft 登录…"),
             "NekoMutedBrush");
 
@@ -193,7 +193,7 @@ public sealed class AddAccountPanel : UserControl
             _loginWindow = null;
             _loginCts = null;
             cts.Dispose();
-            _microsoftButton.Content = L.T("Oobe.Account.MicrosoftLogin", "登录 Microsoft");
+            MofuDialog.SetText(_microsoftButton, L.T("Oobe.Account.MicrosoftLogin", "登录 Microsoft"));
             SetBusy(false);
         }
     }

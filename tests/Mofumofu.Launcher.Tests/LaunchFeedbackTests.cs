@@ -10,6 +10,7 @@ using Avalonia.LogicalTree;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Views;
 using Xunit;
@@ -334,14 +335,14 @@ public sealed class LaunchFeedbackTests
                 Assert.Contains("测试实例 Alpha", joined);
 
                 var buttons = content.GetLogicalDescendants().OfType<Button>().ToList();
-                var labels = buttons.Select(button => button.Content as string ?? string.Empty).ToList();
+                var labels = buttons.Select(button => MofuDialog.GetText(button) ?? string.Empty).ToList();
                 Assert.Contains("重试", labels);
                 Assert.Contains("查看日志", labels);
                 Assert.Contains("去实例页", labels);
-                Assert.True(buttons.Any(button => (ToolTip.GetTip(button) as string) == "关闭"),
-                    "原有关闭按钮应保留");
+                Assert.Contains("关闭", labels);
+                Assert.All(buttons, button => Assert.True(MofuDialog.HasIcon(button), "失败弹窗的操作按钮都应带图标"));
 
-                Button retry = buttons.Single(button => (button.Content as string) == "重试");
+                Button retry = buttons.Single(button => MofuDialog.GetText(button) == "重试");
                 Click(retry);
                 Assert.Equal(LaunchUiState.Launching, LaunchController.Shared.State);
 

@@ -990,6 +990,7 @@ public static class RewindDialogContent
             Padding = new Thickness(14, 0),
             FontSize = 12,
         };
+        createButton.WithIcon(DialogIcon.Add);
         createButton.Click += async (_, _) =>
         {
             createButton.IsEnabled = false;

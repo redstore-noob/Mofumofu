@@ -149,6 +149,7 @@ public static class LaunchFailedDialogContent
             Content = L.T("Launch.Failed.Retry", "重试"),
             Classes = { "primary", "dialog-action" },
         };
+        retry.WithIcon(DialogIcon.Refresh);
         retry.Click += (_, _) =>
         {
             MofuDialog.Close(retry);
@@ -161,6 +162,7 @@ public static class LaunchFailedDialogContent
             Content = L.T("Launch.Flow.ViewLogs", "查看日志"),
             Classes = { "dialog-secondary", "dialog-action" },
         };
+        logs.WithIcon(DialogIcon.ArrowRight);
         logs.Click += (_, _) =>
         {
             MofuDialog.Close(logs);
@@ -173,6 +175,7 @@ public static class LaunchFailedDialogContent
             Content = L.T("Launch.Failed.OpenInstances", "去实例页"),
             Classes = { "dialog-secondary", "dialog-action" },
         };
+        instances.WithIcon(DialogIcon.ArrowRight);
         instances.Click += (_, _) =>
         {
             MofuDialog.Close(instances);

@@ -10,8 +10,18 @@
                      PlaceholderText="mofumofu://pair?host=...&amp;token=...&amp;instance=...&amp;api=1.0" />
         </StackPanel>
         <TextBlock x:Name="PairStatus" Classes="caption" TextWrapping="Wrap" />
-        <Button x:Name="PairButton" Classes="primary" Height="38" HorizontalAlignment="Right"
-                Padding="18,0" Click="OnPairClick"
-                Content="{DynamicResource L.Servers.Remote.PairAction}" />
+        <Button x:Name="PairButton" Classes="primary dialog-action" HorizontalAlignment="Right"
+                Click="OnPairClick">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Viewbox Width="15" Height="15" VerticalAlignment="Center">
+                    <Canvas Width="18" Height="18">
+                        <Path Data="M4.5,9.6 L7.8,12.9 L13.6,5.8"
+                              Stroke="{DynamicResource NekoAccentOnBrush}" StrokeThickness="2"
+                              StrokeLineCap="Round" StrokeJoin="Round" />
+                    </Canvas>
+                </Viewbox>
+                <TextBlock Text="{DynamicResource L.Servers.Remote.PairAction}" VerticalAlignment="Center" />
+            </StackPanel>
+        </Button>
     </StackPanel>
 </UserControl>

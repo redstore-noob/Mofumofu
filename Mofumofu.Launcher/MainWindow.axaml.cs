@@ -3516,16 +3516,16 @@ public partial class MainWindow : NekoWindow
                 HorizontalAlignment = HorizontalAlignment.Right,
             };
 
-            var minimize = new Button { Content = L.T("Shell.Close.Minimize", "最小化到托盘") };
-            minimize.Classes.Add("ghost");
+            var minimize = new Button { Content = L.T("Shell.Close.Minimize", "最小化到托盘"), Classes = { "dialog-secondary", "dialog-action" } };
+            minimize.WithIcon(DialogIcon.Minimize);
             minimize.Click += (_, _) =>
             {
                 DialogHost.Manager?.DismissDialog();
                 HideToTray();
             };
 
-            var exit = new Button { Content = L.T("Shell.Close.Exit", "退出") };
-            exit.Classes.Add("primary");
+            var exit = new Button { Content = L.T("Shell.Close.Exit", "退出"), Classes = { "primary", "dialog-action" } };
+            exit.WithIcon(DialogIcon.Logout);
             exit.Click += (_, _) =>
             {
                 DialogHost.Manager?.DismissDialog();
