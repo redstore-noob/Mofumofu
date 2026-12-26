@@ -107,17 +107,44 @@ public class MinecraftTokenHandle
         Action<LoginStep>? onStep = null,
         CancellationToken cancellationToken = default)
     {
-        DeviceCodeInfo deviceCode = await RequestDeviceCodeAsync(cancellationToken).ConfigureAwait(false);
-        if (deviceCodeHandler is not null)
+        try
         {
-            await deviceCodeHandler(deviceCode, cancellationToken).ConfigureAwait(false);
-        }
+            DeviceCodeInfo deviceCode = await RequestDeviceCodeAsync(cancellationToken).ConfigureAwait(false);
+            if (deviceCodeHandler is not null)
+            {
+                await deviceCodeHandler(deviceCode, cancellationToken).ConfigureAwait(false);
+            }
 
-        (string accessToken, string refreshToken) = await PollForTokenAsync(deviceCode, cancellationToken)
-            .ConfigureAwait(false);
-        onStep?.Invoke(LoginStep.MicrosoftToken);
-        return await ExchangeForMinecraftAccountAsync(accessToken, refreshToken, onStep, cancellationToken)
-            .ConfigureAwait(false);
+            (string accessToken, string refreshToken) = await PollForTokenAsync(deviceCode, cancellationToken)
+                .ConfigureAwait(false);
+            onStep?.Invoke(LoginStep.MicrosoftToken);
+            return await ExchangeForMinecraftAccountAsync(accessToken, refreshToken, onStep, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (MicrosoftAuthenticationException)
+        {
+            throw;
+        }
+        catch (TaskCanceledException e)
+        {
+            // HttpClient.Timeout 抛 TaskCanceledException：包装成可读的认证错误，不把「任务已取消」抛给界面。
+            throw new MicrosoftAuthenticationException(
+                "登录超时：连接 Microsoft 认证服务超时，请检查网络后重试。", string.Empty, e);
+        }
+        catch (HttpRequestException e)
+        {
+            throw new MicrosoftAuthenticationException(
+                "登录过程中网络请求失败：" + RedactSecrets(e.Message), string.Empty, e);
+        }
+        catch (JsonException e)
+        {
+            throw new MicrosoftAuthenticationException(
+                "登录服务返回了无法解析的响应：" + RedactSecrets(e.Message), string.Empty, e);
+        }
     }
 
     public Task<MicrosoftAccount> AuthenticateAsync(
@@ -693,8 +720,34 @@ public class MinecraftTokenHandle
             throw new MicrosoftAuthenticationException("账号没有可用的刷新令牌，请重新登录。");
         }
 
-        (string accessToken, string refreshToken) = await RequestTokenByRefreshTokenAsync(
-            account.RefreshToken, account.RefreshToken, cancellationToken).ConfigureAwait(false);
+        string accessToken;
+        string refreshToken;
+        try
+        {
+            (accessToken, refreshToken) = await RequestTokenByRefreshTokenAsync(
+                account.RefreshToken, account.RefreshToken, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (MicrosoftAuthenticationException)
+        {
+            throw;
+        }
+        catch (TaskCanceledException e)
+        {
+            // HttpClient.Timeout 抛 TaskCanceledException（不是 HttpRequestException），
+            // 不包装会以「任务已取消」直接冒到界面。
+            throw new MicrosoftAuthenticationException(
+                "刷新令牌超时：连接 Microsoft 认证服务超时，请检查网络后重试。", string.Empty, e);
+        }
+        catch (HttpRequestException e)
+        {
+            throw new MicrosoftAuthenticationException(
+                "刷新令牌失败：无法连接 Microsoft 认证服务（" + RedactSecrets(e.Message) + "），请检查网络后重试。",
+                string.Empty, e);
+        }
 
         try
         {

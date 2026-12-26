@@ -248,6 +248,12 @@ public class AuthlibAccountManage
         "com.qa", "com.kw", "com.bh", "com.om", "com.jo", "com.lb",
         "com.bd", "com.np", "com.lk", "com.mm", "com.kh", "com.la", "com.mo",
         "co.zw", "co.zm", "co.bw", "co.ug", "co.tz", "co.ma", "co.dz", "co.ao",
+        // 常见私有公共后缀（PSL private section）：每个子域由不同用户/组织独立注册，
+        // 不属于同一注册域，不能因为共享后缀就允许跨源重定向认证请求。
+        "github.io", "gitlab.io", "pages.dev", "workers.dev", "vercel.app", "netlify.app",
+        "herokuapp.com", "appspot.com", "blogspot.com", "wordpress.com", "azurewebsites.net",
+        "cloudfront.net", "firebaseapp.com", "web.app", "fly.dev", "onrender.com", "surge.sh",
+        "readthedocs.io", "now.sh", "glitch.me", "repl.co",
     };
 
     private static string RegistrableDomain(string host)
@@ -412,7 +418,7 @@ public class AuthlibAccountManage
             requestUser = true,
         };
         string endpoint = apiRoot.TrimEnd('/') + "/authserver/authenticate";
-        (HttpStatusCode statusCode, string body) = await PostJsonAsync(endpoint, payload, cancellationToken)
+        (HttpStatusCode statusCode, string body) = await PostJsonVerifiedAsync(endpoint, payload, "登录", cancellationToken)
             .ConfigureAwait(false);
         if ((int)statusCode is < 200 or >= 300)
         {
@@ -497,18 +503,20 @@ public class AuthlibAccountManage
         }
 
         string root = credential.ApiRoot.TrimEnd('/');
-        (HttpStatusCode statusCode, _) = await PostJsonAsync(
+        (HttpStatusCode statusCode, _) = await PostJsonVerifiedAsync(
             root + "/authserver/validate",
             new { accessToken = credential.AccessToken, clientToken },
+            "校验皮肤站登录状态",
             cancellationToken).ConfigureAwait(false);
         if ((int)statusCode is >= 200 and < 300)
         {
             return credential.AccessToken;
         }
 
-        (HttpStatusCode refreshStatusCode, string body) = await PostJsonAsync(
+        (HttpStatusCode refreshStatusCode, string body) = await PostJsonVerifiedAsync(
             root + "/authserver/refresh",
             new { accessToken = credential.AccessToken, clientToken, requestUser = true },
+            "刷新皮肤站登录状态",
             cancellationToken).ConfigureAwait(false);
         if ((int)refreshStatusCode is < 200 or >= 300)
         {
@@ -522,6 +530,33 @@ public class AuthlibAccountManage
         }
 
         return parsed.AccessToken;
+    }
+
+    /// <summary>
+    /// 发送认证 POST 并把传输层异常包装成可读的 <see cref="AuthlibAuthenticationException"/>：
+    /// HttpClient 超时抛的是 TaskCanceledException（不是 HttpRequestException），
+    /// 不包装会以原始异常冒到界面（只显示「任务已取消」）。调用方主动取消仍然原样抛出。
+    /// </summary>
+    private async Task<(HttpStatusCode StatusCode, string Body)> PostJsonVerifiedAsync(
+        string url,
+        object payload,
+        string purpose,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await PostJsonAsync(url, payload, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException e)
+        {
+            throw new AuthlibAuthenticationException(
+                $"{purpose}失败：无法连接皮肤站 {HostOf(url)}（请检查地址与网络）", false, e);
+        }
+        catch (TaskCanceledException e) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new AuthlibAuthenticationException(
+                $"{purpose}超时：皮肤站 {HostOf(url)} 没有响应（请检查网络后重试）", false, e);
+        }
     }
 
     private async Task<(HttpStatusCode StatusCode, string Body)> GetAsync(string url, CancellationToken cancellationToken)
