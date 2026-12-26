@@ -22,6 +22,7 @@ namespace Mofumofu.Launcher.Tests;
 /// Rewind 跨进程锁保护回滚目标、主密钥临时不可读后的自愈重试。
 /// </summary>
 [Collection("AgentSettings")]
+[Trait("Category", "UI")]
 public sealed class Round3ServicesUpdateCenterTests : IDisposable
 {
     private readonly string _root;
@@ -234,6 +235,7 @@ public sealed class Round3ServicesInstanceCatalogTests : IDisposable
 }
 
 [Collection("AgentSettings")]
+[Trait("Category", "UI")]
 public sealed class Round3ServicesResourceIconCacheTests : IDisposable
 {
     private const string PngA = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
