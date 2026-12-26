@@ -76,6 +76,10 @@ public partial class SettingsView : UserControl, IRetainedPage
     private DateTime _aboutVersionLastTap;
     private int _aboutVersionTapCount;
 
+    // Mofu Metro 更新色块（莓红 #9C2366）上的提示文字：普通态纯白，警告态浅琥珀（对比度约 5.6:1）。
+    private static readonly IBrush AboutMetroHintBrush = new SolidColorBrush(Color.Parse("#FFFFFF"));
+    private static readonly IBrush AboutMetroWarningBrush = new SolidColorBrush(Color.Parse("#FFDD8A"));
+
     /// <summary>调试页 / 命令行截图用：直接切到「关于」分栏。</summary>
     public void ShowAboutTab() => Select(Tab.About);
 
@@ -2013,7 +2017,7 @@ public partial class SettingsView : UserControl, IRetainedPage
         if (!HasTab(Tab.About)) return;
 
         UpdateStatusView view = UpdatePresentation.Describe(snapshot, LauncherVersion(), IsSnapshotVersion);
-        AboutUpdateHint.Foreground = ThemeTokens.Brush(view.Warning ? "NekoWarningBrush" : "NekoMutedBrush");
+        AboutUpdateHint.Foreground = view.Warning ? AboutMetroWarningBrush : AboutMetroHintBrush;
         AboutUpdateHint.Text = view.Hint;
         AboutUpdateButtonLabel.Text = view.ActionLabel;
         AboutUpdateButton.IsEnabled = view.ButtonEnabled;

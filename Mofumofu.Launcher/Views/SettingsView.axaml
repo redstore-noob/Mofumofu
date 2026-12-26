@@ -188,205 +188,419 @@
             <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
         </Style>
-        <!-- 关于页：跟主页 / 设置卡片同一套 NekoUI 玻璃表面 + 主题令牌 -->
-        <Style Selector="Border.about-hero">
-            <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
+        <!-- ===================== 关于页：Mofu Metro 色块看板（NekoUI / OreUI 共用） =====================
+             设计目标：类似 MetroUI 的大色块、全部磁贴共享边无缝拼接（0 间距 / 0 圆角 / 0 描边）、大字号、重排布局。
+             色块为固定饱和纯色（白字或深墨字均经对比度校验），中性设置区与版权条使用主题令牌以适配深浅主题。 -->
+        <Style Selector="Border.metro-tile">
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="BorderThickness" Value="0" />
             <Setter Property="ClipToBounds" Value="True" />
         </Style>
-        <Style Selector="Border.about-app-icon">
-            <Setter Property="Width" Value="96" />
-            <Setter Property="Height" Value="96" />
-            <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconContainer}" />
-            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
+        <Style Selector="Border.metro-brand">
+            <Setter Property="Background" Value="{DynamicResource NekoAccentBrush}" />
+            <Setter Property="Padding" Value="26,20,24,20" />
+            <Setter Property="MinHeight" Value="232" />
+        </Style>
+        <Style Selector="Border.metro-update">
+            <Setter Property="Background" Value="#9C2366" />
+            <Setter Property="Padding" Value="24,20,24,20" />
+            <Setter Property="MinHeight" Value="232" />
+        </Style>
+        <Style Selector="Border.metro-stat">
+            <Setter Property="Padding" Value="20,18,20,18" />
+            <Setter Property="MinHeight" Value="120" />
+        </Style>
+        <Style Selector="Border.metro-teal">
+            <Setter Property="Background" Value="#0B6570" />
+        </Style>
+        <Style Selector="Border.metro-violet">
+            <Setter Property="Background" Value="#46359A" />
+        </Style>
+        <Style Selector="Border.metro-amber">
+            <Setter Property="Background" Value="#F2B544" />
+        </Style>
+        <Style Selector="Border.metro-coral">
+            <Setter Property="Background" Value="#B9431F" />
+        </Style>
+
+        <!-- 品牌色块：大号字标 + 吉祥物方砖 -->
+        <Style Selector="Border.metro-mascot">
+            <Setter Property="Background" Value="#0F2038" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="BorderThickness" Value="0" />
             <Setter Property="ClipToBounds" Value="True" />
         </Style>
-        <Style Selector="TextBlock.about-wordmark">
-            <Setter Property="FontSize" Value="30" />
+        <Style Selector="TextBlock.metro-kicker">
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
+            <Setter Property="FontSize" Value="11.5" />
             <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+            <Setter Property="LetterSpacing" Value="2.4" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoAccentOnBrush}" />
         </Style>
-        <Style Selector="TextBlock.about-wordmark-light">
-            <Setter Property="FontSize" Value="30" />
+        <Style Selector="TextBlock.metro-wordmark">
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
+            <Setter Property="FontSize" Value="56" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="LineHeight" Value="60" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoAccentOnBrush}" />
+        </Style>
+        <Style Selector="TextBlock.metro-wordmark-light">
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
+            <Setter Property="FontSize" Value="54" />
             <Setter Property="FontWeight" Value="Light" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+            <Setter Property="LineHeight" Value="60" />
+            <Setter Property="LetterSpacing" Value="0.5" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoAccentOnBrush}" />
         </Style>
-        <Style Selector="TextBlock.about-project-mark">
-            <Setter Property="FontSize" Value="10.5" />
+        <Style Selector="Border.metro-chip">
+            <Setter Property="Background" Value="#26000000" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="10,5" />
+        </Style>
+        <Style Selector="TextBlock.metro-chip-text">
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
+            <Setter Property="FontSize" Value="11.5" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="LetterSpacing" Value="1.6" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+            <Setter Property="LetterSpacing" Value="1.2" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoAccentOnBrush}" />
         </Style>
-        <Style Selector="TextBlock.about-version">
+
+        <!-- 更新色块：版本号本身作为大标题，可连点 5 下解锁开发者模式；按钮为白底莓红字平涂 -->
+        <Style Selector="Border.metro-version-tap">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="Margin" Value="-8,-4,0,0" />
+        </Style>
+        <Style Selector="Border.metro-version-tap:pointerover">
+            <Setter Property="Background" Value="#26FFFFFF" />
+        </Style>
+        <Style Selector="Border.metro-version-tap:pressed">
+            <Setter Property="Background" Value="#40FFFFFF" />
+        </Style>
+        <Style Selector="TextBlock.metro-version">
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
+            <Setter Property="FontSize" Value="26" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="LineHeight" Value="32" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.metro-update-hint">
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="LineHeight" Value="19" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="Button.metro-update-button">
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="Foreground" Value="#7A1A4F" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="16,0" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="MinHeight" Value="40" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="assists:ShadowAssist.ShadowDepth" Value="Depth0" />
+            <Setter Property="RenderTransform" Value="none" />
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.metro-update-button /template/ ContentPresenter">
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Foreground" Value="#7A1A4F" />
+        </Style>
+        <Style Selector="Button.metro-update-button:pointerover">
+            <Setter Property="Background" Value="#F8EAF1" />
+            <Setter Property="Foreground" Value="#7A1A4F" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="RenderTransform" Value="none" />
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.metro-update-button:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#F8EAF1" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Foreground" Value="#7A1A4F" />
+        </Style>
+        <Style Selector="Button.metro-update-button:pressed">
+            <Setter Property="Background" Value="#EED7E2" />
+            <Setter Property="RenderTransform" Value="none" />
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.metro-update-button:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="#EED7E2" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Foreground" Value="#7A1A4F" />
+        </Style>
+        <Style Selector="Button.metro-update-button:disabled">
+            <Setter Property="Background" Value="#EBD6E1" />
+            <Setter Property="Foreground" Value="#6E3F58" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="RenderTransform" Value="none" />
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.metro-update-button:disabled /template/ ContentPresenter">
+            <Setter Property="Background" Value="#EBD6E1" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Foreground" Value="#6E3F58" />
+        </Style>
+        <Style Selector="Button.metro-update-button TextBlock">
+            <Setter Property="Foreground" Value="#7A1A4F" />
+        </Style>
+        <Style Selector="Button.metro-update-button:disabled TextBlock">
+            <Setter Property="Foreground" Value="#6E3F58" />
+        </Style>
+        <!-- NekoUI 的 Button 主题会给禁用态的 PART_RootBorder 统一乘透明度（ButtonDisabledOpacity），
+             叠在莓红色块上会把浅粉底压成灰紫、文字对比度不足；Metro 更新按钮自行控制禁用配色，保持不透明。 -->
+        <Style Selector="Button.metro-update-button:disabled /template/ Border#PART_RootBorder">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+
+        <!-- 运行环境色块：小标签 + 大数值 -->
+        <Style Selector="TextBlock.metro-stat-label">
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="LetterSpacing" Value="1.5" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.metro-stat-value">
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
+            <Setter Property="FontSize" Value="23" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="LineHeight" Value="28" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.metro-value-version">
+            <Setter Property="FontSize" Value="26" />
+            <Setter Property="LineHeight" Value="30" />
+        </Style>
+        <Style Selector="TextBlock.metro-value-os">
+            <Setter Property="FontSize" Value="19" />
+            <Setter Property="LineHeight" Value="24" />
+        </Style>
+        <Style Selector="TextBlock.metro-ink">
+            <Setter Property="Foreground" Value="#1B1305" />
+        </Style>
+
+        <!-- 链接 / 维护磁贴按钮：整块可点，平涂色块 + 悬停提亮 / 按下压暗，不做位移或缩放 -->
+        <Style Selector="Button.metro-tile-btn">
+            <Setter Property="Background" Value="#1B4A96" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="20,18,20,20" />
+            <Setter Property="MinHeight" Value="160" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
+            <Setter Property="Cursor" Value="Hand" />
+            <!-- NekoUI 的按钮主题默认带 Depth1 投影；磁贴必须平涂无缝，投影会压暗相邻色块的边缘，这里显式关掉。 -->
+            <Setter Property="assists:ShadowAssist.ShadowDepth" Value="Depth0" />
+            <Setter Property="RenderTransform" Value="none" />
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.metro-tile-btn /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="Button.metro-tile-btn:pointerover">
+            <Setter Property="RenderTransform" Value="none" />
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.metro-tile-btn:pressed">
+            <Setter Property="RenderTransform" Value="none" />
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.metro-link">
+            <Setter Property="Padding" Value="20,18,20,20" />
+            <Setter Property="MinHeight" Value="148" />
+        </Style>
+        <Style Selector="Button.metro-action">
+            <Setter Property="Padding" Value="22,14,22,14" />
+            <Setter Property="MinHeight" Value="74" />
+        </Style>
+
+        <!-- 色块按钮底色：NekoUI 由 ContentPresenter 绘底，OreUI 由 Button.Background 绘底，两处同步设置 -->
+        <Style Selector="Button.metro-cobalt"><Setter Property="Background" Value="#1B4A96" /></Style>
+        <Style Selector="Button.metro-cobalt /template/ ContentPresenter"><Setter Property="Background" Value="#1B4A96" /></Style>
+        <Style Selector="Button.metro-cobalt:pointerover"><Setter Property="Background" Value="#2259B3" /></Style>
+        <Style Selector="Button.metro-cobalt:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#2259B3" /></Style>
+        <Style Selector="Button.metro-cobalt:pressed"><Setter Property="Background" Value="#143A78" /></Style>
+        <Style Selector="Button.metro-cobalt:pressed /template/ ContentPresenter"><Setter Property="Background" Value="#143A78" /></Style>
+
+        <Style Selector="Button.metro-rose"><Setter Property="Background" Value="#A62E4E" /></Style>
+        <Style Selector="Button.metro-rose /template/ ContentPresenter"><Setter Property="Background" Value="#A62E4E" /></Style>
+        <Style Selector="Button.metro-rose:pointerover"><Setter Property="Background" Value="#BE375C" /></Style>
+        <Style Selector="Button.metro-rose:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#BE375C" /></Style>
+        <Style Selector="Button.metro-rose:pressed"><Setter Property="Background" Value="#86253F" /></Style>
+        <Style Selector="Button.metro-rose:pressed /template/ ContentPresenter"><Setter Property="Background" Value="#86253F" /></Style>
+
+        <Style Selector="Button.metro-deepteal"><Setter Property="Background" Value="#0E5F68" /></Style>
+        <Style Selector="Button.metro-deepteal /template/ ContentPresenter"><Setter Property="Background" Value="#0E5F68" /></Style>
+        <Style Selector="Button.metro-deepteal:pointerover"><Setter Property="Background" Value="#12737E" /></Style>
+        <Style Selector="Button.metro-deepteal:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#12737E" /></Style>
+        <Style Selector="Button.metro-deepteal:pressed"><Setter Property="Background" Value="#0B4B53" /></Style>
+        <Style Selector="Button.metro-deepteal:pressed /template/ ContentPresenter"><Setter Property="Background" Value="#0B4B53" /></Style>
+
+        <Style Selector="Button.metro-plum"><Setter Property="Background" Value="#4E2F8C" /></Style>
+        <Style Selector="Button.metro-plum /template/ ContentPresenter"><Setter Property="Background" Value="#4E2F8C" /></Style>
+        <Style Selector="Button.metro-plum:pointerover"><Setter Property="Background" Value="#5D3BA8" /></Style>
+        <Style Selector="Button.metro-plum:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#5D3BA8" /></Style>
+        <Style Selector="Button.metro-plum:pressed"><Setter Property="Background" Value="#3C2470" /></Style>
+        <Style Selector="Button.metro-plum:pressed /template/ ContentPresenter"><Setter Property="Background" Value="#3C2470" /></Style>
+
+        <Style Selector="Button.metro-azure"><Setter Property="Background" Value="#1F5C8A" /></Style>
+        <Style Selector="Button.metro-azure /template/ ContentPresenter"><Setter Property="Background" Value="#1F5C8A" /></Style>
+        <Style Selector="Button.metro-azure:pointerover"><Setter Property="Background" Value="#276FA6" /></Style>
+        <Style Selector="Button.metro-azure:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#276FA6" /></Style>
+        <Style Selector="Button.metro-azure:pressed"><Setter Property="Background" Value="#17486D" /></Style>
+        <Style Selector="Button.metro-azure:pressed /template/ ContentPresenter"><Setter Property="Background" Value="#17486D" /></Style>
+
+        <Style Selector="Button.metro-crimson"><Setter Property="Background" Value="#9E2B32" /></Style>
+        <Style Selector="Button.metro-crimson /template/ ContentPresenter"><Setter Property="Background" Value="#9E2B32" /></Style>
+        <Style Selector="Button.metro-crimson:pointerover"><Setter Property="Background" Value="#B8343C" /></Style>
+        <Style Selector="Button.metro-crimson:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#B8343C" /></Style>
+        <Style Selector="Button.metro-crimson:pressed"><Setter Property="Background" Value="#7C2026" /></Style>
+        <Style Selector="Button.metro-crimson:pressed /template/ ContentPresenter"><Setter Property="Background" Value="#7C2026" /></Style>
+
+        <Style Selector="Border.metro-icon-chip">
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Background" Value="#26000000" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.metro-action-icon">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Background" Value="#26000000" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.metro-link-title">
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
+            <Setter Property="FontSize" Value="24" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="LineHeight" Value="30" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.metro-link-hint">
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="LineHeight" Value="18" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.metro-link-number">
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
+            <Setter Property="FontSize" Value="21" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="LetterSpacing" Value="1.4" />
+            <Setter Property="LineHeight" Value="28" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.metro-action-title">
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="LineHeight" Value="26" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.metro-action-hint">
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="LineHeight" Value="17" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <!-- 维护设置磁贴：不铺彩色，改用主题实色卡（深色深蓝 / 浅色纸白），保证内部原生开关与下拉在深浅主题下都可读 -->
+        <Style Selector="Border.metro-prefs">
+            <Setter Property="Background" Value="{DynamicResource NekoCardSolidBrush}" />
+            <Setter Property="Padding" Value="24,22,24,20" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Border.metro-prefs-badge">
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Background" Value="{DynamicResource NekoAccentBrush}" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="TextBlock.metro-prefs-title">
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
+            <Setter Property="FontSize" Value="22" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="LineHeight" Value="28" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.metro-prefs-label">
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
-        </Style>
-        <Style Selector="TextBlock.about-hint">
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
-        <Style Selector="TextBlock.about-tagline">
-            <Setter Property="FontSize" Value="12.5" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-            <Setter Property="MaxWidth" Value="560" />
-        </Style>
-        <Style Selector="Border.about-update-panel">
-            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
-            <Setter Property="Padding" Value="14,13" />
-        </Style>
-        <Style Selector="TextBlock.about-setting-label">
-            <Setter Property="FontSize" Value="12.5" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="LineHeight" Value="19" />
             <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style Selector="TextBlock.about-setting-desc">
+        <Style Selector="TextBlock.metro-prefs-desc">
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
             <Setter Property="FontSize" Value="11.5" />
             <Setter Property="LineHeight" Value="17" />
             <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
-        <Style Selector="TextBlock.about-row-desc">
+
+        <!-- 底部版权条：强调色压暗一档的实色长条，收住整块看板 -->
+        <Style Selector="Border.metro-footer">
+            <Setter Property="Background" Value="{DynamicResource NekoAccentPressedBrush}" />
+            <Setter Property="Padding" Value="20,11,20,11" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="TextBlock.metro-footer-text">
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
             <Setter Property="FontSize" Value="11.5" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
-        </Style>
-        <Style Selector="TextBlock.about-link-title">
-            <Setter Property="FontSize" Value="12.5" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
-        </Style>
-        <Style Selector="Button.about-update:disabled">
-            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
-            <Setter Property="Opacity" Value="1" />
-        </Style>
-        <Style Selector="Button.about-update:disabled /template/ ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
-        </Style>
-        <Style Selector="Button.about-update:disabled /template/ Border#PART_RootBorder">
-            <Setter Property="Opacity" Value="1" />
-        </Style>
-        <Style Selector="Button.about-update:disabled TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
-        </Style>
-        <Style Selector="Border.about-stat-icon">
-            <Setter Property="Width" Value="32" />
-            <Setter Property="Height" Value="32" />
-            <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconContainer}" />
-            <Setter Property="Background" Value="{DynamicResource NekoFieldBrush}" />
-            <Setter Property="HorizontalAlignment" Value="Left" />
-        </Style>
-        <Style Selector="TextBlock.about-stat-label">
-            <Setter Property="FontSize" Value="11.5" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
-        </Style>
-        <Style Selector="TextBlock.about-stat-value">
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
-        <Style Selector="TextBlock.about-section-title">
-            <Setter Property="FontSize" Value="14.5" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
-        </Style>
-        <Style Selector="TextBlock.about-section-desc">
-            <Setter Property="FontSize" Value="11.5" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoDimBrush}" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
-        <Style Selector="Border.about-chip">
-            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{DynamicResource ShapeChip}" />
-            <Setter Property="Padding" Value="9,3" />
-        </Style>
-        <Style Selector="TextBlock.about-chip-text">
-            <Setter Property="FontSize" Value="11.5" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
-        </Style>
-        <Style Selector="Button.about-link-row">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="CornerRadius" Value="{DynamicResource ShapeListItem}" />
-            <Setter Property="Padding" Value="8,6" />
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="RenderTransform" Value="none" />
-        </Style>
-        <Style Selector="Button.about-link-row /template/ ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="{DynamicResource ShapeListItem}" />
-        </Style>
-        <Style Selector="Button.about-link-row:pointerover">
-            <Setter Property="RenderTransform" Value="none" />
-        </Style>
-        <Style Selector="Button.about-link-row:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
-            <Setter Property="BorderThickness" Value="0" />
-        </Style>
-        <Style Selector="Button.about-link-row:pressed /template/ ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource NekoPressBrush}" />
-        </Style>
-        <Style Selector="Border.about-link-icon">
-            <Setter Property="Width" Value="30" />
-            <Setter Property="Height" Value="30" />
-            <Setter Property="CornerRadius" Value="{DynamicResource ShapeIconContainer}" />
-            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoAccentOnBrush}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style Selector="Button.about-ghost-link">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
-            <Setter Property="Height" Value="30" />
-            <Setter Property="Padding" Value="9,0" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
-            <Setter Property="RenderTransform" Value="none" />
+        <Style Selector="TextBlock.metro-footer-brand">
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="LetterSpacing" Value="1.2" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoAccentOnBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style Selector="Button.about-ghost-link /template/ ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
-        </Style>
-        <Style Selector="Button.about-ghost-link:pointerover">
-            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
-            <Setter Property="RenderTransform" Value="none" />
-        </Style>
-        <Style Selector="Button.about-ghost-link:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
-            <Setter Property="BorderThickness" Value="0" />
-        </Style>
-        <Style Selector="Button.about-ghost-link:pressed /template/ ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource NekoPressBrush}" />
-        </Style>
-        <Style Selector="Button.about-ghost-link.danger">
-            <Setter Property="Foreground" Value="{DynamicResource NekoDangerBrush}" />
-        </Style>
-        <Style Selector="Button.about-ghost-link.danger:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource NekoDangerSoftBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoDangerBrush}" />
-        </Style>
+
         <!-- ===================== OreUI 设置页设计（仅 OreDesignRoot 内生效） ===================== -->
         <Style Selector="Grid.ore-settings Border.ore-tabs-tray">
             <Setter Property="Background" Value="{DynamicResource OrePanelDeepBrush}" />
@@ -545,129 +759,39 @@
             <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
             <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
         </Style>
-        <Style Selector="Grid.ore-settings Button.about-link-row">
-            <Setter Property="Background" Value="Transparent" />
+        <!-- Mofu Metro 磁贴：OreUI 的 Button 模板自带底部阴影、顶部高光与底部斜切，会在大色块上露出接缝并挤占高度。
+             关于页的色块按钮在 OreUI 下同样按 Metro 平涂处理：隐藏阴影 / 高光 / 斜切，取消按下位移，底色仍由共享样式按色块给出。 -->
+        <Style Selector="Grid.ore-settings Button.metro-tile-btn /template/ Border#PART_Shadow">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="Grid.ore-settings Button.metro-tile-btn /template/ Border#PART_Chrome">
+            <Setter Property="Margin" Value="0" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="0" />
         </Style>
-        <Style Selector="Grid.ore-settings Button.about-link-row:pointerover">
-            <Setter Property="Background" Value="{DynamicResource OreListHoverBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+        <Style Selector="Grid.ore-settings Button.metro-tile-btn /template/ Border#PART_Highlight">
+            <Setter Property="IsVisible" Value="False" />
         </Style>
-        <Style Selector="Grid.ore-settings Button.about-link-row:pressed">
-            <Setter Property="Background" Value="{DynamicResource OreButtonPressedBrush}" />
+        <Style Selector="Grid.ore-settings Button.metro-tile-btn /template/ Border#PART_BottomBevel">
+            <Setter Property="IsVisible" Value="False" />
         </Style>
-        <Style Selector="Grid.ore-settings Button.about-ghost-link">
-            <Setter Property="CornerRadius" Value="0" />
-            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
-            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
+        <Style Selector="Grid.ore-settings Button.metro-update-button /template/ Border#PART_Shadow">
+            <Setter Property="IsVisible" Value="False" />
         </Style>
-        <Style Selector="Grid.ore-settings Button.about-ghost-link:pointerover">
-            <Setter Property="Background" Value="{DynamicResource OreListHoverBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
+        <Style Selector="Grid.ore-settings Button.metro-update-button /template/ Border#PART_Chrome">
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="BorderThickness" Value="0" />
         </Style>
-        <Style Selector="Grid.ore-settings Button.about-ghost-link.danger">
-            <Setter Property="Foreground" Value="{DynamicResource OreDangerBrush}" />
+        <Style Selector="Grid.ore-settings Button.metro-update-button /template/ Border#PART_Highlight">
+            <Setter Property="IsVisible" Value="False" />
         </Style>
-        <Style Selector="Grid.ore-settings Button.about-ghost-link.danger:pointerover">
-            <Setter Property="Background" Value="{DynamicResource OreDangerSoftBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource OreDangerBrush}" />
+        <Style Selector="Grid.ore-settings Button.metro-update-button /template/ Border#PART_BottomBevel">
+            <Setter Property="IsVisible" Value="False" />
         </Style>
-        <Style Selector="Grid.ore-settings Border.about-hero">
-            <Setter Property="Background" Value="{DynamicResource OrePanelBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
-            <Setter Property="BorderThickness" Value="2" />
-            <Setter Property="CornerRadius" Value="0" />
-        </Style>
-        <Style Selector="Grid.ore-settings Border.about-chip">
-            <Setter Property="Background" Value="{DynamicResource OreFieldBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
-            <Setter Property="BorderThickness" Value="2" />
-            <Setter Property="CornerRadius" Value="0" />
-        </Style>
-        <Style Selector="Grid.ore-settings Border.about-link-icon">
-            <Setter Property="Background" Value="{DynamicResource OreFieldBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
-            <Setter Property="BorderThickness" Value="2" />
-            <Setter Property="CornerRadius" Value="0" />
-        </Style>
-        <Style Selector="Grid.ore-settings TextBlock.about-wordmark">
-            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
-            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
-        </Style>
-        <Style Selector="Grid.ore-settings TextBlock.about-wordmark-light">
-            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
-            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
-        </Style>
-        <Style Selector="Grid.ore-settings TextBlock.about-project-mark">
-            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
-        </Style>
-        <Style Selector="Grid.ore-settings TextBlock.about-version">
-            <Setter Property="Foreground" Value="{DynamicResource OreAccentBrush}" />
-        </Style>
-        <Style Selector="Grid.ore-settings TextBlock.about-hint">
-            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
-        </Style>
-        <Style Selector="Grid.ore-settings TextBlock.about-tagline">
-            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
-        </Style>
-        <Style Selector="Grid.ore-settings Border.about-stat-icon">
-            <Setter Property="Background" Value="{DynamicResource OreFieldBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
-            <Setter Property="BorderThickness" Value="2" />
-            <Setter Property="CornerRadius" Value="0" />
-        </Style>
-        <Style Selector="Grid.ore-settings TextBlock.about-stat-label">
-            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
-        </Style>
-        <Style Selector="Grid.ore-settings TextBlock.about-stat-value">
-            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
-        </Style>
-        <Style Selector="Grid.ore-settings TextBlock.about-section-title">
-            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
-        </Style>
-        <Style Selector="Grid.ore-settings TextBlock.about-section-desc">
-            <Setter Property="Foreground" Value="{DynamicResource OreInkDimBrush}" />
-        </Style>
-        <Style Selector="Grid.ore-settings TextBlock.about-chip-text">
-            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
-        </Style>
-        <Style Selector="Grid.ore-settings Border.about-update-panel">
-            <Setter Property="Background" Value="{DynamicResource OreFieldBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
-            <Setter Property="BorderThickness" Value="2" />
-            <Setter Property="CornerRadius" Value="0" />
-        </Style>
-        <Style Selector="Grid.ore-settings TextBlock.about-setting-label">
-            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
-            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
-        </Style>
-        <Style Selector="Grid.ore-settings TextBlock.about-setting-desc">
-            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
-            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
-        </Style>
-        <Style Selector="Grid.ore-settings TextBlock.about-row-desc">
-            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
-            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
-        </Style>
-        <Style Selector="Grid.ore-settings TextBlock.about-link-title">
-            <Setter Property="FontFamily" Value="{DynamicResource OreFontFamily}" />
-            <Setter Property="Foreground" Value="{DynamicResource OreInkBrush}" />
-        </Style>
-        <Style Selector="Grid.ore-settings Button.about-update:disabled">
-            <Setter Property="Background" Value="{DynamicResource OreButtonBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
-            <Setter Property="Opacity" Value="1" />
-        </Style>
-        <Style Selector="Grid.ore-settings Button.about-update:disabled /template/ ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource OreButtonBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}" />
-            <Setter Property="BorderThickness" Value="2" />
-            <Setter Property="CornerRadius" Value="0" />
-        </Style>
-        <Style Selector="Grid.ore-settings Button.about-update:disabled TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource OreInkMutedBrush}" />
+        <Style Selector="Grid.ore-settings Button.metro-update-button:disabled">
+            <Setter Property="Background" Value="#EBD6E1" />
+            <Setter Property="Foreground" Value="#6E3F58" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
         </Style>
     </UserControl.Styles>
 
@@ -1594,316 +1718,267 @@
                     </ControlTemplate>
 
                     <ControlTemplate x:Key="AboutPanel">
-                    <StackPanel x:Name="AboutPanel" IsVisible="False" Spacing="14" MaxWidth="980" HorizontalAlignment="Stretch"
+                    <StackPanel x:Name="AboutPanel" IsVisible="False" Spacing="0" MaxWidth="980" HorizontalAlignment="Stretch"
                                 Tag="关于 about project mofumofu 版本 version 应用 app 许可 license apache 开源 open source 贡献者 contributor 作者 author 技术栈 stack avalonia fluent .net 系统 os 日志 log 清除 clear 更新 update 社区 community 群 group">
 
-                        <!-- 顶部品牌区：左侧品牌标识，右侧独立更新面板，把版本与更新状态收拢到一眼可见的位置。 -->
-                        <Border Classes="about-hero">
-                            <Grid>
-                                <!-- 品牌区背景图：宽于卡片并向左对齐，让 CRT 里的看板娘落在品牌文案与更新面板之间。 -->
-                                <Image Source="avares://Mofumofu.Launcher/Assets/about-hero-crt.jpg"
-                                       Width="1160" HorizontalAlignment="Left" VerticalAlignment="Stretch"
-                                       Stretch="UniformToFill" IsHitTestVisible="False" />
-                                <controls:AboutHeroArtwork IsHitTestVisible="False" />
-                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="22" Margin="26,22">
-                                    <Grid Grid.Column="0" Width="96" Height="96" VerticalAlignment="Center">
-                                        <Border Classes="about-app-icon">
-                                            <Image x:Name="AboutMascotImage" Cursor="Hand"
-                                                   Source="avares://Mofumofu.Launcher/Assets/mascot-neko.png"
-                                                   Stretch="UniformToFill"
-                                                   PointerPressed="OnAboutMascotPressed" />
+                        <!-- Mofu Metro 色块看板：所有磁贴 0 间距 / 0 圆角 / 0 描边，共享边无缝拼接。
+                             第一带：品牌主色块（强调色）+ 更新色块（莓红）；两列共享同一条垂直边。 -->
+                        <Grid ColumnDefinitions="1.62*,1*">
+                            <Border Grid.Column="0" Classes="metro-tile metro-brand">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="22">
+                                    <Border Classes="metro-mascot" Width="128" Height="128" VerticalAlignment="Center">
+                                        <Image x:Name="AboutMascotImage" Cursor="Hand"
+                                               Source="avares://Mofumofu.Launcher/Assets/mascot-neko.png"
+                                               Stretch="UniformToFill"
+                                               PointerPressed="OnAboutMascotPressed" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="0">
+                                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="1,0,0,8">
+                                            <Border Width="18" Height="4" Background="{DynamicResource NekoAccentOnBrush}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Project Mofumofu" Classes="metro-kicker" />
+                                        </StackPanel>
+                                        <TextBlock Text="Mofumofu" Classes="metro-wordmark" />
+                                        <TextBlock Text="Launcher" Classes="metro-wordmark-light" />
+                                        <Border Classes="metro-chip" HorizontalAlignment="Left" Margin="0,12,0,0">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Ellipse Width="6" Height="6" Fill="{DynamicResource NekoAccentOnBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="Avalonia · .NET" Classes="metro-chip-text" />
+                                            </StackPanel>
                                         </Border>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Border Grid.Column="1" Classes="metro-tile metro-update">
+                                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+                                    <StackPanel Spacing="2">
+                                        <Border Classes="metro-version-tap" HorizontalAlignment="Left" Cursor="Hand"
+                                                ToolTip.Tip="{DynamicResource L.Settings.About.DebugUnlockTooltip}"
+                                                PointerPressed="OnAboutVersionPressed">
+                                            <TextBlock x:Name="AboutVersionText" Classes="metro-version" TextWrapping="Wrap" />
+                                        </Border>
+                                        <TextBlock x:Name="AboutUpdateHint" Classes="metro-update-hint" />
+                                    </StackPanel>
+                                    <Button Grid.Row="2" x:Name="AboutUpdateButton" Classes="about-update metro-update-button"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                            Click="OnCheckUpdateClick">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                            <Path Width="16" Height="16" Fill="#7A1A4F" Stretch="Uniform" VerticalAlignment="Center"
+                                                  Data="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z" />
+                                            <TextBlock Grid.Column="1" x:Name="AboutUpdateButtonLabel" Text="{DynamicResource L.Settings.About.Update}"
+                                                       FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" ClipToBounds="False" />
+                                            <Path Width="15" Height="15" Fill="#7A1A4F" Stretch="Uniform" Grid.Column="2" VerticalAlignment="Center"
+                                                  Data="M4,11V13H16L10.5,18.5L11.92,19.92L19.84,12L11.92,4.08L10.5,5.5L16,11H4Z" />
+                                        </Grid>
+                                    </Button>
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <!-- 第二带：四张运行环境色块（宽度 1:1:1:1.32，给操作系统长文本留出空间）；数值由 RefreshAboutVersions 填。 -->
+                        <Grid ColumnDefinitions="1*,1*,1*,1.32*">
+                            <Border Grid.Column="0" Classes="metro-tile metro-stat metro-teal">
+                                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+                                    <StackPanel Orientation="Horizontal" Spacing="9">
+                                        <Path Width="18" Height="18" Fill="#FFFFFF" Stretch="Uniform" VerticalAlignment="Center"
+                                                  Data="M9.4,16.6L4.8,12L9.4,7.4L8,6L2,12L8,18L9.4,16.6M14.6,16.6L19.2,12L14.6,7.4L16,6L22,12L16,18L14.6,16.6Z" />
+                                        <TextBlock x:Name="AboutLabelFramework" Classes="metro-stat-label" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="2" x:Name="AboutFrameworkValue" Classes="metro-stat-value" />
+                                </Grid>
+                            </Border>
+                            <Border Grid.Column="1" Classes="metro-tile metro-stat metro-violet">
+                                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+                                    <StackPanel Orientation="Horizontal" Spacing="9">
+                                        <Path Width="18" Height="18" Fill="#FFFFFF" Stretch="Uniform" VerticalAlignment="Center"
+                                                  Data="M15,9H9V15H15V9M13,13H11V11H13V13M17,17H7V7H17V17M21,11V9H19V7C19,5.89 18.1,5 17,5H15V3H13V5H11V3H9V5H7C5.89,5 5,5.89 5,7V9H3V11H5V13H3V15H5V17A2,2 0 0,0 7,19H9V21H11V19H13V21H15V19H17A2,2 0 0,0 19,17V15H21V13H19V11H21M17,15H7V7H17V15Z" />
+                                        <TextBlock x:Name="AboutLabelRuntime" Classes="metro-stat-label" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="2" x:Name="AboutRuntimeValue" Classes="metro-stat-value" />
+                                </Grid>
+                            </Border>
+                            <Border Grid.Column="2" Classes="metro-tile metro-stat metro-amber">
+                                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+                                    <StackPanel Orientation="Horizontal" Spacing="9">
+                                        <Path Width="18" Height="18" Fill="#1B1305" Stretch="Uniform" VerticalAlignment="Center"
+                                                  Data="M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z" />
+                                        <TextBlock x:Name="AboutLabelFileVersion" Classes="metro-stat-label metro-ink" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="2" x:Name="AboutFileVersionValue" Classes="metro-stat-value metro-value-version metro-ink" />
+                                </Grid>
+                            </Border>
+                            <Border Grid.Column="3" Classes="metro-tile metro-stat metro-coral">
+                                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+                                    <StackPanel Orientation="Horizontal" Spacing="9">
+                                        <Path Width="18" Height="18" Fill="#FFFFFF" Stretch="Uniform" VerticalAlignment="Center"
+                                                  Data="M21,16H3V4H21M21,2H3C1.89,2 1,2.89 1,4V16A2,2 0 0,0 3,18H10V20H8V22H16V20H14V18H21A2,2 0 0,0 23,16V4C23,2.89 22.1,2 21,2Z" />
+                                        <TextBlock x:Name="AboutLabelOs" Classes="metro-stat-label" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="2" x:Name="AboutOsValue" Classes="metro-stat-value metro-value-os" />
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <!-- 第三带（重排的主马赛克）：左侧 7/12 是 2×2 社区链接大磁贴，右侧 5/12 是跨两行的维护设置磁贴。 -->
+                        <Grid ColumnDefinitions="7*,5*" RowDefinitions="*,*">
+                            <Grid Grid.Row="0" Grid.RowSpan="2" Grid.Column="0" RowDefinitions="*,*" ColumnDefinitions="*,*">
+                                <Button Grid.Row="0" Grid.Column="0" Classes="metro-tile-btn metro-link metro-cobalt" Click="OnOpenProjectHomeClick">
+                                    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <Border Classes="metro-icon-chip">
+                                                <Path Width="19" Height="19" Fill="#FFFFFF" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Data="M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z" />
+                                            </Border>
+                                            <Path Width="16" Height="16" Fill="#FFFFFF" Stretch="Uniform" Grid.Column="2" VerticalAlignment="Center"
+                                                  Data="M9,5V7H15.59L4,18.59L5.41,20L17,8.41V15H19V5H9Z" />
+                                        </Grid>
+                                        <StackPanel Grid.Row="2" Spacing="5">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.HomeButton}" Classes="metro-link-title" />
+                                            <TextBlock Text="{DynamicResource L.Settings.About.HomeHint}" Classes="metro-link-hint" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+
+                                <Button Grid.Row="0" Grid.Column="1" Classes="metro-tile-btn metro-link metro-rose" Click="OnOpenProjectSiteClick">
+                                    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <Border Classes="metro-icon-chip">
+                                                <Path Width="19" Height="19" Fill="#FFFFFF" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Data="M17.9,17.39C17.64,16.59 16.89,16 16,16H15V13C15,12.45 14.55,12 14,12H8V10H10C10.55,10 11,9.55 11,9V7H13C14.1,7 15,6.1 15,5V4.59C17.93,5.77 20,8.64 20,12C20,14.29 19.28,16.44 17.9,17.39M11,19.93C7.05,19.44 4,16.08 4,12C4,11.38 4.08,10.79 4.21,10.21L9,15V16C9,17.1 9.9,18 11,18M12,2C6.47,2 2,6.47 2,12C2,17.53 6.47,22 12,22C17.53,22 22,17.53 22,12C22,6.47 17.53,2 12,2Z" />
+                                            </Border>
+                                            <Path Width="16" Height="16" Fill="#FFFFFF" Stretch="Uniform" Grid.Column="2" VerticalAlignment="Center"
+                                                  Data="M9,5V7H15.59L4,18.59L5.41,20L17,8.41V15H19V5H9Z" />
+                                        </Grid>
+                                        <StackPanel Grid.Row="2" Spacing="5">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.SiteButton}" Classes="metro-link-title" />
+                                            <TextBlock Text="{DynamicResource L.Settings.About.SiteHint}" Classes="metro-link-hint" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+
+                                <Button Grid.Row="1" Grid.Column="0" Classes="metro-tile-btn metro-link metro-deepteal" Click="OnCopyQqGroupClick">
+                                    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <Border Classes="metro-icon-chip">
+                                                <Path Width="19" Height="19" Fill="#FFFFFF" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Data="M12,3C6.5,3 2,6.58 2,11C2,13.13 3.05,15.07 4.75,16.5C4.75,17.1 4.33,18.67 3,20C5.33,20 6.73,18.83 7.08,18.31C8.58,18.76 10.24,19 12,19C17.5,19 22,15.42 22,11C22,6.58 17.5,3 12,3Z" />
+                                            </Border>
+                                            <Path Width="16" Height="16" Fill="#FFFFFF" Stretch="Uniform" Grid.Column="2" VerticalAlignment="Center"
+                                                  Data="M9,5V7H15.59L4,18.59L5.41,20L17,8.41V15H19V5H9Z" />
+                                        </Grid>
+                                        <StackPanel Grid.Row="2" Spacing="5">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.QqGroupButton}" Classes="metro-link-title" />
+                                            <TextBlock Text="1108330006" Classes="metro-link-number" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+
+                                <Button Grid.Row="1" Grid.Column="1" Classes="metro-tile-btn metro-link metro-plum" Click="OnShowLicenseClick">
+                                    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <Border Classes="metro-icon-chip">
+                                                <Path Width="19" Height="19" Fill="#FFFFFF" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Data="M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z" />
+                                            </Border>
+                                            <Path Width="16" Height="16" Fill="#FFFFFF" Stretch="Uniform" Grid.Column="2" VerticalAlignment="Center"
+                                                  Data="M9,5V7H15.59L4,18.59L5.41,20L17,8.41V15H19V5H9Z" />
+                                        </Grid>
+                                        <StackPanel Grid.Row="2" Spacing="5">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.License}" Classes="metro-link-title" />
+                                            <TextBlock Text="{DynamicResource L.Settings.About.LicenseButton}" Classes="metro-link-hint" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                            </Grid>
+
+                            <Border Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Classes="metro-prefs">
+                                <StackPanel Spacing="14">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                        <Border Classes="metro-prefs-badge">
+                                            <Path Width="18" Height="18" Fill="{DynamicResource NekoAccentOnBrush}" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Data="M12,21.35L10.55,20.03C5.4,15.36 2,12.27 2,8.5C2,5.41 4.42,3 7.5,3C9.24,3 10.91,3.81 12,5.08C13.09,3.81 14.76,3 16.5,3C19.58,3 22,5.41 22,8.5C22,12.27 18.6,15.36 13.45,20.03L12,21.35Z" />
+                                        </Border>
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource L.Settings.About.SupportTitle}" Classes="metro-prefs-title" VerticalAlignment="Center" />
                                     </Grid>
 
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="5">
-                                        <StackPanel Orientation="Horizontal" Spacing="7" Margin="1,0,0,0">
-                                            <Border Width="14" Height="2" CornerRadius="{DynamicResource ShapeCornerFull}"
-                                                    Background="{DynamicResource NekoAccentBrush}"
-                                                    VerticalAlignment="Center" />
-                                            <TextBlock Text="Project Mofumofu" Classes="about-project-mark"
-                                                       VerticalAlignment="Center" />
-                                        </StackPanel>
-                                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="Mofumofu" Classes="about-wordmark" />
-                                            <TextBlock Text="Launcher" Classes="about-wordmark-light" Margin="9,0,0,0" />
-                                            <Border Classes="about-chip" Margin="12,0,0,0" VerticalAlignment="Center">
-                                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                                    <Ellipse Width="6" Height="6" Fill="{DynamicResource NekoSuccessBrush}"
-                                                             VerticalAlignment="Center" />
-                                                    <TextBlock Text="Avalonia · .NET" Classes="about-chip-text" />
-                                                </StackPanel>
-                                            </Border>
-                                        </WrapPanel>
+                                    <StackPanel Spacing="5">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.AutoCheck}" Classes="metro-prefs-label" />
+                                            <ToggleSwitch Grid.Column="1" x:Name="AutoCheckUpdateToggle" VerticalAlignment="Center"
+                                                          IsCheckedChanged="OnAutoCheckUpdatesChanged" />
+                                        </Grid>
+                                        <TextBlock Text="{DynamicResource L.Settings.About.AutoCheckDesc}" Classes="metro-prefs-desc" />
                                     </StackPanel>
 
-                                    <Border Grid.Column="2" Classes="about-update-panel" Width="264"
-                                            VerticalAlignment="Center">
-                                        <StackPanel Spacing="8">
-                                            <Border Classes="about-chip" Padding="10,4" HorizontalAlignment="Left"
-                                                    Background="Transparent" Cursor="Hand"
-                                                    ToolTip.Tip="{DynamicResource L.Settings.About.DebugUnlockTooltip}"
-                                                    PointerPressed="OnAboutVersionPressed">
-                                                <TextBlock x:Name="AboutVersionText" Classes="about-version" />
-                                            </Border>
-                                            <TextBlock x:Name="AboutUpdateHint" Classes="about-hint" />
-                                            <Button x:Name="AboutUpdateButton" Classes="primary about-update"
-                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                                    Height="34" Margin="0,4,0,0"
-                                                    Click="OnCheckUpdateClick">
-                                                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                                                    <neko:IconParkIcon Kind="IconRefresh" Width="14" Height="14" />
-                                                    <TextBlock x:Name="AboutUpdateButtonLabel" Text="{DynamicResource L.Settings.About.Update}" FontSize="12.5" ClipToBounds="False" />
-                                                </StackPanel>
-                                            </Button>
-                                        </StackPanel>
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Text="{DynamicResource L.Settings.About.UpdateSource}" Classes="metro-prefs-label" />
+                                        <ComboBox x:Name="UpdateSourceCombo" HorizontalAlignment="Stretch" Height="34" FontSize="13"
+                                                  FontFamily="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC"
+                                                  SelectionChanged="OnUpdateSourceChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateSource.Proxy}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateSource.GitHub}" />
+                                        </ComboBox>
+                                        <TextBlock Text="{DynamicResource L.Settings.About.UpdateSourceHint}" Classes="metro-prefs-desc" />
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Text="{DynamicResource L.Settings.About.UpdateChannel}" Classes="metro-prefs-label" />
+                                        <ComboBox x:Name="UpdateChannelCombo" HorizontalAlignment="Stretch" Height="34" FontSize="13"
+                                                  FontFamily="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC"
+                                                  SelectionChanged="OnUpdateChannelChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateChannel.Stable}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateChannel.Preview}" />
+                                        </ComboBox>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- 第四带：维护操作色块 —— 清除日志（湖蓝宽块）+ 重置设置（深红窄块）。 -->
+                        <Grid ColumnDefinitions="8*,4*">
+                            <Button Grid.Column="0" Classes="metro-tile-btn metro-action metro-azure" Click="OnClearLogsClick">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                                    <Border Classes="metro-action-icon">
+                                        <Path Width="20" Height="20" Fill="#FFFFFF" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Data="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20Z" />
                                     </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                        <TextBlock Text="{DynamicResource L.Settings.About.ClearLogs}" Classes="metro-action-title" />
+                                        <TextBlock Text="{DynamicResource L.Settings.About.ClearLogsHint}" Classes="metro-action-hint" />
+                                    </StackPanel>
+                                    <Path Width="18" Height="18" Fill="#FFFFFF" Stretch="Uniform" Grid.Column="2" VerticalAlignment="Center"
+                                                  Data="M4,11V13H16L10.5,18.5L11.92,19.92L19.84,12L11.92,4.08L10.5,5.5L16,11H4Z" />
                                 </Grid>
+                            </Button>
+                            <Button Grid.Column="1" Classes="metro-tile-btn metro-action metro-crimson" Click="OnResetSettingsClick">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                    <Border Classes="metro-action-icon">
+                                        <Path Width="19" Height="19" Fill="#FFFFFF" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Data="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="{DynamicResource L.Settings.About.ResetButton}" Classes="metro-action-title" VerticalAlignment="Center" />
+                                    <Path Width="16" Height="16" Fill="#FFFFFF" Stretch="Uniform" Grid.Column="2" VerticalAlignment="Center"
+                                                  Data="M4,11V13H16L10.5,18.5L11.92,19.92L19.84,12L11.92,4.08L10.5,5.5L16,11H4Z" />
+                                </Grid>
+                            </Button>
+                        </Grid>
+
+                        <!-- 底部版权条：强调色压暗一档的实色长条 + 调色板小方块，收住整块看板。 -->
+                        <Border Classes="metro-footer">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="metro-footer-text" Text="Project Mofumofu · ™ &amp; © 2026 Mofumofu · Apache License 2.0" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="16,0,0,0">
+                                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                        <Border Width="8" Height="8" Background="#9C2366" />
+                                        <Border Width="8" Height="8" Background="#F2B544" />
+                                        <Border Width="8" Height="8" Background="#0B6570" />
+                                        <Border Width="8" Height="8" Background="#46359A" />
+                                        <Border Width="8" Height="8" Background="#B9431F" />
+                                    </StackPanel>
+                                    <TextBlock Classes="metro-footer-brand" Text="Mofumofu Launcher" />
+                                </StackPanel>
                             </Grid>
                         </Border>
-
-                        <!-- 运行环境规格：四张等宽小卡，图标在左、标签与数值在右，数值由 RefreshAboutVersions 填。 -->
-                        <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
-                            <neko:NekoCard Grid.Column="0" CornerRadius="{DynamicResource ShapeCard}" Padding="14,12"
-                                           HorizontalContentAlignment="Stretch">
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11">
-                                    <Border Classes="about-stat-icon" VerticalAlignment="Center">
-                                        <neko:IconParkIcon Kind="IconFluentCode" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                        <TextBlock x:Name="AboutLabelFramework" Classes="about-stat-label" />
-                                        <TextBlock x:Name="AboutFrameworkValue" Classes="about-stat-value" />
-                                    </StackPanel>
-                                </Grid>
-                            </neko:NekoCard>
-                            <neko:NekoCard Grid.Column="1" CornerRadius="{DynamicResource ShapeCard}" Padding="14,12"
-                                           HorizontalContentAlignment="Stretch">
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11">
-                                    <Border Classes="about-stat-icon" VerticalAlignment="Center">
-                                        <neko:IconParkIcon Kind="IconMemory" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                        <TextBlock x:Name="AboutLabelRuntime" Classes="about-stat-label" />
-                                        <TextBlock x:Name="AboutRuntimeValue" Classes="about-stat-value" />
-                                    </StackPanel>
-                                </Grid>
-                            </neko:NekoCard>
-                            <neko:NekoCard Grid.Column="2" CornerRadius="{DynamicResource ShapeCard}" Padding="14,12"
-                                           HorizontalContentAlignment="Stretch">
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11">
-                                    <Border Classes="about-stat-icon" VerticalAlignment="Center">
-                                        <neko:IconParkIcon Kind="IconFluentInfo" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                        <TextBlock x:Name="AboutLabelFileVersion" Classes="about-stat-label" />
-                                        <TextBlock x:Name="AboutFileVersionValue" Classes="about-stat-value" />
-                                    </StackPanel>
-                                </Grid>
-                            </neko:NekoCard>
-                            <neko:NekoCard Grid.Column="3" CornerRadius="{DynamicResource ShapeCard}" Padding="14,12"
-                                           HorizontalContentAlignment="Stretch">
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11">
-                                    <Border Classes="about-stat-icon" VerticalAlignment="Center">
-                                        <neko:IconParkIcon Kind="IconMonitor" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                        <TextBlock x:Name="AboutLabelOs" Classes="about-stat-label" />
-                                        <TextBlock x:Name="AboutOsValue" Classes="about-stat-value" />
-                                    </StackPanel>
-                                </Grid>
-                            </neko:NekoCard>
-                        </Grid>
-
-                        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-                            <!-- 项目与社区：所有「跳出去」的入口集中在一张卡里。 -->
-                            <neko:NekoCard Grid.Column="0" CornerRadius="{DynamicResource ShapeCard}" Padding="18,16"
-                                           HorizontalContentAlignment="Stretch">
-                                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <Border Width="32" Height="32" CornerRadius="{DynamicResource ShapeIconContainer}"
-                                                Background="{DynamicResource NekoAccentSoftBrush}">
-                                            <neko:IconParkIcon Kind="IconFluentCode" Width="15" Height="15"
-                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                        <StackPanel VerticalAlignment="Center" Spacing="1">
-                                            <TextBlock Text="{DynamicResource L.Settings.About.ProjectTitle}"
-                                                       Classes="about-section-title" />
-                                        </StackPanel>
-                                    </StackPanel>
-
-                                    <StackPanel Grid.Row="1" Spacing="2">
-                                        <Button Classes="about-link-row" Click="OnOpenProjectHomeClick">
-                                            <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
-                                                <Border Classes="about-link-icon">
-                                                    <neko:IconParkIcon Kind="IconHome" Width="14" Height="14"
-                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                </Border>
-                                                <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
-                                                            VerticalAlignment="Center">
-                                                    <TextBlock Text="{DynamicResource L.Settings.About.HomeButton}"
-                                                               Classes="about-link-title" />
-                                                    <TextBlock Text="{DynamicResource L.Settings.About.HomeHint}"
-                                                               Classes="about-row-desc" TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-                                                <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
-                                                                   RenderTransform="rotate(-90deg)"
-                                                                   VerticalAlignment="Center" />
-                                            </Grid>
-                                        </Button>
-
-                                        <Button Classes="about-link-row" Click="OnOpenProjectSiteClick">
-                                            <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
-                                                <Border Classes="about-link-icon">
-                                                    <neko:IconParkIcon Kind="IconFluentGlobe" Width="14" Height="14"
-                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                </Border>
-                                                <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
-                                                            VerticalAlignment="Center">
-                                                    <TextBlock Text="{DynamicResource L.Settings.About.SiteButton}"
-                                                               Classes="about-link-title" />
-                                                    <TextBlock Text="{DynamicResource L.Settings.About.SiteHint}"
-                                                               Classes="about-row-desc" TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-                                                <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
-                                                                   RenderTransform="rotate(-90deg)"
-                                                                   VerticalAlignment="Center" />
-                                            </Grid>
-                                        </Button>
-
-                                        <Button Classes="about-link-row" Click="OnCopyQqGroupClick">
-                                            <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
-                                                <Border Classes="about-link-icon">
-                                                    <neko:IconParkIcon Kind="IconFluentChat" Width="14" Height="14"
-                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                </Border>
-                                                <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
-                                                            VerticalAlignment="Center">
-                                                    <TextBlock Text="{DynamicResource L.Settings.About.QqGroupButton}"
-                                                               Classes="about-link-title" />
-                                                    <TextBlock Text="1108330006" Classes="about-row-desc" />
-                                                </StackPanel>
-                                                <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
-                                                                   RenderTransform="rotate(-90deg)"
-                                                                   VerticalAlignment="Center" />
-                                            </Grid>
-                                        </Button>
-
-                                        <Button Classes="about-link-row" Click="OnShowLicenseClick">
-                                            <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
-                                                <Border Classes="about-link-icon">
-                                                    <neko:IconParkIcon Kind="IconFluentInfo" Width="14" Height="14"
-                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                </Border>
-                                                <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
-                                                            VerticalAlignment="Center">
-                                                    <TextBlock Text="{DynamicResource L.Settings.About.License}"
-                                                               Classes="about-link-title" />
-                                                    <TextBlock Text="{DynamicResource L.Settings.About.LicenseButton}"
-                                                               Classes="about-row-desc" />
-                                                </StackPanel>
-                                                <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
-                                                                   RenderTransform="rotate(-90deg)"
-                                                                   VerticalAlignment="Center" />
-                                            </Grid>
-                                        </Button>
-                                    </StackPanel>
-
-                                </Grid>
-                            </neko:NekoCard>
-
-                            <!-- 维护与支持：标签与控件同一行，说明文字占满整行，避免长文案被下拉框挤压。 -->
-                            <neko:NekoCard Grid.Column="1" CornerRadius="{DynamicResource ShapeCard}" Padding="18,16"
-                                           HorizontalContentAlignment="Stretch">
-                                <StackPanel Spacing="10">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <Border Width="32" Height="32" CornerRadius="{DynamicResource ShapeIconContainer}"
-                                                Background="{DynamicResource NekoAccentSoftBrush}">
-                                            <neko:IconParkIcon Kind="IconFluentHeart" Width="15" Height="15"
-                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                        <StackPanel VerticalAlignment="Center" Spacing="1">
-                                            <TextBlock Text="{DynamicResource L.Settings.About.SupportTitle}"
-                                                       Classes="about-section-title" />
-                                        </StackPanel>
-                                    </StackPanel>
-
-                                    <StackPanel Spacing="12">
-                                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="2">
-                                            <TextBlock Text="{DynamicResource L.Settings.About.AutoCheck}"
-                                                       Classes="about-setting-label" VerticalAlignment="Center" />
-                                            <ToggleSwitch Grid.Column="1" x:Name="AutoCheckUpdateToggle"
-                                                          VerticalAlignment="Center"
-                                                          IsCheckedChanged="OnAutoCheckUpdatesChanged" />
-                                            <TextBlock Grid.Row="1" Grid.ColumnSpan="2"
-                                                       Text="{DynamicResource L.Settings.About.AutoCheckDesc}"
-                                                       Classes="about-setting-desc" />
-                                        </Grid>
-
-                                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="3">
-                                            <TextBlock Text="{DynamicResource L.Settings.About.UpdateSource}"
-                                                       Classes="about-setting-label" VerticalAlignment="Center" />
-                                            <ComboBox Grid.Column="1" x:Name="UpdateSourceCombo" Width="196" Height="32"
-                                                      HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                      SelectionChanged="OnUpdateSourceChanged">
-                                                <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateSource.Proxy}" />
-                                                <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateSource.GitHub}" />
-                                            </ComboBox>
-                                            <TextBlock Grid.Row="1" Grid.ColumnSpan="2"
-                                                       Text="{DynamicResource L.Settings.About.UpdateSourceHint}"
-                                                       Classes="about-setting-desc" />
-                                        </Grid>
-
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                            <TextBlock Text="{DynamicResource L.Settings.About.UpdateChannel}"
-                                                       Classes="about-setting-label" VerticalAlignment="Center" />
-                                            <ComboBox Grid.Column="1" x:Name="UpdateChannelCombo" Width="196" Height="32"
-                                                      HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                      SelectionChanged="OnUpdateChannelChanged">
-                                                <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateChannel.Stable}" />
-                                                <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateChannel.Preview}" />
-                                            </ComboBox>
-                                        </Grid>
-                                    </StackPanel>
-
-                                    <Border Height="1" Background="{DynamicResource NekoBorderBrush}" />
-
-                                    <Button Classes="about-link-row" Click="OnClearLogsClick">
-                                        <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
-                                            <Border Classes="about-link-icon">
-                                                <neko:IconParkIcon Kind="IconFluentDocument" Width="14" Height="14"
-                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Border>
-                                            <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
-                                                        VerticalAlignment="Center">
-                                                <TextBlock Text="{DynamicResource L.Settings.About.ClearLogs}"
-                                                           Classes="about-link-title" />
-                                                <TextBlock Text="{DynamicResource L.Settings.About.ClearLogsHint}"
-                                                           Classes="about-row-desc" />
-                                            </StackPanel>
-                                            <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
-                                                               RenderTransform="rotate(-90deg)"
-                                                               VerticalAlignment="Center" />
-                                        </Grid>
-                                    </Button>
-
-                                    <Button Classes="about-ghost-link danger" HorizontalAlignment="Left"
-                                            Click="OnResetSettingsClick">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <neko:IconParkIcon Kind="IconRefresh" Width="12" Height="12"
-                                                               VerticalAlignment="Center" />
-                                            <TextBlock Text="{DynamicResource L.Settings.About.ResetButton}" FontSize="12" />
-                                        </StackPanel>
-                                    </Button>
-                                </StackPanel>
-                            </neko:NekoCard>
-                        </Grid>
-
-                        <!-- 底部版权 -->
-                        <TextBlock Classes="caption" HorizontalAlignment="Center" Margin="0,2,0,4"
-                                   Text="Project Mofumofu · ™ &amp; © 2026 Mofumofu · Apache License 2.0" />
                     </StackPanel>
                     </ControlTemplate>
                     </StackPanel.Resources>
@@ -2847,310 +2922,267 @@
                     </ControlTemplate>
 
                     <ControlTemplate x:Key="AboutPanel">
-                    <StackPanel x:Name="AboutPanel" IsVisible="False" Spacing="14" MaxWidth="980" HorizontalAlignment="Stretch"
+                    <StackPanel x:Name="AboutPanel" IsVisible="False" Spacing="0" MaxWidth="980" HorizontalAlignment="Stretch"
                                 Tag="关于 about project mofumofu 版本 version 应用 app 许可 license apache 开源 open source 贡献者 contributor 作者 author 技术栈 stack avalonia fluent .net 系统 os 日志 log 清除 clear 更新 update 社区 community 群 group">
 
-                        <!-- 顶部品牌区：左侧品牌标识，右侧独立更新面板，把版本与更新状态收拢到一眼可见的位置。 -->
-                        <Border Classes="about-hero">
-                            <Grid>
-                                <!-- 品牌区背景图：宽于卡片并向左对齐，让 CRT 里的看板娘落在品牌文案与更新面板之间。 -->
-                                <Image Source="avares://Mofumofu.Launcher/Assets/about-hero-crt.jpg"
-                                       Width="1160" HorizontalAlignment="Left" VerticalAlignment="Stretch"
-                                       Stretch="UniformToFill" IsHitTestVisible="False" />
-                                <controls:AboutHeroArtwork IsHitTestVisible="False" />
-                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="22" Margin="26,22">
-                                    <Grid Grid.Column="0" Width="96" Height="96" VerticalAlignment="Center">
-                                        <Border Classes="about-app-icon">
-                                            <Image x:Name="AboutMascotImage" Cursor="Hand"
-                                                   Source="avares://Mofumofu.Launcher/Assets/mascot-neko.png"
-                                                   Stretch="UniformToFill"
-                                                   PointerPressed="OnAboutMascotPressed" />
+                        <!-- Mofu Metro 色块看板：所有磁贴 0 间距 / 0 圆角 / 0 描边，共享边无缝拼接。
+                             第一带：品牌主色块（强调色）+ 更新色块（莓红）；两列共享同一条垂直边。 -->
+                        <Grid ColumnDefinitions="1.62*,1*">
+                            <Border Grid.Column="0" Classes="metro-tile metro-brand">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="22">
+                                    <Border Classes="metro-mascot" Width="128" Height="128" VerticalAlignment="Center">
+                                        <Image x:Name="AboutMascotImage" Cursor="Hand"
+                                               Source="avares://Mofumofu.Launcher/Assets/mascot-neko.png"
+                                               Stretch="UniformToFill"
+                                               PointerPressed="OnAboutMascotPressed" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="0">
+                                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="1,0,0,8">
+                                            <Border Width="18" Height="4" Background="{DynamicResource NekoAccentOnBrush}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Project Mofumofu" Classes="metro-kicker" />
+                                        </StackPanel>
+                                        <TextBlock Text="Mofumofu" Classes="metro-wordmark" />
+                                        <TextBlock Text="Launcher" Classes="metro-wordmark-light" />
+                                        <Border Classes="metro-chip" HorizontalAlignment="Left" Margin="0,12,0,0">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Ellipse Width="6" Height="6" Fill="{DynamicResource NekoAccentOnBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="Avalonia · .NET" Classes="metro-chip-text" />
+                                            </StackPanel>
                                         </Border>
-                                    </Grid>
-
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="5">
-                                        <StackPanel Orientation="Horizontal" Spacing="7" Margin="1,0,0,0">
-                                            <Border Width="14" Height="2" CornerRadius="{DynamicResource ShapeCornerFull}"
-                                                    Background="{DynamicResource NekoAccentBrush}"
-                                                    VerticalAlignment="Center" />
-                                            <TextBlock Text="Project Mofumofu" Classes="about-project-mark"
-                                                       VerticalAlignment="Center" />
-                                        </StackPanel>
-                                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="Mofumofu" Classes="about-wordmark" />
-                                            <TextBlock Text="Launcher" Classes="about-wordmark-light" Margin="9,0,0,0" />
-                                            <Border Classes="about-chip" Margin="12,0,0,0" VerticalAlignment="Center">
-                                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                                    <Ellipse Width="6" Height="6" Fill="{DynamicResource NekoSuccessBrush}"
-                                                             VerticalAlignment="Center" />
-                                                    <TextBlock Text="Avalonia · .NET" Classes="about-chip-text" />
-                                                </StackPanel>
-                                            </Border>
-                                        </WrapPanel>
-                                    </StackPanel>
-
-                                    <Border Grid.Column="2" Classes="about-update-panel" Width="264"
-                                            VerticalAlignment="Center">
-                                        <StackPanel Spacing="8">
-                                            <Border Classes="about-chip" Padding="10,4" HorizontalAlignment="Left"
-                                                    Background="Transparent" Cursor="Hand"
-                                                    ToolTip.Tip="{DynamicResource L.Settings.About.DebugUnlockTooltip}"
-                                                    PointerPressed="OnAboutVersionPressed">
-                                                <TextBlock x:Name="AboutVersionText" Classes="about-version" />
-                                            </Border>
-                                            <TextBlock x:Name="AboutUpdateHint" Classes="about-hint" />
-                                            <Button x:Name="AboutUpdateButton" Classes="primary about-update"
-                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                                    Height="34" Margin="0,4,0,0"
-                                                    Click="OnCheckUpdateClick">
-                                                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                                                    <neko:IconParkIcon Kind="IconRefresh" Width="14" Height="14" />
-                                                    <TextBlock x:Name="AboutUpdateButtonLabel" Text="{DynamicResource L.Settings.About.Update}" FontSize="12.5" ClipToBounds="False" />
-                                                </StackPanel>
-                                            </Button>
-                                        </StackPanel>
-                                    </Border>
-                                </Grid>
-                            </Grid>
-                        </Border>
-
-                        <!-- 运行环境规格：四张等宽小卡，图标在左、标签与数值在右，数值由 RefreshAboutVersions 填。 -->
-                        <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
-                            <Border Grid.Column="0" Padding="14,12" Classes="ore-card">
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11">
-                                    <Border Classes="about-stat-icon" VerticalAlignment="Center">
-                                        <neko:IconParkIcon Kind="IconFluentCode" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                        <TextBlock x:Name="AboutLabelFramework" Classes="about-stat-label" />
-                                        <TextBlock x:Name="AboutFrameworkValue" Classes="about-stat-value" />
                                     </StackPanel>
                                 </Grid>
                             </Border>
-                            <Border Grid.Column="1" Padding="14,12" Classes="ore-card">
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11">
-                                    <Border Classes="about-stat-icon" VerticalAlignment="Center">
-                                        <neko:IconParkIcon Kind="IconMemory" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                        <TextBlock x:Name="AboutLabelRuntime" Classes="about-stat-label" />
-                                        <TextBlock x:Name="AboutRuntimeValue" Classes="about-stat-value" />
+
+                            <Border Grid.Column="1" Classes="metro-tile metro-update">
+                                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+                                    <StackPanel Spacing="2">
+                                        <Border Classes="metro-version-tap" HorizontalAlignment="Left" Cursor="Hand"
+                                                ToolTip.Tip="{DynamicResource L.Settings.About.DebugUnlockTooltip}"
+                                                PointerPressed="OnAboutVersionPressed">
+                                            <TextBlock x:Name="AboutVersionText" Classes="metro-version" TextWrapping="Wrap" />
+                                        </Border>
+                                        <TextBlock x:Name="AboutUpdateHint" Classes="metro-update-hint" />
                                     </StackPanel>
-                                </Grid>
-                            </Border>
-                            <Border Grid.Column="2" Padding="14,12" Classes="ore-card">
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11">
-                                    <Border Classes="about-stat-icon" VerticalAlignment="Center">
-                                        <neko:IconParkIcon Kind="IconFluentInfo" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                        <TextBlock x:Name="AboutLabelFileVersion" Classes="about-stat-label" />
-                                        <TextBlock x:Name="AboutFileVersionValue" Classes="about-stat-value" />
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-                            <Border Grid.Column="3" Padding="14,12" Classes="ore-card">
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11">
-                                    <Border Classes="about-stat-icon" VerticalAlignment="Center">
-                                        <neko:IconParkIcon Kind="IconMonitor" Width="15" Height="15"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                        <TextBlock x:Name="AboutLabelOs" Classes="about-stat-label" />
-                                        <TextBlock x:Name="AboutOsValue" Classes="about-stat-value" />
-                                    </StackPanel>
+                                    <Button Grid.Row="2" x:Name="AboutUpdateButton" Classes="about-update metro-update-button"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                            Click="OnCheckUpdateClick">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                            <Path Width="16" Height="16" Fill="#7A1A4F" Stretch="Uniform" VerticalAlignment="Center"
+                                                  Data="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z" />
+                                            <TextBlock Grid.Column="1" x:Name="AboutUpdateButtonLabel" Text="{DynamicResource L.Settings.About.Update}"
+                                                       FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" ClipToBounds="False" />
+                                            <Path Width="15" Height="15" Fill="#7A1A4F" Stretch="Uniform" Grid.Column="2" VerticalAlignment="Center"
+                                                  Data="M4,11V13H16L10.5,18.5L11.92,19.92L19.84,12L11.92,4.08L10.5,5.5L16,11H4Z" />
+                                        </Grid>
+                                    </Button>
                                 </Grid>
                             </Border>
                         </Grid>
 
-                        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-                            <!-- 项目与社区：所有「跳出去」的入口集中在一张卡里。 -->
-                            <Border Grid.Column="0" Padding="18,16" Classes="ore-card">
-                                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <Border Width="32" Height="32" CornerRadius="{DynamicResource ShapeIconContainer}"
-                                                Background="{DynamicResource NekoAccentSoftBrush}">
-                                            <neko:IconParkIcon Kind="IconFluentCode" Width="15" Height="15"
-                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                        <StackPanel VerticalAlignment="Center" Spacing="1">
-                                            <TextBlock Text="{DynamicResource L.Settings.About.ProjectTitle}"
-                                                       Classes="about-section-title" />
-                                        </StackPanel>
+                        <!-- 第二带：四张运行环境色块（宽度 1:1:1:1.32，给操作系统长文本留出空间）；数值由 RefreshAboutVersions 填。 -->
+                        <Grid ColumnDefinitions="1*,1*,1*,1.32*">
+                            <Border Grid.Column="0" Classes="metro-tile metro-stat metro-teal">
+                                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+                                    <StackPanel Orientation="Horizontal" Spacing="9">
+                                        <Path Width="18" Height="18" Fill="#FFFFFF" Stretch="Uniform" VerticalAlignment="Center"
+                                                  Data="M9.4,16.6L4.8,12L9.4,7.4L8,6L2,12L8,18L9.4,16.6M14.6,16.6L19.2,12L14.6,7.4L16,6L22,12L16,18L14.6,16.6Z" />
+                                        <TextBlock x:Name="AboutLabelFramework" Classes="metro-stat-label" VerticalAlignment="Center" />
                                     </StackPanel>
-
-                                    <StackPanel Grid.Row="1" Spacing="2">
-                                        <Button Classes="about-link-row" Click="OnOpenProjectHomeClick">
-                                            <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
-                                                <Border Classes="about-link-icon">
-                                                    <neko:IconParkIcon Kind="IconHome" Width="14" Height="14"
-                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                </Border>
-                                                <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
-                                                            VerticalAlignment="Center">
-                                                    <TextBlock Text="{DynamicResource L.Settings.About.HomeButton}"
-                                                               Classes="about-link-title" />
-                                                    <TextBlock Text="{DynamicResource L.Settings.About.HomeHint}"
-                                                               Classes="about-row-desc" TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-                                                <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
-                                                                   RenderTransform="rotate(-90deg)"
-                                                                   VerticalAlignment="Center" />
-                                            </Grid>
-                                        </Button>
-
-                                        <Button Classes="about-link-row" Click="OnOpenProjectSiteClick">
-                                            <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
-                                                <Border Classes="about-link-icon">
-                                                    <neko:IconParkIcon Kind="IconFluentGlobe" Width="14" Height="14"
-                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                </Border>
-                                                <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
-                                                            VerticalAlignment="Center">
-                                                    <TextBlock Text="{DynamicResource L.Settings.About.SiteButton}"
-                                                               Classes="about-link-title" />
-                                                    <TextBlock Text="{DynamicResource L.Settings.About.SiteHint}"
-                                                               Classes="about-row-desc" TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-                                                <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
-                                                                   RenderTransform="rotate(-90deg)"
-                                                                   VerticalAlignment="Center" />
-                                            </Grid>
-                                        </Button>
-
-                                        <Button Classes="about-link-row" Click="OnCopyQqGroupClick">
-                                            <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
-                                                <Border Classes="about-link-icon">
-                                                    <neko:IconParkIcon Kind="IconFluentChat" Width="14" Height="14"
-                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                </Border>
-                                                <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
-                                                            VerticalAlignment="Center">
-                                                    <TextBlock Text="{DynamicResource L.Settings.About.QqGroupButton}"
-                                                               Classes="about-link-title" />
-                                                    <TextBlock Text="1108330006" Classes="about-row-desc" />
-                                                </StackPanel>
-                                                <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
-                                                                   RenderTransform="rotate(-90deg)"
-                                                                   VerticalAlignment="Center" />
-                                            </Grid>
-                                        </Button>
-
-                                        <Button Classes="about-link-row" Click="OnShowLicenseClick">
-                                            <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
-                                                <Border Classes="about-link-icon">
-                                                    <neko:IconParkIcon Kind="IconFluentInfo" Width="14" Height="14"
-                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                </Border>
-                                                <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
-                                                            VerticalAlignment="Center">
-                                                    <TextBlock Text="{DynamicResource L.Settings.About.License}"
-                                                               Classes="about-link-title" />
-                                                    <TextBlock Text="{DynamicResource L.Settings.About.LicenseButton}"
-                                                               Classes="about-row-desc" />
-                                                </StackPanel>
-                                                <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
-                                                                   RenderTransform="rotate(-90deg)"
-                                                                   VerticalAlignment="Center" />
-                                            </Grid>
-                                        </Button>
-                                    </StackPanel>
-
+                                    <TextBlock Grid.Row="2" x:Name="AboutFrameworkValue" Classes="metro-stat-value" />
                                 </Grid>
                             </Border>
-
-                            <!-- 维护与支持：标签与控件同一行，说明文字占满整行，避免长文案被下拉框挤压。 -->
-                            <Border Grid.Column="1" Padding="18,16" Classes="ore-card">
-                                <StackPanel Spacing="10">
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <Border Width="32" Height="32" CornerRadius="{DynamicResource ShapeIconContainer}"
-                                                Background="{DynamicResource NekoAccentSoftBrush}">
-                                            <neko:IconParkIcon Kind="IconFluentHeart" Width="15" Height="15"
-                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                        <StackPanel VerticalAlignment="Center" Spacing="1">
-                                            <TextBlock Text="{DynamicResource L.Settings.About.SupportTitle}"
-                                                       Classes="about-section-title" />
-                                        </StackPanel>
+                            <Border Grid.Column="1" Classes="metro-tile metro-stat metro-violet">
+                                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+                                    <StackPanel Orientation="Horizontal" Spacing="9">
+                                        <Path Width="18" Height="18" Fill="#FFFFFF" Stretch="Uniform" VerticalAlignment="Center"
+                                                  Data="M15,9H9V15H15V9M13,13H11V11H13V13M17,17H7V7H17V17M21,11V9H19V7C19,5.89 18.1,5 17,5H15V3H13V5H11V3H9V5H7C5.89,5 5,5.89 5,7V9H3V11H5V13H3V15H5V17A2,2 0 0,0 7,19H9V21H11V19H13V21H15V19H17A2,2 0 0,0 19,17V15H21V13H19V11H21M17,15H7V7H17V15Z" />
+                                        <TextBlock x:Name="AboutLabelRuntime" Classes="metro-stat-label" VerticalAlignment="Center" />
                                     </StackPanel>
-
-                                    <StackPanel Spacing="12">
-                                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="2">
-                                            <TextBlock Text="{DynamicResource L.Settings.About.AutoCheck}"
-                                                       Classes="about-setting-label" VerticalAlignment="Center" />
-                                            <ToggleSwitch Grid.Column="1" x:Name="AutoCheckUpdateToggle"
-                                                          VerticalAlignment="Center"
-                                                          IsCheckedChanged="OnAutoCheckUpdatesChanged" />
-                                            <TextBlock Grid.Row="1" Grid.ColumnSpan="2"
-                                                       Text="{DynamicResource L.Settings.About.AutoCheckDesc}"
-                                                       Classes="about-setting-desc" />
-                                        </Grid>
-
-                                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="3">
-                                            <TextBlock Text="{DynamicResource L.Settings.About.UpdateSource}"
-                                                       Classes="about-setting-label" VerticalAlignment="Center" />
-                                            <ComboBox Grid.Column="1" x:Name="UpdateSourceCombo" Width="196" Height="32"
-                                                      HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                      SelectionChanged="OnUpdateSourceChanged">
-                                                <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateSource.Proxy}" />
-                                                <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateSource.GitHub}" />
-                                            </ComboBox>
-                                            <TextBlock Grid.Row="1" Grid.ColumnSpan="2"
-                                                       Text="{DynamicResource L.Settings.About.UpdateSourceHint}"
-                                                       Classes="about-setting-desc" />
-                                        </Grid>
-
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                            <TextBlock Text="{DynamicResource L.Settings.About.UpdateChannel}"
-                                                       Classes="about-setting-label" VerticalAlignment="Center" />
-                                            <ComboBox Grid.Column="1" x:Name="UpdateChannelCombo" Width="196" Height="32"
-                                                      HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                      SelectionChanged="OnUpdateChannelChanged">
-                                                <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateChannel.Stable}" />
-                                                <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateChannel.Preview}" />
-                                            </ComboBox>
-                                        </Grid>
+                                    <TextBlock Grid.Row="2" x:Name="AboutRuntimeValue" Classes="metro-stat-value" />
+                                </Grid>
+                            </Border>
+                            <Border Grid.Column="2" Classes="metro-tile metro-stat metro-amber">
+                                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+                                    <StackPanel Orientation="Horizontal" Spacing="9">
+                                        <Path Width="18" Height="18" Fill="#1B1305" Stretch="Uniform" VerticalAlignment="Center"
+                                                  Data="M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z" />
+                                        <TextBlock x:Name="AboutLabelFileVersion" Classes="metro-stat-label metro-ink" VerticalAlignment="Center" />
                                     </StackPanel>
+                                    <TextBlock Grid.Row="2" x:Name="AboutFileVersionValue" Classes="metro-stat-value metro-value-version metro-ink" />
+                                </Grid>
+                            </Border>
+                            <Border Grid.Column="3" Classes="metro-tile metro-stat metro-coral">
+                                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+                                    <StackPanel Orientation="Horizontal" Spacing="9">
+                                        <Path Width="18" Height="18" Fill="#FFFFFF" Stretch="Uniform" VerticalAlignment="Center"
+                                                  Data="M21,16H3V4H21M21,2H3C1.89,2 1,2.89 1,4V16A2,2 0 0,0 3,18H10V20H8V22H16V20H14V18H21A2,2 0 0,0 23,16V4C23,2.89 22.1,2 21,2Z" />
+                                        <TextBlock x:Name="AboutLabelOs" Classes="metro-stat-label" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="2" x:Name="AboutOsValue" Classes="metro-stat-value metro-value-os" />
+                                </Grid>
+                            </Border>
+                        </Grid>
 
-                                    <Border Height="1" Background="{DynamicResource NekoBorderBrush}" />
-
-                                    <Button Classes="about-link-row" Click="OnClearLogsClick">
-                                        <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
-                                            <Border Classes="about-link-icon">
-                                                <neko:IconParkIcon Kind="IconFluentDocument" Width="14" Height="14"
-                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <!-- 第三带（重排的主马赛克）：左侧 7/12 是 2×2 社区链接大磁贴，右侧 5/12 是跨两行的维护设置磁贴。 -->
+                        <Grid ColumnDefinitions="7*,5*" RowDefinitions="*,*">
+                            <Grid Grid.Row="0" Grid.RowSpan="2" Grid.Column="0" RowDefinitions="*,*" ColumnDefinitions="*,*">
+                                <Button Grid.Row="0" Grid.Column="0" Classes="metro-tile-btn metro-link metro-cobalt" Click="OnOpenProjectHomeClick">
+                                    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <Border Classes="metro-icon-chip">
+                                                <Path Width="19" Height="19" Fill="#FFFFFF" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Data="M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z" />
                                             </Border>
-                                            <StackPanel Grid.Column="1" Margin="10,0,8,0" Spacing="1"
-                                                        VerticalAlignment="Center">
-                                                <TextBlock Text="{DynamicResource L.Settings.About.ClearLogs}"
-                                                           Classes="about-link-title" />
-                                                <TextBlock Text="{DynamicResource L.Settings.About.ClearLogsHint}"
-                                                           Classes="about-row-desc" />
-                                            </StackPanel>
-                                            <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
-                                                               RenderTransform="rotate(-90deg)"
-                                                               VerticalAlignment="Center" />
+                                            <Path Width="16" Height="16" Fill="#FFFFFF" Stretch="Uniform" Grid.Column="2" VerticalAlignment="Center"
+                                                  Data="M9,5V7H15.59L4,18.59L5.41,20L17,8.41V15H19V5H9Z" />
                                         </Grid>
-                                    </Button>
-
-                                    <Button Classes="about-ghost-link danger" HorizontalAlignment="Left"
-                                            Click="OnResetSettingsClick">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <neko:IconParkIcon Kind="IconRefresh" Width="12" Height="12"
-                                                               VerticalAlignment="Center" />
-                                            <TextBlock Text="{DynamicResource L.Settings.About.ResetButton}" FontSize="12" />
+                                        <StackPanel Grid.Row="2" Spacing="5">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.HomeButton}" Classes="metro-link-title" />
+                                            <TextBlock Text="{DynamicResource L.Settings.About.HomeHint}" Classes="metro-link-hint" />
                                         </StackPanel>
-                                    </Button>
+                                    </Grid>
+                                </Button>
+
+                                <Button Grid.Row="0" Grid.Column="1" Classes="metro-tile-btn metro-link metro-rose" Click="OnOpenProjectSiteClick">
+                                    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <Border Classes="metro-icon-chip">
+                                                <Path Width="19" Height="19" Fill="#FFFFFF" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Data="M17.9,17.39C17.64,16.59 16.89,16 16,16H15V13C15,12.45 14.55,12 14,12H8V10H10C10.55,10 11,9.55 11,9V7H13C14.1,7 15,6.1 15,5V4.59C17.93,5.77 20,8.64 20,12C20,14.29 19.28,16.44 17.9,17.39M11,19.93C7.05,19.44 4,16.08 4,12C4,11.38 4.08,10.79 4.21,10.21L9,15V16C9,17.1 9.9,18 11,18M12,2C6.47,2 2,6.47 2,12C2,17.53 6.47,22 12,22C17.53,22 22,17.53 22,12C22,6.47 17.53,2 12,2Z" />
+                                            </Border>
+                                            <Path Width="16" Height="16" Fill="#FFFFFF" Stretch="Uniform" Grid.Column="2" VerticalAlignment="Center"
+                                                  Data="M9,5V7H15.59L4,18.59L5.41,20L17,8.41V15H19V5H9Z" />
+                                        </Grid>
+                                        <StackPanel Grid.Row="2" Spacing="5">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.SiteButton}" Classes="metro-link-title" />
+                                            <TextBlock Text="{DynamicResource L.Settings.About.SiteHint}" Classes="metro-link-hint" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+
+                                <Button Grid.Row="1" Grid.Column="0" Classes="metro-tile-btn metro-link metro-deepteal" Click="OnCopyQqGroupClick">
+                                    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <Border Classes="metro-icon-chip">
+                                                <Path Width="19" Height="19" Fill="#FFFFFF" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Data="M12,3C6.5,3 2,6.58 2,11C2,13.13 3.05,15.07 4.75,16.5C4.75,17.1 4.33,18.67 3,20C5.33,20 6.73,18.83 7.08,18.31C8.58,18.76 10.24,19 12,19C17.5,19 22,15.42 22,11C22,6.58 17.5,3 12,3Z" />
+                                            </Border>
+                                            <Path Width="16" Height="16" Fill="#FFFFFF" Stretch="Uniform" Grid.Column="2" VerticalAlignment="Center"
+                                                  Data="M9,5V7H15.59L4,18.59L5.41,20L17,8.41V15H19V5H9Z" />
+                                        </Grid>
+                                        <StackPanel Grid.Row="2" Spacing="5">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.QqGroupButton}" Classes="metro-link-title" />
+                                            <TextBlock Text="1108330006" Classes="metro-link-number" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+
+                                <Button Grid.Row="1" Grid.Column="1" Classes="metro-tile-btn metro-link metro-plum" Click="OnShowLicenseClick">
+                                    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <Border Classes="metro-icon-chip">
+                                                <Path Width="19" Height="19" Fill="#FFFFFF" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Data="M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z" />
+                                            </Border>
+                                            <Path Width="16" Height="16" Fill="#FFFFFF" Stretch="Uniform" Grid.Column="2" VerticalAlignment="Center"
+                                                  Data="M9,5V7H15.59L4,18.59L5.41,20L17,8.41V15H19V5H9Z" />
+                                        </Grid>
+                                        <StackPanel Grid.Row="2" Spacing="5">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.License}" Classes="metro-link-title" />
+                                            <TextBlock Text="{DynamicResource L.Settings.About.LicenseButton}" Classes="metro-link-hint" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                            </Grid>
+
+                            <Border Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Classes="metro-prefs">
+                                <StackPanel Spacing="14">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                        <Border Classes="metro-prefs-badge">
+                                            <Path Width="18" Height="18" Fill="{DynamicResource NekoAccentOnBrush}" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Data="M12,21.35L10.55,20.03C5.4,15.36 2,12.27 2,8.5C2,5.41 4.42,3 7.5,3C9.24,3 10.91,3.81 12,5.08C13.09,3.81 14.76,3 16.5,3C19.58,3 22,5.41 22,8.5C22,12.27 18.6,15.36 13.45,20.03L12,21.35Z" />
+                                        </Border>
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource L.Settings.About.SupportTitle}" Classes="metro-prefs-title" VerticalAlignment="Center" />
+                                    </Grid>
+
+                                    <StackPanel Spacing="5">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                            <TextBlock Text="{DynamicResource L.Settings.About.AutoCheck}" Classes="metro-prefs-label" />
+                                            <ToggleSwitch Grid.Column="1" x:Name="AutoCheckUpdateToggle" VerticalAlignment="Center"
+                                                          IsCheckedChanged="OnAutoCheckUpdatesChanged" />
+                                        </Grid>
+                                        <TextBlock Text="{DynamicResource L.Settings.About.AutoCheckDesc}" Classes="metro-prefs-desc" />
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Text="{DynamicResource L.Settings.About.UpdateSource}" Classes="metro-prefs-label" />
+                                        <ComboBox x:Name="UpdateSourceCombo" HorizontalAlignment="Stretch" Height="34" FontSize="13"
+                                                  FontFamily="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC"
+                                                  SelectionChanged="OnUpdateSourceChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateSource.Proxy}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateSource.GitHub}" />
+                                        </ComboBox>
+                                        <TextBlock Text="{DynamicResource L.Settings.About.UpdateSourceHint}" Classes="metro-prefs-desc" />
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Text="{DynamicResource L.Settings.About.UpdateChannel}" Classes="metro-prefs-label" />
+                                        <ComboBox x:Name="UpdateChannelCombo" HorizontalAlignment="Stretch" Height="34" FontSize="13"
+                                                  FontFamily="Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans SC"
+                                                  SelectionChanged="OnUpdateChannelChanged">
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateChannel.Stable}" />
+                                            <ComboBoxItem Content="{DynamicResource L.Settings.About.UpdateChannel.Preview}" />
+                                        </ComboBox>
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
                         </Grid>
 
-                        <!-- 底部版权 -->
-                        <TextBlock Classes="caption" HorizontalAlignment="Center" Margin="0,2,0,4"
-                                   Text="Project Mofumofu · ™ &amp; © 2026 Mofumofu · Apache License 2.0" />
+                        <!-- 第四带：维护操作色块 —— 清除日志（湖蓝宽块）+ 重置设置（深红窄块）。 -->
+                        <Grid ColumnDefinitions="8*,4*">
+                            <Button Grid.Column="0" Classes="metro-tile-btn metro-action metro-azure" Click="OnClearLogsClick">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                                    <Border Classes="metro-action-icon">
+                                        <Path Width="20" Height="20" Fill="#FFFFFF" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Data="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20Z" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                        <TextBlock Text="{DynamicResource L.Settings.About.ClearLogs}" Classes="metro-action-title" />
+                                        <TextBlock Text="{DynamicResource L.Settings.About.ClearLogsHint}" Classes="metro-action-hint" />
+                                    </StackPanel>
+                                    <Path Width="18" Height="18" Fill="#FFFFFF" Stretch="Uniform" Grid.Column="2" VerticalAlignment="Center"
+                                                  Data="M4,11V13H16L10.5,18.5L11.92,19.92L19.84,12L11.92,4.08L10.5,5.5L16,11H4Z" />
+                                </Grid>
+                            </Button>
+                            <Button Grid.Column="1" Classes="metro-tile-btn metro-action metro-crimson" Click="OnResetSettingsClick">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                    <Border Classes="metro-action-icon">
+                                        <Path Width="19" Height="19" Fill="#FFFFFF" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Data="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="{DynamicResource L.Settings.About.ResetButton}" Classes="metro-action-title" VerticalAlignment="Center" />
+                                    <Path Width="16" Height="16" Fill="#FFFFFF" Stretch="Uniform" Grid.Column="2" VerticalAlignment="Center"
+                                                  Data="M4,11V13H16L10.5,18.5L11.92,19.92L19.84,12L11.92,4.08L10.5,5.5L16,11H4Z" />
+                                </Grid>
+                            </Button>
+                        </Grid>
+
+                        <!-- 底部版权条：强调色压暗一档的实色长条 + 调色板小方块，收住整块看板。 -->
+                        <Border Classes="metro-footer">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="metro-footer-text" Text="Project Mofumofu · ™ &amp; © 2026 Mofumofu · Apache License 2.0" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="16,0,0,0">
+                                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                        <Border Width="8" Height="8" Background="#9C2366" />
+                                        <Border Width="8" Height="8" Background="#F2B544" />
+                                        <Border Width="8" Height="8" Background="#0B6570" />
+                                        <Border Width="8" Height="8" Background="#46359A" />
+                                        <Border Width="8" Height="8" Background="#B9431F" />
+                                    </StackPanel>
+                                    <TextBlock Classes="metro-footer-brand" Text="Mofumofu Launcher" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
                     </StackPanel>
                     </ControlTemplate>
                         </StackPanel.Resources>
