@@ -94,6 +94,17 @@ public static class PerfTrace
         return ProbeMode;
     }
 
+    /// <summary>
+    /// 测试用：复原探针静态开关。否则本地非 MOFU_CI 构建里，后续打开的 MainWindow 会在首帧后进入探针并 Exit(0)。
+    /// </summary>
+    internal static void ResetProbeForTests()
+    {
+        ProbeMode = false;
+        ProbePath = null;
+        ProbePages = [];
+        ProbeHoldMs = 0;
+    }
+
     /// <summary>首次进入主窗口时把启动汇总写进日志（一次启动一行）。</summary>
     public static void ReportStartupOnce()
     {

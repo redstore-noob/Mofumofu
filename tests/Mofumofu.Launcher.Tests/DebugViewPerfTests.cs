@@ -76,6 +76,8 @@ public sealed class DebugViewPerfTests
             }
             finally
             {
+                PerfTrace.ResetProbeForTests();
+                Assert.False(PerfTrace.ProbeMode);
                 if (File.Exists(path)) File.Delete(path);
             }
         });
