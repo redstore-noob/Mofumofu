@@ -584,6 +584,8 @@ public class Terracotta
     {
         StopWatcher();
         CancellationTokenSource cancellation = new();
+        // 先取出 token：StopWatcher 会立刻取消并释放 CTS，循环里再读 cancellation.Token 会抛 ObjectDisposedException。
+        CancellationToken token = cancellation.Token;
         lock (_gate)
         {
             _watcher = cancellation;
@@ -595,13 +597,17 @@ public class Terracotta
             try
             {
                 using PeriodicTimer timer = new(StateInterval);
-                while (await timer.WaitForNextTickAsync(cancellation.Token).ConfigureAwait(false))
+                while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
                 {
-                    await PollStateAsync(cancellation.Token).ConfigureAwait(false);
+                    await PollStateAsync(token).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException)
             {
+            }
+            catch (ObjectDisposedException)
+            {
+                // CTS 已被 StopWatcher 释放：观察循环正常结束
             }
         });
     }

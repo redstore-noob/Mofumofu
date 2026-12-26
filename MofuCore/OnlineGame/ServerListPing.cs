@@ -41,7 +41,7 @@ public static class ServerListPing
     public static async Task<ServerPingResult> PingAsync(string host, int port, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(host)) return ServerPingResult.Offline;
-        if (port <= 0 || port > 65535) port = 25565;
+        port = NormalizePort(port);
 
         try
         {
@@ -81,7 +81,7 @@ public static class ServerListPing
                 // [IPv6] 或 [IPv6]:port：方括号内是主机，没有端口时也必须剥掉括号，
                 // 否则 ConnectAsync 会把 "[::1]" 当主机名解析而永远连不上。
                 var remainder = value[(close + 1)..];
-                if (remainder.StartsWith(':') && int.TryParse(remainder[1..], out var v6Port)) port = v6Port;
+                if (remainder.StartsWith(':')) port = NormalizePort(remainder[1..]);
                 value = value[1..close];
             }
         }
@@ -90,15 +90,23 @@ public static class ServerListPing
             // 只有恰好一个冒号才可能是 host:port；裸 IPv6（::1、2001:db8::1）没有方括号，
             // 不能把最后一段十六进制当成端口、把主机截成 ":"。
             var colon = value.LastIndexOf(':');
-            if (int.TryParse(value[(colon + 1)..], out var namedPort))
+            string portText = value[(colon + 1)..];
+            // 端口为空（"host:"）按默认端口处理并剥掉多余冒号；非数字端口按原样当主机名交给连接层报错。
+            if (portText.Length == 0 || int.TryParse(portText, out _))
             {
-                port = namedPort;
+                port = NormalizePort(portText);
                 value = value[..colon];
             }
         }
 
         return (value, port);
     }
+
+    /// <summary>端口归一：越界或无法解析（0、负数、>65535）一律回落到默认 25565，与 PingAsync(host, port) 一致。</summary>
+    private static int NormalizePort(string text) =>
+        int.TryParse(text, out var port) ? NormalizePort(port) : 25565;
+
+    private static int NormalizePort(int port) => port is > 0 and <= 65535 ? port : 25565;
 
     private static byte[] BuildHandshake(string host, int port)
     {
