@@ -1299,13 +1299,11 @@ public sealed class MinecraftArgumentBuilder
 
         // 日志配置（HMCL DefaultLauncher）：
         // 1.7+ 使用内嵌的 log4j2 配置，写到实例目录后以 -Dlog4j.configurationFile 显式指定；
-        // 用户或版本 JSON 已显式指定同名属性时尊重它们（后出现的参数覆盖默认值）。
-        // 这同时让启动器保留的 4 个安全 -D 属性成为兜底：即使有 mod 替换了配置文件，
-        // formatMsgNoLookups=true 等仍在命令行上生效。
+        // 只有用户配置显式指定同名属性时才尊重用户。版本 JSON 来自外部整合包，不能把
+        // log4j 配置重定向到任意文件，否则旧版 log4j（不支持 formatMsgNoLookups）可被重开 JNDI 注入。
         if (usesLog4j)
         {
             if (!HasJvmProperty(userJvmArguments, "log4j.configurationFile") &&
-                !HasJvmProperty(profileJvmArguments, "log4j.configurationFile") &&
                 logConfigPath.Length > 0)
             {
                 result.Add("-Dlog4j.configurationFile=" + logConfigPath);
@@ -1348,7 +1346,8 @@ public sealed class MinecraftArgumentBuilder
 
         // 安全默认属性：所有版本（旧版/新版/Forge/NeoForge/Fabric）都加，用户显式配置了同名
         // -D 属性时尊重用户（HMCL CommandBuilder.addDefault 语义）。这里放在用户参数之前，
-        // 用户后出现的同名属性仍然是最终生效值。
+        // 用户后出现的同名属性仍然是最终生效值；版本 JSON 同名属性在 AppendVersionArgument
+        // 里被剥离，保证整合包无法关闭这些缓解或重定向 log4j 配置。
         AppendSecurityDefaultJvmArguments(result, userJvmArguments, primaryJarPath);
 
         // Java 16 --illegal-access=permit / Java 24-25 --sun-misc-unsafe-memory-access=allow /
@@ -1745,6 +1744,33 @@ public sealed class MinecraftArgumentBuilder
         }
     }
 
+    // 安全 / 日志相关系统属性：在最终命令行里必须由启动器（或用户显式配置）决定，
+    // 版本 JSON 来自下载的整合包，不允许在后置参数里覆盖这些属性。
+    private static readonly string[] ProtectedJvmPropertyNames =
+    [
+        "java.rmi.server.useCodebaseOnly",
+        "com.sun.jndi.rmi.object.trustURLCodebase",
+        "com.sun.jndi.cosnaming.object.trustURLCodebase",
+        "log4j2.formatMsgNoLookups",
+        "minecraft.client.jar",
+        "log4j.configurationFile",
+    ];
+
+    private static bool IsProtectedJvmProperty(string argument)
+    {
+        foreach (string name in ProtectedJvmPropertyNames)
+        {
+            string prefix = "-D" + name;
+            if (argument.Equals(prefix, StringComparison.OrdinalIgnoreCase) ||
+                argument.StartsWith(prefix + "=", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static bool AppendVersionArgument(List<string> target, string text,
         IReadOnlyDictionary<string, string> placeholders, MinecraftLaunchOptions? options, bool jvmWhitelist)
     {
@@ -1752,6 +1778,13 @@ public sealed class MinecraftArgumentBuilder
         bool declaresClasspath = string.Equals(text.Trim(), "${classpath}", StringComparison.Ordinal);
         if (jvmWhitelist)
         {
+            if (IsProtectedJvmProperty(resolved))
+            {
+                // 与 -Xmx 同理：后出现的 -D 会覆盖启动器（或用户）的设置，版本配置里的一律剥离。
+                options?.LogCallback?.Invoke($"版本自带的 {resolved} 已忽略，安全相关属性不能由版本配置覆盖。");
+                return declaresClasspath;
+            }
+
             // 版本 JSON 来自磁盘，可能被整合包改写：默认过白名单；
             // 用户明确信任该来源时（AllowUnsafeVersionJvmArguments）才放行其余参数。
             if (resolved.StartsWith("-Xms", StringComparison.OrdinalIgnoreCase) ||
@@ -2416,7 +2449,7 @@ public sealed class CrashDiagnosis
 
     // 崩溃日志/证据里可能回显启动参数，令牌必须在进入诊断与对外展示前脱敏。
     private static readonly Regex SensitiveArgumentPattern = new(
-        @"(?i)(--accessToken|auth_access_token|auth_session|access_token|refresh_token|Bearer|token:|proxyPassword|proxyPass|socks\.password)([\s:=]+)(\S+)",
+        @"(?i)(--accessToken|auth_access_token|auth_session|access_token|refresh_token|accessToken|refreshToken|clientSecret|apiKey|Bearer|token:|proxyPassword|proxyPass|socks\.password)([\s:=]+)(\S+)",
         RegexOptions.Compiled);
 
     // 会话串形如 token:<accessToken>:<uuid>（--session ${auth_session}）：token: 后面没有分隔符，

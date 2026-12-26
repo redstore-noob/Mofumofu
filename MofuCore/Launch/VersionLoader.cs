@@ -312,17 +312,42 @@ public class VersionLoader
         return Path.Combine(minecraftDirectory, "versions", versionId, versionId + ".json");
     }
 
-    /// <summary>版本 ID 不能为空、不能包含路径分隔符或非法文件名字符。</summary>
+    /// <summary>版本 ID 不能为空、不能包含路径分隔符或非法文件名字符，也不能是 Windows 保留设备名。</summary>
     internal static string ValidateVersionId(string versionId)
     {
         string trimmed = (versionId ?? string.Empty).Trim();
         if (trimmed.Length == 0 || trimmed.IndexOfAny(['/', '\\']) >= 0 ||
-            trimmed is "." or ".." || trimmed.IndexOfAny(['<', '>', ':', '"', '|', '?', '*']) >= 0)
+            trimmed is "." or ".." || trimmed.IndexOfAny(['<', '>', ':', '"', '|', '?', '*']) >= 0 ||
+            trimmed.EndsWith('.') || IsWindowsReservedDeviceName(trimmed))
         {
             throw new MinecraftLaunchException("无效的版本 ID：" + versionId);
         }
 
         return trimmed;
+    }
+
+    /// <summary>CON/PRN/AUX/NUL/COM1-9/LPT1-9 在 Windows 上任意扩展名都指向设备（如 CON.txt），不能当目录名。</summary>
+    private static bool IsWindowsReservedDeviceName(string name)
+    {
+        int dot = name.IndexOf('.');
+        string stem = (dot >= 0 ? name[..dot] : name).TrimEnd(' ');
+        if (stem.Length == 0)
+        {
+            return false;
+        }
+
+        if (stem.Equals("CON", StringComparison.OrdinalIgnoreCase) ||
+            stem.Equals("PRN", StringComparison.OrdinalIgnoreCase) ||
+            stem.Equals("AUX", StringComparison.OrdinalIgnoreCase) ||
+            stem.Equals("NUL", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return stem.Length == 4 &&
+               (stem.StartsWith("COM", StringComparison.OrdinalIgnoreCase) ||
+                stem.StartsWith("LPT", StringComparison.OrdinalIgnoreCase)) &&
+               stem[3] is >= '1' and <= '9';
     }
 
     private static async Task<JsonDocument> ParseFileAsync(string path, CancellationToken cancellationToken)
