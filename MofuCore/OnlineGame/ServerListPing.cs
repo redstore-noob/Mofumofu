@@ -76,16 +76,21 @@ public static class ServerListPing
         if (value.StartsWith('['))
         {
             var close = value.IndexOf(']');
-            if (close > 0 && close + 1 < value.Length && value[close + 1] == ':')
+            if (close > 1)
             {
-                if (int.TryParse(value[(close + 2)..], out var v6Port)) port = v6Port;
+                // [IPv6] 或 [IPv6]:port：方括号内是主机，没有端口时也必须剥掉括号，
+                // 否则 ConnectAsync 会把 "[::1]" 当主机名解析而永远连不上。
+                var remainder = value[(close + 1)..];
+                if (remainder.StartsWith(':') && int.TryParse(remainder[1..], out var v6Port)) port = v6Port;
                 value = value[1..close];
             }
         }
-        else
+        else if (value.Count(c => c == ':') == 1)
         {
+            // 只有恰好一个冒号才可能是 host:port；裸 IPv6（::1、2001:db8::1）没有方括号，
+            // 不能把最后一段十六进制当成端口、把主机截成 ":"。
             var colon = value.LastIndexOf(':');
-            if (colon > 0 && int.TryParse(value[(colon + 1)..], out var namedPort))
+            if (int.TryParse(value[(colon + 1)..], out var namedPort))
             {
                 port = namedPort;
                 value = value[..colon];

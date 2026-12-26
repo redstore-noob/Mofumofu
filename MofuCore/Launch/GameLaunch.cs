@@ -2419,12 +2419,22 @@ public sealed class CrashDiagnosis
         @"(?i)(--accessToken|auth_access_token|auth_session|access_token|refresh_token|Bearer|token:|proxyPassword|proxyPass|socks\.password)([\s:=]+)(\S+)",
         RegexOptions.Compiled);
 
+    // 会话串形如 token:<accessToken>:<uuid>（--session ${auth_session}）：token: 后面没有分隔符，
+    // 上面的「键 + 分隔符 + 值」规则匹配不到，必须按紧凑形式整体抹掉，否则 access token 会随日志泄露。
+    private static readonly Regex CompactSessionTokenPattern = new(
+        @"(?i)(?<![A-Za-z0-9_])token:\S+",
+        RegexOptions.Compiled);
+
     public static string RedactSecrets(string? text)
     {
-        return text is null
-            ? string.Empty
-            : SensitiveArgumentPattern.Replace(text,
-                match => match.Groups[1].Value + match.Groups[2].Value + "[REDACTED]");
+        if (text is null)
+        {
+            return string.Empty;
+        }
+
+        string sanitized = CompactSessionTokenPattern.Replace(text, "token:[REDACTED]");
+        return SensitiveArgumentPattern.Replace(sanitized,
+            match => match.Groups[1].Value + match.Groups[2].Value + "[REDACTED]");
     }
 
     public static string DescribeCommandLine(string javaExecutable, IReadOnlyList<string> arguments)

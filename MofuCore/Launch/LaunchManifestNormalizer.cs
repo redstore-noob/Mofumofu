@@ -51,7 +51,7 @@ public static class LaunchManifestNormalizer
 
     private const string TransformerDiscoveryVersion = "1.0";
 
-    private static readonly int[] OshiSplitVersion = [6, 12, 0];
+    private const string OshiSplitVersion = "6.12.0";
 
     /// <summary>
     /// 对合并后的启动档案做库去重、旧坐标淘汰与 tweaker 修复。
@@ -128,7 +128,9 @@ public static class LaunchManifestNormalizer
             }
 
             LibraryKey key = reference.Key;
-            List<int> version = VersionTokens.Parse(reference.Version);
+            // 必须保留完整版本串：VersionTokens.Compare(string, string) 会按 Maven 语义比较限定符，
+            // 只取数字段会让 2.0-alpha 与 2.0 比较相等，导致正式版被预发布版顶掉。
+            string version = reference.Version ?? string.Empty;
             if (!activeByKey.TryGetValue(key, out ActiveLibrary? existing))
             {
                 activeByKey[key] = new ActiveLibrary(libraries.Count, version);
@@ -259,7 +261,7 @@ public static class LaunchManifestNormalizer
 
     private static bool IsSuperseded(
         LibraryKey key,
-        List<int> version,
+        string version,
         Dictionary<LibraryKey, ActiveLibrary> activeByKey)
     {
         // LWJGL 3 取代整个 LWJGL 2 组（包括 platform natives）。
@@ -296,8 +298,8 @@ public static class LaunchManifestNormalizer
         Dictionary<LibraryKey, ActiveLibrary> activeByKey,
         string groupId,
         string artifactId,
-        IReadOnlyList<int> minVersion,
-        int[]? maxExclusiveVersion)
+        string minVersion,
+        string? maxExclusiveVersion)
     {
         if (!activeByKey.TryGetValue(LibraryKey.PlainJar(groupId, artifactId), out ActiveLibrary? successor))
         {
@@ -524,7 +526,7 @@ public static class LaunchManifestNormalizer
         }
 
         if (analyzer.BootstrapVersion is null ||
-            VersionTokens.Compare(VersionTokens.Parse(analyzer.BootstrapVersion), [0, 1, 17]) < 0)
+            VersionTokens.Compare(analyzer.BootstrapVersion, "0.1.17") < 0)
         {
             return profile;
         }
@@ -765,7 +767,7 @@ public static class LaunchManifestNormalizer
         }
     }
 
-    private sealed record ActiveLibrary(int Index, List<int> Version);
+    private sealed record ActiveLibrary(int Index, string Version);
 
     // ------------------------------------------------------------ 版本比较（Maven 风格）
 

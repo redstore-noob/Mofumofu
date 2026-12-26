@@ -701,9 +701,11 @@ public class MinecraftTokenHandle
             return await ExchangeForMinecraftAccountAsync(accessToken, refreshToken, null, cancellationToken)
                 .ConfigureAwait(false);
         }
-        catch (Exception e) when (e is MicrosoftAuthenticationException or HttpRequestException or JsonException)
+        catch (Exception e)
         {
-            // 令牌已成功轮换：即使后续交换失败也必须把新凭据交给调用方落盘，否则下次刷新必然失败
+            // 令牌已成功轮换：即使后续交换失败（包括 HttpClient 超时抛出的 TaskCanceledException、
+            // 调用方取消等任何异常）也必须把新凭据交给调用方落盘，否则旧刷新令牌已被服务端作废，下次刷新必然失败。
+            // 这里故意不限定异常类型：只要走到了 Exchange 这一步，新 refresh token 就已是唯一有效凭据。
             MicrosoftAccount refreshed = account.Clone();
             refreshed.RefreshToken = refreshToken;
             throw new RotatedCredentialsException(

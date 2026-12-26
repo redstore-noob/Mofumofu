@@ -381,8 +381,10 @@ public static class LogAnalysis
         string logTail = TailText(input.LogText, 400, 48 * 1024);
 
         // 崩溃发生时 stdout 会打出报告路径（相对实例目录），比按时间扫目录更可靠
+        // 必须按行匹配：崩溃报告路径行之后通常还有其它日志（例如 "---- Minecraft Crash Report ----" 或各模组输出），
+        // 只用 `$`（非多行）会把整段匹配锚到日志末尾，导致这条最可靠的路径提示永远匹配不到。
         string reportPathFromLog = FirstMatch(logTail,
-            Rx(@"This crash report has been saved to:\s*(?<value>.+?)\s*$"), "value");
+            Rx(@"(?m)(?:This crash report has been saved to|Crash report saved to)[ \t]*:?[ \t]*(?<value>[^\r\n]+?)[ \t]*\r?$"), "value");
         string? reportPath = ResolveWithinDirectory(
             reportPathFromLog, input.GameDirectory, input.CrashReportsDirectory);
         if (reportPath is null && !string.IsNullOrWhiteSpace(input.CrashReportsDirectory))

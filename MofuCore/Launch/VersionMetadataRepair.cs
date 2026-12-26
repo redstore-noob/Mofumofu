@@ -36,6 +36,11 @@ public static class VersionMetadataRepair
             return VersionMetadataRepairResult.NotNeeded;
         string root = Path.GetFullPath(minecraftDirectory);
         string checkedId = versionId.Trim();
+        if (!IsValidVersionId(checkedId))
+        {
+            // 非法实例 id 不进入自愈流程（否则拼接 versions/<id> 会越出目录）；交给 VersionLoader 报可读错误。
+            return VersionMetadataRepairResult.NotNeeded;
+        }
 
         // 先只读本地继承链：没有损坏节点时零网络、零写盘。
         string? firstCorrupt = null;
@@ -43,6 +48,11 @@ public static class VersionMetadataRepair
         HashSet<string> visited = new(StringComparer.OrdinalIgnoreCase);
         while (current.Length > 0 && visited.Add(current))
         {
+            if (!IsValidVersionId(current))
+            {
+                break;
+            }
+
             LocalInspection info = Inspect(root, current);
             if (!info.Exists) break;
             if (info.Corrupt)
@@ -63,6 +73,11 @@ public static class VersionMetadataRepair
         {
             cancellationToken.ThrowIfCancellationRequested();
             pendingId = pendingId.Trim();
+            if (!IsValidVersionId(pendingId))
+            {
+                break;
+            }
+
             LocalInspection info = Inspect(root, pendingId);
             if (!info.Exists)
             {
@@ -110,7 +125,13 @@ public static class VersionMetadataRepair
             corrupt = null;
         }
         corrupt ??= new JsonObject();
-        string declaredInherits = GetString(corrupt, "inheritsFrom") ?? string.Empty;
+        string declaredInherits = (GetString(corrupt, "inheritsFrom") ?? string.Empty).Trim();
+        if (declaredInherits.Length > 0 && !IsValidVersionId(declaredInherits))
+        {
+            // 损坏配置里的 inheritsFrom 是外部数据，不能拿来当基础版本或拼进 URL / versions 路径。
+            declaredInherits = string.Empty;
+        }
+
         LoaderInfo loader = DetectLoader(localId, corrupt);
         bool isOfficialVanilla = versions.Any(v => string.Equals(v.Id, localId, StringComparison.OrdinalIgnoreCase));
         if (loader.Kind == "vanilla" && isOfficialVanilla)
@@ -188,6 +209,11 @@ public static class VersionMetadataRepair
         CancellationToken cancellationToken)
     {
         string? officialInherits = GetString(profile, "inheritsFrom");
+        if (!string.IsNullOrWhiteSpace(officialInherits) && !IsValidVersionId(officialInherits.Trim()))
+        {
+            throw new InvalidOperationException($"官方加载器元数据声明的 inheritsFrom 不是合法版本 ID：{officialInherits}");
+        }
+
         string inherits = string.IsNullOrWhiteSpace(officialInherits) ? baseMc : officialInherits.Trim();
         profile["id"] = localId;
         profile["inheritsFrom"] = inherits;
@@ -355,6 +381,13 @@ public static class VersionMetadataRepair
         }
         if (root is null) return new LocalInspection(true, true, "版本 JSON 根节点不是对象", string.Empty);
         string inherits = (GetString(root, "inheritsFrom") ?? string.Empty).Trim();
+        if (inherits.Length > 0 && !IsValidVersionId(inherits))
+        {
+            // inheritsFrom 与实例 id 一样会拼进 versions/<id>/<id>.json：通信路径穿越/非法字符一律视为配置损坏，
+            // 交给自愈流程按真实来源重建，绝不能沿它去读或写 root 之外的文件。
+            return new LocalInspection(true, true, "版本 JSON 的 inheritsFrom 不是合法版本 ID：" + inherits, string.Empty);
+        }
+
         string? reason = FindUntrustedReference(root);
         if (reason is not null) return new LocalInspection(true, true, reason, inherits);
         return new LocalInspection(true, false, string.Empty, inherits);
@@ -456,5 +489,18 @@ public static class VersionMetadataRepair
         if (obj.TryGetPropertyValue(name, out JsonNode? node) && node is JsonValue value && value.TryGetValue<string>(out string? text))
             return text;
         return null;
+    }
+
+    private static bool IsValidVersionId(string? value)
+    {
+        try
+        {
+            VersionLoader.ValidateVersionId(value ?? string.Empty);
+            return true;
+        }
+        catch (MinecraftLaunchException)
+        {
+            return false;
+        }
     }
 }

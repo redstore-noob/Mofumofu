@@ -104,6 +104,13 @@ public class AuthlibAccountManage
             throw new AuthlibAuthenticationException(
                 $"无法连接皮肤站：{HostOf(input)}（请检查地址与网络）", false, e);
         }
+        catch (TaskCanceledException e) when (!cancellationToken.IsCancellationRequested)
+        {
+            // HttpClient.Timeout 抛的是 TaskCanceledException（不是 HttpRequestException），
+            // 不包装会以原始异常冒出，界面只能看到「任务已取消」而不知道是连接皮肤站超时。
+            throw new AuthlibAuthenticationException(
+                $"连接皮肤站超时：{HostOf(input)}（请检查地址与网络）", false, e);
+        }
 
         using (response)
         {
@@ -194,16 +201,79 @@ public class AuthlibAccountManage
             : authority;
     }
 
+    // 常见两级公共后缀（co.uk / com.cn 等）。只取最后两段会把 co.uk 当成可注册域，
+    // 使 skin.example.co.uk 与 evil.co.uk 被误判为「同一注册域」，把带密码的认证 POST 导向无关站点。
+    private static readonly HashSet<string> MultiLabelPublicSuffixes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "net.uk", "ltd.uk", "plc.uk", "sch.uk",
+        "com.cn", "net.cn", "org.cn", "gov.cn", "edu.cn", "ac.cn",
+        "com.hk", "net.hk", "org.hk", "edu.hk", "gov.hk",
+        "com.tw", "net.tw", "org.tw", "edu.tw", "gov.tw", "idv.tw",
+        "com.au", "net.au", "org.au", "edu.au", "gov.au", "asn.au",
+        "co.jp", "ne.jp", "or.jp", "ac.jp", "go.jp", "ed.jp", "gr.jp", "lg.jp",
+        "co.kr", "ne.kr", "or.kr", "re.kr", "go.kr", "ac.kr",
+        "com.br", "net.br", "org.br", "gov.br", "edu.br",
+        "co.nz", "net.nz", "org.nz", "govt.nz", "ac.nz",
+        "co.za", "org.za", "net.za", "gov.za", "ac.za",
+        "com.mx", "org.mx", "gob.mx", "edu.mx",
+        "com.sg", "net.sg", "org.sg", "gov.sg", "edu.sg",
+        "com.my", "net.my", "org.my", "gov.my", "edu.my",
+        "co.id", "or.id", "ac.id", "go.id", "web.id",
+        "co.in", "net.in", "org.in", "gov.in", "ac.in", "res.in",
+        "co.th", "or.th", "ac.th", "go.th", "in.th",
+        "com.vn", "net.vn", "org.vn", "gov.vn", "edu.vn",
+        "com.ph", "net.ph", "org.ph", "gov.ph", "edu.ph",
+        "com.pk", "net.pk", "org.pk", "gov.pk", "edu.pk",
+        "com.tr", "net.tr", "org.tr", "gov.tr", "edu.tr",
+        "com.ar", "net.ar", "org.ar", "gov.ar", "edu.ar",
+        "com.co", "net.co", "org.co", "gov.co", "edu.co",
+        "com.pe", "net.pe", "org.pe", "gob.pe", "edu.pe",
+        "com.ua", "net.ua", "org.ua", "gov.ua", "edu.ua", "kiev.ua",
+        "co.il", "org.il", "net.il", "ac.il", "gov.il", "muni.il",
+        "com.eg", "net.eg", "org.eg", "gov.eg", "edu.eg",
+        "com.sa", "net.sa", "org.sa", "gov.sa", "edu.sa",
+        "com.ng", "net.ng", "org.ng", "gov.ng", "edu.ng",
+        "co.ke", "or.ke", "ne.ke", "go.ke", "ac.ke",
+        "com.ru", "net.ru", "org.ru", "pp.ru",
+        "com.pl", "net.pl", "org.pl", "edu.pl", "gov.pl",
+        "com.es", "nom.es", "org.es", "gob.es", "edu.es",
+        "com.gr", "net.gr", "org.gr", "gov.gr", "edu.gr",
+        "com.pt", "org.pt", "gov.pt", "edu.pt",
+        "com.ro", "org.ro", "tm.ro", "nt.ro",
+        "com.nl", "co.at", "or.at", "gv.at", "ac.at",
+        "com.de", "com.fr", "asso.fr", "nom.fr", "gouv.fr",
+        "co.it", "gov.it", "edu.it",
+        "com.se", "com.no", "com.dk", "com.fi", "com.be", "com.ch", "com.cz", "com.hu",
+        "co.ae", "net.ae", "org.ae", "gov.ae", "ac.ae",
+        "com.qa", "com.kw", "com.bh", "com.om", "com.jo", "com.lb",
+        "com.bd", "com.np", "com.lk", "com.mm", "com.kh", "com.la", "com.mo",
+        "co.zw", "co.zm", "co.bw", "co.ug", "co.tz", "co.ma", "co.dz", "co.ao",
+    };
+
     private static string RegistrableDomain(string host)
     {
-        string normalized = host.Trim('[', ']').ToLowerInvariant();
+        string normalized = host.Trim('[', ']').TrimEnd('.').ToLowerInvariant();
         if (System.Net.IPAddress.TryParse(normalized, out _))
         {
             return normalized;
         }
 
         string[] parts = normalized.Split('.', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length >= 2 ? parts[^2] + "." + parts[^1] : normalized;
+        if (parts.Length == 0)
+        {
+            return normalized;
+        }
+
+        int suffixLength = parts.Length >= 2 && MultiLabelPublicSuffixes.Contains(parts[^2] + "." + parts[^1])
+            ? 2
+            : 1;
+        // 主机本身就是一个公共后缀（如直接请求 co.uk）：不可作为跨源信任基准。
+        if (parts.Length <= suffixLength)
+        {
+            return normalized;
+        }
+
+        return string.Join('.', parts[^Math.Min(parts.Length, suffixLength + 1)..]);
     }
 
     /// <summary>拒绝本机 / 私网 / 链路本地 / 云元数据地址，避免响应头把认证请求引向内网。</summary>
@@ -264,7 +334,23 @@ public class AuthlibAccountManage
 
     private async Task<AuthlibServerInfo> RequestMetadataAsync(string apiRoot, CancellationToken cancellationToken)
     {
-        (HttpStatusCode statusCode, string body) = await GetAsync(apiRoot, cancellationToken).ConfigureAwait(false);
+        HttpStatusCode statusCode;
+        string body;
+        try
+        {
+            (statusCode, body) = await GetAsync(apiRoot, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException e)
+        {
+            throw new AuthlibAuthenticationException(
+                $"读取皮肤站元数据失败：无法连接 {HostOf(apiRoot)}", false, e);
+        }
+        catch (TaskCanceledException e) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new AuthlibAuthenticationException(
+                $"读取皮肤站元数据超时：{HostOf(apiRoot)}", false, e);
+        }
+
         if ((int)statusCode is < 200 or >= 300)
         {
             throw new AuthlibAuthenticationException($"读取皮肤站元数据失败（HTTP {(int)statusCode}）。");
@@ -542,7 +628,9 @@ public static class AuthlibInjector
                 return await EnsureFromSourceAsync(latestJsonUrl, installDirectory, log, cancellationToken)
                     .ConfigureAwait(false);
             }
-            catch (Exception e) when (e is HttpRequestException or JsonException or IOException or InvalidOperationException)
+            // OperationCanceledException（含 HttpClient.Timeout 抛出的 TaskCanceledException）也必须落到回退源：
+            // 只按 HttpRequestException 过滤会让官方源超时直接中止，永远不会尝试镜像。
+            catch (Exception e) when (e is HttpRequestException or JsonException or IOException or InvalidOperationException or OperationCanceledException)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 lastError = e;

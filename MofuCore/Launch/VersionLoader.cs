@@ -629,14 +629,30 @@ public static class MinecraftRuleEvaluator
     {
         os = string.Empty;
         arch = string.Empty;
-        string[] parts = name.Trim().Split('-', 3);
-        if (parts.Length != 2 || !TryNormalizeOsName(parts[0], out os))
+        // 只按第一个 '-' 切分：架构名本身可能带连字符（x86-64 / x86-32 / risc-v），
+        // 用 Split('-', 3) 会把它们误判成不认识的 OS 名，退化成只校验 OS、静默放行错误架构。
+        string trimmed = name.Trim();
+        int dash = trimmed.IndexOf('-');
+        if (dash <= 0 || dash >= trimmed.Length - 1)
         {
             return false;
         }
 
-        arch = parts[1].Trim();
-        return arch.Length > 0 && IsKnownArchName(arch);
+        if (!TryNormalizeOsName(trimmed[..dash], out os))
+        {
+            os = string.Empty;
+            return false;
+        }
+
+        arch = trimmed[(dash + 1)..].Trim();
+        if (arch.Length == 0 || !IsKnownArchName(arch))
+        {
+            os = string.Empty;
+            arch = string.Empty;
+            return false;
+        }
+
+        return true;
     }
 
     private static bool IsKnownArchName(string arch)
