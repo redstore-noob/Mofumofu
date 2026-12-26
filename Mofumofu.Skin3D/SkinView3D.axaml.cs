@@ -86,6 +86,7 @@ public partial class SkinView3D : OpenGlControlBase
     private readonly DispatcherTimer _ticker;
     private SkinModel _effectiveModel = SkinModel.Classic;
     private SkinTextureData? _skinData;
+    private bool _skinLegacy;
     private SkinTextureData? _capeData;
     private SkinTextureData? _nameTagData;
     private double _lastTickSeconds;
@@ -142,10 +143,13 @@ public partial class SkinView3D : OpenGlControlBase
 
     public void LoadSkin(byte[] png, SkinModel? model = null)
     {
-        SkinTextureData decoded = SkinTextureLoader.DecodeSkin(png, out _);
+        SkinTextureData decoded = SkinTextureLoader.DecodeSkin(png, out bool legacy);
         _skinData = decoded;
+        _skinLegacy = legacy;
         if (model.HasValue) Model = model.Value;
-        _effectiveModel = ResolveModel(Model, decoded);
+        // 旧版 64×32 皮肤只可能是经典 4px 手臂模型；转换后的 64×64 贴图里留空的纤细检测区
+        // 会把它误判成 Slim，因此 Auto 模式下旧版一律按 Classic 处理（显式指定的 Model 仍优先）。
+        _effectiveModel = ResolveModel(Model, legacy ? null : decoded);
         _skinTextureDirty = true;
         _meshesDirty = true;
         RequestNextFrameRendering();
@@ -177,6 +181,7 @@ public partial class SkinView3D : OpenGlControlBase
     public void ClearSkin()
     {
         _skinData = null;
+        _skinLegacy = false;
         _effectiveModel = SkinModel.Classic;
         _skinTextureDirty = true;
         _meshesDirty = true;
@@ -308,7 +313,7 @@ public partial class SkinView3D : OpenGlControlBase
 
         if (change.Property == ModelProperty)
         {
-            _effectiveModel = ResolveModel(Model, _skinData);
+            _effectiveModel = ResolveModel(Model, _skinLegacy ? null : _skinData);
             _meshesDirty = true;
         }
         else if (change.Property == ShowInnerLayerProperty ||

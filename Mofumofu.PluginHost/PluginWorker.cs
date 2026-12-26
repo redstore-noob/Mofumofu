@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
+using System.Threading.Channels;
 using Mofumofu.ExtensionAPI;
 using Mofumofu.PluginProtocol;
 
@@ -51,6 +52,18 @@ internal sealed class PluginWorker
     private IMofuPlugin? _instance;
     private AssemblyLoadContext? _alc;
     private WorkerContext? _context;
+
+    // 通知（回调 / 事件 / 进度）一律由单独的有序泵串行执行，绝不在 RPC 读取循环上直接跑插件代码。
+    // 插件处理器里同步调用宿主 API（如 onClick 里 Popup.Toast）时会等待宿主回包；若读取循环
+    // 正卡在处理器里读不到回包，双方就会永久互等。保持单一消费者同时保留通知的先后顺序。
+    private readonly Channel<(string Method, JsonElement? Parameters)> _notifications =
+        Channel.CreateUnbounded<(string Method, JsonElement? Parameters)>(new UnboundedChannelOptions
+        {
+            SingleReader = true,
+            SingleWriter = true,
+        });
+    private readonly object _notificationGate = new();
+    private Task? _notificationPump;
 
     public PluginWorker(RpcConnection rpc) => _rpc = rpc;
 
@@ -284,8 +297,10 @@ internal sealed class PluginWorker
         var context = new LaunchContextProxy(args);
         try
         {
+            // 宿主给单个钩子的预算与文档一致为 5 秒（PluginManager 传 5s）。这里不能提前到 4 秒：
+            // 提前超时会被当成「放行」，让本想 Cancel 的慢钩子失去拦截机会。
             bool allow = await hook.LaunchingAsync(context)
-                .WaitAsync(TimeSpan.FromSeconds(4), cancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(5), cancellationToken)
                 .ConfigureAwait(false);
 
             return new RpcLaunchHookResult
@@ -307,7 +322,41 @@ internal sealed class PluginWorker
         }
     }
 
+    /// <summary>由 RPC 读取循环调用：只入队，不执行任何插件代码，保证读取循环始终能读到宿主回包。</summary>
     public void HandleNotify(string method, JsonElement? parameters)
+    {
+        EnsureNotificationPump();
+        _notifications.Writer.TryWrite((method, parameters));
+    }
+
+    private void EnsureNotificationPump()
+    {
+        if (_notificationPump is not null) return;
+        lock (_notificationGate)
+        {
+            _notificationPump ??= Task.Run(PumpNotificationsAsync);
+        }
+    }
+
+    private async Task PumpNotificationsAsync()
+    {
+        try
+        {
+            while (await _notifications.Reader.WaitToReadAsync().ConfigureAwait(false))
+            {
+                while (_notifications.Reader.TryRead(out (string Method, JsonElement? Parameters) item))
+                {
+                    HandleNotifyCore(item.Method, item.Parameters);
+                }
+            }
+        }
+        catch (Exception error)
+        {
+            WorkerLog.Write("notification pump failed: " + error);
+        }
+    }
+
+    private void HandleNotifyCore(string method, JsonElement? parameters)
     {
         try
         {

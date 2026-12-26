@@ -80,7 +80,7 @@ public static class JvmArgumentPolicy
         "-cp", "-jar",
         "runjdwp", "Xdebug",
         "OnError", "OnOutOfMemoryError",
-        "StartFlightRecording", "FlightRecorderOptions", "CompilerCommandFile",
+        "StartFlightRecording", "FlightRecorderOptions", "CompileCommandFile",
         "java.system.class.loader", "com.sun.management",
         "java.rmi.server.codebase", "java.security.policy",
     };

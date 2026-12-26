@@ -7,8 +7,6 @@ internal static class Program
 {
     public static async Task<int> Main(string[] args)
     {
-        // TEMP-DISABLED-FOR-VERIFICATION
-
         string? pipeName = null;
         string? logPath = null;
         for (int i = 0; i < args.Length - 1; i++)

@@ -247,6 +247,11 @@ public static partial class Api
     public static bool IsSlimeChunk(long seed, int x, int z)
     {
         _ = Versions;
+        // 世界外的区块不存在，自然也不是史莱姆区块。地图叠加层会按视口逐区块枚举，
+        // 视口贴着 ±30,000,000 边界时会带出界外的区块（例如右边界外的 1,875,000）；
+        // 这里返回 false 而不是抛「坐标超出 Java 世界边界」，避免渲染时把启动器带崩。
+        const int chunkLimit = WorldLimit / 16; // 1,875,000；合法区块为 [-chunkLimit, chunkLimit)
+        if (x < -chunkLimit || x >= chunkLimit || z < -chunkLimit || z >= chunkLimit) return false;
         int result = cm_slime(unchecked((ulong)seed), x, z);
         Check(result);
         return result != 0;

@@ -51,6 +51,13 @@ public sealed class RpcConnection : IDisposable
         long id = Interlocked.Increment(ref _nextId);
         var completion = new TaskCompletionSource<JsonElement?>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending[id] = completion;
+        // 关闭与登记可能并发：Shutdown 先置 _closed 再遍历 _pending。若本请求在遍历之后才登记，
+        // 就再也不会有人来完成它；这里登记后复查一次，关掉这道窗口，避免调用方永久等待。
+        if (IsClosed)
+        {
+            _pending.TryRemove(id, out _);
+            throw new RpcRemoteException(RpcErrorCodes.Failed, "连接已关闭。");
+        }
 
         using CancellationTokenRegistration registration = cancellationToken.Register(() =>
         {
@@ -192,7 +199,11 @@ public sealed class RpcConnection : IDisposable
             case RpcMessageTypes.Notify:
                 if (message.Method == "rpc.cancel")
                 {
-                    long cancelledId = ProtocolJson.FromElement<CancelPayload>(message.Params)?.Id ?? 0;
+                    // 取消通知只是尽力而为的提示：参数损坏时忽略即可，不能让一条畸形通知
+                    // 把整个读取循环（进而整条连接）带崩。
+                    long cancelledId;
+                    try { cancelledId = ProtocolJson.FromElement<CancelPayload>(message.Params)?.Id ?? 0; }
+                    catch (JsonException) { break; }
                     if (_incoming.TryGetValue(cancelledId, out CancellationTokenSource? source))
                     {
                         try { source.Cancel(); } catch (ObjectDisposedException) { }
@@ -290,7 +301,8 @@ public sealed class RpcConnection : IDisposable
         _incoming.Clear();
 
         try { _stream.Dispose(); } catch { }
-        Closed?.Invoke(failure);
+        // 关闭回调属于观察者代码：它抛异常不能反过来让 Dispose / 读取循环收尾失败。
+        try { Closed?.Invoke(failure); } catch (Exception error) { System.Diagnostics.Trace.TraceError("[RpcConnection] Closed 处理器异常：" + error); }
     }
 
     public void Dispose()

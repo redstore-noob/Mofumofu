@@ -29,7 +29,11 @@ public sealed class Camera
     {
         CenterX = Api.ClampCoordinate(centerX);
         CenterZ = Api.ClampCoordinate(centerZ);
-        PixelsPerBlock = Math.Clamp(pixelsPerBlock, MinPixelsPerBlock, MaxPixelsPerBlock);
+        // NaN 会穿过 Math.Clamp，随后 ScreenToWorld / VisibleBounds 全部变成 NaN，
+        // 转成 int 后得到极端的 Bounds，瓦片规划可能枚举出上千万个瓦片。与 Session.Normalize 一致按默认值兜底。
+        PixelsPerBlock = double.IsFinite(pixelsPerBlock)
+            ? Math.Clamp(pixelsPerBlock, MinPixelsPerBlock, MaxPixelsPerBlock)
+            : 0.25;
     }
 
     public Point ScreenToWorld(double screenX, double screenY, double viewportWidth, double viewportHeight) =>
