@@ -371,7 +371,7 @@
 
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
                             <neko:NekoColorPicker x:Name="SampleColorPicker" Width="330" Height="430"
-                                                  Color="#8296E6" OriginalColor="#1A2332" />
+                                                  Color="#8296E6" OriginalColor="#261E19" />
                             <StackPanel Grid.Column="1" Spacing="12">
                                 <Border Classes="gallery-preview">
                                     <StackPanel Spacing="8">

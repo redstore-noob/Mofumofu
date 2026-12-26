@@ -11,19 +11,19 @@
         <SolidColorBrush x:Key="NekoAccentBrush" Color="#8296E6" />
         <SolidColorBrush x:Key="NekoAccentHoverBrush" Color="#8FA1E9" />
         <SolidColorBrush x:Key="NekoAccentPressedBrush" Color="#7083C8" />
-        <SolidColorBrush x:Key="NekoAccentSoftBrush" Color="#20263B" />
-        <SolidColorBrush x:Key="NekoAccentSoftHoverBrush" Color="#2C3450" />
+        <SolidColorBrush x:Key="NekoAccentSoftBrush" Color="#282834" />
+        <SolidColorBrush x:Key="NekoAccentSoftHoverBrush" Color="#33364A" />
         <SolidColorBrush x:Key="NekoAccentOnBrush" Color="#06121A" />
-        <SolidColorBrush x:Key="NekoAccentLineBrush" Color="#4C5988" />
+        <SolidColorBrush x:Key="NekoAccentLineBrush" Color="#505A84" />
 
-        <SolidColorBrush x:Key="NekoTextBrush" Color="#E9EEF6" />
-        <SolidColorBrush x:Key="NekoMutedBrush" Color="#93A0B4" />
-        <SolidColorBrush x:Key="NekoDimBrush" Color="#94A3B8" />
+        <SolidColorBrush x:Key="NekoTextBrush" Color="#F4EEE7" />
+        <SolidColorBrush x:Key="NekoMutedBrush" Color="#BCAE9F" />
+        <SolidColorBrush x:Key="NekoDimBrush" Color="#AD9E90" />
         <!-- 边框阶梯：alpha 白三档，颜色跟着主题走 -->
         <SolidColorBrush x:Key="NekoBorderSubtleBrush" Color="#14FFFFFF" />
         <SolidColorBrush x:Key="NekoBorderBrush" Color="#24FFFFFF" />
         <SolidColorBrush x:Key="NekoBorderStrongBrush" Color="#40FFFFFF" />
-        <SolidColorBrush x:Key="NekoSidebarBrush" Color="#D41A2332" />
+        <SolidColorBrush x:Key="NekoSidebarBrush" Color="#D4261E19" />
 
         <SolidColorBrush x:Key="NekoDangerBrush" Color="#E5484D" />
         <SolidColorBrush x:Key="NekoDangerHoverBrush" Color="#F0565B" />
@@ -40,39 +40,39 @@
         <SolidColorBrush x:Key="NekoInfoBrush" Color="#5AA9E6" />
         <SolidColorBrush x:Key="NekoInfoSoftBrush" Color="#16293A" />
 
-        <SolidColorBrush x:Key="NekoCardBrush" Color="#F21A2332" />
-        <SolidColorBrush x:Key="NekoCardSolidBrush" Color="#1A2332" />
-        <SolidColorBrush x:Key="NekoCardSoftBrush" Color="#F2141C29" />
-        <SolidColorBrush x:Key="NekoCardHoverBrush" Color="#222D3F" />
-        <SolidColorBrush x:Key="NekoSurfaceBrush" Color="#0A0E15" />
-        <SolidColorBrush x:Key="NekoFieldBrush" Color="#16202B" />
-        <SolidColorBrush x:Key="NekoFieldSoftBrush" Color="#0F151E" />
-        <SolidColorBrush x:Key="NekoFieldHoverBrush" Color="#1A2430" />
-        <SolidColorBrush x:Key="NekoPressBrush" Color="#1C2836" />
-        <SolidColorBrush x:Key="NekoControlHoverBrush" Color="#243343" />
-        <SolidColorBrush x:Key="NekoControlPressedBrush" Color="#2A3B4C" />
-        <SolidColorBrush x:Key="NekoNavIdleBrush" Color="#9AA9BC" />
-        <SolidColorBrush x:Key="NekoStartBarBrush" Color="#E60D131B" />
-        <SolidColorBrush x:Key="NekoTitleBarBrush" Color="#B30C121A" />
-        <SolidColorBrush x:Key="NekoDrawerBrush" Color="#F50C121A" />
-        <SolidColorBrush x:Key="NekoOverlayBrush" Color="#66101822" />
-        <SolidColorBrush x:Key="NekoDialogBrush" Color="#F20C121A" />
-        <SolidColorBrush x:Key="NekoDialogSolidBrush" Color="#121A24" />
+        <SolidColorBrush x:Key="NekoCardBrush" Color="#F2261E19" />
+        <SolidColorBrush x:Key="NekoCardSolidBrush" Color="#261E19" />
+        <SolidColorBrush x:Key="NekoCardSoftBrush" Color="#F21D1713" />
+        <SolidColorBrush x:Key="NekoCardHoverBrush" Color="#322821" />
+        <SolidColorBrush x:Key="NekoSurfaceBrush" Color="#14100D" />
+        <SolidColorBrush x:Key="NekoFieldBrush" Color="#1E1713" />
+        <SolidColorBrush x:Key="NekoFieldSoftBrush" Color="#17120F" />
+        <SolidColorBrush x:Key="NekoFieldHoverBrush" Color="#271E19" />
+        <SolidColorBrush x:Key="NekoPressBrush" Color="#2D231D" />
+        <SolidColorBrush x:Key="NekoControlHoverBrush" Color="#33271F" />
+        <SolidColorBrush x:Key="NekoControlPressedBrush" Color="#3D2F26" />
+        <SolidColorBrush x:Key="NekoNavIdleBrush" Color="#BFAE9E" />
+        <SolidColorBrush x:Key="NekoStartBarBrush" Color="#E618120F" />
+        <SolidColorBrush x:Key="NekoTitleBarBrush" Color="#B318120F" />
+        <SolidColorBrush x:Key="NekoDrawerBrush" Color="#F5191310" />
+        <SolidColorBrush x:Key="NekoOverlayBrush" Color="#6617110E" />
+        <SolidColorBrush x:Key="NekoDialogBrush" Color="#F51B1512" />
+        <SolidColorBrush x:Key="NekoDialogSolidBrush" Color="#241D18" />
         <SolidColorBrush x:Key="NekoScrimBrush" Color="#FF000000" />
         <SolidColorBrush x:Key="NekoBackdropDimBrush" Color="#FF000000" />
-        <SolidColorBrush x:Key="NekoTerminalBrush" Color="#05090C" />
+        <SolidColorBrush x:Key="NekoTerminalBrush" Color="#0C0907" />
         <SolidColorBrush x:Key="NekoTerminalTextBrush" Color="#9FE8D5" />
 
         <LinearGradientBrush x:Key="NekoBackgroundBrush" StartPoint="0%,0%" EndPoint="100%,100%">
-            <GradientStop Color="#FF0A0E15" Offset="0" />
-            <GradientStop Color="#FF0C1520" Offset="0.55" />
-            <GradientStop Color="#FF0A1018" Offset="1" />
+            <GradientStop Color="#FF14100D" Offset="0" />
+            <GradientStop Color="#FF1B1512" Offset="0.55" />
+            <GradientStop Color="#FF15100E" Offset="1" />
         </LinearGradientBrush>
 
         <LinearGradientBrush x:Key="NekoHeroGlowBrush" StartPoint="0%,0%" EndPoint="100%,100%">
             <GradientStop Color="#1F8296E6" Offset="0" />
-            <GradientStop Color="#00121822" Offset="0.6" />
-            <GradientStop Color="#000A0E15" Offset="1" />
+            <GradientStop Color="#001B1512" Offset="0.6" />
+            <GradientStop Color="#0014100D" Offset="1" />
         </LinearGradientBrush>
 
 
@@ -87,13 +87,13 @@
              不挂 FluentTheme，所以这里用 Neko 的初始深色值补齐。ThemeManager.ApplyPalette
              会按主题色板就地更新其中同为画刷的键，并在应用资源里同步三个颜色键。
              缺这些键时第一次打开补全窗会抛 Static resource ... not found。 -->
-        <SolidColorBrush x:Key="ThemeBackgroundBrush" Color="#0A0E15" />
-        <SolidColorBrush x:Key="ThemeForegroundColor" Color="#E9EEF6" />
+        <SolidColorBrush x:Key="ThemeBackgroundBrush" Color="#14100D" />
+        <SolidColorBrush x:Key="ThemeForegroundColor" Color="#F4EEE7" />
         <SolidColorBrush x:Key="ThemeBorderMidBrush" Color="#24FFFFFF" />
-        <SolidColorBrush x:Key="ToolTipBackground" Color="#121A24" />
-        <SolidColorBrush x:Key="ToolTipForeground" Color="#E9EEF6" />
+        <SolidColorBrush x:Key="ToolTipBackground" Color="#241D18" />
+        <SolidColorBrush x:Key="ToolTipForeground" Color="#F4EEE7" />
         <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#24FFFFFF" />
-        <Color x:Key="ThemeBackgroundColor">#0A0E15</Color>
+        <Color x:Key="ThemeBackgroundColor">#14100D</Color>
         <Color x:Key="ThemeBorderLowColor">#24FFFFFF</Color>
         <Color x:Key="HighlightColor">#8296E6</Color>
         <Thickness x:Key="ThemeBorderThickness">1</Thickness>

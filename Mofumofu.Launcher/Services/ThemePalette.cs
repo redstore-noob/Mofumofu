@@ -90,7 +90,7 @@ public sealed class ThemePalette
     private static string Soft(string accent, bool light, double ratio)
     {
         var accentColor = Color.Parse(accent);
-        var surface = Color.Parse(light ? "#F2F5F8" : "#0A0E15");
+        var surface = Color.Parse(light ? "#F2F5F8" : "#14100D");
         return ThemeAccents.Hex(ThemeAccents.Blend(accentColor, surface, ratio));
     }
 
@@ -148,42 +148,47 @@ public sealed class ThemePalette
         };
     }
 
+    /// <summary>
+    /// 深色面板：暖栗炭色系（espresso / roasted chestnut）。近黑暖底、咖啡棕卡片与深烘色控件逐级升高，
+    /// 保持暖色底调（红通道高于绿、绿高于蓝），不再使用以往偏蓝灰的石板色；
+    /// 文字用暖象牙白到燕麦灰，保证各级面板上的对比度。强调色仍由用户选择。
+    /// </summary>
     private static Dictionary<string, string[]> DarkSurfaces(string accent)
     {
         var accentColor = Color.Parse(accent);
         return new Dictionary<string, string[]>
         {
-            ["NekoTextBrush"] = ["#E9EEF6"],
-            ["NekoMutedBrush"] = ["#93A0B4"],
-            ["NekoDimBrush"] = ["#94A3B8"],
+            ["NekoTextBrush"] = ["#F4EEE7"],
+            ["NekoMutedBrush"] = ["#BCAE9F"],
+            ["NekoDimBrush"] = ["#AD9E90"],
             ["NekoBorderSubtleBrush"] = ["#14FFFFFF"],
             ["NekoBorderBrush"] = ["#24FFFFFF"],
             ["NekoBorderStrongBrush"] = ["#40FFFFFF"],
-            ["NekoSidebarBrush"] = ["#D41A2332"],
-            ["NekoCardBrush"] = ["#F21A2332"],
-            ["NekoCardSolidBrush"] = ["#1A2332"],
-            ["NekoCardSoftBrush"] = ["#F2141C29"],
-            ["NekoCardHoverBrush"] = ["#222D3F"],
-            ["NekoGlassBrush"] = ["#B81A2332"],
-            ["NekoSurfaceBrush"] = ["#0A0E15"],
-            ["NekoFieldBrush"] = ["#16202B"],
-            ["NekoFieldSoftBrush"] = ["#0F151E"],
-            ["NekoFieldHoverBrush"] = ["#1A2430"],
-            ["NekoPressBrush"] = ["#1C2836"],
-            ["NekoControlHoverBrush"] = ["#243343"],
-            ["NekoControlPressedBrush"] = ["#2A3B4C"],
-            ["NekoStartBarBrush"] = ["#E60D131B"],
-            ["NekoTitleBarBrush"] = ["#B30C121A"],
-            ["NekoDrawerBrush"] = ["#F50C121A"],
-            ["NekoDialogBrush"] = ["#F20C121A"],
-            ["NekoDialogSolidBrush"] = ["#121A24"],
-            ["NekoOverlayBrush"] = ["#66101822"],
+            ["NekoSidebarBrush"] = ["#D4261E19"],
+            ["NekoCardBrush"] = ["#F2261E19"],
+            ["NekoCardSolidBrush"] = ["#261E19"],
+            ["NekoCardSoftBrush"] = ["#F21D1713"],
+            ["NekoCardHoverBrush"] = ["#322821"],
+            ["NekoGlassBrush"] = ["#B8261E19"],
+            ["NekoSurfaceBrush"] = ["#14100D"],
+            ["NekoFieldBrush"] = ["#1E1713"],
+            ["NekoFieldSoftBrush"] = ["#17120F"],
+            ["NekoFieldHoverBrush"] = ["#271E19"],
+            ["NekoPressBrush"] = ["#2D231D"],
+            ["NekoControlHoverBrush"] = ["#33271F"],
+            ["NekoControlPressedBrush"] = ["#3D2F26"],
+            ["NekoStartBarBrush"] = ["#E618120F"],
+            ["NekoTitleBarBrush"] = ["#B318120F"],
+            ["NekoDrawerBrush"] = ["#F5191310"],
+            ["NekoDialogBrush"] = ["#F51B1512"],
+            ["NekoDialogSolidBrush"] = ["#241D18"],
+            ["NekoOverlayBrush"] = ["#6617110E"],
             ["NekoScrimBrush"] = ["#FF000000"],
             ["NekoBackdropDimBrush"] = ["#FF000000"],
-            ["NekoNavIdleBrush"] = ["#9AA9BC"],
-            ["NekoBackgroundBrush"] = ["#0A0E15", "#0C1520", "#0A1018"],
-            ["NekoHeroGlowBrush"] = [ThemeAccents.Hex(accentColor, 0x1F), "#00121822", "#000A0E15"],
-            ["NekoTerminalBrush"] = ["#05090C"],
+            ["NekoNavIdleBrush"] = ["#BFAE9E"],
+            ["NekoBackgroundBrush"] = ["#14100D", "#1B1512", "#15100E"],
+            ["NekoHeroGlowBrush"] = [ThemeAccents.Hex(accentColor, 0x1F), "#001B1512", "#0014100D"],
+            ["NekoTerminalBrush"] = ["#0C0907"],
             ["NekoTerminalTextBrush"] = ["#9FE8D5"],
             ["NekoDangerSoftBrush"] = ["#3A1B1E"],
             ["NekoDangerHoverBrush"] = ["#F0565B"],

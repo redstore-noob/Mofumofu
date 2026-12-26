@@ -43,7 +43,7 @@ public class PageHeaderBackButtonTests
             try
             {
                 AssertBackButton("neko", "light", "#FFFFFF", "#3D0B1119", new Thickness(1));
-                AssertBackButton("neko", "dark", "#1A2332", "#40FFFFFF", new Thickness(1));
+                AssertBackButton("neko", "dark", "#261E19", "#40FFFFFF", new Thickness(1));
                 AssertBackButton("oreui", "light", "#D0D1D5", "#59595B", new Thickness(2));
                 AssertBackButton("oreui", "dark", "#48494A", "#1E1E1F", new Thickness(2));
             }
@@ -75,7 +75,7 @@ public class PageHeaderBackButtonTests
                 var cases = new[]
                 {
                     ("neko", "light", "#FFFFFF", "#3D0B1119", new Thickness(1), new CornerRadius(8)),
-                    ("neko", "dark", "#1A2332", "#40FFFFFF", new Thickness(1), new CornerRadius(8)),
+                    ("neko", "dark", "#261E19", "#40FFFFFF", new Thickness(1), new CornerRadius(8)),
                     ("oreui", "light", "#D0D1D5", "#59595B", new Thickness(2), new CornerRadius(0)),
                     ("oreui", "dark", "#48494A", "#1E1E1F", new Thickness(2), new CornerRadius(0)),
                 };
