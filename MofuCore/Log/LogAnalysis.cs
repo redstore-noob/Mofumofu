@@ -474,6 +474,12 @@ public static class LogAnalysis
         {
             decisions.Add("进程被系统强制终止：Linux/macOS 下常见于物理内存耗尽触发 OOM-Killer，请调小 -Xmx 或关闭其他占用内存的程序。");
         }
+        else if (code is 134 or 139)
+        {
+            decisions.Add("这是 JVM 原生崩溃（SIGABRT / SIGSEGV）：Minecraft 通常不会生成 crash-reports，而是在游戏根目录写 hs_err_pid*.log（本次已解析）。");
+            decisions.Add("多半与显卡驱动、LWJGL natives 或内存稳定性有关：优先更新显卡驱动，再校验游戏文件完整性。");
+            decisions.Add("若问题稳定复现且与渲染无关，运行内存检测排查物理内存故障。");
+        }
         else if (code == 1)
         {
             decisions.Add("游戏内部抛出了未捕获的 Java 异常，具体原因以「分析结论」里的堆栈为准。");
@@ -1041,21 +1047,37 @@ public static class LogAnalysis
                 "MissingModsException|Missing or unsupported mandatory dependencies|fml\\.common|neoforged|Duplicate Mods? (?:Found|Set)|ModLoadingException|Incompatible mods?")
             .IsMatch(haystack);
 
-        // ---- Fabric：「- modid ver requires X of mod dep, which is missing / loaded at Y」
+        // ---- Fabric：真实 Loader 文案形如
+        //   Mod 'Sodium Extra' (sodium-extra) 0.5.4+mc1.20.1 requires version 0.5.9 of mod 'Sodium' (sodium), but only the wrong version is present: 0.5.8+mc1.20.1!
+        //   Mod 'Iris' (iris) 1.6.5+mc1.20.1 requires any version of mod 'Fabric API' (fabric-api), which is missing!
+        // 同时兼容不带 Mod 'Name' (id) 包裹的简写行，以及 which is loaded at version / but only X is present 等写法。
         if (fabricContext)
         {
             foreach (Match match in Rx(
-                         @"(?m)^[\s>\[\]-]*(?<src>[\w$. -]+?)\s+(?:[\w.+-]+\s+)?requires\s+(?<req>[^,\r\n]+?)\s+of\s+(?:mod|package)\s+(?<dep>[\w$.-]+?)\s*,\s*(?:which is missing|which is loaded at version (?<actual>[\w.+-]+)|but only (?<actual2>[\w.+-]+) is \w+)")
+                         @"(?m)^[\s>\[\]-]*(?:Mod\s+)?(?:'(?<srcName>[^\r\n]+?)'\s*\((?<srcQ>[^)\r\n]+)\)|(?<src>[\w$. -]+?))\s+(?:[\w.+-]+\s+)?requires\s+(?<req>[^,\r\n]+?)\s+of\s+(?:mod\s+)?(?:'[^\r\n]+?'\s*\((?<depQ>[^)\r\n]+)\)|(?<dep>[\w$.-]+?)(?:\s*\((?<depQ2>[^)\r\n]+)\))?)\s*,\s*(?:which is missing|which is loaded at version (?<actual>[\w.+-]+)|but only the wrong version is present:\s*(?<actualWrong>[\w.+-]+)|but only (?<actual2>[\w.+-]+) is \w+)")
                          .Matches(haystack))
             {
+                string actual = FirstNonEmpty(
+                    match.Groups["actual"].Value,
+                    match.Groups["actualWrong"].Value,
+                    match.Groups["actual2"].Value).Trim();
+                string dependency = FirstNonEmpty(
+                    match.Groups["depQ"].Value,
+                    match.Groups["depQ2"].Value,
+                    match.Groups["dep"].Value).Trim();
+                bool versionMismatch = actual.Length > 0;
                 modIssues.Add(new ModDependencyIssue
                 {
-                    SourceMod = match.Groups["src"].Value.Trim(),
-                    Dependency = match.Groups["dep"].Value,
-                    RequiredVersion = match.Groups["req"].Value.Trim(),
-                    ActualVersion = FirstNonEmpty(match.Groups["actual"].Value, match.Groups["actual2"].Value),
-                    Kind = match.Groups["actual"].Success || match.Groups["actual2"].Success
-                        ? ModIssueKind.VersionMismatch
+                    // 模组显示名可能含单引号（如 Yung's Better Mineshafts），正则用惰性匹配定位到 "' (id)"，
+                    // 而 SourceMod / Dependency 取的是括号里的真实 mod id。
+                    SourceMod = FirstNonEmpty(match.Groups["srcQ"].Value, match.Groups["src"].Value).Trim(),
+                    Dependency = dependency,
+                    RequiredVersion = NormalizeFabricRequirement(match.Groups["req"].Value),
+                    ActualVersion = actual,
+                    Kind = versionMismatch
+                        ? (dependency.Equals("minecraft", StringComparison.OrdinalIgnoreCase)
+                            ? ModIssueKind.GameIncompatible
+                            : ModIssueKind.VersionMismatch)
                         : ModIssueKind.MissingDependency,
                     EvidenceLine = TrimLine(match.Value),
                     Loader = "fabric",
@@ -1131,6 +1153,34 @@ public static class LogAnalysis
                     Kind = match.Groups["dep"].Value is "minecraft"
                         ? ModIssueKind.GameIncompatible
                         : ModIssueKind.VersionMismatch,
+                    EvidenceLine = TrimLine(match.Value),
+                    Loader = "forge",
+                });
+            }
+
+            // 真实 Forge / NeoForge 日志：
+            //   Mod ID: 'jei', Requested by: 'farmersdelight', Expected range: '[9.3.0,)', Actual version: 'null'
+            // 同一区块里 Actual version 为 'null' 表示前置完全缺失，否则是已安装但版本不匹配。
+            foreach (Match match in Rx(
+                         @"(?m)^\s*Mod ID:\s*'(?<dep>[^'\r\n]+)'\s*,\s*Requested by:\s*'(?<src>[^'\r\n]+)'\s*,\s*Expected range:\s*'(?<range>[^'\r\n]*)'\s*,\s*Actual version:\s*'(?<actual>[^'\r\n]*)'")
+                         .Matches(haystack))
+            {
+                string dep = match.Groups["dep"].Value.Trim();
+                string src = match.Groups["src"].Value.Trim();
+                if (dep.Length == 0 || src.Length == 0) continue;
+
+                string range = match.Groups["range"].Value.Trim();
+                string actualRaw = match.Groups["actual"].Value.Trim();
+                bool missing = actualRaw.Length == 0 ||
+                               actualRaw.Equals("null", StringComparison.OrdinalIgnoreCase) ||
+                               actualRaw.Equals("none", StringComparison.OrdinalIgnoreCase);
+                modIssues.Add(new ModDependencyIssue
+                {
+                    SourceMod = src,
+                    Dependency = dep,
+                    RequiredVersion = range.Length == 0 ? "*" : range,
+                    ActualVersion = missing ? string.Empty : actualRaw.Trim('[', ']', ' '),
+                    Kind = missing ? ModIssueKind.MissingDependency : ModIssueKind.VersionMismatch,
                     EvidenceLine = TrimLine(match.Value),
                     Loader = "forge",
                 });
@@ -1640,6 +1690,18 @@ public static class LogAnalysis
 
     private static string FirstNonEmpty(params string[] values) =>
         values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)) ?? string.Empty;
+
+    /// <summary>Fabric 的依赖要求写法有 "version 0.5.9" / "any version" / "version 0.5.9 or later"，统一成可读文本。</summary>
+    private static string NormalizeFabricRequirement(string raw)
+    {
+        string text = (raw ?? string.Empty).Trim();
+        if (text.StartsWith("version ", StringComparison.OrdinalIgnoreCase))
+        {
+            text = text["version ".Length..].Trim();
+        }
+
+        return text.Equals("any version", StringComparison.OrdinalIgnoreCase) ? string.Empty : text;
+    }
 
     private static string FallbackText(string value) =>
         string.IsNullOrWhiteSpace(value) ? "未知" : value;

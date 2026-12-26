@@ -58,7 +58,9 @@ public class ServerManage
 
     internal static void ValidateId(string id)
     {
-        if (string.IsNullOrEmpty(id) || id.IndexOfAny(new[] { '/', '\\' }) >= 0 ||
+        // "." 会让 ServerDirectory(id) 指回 ServerRootDirectory 本身：DeleteServer(".") 会删掉全部服务器目录。
+        // 空白 id 同样没有意义；".." 已由 Contains("..") 拦截。
+        if (string.IsNullOrWhiteSpace(id) || id is "." or ".." || id.IndexOfAny(new[] { '/', '\\' }) >= 0 ||
             id.Contains("..", StringComparison.Ordinal))
         {
             throw new ArgumentException("服务器 id 非法");
@@ -2437,7 +2439,13 @@ public static class ServerBackup
                 Hot = info.Name.StartsWith(HotPrefix, StringComparison.OrdinalIgnoreCase),
             });
         }
-        result.Sort((left, right) => string.CompareOrdinal(right.Name, left.Name));
+        // 必须按创建时间倒序：热备份前缀 hot- 字典序大于冷备份 cold-，按文件名排会把所有热备份排在更新的冷备份前面，
+        // Prune 按列表下标保留最新 N 个（以及定时备份判断最新一次时间）就会误删真正最新的冷备份。
+        result.Sort((left, right) =>
+        {
+            int byTime = right.CreatedAt.CompareTo(left.CreatedAt);
+            return byTime != 0 ? byTime : string.CompareOrdinal(right.Name, left.Name);
+        });
         return result;
     }
 

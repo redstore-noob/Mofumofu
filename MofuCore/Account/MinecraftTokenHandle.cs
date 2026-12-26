@@ -1197,7 +1197,7 @@ public sealed class MicrosoftAccount
 
     /// <summary>访问令牌是否已过期（含 5 分钟提前量）。</summary>
     [JsonIgnore]
-    public bool IsExpired => DateTimeOffset.UtcNow > ExpiresAt.AddMinutes(-5);
+    public bool IsExpired => ExpiresAt == default || DateTimeOffset.UtcNow > ExpiresAt.AddMinutes(-5);
 
     public MicrosoftAccount Clone()
     {
