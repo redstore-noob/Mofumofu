@@ -1,0 +1,462 @@
+[
+  {
+    "name": "handshakeRequest",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022clientName\u0022:\u0022Mofumofu.Launcher\u0022,\u0022clientVersion\u0022:\u00221.2.3\u0022,\u0022requestedCapabilities\u0022:[\u0022read\u0022,\u0022files\u0022,\u0022future.capability\u0022]}",
+    "byteExact": true
+  },
+  {
+    "name": "handshakeResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022instanceId\u0022:\u0022survival\u0022,\u0022serverName\u0022:\u0022Survival \\u003CServer\\u003E\u0022,\u0022deploymentMode\u0022:\u0022agent\u0022,\u0022serverImplementationVersion\u0022:\u0022agent-1.0.0\u0022,\u0022capabilities\u0022:[\u0022read\u0022,\u0022console\u0022,\u0022future.capability\u0022],\u0022scopes\u0022:[\u0022read\u0022,\u0022files\u0022],\u0022serverTime\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022webSocketPath\u0022:\u0022/ws\u0022,\u0022tokenId\u0022:\u0022tok_1\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "statusResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022instanceId\u0022:\u0022survival\u0022,\u0022state\u0022:\u0022running\u0022,\u0022onlinePlayers\u0022:2,\u0022maxPlayers\u0022:20,\u0022cpuPercent\u0022:12.5,\u0022memoryUsedBytes\u0022:536870912,\u0022memoryMaxBytes\u0022:1073741824,\u0022tps\u0022:20,\u0022uptimeSeconds\u0022:3600,\u0022minecraftVersion\u0022:\u00221.21.1\u0022,\u0022motd\u0022:\u0022A Mofumofu server\u0022,\u0022observedAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "apiError",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022code\u0022:\u0022revision_conflict\u0022,\u0022message\u0022:\u0022The resource revision does not match.\u0022,\u0022details\u0022:{\u0022expectedRevision\u0022:\u0022r1\u0022,\u0022path\u0022:\u0022server.properties\u0022},\u0022requestId\u0022:\u0022req-1\u0022,\u0022operationId\u0022:\u0022op-1\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "apiErrorInvalidVersion",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022code\u0022:\u0022invalid_api_version\u0022,\u0022message\u0022:\u0022Invalid apiVersion \\u0027bad\\u0027. Expected a version in \\u0027major.minor\\u0027 form, such as \\u00271.0\\u0027.\u0022,\u0022details\u0022:{\u0022requestedVersion\u0022:\u0022bad\u0022,\u0022supportedVersion\u0022:\u00221.0\u0022}}",
+    "byteExact": true
+  },
+  {
+    "name": "apiErrorInvalidVersionNull",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022code\u0022:\u0022invalid_api_version\u0022,\u0022message\u0022:\u0022Invalid apiVersion \\u0027\\u003Cnull\\u003E\\u0027. Expected a version in \\u0027major.minor\\u0027 form, such as \\u00271.0\\u0027.\u0022,\u0022details\u0022:{\u0022requestedVersion\u0022:\u0022\u0022,\u0022supportedVersion\u0022:\u00221.0\u0022}}",
+    "byteExact": true
+  },
+  {
+    "name": "apiErrorUnsupportedVersion",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022code\u0022:\u0022unsupported_api_version\u0022,\u0022message\u0022:\u0022Protocol major version \\u00272\\u0027 is not compatible with supported major version \\u00271\\u0027 (apiVersion \\u00271.0\\u0027). Use a compatible client and server.\u0022,\u0022details\u0022:{\u0022requestedVersion\u0022:\u00222.3\u0022,\u0022requestedMajor\u0022:\u00222\u0022,\u0022supportedMajor\u0022:\u00221\u0022,\u0022supportedVersion\u0022:\u00221.0\u0022}}",
+    "byteExact": true
+  },
+  {
+    "name": "operationInfo",
+    "json": "{\u0022id\u0022:\u0022op-1\u0022,\u0022kind\u0022:\u0022backup.create\u0022,\u0022state\u0022:\u0022running\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022startedAt\u0022:\u00222026-11-22T08:00:00.1234567\u002B00:00\u0022,\u0022completedAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:42.5,\u0022message\u0022:\u0022working\u0022,\u0022metadata\u0022:{\u0022backupId\u0022:\u0022backup.zip\u0022},\u0022error\u0022:{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022code\u0022:\u0022operation_failed\u0022,\u0022message\u0022:\u0022failed\u0022}}",
+    "byteExact": true
+  },
+  {
+    "name": "operationResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022operation\u0022:{\u0022id\u0022:\u0022op-2\u0022,\u0022kind\u0022:\u0022file.delete\u0022,\u0022state\u0022:\u0022succeeded\u0022,\u0022createdAt\u0022:\u00220001-01-01T00:00:00\u002B00:00\u0022}}",
+    "byteExact": true
+  },
+  {
+    "name": "confirmationPrepareResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022confirmationId\u0022:\u0022cfm-1\u0022,\u0022action\u0022:\u0022control.start\u0022,\u0022summary\u0022:\u0022Confirm server start\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022expiresAt\u0022:\u00222026-11-22T08:01:00\u002B00:00\u0022,\u0022expiresInSeconds\u0022:60}",
+    "byteExact": true
+  },
+  {
+    "name": "confirmationExecuteRequest",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022confirmationId\u0022:\u0022cfm-1\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "confirmationExecuteResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022operation\u0022:{\u0022id\u0022:\u0022op-1\u0022,\u0022kind\u0022:\u0022control.start\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022}}",
+    "byteExact": true
+  },
+  {
+    "name": "serverEvent",
+    "json": "{\u0022eventId\u0022:\u0022evt_1\u0022,\u0022type\u0022:\u0022server.state_changed\u0022,\u0022occurredAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022message\u0022:\u0022Server state changed from offline to running.\u0022,\u0022details\u0022:{\u0022current\u0022:\u0022running\u0022,\u0022previous\u0022:\u0022offline\u0022}}",
+    "byteExact": true
+  },
+  {
+    "name": "consoleCommandRequest",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022command\u0022:\u0022say hello\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "consoleCommandResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022accepted\u0022:true,\u0022sentAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022operationId\u0022:\u0022op-3\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "consoleEntry",
+    "json": "{\u0022sequence\u0022:7,\u0022timestamp\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022level\u0022:\u0022INFO\u0022,\u0022source\u0022:\u0022minecraft\u0022,\u0022message\u0022:\u0022Done (1.234s)!\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "onlinePlayersResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022onlineCount\u0022:1,\u0022maxPlayers\u0022:20,\u0022observedAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022players\u0022:[{\u0022name\u0022:\u0022Steve\u0022,\u0022uuid\u0022:\u002200112233-4455-6677-8899-aabbccddeeff\u0022,\u0022joinedAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022onlineSeconds\u0022:120,\u0022pingMilliseconds\u0022:15,\u0022gameMode\u0022:\u0022survival\u0022}]}",
+    "byteExact": true
+  },
+  {
+    "name": "playerListResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022kind\u0022:\u0022ops\u0022,\u0022revision\u0022:\u0022pl_abc\u0022,\u0022entries\u0022:[{\u0022name\u0022:\u0022Steve\u0022,\u0022uuid\u0022:\u002200112233-4455-6677-8899-aabbccddeeff\u0022,\u0022opLevel\u0022:4,\u0022bypassesPlayerLimit\u0022:false,\u0022reason\u0022:\u0022r\u0022,\u0022source\u0022:\u0022s\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022expiresAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022}]}",
+    "byteExact": true
+  },
+  {
+    "name": "playerAddRequest",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022playerName\u0022:\u0022Steve\u0022,\u0022expectedRevision\u0022:\u0022pl_abc\u0022,\u0022opLevel\u0022:2,\u0022bypassesPlayerLimit\u0022:true,\u0022reason\u0022:\u0022trusted\u0022,\u0022expiresAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "playerRemoveRequest",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022playerName\u0022:\u0022Steve\u0022,\u0022expectedRevision\u0022:\u0022pl_abc\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "playerMutationResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022kind\u0022:\u0022whitelist\u0022,\u0022revision\u0022:\u0022pl_def\u0022,\u0022entry\u0022:{\u0022name\u0022:\u0022Alex\u0022,\u0022uuid\u0022:\u002200112233-4455-6677-8899-aabbccddeeff\u0022},\u0022removed\u0022:true}",
+    "byteExact": true
+  },
+  {
+    "name": "fileListResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022path\u0022:\u0022config\u0022,\u0022entries\u0022:[{\u0022path\u0022:\u0022config\u0022,\u0022isDirectory\u0022:true,\u0022writable\u0022:true},{\u0022path\u0022:\u0022config/server.properties\u0022,\u0022isDirectory\u0022:false,\u0022sizeBytes\u0022:1234,\u0022modifiedAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022revision\u0022:\u0022r_1\u0022,\u0022writable\u0022:true}]}",
+    "byteExact": true
+  },
+  {
+    "name": "fileContentResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022path\u0022:\u0022config/server.properties\u0022,\u0022content\u0022:\u0022motd=Hello\\n\u0022,\u0022encoding\u0022:\u0022utf-8\u0022,\u0022revision\u0022:\u0022r_1\u0022,\u0022sizeBytes\u0022:11,\u0022modifiedAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "fileWriteRequest",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022path\u0022:\u0022config/server.properties\u0022,\u0022content\u0022:\u0022motd=Hi\\n\u0022,\u0022expectedRevision\u0022:\u0022r_1\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "fileWriteResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022path\u0022:\u0022config/server.properties\u0022,\u0022revision\u0022:\u0022r_2\u0022,\u0022sizeBytes\u0022:8,\u0022modifiedAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "fileCreateRequest",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022path\u0022:\u0022config/new.txt\u0022,\u0022isDirectory\u0022:true}",
+    "byteExact": true
+  },
+  {
+    "name": "fileRenameRequest",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022path\u0022:\u0022config/old.txt\u0022,\u0022newName\u0022:\u0022new.txt\u0022,\u0022expectedRevision\u0022:\u0022r_2\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "fileMutationResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022path\u0022:\u0022config/new.txt\u0022,\u0022revision\u0022:\u0022r_3\u0022,\u0022isDirectory\u0022:false,\u0022modifiedAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "fileDeleteRequest",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022path\u0022:\u0022config/new.txt\u0022,\u0022expectedRevision\u0022:\u0022r_3\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "serverPropertiesResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022revision\u0022:\u0022p_1\u0022,\u0022restartRequired\u0022:false,\u0022properties\u0022:{\u0022max-players\u0022:\u002220\u0022,\u0022motd\u0022:\u0022Hello\u0022}}",
+    "byteExact": true
+  },
+  {
+    "name": "serverPropertiesPatchRequest",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022expectedRevision\u0022:\u0022p_1\u0022,\u0022changes\u0022:{\u0022max-players\u0022:\u002230\u0022,\u0022motd\u0022:null}}",
+    "byteExact": true
+  },
+  {
+    "name": "serverPropertiesPatchResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022revision\u0022:\u0022p_2\u0022,\u0022restartRequired\u0022:true,\u0022appliedAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022properties\u0022:{\u0022max-players\u0022:\u002230\u0022}}",
+    "byteExact": true
+  },
+  {
+    "name": "backupListResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022backups\u0022:[{\u0022id\u0022:\u0022cold-20261122-080000.zip\u0022,\u0022label\u0022:\u0022Before upgrade\u0022,\u0022description\u0022:\u0022Manual backup\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022sizeBytes\u0022:2048,\u0022sha256\u0022:\u00220123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\u0022,\u0022minecraftVersion\u0022:\u00221.21.1\u0022}]}",
+    "byteExact": true
+  },
+  {
+    "name": "backupCreateRequest",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022label\u0022:\u0022Manual\u0022,\u0022description\u0022:\u0022Before upgrade\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "backupCreateResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022backup\u0022:{\u0022id\u0022:\u0022hot-20261122-080000.zip\u0022,\u0022label\u0022:\u0022hot\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022sizeBytes\u0022:10,\u0022sha256\u0022:\u0022aa\u0022},\u0022operation\u0022:{\u0022id\u0022:\u0022op-4\u0022,\u0022kind\u0022:\u0022backup.create\u0022,\u0022state\u0022:\u0022succeeded\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022}}",
+    "byteExact": true
+  },
+  {
+    "name": "backupRestoreRequest",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022backupId\u0022:\u0022cold-20261122-080000.zip\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "backupDeleteRequest",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022backupId\u0022:\u0022cold-20261122-080000.zip\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "controlRequest",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022action\u0022:\u0022restart\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "controlResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022action\u0022:\u0022restart\u0022,\u0022operation\u0022:{\u0022id\u0022:\u0022op-5\u0022,\u0022kind\u0022:\u0022control.restart\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022}}",
+    "byteExact": true
+  },
+  {
+    "name": "tokenInfo",
+    "json": "{\u0022id\u0022:\u0022tok_1\u0022,\u0022name\u0022:\u0022launcher\u0022,\u0022isRoot\u0022:false,\u0022scopes\u0022:[\u0022read\u0022,\u0022files\u0022],\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022expiresAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "tokenListResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022tokens\u0022:[{\u0022id\u0022:\u0022tok_1\u0022,\u0022name\u0022:\u0022root\u0022,\u0022isRoot\u0022:true,\u0022scopes\u0022:[\u0022read\u0022],\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022}]}",
+    "byteExact": true
+  },
+  {
+    "name": "tokenDeriveRequest",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022name\u0022:\u0022child\u0022,\u0022scopes\u0022:[\u0022read\u0022,\u0022command\u0022],\u0022expiresAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "tokenIssuedResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022token\u0022:\u0022aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u0022,\u0022tokenInfo\u0022:{\u0022id\u0022:\u0022tok_2\u0022,\u0022name\u0022:\u0022child\u0022,\u0022isRoot\u0022:false,\u0022scopes\u0022:[\u0022read\u0022],\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022}}",
+    "byteExact": true
+  },
+  {
+    "name": "tokenRevokeRequest",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022tokenId\u0022:\u0022tok_2\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "tokenRevokeResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022tokenId\u0022:\u0022tok_2\u0022,\u0022revokedAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "tokenRotateRequest",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022tokenId\u0022:\u0022tok_2\u0022,\u0022gracePeriodSeconds\u0022:600}",
+    "byteExact": true
+  },
+  {
+    "name": "tokenRotateResponse",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022token\u0022:\u0022bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\u0022,\u0022tokenInfo\u0022:{\u0022id\u0022:\u0022tok_2\u0022,\u0022name\u0022:\u0022child\u0022,\u0022isRoot\u0022:false,\u0022scopes\u0022:[\u0022read\u0022],\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022},\u0022previousTokenExpiresAt\u0022:\u00222026-11-22T08:10:00\u002B00:00\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "tokenRotateRequestDefaultGrace",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022tokenId\u0022:\u0022tok_2\u0022,\u0022gracePeriodSeconds\u0022:300}",
+    "byteExact": true
+  },
+  {
+    "name": "statusZero",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022instanceId\u0022:\u0022\u0022,\u0022state\u0022:\u0022offline\u0022,\u0022onlinePlayers\u0022:0,\u0022maxPlayers\u0022:0,\u0022observedAt\u0022:\u00220001-01-01T00:00:00\u002B00:00\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "operationResponseZero",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022operation\u0022:{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00220001-01-01T00:00:00\u002B00:00\u0022}}",
+    "byteExact": true
+  },
+  {
+    "name": "apiErrorZero",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022code\u0022:\u0022\u0022,\u0022message\u0022:\u0022\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "resetFrameZero",
+    "json": "{\u0022type\u0022:\u0022reset\u0022,\u0022apiVersion\u0022:\u00221.0\u0022,\u0022cursor\u0022:\u0022\u0022,\u0022sentAt\u0022:\u00220001-01-01T00:00:00\u002B00:00\u0022,\u0022reason\u0022:\u0022\u0022,\u0022requiresSnapshot\u0022:true}",
+    "byteExact": true
+  },
+  {
+    "name": "fileContentResponseDefaultEncoding",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022path\u0022:\u0022\u0022,\u0022content\u0022:\u0022\u0022,\u0022encoding\u0022:\u0022\u0022,\u0022revision\u0022:\u0022\u0022,\u0022sizeBytes\u0022:0}",
+    "byteExact": true
+  },
+  {
+    "name": "propertiesPatchRequestEmpty",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022expectedRevision\u0022:\u0022r1\u0022,\u0022changes\u0022:{}}",
+    "byteExact": true
+  },
+  {
+    "name": "timestampFractional",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022instanceId\u0022:\u0022\u0022,\u0022state\u0022:\u0022offline\u0022,\u0022onlinePlayers\u0022:0,\u0022maxPlayers\u0022:0,\u0022observedAt\u0022:\u00222026-11-22T08:00:00.1234567\u002B00:00\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "timestampTrailingZero",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022instanceId\u0022:\u0022\u0022,\u0022state\u0022:\u0022offline\u0022,\u0022onlinePlayers\u0022:0,\u0022maxPlayers\u0022:0,\u0022observedAt\u0022:\u00222026-11-22T08:00:00.12\u002B00:00\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "timestampOffset",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022instanceId\u0022:\u0022\u0022,\u0022state\u0022:\u0022offline\u0022,\u0022onlinePlayers\u0022:0,\u0022maxPlayers\u0022:0,\u0022observedAt\u0022:\u00222026-11-22T16:30:45.7654321\u002B08:00\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "timestampNegativeOffset",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022instanceId\u0022:\u0022\u0022,\u0022state\u0022:\u0022offline\u0022,\u0022onlinePlayers\u0022:0,\u0022maxPlayers\u0022:0,\u0022observedAt\u0022:\u00222026-01-02T03:04:05-05:30\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "escaping",
+    "json": "{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022code\u0022:\u0022\u0022,\u0022message\u0022:\u0022\\u003C\\u003E\\u0026\\u0027\\u0022\\u002B\\u0060\\\\\\b\\f\\n\\r\\t\\u0000\\u00E9\\u2028\\u2029\\uD83D\\uDE00\\u4E16\\u754C\\u007F\u0022}",
+    "byteExact": true
+  },
+  {
+    "name": "double0_1",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:0.1}",
+    "byteExact": true
+  },
+  {
+    "name": "double1e_7",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:1E-07}",
+    "byteExact": true
+  },
+  {
+    "name": "double1e20",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:1E\u002B20}",
+    "byteExact": true
+  },
+  {
+    "name": "doubleNegative",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:-0.25}",
+    "byteExact": true
+  },
+  {
+    "name": "doubleIntegral",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:100}",
+    "byteExact": true
+  },
+  {
+    "name": "d1e_4",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:0.0001}",
+    "byteExact": true
+  },
+  {
+    "name": "d1e_5",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:1E-05}",
+    "byteExact": true
+  },
+  {
+    "name": "d1e_6",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:1E-06}",
+    "byteExact": true
+  },
+  {
+    "name": "d1e14",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:100000000000000}",
+    "byteExact": true
+  },
+  {
+    "name": "d1e15",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:1000000000000000}",
+    "byteExact": true
+  },
+  {
+    "name": "d1e16",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:10000000000000000}",
+    "byteExact": true
+  },
+  {
+    "name": "d1e17",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:1E\u002B17}",
+    "byteExact": true
+  },
+  {
+    "name": "d1e21",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:1E\u002B21}",
+    "byteExact": true
+  },
+  {
+    "name": "dSubnormal",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:1E-323}",
+    "byteExact": true
+  },
+  {
+    "name": "dMaxValue",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:1.7976931348623157E\u002B308}",
+    "byteExact": true
+  },
+  {
+    "name": "dEpsilon",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:5E-324}",
+    "byteExact": true
+  },
+  {
+    "name": "dLongFraction",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:1.2345678901234567}",
+    "byteExact": true
+  },
+  {
+    "name": "dPointThreePlus",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:0.30000000000000004}",
+    "byteExact": true
+  },
+  {
+    "name": "dLargeInteger",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:1234567890123456}",
+    "byteExact": true
+  },
+  {
+    "name": "dSmallFraction",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:123.456}",
+    "byteExact": true
+  },
+  {
+    "name": "dNegativeZero",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:-0}",
+    "byteExact": true
+  },
+  {
+    "name": "d1_5e_4",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:0.00015}",
+    "byteExact": true
+  },
+  {
+    "name": "d1_5e_5",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:1.5E-05}",
+    "byteExact": true
+  },
+  {
+    "name": "d1_5e16",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:15000000000000000}",
+    "byteExact": true
+  },
+  {
+    "name": "d1_5e17",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:1.5E\u002B17}",
+    "byteExact": true
+  },
+  {
+    "name": "dNeg1e_5",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:-1E-05}",
+    "byteExact": true
+  },
+  {
+    "name": "dNeg1e17",
+    "json": "{\u0022id\u0022:\u0022\u0022,\u0022kind\u0022:\u0022\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022progressPercent\u0022:-1E\u002B17}",
+    "byteExact": true
+  },
+  {
+    "name": "frameConsole",
+    "json": "{\u0022type\u0022:\u0022console\u0022,\u0022apiVersion\u0022:\u00221.0\u0022,\u0022cursor\u0022:\u002218\u0022,\u0022sentAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022entries\u0022:[{\u0022sequence\u0022:18,\u0022timestamp\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022level\u0022:\u0022INFO\u0022,\u0022source\u0022:\u0022minecraft\u0022,\u0022message\u0022:\u0022hello\u0022}]}",
+    "byteExact": true
+  },
+  {
+    "name": "frameEvent",
+    "json": "{\u0022type\u0022:\u0022event\u0022,\u0022apiVersion\u0022:\u00221.0\u0022,\u0022cursor\u0022:\u002219\u0022,\u0022sentAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022event\u0022:{\u0022eventId\u0022:\u0022evt_1\u0022,\u0022type\u0022:\u0022player.joined\u0022,\u0022occurredAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022message\u0022:\u0022Steve joined\u0022,\u0022details\u0022:{}}}",
+    "byteExact": true
+  },
+  {
+    "name": "frameSnapshot",
+    "json": "{\u0022type\u0022:\u0022snapshot\u0022,\u0022apiVersion\u0022:\u00221.0\u0022,\u0022cursor\u0022:\u002220\u0022,\u0022sentAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022status\u0022:{\u0022apiVersion\u0022:\u00221.0\u0022,\u0022instanceId\u0022:\u0022survival\u0022,\u0022state\u0022:\u0022running\u0022,\u0022onlinePlayers\u0022:0,\u0022maxPlayers\u0022:0,\u0022observedAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022},\u0022players\u0022:[{\u0022name\u0022:\u0022Steve\u0022}],\u0022recentConsole\u0022:[{\u0022sequence\u0022:1,\u0022timestamp\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022level\u0022:\u0022INFO\u0022,\u0022source\u0022:\u0022minecraft\u0022,\u0022message\u0022:\u0022line\u0022}],\u0022activeOperations\u0022:[{\u0022id\u0022:\u0022op-1\u0022,\u0022kind\u0022:\u0022backup.create\u0022,\u0022state\u0022:\u0022queued\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022}]}",
+    "byteExact": true
+  },
+  {
+    "name": "frameReset",
+    "json": "{\u0022type\u0022:\u0022reset\u0022,\u0022apiVersion\u0022:\u00221.0\u0022,\u0022cursor\u0022:\u002221\u0022,\u0022sentAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022reason\u0022:\u0022cache_overflow\u0022,\u0022requiresSnapshot\u0022:true}",
+    "byteExact": true
+  },
+  {
+    "name": "frameOperation",
+    "json": "{\u0022type\u0022:\u0022operation\u0022,\u0022apiVersion\u0022:\u00221.0\u0022,\u0022cursor\u0022:\u002222\u0022,\u0022sentAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022operation\u0022:{\u0022id\u0022:\u0022op-1\u0022,\u0022kind\u0022:\u0022backup.create\u0022,\u0022state\u0022:\u0022failed\u0022,\u0022createdAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022}}",
+    "byteExact": true
+  },
+  {
+    "name": "mapOrderNonSorted",
+    "json": "{\u0022eventId\u0022:\u0022evt_map\u0022,\u0022type\u0022:\u0022x\u0022,\u0022occurredAt\u0022:\u00222026-11-22T08:00:00\u002B00:00\u0022,\u0022message\u0022:\u0022m\u0022,\u0022details\u0022:{\u0022zeta\u0022:\u00221\u0022,\u0022alpha\u0022:\u00222\u0022,\u0022mid\u0022:\u00223\u0022}}",
+    "byteExact": false
+  }
+]

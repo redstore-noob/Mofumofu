@@ -194,7 +194,6 @@ func (j *Journal) drain() {
 		request := j.queue[0]
 		j.queue[0] = appendRequest{}
 		j.queue = j.queue[1:]
-		closed := j.closed
 		j.queueMu.Unlock()
 
 		err := j.append(request)
@@ -202,15 +201,6 @@ func (j *Journal) drain() {
 			request.done <- err
 		} else if err != nil && j.onError != nil {
 			j.onError(err)
-		}
-		if closed && len(j.queue) == 0 {
-			j.queueMu.Lock()
-			empty := len(j.queue) == 0
-			j.queueMu.Unlock()
-			if empty {
-				close(j.drained)
-				return
-			}
 		}
 	}
 }
@@ -291,6 +281,15 @@ func (j *Journal) Open(ctx context.Context, cursor *string, snapshotFactory func
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	// Close sets closed under queueMu and closes its subscribers after the
+	// drain loop finishes. Reading closed while holding j.mu guarantees Open
+	// either reports ErrClosed or registers a subscriber that Close will see.
+	j.queueMu.Lock()
+	closed := j.closed
+	j.queueMu.Unlock()
+	if closed {
+		return nil, ErrClosed
+	}
 	latest := formatCursor(j.latest)
 	initial := make([]protocol.WebSocketFrame, 0)
 	if cursor == nil {

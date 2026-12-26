@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"reflect"
 	"sort"
 	"strconv"
@@ -272,11 +273,7 @@ func appendJSONValue(buffer []byte, value reflect.Value) ([]byte, error) {
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 		return strconv.AppendUint(buffer, value.Uint(), 10), nil
 	case reflect.Float32, reflect.Float64:
-		encoded, err := json.Marshal(value.Interface())
-		if err != nil {
-			return nil, err
-		}
-		return append(buffer, encoded...), nil
+		return appendJSONFloat(buffer, value.Float(), value.Type().Bits())
 	case reflect.Slice:
 		if value.IsNil() {
 			return append(buffer, "null"...), nil
@@ -390,6 +387,35 @@ func appendJSONStructFields(buffer []byte, value reflect.Value) ([]byte, error) 
 		wroteField = true
 	}
 	return append(buffer, '}'), nil
+}
+
+// appendJSONFloat reproduces System.Text.Json's double formatting: shortest
+// round-trip digits, fixed notation for decimal exponents in [-4, 16], and
+// upper-case scientific notation with a signed two-digit minimum exponent
+// outside that range (for example 1E-07, 1.5E+17, 5E-324).
+func appendJSONFloat(buffer []byte, value float64, bitSize int) ([]byte, error) {
+	if math.IsNaN(value) || math.IsInf(value, 0) {
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		return append(buffer, encoded...), nil
+	}
+	scientific := strconv.FormatFloat(value, 'e', -1, bitSize)
+	index := strings.IndexByte(scientific, 'e')
+	if index < 0 {
+		return append(buffer, scientific...), nil
+	}
+	exponent, err := strconv.Atoi(scientific[index+1:])
+	if err != nil {
+		return nil, err
+	}
+	if exponent >= -4 && exponent < 17 {
+		return append(buffer, strconv.FormatFloat(value, 'f', -1, bitSize)...), nil
+	}
+	buffer = append(buffer, scientific[:index]...)
+	buffer = append(buffer, 'E')
+	return append(buffer, scientific[index+1:]...), nil
 }
 
 func appendJSONDefault(buffer []byte, fieldType reflect.Type, text string) ([]byte, error) {
