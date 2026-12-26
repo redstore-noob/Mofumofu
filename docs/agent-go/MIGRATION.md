@@ -89,9 +89,9 @@
 | 8 | GET | `/files` | query `path` → `FileListResponse` | `files` / Read | 空/省略 path 表示根；不存在 404；最多 1000 项；跳过 reparse point、受保护路径、>2 MiB 文件 |
 | 9 | GET | `/files/content` | query `path` → `FileContentResponse` | `files` / Read | 空 path 400 `invalid_path`；严格 UTF-8；>2 MiB 413；非法 UTF-8 400 `invalid_request` |
 | 10 | POST | `/files/create` | `FileCreateRequest` → `FileMutationResponse` | `files` / Write | 父目录必须存在；已存在 409；文件 `CreateNew`，不覆盖 |
-| 11 | POST | `/files/rename` | `FileRenameRequest` → `FileMutationResponse` | `files` / Write | newName 只能单 leaf，同父目录；revision 必须精确匹配；目标存在 409 |
+| 11 | POST | `/files/rename` | `FileRenameRequest` → `FileMutationResponse` | `files` / Write | newName 只能单 leaf，同父目录；文件 revision 必须精确匹配；目录允许空 revision（List 不返回目录 revision），提供时仍校验；目标存在 409 |
 | 12 | PUT | `/files/content` | `FileWriteRequest` → `FileWriteResponse` | `files` / Write | expected=`0`/空可创建；否则 revision 精确匹配；同目录临时文件原子替换 |
-| 13 | POST | `/files/delete/prepare` | `FileDeleteRequest` → `ConfirmationPrepareResponse` | `files` / Sensitive | prepare 和 execute 都校验 revision；目录递归删除非事务化 |
+| 13 | POST | `/files/delete/prepare` | `FileDeleteRequest` → `ConfirmationPrepareResponse` | `files` / Sensitive | prepare 和 execute 都校验 revision（文件精确匹配；目录空 revision 允许，提供 revision 时校验；execute 使用 prepare 时捕获的 revision）；目录递归删除非事务化 |
 | 14 | GET | `/properties` | query `apiVersion` → `ServerPropertiesResponse` | `files` / Read | 固定 `server.properties`；响应移除所有大小写变体的 `rcon.password` |
 | 15 | POST | `/properties/prepare` | `ServerPropertiesPatchRequest` → `ConfirmationPrepareResponse` | `files` / Sensitive | prepare 只校验 revision；key/value 校验延迟到 operation；禁止远程改 `rcon.password` |
 | 16 | GET | `/backups` | query `apiVersion` → `BackupListResponse` | `backup` / Sensitive | 计算并缓存 SHA-256；并发 prune 删除时跳过该项 |
@@ -255,7 +255,7 @@ javaPath, memoryMB, memoryMinMB, extraJavaArgs, autoRestart
 - 临时文件 `<name>.tmp`，完成后 rename。
 - 热备份：`save-off` → `save-all flush` → 固定等 1500ms → zip → save-on 放 finally；save-off 失败只警告并继续。
 - 冷备份不发 save 命令。
-- retention：`<ServerRootDirectory>/backup-settings.json`；默认 disabled、interval 6h、keepCount 5、keepDays 0；每次创建后 prune，最新始终保留；0 表示关闭对应限制。
+- retention：`<ServerRootDirectory>/backup-settings.json`；默认 disabled、interval 6h、keepCount 5、keepDays 0；每次创建后 prune，最新始终保留，restore 前的 prune 额外保留被恢复的源备份与本次安全备份；prune 同时删除对应 `.agent.json` 与哈希缓存；0 表示关闭对应限制。
 - Agent sidecar：`<zip>.agent.json`，≤4096 字节；label 回退为 zip basename。
 - restore：必须停止；先创建冷安全备份；安全备份失败则中止；原地覆盖解压；不删除备份中不存在的文件；**无自动 rollback、无事务 journal、不自动启动服务器**。
 - delete：不要求停止；删除 zip 和 sidecar。

@@ -140,6 +140,13 @@ func New(instanceDir, serverRoot, mcVersion string, core Core, now func() time.T
 }
 
 func (m *Manager) Create(ctx context.Context) (Info, error) {
+	return m.create(ctx)
+}
+
+// create writes one backup and prunes old ones. protected names are never pruned;
+// Restore uses it to keep both the backup being restored and the safety backup it
+// just wrote, even when the retention policy would otherwise delete them.
+func (m *Manager) create(ctx context.Context, protected ...string) (Info, error) {
 	running := m.core.IsRunning()
 	worldSavingDisabled := false
 	if running {
@@ -198,7 +205,7 @@ func (m *Manager) Create(ctx context.Context) (Info, error) {
 	if result.SizeBytes == 0 {
 		result.SizeBytes = written
 	}
-	if err := m.prune(); err != nil {
+	if err := m.prune(append([]string{name}, protected...)...); err != nil {
 		m.logger.Warn("could not prune old backups", "error", err)
 	}
 	return result, nil
@@ -326,7 +333,7 @@ func (m *Manager) Restore(ctx context.Context, id, expectedSHA string) error {
 	if m.core.IsRunning() {
 		return serverRunning()
 	}
-	if _, err := m.Create(ctx); err != nil {
+	if _, err := m.create(ctx, id); err != nil {
 		return fmt.Errorf("pre-restore safety backup failed: %w", err)
 	}
 	archive, err := zip.OpenReader(filepath.Join(m.backupsDir, id))
@@ -395,13 +402,23 @@ func (m *Manager) CurrentSettings() Settings {
 	return m.settings
 }
 
-func (m *Manager) prune() error {
+// prune deletes backups beyond the retention policy. index 0 (the newest by
+// name) and any explicitly protected names are always kept, and the sidecar
+// description and cached hash go with each deleted archive.
+func (m *Manager) prune(protected ...string) error {
 	settings := m.CurrentSettings()
 	if settings.KeepCount == 0 && settings.KeepDays == 0 {
 		return nil
 	}
+	keep := make(map[string]struct{}, len(protected)+1)
+	for _, name := range protected {
+		keep[name] = struct{}{}
+	}
 	deadline := m.now().Add(-time.Duration(settings.KeepDays) * 24 * time.Hour)
 	for index, info := range m.List() {
+		if _, ok := keep[info.Name]; ok {
+			continue
+		}
 		overCount := settings.KeepCount > 0 && index >= settings.KeepCount
 		overAge := settings.KeepDays > 0 && time.Unix(info.CreatedAt, 0).Before(deadline)
 		if index == 0 || (!overCount && !overAge) {
@@ -410,6 +427,10 @@ func (m *Manager) prune() error {
 		if err := os.Remove(info.Path); err != nil {
 			return err
 		}
+		_ = os.Remove(info.Path + ".agent.json")
+		m.hashMu.Lock()
+		delete(m.hashes, info.Name)
+		m.hashMu.Unlock()
 	}
 	return nil
 }

@@ -60,3 +60,32 @@ func TestMonitorIntentionalStopAndMissedOffline(t *testing.T) {
 		}
 	}
 }
+
+// A deliberate restart goes running -> stopping -> starting without the poll
+// necessarily observing an offline state. Crash detection must be re-armed as
+// soon as the replacement process starts, otherwise a later crash is swallowed.
+func TestMonitorDeliberateRestartRearmsCrashDetection(t *testing.T) {
+	state := server.StateRunning
+	var events []protocol.ServerEvent
+	monitor := NewMonitor(func() string { return state }, func() bool { return false },
+		func(event protocol.ServerEvent) { events = append(events, event) }, time.Now)
+	monitor.Observe()
+	monitor.NoteIntentionalStop()
+	state = server.StateStopping
+	monitor.Observe()
+	state = server.StateStarting
+	monitor.Observe()
+	state = server.StateRunning
+	monitor.Observe()
+	for _, event := range events {
+		if event.Type == protocol.EventTypeServerCrashed {
+			t.Fatalf("deliberate restart produced a crash event: %+v", events)
+		}
+	}
+	events = nil
+	state = server.StateCrashed
+	monitor.Observe()
+	if len(events) == 0 || events[0].Type != protocol.EventTypeServerCrashed {
+		t.Fatalf("crash after a deliberate restart was suppressed: %+v", events)
+	}
+}

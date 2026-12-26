@@ -323,7 +323,7 @@ func (s *Service) Rename(ctx context.Context, path, newName, expectedRevision st
 	if err != nil {
 		return Mutation{}, err
 	}
-	if err := ensureRevision(current.Revision, expectedRevision); err != nil {
+	if err := ensureMutationRevision(current, expectedRevision); err != nil {
 		return Mutation{}, err
 	}
 	if destinationInfo, err := os.Lstat(destination); err == nil {
@@ -387,21 +387,26 @@ func (s *Service) Delete(ctx context.Context, path, expectedRevision string) err
 	if err != nil {
 		return err
 	}
-	if err := ensureRevision(current.Revision, expectedRevision); err != nil {
-		return err
-	}
 	if err := s.recheck(relative, full); err != nil {
 		return err
 	}
 	if !current.IsDirectory {
+		if err := ensureRevision(current.Revision, expectedRevision); err != nil {
+			return err
+		}
 		return os.Remove(full)
 	}
-	latest, err := s.directoryRevision(ctx, relative, full)
-	if err != nil {
-		return err
-	}
-	if err := ensureRevision(latest, expectedRevision); err != nil {
-		return err
+	// A directory revision is optional because List does not advertise one and
+	// the Launcher renames/deletes folders without it; when a caller does supply
+	// one it is checked against the directory as it exists right now.
+	if expectedRevision != "" {
+		latest, err := s.directoryRevision(ctx, relative, full)
+		if err != nil {
+			return err
+		}
+		if err := ensureRevision(latest, expectedRevision); err != nil {
+			return err
+		}
 	}
 	return s.deleteDirectory(ctx, relative, full)
 }
@@ -808,6 +813,17 @@ func dotnetTicks(t time.Time) int64 {
 }
 
 func int64String(value int64) string { return fmt.Sprintf("%d", value) }
+
+// ensureMutationRevision validates the expected revision for Rename. Files
+// always require the exact revision (an empty expected revision only matches a
+// missing file); directories accept an empty expected revision because List
+// does not expose directory revisions, but still enforce one when supplied.
+func ensureMutationRevision(current Mutation, expected string) error {
+	if current.IsDirectory && expected == "" {
+		return nil
+	}
+	return ensureRevision(current.Revision, expected)
+}
 
 func ensureRevision(actual, expected string) error {
 	wanted := expected

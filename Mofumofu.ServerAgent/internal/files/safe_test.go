@@ -217,6 +217,51 @@ func TestCanceledContextDoesNotMutate(t *testing.T) {
 	}
 }
 
+// The Launcher lists directories without a revision and renames/deletes them
+// with an empty expectedRevision, while a concrete directory revision (from a
+// previous mutation) must still be enforced.
+func TestDirectoryMutationRevisionPolicy(t *testing.T) {
+	root := t.TempDir()
+	service, _ := New(root)
+	ctx := context.Background()
+	if _, err := service.Create(ctx, "folder", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Write(ctx, "folder/a.txt", "one", "0"); err != nil {
+		t.Fatal(err)
+	}
+	before, err := service.Get(ctx, "folder")
+	if err != nil {
+		t.Fatal(err)
+	}
+	renamed, err := service.Rename(ctx, "folder", "renamed", "")
+	if err != nil {
+		t.Fatalf("rename directory without revision: %v", err)
+	}
+	if !renamed.IsDirectory || renamed.Path != "renamed" || !strings.HasPrefix(renamed.Revision, "d_") {
+		t.Fatalf("renamed=%+v", renamed)
+	}
+	// A stale supplied revision is still rejected for both rename and delete.
+	_, err = service.Rename(ctx, "renamed", "other", before.Revision)
+	assertFileError(t, err, 409, "revision_conflict")
+	assertFileError(t, service.Delete(ctx, "renamed", before.Revision), 409, "revision_conflict")
+	if _, err := os.Stat(filepath.Join(root, "renamed", "a.txt")); err != nil {
+		t.Fatalf("stale revision deleted the directory: %v", err)
+	}
+	if err := service.Delete(ctx, "renamed", ""); err != nil {
+		t.Fatalf("delete directory without revision: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "renamed")); !os.IsNotExist(err) {
+		t.Fatalf("directory still exists: %v", err)
+	}
+	// Files still require their exact revision.
+	if _, err := service.Create(ctx, "plain.txt", false); err != nil {
+		t.Fatal(err)
+	}
+	_, err = service.Rename(ctx, "plain.txt", "other.txt", "")
+	assertFileError(t, err, 409, "revision_conflict")
+}
+
 func assertFileError(t *testing.T, err error, status int, code string) {
 	t.Helper()
 	var apiErr *Error

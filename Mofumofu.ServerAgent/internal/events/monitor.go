@@ -40,6 +40,15 @@ func (m *Monitor) NoteIntentionalStop() {
 	m.mu.Unlock()
 }
 
+// ClearIntentionalStop re-arms crash detection once an intentional restart or a
+// fresh manual start is under way, including when the short offline interval
+// between a stop and the next start was never observed by the one-second poll.
+func (m *Monitor) ClearIntentionalStop() {
+	m.mu.Lock()
+	m.intentionalStop = false
+	m.mu.Unlock()
+}
+
 func (m *Monitor) Run(ctx context.Context) {
 	m.Observe()
 	ticker := time.NewTicker(time.Second)
@@ -74,7 +83,10 @@ func (m *Monitor) Observe() {
 		m.crashPending = true
 		pending = append(pending, m.event(protocol.EventTypeServerCrashed, "The server process stopped unexpectedly.", nil))
 	}
-	if wasActive && current == protocol.ServerStateOffline {
+	// A deliberate stop is consumed once the server is observed offline, and a
+	// deliberate restart is consumed as soon as the replacement process starts
+	// (the offline gap between stop and start can be shorter than the poll).
+	if wasActive && (current == protocol.ServerStateOffline || current == protocol.ServerStateStarting) {
 		m.intentionalStop = false
 	}
 	if previous != current {

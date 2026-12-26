@@ -133,13 +133,62 @@ func TestRetentionAndSettingsDefaults(t *testing.T) {
 	}
 	for _, name := range []string{"hot-20260101-000000.zip", "hot-20260102-000000.zip", "hot-20260103-000000.zip"} {
 		mustWrite(t, filepath.Join(instance, "backups", name), name)
+		mustWrite(t, filepath.Join(instance, "backups", name+".agent.json"), `{"label":"`+name+`"}`)
 	}
 	if err := manager.prune(); err != nil {
 		t.Fatal(err)
 	}
 	entries, _ := os.ReadDir(filepath.Join(instance, "backups"))
-	if len(entries) != 2 || entries[0].Name() != "hot-20260102-000000.zip" || entries[1].Name() != "hot-20260103-000000.zip" {
-		t.Fatalf("retained=%v", entries)
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	want := []string{"hot-20260102-000000.zip", "hot-20260102-000000.zip.agent.json", "hot-20260103-000000.zip", "hot-20260103-000000.zip.agent.json"}
+	if strings.Join(names, ",") != strings.Join(want, ",") {
+		t.Fatalf("retained=%v want=%v", names, want)
+	}
+}
+
+// A restore first writes a safety backup, which runs the retention policy. The
+// source archive and the safety backup must never be pruned by that policy, or
+// the restore fails by deleting the very archive it is about to extract.
+func TestRestoreRetentionKeepsSourceAndSafetyBackup(t *testing.T) {
+	for _, policy := range []string{`{"enabled":true,"keepCount":1}`, `{"enabled":true,"keepCount":0,"keepDays":1}`} {
+		t.Run(policy, func(t *testing.T) {
+			root := t.TempDir()
+			instance := filepath.Join(root, "survival")
+			mustMkdir(t, filepath.Join(instance, "world"))
+			mustMkdir(t, filepath.Join(instance, "backups"))
+			mustWrite(t, filepath.Join(instance, "world", "level.dat"), "original")
+			mustWrite(t, filepath.Join(root, "backup-settings.json"), policy)
+			now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+			manager := New(instance, root, "1.21.4", &fakeCore{}, func() time.Time { return now }, nil)
+			info, err := manager.Create(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			metadata, err := manager.Metadata(info.Name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			mustWrite(t, filepath.Join(instance, "world", "level.dat"), "modified")
+			// Move past both the keepCount window and the keepDays deadline.
+			now = now.Add(72 * time.Hour)
+			if err := manager.Restore(context.Background(), info.Name, metadata.SHA256); err != nil {
+				t.Fatalf("restore under retention policy failed: %v", err)
+			}
+			payload, _ := os.ReadFile(filepath.Join(instance, "world", "level.dat"))
+			if string(payload) != "original" {
+				t.Fatalf("restored=%q", payload)
+			}
+			names := make([]string, 0, 2)
+			for _, item := range manager.List() {
+				names = append(names, item.Name)
+			}
+			if len(names) != 2 || names[0] != "cold-20261129-120000.zip" || names[1] != "cold-20261126-120000.zip" {
+				t.Fatalf("source and safety backup must both survive restore: %v", names)
+			}
+		})
 	}
 }
 

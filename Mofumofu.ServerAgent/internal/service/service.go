@@ -80,6 +80,9 @@ type Service struct {
 	probeNonces   map[string]time.Time
 	probeEventIDs map[string]struct{}
 
+	monitorMu sync.Mutex
+	monitor   *events.Monitor
+
 	eventMu        sync.Mutex
 	recentEvents   []protocol.ServerEvent
 	eventPublisher func(protocol.ServerEvent)
@@ -129,6 +132,9 @@ func (s *Service) StartMonitor(ctx context.Context) {
 	}
 	monitor := events.NewMonitor(s.supervisor.State,
 		s.supervisor.AutoRestartEnabled, s.publishEvent, s.now)
+	s.monitorMu.Lock()
+	s.monitor = monitor
+	s.monitorMu.Unlock()
 	go monitor.Run(ctx)
 	if s.config.PlayerDiffInterval > 0 {
 		go s.runPlayerDiff(ctx)
@@ -861,12 +867,17 @@ func (s *Service) PrepareFileDelete(ctx context.Context, actor audit.Actor, path
 	if err != nil {
 		return protocol.ConfirmationPrepareResponse{}, err
 	}
-	wanted := expectedRevision
-	if wanted == "" {
-		wanted = files.MissingRevision
-	}
-	if current.Revision != wanted {
-		return protocol.ConfirmationPrepareResponse{}, &files.Error{Status: 409, Code: protocol.CodeRevisionConflict, Message: "The resource revision does not match.", Details: map[string]string{"expectedRevision": wanted}}
+	// Files always carry a revision. Directories only do so in mutation
+	// responses; List reports none, so the Launcher deletes folders with an empty
+	// expectedRevision. Enforce a directory revision when one is supplied.
+	if expectedRevision != "" || !current.IsDirectory {
+		wanted := expectedRevision
+		if wanted == "" {
+			wanted = files.MissingRevision
+		}
+		if current.Revision != wanted {
+			return protocol.ConfirmationPrepareResponse{}, &files.Error{Status: 409, Code: protocol.CodeRevisionConflict, Message: "The resource revision does not match.", Details: map[string]string{"expectedRevision": wanted}}
+		}
 	}
 	if s.audit == nil {
 		return protocol.ConfirmationPrepareResponse{}, audit.ErrUnavailable
@@ -1122,6 +1133,7 @@ func (s *Service) PrepareControl(ctx context.Context, actor audit.Actor, action 
 							if isRunning {
 								return operations.Completion{}, &server.Error{Status: 409, Code: protocol.CodeServerRunning, Message: "The server started before the confirmed operation executed."}
 							}
+							s.ClearIntentionalStop()
 							if err := s.supervisor.Start(operationCtx); err != nil {
 								return operations.Completion{}, err
 							}
@@ -1136,6 +1148,9 @@ func (s *Service) PrepareControl(ctx context.Context, actor audit.Actor, action 
 							if err := s.supervisor.Restart(operationCtx); err != nil {
 								return operations.Completion{}, err
 							}
+							// The deliberate stop has been consumed by the restart; re-arm
+							// crash detection even if the offline gap was never observed.
+							s.ClearIntentionalStop()
 							s.NotifyServerStarted()
 						} else if err := s.supervisor.Stop(operationCtx, action == protocol.ControlActionKill); err != nil {
 							return operations.Completion{}, err
@@ -1242,13 +1257,36 @@ func filesNotReady() error {
 	return &files.Error{Status: 403, Code: protocol.CodeCapabilityNotSupported, Message: "This capability is not supported by the current Agent backend."}
 }
 
+// NoteIntentionalStop tells both the supervisor (to cancel auto-restart) and the
+// event monitor that the next running -> offline transition is user-requested
+// and must not be reported as a crash.
 func (s *Service) NoteIntentionalStop() {
+	s.monitorMu.Lock()
+	monitor := s.monitor
+	s.monitorMu.Unlock()
+	if monitor != nil {
+		monitor.NoteIntentionalStop()
+	}
 	if s.supervisor != nil {
 		s.supervisor.NoteIntentionalStop()
 	}
 }
 
+// ClearIntentionalStop re-arms crash detection once a deliberate restart or a
+// fresh start is in progress.
+func (s *Service) ClearIntentionalStop() {
+	s.monitorMu.Lock()
+	monitor := s.monitor
+	s.monitorMu.Unlock()
+	if monitor != nil {
+		monitor.ClearIntentionalStop()
+	}
+}
+
 func (s *Service) Shutdown(ctx context.Context, timeout time.Duration) {
+	// An Agent shutdown stops the managed server on purpose; do not persist a
+	// server.crashed event for it.
+	s.NoteIntentionalStop()
 	if s.supervisor != nil {
 		s.supervisor.Shutdown(ctx, timeout)
 	}
