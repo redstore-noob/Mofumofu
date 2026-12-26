@@ -292,6 +292,9 @@ public sealed class Round3E2eLaunchTests : IDisposable
         Assert.True(first.StoppedManually);
         Assert.True(first.HasExited);
         Assert.NotEqual(int.MinValue, exitCode);
+        // 手动停止不是应用崩溃：即使强杀产生非零退出码，也不能归类为 ApplicationError。
+        Assert.Equal(LaunchExitKind.Normal, first.ExitKind);
+        Assert.False(LaunchExitClassifier.IsAbnormal(first.ExitKind));
         Assert.False(GameLaunch.Shared.IsGameRunning);
 
         // 退出监视器释放实例锁后，同一个实例必须能再次启动。
@@ -301,6 +304,69 @@ public sealed class Round3E2eLaunchTests : IDisposable
         Assert.Equal(0, await second.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(60)));
         Assert.Equal(LaunchExitKind.Normal, second.ExitKind);
         Assert.False(GameLaunch.Shared.IsGameRunning);
+    }
+
+    // ── 包装进程下的真实游戏进程识别（javapath / 包装命令场景）───────────────────
+
+    [Fact]
+    public async Task Launch_exposes_java_descendant_spawned_by_wrapper_as_game_process_and_manual_stop_is_normal()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new LaunchFixture(Path.Combine(_root, "process-identity"));
+        // 根进程是 cmd.exe（模拟 javapath/包装命令这一层转发进程）；批处理再拉起真正的 java.exe
+        // 子进程（这里用复制为 java.exe 的 ping 作为长时间运行的真实后代）。
+        string javaClonePath = Path.Combine(fixture.GameDirectory, "java.exe");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "ping.exe"), javaClonePath, overwrite: true);
+        string wrapperScript = Path.Combine(fixture.GameDirectory, "spawn-java.cmd");
+        await File.WriteAllTextAsync(wrapperScript,
+            "@echo off\r\n\"" + javaClonePath + "\" -n 30 127.0.0.1 >nul\r\nexit /b 0\r\n",
+            new UTF8Encoding(false));
+        string cmdPath = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        string wrapperCommand = "\"" + cmdPath + "\" /d /c spawn-java.cmd %command%";
+
+        var logs = new ConcurrentQueue<string>();
+        MinecraftLaunchOptions options = fixture.CreateOptions(
+            logs, new ConcurrentQueue<(string, bool)>(), Guid.NewGuid().ToString("D"), "token");
+        options.WrapperCommand = wrapperCommand;
+
+        MinecraftLaunchResult result = await GameLaunch.Shared.LaunchAsync(options);
+        try
+        {
+            Assert.True(result.IsRunning);
+            Assert.False(result.HasExited);
+            // Process/Pid 必须指向真正承载游戏的 java 后代，而不是 MainWindowHandle 恒为 0 的转发进程。
+            Assert.NotEqual(result.RootProcess.Id, result.Process.Id);
+            Assert.Equal(result.Process.Id, result.Pid);
+            Assert.Equal("cmd", result.RootProcess.ProcessName, ignoreCase: true);
+            Assert.Equal("java", result.Process.ProcessName, ignoreCase: true);
+            Assert.False(result.Process.HasExited);
+            Assert.False(result.RootProcess.HasExited);
+            string expectedLog = $"Java 进程已启动，包装进程 ID：{result.RootProcess.Id}；实际游戏进程 ID：{result.Process.Id}。";
+            Assert.Contains(logs, line => line == expectedLog);
+
+            // 手动停止仍须终止整棵进程树，并按用户主动停止分类（不能是 ApplicationError）。
+            Assert.True(GameLaunch.Shared.TryStopGame());
+            int exitCode = await result.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
+            await result.Process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.NotEqual(int.MinValue, exitCode);
+            Assert.True(result.StoppedManually);
+            Assert.True(result.HasExited);
+            Assert.Equal(LaunchExitKind.Normal, result.ExitKind);
+            Assert.False(LaunchExitClassifier.IsAbnormal(result.ExitKind));
+            Assert.False(result.IsRunning);
+            Assert.False(GameLaunch.Shared.IsGameRunning);
+        }
+        finally
+        {
+            if (GameLaunch.Shared.IsGameRunning)
+            {
+                GameLaunch.Shared.TryStopGame();
+            }
+        }
     }
 
     // ── 日志文件：真实追加写入、脱敏与换行转义 ─────────────────────────────────

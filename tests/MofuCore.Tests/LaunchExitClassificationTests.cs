@@ -108,6 +108,20 @@ public sealed class LaunchExitClassificationTests
         Assert.False(LaunchExitClassifier.HasApplicationErrorMarker("just a normal line"));
     }
 
+    [Theory]
+    [InlineData(1, "")]
+    [InlineData(137, "Killed")]
+    [InlineData(0, "Crash report saved to crash-reports")]
+    [InlineData(1, "Error occurred during initialization of VM")]
+    public void Manual_stop_is_normal_even_with_nonzero_exit_code_or_crash_markers(int exitCode, string logLine)
+    {
+        // 用户在游戏运行中点击「停止游戏」会强制结束整棵进程树：Windows 上通常得到 exit 1，Unix 上可能得到 137，
+        // 进程输出还可能残留崩溃/中断标记。这是用户主动操作，不是应用崩溃，不能归为 ApplicationError。
+        Assert.Equal(LaunchExitKind.Normal, LaunchExitClassifier.Classify(exitCode, logLine, unixLike: true, stoppedManually: true));
+        Assert.Equal(LaunchExitKind.Normal, LaunchExitClassifier.Classify(exitCode, new[] { logLine }, unixLike: false, stoppedManually: true));
+        Assert.False(LaunchExitClassifier.IsAbnormal(LaunchExitKind.Normal));
+    }
+
     [Fact]
     public void Log_analysis_reports_generic_jvm_init_failure_for_hmcl_markers()
     {

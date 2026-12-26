@@ -3,7 +3,7 @@ namespace MofuCore.Launch;
 /// <summary>游戏进程退出类型，语义对齐 HMCL <c>ProcessListener.ExitType</c>。</summary>
 public enum LaunchExitKind
 {
-    /// <summary>正常退出（退出码 0，且日志没有崩溃标记）。</summary>
+    /// <summary>正常退出（退出码 0，且日志没有崩溃标记）；用户手动停止也归入此类，由 <c>StoppedManually</c> 保留原因。</summary>
     Normal,
 
     /// <summary>应用层异常退出：非零退出码，或退出码为 0 但日志出现崩溃标记（LaunchWrapper 会吞掉异常后正常退出）。</summary>
@@ -48,8 +48,17 @@ public static class LaunchExitClassifier
     /// <param name="exitCode">游戏进程退出码。</param>
     /// <param name="logText">进程输出（可包含本监听器缓存的最近若干行）。</param>
     /// <param name="unixLike">是否类 Unix 平台；null 时按当前系统判断（Windows 上 137 不当作 SIGKILL）。</param>
-    public static LaunchExitKind Classify(int exitCode, string? logText, bool? unixLike = null)
+    /// <param name="stoppedManually">
+    /// 是否是用户主动停止（强制结束进程树）。手动停止会留下非零退出码，部分启动器还会打印崩溃/中断标记，
+    /// 但它不是应用崩溃：优先判为 <see cref="LaunchExitKind.Normal"/>，不触发崩溃诊断弹窗。
+    /// </param>
+    public static LaunchExitKind Classify(int exitCode, string? logText, bool? unixLike = null, bool stoppedManually = false)
     {
+        if (stoppedManually)
+        {
+            return LaunchExitKind.Normal;
+        }
+
         bool isUnixLike = unixLike ?? !OperatingSystem.IsWindows();
 
         if (exitCode != 0 && ContainsAny(logText, JvmErrorMarkers))
@@ -68,12 +77,13 @@ public static class LaunchExitClassifier
     }
 
     /// <summary>按行分类；空行与 null 会被忽略。</summary>
-    public static LaunchExitKind Classify(int exitCode, IEnumerable<string?>? lines, bool? unixLike = null)
+    public static LaunchExitKind Classify(int exitCode, IEnumerable<string?>? lines, bool? unixLike = null,
+        bool stoppedManually = false)
     {
         string text = lines is null
             ? string.Empty
             : string.Join('\n', lines.Where(line => !string.IsNullOrEmpty(line)));
-        return Classify(exitCode, text, unixLike);
+        return Classify(exitCode, text, unixLike, stoppedManually);
     }
 
     /// <summary>退出类型是否意味着启动流程不应报告“正常退出”。</summary>

@@ -50,6 +50,35 @@ public sealed class MinecraftLaunchResultTests
         Assert.Contains("Error occurred during initialization of VM", result.CapturedOutput);
     }
 
+    [Fact]
+    public async Task Manual_stop_is_classified_as_normal_not_application_error()
+    {
+        // 真实子进程先输出崩溃标记并保持运行，再模拟用户点击「停止游戏」强制结束进程树。
+        // 即使退出码非零且输出里有崩溃标记，StoppedManually 也必须把它归为 Normal。
+        MinecraftLaunchResult result = Start(OperatingSystem.IsWindows()
+            ? "echo Crash report saved to crash-reports & ping -n 30 127.0.0.1 >nul & exit /b 1"
+            : "echo 'Crash report saved to crash-reports'; sleep 30; exit 1");
+        DateTime deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!result.CapturedOutput.Contains("Crash report saved to", StringComparison.Ordinal) && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50);
+        }
+        Assert.Contains("Crash report saved to", result.CapturedOutput);
+        Assert.True(result.IsRunning);
+
+        result.Kill();
+        int exitCode = await result.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.True(result.StoppedManually);
+        Assert.Equal(LaunchExitKind.Normal, result.ExitKind);
+        Assert.False(LaunchExitClassifier.IsAbnormal(result.ExitKind));
+        // 非零退出码仍如实保留供诊断/日志使用，只是不再被当成应用崩溃。
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.NotEqual(0, exitCode);
+        }
+    }
+
     private static MinecraftLaunchResult Start(string command)
     {
         ProcessStartInfo startInfo = new(OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh")

@@ -389,7 +389,7 @@ public class GameLaunch
         IReadOnlyList<string> arguments,
         int? requiredJavaMajorVersion)
     {
-        (string program, IReadOnlyList<string> programArguments) = BuildProcessCommand(
+        (string program, IReadOnlyList<string> programArguments, bool usedWrapper) = BuildProcessCommand(
             javaExecutable, arguments, options.WrapperCommand, options.LogCallback);
 
         ProcessStartInfo startInfo = new(program)
@@ -434,17 +434,26 @@ public class GameLaunch
             throw new MinecraftLaunchException("Java 进程未能启动：" + e.Message, e);
         }
 
-        ProcessPriority.Apply(process, options.ProcessPriority, options.LogCallback);
-
         MinecraftLaunchResult result = new(process, profile.Id, options.Account!.Username, requiredJavaMajorVersion,
             nativeDirectory);
+        // 先接上输出管道与退出监视，再去识别真实游戏进程：包装命令下的假 Java/极快失败进程可能在识别期间就退出，
+        // 若等识别完再挂事件就会丢输出。
         result.AttachOutput(options.GameOutputCallback);
         result.StartExitMonitor();
-        options.LogCallback?.Invoke($"Java 进程已启动，进程 ID：{process.Id}。");
+
+        // 通过包装命令或系统 javapath stub 启动时，直接子进程只负责转发；真正承载游戏窗口的是
+        // 进程树里的后代进程。解析出真实游戏进程，避免窗口检测/外部探针盯着 MainWindowHandle 恒为 0 的 stub。
+        Process gameProcess = GameProcessResolver.ResolveGameProcess(
+            process, program, usedWrapper, options.LogCallback);
+        result.SetGameProcess(gameProcess);
+        ProcessPriority.Apply(gameProcess, options.ProcessPriority, options.LogCallback);
+        options.LogCallback?.Invoke(gameProcess.Id == process.Id
+            ? $"Java 进程已启动，进程 ID：{process.Id}。"
+            : $"Java 进程已启动，包装进程 ID：{process.Id}；实际游戏进程 ID：{gameProcess.Id}。");
         return result;
     }
 
-    private static (string Program, IReadOnlyList<string> Arguments) BuildProcessCommand(
+    private static (string Program, IReadOnlyList<string> Arguments, bool UsedWrapper) BuildProcessCommand(
         string javaExecutable,
         IReadOnlyList<string> arguments,
         string wrapperCommand,
@@ -453,7 +462,7 @@ public class GameLaunch
         List<string> wrapper = TokenizeWrapperCommand(wrapperCommand ?? string.Empty, log);
         if (wrapper.Count == 0)
         {
-            return (javaExecutable, arguments);
+            return (javaExecutable, arguments, false);
         }
 
         int placeholders = wrapper.Count(part => string.Equals(part, "%command%", StringComparison.Ordinal));
@@ -465,7 +474,7 @@ public class GameLaunch
         if (placeholders == 0)
         {
             log?.Invoke("包装命令缺少 %command% 占位，已忽略该设置。");
-            return (javaExecutable, arguments);
+            return (javaExecutable, arguments, false);
         }
 
         List<string> expanded = [];
@@ -483,7 +492,7 @@ public class GameLaunch
 
         string program = expanded[0];
         ValidateWrapperProgram(program);
-        return (program, expanded.Skip(1).ToList());
+        return (program, expanded.Skip(1).ToList(), true);
     }
 
     private static List<string> TokenizeWrapperCommand(string command, Action<string>? log)
@@ -977,21 +986,51 @@ public sealed class MinecraftLaunchResult
         }
     }
 
+    private readonly Process _rootProcess;
+    private volatile bool _stoppedManually;
+
     internal MinecraftLaunchResult(
         Process process,
         string versionId,
         string username,
         int? requiredJavaMajorVersion,
         string nativeDirectory)
+        : this(process, process, versionId, username, requiredJavaMajorVersion, nativeDirectory)
     {
-        Process = process;
+    }
+
+    internal MinecraftLaunchResult(
+        Process rootProcess,
+        Process gameProcess,
+        string versionId,
+        string username,
+        int? requiredJavaMajorVersion,
+        string nativeDirectory)
+    {
+        _rootProcess = rootProcess;
+        Process = gameProcess;
         VersionId = versionId;
         Username = username;
         RequiredJavaMajorVersion = requiredJavaMajorVersion;
         NativeDirectory = nativeDirectory;
     }
 
-    public Process Process { get; }
+    /// <summary>
+    /// 真实游戏进程。直接启动时与 <see cref="RootProcess"/> 相同；通过系统 javapath stub 或包装命令启动时，
+    /// 指向进程树中实际承载游戏窗口的 Java 进程（无法可靠识别时回退为启动器直接拉起的进程）。
+    /// 窗口检测应读取它的 <see cref="System.Diagnostics.Process.MainWindowHandle"/>，而不是被包装 stub 的 0 句柄误导。
+    /// </summary>
+    public Process Process { get; private set; }
+
+    /// <summary>启动器直接拉起的根进程：可能是包装器或 javapath stub，负责持有标准输出管道与退出等待。</summary>
+    public Process RootProcess => _rootProcess;
+
+    /// <summary>在真实游戏进程识别完成后更新 <see cref="Process"/>（由 <see cref="GameLaunch"/> 调用）。</summary>
+    internal void SetGameProcess(Process gameProcess)
+    {
+        ArgumentNullException.ThrowIfNull(gameProcess);
+        Process = gameProcess;
+    }
 
     public string VersionId { get; }
 
@@ -1001,13 +1040,19 @@ public sealed class MinecraftLaunchResult
 
     public string NativeDirectory { get; }
 
-    public bool StoppedManually { get; set; }
+    /// <summary>是否由用户主动停止（停止游戏 / 取消启动）；为 true 时退出类型固定为 <see cref="LaunchExitKind.Normal"/>，不再按崩溃处理。</summary>
+    public bool StoppedManually
+    {
+        get => _stoppedManually;
+        set => _stoppedManually = value;
+    }
 
     public int ExitCode { get; private set; } = int.MinValue;
 
     /// <summary>
     /// 退出类型：在 <see cref="WaitForExitAsync"/> 完成前根据退出码与进程输出计算。
-    /// 即使退出码为 0，只要日志出现崩溃标记也会被判为 <see cref="LaunchExitKind.ApplicationError"/>。
+    /// 即使退出码为 0，只要日志出现崩溃标记也会被判为 <see cref="LaunchExitKind.ApplicationError"/>；
+    /// 但 <see cref="StoppedManually"/> 为 true 时始终为 <see cref="LaunchExitKind.Normal"/>。
     /// </summary>
     public LaunchExitKind ExitKind { get; private set; } = LaunchExitKind.Normal;
 
@@ -1025,27 +1070,43 @@ public sealed class MinecraftLaunchResult
 
     public bool HasExited => _exit.Task.IsCompleted;
 
-    public bool IsRunning => !HasExited && !Process.HasExited;
+    public bool IsRunning => !HasExited && !_rootProcess.HasExited;
 
     public int Pid => Process.Id;
 
     public Task<int> WaitForExitAsync() => _exit.Task;
 
+    /// <summary>手动停止游戏（同时结束包装器/子进程整棵树）；退出会被归类为主动停止而不是应用崩溃。</summary>
     public void Kill()
     {
         StoppedManually = true;
-        ProcessPriority.ForceKillTree(Process);
+        // 正常情况根进程仍在运行，按根进程树杀可以覆盖包装器与真实游戏进程；
+        // 若包装器已先行退出（真实游戏进程被托孤），则改为直接结束已解析出的游戏进程树。
+        Process target = _rootProcess;
+        try
+        {
+            if (!ReferenceEquals(Process, _rootProcess) && _rootProcess.HasExited)
+            {
+                target = Process;
+            }
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            target = Process;
+        }
+
+        ProcessPriority.ForceKillTree(target);
     }
 
     internal void AttachOutput(Action<string, bool>? callback)
     {
         // 没有回调也要持续排空管道并捕获退出信号，避免子进程写满缓冲区阻塞；
         // 回调为空只是不向 UI 转发。
-        Process.OutputDataReceived += (_, e) => HandleOutputLine(e.Data, false, callback);
-        Process.ErrorDataReceived += (_, e) => HandleOutputLine(e.Data, true, callback);
+        _rootProcess.OutputDataReceived += (_, e) => HandleOutputLine(e.Data, false, callback);
+        _rootProcess.ErrorDataReceived += (_, e) => HandleOutputLine(e.Data, true, callback);
 
-        Process.BeginOutputReadLine();
-        Process.BeginErrorReadLine();
+        _rootProcess.BeginOutputReadLine();
+        _rootProcess.BeginErrorReadLine();
     }
 
     private void HandleOutputLine(string? line, bool isError, Action<string, bool>? callback)
@@ -1082,16 +1143,18 @@ public sealed class MinecraftLaunchResult
             int exitCode = -1;
             try
             {
-                await Process.WaitForExitAsync().ConfigureAwait(false);
+                // 始终等待启动器直接拉起的根进程：包装器/javapath stub 会等待真实游戏进程结束后再返回，
+                // 标准输出管道与退出码也绑定在根进程上；Process 仅用于窗口/游戏进程识别。
+                await _rootProcess.WaitForExitAsync().ConfigureAwait(false);
                 // 等待异步输出事件处理完成，否则崩溃标记可能还没进入捕获队列。
                 try
                 {
-                    Process.WaitForExit();
+                    _rootProcess.WaitForExit();
                 }
                 catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
                 {
                 }
-                exitCode = Process.ExitCode;
+                exitCode = _rootProcess.ExitCode;
             }
             catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
             {
@@ -1119,7 +1182,7 @@ public sealed class MinecraftLaunchResult
                     // 最近输出 + 全部退出信号行；分类只做子串匹配，顺序无关。
                     output = string.Join('\n', _exitSignalLines.Concat(_recentOutput));
                 }
-                ExitKind = LaunchExitClassifier.Classify(exitCode, output);
+                ExitKind = LaunchExitClassifier.Classify(exitCode, output, stoppedManually: StoppedManually);
                 ExitCode = exitCode;
                 _exit.TrySetResult(exitCode);
             }
