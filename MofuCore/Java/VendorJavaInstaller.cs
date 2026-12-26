@@ -427,7 +427,7 @@ public sealed class VendorJavaInstaller
             runtimeDirectory, $"java-{vendorKey}-{candidate.MajorVersion}");
 
         var vendorDisplay = candidate.VendorName;
-        var extension = GetArchiveExtension(candidate.Vendor);
+        var extension = ResolveArchiveExtension(candidate.DownloadUrl, candidate.Vendor);
         // 下载暂存放在 runtime 目录内：与解压 / 安装目录同分区（分卷移动不受 %TEMP% 跨盘影响），
         // 也避免受限环境下无法写入系统临时目录。无论成败都会在 finally 中删除。
         var temporaryArchive = Path.Combine(
@@ -568,8 +568,28 @@ public sealed class VendorJavaInstaller
         }
     }
 
-    private static string GetArchiveExtension(VendorJavaKind vendor) =>
-        OperatingSystem.IsWindows() ? "zip" : "tar.gz";
+    /// <summary>
+    /// 安装包类型以实际下载地址为准而不是宿主系统：Zulu / Temurin 的下载链接本身带 .zip / .tar.gz，
+    /// 测试夹具、镜像或跨平台下载源可能提供与宿主不同的归档格式，按宿主猜测会把 ZIP 当 tar.gz 解压。
+    /// 链接没有可识别后缀时才回退到当前系统的默认格式。
+    /// </summary>
+    internal static string ResolveArchiveExtension(string? downloadUrl, VendorJavaKind vendor)
+    {
+        var fallback = OperatingSystem.IsWindows() ? "zip" : "tar.gz";
+        if (string.IsNullOrWhiteSpace(downloadUrl) ||
+            !Uri.TryCreate(downloadUrl, UriKind.Absolute, out var uri))
+        {
+            return fallback;
+        }
+
+        var path = uri.AbsolutePath;
+        if (path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            return "zip";
+        if (path.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) ||
+            path.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase))
+            return "tar.gz";
+        return fallback;
+    }
 
     private static async Task DownloadAsync(
         string url,

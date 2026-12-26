@@ -812,6 +812,16 @@ public sealed class JavaDistributionTests : IDisposable
         Assert.Equal(5, down.Requests.Count);
     }
 
+    [Theory]
+    [InlineData("https://cdn.azul.com/zulu/bin/zulu21.0.5-ca-jdk21.0.5-win_x64.zip", "zip")]
+    [InlineData("https://cdn.azul.com/zulu/bin/zulu21.0.5-ca-jdk21.0.5-linux_x64.tar.gz", "tar.gz")]
+    [InlineData("https://cdn.azul.com/zulu/bin/zulu21.0.5-ca-jdk21.0.5-linux_x64.tgz", "tar.gz")]
+    [InlineData("https://cdn.azul.com/zulu/bin/zulu21.0.5-ca-jdk21.0.5-win_x64.zip?token=abc", "zip")]
+    public void Vendor_archive_extension_follows_download_url(string url, string expected)
+    {
+        Assert.Equal(expected, VendorJavaInstaller.ResolveArchiveExtension(url, VendorJavaKind.Zulu));
+    }
+
     [Fact]
     public async Task Vendor_offline_query_without_cache_fails_explicitly_and_never_hits_network()
     {
