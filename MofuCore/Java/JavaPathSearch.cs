@@ -630,7 +630,12 @@ public class JavaPathSearch
             StandardErrorEncoding = Encoding.UTF8,
             StandardOutputEncoding = Encoding.UTF8,
         };
+        return await RunProcessOutputAsync(startInfo, cancellationToken).ConfigureAwait(false);
+    }
 
+    /// <summary>启动进程并返回 stderr + stdout；超时强杀整棵进程树。测试接缝：允许传入任意可执行文件。</summary>
+    internal static async Task<string?> RunProcessOutputAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken)
+    {
         using Process process = new() { StartInfo = startInfo };
         try
         {
@@ -646,10 +651,17 @@ public class JavaPathSearch
 
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(DetectTimeout);
+        // 必须在等待退出之前就开始读取重定向的 stdout/stderr：先 WaitForExit 再读流时，
+        // 只要子进程输出超过管道缓冲区（约 4 KB）就会阻塞在写管道上永远不退出，
+        // 探测只能等到超时把进程杀掉并返回 null（包装脚本 / 打印大量属性的 java 会触发）。
+        Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync();
+        Task<string> stderrTask = process.StandardError.ReadToEndAsync();
         try
         {
-            // 先等待退出（超时则强杀）再读流，避免同步读取永久阻塞
             await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+            string stderr = await stderrTask.WaitAsync(timeout.Token).ConfigureAwait(false);
+            string stdout = await stdoutTask.WaitAsync(timeout.Token).ConfigureAwait(false);
+            return stderr + "\n" + stdout;
         }
         catch (OperationCanceledException)
         {
@@ -664,15 +676,16 @@ public class JavaPathSearch
             cancellationToken.ThrowIfCancellationRequested();
             return null;
         }
-
-        try
-        {
-            string stderr = await process.StandardError.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-            string stdout = await process.StandardOutput.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-            return stderr + "\n" + stdout;
-        }
         catch (Exception)
         {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch
+            {
+            }
+
             return null;
         }
     }

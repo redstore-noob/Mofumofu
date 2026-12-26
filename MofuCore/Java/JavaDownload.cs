@@ -415,6 +415,16 @@ public class JavaDownload
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
+                // 只把带有效安装标记（且标记列出的文件都在）的目录当作已安装运行时：
+                // 安装中断 / 被手工拷一半 / 备份残留的目录即使碰巧有 java 可执行文件也不能算
+                // 「已安装」，否则会被自动选作启动用 Java 或展示成可用运行时。
+                string componentName = Path.GetFileName(componentDirectory);
+                string platformName = Path.GetFileName(platformDirectory);
+                if (!HasValidInstallMarker(platformDirectory, componentName, platformName))
+                {
+                    continue;
+                }
+
                 string? javaPath = JavaPathSearch.FindJavaExecutableInDirectory(platformDirectory);
                 if (javaPath is null)
                 {
@@ -876,6 +886,50 @@ public class JavaDownload
         };
         string json = JsonSerializer.Serialize(marker, JsonOptions);
         File.WriteAllText(Path.Combine(stagingRoot, MarkerFileName), json, new UTF8Encoding(false));
+    }
+
+    /// <summary>安装标记必须存在、可解析、组件 / 平台与目录名一致，且标记列出的每个文件都还在目录内。</summary>
+    private static bool HasValidInstallMarker(string platformDirectory, string component, string platform)
+    {
+        try
+        {
+            string markerPath = Path.Combine(platformDirectory, MarkerFileName);
+            if (!File.Exists(markerPath))
+            {
+                return false;
+            }
+
+            RuntimeInstallMarker? marker = JsonSerializer.Deserialize<RuntimeInstallMarker>(
+                File.ReadAllText(markerPath, Encoding.UTF8), JsonOptions);
+            if (marker is null || marker.Files is null || marker.Files.Count == 0 ||
+                !string.Equals(marker.Component, component, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(marker.Platform, platform, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            foreach (string relativePath in marker.Files)
+            {
+                if (string.IsNullOrWhiteSpace(relativePath))
+                {
+                    return false;
+                }
+
+                string target = ResolveTargetPath(platformDirectory, relativePath);
+                if (!File.Exists(target))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException
+                                      or InvalidDataException or InvalidOperationException or ArgumentException
+                                      or NotSupportedException)
+        {
+            return false;
+        }
     }
 
     private static void CommitStaging(
