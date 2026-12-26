@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 using MofuCore.Config;
+using MofuCore.Download.Atomic;
 using MofuCore.Download.ModpackFormats;
 using MofuCore.Download.Modrinth;
 
@@ -265,9 +266,15 @@ public static class MultiMcModpackInstall
                 result.Warnings.Add("已按选项跳过加载器安装，实例将只包含覆盖文件。");
             }
 
+            // 经原子事务合并进最终实例目录：先写入同卷事务暂存目录并做冲突/越界预检，
+            // 任一文件替换失败都会恢复已被覆盖的旧文件、删除本次新增内容，避免已有实例停在半覆盖状态。
             Report("写入实例");
-            Directory.CreateDirectory(finalDirectory);
-            CopyDirectory(stagingRoot, finalDirectory);
+            using (AtomicInstallTransaction merge = await AtomicInstallTransaction.BeginAsync(finalDirectory, cancellationToken).ConfigureAwait(false))
+            {
+                CopyDirectory(stagingRoot, merge.StagingDirectory);
+                cancellationToken.ThrowIfCancellationRequested();
+                merge.Commit();
+            }
             payloadCommitted = true;
             completedSteps++;
             Report("写入实例");
@@ -276,8 +283,9 @@ public static class MultiMcModpackInstall
             options.Log?.Invoke($"MultiMC/Prism 实例包已导入为实例 {instanceName}（Minecraft {gameVersion}，{loaderName}）。");
             return result;
         }
-        catch (Exception error) when (error is not OperationCanceledException)
+        catch (Exception)
         {
+            // 包括取消在内：新实例若已由加载器建出目录但载荷尚未提交成功，整目录清理，避免留下不完整实例。
             if (!payloadCommitted && !instanceExisted)
             {
                 TryDeleteDirectory(finalDirectory);

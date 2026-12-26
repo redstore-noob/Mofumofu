@@ -161,6 +161,8 @@ public sealed class ModrinthResourceDownload
         ModrinthVersion root = await GetVersionAsync(versionId, cancellationToken).ConfigureAwait(false);
 
         HashSet<string> visitedProjects = new(StringComparer.OrdinalIgnoreCase) { root.ProjectId };
+        // 不同项目完全可能发布同名文件（甚至同一项目的不同构建）；同目录下后下载的不能覆盖先下载的。
+        HashSet<string> usedTargetNames = new(StringComparer.OrdinalIgnoreCase);
         Queue<(ModrinthVersion Version, int Depth, bool IsDependency)> pending = new();
         pending.Enqueue((root, 0, false));
 
@@ -177,8 +179,19 @@ public sealed class ModrinthResourceDownload
             }
 
             progress?.Report(new ModrinthDownloadProgress(result.Files.Count, result.Files.Count + pending.Count + 1, $"正在下载 {version.DisplayName}"));
-            string path = await DownloadVersionFileAsync(file, targetDirectory, null, cancellationToken).ConfigureAwait(false);
-            result.Files.Add(new ModrinthDownloadedFile(version.ProjectId, version.Id, file.Filename, path, file.Size, isDependency));
+            string uniqueName = ReserveUniqueFileName(file.Filename, usedTargetNames);
+            ModrinthVersionFile downloadFile = string.Equals(uniqueName, SanitizeFileName(file.Filename), StringComparison.Ordinal)
+                ? file
+                : new ModrinthVersionFile
+                {
+                    Url = file.Url,
+                    Filename = uniqueName,
+                    Size = file.Size,
+                    Primary = file.Primary,
+                    Hashes = file.Hashes,
+                };
+            string path = await DownloadVersionFileAsync(downloadFile, targetDirectory, null, cancellationToken).ConfigureAwait(false);
+            result.Files.Add(new ModrinthDownloadedFile(version.ProjectId, version.Id, downloadFile.Filename, path, file.Size, isDependency));
 
             if (!includeDependencies || depth >= MaximumDependencyDepth) continue;
             foreach (ModrinthDependency dependency in version.Dependencies)
@@ -417,6 +430,29 @@ public sealed class ModrinthResourceDownload
         HashSet<char> invalid = [.. Path.GetInvalidFileNameChars()];
         string cleaned = new(name.Select(c => invalid.Contains(c) || c is '/' or '\\' ? '_' : c).ToArray());
         return cleaned.Length == 0 ? "download.bin" : cleaned;
+    }
+
+    /// <summary>
+    /// 为本次批量下载预留一个不冲突的文件名：首次出现保留原名；同名（忽略大小写，含清洗后同名）时
+    /// 依次尝试 "name (2).ext"、"name (3).ext"…，避免后下载的文件覆盖先前已落盘的模组。
+    /// </summary>
+    private static string ReserveUniqueFileName(string rawName, HashSet<string> usedTargetNames)
+    {
+        string sanitized = SanitizeFileName(rawName);
+        string candidate = sanitized;
+        string stem = Path.GetFileNameWithoutExtension(sanitized);
+        string extension = Path.GetExtension(sanitized);
+        if (stem.Length == 0)
+        {
+            stem = sanitized;
+            extension = string.Empty;
+        }
+
+        for (int index = 2; !usedTargetNames.Add(candidate); index++)
+        {
+            candidate = $"{stem} ({index}){extension}";
+        }
+        return candidate;
     }
 
     private sealed class ProjectNamePayload

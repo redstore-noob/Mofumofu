@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using MofuCore.Config;
+using MofuCore.Download.Atomic;
 using MofuCore.Download.ModpackFormats;
 using MofuCore.Download.Modrinth;
 
@@ -165,6 +166,15 @@ public static class McbbsModpackInstall
             LoaderVersion = string.Empty,
         };
 
+        if (manifest.Libraries.Count > 0)
+        {
+            // 清单的 libraries 是加载器/核心库补丁；Mofu 当前不安装自定义库，必须显式告警而不是静默丢弃。
+            IEnumerable<string> shown = manifest.Libraries.Where(item => !string.IsNullOrWhiteSpace(item)).Take(8);
+            string suffix = manifest.Libraries.Count > 8 ? " 等" : string.Empty;
+            result.Warnings.Add(
+                $"清单声明了 {manifest.Libraries.Count} 个自定义库（libraries），Mofu 不会自动安装：{string.Join("、", shown)}{suffix}。缺少这些库可能导致游戏无法启动。");
+        }
+
         bool payloadCommitted = false;
         try
         {
@@ -254,10 +264,16 @@ public static class McbbsModpackInstall
                 result.InstalledFiles = CountFiles(stagingRoot);
             }
 
-            // 6. 把暂存的覆盖内容合并进最终实例目录。
+            // 6. 把暂存的覆盖内容经原子事务合并进最终实例目录：先写入同卷事务暂存目录并做冲突/越界预检，
+            // 任一文件替换失败都会恢复已被覆盖的旧文件、删除本次新增内容，避免已有实例停在半覆盖状态。
+            // 事务开始前目标目录已有内容（已有实例或加载器刚写出的版本目录）会保留，事务只回滚自己改动的部分。
             Report("写入实例");
-            Directory.CreateDirectory(finalDirectory);
-            CopyDirectory(stagingRoot, finalDirectory);
+            using (AtomicInstallTransaction merge = await AtomicInstallTransaction.BeginAsync(finalDirectory, cancellationToken).ConfigureAwait(false))
+            {
+                CopyDirectory(stagingRoot, merge.StagingDirectory);
+                cancellationToken.ThrowIfCancellationRequested();
+                merge.Commit();
+            }
             payloadCommitted = true;
             completedSteps++;
             Report("写入实例");
@@ -267,8 +283,9 @@ public static class McbbsModpackInstall
             options.Log?.Invoke($"MCBBS 整合包已导入为实例 {instanceName}（Minecraft {mcVersion}，{loaderName}）。");
             return result;
         }
-        catch (Exception error) when (error is not OperationCanceledException)
+        catch (Exception)
         {
+            // 包括取消在内：新实例若已由加载器建出目录但载荷尚未提交成功，整目录清理，避免留下不完整实例。
             if (!payloadCommitted && !instanceExisted)
             {
                 TryDeleteDirectory(finalDirectory);

@@ -526,15 +526,22 @@ public class ModrinthBundleInstall
 
             // 复用判定要兼顾两处：暂存目录里已有同名文件时，它才是本次将生效的内容，只按它校验；
             // 暂存区没有时，再看现有实例里已安装且哈希完全匹配的文件（不重复下载，提交时也不改动它）。
+            // 按 Modrinth 规范，整合包归档内自带的文件（overrides/、client-overrides/、根目录条目等）优先于
+            // files 清单的下载；即便归档文件的哈希与清单声明不同，也不能下载覆盖它——作者可能故意放了定制版本。
             if (File.Exists(stagedTarget))
             {
                 if (new FileInfo(stagedTarget).Length > 0 && FileMatchesHashes(stagedTarget, sha1, sha512))
                 {
                     result.ReusedFiles++;
-                    continue;
                 }
+                else
+                {
+                    result.Warnings.Add($"整合包已自带 {declaredPath}，优先使用包内文件，跳过清单下载");
+                }
+                continue;
             }
-            else if (File.Exists(existingTarget) && new FileInfo(existingTarget).Length > 0
+
+            if (File.Exists(existingTarget) && new FileInfo(existingTarget).Length > 0
                 && FileMatchesHashes(existingTarget, sha1, sha512))
             {
                 result.ReusedFiles++;

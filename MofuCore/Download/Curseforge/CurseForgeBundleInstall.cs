@@ -273,6 +273,18 @@ public static class CurseForgeBundleInstall
                                 return;
                             }
 
+                            if (stagedOverrideExists)
+                            {
+                                // 整合包 overrides/ 自带的同名文件优先于清单声明的下载（与 HMCL 一致：overrides 先落盘，
+                                // 补齐阶段只下载缺失文件，不覆盖已有内容）。作者可能故意在 overrides 里放定制或降级版本，
+                                // 其哈希与 API 文件天然不同，不能因此重新下载把覆盖内容换回远端版本。
+                                lock (gate)
+                                {
+                                    warnings.Add($"overrides 已提供 {relative}，优先使用整合包自带文件，跳过下载（项目 {file.ProjectId} / 文件 {file.FileId}）");
+                                }
+                                return;
+                            }
+
                             string? stagedDirectory = Path.GetDirectoryName(stagedTarget);
                             if (!string.IsNullOrEmpty(stagedDirectory))
                             {
