@@ -2,6 +2,7 @@ package mofumofu.nekoprobe.http;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import mofumofu.nekoprobe.ProbeConfig;
+import mofumofu.nekoprobe.api.ApiException;
 import mofumofu.nekoprobe.api.Json;
 import mofumofu.nekoprobe.backup.BackupService;
 import mofumofu.nekoprobe.bukkit.ConsoleRing;
@@ -33,6 +34,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public final class ProbeRouterTest {
@@ -45,13 +47,14 @@ public final class ProbeRouterTest {
     private ProbeRouter router;
     private AuthContext auth;
     private FakeGateway gateway;
+    private ConsoleRing journal;
 
     @BeforeEach
     void setUp() throws Exception {
         state = root.resolve("state");
         Files.createDirectories(state);
         ProbeConfig config = new ProbeConfig("survival", 0, "https://example.test", state, null);
-        ConsoleRing journal = new ConsoleRing(256, CLOCK);
+        journal = new ConsoleRing(256, CLOCK);
         gateway = new FakeGateway();
         router = new ProbeRouter(config, "test", CLOCK, System.nanoTime(),
                 new TokenService(state, "survival", CLOCK), new TokenRateLimiter(1000, CLOCK),
@@ -133,6 +136,59 @@ public final class ProbeRouterTest {
         assertEquals("backup.delete", delete.get("action"));
     }
 
+    @Test
+    void rejectedAuditLeavesNoOrphanOperationForCommands() throws Exception {
+        failAuditWrites();
+        ApiException error = assertThrows(ApiException.class,
+                () -> router.route("POST", "/commands", Map.of(), body("{\"command\":\"list\"}"), auth));
+        assertEquals("audit_unavailable", error.code());
+        assertTrue(operations().isEmpty(), "an operation was created before the audit accepted the request");
+    }
+
+    @Test
+    void rejectedAuditLeavesNoOrphanOperationForBackupCreate() throws Exception {
+        failAuditWrites();
+        ApiException error = assertThrows(ApiException.class,
+                () -> router.route("POST", "/backups", Map.of(), body("{\"label\":\"test\"}"), auth));
+        assertEquals("audit_unavailable", error.code());
+        assertTrue(operations().isEmpty(), "an operation was created before the audit accepted the request");
+    }
+
+    @Test
+    void revokeRouteWithoutTokenIdReportsBadRequestInsteadOfGuessingThePathSegment() {
+        ApiException error = assertThrows(ApiException.class,
+                () -> router.route("POST", "/tokens/revoke", Map.of(), body("{\"tokenId\":null}"), auth));
+        assertEquals(400, error.status());
+        assertEquals("invalid_request", error.code());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void snapshotCursorKeepsLateConsoleEntriesOutOfTheSnapshot() {
+        journal.appendConsole("INFO", "test", "early");
+        gateway.duringOnlinePlayers = () -> journal.appendConsole("INFO", "test", "late");
+
+        Map<String, Object> snapshot = router.snapshot();
+
+        long cursor = ((Number) snapshot.get("cursor")).longValue();
+        assertTrue(journal.latestSequence() > cursor, "the late entry should have been appended after the cursor");
+        List<ConsoleRing.ConsoleEntry> recent = (List<ConsoleRing.ConsoleEntry>) snapshot.get("recentConsole");
+        assertTrue(recent.stream().allMatch(entry -> entry.sequence() <= cursor));
+        assertEquals(List.of("early"), recent.stream().map(ConsoleRing.ConsoleEntry::message).toList());
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> operations() {
+        Map<String, Object> response = router.route("GET", "/operations", Map.of(), null, auth);
+        return (List<Map<String, Object>>) response.get("operations");
+    }
+
+    private void failAuditWrites() throws Exception {
+        Path auditPath = state.resolve("audit.ndjson");
+        Files.deleteIfExists(auditPath);
+        Files.createDirectories(auditPath);
+    }
+
     private Map<String, Object> execute(Map<String, Object> prepared) {
         return router.route("POST", "/confirm/execute", Map.of(),
                 body("{\"confirmationId\":\"" + prepared.get("confirmationId") + "\"}"), auth);
@@ -153,6 +209,7 @@ public final class ProbeRouterTest {
 
     private static final class FakeGateway implements ServerGateway {
         private final List<String> added = new ArrayList<>();
+        private Runnable duringOnlinePlayers;
 
         @Override
         public Map<String, Object> status() {
@@ -167,6 +224,11 @@ public final class ProbeRouterTest {
 
         @Override
         public Map<String, Object> onlinePlayers() {
+            Runnable hook = duringOnlinePlayers;
+            if (hook != null) {
+                duringOnlinePlayers = null;
+                hook.run();
+            }
             return Map.of("onlineCount", 0, "maxPlayers", 20, "players", List.of());
         }
 

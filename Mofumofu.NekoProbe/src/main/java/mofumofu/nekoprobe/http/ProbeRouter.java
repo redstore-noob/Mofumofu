@@ -150,10 +150,16 @@ public final class ProbeRouter {
     }
 
     public Map<String, Object> snapshot() {
+        // Capture the cursor before reading the snapshot data. Console entries appended after
+        // this point are not part of the snapshot; they stay queued for the subscription's
+        // catch-up loop instead of being silently skipped as "already sent".
+        long cursor = journal.latestSequence();
         Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("cursor", cursor);
         snapshot.put("status", status());
         snapshot.put("players", onlinePlayers().get("players"));
-        snapshot.put("recentConsole", journal.recentConsole(100));
+        snapshot.put("recentConsole", journal.recentConsole(100).stream()
+                .filter(entry -> entry.sequence() <= cursor).toList());
         snapshot.put("activeOperations", operations.list().stream()
                 .filter(operation -> List.of("queued", "running").contains(operation.get("state"))).toList());
         return snapshot;
@@ -199,10 +205,10 @@ public final class ProbeRouter {
     private Map<String, Object> command(JsonNode body, AuthContext auth) {
         auth.requireScope("command");
         String command = SecurityUtils.validCommand(HttpInput.requiredText(body, "command"));
-        Map<String, Object> operation = operations.create("command.execute");
-        String operationId = operation.get("id").toString();
         Map<String, Object> auditParameters = Map.of("length", command.length(), "sha256", SecurityUtils.sha256Hex(command));
         return audited(auth, "command.execute", auditParameters, () -> {
+            Map<String, Object> operation = operations.create("command.execute");
+            String operationId = operation.get("id").toString();
             operations.start(operationId);
             try {
                 boolean accepted = gateway.dispatchCommand(command);
@@ -354,9 +360,9 @@ public final class ProbeRouter {
             String description = HttpInput.text(body, "description");
             String minecraftVersion = String.valueOf(gateway.serverInfo().get("minecraftVersion"));
             String finalLabel = label;
-            Map<String, Object> operation = operations.create("backup.create");
-            String operationId = operation.get("id").toString();
             return audited(auth, "backup.create", Map.of("label", label), () -> {
+                Map<String, Object> operation = operations.create("backup.create");
+                String operationId = operation.get("id").toString();
                 operations.start(operationId);
                 try {
                     Map<String, Object> created = backups.create(finalLabel, description, minecraftVersion);
@@ -535,7 +541,9 @@ public final class ProbeRouter {
             String tokenId = HttpInput.text(body, "tokenId");
             if (tokenId == null) {
                 String[] segments = path.split("/");
-                if (segments.length >= 3) {
+                // Only the /tokens/{tokenId}/revoke|rotate form carries the id in the path.
+                // The canonical /tokens/revoke and /tokens/rotate routes must use the body.
+                if (segments.length == 4) {
                     tokenId = segments[2];
                 }
             }

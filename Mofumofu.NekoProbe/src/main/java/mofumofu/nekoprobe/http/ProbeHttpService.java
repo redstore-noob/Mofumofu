@@ -130,16 +130,26 @@ public final class ProbeHttpService {
         if (exchange.isResponseComplete()) {
             return;
         }
-        ApiException error;
-        if (failure instanceof ApiException apiException) {
-            error = apiException;
-        } else if (failure instanceof IOException) {
-            error = ApiException.badRequest("Request body could not be read.");
-        } else {
+        ApiException error = classifyFailure(failure);
+        if (error == null) {
             errorLogger.accept("NekoProbe request " + requestId + " failed with " + failure.getClass().getSimpleName());
             error = ApiException.internal();
         }
         send(exchange, error.status(), error.body(requestId), requestId);
+    }
+
+    static ApiException classifyFailure(Throwable failure) {
+        if (failure instanceof ApiException apiException) {
+            return apiException;
+        }
+        if (failure instanceof io.undertow.server.RequestTooBigException
+                || failure.getCause() instanceof io.undertow.server.RequestTooBigException) {
+            return new ApiException(413, "payload_too_large", "Request body exceeds the supported size.");
+        }
+        if (failure instanceof IOException) {
+            return ApiException.badRequest("Request body could not be read.");
+        }
+        return null;
     }
 
     private static void send(HttpServerExchange exchange, int status, Map<String, Object> body, String requestId) {

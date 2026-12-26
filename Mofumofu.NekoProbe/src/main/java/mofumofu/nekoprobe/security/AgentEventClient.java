@@ -71,6 +71,14 @@ public final class AgentEventClient {
         }
     }
 
+    /**
+     * Releases the HTTP client's selector resources when the plugin is disabled. The client must
+     * not be reused after this call.
+     */
+    public void close() {
+        client.shutdownNow();
+    }
+
     static String canonical(String method, String path, String instanceId, String timestamp, String nonce,
                             byte[] body) {
         return method.toUpperCase(Locale.ROOT) + "\n" + path + "\n" + instanceId + "\n" + timestamp + "\n"

@@ -21,6 +21,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -83,6 +84,20 @@ public final class AgentEventClientTest {
                     AgentEventClient.sign(canonical, key));
         } finally {
             server.stop(0);
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    public void closeIsSafeAndIdempotent() throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            AgentEventClient client = new AgentEventClient(URI.create("http://127.0.0.1:1/internal/probe/events"),
+                    "survival", "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+                    Clock.systemUTC(), executor);
+            assertDoesNotThrow(client::close);
+            assertDoesNotThrow(client::close);
+        } finally {
             executor.shutdownNow();
         }
     }

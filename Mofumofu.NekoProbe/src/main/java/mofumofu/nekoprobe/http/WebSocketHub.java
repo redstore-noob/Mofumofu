@@ -84,21 +84,23 @@ public final class WebSocketHub implements io.undertow.websockets.WebSocketConne
             AuthContext auth = tokens.authenticate(authorization);
             auth.requireScope("read");
             Map<String, Object> snapshot = router.snapshot();
+            long snapshotCursor = ((Number) snapshot.get("cursor")).longValue();
+            @SuppressWarnings("unchecked")
+            List<ConsoleRing.ConsoleEntry> snapshotConsole = (List<ConsoleRing.ConsoleEntry>) snapshot.get("recentConsole");
             synchronized (connection) {
                 if (!connection.channel.isOpen()) {
                     return;
                 }
                 if (cursor == null || cursor.isBlank()) {
-                    long current = journal.latestSequence();
-                    sendSnapshot(connection, snapshot, current, journal.recentConsole(100));
-                    connection.lastSent = current;
+                    sendSnapshot(connection, snapshot, snapshotCursor, snapshotConsole);
+                    connection.lastSent = snapshotCursor;
                 } else {
                     catchUp(connection, cursor, snapshot);
                 }
                 if (connection.forceReset) {
                     long current = journal.latestSequence();
                     sendReset(connection, current, "cursor_expired");
-                    sendSnapshot(connection, snapshot, current, journal.recentConsole(100));
+                    sendSnapshot(connection, snapshot, current, recentConsoleUpTo(current));
                     connection.lastSent = current;
                     connection.queue.clear();
                 }
@@ -120,13 +122,17 @@ public final class WebSocketHub implements io.undertow.websockets.WebSocketConne
         }
     }
 
+    private List<ConsoleRing.ConsoleEntry> recentConsoleUpTo(long cursor) {
+        return journal.recentConsole(100).stream().filter(entry -> entry.sequence() <= cursor).toList();
+    }
+
     private void catchUp(Connection connection, String cursor, Map<String, Object> snapshot) {
         String currentCursor = cursor;
         while (true) {
             ConsoleRing.ReadResult result = journal.readAfter(currentCursor, 256);
             if (result.reset()) {
                 sendReset(connection, result.latestSequence(), "cursor_expired");
-                sendSnapshot(connection, snapshot, result.latestSequence(), journal.recentConsole(100));
+                sendSnapshot(connection, snapshot, result.latestSequence(), recentConsoleUpTo(result.latestSequence()));
                 connection.lastSent = result.latestSequence();
                 return;
             }
@@ -138,6 +144,7 @@ public final class WebSocketHub implements io.undertow.websockets.WebSocketConne
                 break;
             }
         }
+        connection.lastSent = Math.max(connection.lastSent, Long.parseLong(currentCursor));
         sendSnapshot(connection, snapshot, connection.lastSent, List.of());
     }
 
@@ -170,7 +177,7 @@ public final class WebSocketHub implements io.undertow.websockets.WebSocketConne
                 return;
             }
         }
-        send(connection.channel, frame);
+        send(connection, frame);
         connection.lastSent = item.sequence();
     }
 
@@ -180,14 +187,14 @@ public final class WebSocketHub implements io.undertow.websockets.WebSocketConne
         frame.put("players", snapshot.get("players"));
         frame.put("recentConsole", console);
         frame.put("activeOperations", snapshot.get("activeOperations"));
-        send(connection.channel, frame);
+        send(connection, frame);
     }
 
     private void sendReset(Connection connection, long cursor, String reason) {
         Map<String, Object> frame = frame("reset", cursor);
         frame.put("reason", reason);
         frame.put("requiresSnapshot", true);
-        send(connection.channel, frame);
+        send(connection, frame);
     }
 
     private Map<String, Object> frame(String type, long cursor) {
@@ -198,9 +205,22 @@ public final class WebSocketHub implements io.undertow.websockets.WebSocketConne
         return frame;
     }
 
-    private static void send(WebSocketChannel channel, Map<String, Object> frame) {
-        if (channel.isOpen()) {
+    private void send(Connection connection, Map<String, Object> frame) {
+        WebSocketChannel channel = connection.channel;
+        if (!channel.isOpen()) {
+            return;
+        }
+        try {
             WebSockets.sendText(Json.write(frame), channel, null);
+        } catch (RuntimeException failure) {
+            // A socket can close between isOpen() and send(); that must never break the
+            // journal publisher or another subscriber.
+            connections.remove(connection);
+            try {
+                channel.close();
+            } catch (IOException ignored) {
+                // Already closed.
+            }
         }
     }
 

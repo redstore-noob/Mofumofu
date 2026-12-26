@@ -55,20 +55,24 @@ public final class ConfirmationService {
             }
             throw new ApiException(410, "confirmation_expired", "Confirmation has expired.");
         }
-        Confirmation value = confirmations.remove(id);
+        Confirmation value = confirmations.get(id);
         if (value == null) {
             throw new ApiException(404, "confirmation_not_found", "Confirmation was not found.");
         }
         Instant now = clock.instant();
         if (!now.isBefore(value.expiresAt())) {
+            confirmations.remove(id);
             terminalStates.put(id, State.EXPIRED);
             throw new ApiException(410, "confirmation_expired", "Confirmation has expired.");
         }
-        terminalStates.put(id, State.USED);
+        // Authorization is checked before the confirmation is consumed so an unauthorized
+        // attempt cannot burn a pending confirmation that belongs to another token.
         if (!value.instanceId().equals(instanceId) || !value.tokenId().equals(auth.tokenId())) {
             throw new ApiException(403, "forbidden", "Confirmation belongs to a different instance or token.");
         }
         auth.requireScope(value.scope());
+        confirmations.remove(id);
+        terminalStates.put(id, State.USED);
         return new Consumed(value.action(), value.canonicalParameters(), value.scope());
     }
 

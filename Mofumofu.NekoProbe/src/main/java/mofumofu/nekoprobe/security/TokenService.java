@@ -47,7 +47,7 @@ public final class TokenService {
         TokenRegistry.Data created = TokenRegistry.newData(instanceId, SecurityUtils.randomHex(32));
         List<TokenRegistry.Entry> tokens = new ArrayList<>();
         tokens.add(new TokenRegistry.Entry(SecurityUtils.randomHex(16), SecurityUtils.sha256Hex(plaintext),
-                Protocol.SCOPES.stream().sorted().toList(), now, null, false, true));
+                Protocol.SCOPES.stream().sorted().toList(), now, null, false, true, "root", null));
         created = new TokenRegistry.Data(1, instanceId, 1, created.linkSecret(), tokens);
         persist(created);
         registry = created;
@@ -112,10 +112,9 @@ public final class TokenService {
         }
         String plaintext = SecurityUtils.newToken();
         TokenRegistry.Entry entry = new TokenRegistry.Entry(SecurityUtils.randomHex(16), SecurityUtils.sha256Hex(plaintext),
-                scopes.stream().sorted().toList(), now, notAfter, false, false);
+                scopes.stream().sorted().toList(), now, notAfter, false, false, name, null);
         TokenRegistry.Data updated = append(registry, entry);
         persistAndSwap(updated);
-        names.put(entry.tokenId(), name);
         return new IssuedToken(plaintext, info(entry));
     }
 
@@ -124,27 +123,37 @@ public final class TokenService {
         ensureReady();
         TokenRegistry.Data updated = registry.copy();
         boolean found = false;
+        Instant revokedAt = null;
         List<TokenRegistry.Entry> tokens = new ArrayList<>();
         Instant now = now();
         for (TokenRegistry.Entry entry : updated.tokens()) {
             if (entry.tokenId().equals(tokenId)) {
                 found = true;
-                if (entry.root() && countActiveRoots(updated, now) <= 1 && !entry.revoked()) {
-                    throw ApiException.conflict("conflict", "The last active root token cannot be revoked.");
+                if (entry.revoked()) {
+                    if (entry.revokedAt() != null) {
+                        revokedAt = entry.revokedAt();
+                    }
+                } else {
+                    if (entry.root() && countActiveRoots(updated, now) <= 1) {
+                        throw ApiException.conflict("conflict", "The last active root token cannot be revoked.");
+                    }
+                    entry = entry.revokedAt(now);
+                    revokedAt = now;
                 }
-                entry = entry.with(entry.scopes(), entry.notAfter(), true, entry.root());
             }
             tokens.add(entry);
         }
         if (!found) {
             throw ApiException.notFound("Token");
         }
+        if (revokedAt == null) {
+            revokedAt = now;
+        }
         updated = withTokens(updated, tokens);
         persistAndSwap(updated);
-        tombstones.put(tokenId, now);
         Map<String, Object> result = Json.message();
         result.put("tokenId", tokenId);
-        result.put("revokedAt", now);
+        result.put("revokedAt", revokedAt);
         return result;
     }
 
@@ -167,10 +176,10 @@ public final class TokenService {
                 ? previous.notAfter() : graceExpiry;
         String plaintext = SecurityUtils.newToken();
         TokenRegistry.Entry replacement = new TokenRegistry.Entry(SecurityUtils.randomHex(16), SecurityUtils.sha256Hex(plaintext),
-                previous.scopes(), now, previous.notAfter(), false, previous.root());
+                previous.scopes(), now, previous.notAfter(), false, previous.root(), previous.name(), null);
         List<TokenRegistry.Entry> tokens = new ArrayList<>();
         for (TokenRegistry.Entry entry : registry.tokens()) {
-            tokens.add(entry.tokenId().equals(tokenId) ? entry.with(entry.scopes(), previousExpiry, false, entry.root()) : entry);
+            tokens.add(entry.tokenId().equals(tokenId) ? entry.withExpiry(previousExpiry) : entry);
         }
         tokens.add(replacement);
         TokenRegistry.Data updated = withTokens(registry.copy(), tokens);
@@ -203,7 +212,9 @@ public final class TokenService {
         for (TokenRegistry.Entry token : value.tokens()) {
             if (token == null || token.tokenId() == null || token.tokenId().isBlank() || !ids.add(token.tokenId())
                     || !SecurityUtils.isLowerHex(token.hash(), 64) || token.createdAt() == null || token.scopes() == null
-                    || !Protocol.SCOPES.containsAll(token.scopes()) || token.scopes().isEmpty()) {
+                    || !Protocol.SCOPES.containsAll(token.scopes()) || token.scopes().isEmpty()
+                    || (token.name() != null && (token.name().isBlank() || token.name().length() > 64
+                    || token.name().chars().anyMatch(Character::isISOControl)))) {
                 throw new IOException("Invalid token registry");
             }
         }
@@ -233,20 +244,18 @@ public final class TokenService {
     }
 
     private Map<String, Object> info(TokenRegistry.Entry entry) {
+        String fallbackName = entry.root() ? "root" : "derived";
         Map<String, Object> value = new LinkedHashMap<>();
         value.put("id", entry.tokenId());
-        value.put("name", names.getOrDefault(entry.tokenId(), entry.root() ? "root" : "derived"));
+        value.put("name", entry.name() == null || entry.name().isBlank() ? fallbackName : entry.name());
         value.put("isRoot", entry.root());
         value.put("scopes", entry.scopes());
         value.put("createdAt", entry.createdAt());
         value.put("expiresAt", entry.notAfter());
         value.put("lastUsedAt", lastUsed.get(entry.tokenId()));
-        value.put("revokedAt", entry.revoked() ? tombstones.get(entry.tokenId()) : null);
+        value.put("revokedAt", entry.revoked() ? entry.revokedAt() : null);
         return value;
     }
-
-    private final Map<String, String> names = new ConcurrentHashMap<>();
-    private final Map<String, Instant> tombstones = new ConcurrentHashMap<>();
 
     private long countActiveRoots(TokenRegistry.Data value, Instant now) {
         return value.tokens().stream().filter(TokenRegistry.Entry::root).filter(t -> !t.revoked())

@@ -36,6 +36,7 @@ public final class NekoProbePlugin extends JavaPlugin {
     private ExecutorService executor;
     private ProbeHttpService httpService;
     private ConsoleCapture consoleCapture;
+    private AgentEventClient agentEventClient;
     private boolean restoreFailed;
 
     @Override
@@ -75,6 +76,7 @@ public final class NekoProbePlugin extends JavaPlugin {
             OperationRegistry operations = new OperationRegistry(clock, journal);
             AgentEventClient agentClient = probeConfig.agentCallback() == null ? null
                     : new AgentEventClient(probeConfig.agentCallback(), probeConfig.instanceId(), tokenService.linkSecret(), clock, executor);
+            agentEventClient = agentClient;
             EventService events = new EventService(clock, journal, agentClient);
             Bukkit.getPluginManager().registerEvents(new PlayerEventsListener(gateway, events), this);
 
@@ -118,6 +120,14 @@ public final class NekoProbePlugin extends JavaPlugin {
                 // Continue cleanup.
             }
             consoleCapture = null;
+        }
+        if (agentEventClient != null) {
+            try {
+                agentEventClient.close();
+            } catch (RuntimeException ignored) {
+                // Continue cleanup.
+            }
+            agentEventClient = null;
         }
         if (executor != null) {
             executor.shutdownNow();

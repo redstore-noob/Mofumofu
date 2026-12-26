@@ -24,13 +24,19 @@ final class TokenRegistry {
             Instant createdAt,
             @JsonInclude(JsonInclude.Include.ALWAYS) Instant notAfter,
             boolean revoked,
-            boolean root) {
+            boolean root,
+            String name,
+            Instant revokedAt) {
         Entry copy() {
-            return new Entry(tokenId, hash, List.copyOf(scopes), createdAt, notAfter, revoked, root);
+            return new Entry(tokenId, hash, List.copyOf(scopes), createdAt, notAfter, revoked, root, name, revokedAt);
         }
 
-        Entry with(List<String> newScopes, Instant newNotAfter, boolean newRevoked, boolean newRoot) {
-            return new Entry(tokenId, hash, List.copyOf(newScopes), createdAt, newNotAfter, newRevoked, newRoot);
+        Entry withExpiry(Instant newNotAfter) {
+            return new Entry(tokenId, hash, List.copyOf(scopes), createdAt, newNotAfter, revoked, root, name, revokedAt);
+        }
+
+        Entry revokedAt(Instant at) {
+            return new Entry(tokenId, hash, List.copyOf(scopes), createdAt, notAfter, true, root, name, at);
         }
     }
 
