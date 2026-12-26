@@ -721,6 +721,8 @@ internal static class ModJarReader
         string? table = null;
         Dictionary<string, string>? values = null;
         string? multilineDelimiter = null;
+        string? multilineKey = null;
+        var multilineBuffer = new StringBuilder();
 
         void Flush()
         {
@@ -731,24 +733,55 @@ internal static class ModJarReader
 
         foreach (string rawLine in text.Split('\n'))
         {
-            string line = rawLine.Trim();
             if (multilineDelimiter is not null)
             {
-                if (line.Contains(multilineDelimiter, StringComparison.Ordinal)) multilineDelimiter = null;
+                string contentLine = rawLine.TrimEnd('\r');
+                int close = contentLine.IndexOf(multilineDelimiter, StringComparison.Ordinal);
+                if (close < 0)
+                {
+                    if (multilineBuffer.Length > 0) multilineBuffer.Append('\n');
+                    multilineBuffer.Append(contentLine);
+                    continue;
+                }
+
+                string piece = contentLine[..close];
+                if (piece.Length > 0)
+                {
+                    if (multilineBuffer.Length > 0) multilineBuffer.Append('\n');
+                    multilineBuffer.Append(piece);
+                }
+
+                if (multilineKey is not null) values![multilineKey] = multilineBuffer.ToString();
+                multilineDelimiter = null;
+                multilineKey = null;
+                multilineBuffer.Clear();
                 continue;
             }
+
+            string line = rawLine.Trim();
             if (line.Length == 0 || line.StartsWith('#')) continue;
 
-            if (line.StartsWith("[[", StringComparison.Ordinal) && line.EndsWith("]]", StringComparison.Ordinal))
+            string header = StripTomlHeaderComment(line).Trim();
+            if (header.Length >= 4 && header.StartsWith("[[", StringComparison.Ordinal) && header.EndsWith("]]", StringComparison.Ordinal))
             {
                 Flush();
-                table = line[2..^2].Trim();
+                table = header[2..^2].Trim();
                 values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 continue;
             }
 
-            if (line.StartsWith('[') && line.EndsWith(']'))
+            if (header.Length >= 3 && header.StartsWith('[') && header.EndsWith(']'))
             {
+                string inner = header[1..^1].Trim();
+                if (inner.StartsWith("dependencies.", StringComparison.OrdinalIgnoreCase))
+                {
+                    // 等价于 [[dependencies.xxx]] 的单表写法，同样作为依赖段解析。
+                    Flush();
+                    table = inner;
+                    values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    continue;
+                }
+
                 Flush();
                 continue;
             }
@@ -764,8 +797,17 @@ internal static class ModJarReader
                 string delimiter = raw[..3];
                 string rest = raw[3..];
                 int close = rest.IndexOf(delimiter, StringComparison.Ordinal);
-                if (close >= 0) values[key] = rest[..close];
-                else multilineDelimiter = delimiter;
+                if (close >= 0)
+                {
+                    values[key] = rest[..close];
+                }
+                else
+                {
+                    multilineDelimiter = delimiter;
+                    multilineKey = key;
+                    multilineBuffer.Clear();
+                    multilineBuffer.Append(rest);
+                }
                 continue;
             }
 
@@ -774,6 +816,40 @@ internal static class ModJarReader
 
         Flush();
         return blocks;
+    }
+
+    /// <summary>去掉行尾注释（引号内的 # 保留），用于识别表头行。</summary>
+    private static string StripTomlHeaderComment(string line)
+    {
+        bool inBasic = false;
+        bool inLiteral = false;
+        for (int i = 0; i < line.Length; i++)
+        {
+            char c = line[i];
+            if (inBasic)
+            {
+                if (c == '\\') i++;
+                else if (c == '"') inBasic = false;
+            }
+            else if (inLiteral)
+            {
+                if (c == '\'') inLiteral = false;
+            }
+            else if (c == '#')
+            {
+                return line[..i];
+            }
+            else if (c == '"')
+            {
+                inBasic = true;
+            }
+            else if (c == '\'')
+            {
+                inLiteral = true;
+            }
+        }
+
+        return line;
     }
 
     private static string TomlValue(TomlBlock block, string key) =>

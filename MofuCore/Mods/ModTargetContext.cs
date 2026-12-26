@@ -268,6 +268,8 @@ public static class ModTargetContextResolver
         string current = instanceId;
         for (int depth = 0; depth < MaxInheritanceDepth && current.Length > 0 && visited.Add(current); depth++)
         {
+            // 实例 ID 与 inheritsFrom 只能是一个版本目录名；含分隔符 / .. 的值不能拼进 versions/<id>/<id>.json。
+            if (!IsSafeVersionSegment(current)) break;
             string jsonPath;
             string raw;
             try
@@ -414,7 +416,7 @@ public static class ModTargetContextResolver
         try
         {
             shared = Path.Combine(minecraftDirectory, "mods");
-            if (instanceId.Length > 0 && instanceId.IndexOfAny(Path.GetInvalidPathChars()) < 0)
+            if (IsSafeVersionSegment(instanceId))
             {
                 string versionDir = Path.Combine(minecraftDirectory, "versions", instanceId);
                 string isolated = Path.Combine(versionDir, "mods");
@@ -428,5 +430,12 @@ public static class ModTargetContextResolver
             // 路径非法或目录不可访问：退回共享 mods 路径。
         }
         return shared;
+    }
+
+    private static bool IsSafeVersionSegment(string? value)
+    {
+        if (string.IsNullOrEmpty(value) || value == "." || value == "..") return false;
+        if (value.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return false;
+        return value.IndexOf(Path.DirectorySeparatorChar) < 0 && value.IndexOf(Path.AltDirectorySeparatorChar) < 0;
     }
 }
