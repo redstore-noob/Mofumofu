@@ -69,6 +69,8 @@ public partial class DownloadView
     private string _detailGraphSignature = string.Empty;
     private string _activeDetailTab = "download";
     private string? _changelogSource;
+    /// <summary>用户在下拉里选中的目标实例对应的游戏版本；选中后版本列表优先按它过滤，直到用户手动改游戏版本。</summary>
+    private string? _detailTargetGameVersion;
     private readonly List<ResourceDetailRequest> _detailBackStack = new();
     private readonly List<ModGalleryItem> _galleryItems = new();
     private int _galleryIndex = -1;
@@ -122,6 +124,7 @@ public partial class DownloadView
         ToolTip.SetTip(DetailStarMapResetButton, L.T("Download.Detail.StarMap.ZoomReset", "重置视图"));
         DetailStarMap.NodeActivated += OnStarMapNodeActivated;
         DetailStarMap.ZoomChanged += OnStarMapZoomChanged;
+        DetailTargetCombo.SelectionChanged += OnDetailTargetChanged;
 
         ConflictCancelButton.Content = L.T("Download.Conflict.Cancel", "取消");
         ConflictConfirmButton.Content = L.T("Download.Conflict.InstallAnyway", "仍然安装");
@@ -170,6 +173,7 @@ public partial class DownloadView
         _detailType = string.IsNullOrWhiteSpace(request.ProjectType) ? "mod" : request.ProjectType;
         _detailSelectedVersion = null;
         _detailGameVersion = null;
+        _detailTargetGameVersion = null;
         _detailVersions = [];
         _detailInfo = null;
         _detailGraph = null;
@@ -322,6 +326,7 @@ public partial class DownloadView
         _detailVersions = [];
         _detailSelectedVersion = null;
         _detailGameVersion = null;
+        _detailTargetGameVersion = null;
         _detailGameVersions = [];
         if (DetailVersionList is not null) DetailVersionList.ItemsSource = null;
         if (DetailGameVersionList is not null) DetailGameVersionList.ItemsSource = null;

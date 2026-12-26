@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using MofuCore.Download.Minecraft;
+using MofuCore.Download.Modrinth;
 using MofuCore.Mods;
 using L = Mofumofu.Launcher.Localization.Localization;
 
@@ -28,11 +29,12 @@ internal static class ModConflictReportMapper
         var missing = new List<MissingDependencyItem>();
         foreach (MissingRequiredDependency dependency in report.MissingRequiredDependencies ?? [])
         {
-            string title = !string.IsNullOrWhiteSpace(dependency.Title)
+            string? title = !string.IsNullOrWhiteSpace(dependency.Title)
                 ? dependency.Title
                 : !string.IsNullOrWhiteSpace(dependency.Slug)
                     ? dependency.Slug
                     : !string.IsNullOrWhiteSpace(dependency.ModId) ? dependency.ModId : dependency.ProjectId;
+            title ??= string.Empty;
             missing.Add(new MissingDependencyItem
             {
                 ProjectId = dependency.ProjectId ?? string.Empty,
@@ -85,7 +87,12 @@ internal sealed class CoreInstallConflictChecker : IInstallConflictChecker
     {
         try
         {
-            ModInstallCandidate candidate = BuildCandidate(request);
+            // 依赖声明通常只有 Modrinth 的 project_id / version_id，没有 slug / 标题 / mod id；
+            // 若直接交给检查器，它无法把「必需前置 AANobbMI」对应到已安装的 sodium.jar，
+            // 会把已装好的前置误报成缺失并要求重复下载。这里用缓存的项目详情补齐 slug / 标题 / modId，
+            // 让重复安装与缺失前置的判断基于真实的已安装模组元数据（项目详情的 5 分钟缓存通常已命中）。
+            IReadOnlyDictionary<string, ModrinthProjectDetails> dependencyProjects = await ResolveDependencyProjectsAsync(request, cancellationToken).ConfigureAwait(true);
+            ModInstallCandidate candidate = BuildCandidate(request, dependencyProjects);
             ModLoaderKind loader = MapLoaderKind(request.Loader);
             ModTargetContext target;
             if (!string.IsNullOrWhiteSpace(request.TargetInstanceId))
@@ -136,16 +143,65 @@ internal sealed class CoreInstallConflictChecker : IInstallConflictChecker
         }
     }
 
-    internal static ModInstallCandidate BuildCandidate(InstallConflictRequest request)
+    /// <summary>尽力而为：解析依赖项目 ID 对应的 slug / 标题；网络失败或离线时返回空表，不影响检查继续。</summary>
+    private static async Task<IReadOnlyDictionary<string, ModrinthProjectDetails>> ResolveDependencyProjectsAsync(
+        InstallConflictRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!string.Equals(request.Source, ResourceDetailRequest.ModrinthSource, StringComparison.OrdinalIgnoreCase))
+        {
+            return new Dictionary<string, ModrinthProjectDetails>(StringComparer.OrdinalIgnoreCase);
+        }
+        List<string> ids = (request.Dependencies ?? [])
+            .Where(dependency => dependency is not null)
+            .Where(dependency => string.IsNullOrWhiteSpace(dependency.Slug) && !string.IsNullOrWhiteSpace(dependency.ProjectId))
+            .Select(dependency => dependency.ProjectId.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (ids.Count == 0) return new Dictionary<string, ModrinthProjectDetails>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            return await ModrinthResourceDetails.GetProjectsAsync(ids, cancellationToken).ConfigureAwait(true)
+                   ?? new Dictionary<string, ModrinthProjectDetails>(StringComparer.OrdinalIgnoreCase);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // 离线或限流：保留原始依赖信息，检查器仍按项目 ID / 文件名尽力匹配。
+            return new Dictionary<string, ModrinthProjectDetails>(StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    internal static ModInstallCandidate BuildCandidate(
+        InstallConflictRequest request,
+        IReadOnlyDictionary<string, ModrinthProjectDetails>? dependencyProjects = null)
     {
         List<ModInstallDependency> dependencies = (request.Dependencies ?? [])
             .Where(dependency => dependency is not null)
-            .Select(dependency => new ModInstallDependency
+            .Select(dependency =>
             {
-                ProjectId = dependency.ProjectId ?? string.Empty,
-                VersionId = dependency.VersionId ?? string.Empty,
-                Kind = MapDependencyKind(dependency.Kind),
-                FileName = dependency.FileName ?? string.Empty,
+                string projectId = dependency.ProjectId ?? string.Empty;
+                string slug = dependency.Slug ?? string.Empty;
+                string title = dependency.Title ?? string.Empty;
+                if (slug.Length == 0 && projectId.Length > 0 && dependencyProjects is not null &&
+                    dependencyProjects.TryGetValue(projectId, out ModrinthProjectDetails? details) && details is not null)
+                {
+                    slug = details.Slug ?? string.Empty;
+                    title = details.Title ?? string.Empty;
+                }
+                return new ModInstallDependency
+                {
+                    ProjectId = projectId,
+                    VersionId = dependency.VersionId ?? string.Empty,
+                    Kind = MapDependencyKind(dependency.Kind),
+                    FileName = dependency.FileName ?? string.Empty,
+                    Slug = slug,
+                    Title = title,
+                    ModId = dependency.ModId ?? string.Empty,
+                };
             })
             .ToList();
         return new ModInstallCandidate

@@ -281,7 +281,7 @@ internal sealed class InstallConflictReport
     };
 }
 
-internal sealed record ResourceDependencyInfo(string ProjectId, string VersionId, string Kind, string FileName)
+internal sealed record ResourceDependencyInfo(string ProjectId, string VersionId, string Kind, string FileName, string Slug = "", string Title = "", string ModId = "")
 {
     public bool IsRequired => string.IsNullOrWhiteSpace(Kind) || Kind is "required";
 }

@@ -1964,29 +1964,48 @@ public partial class DownloadView : UserControl, IRetainedPage
     private void LoadTargetInstances()
     {
         List<TargetInstance> targets = [];
-        if (_allVersions.Count > 0)
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+
+        void Add(string? id)
         {
-            targets.AddRange(_allVersions
-                .Where(version => version.Installed)
-                .Select(version => new TargetInstance { Id = version.Id, DisplayName = version.Id }));
+            string value = (id ?? string.Empty).Trim();
+            if (value.Length == 0 || !seen.Add(value)) return;
+            targets.Add(new TargetInstance { Id = value, DisplayName = value });
         }
-        else
+
+        // 以本地 versions 目录为准：Fabric / Forge / NeoForge / Quilt 等自命名实例不在 Mojang 清单里，
+        // 过去只在 _allVersions（清单）里找 Installed，导致模组详情页的下拉根本选不到 1.21.4-fabric 这类实例，
+        // 只能装到游戏根目录或原版版本。这里先扫描磁盘上的真实版本（目录内有 <id>.json），再合并清单里的已安装项。
+        bool scannedLocal = false;
+        if (!string.IsNullOrWhiteSpace(_gameDirectory))
         {
             try
             {
                 string versionsRoot = Path.Combine(_gameDirectory, "versions");
                 if (Directory.Exists(versionsRoot))
                 {
-                    targets.AddRange(Directory.GetDirectories(versionsRoot)
-                        .Select(Path.GetFileName)
-                        .Where(id => !string.IsNullOrWhiteSpace(id) &&
-                                     File.Exists(Path.Combine(versionsRoot, id!, id! + ".json")))
-                        .Select(id => new TargetInstance { Id = id!, DisplayName = id! }));
+                    scannedLocal = true;
+                    foreach (string directory in Directory.GetDirectories(versionsRoot)
+                                 .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
+                    {
+                        string id = Path.GetFileName(directory);
+                        if (!string.IsNullOrWhiteSpace(id) &&
+                            File.Exists(Path.Combine(directory, id + ".json")))
+                        {
+                            Add(id);
+                        }
+                    }
                 }
             }
             catch (Exception)
             {
             }
+        }
+
+        // 清单标为已安装但磁盘扫描没覆盖到的（例如目录暂时不可读）保留兜底。
+        if (!scannedLocal && _allVersions.Count > 0)
+        {
+            foreach (GameVersion version in _allVersions.Where(version => version.Installed)) Add(version.Id);
         }
 
         targets.Insert(0, new TargetInstance
@@ -2001,6 +2020,9 @@ public partial class DownloadView : UserControl, IRetainedPage
         DetailTargetCombo.SelectedItem = targets.FirstOrDefault(target =>
             string.Equals(target.Id, selectedId, StringComparison.OrdinalIgnoreCase)) ?? targets[0];
         _detailSuppress = false;
+        // 打开详情页时下拉会默认选中当前 Minecraft 版本对应的实例（如 1.21.4-fabric）；
+        // 这是程序化选中，不会走 SelectionChanged，必须显式按该实例的 游戏版本/加载器 过滤版本列表。
+        ApplyDetailTargetSelection(DetailTargetCombo.SelectedItem as TargetInstance);
     }
 
     private async Task LoadDetailVersionsAsync(string projectId)
@@ -2055,6 +2077,49 @@ public partial class DownloadView : UserControl, IRetainedPage
     private static DateTimeOffset ParseDate(string value) =>
         DateTimeOffset.TryParse(value, out DateTimeOffset parsed) ? parsed : DateTimeOffset.MinValue;
 
+    /// <summary>
+    /// 目标实例变化：把版本列表切到该实例的 Minecraft 版本，并按实例加载器同步勾选。
+    /// 之前选完 1.21.4-fabric 后列表仍停在最新的 26.4.1，冲突检查会把 26.4.1 的模组判成与 1.21.4 实例不兼容而无法安装。
+    /// </summary>
+    private void OnDetailTargetChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_detailSuppress || !_ready) return;
+        ApplyDetailTargetSelection(DetailTargetCombo.SelectedItem as TargetInstance);
+    }
+
+    /// <summary>把目标实例的 Minecraft 版本与加载器应用到详情页的版本筛选；共享游戏根目录则只清除实例约束。</summary>
+    private void ApplyDetailTargetSelection(TargetInstance? target)
+    {
+        if (target is null || string.IsNullOrWhiteSpace(target.Id))
+        {
+            // 回到共享游戏根目录：尊重用户当前手动选择的游戏版本/加载器，不强制改写。
+            _detailTargetGameVersion = null;
+            return;
+        }
+        if (IsCurseForgeDetail)
+        {
+            // CurseForge 文件列表不按游戏版本裁剪，安装时才解析下载地址；保留全部文件供选择。
+            return;
+        }
+        string? instanceGameVersion = GameVersionOfInstance(target.Id);
+        if (string.IsNullOrWhiteSpace(instanceGameVersion)) return;
+        _detailTargetGameVersion = instanceGameVersion;
+        string? loader = LoaderOfInstance(target.Id);
+        if (_detailType is "mod" or "modpack")
+        {
+            _detailSuppress = true;
+            DetailFabricCheck.IsChecked = loader == "fabric";
+            DetailForgeCheck.IsChecked = loader == "forge";
+            DetailNeoForgeCheck.IsChecked = loader == "neoforge";
+            DetailQuiltCheck.IsChecked = loader == "quilt";
+            _detailSuppress = false;
+        }
+        // 版本数据可能还没加载完（打开详情页时 LoadTargetInstances 先于 LoadDetailVersionsAsync）：
+        // 此时只记录实例约束，等 LoadDetailVersionsAsync 完成后的 BuildDetailGameVersions 会按它过滤。
+        if (_detailVersions.Count > 0) BuildDetailGameVersions();
+        if (_activeDetailTab == "starmap") _ = LoadDetailGraphAsync();
+    }
+
     private void BuildDetailGameVersions()
     {
         IEnumerable<string> versions = _detailVersions.SelectMany(version => version.GameVersions);
@@ -2076,15 +2141,28 @@ public partial class DownloadView : UserControl, IRetainedPage
                 .ToList();
         }
 
+        // 目标实例指定的游戏版本优先；即使用户在搜索框里过滤了版本列表，也不把实例版本"回退"成列表第一项。
+        string? preferred = _detailTargetGameVersion ?? _detailGameVersion;
         _detailSuppress = true;
         DetailGameVersionList.ItemsSource = _detailGameVersions;
-        string? keep = _detailGameVersion is not null && _detailGameVersions.Contains(_detailGameVersion, StringComparer.OrdinalIgnoreCase)
-            ? _detailGameVersions.First(version => string.Equals(version, _detailGameVersion, StringComparison.OrdinalIgnoreCase))
-            : _detailGameVersions.FirstOrDefault();
+        string? keep;
+        if (preferred is not null && _detailGameVersions.Contains(preferred, StringComparer.OrdinalIgnoreCase))
+        {
+            keep = _detailGameVersions.First(version => string.Equals(version, preferred, StringComparison.OrdinalIgnoreCase));
+        }
+        else if (_detailTargetGameVersion is not null)
+        {
+            // 实例版本不在该项目的可用版本里：保留实例版本作为筛选条件，让列表显式为空并提示换版本/加载器。
+            keep = null;
+        }
+        else
+        {
+            keep = _detailGameVersions.FirstOrDefault();
+        }
         DetailGameVersionList.SelectedItem = keep;
         _detailSuppress = false;
 
-        _detailGameVersion = keep;
+        _detailGameVersion = keep ?? (_detailTargetGameVersion is not null ? _detailTargetGameVersion : preferred);
         RefreshDetailVersions();
     }
 
@@ -2127,6 +2205,8 @@ public partial class DownloadView : UserControl, IRetainedPage
     private void OnDetailGameVersionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_detailSuppress) return;
+        // 用户手动选了别的游戏版本：以手动选择为准，不再被目标实例的默认版本覆盖。
+        _detailTargetGameVersion = null;
         _detailGameVersion = DetailGameVersionList.SelectedItem as string;
         RefreshDetailVersions();
     }
