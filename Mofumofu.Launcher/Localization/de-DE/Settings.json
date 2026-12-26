@@ -123,6 +123,8 @@
   "Settings.Appearance.StartBar.IslandFillHint": "An: das Insel-Panel füllt den Rand aus, Abstand und runde Ecken bleiben. Aus: Größe nach Inhalt",
   "Settings.Appearance.StartBar.StartMenuFullscreen": "Startmenü im Vollbild",
   "Settings.Appearance.StartBar.StartMenuFullscreenHint": "Die Start-Schaltfläche füllt den Inhaltsbereich mit einem Icon-Raster im Launchpad-Stil (mit Suche)",
+  "Settings.Appearance.StartBar.StartMenuFullscreenMask": "Hintergrundmaske für das Vollbild-Startmenü",
+  "Settings.Appearance.StartBar.StartMenuFullscreenMaskHint": "Ein: Hinter dem Vollbild-Startmenü liegt Milchglas; ohne Milchglas eine dunkle bzw. helle halbtransparente Maske. Aus: Der Hintergrund bleibt direkt sichtbar",
   "Settings.Network.Download.Title": "Download",
   "Settings.Network.Download.Source": "Download-Quelle",
   "Settings.Network.Download.SourceMirror": "Spiegelserver (BMCLAPI)",

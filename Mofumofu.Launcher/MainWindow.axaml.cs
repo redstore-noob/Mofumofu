@@ -1255,6 +1255,8 @@ public partial class MainWindow : NekoWindow
         ApplyStartBarPlacement();
         ApplyWallpaperBackdrop();
         WallpaperService.Instance.NotifyThemeChanged();
+        // 启动台开着时切主题 / 风格：毛玻璃能力与深浅色都可能变了，遮罩要重新求解。
+        RefreshLaunchpadBackdropIfOpen();
     }
 
     /// <summary>
@@ -1297,7 +1299,12 @@ public partial class MainWindow : NekoWindow
         }
     }
 
-    private void OnWallpaperChanged() => ApplyWallpaperBackdrop();
+    private void OnWallpaperChanged()
+    {
+        ApplyWallpaperBackdrop();
+        // 壁纸开关 / 类型变化会改变毛玻璃是否可采样（如视频壁纸无法采样），遮罩随之在玻璃与黑白遮罩间切换。
+        RefreshLaunchpadBackdropIfOpen();
+    }
 
     public InAppWallpaperSurface WallpaperSurface => InAppWallpaper;
 
@@ -3764,6 +3771,8 @@ public partial class MainWindow : NekoWindow
 
         UiAnimations.Reset(LaunchpadContent);
         LaunchpadOverlay.IsVisible = true;
+        // 背景遮罩默认开启：遮罩层随启动台一起淡入（关闭遮罩时整层不显示）。
+        ApplyLaunchpadBackdrop(reveal: true);
         SetLaunchpadBackdrop(true);
         StartButton.Classes.Set("active", true);
 
@@ -3779,6 +3788,7 @@ public partial class MainWindow : NekoWindow
 
         _launchpadClosing = true;
         UiAnimations.FadeOut(LaunchpadContent, LaunchpadAnimationMs);
+        if (LaunchpadBackdrop.IsVisible) UiAnimations.FadeOut(LaunchpadBackdrop, LaunchpadAnimationMs);
         await System.Threading.Tasks.Task.Delay(LaunchpadAnimationMs + 20);
 
         LaunchpadOverlay.IsVisible = false;
@@ -3786,6 +3796,7 @@ public partial class MainWindow : NekoWindow
         _launchpadOpenFolderId = null;
         if (LaunchpadFolderHeader is not null) LaunchpadFolderHeader.IsVisible = false;
         SetLaunchpadBackdrop(false);
+        HideLaunchpadBackdrop();
         UiAnimations.Reset(LaunchpadContent);
         // 图标可能还在错峰入场：一并作废，避免下次打开时残留半透明。
         foreach (var child in LaunchpadHost.Children) UiAnimations.Reset(child);
@@ -3803,6 +3814,7 @@ public partial class MainWindow : NekoWindow
         _launchpadOpenFolderId = null;
         if (LaunchpadFolderHeader is not null) LaunchpadFolderHeader.IsVisible = false;
         SetLaunchpadBackdrop(false);
+        HideLaunchpadBackdrop();
         UiAnimations.Reset(LaunchpadContent);
         foreach (var child in LaunchpadHost.Children) UiAnimations.Reset(child);
         UpdateStartBarVisibility();
@@ -3828,6 +3840,57 @@ public partial class MainWindow : NekoWindow
             WebRegionHost.ResumeAll();
             _launchpadWebSuspended = false;
         }
+    }
+
+    /// <summary>
+    /// 按当前设置与环境刷新启动台背景遮罩：默认开启；毛玻璃可用时铺带模糊的玻璃底，
+    /// 否则深色主题铺黑色、浅色主题铺白色半透明遮罩。关闭遮罩时整层隐藏，背景直接透出。
+    /// 遮罩层的 Opacity 只负责淡入淡出（0 → 1），底色透明度写在画刷 alpha 上。
+    /// </summary>
+    private void ApplyLaunchpadBackdrop(bool reveal)
+    {
+        StartMenuBackdropDecision decision = StartMenuBackdrop.ResolveCurrent();
+        StartMenuBackdrop.Apply(LaunchpadBackdrop, decision);
+
+        if (decision.Mode == StartMenuBackdropMode.Disabled)
+        {
+            LaunchpadBackdrop.IsVisible = false;
+            LaunchpadBackdrop.Opacity = 0;
+            return;
+        }
+
+        LaunchpadBackdrop.IsVisible = true;
+        if (reveal)
+        {
+            // 与内容同步淡入；动画关闭时 FadeIn 直接落到不透明。
+            LaunchpadBackdrop.Opacity = 0;
+            UiAnimations.FadeIn(LaunchpadBackdrop, LaunchpadAnimationMs);
+        }
+        else
+        {
+            // 打开期间环境变化（切主题 / 壁纸 / 风格）：先停掉可能还在跑的入场淡入，再直接落到不透明。
+            UiAnimations.Reset(LaunchpadBackdrop);
+            LaunchpadBackdrop.Opacity = 1;
+        }
+    }
+
+    /// <summary>
+    /// 启动台打开期间主题 / 壁纸变化：重新求解并立即套用（不重播入场动画）。
+    /// 例如关掉面板毛玻璃、切到 OreUI、或启用视频壁纸时，玻璃底会即时退回深 / 浅色遮罩。
+    /// </summary>
+    private void RefreshLaunchpadBackdropIfOpen()
+    {
+        if (!LaunchpadOverlay.IsVisible || _launchpadClosing) return;
+        ApplyLaunchpadBackdrop(reveal: false);
+    }
+
+    /// <summary>启动台关闭 / 被导航立即收起：停掉淡出动画、清掉模糊与底色并隐藏遮罩层。</summary>
+    private void HideLaunchpadBackdrop()
+    {
+        UiAnimations.Reset(LaunchpadBackdrop);
+        StartMenuBackdrop.Clear(LaunchpadBackdrop);
+        LaunchpadBackdrop.IsVisible = false;
+        LaunchpadBackdrop.Opacity = 0;
     }
 
     private async void OnLaunchpadOverlayPointerPressed(object? sender, PointerPressedEventArgs e)

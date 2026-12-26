@@ -73,6 +73,14 @@ public sealed class LocalSettings
 
     /// <summary>开始菜单全屏：开启后点开始按钮改为铺满内容区的启动台（图标网格 + 搜索框），关闭则用卡片式菜单。</summary>
     public bool StartMenuFullscreen { get; set; }
+
+    /// <summary>
+    /// 全屏开始菜单（启动台）的背景遮罩，默认开启：毛玻璃可用时铺带模糊的玻璃底；
+    /// 没有毛玻璃（面板毛玻璃关闭 / OreUI 风格 / 视频壁纸无法采样）时，深色主题罩黑色、浅色主题罩白色的半透明遮罩。
+    /// 关闭后启动台直接透出背景，不铺任何底板。只影响全屏开始菜单，不影响卡片式开始菜单与页面。
+    /// </summary>
+    public bool StartMenuFullscreenMask { get; set; } = true;
+
     public bool PanelBlur { get; set; } = true;
 
     /// <summary>强调色控件在悬停 / 选中 / 开启时的辉光。</summary>

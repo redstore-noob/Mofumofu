@@ -235,7 +235,11 @@
                 <!-- 全屏开始菜单：macOS 启动台风格，铺满内容区（标题栏保留）。图标网格 + 顶部搜索框。 -->
                 <Grid x:Name="LaunchpadOverlay" IsVisible="False" Background="Transparent"
                       PointerPressed="OnLaunchpadOverlayPointerPressed">
-                    <!-- 不铺底板：启动台打开时页面内容整体隐去，主界面的背景层（壁纸 / 渐变底）原样透出来。 -->
+                    <!-- 背景遮罩（默认开启）：启动台打开时页面内容整体隐去，背景层（壁纸 / 渐变底）仍原样透出，
+                         遮罩只盖在背景之上、图标与搜索框之下。毛玻璃可用时铺带模糊的玻璃底；
+                         不可用时铺深色（黑）/ 浅色（白）半透明遮罩（按当前深浅主题取色，罩住一部分背景）。
+                         底色、模糊与显隐由 StartMenuBackdrop 在打开时按当前设置求解，Opacity 留给淡入淡出动画。 -->
+                    <Border x:Name="LaunchpadBackdrop" IsHitTestVisible="False" IsVisible="False" Opacity="0" />
                     <Grid x:Name="LaunchpadContent" RowDefinitions="Auto,Auto,*" Margin="24,26,24,24">
                         <Border x:Name="LaunchpadSearchHost" Grid.Row="0" Classes="picker-search-host"
                                 Width="300" Height="38" HorizontalAlignment="Center"

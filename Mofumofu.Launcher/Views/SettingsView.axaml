@@ -1365,6 +1365,16 @@
                                                       IsCheckedChanged="OnStartMenuFullscreenChanged" />
                                     </Grid>
                                 </Border>
+                                <Border Classes="setting-row" Tag="开始菜单 背景 遮罩 毛玻璃 start menu backdrop mask scrim frosted glass blur">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.StartMenuFullscreenMask}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.StartMenuFullscreenMaskHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="StartMenuFullscreenMaskToggle"
+                                                      IsCheckedChanged="OnStartMenuFullscreenMaskChanged" />
+                                    </Grid>
+                                </Border>
                             </StackPanel>
                         </neko:NekoCard>
                     </StackPanel>
@@ -2606,6 +2616,16 @@
                                         </StackPanel>
                                         <ToggleSwitch Grid.Column="1" x:Name="StartMenuFullscreenToggle"
                                                       IsCheckedChanged="OnStartMenuFullscreenChanged" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="setting-row ore-row" Tag="开始菜单 背景 遮罩 毛玻璃 start menu backdrop mask scrim frosted glass blur">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="2" Margin="0,0,16,0">
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.StartMenuFullscreenMask}" Classes="row-label" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.StartBar.StartMenuFullscreenMaskHint}" Classes="row-hint" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" x:Name="StartMenuFullscreenMaskToggle"
+                                                      IsCheckedChanged="OnStartMenuFullscreenMaskChanged" />
                                     </Grid>
                                 </Border>
                             </StackPanel>

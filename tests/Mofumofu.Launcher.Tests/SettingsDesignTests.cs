@@ -318,4 +318,42 @@ public sealed class SettingsDesignTests
             }
         });
     }
+
+    [Theory]
+    [InlineData("neko")]
+    [InlineData("oreui")]
+    public void Fullscreen_backdrop_mask_toggle_is_wired_in_both_designs(string style)
+    {
+        HeadlessUi.Run(() =>
+        {
+            using var env = new Env(style);
+            bool original = env.Settings.StartMenuFullscreenMask;
+            try
+            {
+                var view = new SettingsView();
+                env.Window.Content = view;
+                env.Window.Show();
+                Dispatcher.UIThread.RunJobs();
+                view.ShowAppearanceTab();
+                Dispatcher.UIThread.RunJobs();
+
+                var host = view.FindControl<StackPanel>(style == "oreui" ? "OreTabsHost" : "TabsHost")!;
+                var panel = Assert.Single(host.Children.Skip(1).Cast<StackPanel>(), p => p.Name == "AppearancePanel");
+                var toggle = panel.FindControl<ToggleSwitch>("StartMenuFullscreenMaskToggle")!;
+
+                Assert.Equal(original, toggle.IsChecked);
+                toggle.IsChecked = !original;
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(!original, env.Settings.StartMenuFullscreenMask);
+
+                toggle.IsChecked = original;
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(original, env.Settings.StartMenuFullscreenMask);
+            }
+            finally
+            {
+                env.Settings.StartMenuFullscreenMask = original;
+            }
+        });
+    }
 }

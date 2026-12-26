@@ -123,6 +123,8 @@
   "Settings.Appearance.StartBar.IslandFillHint": "Вкл: панель-островок растягивается вдоль края, отступ и скругления сохраняются. Выкл: размер по содержимому",
   "Settings.Appearance.StartBar.StartMenuFullscreen": "Полноэкранное меню «Пуск»",
   "Settings.Appearance.StartBar.StartMenuFullscreenHint": "Кнопка «Пуск» заполняет область окна сеткой значков в стиле Launchpad (с поиском)",
+  "Settings.Appearance.StartBar.StartMenuFullscreenMask": "Маска фона полноэкранного меню «Пуск»",
+  "Settings.Appearance.StartBar.StartMenuFullscreenMaskHint": "Вкл: позади полноэкранного меню «Пуск» — матовое стекло; без него используется тёмная или светлая полупрозрачная маска. Выкл: фон виден напрямую",
   "Settings.Network.Download.Title": "Загрузка",
   "Settings.Network.Download.Source": "Источник загрузки",
   "Settings.Network.Download.SourceMirror": "Зеркало (BMCLAPI)",

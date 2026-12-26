@@ -307,6 +307,7 @@ public partial class SettingsView : UserControl, IRetainedPage
         StartBarStyleCombo.SelectedIndex = settings.StartBarStyle?.Trim().ToLowerInvariant() == "island" ? 1 : 0;
         StartBarIslandFillToggle.IsChecked = settings.StartBarIslandFill;
         StartMenuFullscreenToggle.IsChecked = settings.StartMenuFullscreen;
+        StartMenuFullscreenMaskToggle.IsChecked = settings.StartMenuFullscreenMask;
         UpdateStartBarControlsEnabled();
     }
 
@@ -1650,6 +1651,16 @@ public partial class SettingsView : UserControl, IRetainedPage
         RequestAppearanceApply();
     }
 
+    private void OnStartMenuFullscreenMaskChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+
+        LocalSettings.Current.StartMenuFullscreenMask = StartMenuFullscreenMaskToggle.IsChecked == true;
+        LocalSettings.Save();
+        // 设置页与开始浮层互斥；保存后下次打开按新遮罩模式渲染，已打开时由外观刷新同步。
+        RequestAppearanceApply();
+    }
+
     private void OnStartBarMergedChanged(object? sender, RoutedEventArgs e)
     {
         if (_loading) return;
@@ -2294,6 +2305,7 @@ public partial class SettingsView : UserControl, IRetainedPage
     private ComboBox StartBarPlacementCombo => Part<ComboBox>(Tab.Appearance);
     private ToggleSwitch StartBarAutoHideToggle => Part<ToggleSwitch>(Tab.Appearance);
     private ToggleSwitch StartMenuFullscreenToggle => Part<ToggleSwitch>(Tab.Appearance);
+    private ToggleSwitch StartMenuFullscreenMaskToggle => Part<ToggleSwitch>(Tab.Appearance);
 
     private ComboBox DownloadSourceCombo => Part<ComboBox>(Tab.Network);
     private ComboBox DownloadFallbackCombo => Part<ComboBox>(Tab.Network);
