@@ -175,13 +175,6 @@ public sealed class ModVersionStudioPage : UserControl
                     FontWeight = FontWeight.Bold,
                     Foreground = ThemeTokens.Brush("NekoTextBrush"),
                 },
-                new TextBlock
-                {
-                    Text = L.T(KeyPrefix + "Subtitle", "读取 jar 元数据，校验并改写 Minecraft 版本范围，再另存一个新 jar"),
-                    FontSize = 11.5,
-                    Foreground = ThemeTokens.Brush("NekoDimBrush"),
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                },
             },
         };
 
@@ -287,7 +280,7 @@ public sealed class ModVersionStudioPage : UserControl
         _fileStateText.Foreground = ThemeTokens.Brush("NekoMutedBrush");
 
         var body = new StackPanel { Spacing = 8 };
-        body.Children.Add(BuildStepHeader(1, "StepFile", "StepFileHint"));
+        body.Children.Add(BuildStepHeader(1, "StepFile"));
         body.Children.Add(pickRow);
         body.Children.Add(_fileStateText);
         return MakeCard("ModVersionFileCard", WithPadding(body, 14));
@@ -351,7 +344,7 @@ public sealed class ModVersionStudioPage : UserControl
         _metaDetails.Children.Add(others);
 
         var body = new StackPanel { Spacing = 8 };
-        body.Children.Add(BuildStepHeader(2, "StepMeta", "StepMetaHint"));
+        body.Children.Add(BuildStepHeader(2, "StepMeta"));
         body.Children.Add(_metaPlaceholder);
         body.Children.Add(_metaDetails);
         return MakeCard("ModVersionMetaCard", WithPadding(body, 14));
@@ -430,7 +423,7 @@ public sealed class ModVersionStudioPage : UserControl
         _validationText.LineHeight = 18;
 
         var body = new StackPanel { Spacing = 8 };
-        body.Children.Add(BuildStepHeader(3, "StepTarget", "StepTargetHint"));
+        body.Children.Add(BuildStepHeader(3, "StepTarget"));
         body.Children.Add(targetField);
         body.Children.Add(new TextBlock
         {
@@ -447,7 +440,7 @@ public sealed class ModVersionStudioPage : UserControl
     private Control BuildSyntaxCard()
     {
         var body = new StackPanel { Spacing = 6 };
-        body.Children.Add(BuildStepHeader(4, "StepSyntax", "StepSyntaxHint"));
+        body.Children.Add(BuildStepHeader(4, "StepSyntax"));
         body.Children.Add(MakeSyntaxRow(">=1.21- <1.21.6-",
             L.T(KeyPrefix + "SyntaxRangeDesc", "大于等于 1.21，且小于 1.21.6")));
         body.Children.Add(MakeSyntaxRow("=1.21.*",
@@ -511,7 +504,7 @@ public sealed class ModVersionStudioPage : UserControl
         _previewHintText.Margin = new Thickness(0, 2, 0, 0);
 
         var body = new StackPanel { Spacing = 8 };
-        body.Children.Add(BuildStepHeader(5, "PreviewStep", "PreviewStepHint"));
+        body.Children.Add(BuildStepHeader(5, "PreviewStep"));
         body.Children.Add(compare);
         body.Children.Add(MakeMetaField(L.T(KeyPrefix + "PreviewEntry", "写入位置"), _previewEntryText));
         body.Children.Add(MakeMetaField(L.T(KeyPrefix + "PreviewKind", "元数据格式"), _previewKindText));
@@ -587,7 +580,7 @@ public sealed class ModVersionStudioPage : UserControl
         _openFolderButton.Click += (_, _) => OpenOutputFolder();
 
         var body = new StackPanel { Spacing = 8 };
-        body.Children.Add(BuildStepHeader(6, "StepOutput", "StepOutputHint"));
+        body.Children.Add(BuildStepHeader(6, "StepOutput"));
         body.Children.Add(MakeLabeledControl(L.T(KeyPrefix + "OutputLabel", "输出路径"), outputRow));
         body.Children.Add(_outputWarning);
         body.Children.Add(_generateButton);
@@ -1199,7 +1192,7 @@ public sealed class ModVersionStudioPage : UserControl
         return row;
     }
 
-    private static Grid BuildStepHeader(int step, string titleKey, string hintKey)
+    private static Grid BuildStepHeader(int step, string titleKey)
     {
         var badge = new Border
         {
@@ -1231,14 +1224,6 @@ public sealed class ModVersionStudioPage : UserControl
                     FontSize = 13.5,
                     FontWeight = FontWeight.Bold,
                     Foreground = ThemeTokens.Brush("NekoTextBrush"),
-                },
-                new TextBlock
-                {
-                    Text = L.T(KeyPrefix + hintKey, hintKey),
-                    FontSize = 11.5,
-                    Foreground = ThemeTokens.Brush("NekoDimBrush"),
-                    TextWrapping = TextWrapping.Wrap,
-                    LineHeight = 17,
                 },
             },
         };

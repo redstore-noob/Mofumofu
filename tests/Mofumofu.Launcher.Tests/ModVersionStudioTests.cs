@@ -242,7 +242,8 @@ public class ModVersionStudioTests
             .Where(key => key.StartsWith(KeyPrefix, StringComparison.Ordinal))
             .OrderBy(key => key, StringComparer.Ordinal)
             .ToArray();
-        Assert.Equal(74, required.Length);
+        // 副标题与 6 条分步提示已从页面和 7 个语言包移除，其余 67 条界面文案保持齐全。
+        Assert.Equal(67, required.Length);
 
         foreach (string locale in locales)
         {

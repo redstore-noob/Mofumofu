@@ -172,7 +172,6 @@
                                        FontSize="13" FontWeight="SemiBold"
                                        HorizontalAlignment="Center" />
                             <TextBlock x:Name="ListEmptyText"
-                                       Text="{DynamicResource L.Servers.Empty.Hint}"
                                        Classes="caption" HorizontalAlignment="Center"
                                        TextAlignment="Center" TextWrapping="Wrap" />
                             <Button x:Name="ListEmptyActionButton" Classes="ghost" Height="30" Padding="12,0" Margin="0,4,0,0"

@@ -351,7 +351,8 @@ public sealed class CommandGeneratorPageTests
     public void NewLayoutStringsExistInEveryLocale()
     {
         string root = RepoRoot();
-        string[] keys = { "CatalogCount", "NoParams", "Shortcut", "Starred", "StatusHint", "Subtitle", "Title" };
+        // 工具栏副标题与状态栏教程式提示已移除，只保留页面实际用到的文案键。
+        string[] keys = { "CatalogCount", "NoParams", "Shortcut", "Starred", "Title" };
         string localization = Path.Combine(root, "Mofumofu.Launcher", "Localization");
         string[] locales = { "zh-CN", "zh-TW", "en-US", "ja-JP", "de-DE", "ru-RU", "eo" };
         foreach (var locale in locales)

@@ -576,13 +576,6 @@ internal static partial class ToolPages
                     FontWeight = FontWeight.Bold,
                     Foreground = ThemeTokens.Brush("NekoTextBrush"),
                 },
-                new TextBlock
-                {
-                    Text = L.T("Creator.Modpack.Card.Hint", "按实例导出，可勾选包含内容"),
-                    FontSize = 11.5,
-                    Foreground = ThemeTokens.Brush("NekoDimBrush"),
-                    TextWrapping = TextWrapping.Wrap,
-                },
             },
         });
         if (!solo)
@@ -612,8 +605,7 @@ internal static partial class ToolPages
             Child = new TextBlock
             {
                 Text = solo
-                    ? L.T("Creator.Solo.Status.Init", "生成含 manifest.json、icon.png 与 files/、minecraft/、jre/ 的 NekoSolo 载荷 zip（不含安装器 exe）。") + "\n" +
-                      L.T("Creator.Solo.Install.Hint", "安装：打开 Mofumofu 安装器，在「整合包文件」里选择这个 zip；命令行也可用 --solo-package 指定。")
+                    ? L.T("Creator.Solo.Install.Hint", "安装：打开 Mofumofu 安装器，在「整合包文件」里选择这个 zip；命令行也可用 --solo-package 指定。")
                     : L.T("Creator.Modpack.Install.Hint", "安装 .mrpack：选择本地整合包，会在 versions/ 下新建一个同名实例并解压进去。"),
                 FontSize = 11.5,
                 Foreground = ThemeTokens.Brush("NekoMutedBrush"),

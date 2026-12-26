@@ -61,14 +61,15 @@ public partial class OobeWindow : NekoWindow
         ("Oobe.FinishTitle", "准备完成"),
     ];
 
+    // 只有「游戏目录」需要一句说明：其余步骤的标题与控件已经自解释，不再重复教程式正文。
     private static readonly (string Key, string Fallback)[] StepBodyKeys =
     [
-        ("Oobe.WelcomeBody", "先选好语言与外观，剩下的几步很快就能走完；所有选项之后都能在「设定」里改。"),
-        ("Oobe.AppearanceBody", "界面风格、深浅色、主题色与毛玻璃都会立刻生效，可以边调边看效果。"),
-        ("Oobe.PreferencesBody", "这些选项之后都能在「设定」里修改。"),
-        ("Oobe.DirectoryBody", "选择 Minecraft 的 .minecraft 目录；不选则使用启动器目录下的默认目录，不存在会自动建立。"),
-        ("Oobe.JavaBody", "启动器会自动寻找合适的 Java；也可以先选一个默认执行时。"),
-        ("Oobe.AccountBody", "可以先建立一个离线账号；正版账号之后可在「账户」页登录。"),
+        ("", ""),
+        ("", ""),
+        ("", ""),
+        ("Oobe.DirectoryBody", "留空则使用启动器目录下的默认目录，不存在会自动创建。"),
+        ("", ""),
+        ("", ""),
         ("", ""),
     ];
 

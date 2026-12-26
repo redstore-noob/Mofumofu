@@ -237,13 +237,6 @@ public sealed class GradientTextPage : UserControl
                     FontWeight = FontWeight.Bold,
                     Foreground = ThemeTokens.Brush("NekoTextBrush"),
                 },
-                new TextBlock
-                {
-                    Text = L.T("Creator.GradientStudio.Subtitle", "调色板、逐字预览并生成可直接粘贴的 Minecraft 彩色文本"),
-                    FontSize = 11.5,
-                    Foreground = ThemeTokens.Brush("NekoDimBrush"),
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                },
             },
         };
 

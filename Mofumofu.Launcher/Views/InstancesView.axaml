@@ -561,7 +561,6 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                                 <TextBlock Text="{DynamicResource L.Instances.Worlds.Recent}" Classes="section-title" />
-                                                <TextBlock x:Name="WorldsRecentHint" Classes="caption" TextWrapping="Wrap" />
                                             </StackPanel>
                                             <Border Grid.Column="2" Classes="count-badge">
                                                 <TextBlock x:Name="WorldCountText" Classes="count-badge-text" Text="—" />
@@ -671,7 +670,6 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                                 <TextBlock Text="{DynamicResource L.Instances.Detail.Java}" Classes="section-title" />
-                                                <TextBlock x:Name="LaunchJavaHint" Classes="caption" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </Grid>
                                         <StackPanel Spacing="4">
@@ -692,7 +690,6 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                                 <TextBlock Text="{DynamicResource L.Instances.Launch.JvmArgs}" Classes="section-title" />
-                                                <TextBlock x:Name="LaunchJvmHint" Classes="caption" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </Grid>
                                         <TextBox x:Name="JvmArgsBox" FontSize="12" Text="" />
@@ -700,7 +697,6 @@
                                             <StackPanel Spacing="2" VerticalAlignment="Center">
                                                 <TextBlock Text="{DynamicResource L.Instances.Launch.JvmTuning}" FontSize="12.5"
                                                            Foreground="{DynamicResource NekoTextBrush}" />
-                                                <TextBlock x:Name="LaunchJvmTuningHint" Classes="caption" TextWrapping="Wrap" />
                                             </StackPanel>
                                             <ComboBox x:Name="JvmTuningCombo" Grid.Column="1" SelectedIndex="0" MinWidth="120"
                                                       VerticalAlignment="Center">
@@ -722,7 +718,6 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                                 <TextBlock x:Name="LaunchWindowTitle" Classes="section-title" />
-                                                <TextBlock x:Name="LaunchWindowHint" Classes="caption" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </Grid>
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
@@ -745,18 +740,14 @@
                                     </StackPanel>
                                 </Border>
 
-                                <!-- 保存栏：提示在左、重置 / 保存固定在右 -->
+                                <!-- 保存栏：重置 / 保存固定在右侧 -->
                                 <Border x:Name="LaunchFooterCard" Classes="card-soft" Padding="12,10">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                        <TextBlock x:Name="LaunchFooterHint" Classes="caption" TextWrapping="Wrap"
-                                                   VerticalAlignment="Center" />
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                            <Button Classes="ghost" Content="{DynamicResource L.Instances.Launch.Reset}"
-                                                    Click="OnResetLaunchSettingsClick" />
-                                            <Button Classes="primary" Content="{DynamicResource L.Instances.Launch.Save}"
-                                                    Click="OnSaveLaunchSettingsClick" />
-                                        </StackPanel>
-                                    </Grid>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                        <Button Classes="ghost" Content="{DynamicResource L.Instances.Launch.Reset}"
+                                                Click="OnResetLaunchSettingsClick" />
+                                        <Button Classes="primary" Content="{DynamicResource L.Instances.Launch.Save}"
+                                                Click="OnSaveLaunchSettingsClick" />
+                                    </StackPanel>
                                 </Border>
                             </StackPanel>
 
@@ -766,7 +757,6 @@
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                                     <StackPanel Spacing="3">
                                         <TextBlock Text="{DynamicResource L.Instances.Java.Title}" Classes="section-title" />
-                                        <TextBlock x:Name="JavaIntroText" Classes="caption" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <Button Grid.Column="1" Classes="ghost" Height="32" Padding="12,0" VerticalAlignment="Center"
                                             Click="OnAddJavaClick">
@@ -852,7 +842,6 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                                 <TextBlock Text="{DynamicResource L.Instances.Content.Mods}" Classes="section-title" />
-                                                <TextBlock x:Name="ModsSectionHint" Classes="caption" TextWrapping="Wrap" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                                 <Button x:Name="ModUpdateCheckButton" Classes="pill"
@@ -939,7 +928,6 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                                 <TextBlock Text="{DynamicResource L.Instances.Content.ResourcePacks}" Classes="section-title" />
-                                                <TextBlock x:Name="PacksSectionHint" Classes="caption" TextWrapping="Wrap" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                                 <Button Classes="pill"
@@ -964,7 +952,6 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                                 <TextBlock Text="{DynamicResource L.Instances.Content.Shaders}" Classes="section-title" />
-                                                <TextBlock x:Name="ShadersSectionHint" Classes="caption" TextWrapping="Wrap" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                                 <Button Classes="pill"
@@ -989,7 +976,6 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                                 <TextBlock Text="{DynamicResource L.Instances.Content.Worlds}" Classes="section-title" />
-                                                <TextBlock x:Name="WorldsSectionHint" Classes="caption" TextWrapping="Wrap" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                                 <Button Classes="pill"
@@ -1016,7 +1002,6 @@
                                         </Border>
                                         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                             <TextBlock x:Name="GameIntroTitle" Classes="section-title" />
-                                            <TextBlock x:Name="GameIntroText" Classes="caption" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <Border Grid.Column="2" Classes="hero-chip">
                                             <StackPanel Orientation="Horizontal" Spacing="5">
@@ -1037,7 +1022,6 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                                 <TextBlock x:Name="GameWorldTitle" Classes="section-title" />
-                                                <TextBlock x:Name="GameWorldHint" Classes="caption" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </Grid>
                                         <StackPanel Spacing="2">
@@ -1075,7 +1059,6 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                                 <TextBlock x:Name="GameCameraTitle" Classes="section-title" />
-                                                <TextBlock x:Name="GameCameraHint" Classes="caption" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </Grid>
                                         <StackPanel Spacing="2">
@@ -1113,7 +1096,6 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                                 <TextBlock x:Name="GameInterfaceTitle" Classes="section-title" />
-                                                <TextBlock x:Name="GameInterfaceHint" Classes="caption" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </Grid>
                                         <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
@@ -1145,16 +1127,12 @@
 
                                 <!-- 保存栏 -->
                                 <Border Classes="card-soft" Padding="12,10">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                        <TextBlock x:Name="GameFooterHint" Classes="caption" TextWrapping="Wrap"
-                                                   VerticalAlignment="Center" />
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                            <Button Classes="ghost" Content="{DynamicResource L.Instances.Game.Reset}"
-                                                    Click="OnResetGameSettingsClick" />
-                                            <Button Classes="primary" Content="{DynamicResource L.Instances.Game.Save}"
-                                                    Click="OnSaveGameSettingsClick" />
-                                        </StackPanel>
-                                    </Grid>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                        <Button Classes="ghost" Content="{DynamicResource L.Instances.Game.Reset}"
+                                                Click="OnResetGameSettingsClick" />
+                                        <Button Classes="primary" Content="{DynamicResource L.Instances.Game.Save}"
+                                                Click="OnSaveGameSettingsClick" />
+                                    </StackPanel>
                                 </Border>
                             </StackPanel>
 
@@ -1171,7 +1149,6 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                                 <TextBlock x:Name="ManageInfoTitle" Classes="section-title" />
-                                                <TextBlock x:Name="ManageInfoHint" Classes="caption" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </Grid>
                                         <Grid ColumnDefinitions="84,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
@@ -1204,7 +1181,6 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                                 <TextBlock x:Name="ManageMaintainTitle" Classes="section-title" />
-                                                <TextBlock x:Name="ManageMaintainHint" Classes="caption" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </Grid>
                                         <UniformGrid Columns="3">
@@ -1273,7 +1249,6 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                                 <TextBlock x:Name="ManageMigrationTitle" Classes="section-title" />
-                                                <TextBlock x:Name="ManageMigrationHint" Classes="caption" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </Grid>
                                         <UniformGrid Columns="3">

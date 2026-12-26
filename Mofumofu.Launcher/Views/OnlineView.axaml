@@ -235,10 +235,6 @@
                                     <Border Classes="divider" />
 
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
-                                        <TextBlock x:Name="TerracottaNote"
-                                                   Text="{DynamicResource L.Pages.Online.Provider.Terracotta.HostNote}"
-                                                   Classes="muted" FontSize="11.5" TextWrapping="Wrap"
-                                                   VerticalAlignment="Center" />
                                         <Button x:Name="HostCreateRoomButton" Grid.Column="1" Classes="primary"
                                                 Height="36" Padding="16,0" VerticalAlignment="Center"
                                                 Click="OnCreateTerracottaClick">
@@ -260,7 +256,6 @@
                                         <TextBlock Text="{DynamicResource L.Pages.Online.Join.SectionTitle}" Classes="section-title" />
                                         <TextBlock Text="{DynamicResource L.Pages.Online.Join.Hint}" Classes="caption"
                                                    TextWrapping="Wrap" />
-                                        <TextBlock x:Name="JoinFormatHint" Classes="caption" TextWrapping="Wrap" />
                                     </StackPanel>
 
                                     <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center" MinWidth="330">

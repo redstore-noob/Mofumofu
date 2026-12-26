@@ -324,7 +324,7 @@ public partial class DownloadView : UserControl, IRetainedPage
 
     private void ShowVersionError(string message)
     {
-        VersionOfflineHint.Text = L.T("Download.Version.Error", "获取版本列表失败：{0}（可重试）", message);
+        VersionOfflineHint.Text = L.T("Download.Version.Error", "获取版本列表失败：{0}", message);
         VersionOfflineHint.IsVisible = true;
         VersionRetryButton.IsVisible = true;
         VersionLoadingOverlay.IsVisible = false;
@@ -545,7 +545,6 @@ public partial class DownloadView : UserControl, IRetainedPage
         };
         Grid.SetColumn(headerActions, 1);
         header.Children.Add(headerActions);
-        ToolTip.SetTip(header, L.T("Download.Task.LogTooltip", "点击卡片展开 / 收起下载日志"));
 
         var bar = new ProgressBar
         {
@@ -2459,8 +2458,7 @@ public partial class DownloadView : UserControl, IRetainedPage
             UiAnimations.SwingIn(JavaCandidateList, _javaVendorDirection, 260);
             JavaCandidateStatus.Text = candidates.Count == 0
                 ? string.Empty
-                : L.T("Download.Java.CandidatesCount", "{0} 个可用版本 · 将自动选择当前平台安装包",
-                    candidates.Count);
+                : L.T("Download.Java.CandidatesCount", "{0} 个可用版本", candidates.Count);
         }
         catch (Exception error)
         {

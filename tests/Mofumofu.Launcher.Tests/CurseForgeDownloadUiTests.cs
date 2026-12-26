@@ -949,7 +949,7 @@ public sealed class CurseForgeDownloadUiTests
             Assert.False(view.FindControl<TextBlock>("DetailGalleryEmptyText")!.IsVisible);
             Assert.Contains("2", view.FindControl<TextBlock>("DetailGalleryCountText")!.Text);
             Assert.False(view.FindControl<Border>("DetailInfoError")!.IsVisible);
-            Assert.False(view.FindControl<TextBlock>("DetailInfoNotice")!.IsVisible);
+            Assert.Null(view.FindControl<TextBlock>("DetailInfoNotice"));
             Assert.Equal("1.2M", view.FindControl<TextBlock>("DetailDownloadsValue")!.Text);
             Assert.Equal("—", view.FindControl<TextBlock>("DetailFollowsValue")!.Text);
             Assert.False(view.FindControl<Grid>("DetailLicenseRow")!.IsVisible, "CF 不提供许可证字段，不显示空行");

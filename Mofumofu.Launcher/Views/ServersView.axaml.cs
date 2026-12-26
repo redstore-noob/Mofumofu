@@ -221,9 +221,10 @@ public partial class ServersView : UserControl
             ListEmptyTitle.Text = _showRemoteServers
                 ? L.T("Servers.Empty.RemoteTitle", "还没有连接远程服务器")
                 : L.T("Servers.Empty.Title", "还没有服务器");
+            // 本机空列表只需标题与下方「新建服务器」按钮，不再放一句客套话。
             ListEmptyText.Text = _showRemoteServers
                 ? L.T("Servers.Empty.RemoteHint", "在 VPS 上部署 Mofumofu Agent 后，粘贴配对链接即可连接。")
-                : L.T("Servers.Empty.Hint", "新建一台服务器，和好友一起开玩吧。");
+                : string.Empty;
         }
         else
         {

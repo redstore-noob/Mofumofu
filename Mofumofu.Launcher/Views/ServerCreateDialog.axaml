@@ -70,12 +70,8 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14" Width="720">
-        <TextBlock Grid.Row="0"
-                   Text="{DynamicResource L.Servers.Create.Subtitle}"
-                   Classes="muted" TextWrapping="Wrap" />
-
-        <Grid Grid.Row="1" ColumnDefinitions="320,*" ColumnSpacing="16">
+    <Grid RowDefinitions="*,Auto" RowSpacing="14" Width="720">
+        <Grid Grid.Row="0" ColumnDefinitions="320,*" ColumnSpacing="16">
             <StackPanel Grid.Column="0" Spacing="12">
                 <StackPanel Spacing="6">
                     <TextBlock Text="{DynamicResource L.Servers.Create.Name}" Classes="field-label" />
@@ -169,8 +165,6 @@
                             </Grid>
                         </Button>
                     </Grid>
-                    <TextBlock Text="{DynamicResource L.Servers.Create.CoreHint}"
-                               Classes="caption" TextWrapping="Wrap" />
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -229,7 +223,7 @@
             </Border>
         </Grid>
 
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
             <StackPanel Spacing="6" VerticalAlignment="Center">
                 <TextBlock x:Name="StatusText" FontSize="11.5" TextWrapping="Wrap"
                            Classes="status" Classes.error="{Binding IsStatusError}"

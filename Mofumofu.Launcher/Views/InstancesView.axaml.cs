@@ -1778,26 +1778,15 @@ public partial class InstancesView : UserControl, IRetainedPage
     private void ApplyStaticText()
     {
         // 概览
-        WorldsRecentHint.Text = L.T("Instances.Worlds.RecentHint", "快速进入世界或回退时间线；备份、导出等更多操作在「内容」标签页。");
         WorldsEmptyHint.Text = L.T("Instances.Worlds.Empty", "还没有世界存档，启动游戏创建一个新世界吧。");
         WorldsManageButtonText.Text = L.T("Instances.Worlds.ManageAll", "管理全部存档");
 
         // 启动设置
-        LaunchJavaHint.Text = L.T("Instances.Launch.JavaHint", "留空时使用全局默认 Java；也可以填写当前实例专用的 java 可执行文件路径。");
-        LaunchJvmHint.Text = L.T("Instances.Launch.JvmArgsHint", "多个参数用空格分隔；包含空格的参数请用英文引号包裹，追加在启动器默认参数之后。");
-        LaunchJvmTuningHint.Text = L.T("Instances.Launch.JvmTuningHint", "由启动器自动补充一组经过验证的 GC 与性能参数。");
         LaunchWindowTitle.Text = L.T("Instances.Launch.WindowTitle", "游戏窗口");
-        LaunchWindowHint.Text = L.T("Instances.Launch.WindowHint", "全屏启动时忽略窗口大小；窗口模式按选定分辨率打开游戏。");
-        LaunchFooterHint.Text = L.T("Instances.Launch.FooterHint", "修改内存、Java 或窗口设置后，点击「保存设置」应用到当前实例。");
 
         // Java 设置
-        JavaIntroText.Text = L.T("Instances.Java.Intro", "这里列出检测到的本机 Java 与已保存的运行时；点击「使用」会把它设为全局默认 Java。");
 
         // 内容页分段
-        ModsSectionHint.Text = L.T("Instances.Content.ModsHint", "放入 mods 目录的模组会列在这里；右侧开关可启用或停用。");
-        PacksSectionHint.Text = L.T("Instances.Content.PacksHint", "启用后会出现在游戏的资源包列表中；右侧开关可启用或停用。");
-        ShadersSectionHint.Text = L.T("Instances.Content.ShadersHint", "光影包需要搭配 Iris 等光影加载器使用；右侧开关可启用或停用。");
-        WorldsSectionHint.Text = L.T("Instances.Content.WorldsHint", "进入世界、回退时间线、备份、导出或导入存档都在这里。");
         ModsEmptyHint.Text = L.T("Instances.Content.NoMods", "这个实例还没有安装模组");
         PacksEmptyHint.Text = L.T("Instances.Content.NoPacks", "这个实例还没有资源包");
         ShadersEmptyHint.Text = L.T("Instances.Content.NoShaders", "这个实例还没有光影包");
@@ -1805,25 +1794,17 @@ public partial class InstancesView : UserControl, IRetainedPage
 
         // 游戏设置
         GameIntroTitle.Text = L.T("Instances.Game.PanelTitle", "游戏内设置");
-        GameIntroText.Text = L.T("Instances.Game.PanelHint", "这些选项会写入实例的 options.txt；版本隔离关闭时会写入游戏根目录。");
         GameWorldTitle.Text = L.T("Instances.Game.Card.World", "世界渲染");
-        GameWorldHint.Text = L.T("Instances.Game.Card.WorldHint", "渲染距离与模拟距离决定客户端能看到、能计算多远的区块，越远越吃性能。");
         GameCameraTitle.Text = L.T("Instances.Game.Card.Camera", "视角与操作");
-        GameCameraHint.Text = L.T("Instances.Game.Card.CameraHint", "视场角与鼠标灵敏度直接影响第一人称的操作手感。");
         GameInterfaceTitle.Text = L.T("Instances.Game.Card.Interface", "界面与性能");
-        GameInterfaceHint.Text = L.T("Instances.Game.Card.InterfaceHint", "GUI 缩放改变界面大小；帧率上限设为无限制时由显卡与垂直同步决定。");
-        GameFooterHint.Text = L.T("Instances.Game.FooterHint", "修改滑块或下拉选项后点击「保存到 options.txt」才会写入磁盘。");
 
         // 管理页
         ManageInfoTitle.Text = L.T("Instances.Manage.InfoTitle", "实例信息");
-        ManageInfoHint.Text = L.T("Instances.Manage.InfoHint", "确认当前操作对象；路径为实例在磁盘上的实际位置。");
         ManageInfoNameLabel.Text = L.T("Instances.Manage.InfoName", "实例名称");
         ManageInfoVersionLabel.Text = L.T("Instances.Manage.InfoVersion", "版本与加载器");
         ManageInfoPathLabel.Text = L.T("Instances.Manage.InfoPath", "实例目录");
         ManageMaintainTitle.Text = L.T("Instances.Manage.MaintainTitle", "维护与更新");
-        ManageMaintainHint.Text = L.T("Instances.Manage.MaintainHint", "更新 Minecraft 版本、重命名实例，或为 Fabric / Quilt 实例补充加载器 API。");
         ManageMigrationTitle.Text = L.T("Instances.Manage.MigrationTitle", "复制与迁移");
-        ManageMigrationHint.Text = L.T("Instances.Manage.MigrationHint", "复制一份相同实例、打开实例所在目录，或打包成可分享的整合包。");
     }
 
     /// <summary>切到指定详情标签（概览的「管理全部存档」入口），复用正常的标签持久化与切换动画。</summary>

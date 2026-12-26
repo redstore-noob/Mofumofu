@@ -183,13 +183,6 @@ public sealed class CommandGeneratorPage : UserControl
                     FontWeight = FontWeight.Bold,
                     Foreground = ThemeTokens.Brush("NekoTextBrush"),
                 },
-                new TextBlock
-                {
-                    Text = L.T("Creator.Command.Subtitle", "选择命令、填写参数，实时生成可直接执行的指令"),
-                    FontSize = 11.5,
-                    Foreground = ThemeTokens.Brush("NekoDimBrush"),
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                },
             },
         };
 
@@ -325,7 +318,6 @@ public sealed class CommandGeneratorPage : UserControl
         _statusLeft.FontSize = 11.5;
         _statusLeft.TextTrimming = TextTrimming.CharacterEllipsis;
         _statusLeft.VerticalAlignment = VerticalAlignment.Center;
-        _statusLeft.Text = L.T("Creator.Command.StatusHint", "修改参数会实时更新右侧预览");
 
         _statusRight.Classes.Add("caption");
         _statusRight.FontSize = 11.5;

@@ -291,12 +291,13 @@ public sealed class PageFeatureAuditCoreTests
             Assert.False(body.IsVisible);
             Assert.False(divider.IsVisible);
             Assert.Equal("IconChevronRight", chevron.Kind);
-            Assert.Contains("已收起联机设置", env.Toasts);
+            // 展开/收起只改变面板可见性，不再用 Toast 重复播报状态。
+            Assert.DoesNotContain(env.Toasts, t => t.Contains("已收起联机设置"));
 
             Click(ButtonByText(view, "联机设置"), env.Window);
             Assert.True(body.IsVisible);
             Assert.Equal("IconChevronDown", chevron.Kind);
-            Assert.Contains("已展开联机设置", env.Toasts);
+            Assert.DoesNotContain(env.Toasts, t => t.Contains("已展开联机设置"));
 
             // 进房页：空房间码、格式错误的房间码都在启动进程前被拦下。
             view.FindControl<NekoTabControl>("ModeTabs")!.SelectedIndex = 1;
@@ -1197,7 +1198,11 @@ public sealed class PageFeatureAuditCoreTests
                 WaitFor(() => emptyHint.IsVisible, env.Window, 8000);
                 Assert.Equal("0 / 0", view.FindControl<TextBlock>("CountText")!.Text);
                 Assert.Equal("还没有服务器", view.FindControl<TextBlock>("ListEmptyTitle")!.Text);
-                Assert.Equal("新建一台服务器，和好友一起开玩吧。", view.FindControl<TextBlock>("ListEmptyText")!.Text);
+                // 空态只留标题与新建入口：不再重复一句「新建一台服务器，和好友一起开玩吧」。
+                Assert.Equal(string.Empty, view.FindControl<TextBlock>("ListEmptyText")!.Text);
+                Button emptyAction = view.FindControl<Button>("ListEmptyActionButton")!;
+                Assert.True(emptyAction.IsVisible);
+                Assert.True(emptyAction.IsEnabled);
                 Assert.True(view.FindControl<StackPanel>("DetailEmpty")!.IsVisible);
                 Assert.False(view.FindControl<Grid>("DetailContent")!.IsVisible);
 

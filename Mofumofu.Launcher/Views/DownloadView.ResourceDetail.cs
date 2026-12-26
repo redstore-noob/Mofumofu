@@ -444,8 +444,6 @@ public partial class DownloadView
         DetailInfoError.IsVisible = false;
         DetailInfoErrorText.Text = string.Empty;
         DetailInfoContent.IsVisible = false;
-        DetailInfoNotice.IsVisible = false;
-        DetailInfoNotice.Text = string.Empty;
         DetailGallerySection.IsVisible = false;
         DetailGalleryList.ItemsSource = null;
         DetailGalleryEmptyText.IsVisible = false;
@@ -520,7 +518,7 @@ public partial class DownloadView
             ApplyInfoSnapshot(snapshot);
             if (snapshot.IsPartial)
             {
-                ShowInfoError(L.T("Download.Detail.Info.Partial", "详情数据暂不可用，当前显示基础信息。可点击重试重新加载。"));
+                ShowInfoError(L.T("Download.Detail.Info.Partial", "详情数据暂不可用，当前显示基础信息。"));
             }
         }
         catch (OperationCanceledException)
@@ -631,10 +629,6 @@ public partial class DownloadView
         bool hasEnvironments = info.Environments is { Count: > 0 };
         DetailEnvironmentsRow.IsVisible = hasEnvironments;
         DetailEnvironmentsValue.Text = hasEnvironments ? string.Join(" · ", info.Environments) : string.Empty;
-        DetailInfoNotice.IsVisible = info.IsPartial;
-        DetailInfoNotice.Text = info.IsPartial
-            ? L.T("Download.Detail.Info.PartialNotice", "当前为降级信息：图库、正文与更新日志可能不完整。")
-            : string.Empty;
 
         // 分类 / 加载器 / 游戏版本
         List<string> categories = (info.Categories ?? [])
@@ -1103,7 +1097,7 @@ public partial class DownloadView
         if (rootOnly)
         {
             DetailStarMapEmptyText.Text = L.T("Download.Detail.StarMap.NoDependencies", "该项目未声明任何依赖关系");
-            DetailStarMapEmptyHint.Text = L.T("Download.Detail.StarMap.NoDependenciesHint", "已汇总该项目所有版本的依赖声明，前置、可选、不兼容与内嵌依赖均为空，因此星图只包含当前项目本身。");
+            DetailStarMapEmptyHint.Text = L.T("Download.Detail.StarMap.NoDependenciesHint", "已汇总所有版本的依赖声明；星图只包含当前项目本身。");
         }
         UpdateStarMapFooter();
     }
@@ -1122,10 +1116,10 @@ public partial class DownloadView
         DetailStarMapHintText.Text = graph is null || graph.IsEmpty
             ? string.Empty
             : nodeCount == 0
-                ? L.T("Download.Detail.StarMap.None", "汇总全部版本的依赖声明后未发现任何依赖；星图只包含当前项目本身。")
+                ? L.T("Download.Detail.StarMap.None", "汇总全部版本后未发现任何依赖；星图只包含当前项目本身。")
                 : truncated
-                    ? L.T("Download.Detail.StarMap.TruncatedHint", "基于全部版本声明的依赖汇总，仅展示前 {0} 个依赖 · 滚轮缩放 · 拖拽平移 · 点击节点打开对应项目", nodeCount)
-                    : L.T("Download.Detail.StarMap.Hint", "基于全部版本声明的依赖汇总 · 滚轮缩放 · 拖拽平移 · 点击节点打开对应项目");
+                    ? L.T("Download.Detail.StarMap.TruncatedHint", "汇总全部版本，仅展示前 {0} 个依赖 · 滚轮缩放 · 拖拽平移 · 点击节点打开对应项目", nodeCount)
+                    : L.T("Download.Detail.StarMap.Hint", "汇总全部版本 · 滚轮缩放 · 拖拽平移 · 点击节点打开对应项目");
     }
 
     private void OnStarMapNodeActivated(object? sender, StarMapNode node)

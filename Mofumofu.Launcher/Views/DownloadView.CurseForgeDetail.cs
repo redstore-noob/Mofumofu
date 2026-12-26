@@ -247,7 +247,7 @@ public partial class DownloadView
         DetailStarMapLoading.IsVisible = false;
         DetailStarMapEmpty.IsVisible = true;
         DetailStarMapEmptyText.Text = L.T("Download.Detail.StarMap.CurseForgeUnsupported", "CurseForge 暂不支持依赖星图（仅 Modrinth 提供）");
-        DetailStarMapEmptyHint.Text = L.T("Download.Detail.StarMap.CurseForgeUnsupportedHint", "CurseForge 目录没有依赖关系图接口；需要分析前置 / 可选 / 不兼容依赖时，请切换到 Modrinth 来源查看。");
+        DetailStarMapEmptyHint.Text = L.T("Download.Detail.StarMap.CurseForgeUnsupportedHint", "CurseForge 不提供依赖关系数据；可切换到 Modrinth 来源查看。");
         DetailStarMapRetryButton.IsVisible = false;
         DetailStarMapCountText.Text = string.Empty;
         DetailStarMapHintText.Text = string.Empty;

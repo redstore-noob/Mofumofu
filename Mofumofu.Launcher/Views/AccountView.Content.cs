@@ -71,7 +71,7 @@ public partial class AccountView
         ContentOptiFineTitleText.Text = L.T("Account.Content.OptiFine.Title", "OptiFine 披风");
         ContentOptiFineStateText.Text = L.T("Account.Content.OptiFine.None", "该账户没有 OptiFine 披风");
         ContentOptiFineHintText.Text = L.T("Account.Content.OptiFine.Hint",
-            "OptiFine 披风由 OptiFine 单独管理，Mojang 档案不会返回该状态；启动器不会伪造显示。可前往 OptiFine 官网了解捐赠获取方式。");
+            "OptiFine 披风由 OptiFine 单独管理，Mojang 档案不返回该状态。");
         ContentOptiFineBuyButton.Content = L.T("Account.Content.OptiFine.Buy", "购买 OptiFine 披风");
         ContentUsernameTitleText.Text = L.T("Account.Content.Username.Title", "用户名");
         ContentUsernameCurrentLabel.Text = L.T("Account.Content.Username.Current", "当前用户名");

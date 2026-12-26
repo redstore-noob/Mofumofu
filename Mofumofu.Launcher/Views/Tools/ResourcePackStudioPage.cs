@@ -195,12 +195,6 @@ internal sealed partial class ResourcePackStudioPage : UserControl
             FontWeight = FontWeight.Bold,
             Foreground = ThemeTokens.Brush("NekoTextBrush"),
         });
-        titleStack.Children.Add(new TextBlock
-        {
-            Text = L.T("Creator.ResourcePackStudio.Subtitle", "绘制贴图、解包原版资源并打包成 .zip"),
-            FontSize = 11.5,
-            Foreground = ThemeTokens.Brush("NekoDimBrush"),
-        });
         left.Children.Add(titleStack);
 
         _importButton = new Button

@@ -198,9 +198,6 @@
                         <TextBlock Text="{DynamicResource L.Oobe.WelcomeTitle}" FontSize="32" FontWeight="Bold"
                                    Foreground="#FFFFFFFF" TextWrapping="Wrap" MaxWidth="440"
                                    HorizontalAlignment="Left" />
-                        <TextBlock Text="{DynamicResource L.Oobe.WelcomeBody}" FontSize="14"
-                                   Foreground="#D9FFFFFF" TextWrapping="Wrap" MaxWidth="420"
-                                   HorizontalAlignment="Left" />
                     </StackPanel>
 
                     <StackPanel Grid.Row="2" Spacing="12">
@@ -390,8 +387,6 @@
                                     <Button Classes="ghost" HorizontalAlignment="Left"
                                             Content="{DynamicResource L.Oobe.JavaDetect}"
                                             Click="OnDetectJavaClick" />
-                                    <Border Classes="oobe-sep" />
-                                    <TextBlock Text="{DynamicResource L.Oobe.JavaLater}" Classes="oobe-hint" />
                                 </StackPanel>
 
                                 <!-- 5 账号：与账户页 / 开始栏共用同一个三标签添加面板 -->
@@ -400,8 +395,6 @@
                                                Margin="0,0,0,10" />
                                     <ContentControl x:Name="AddAccountHost" HorizontalAlignment="Left" />
                                     <TextBlock x:Name="AccountAddedText" Classes="oobe-hint" Margin="0,14,0,0" />
-                                    <TextBlock Text="{DynamicResource L.Oobe.Account.Later}" Classes="oobe-hint"
-                                               Margin="0,22,0,0" />
                                 </StackPanel>
 
                                 <!-- 6 完成 -->

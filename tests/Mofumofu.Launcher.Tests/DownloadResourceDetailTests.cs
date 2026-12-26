@@ -645,7 +645,8 @@ public sealed class DownloadResourceDetailTests
             Assert.Contains("客户端：必需", view.FindControl<TextBlock>("DetailEnvironmentsValue")!.Text);
             Assert.Contains("1.2M", view.FindControl<TextBlock>("DetailMetaText")!.Text);
             Assert.False(view.FindControl<Border>("DetailInfoError")!.IsVisible);
-            Assert.False(view.FindControl<TextBlock>("DetailInfoNotice")!.IsVisible);
+            // 降级提示只保留信息页顶部的错误条，信息卡里不再重复一条「降级信息」说明。
+            Assert.Null(view.FindControl<TextBlock>("DetailInfoNotice"));
 
             // 更新日志按整个项目汇总：默认折叠；展开后同时列出所有写了日志的版本（从新到旧），而不是只显示当前选中的下载版本。
             NekoExpander expander = view.FindControl<NekoExpander>("DetailChangelogExpander")!;
@@ -844,7 +845,8 @@ public sealed class DownloadResourceDetailTests
             Assert.True(view.FindControl<StackPanel>("DetailInfoContent")!.IsVisible);
             Assert.Equal("重试项目", view.FindControl<TextBlock>("DetailTitleText")!.Text);
             Assert.Contains("列表页带来的简介", view.FindControl<TextBlock>("DetailSummaryText")!.Text);
-            Assert.True(view.FindControl<TextBlock>("DetailInfoNotice")!.IsVisible);
+            // 顶部错误条已说明降级与重试方式，不再在信息卡里重复第二条提示
+            Assert.Null(view.FindControl<TextBlock>("DetailInfoNotice"));
             Assert.True(view.FindControl<TextBlock>("DetailGalleryEmptyText")!.IsVisible);
             Assert.Equal(1, attempts);
 
@@ -853,7 +855,7 @@ public sealed class DownloadResourceDetailTests
             Assert.False(error.IsVisible);
             Assert.Equal(2, attempts);
             Assert.Equal(3, view.FindControl<ItemsControl>("DetailGalleryList")!.ItemCount);
-            Assert.False(view.FindControl<TextBlock>("DetailInfoNotice")!.IsVisible);
+            Assert.Null(view.FindControl<TextBlock>("DetailInfoNotice"));
             Assert.Equal("Apache License 2.0", view.FindControl<TextBlock>("DetailLicenseValue")!.Text);
         });
     }
@@ -1073,7 +1075,7 @@ public sealed class DownloadResourceDetailTests
             Assert.Empty(map.EdgeLayouts);
             Assert.Equal("该项目未声明任何依赖关系", view.FindControl<TextBlock>("DetailStarMapEmptyText")!.Text);
             Assert.Contains("所有版本", view.FindControl<TextBlock>("DetailStarMapEmptyHint")!.Text);
-            Assert.Contains("不兼容", view.FindControl<TextBlock>("DetailStarMapEmptyHint")!.Text);
+            Assert.Contains("只包含当前项目", view.FindControl<TextBlock>("DetailStarMapEmptyHint")!.Text);
             Assert.False(view.FindControl<Button>("DetailStarMapRetryButton")!.IsVisible, "没有依赖不是加载失败，不显示重试按钮");
             Assert.Contains("汇总全部版本", view.FindControl<TextBlock>("DetailStarMapHintText")!.Text);
             Assert.Contains("未发现任何依赖", view.FindControl<TextBlock>("DetailStarMapHintText")!.Text);

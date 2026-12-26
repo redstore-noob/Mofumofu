@@ -1686,18 +1686,12 @@ public partial class HomeView : UserControl, IRetainedPage
             MaxLines = 1,
         };
 
-        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { title } };
-        if (placed)
-        {
-            titleRow.Children.Add(WidgetChrome.Pill(
-                L.T("Home.Library.OnDesktop", "已在桌面"), "NekoMutedBrush", "NekoFieldBrush"));
-        }
-
+        // 列表已按「已放置 / 可添加」分组，行内不再重复「已在桌面」徽标。
         var text = new StackPanel
         {
             Spacing = 2,
             VerticalAlignment = VerticalAlignment.Center,
-            Children = { titleRow },
+            Children = { title },
         };
 
         // 尺寸徽标：默认占几格几行，让用户拖之前就知道大概多大。

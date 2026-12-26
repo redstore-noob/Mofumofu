@@ -45,8 +45,6 @@ public partial class OnlineView : UserControl
         InitializeComponent();
         HostTab.Header = L.T("Pages.Online.Tab.Host", "开房");
         JoinTab.Header = L.T("Pages.Online.Tab.Join", "进房");
-        JoinFormatHint.Text = L.T("Pages.Online.Join.FormatHint",
-            "房间码由房主提供，以 U/ 开头，例如 U/7F2A-9C31-D40E。");
         LoadProviderData();
         NicknameBox.Text = LocalSettings.Current.SelectedAccountName ?? string.Empty;
         OnlinePlayersText.Text = "0";
@@ -93,7 +91,6 @@ public partial class OnlineView : UserControl
             MofuCore.OnlineGame.TerracottaRuntime runtime = _terracotta.GetRuntime();
             TerracottaName.Text = ProviderText(terracotta, "Name", terracotta.Name);
             TerracottaSummary.Text = ProviderText(terracotta, "Summary", info.Summary);
-            TerracottaNote.Text = ProviderText(terracotta, "HostNote", info.HostNote);
             TerracottaReadyBadgeText.Text = info.Ready
                 ? L.T("Pages.Online.Badge.Available", "可用")
                 : L.T("Pages.Online.Badge.NotReady", "未就绪");
@@ -224,10 +221,6 @@ public partial class OnlineView : UserControl
         }
 
         SettingsPanel.BringIntoView();
-
-        Shell.Toast(expand
-            ? L.T("Pages.Online.Toast.SettingsShown", "已展开联机设置")
-            : L.T("Pages.Online.Toast.SettingsHidden", "已收起联机设置"));
     }
 
     private void OnProviderHomepageClick(object? sender, RoutedEventArgs e)

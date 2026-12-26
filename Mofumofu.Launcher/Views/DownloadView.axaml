@@ -543,8 +543,7 @@
                         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
                             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                                 <TextBlock Text="{DynamicResource L.Download.Java.Vendor}"
-                                           Classes="caption" VerticalAlignment="Center"
-                                           ToolTip.Tip="{DynamicResource L.Download.Java.AdviceBody}" />
+                                           Classes="caption" VerticalAlignment="Center" />
                                 <neko:NekoTabControl x:Name="JavaVendorTabs" Classes="strip"
                                                      SelectedIndex="0" VerticalAlignment="Center"
                                                      SelectionChanged="OnJavaVendorTabChanged">
@@ -598,9 +597,6 @@
                             <TextBlock x:Name="JavaDownloadStatus" Classes="caption"
                                        TextWrapping="Wrap" IsVisible="False" />
                             <TextBlock x:Name="JavaCandidateStatus" Classes="caption"
-                                       TextWrapping="Wrap" />
-                            <TextBlock Classes="caption"
-                                       Text="{DynamicResource L.Download.Java.ManageInSettings}"
                                        TextWrapping="Wrap" />
                         </StackPanel>
                     </Grid>
@@ -932,8 +928,6 @@
                                                             <TextBlock x:Name="DetailEnvironmentsValue" Grid.Column="1" Classes="info-value"
                                                                        HorizontalAlignment="Right" TextAlignment="Right" FontSize="11.5" />
                                                         </Grid>
-                                                        <TextBlock x:Name="DetailInfoNotice" Classes="caption" TextWrapping="Wrap" IsVisible="False"
-                                                                   Foreground="{DynamicResource NekoWarningBrush}" />
                                                     </StackPanel>
                                                 </Border>
                                                 <Border x:Name="DetailTaxonomyCard" Classes="card-soft" Padding="12">

@@ -389,7 +389,7 @@ public sealed class InstancesLayoutTests
     }
 
     [Fact]
-    public void LaunchAndGameSettingsAreGroupedIntoCardsWithHelpersAndFooters()
+    public void LaunchAndGameSettingsAreGroupedIntoCardsWithoutVerboseHelpers()
     {
         HeadlessUi.Run(() =>
         {
@@ -433,15 +433,16 @@ public sealed class InstancesLayoutTests
                         Assert.True(control.IsEffectivelyVisible, "启动设置缺少可见控件 " + name);
                     }
 
-                    // 每张卡片都有一句说明；保存 / 重置按钮仍按原文字位于面板内
+                    // 卡片只保留分组标题与控件，不再附带大段教程说明；保存 / 重置按钮仍按原文字位于面板内
+                    TextBlock windowTitle = view.FindControl<TextBlock>("LaunchWindowTitle")!;
+                    Assert.False(string.IsNullOrWhiteSpace(windowTitle.Text), "LaunchWindowTitle 应保留分组标题");
+                    Assert.True(windowTitle.IsEffectivelyVisible, "LaunchWindowTitle 应可见");
                     foreach (string hintName in new[]
                              {
                                  "LaunchJavaHint", "LaunchJvmHint", "LaunchJvmTuningHint", "LaunchWindowHint", "LaunchFooterHint",
                              })
                     {
-                        TextBlock hint = view.FindControl<TextBlock>(hintName)!;
-                        Assert.False(string.IsNullOrWhiteSpace(hint.Text), hintName + " 应有辅助说明");
-                        Assert.True(hint.IsEffectivelyVisible, hintName + " 应可见");
+                        Assert.Null(view.FindControl<TextBlock>(hintName));
                     }
                     Button save = launch.GetVisualDescendants().OfType<Button>().Single(button => UiText.Of(button).Trim() == "保存设置");
                     Button reset = launch.GetVisualDescendants().OfType<Button>().Single(button => UiText.Of(button).Trim() == "重置");
@@ -458,12 +459,16 @@ public sealed class InstancesLayoutTests
                     };
                     AssertCardsStacked(view, window, game, gameCards, "游戏设置");
                     Assert.Equal("游戏内设置", view.FindControl<TextBlock>("GameIntroTitle")!.Text);
-                    Assert.False(string.IsNullOrWhiteSpace(view.FindControl<TextBlock>("GameIntroText")!.Text));
+                    Assert.Null(view.FindControl<TextBlock>("GameIntroText"));
+                    foreach (string titleName in new[] { "GameWorldTitle", "GameCameraTitle", "GameInterfaceTitle" })
+                    {
+                        TextBlock title = view.FindControl<TextBlock>(titleName)!;
+                        Assert.False(string.IsNullOrWhiteSpace(title.Text), titleName + " 应保留分组标题");
+                        Assert.True(title.IsEffectivelyVisible, titleName + " 应可见");
+                    }
                     foreach (string hintName in new[] { "GameWorldHint", "GameCameraHint", "GameInterfaceHint", "GameFooterHint" })
                     {
-                        TextBlock hint = view.FindControl<TextBlock>(hintName)!;
-                        Assert.False(string.IsNullOrWhiteSpace(hint.Text), hintName + " 应有辅助说明");
-                        Assert.True(hint.IsEffectivelyVisible, hintName + " 应可见");
+                        Assert.Null(view.FindControl<TextBlock>(hintName));
                     }
                     foreach (string name in new[]
                              {

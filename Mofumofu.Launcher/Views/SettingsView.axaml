@@ -1801,27 +1801,6 @@
                                         </Button>
                                     </StackPanel>
 
-                                    <StackPanel Grid.Row="2" Spacing="8">
-                                        <Border Height="1" Background="{DynamicResource NekoBorderBrush}" />
-
-                                        <WrapPanel Orientation="Horizontal">
-                                            <Border Classes="about-chip" Margin="0,0,6,6">
-                                                <TextBlock Text="Avalonia 12" Classes="about-chip-text" />
-                                            </Border>
-                                            <Border Classes="about-chip" Margin="0,0,6,6">
-                                                <TextBlock Text=".NET 10" Classes="about-chip-text" />
-                                            </Border>
-                                            <Border Classes="about-chip" Margin="0,0,6,6">
-                                                <TextBlock Text="C# 14" Classes="about-chip-text" />
-                                            </Border>
-                                            <Border Classes="about-chip" Margin="0,0,6,6">
-                                                <TextBlock Text="XAML" Classes="about-chip-text" />
-                                            </Border>
-                                            <Border Classes="about-chip" Margin="0,0,6,6">
-                                                <TextBlock Text="NekoUI" Classes="about-chip-text" />
-                                            </Border>
-                                        </WrapPanel>
-                                    </StackPanel>
                                 </Grid>
                             </neko:NekoCard>
 
@@ -3060,27 +3039,6 @@
                                         </Button>
                                     </StackPanel>
 
-                                    <StackPanel Grid.Row="2" Spacing="8">
-                                        <Border Height="1" Background="{DynamicResource NekoBorderBrush}" />
-
-                                        <WrapPanel Orientation="Horizontal">
-                                            <Border Classes="about-chip" Margin="0,0,6,6">
-                                                <TextBlock Text="Avalonia 12" Classes="about-chip-text" />
-                                            </Border>
-                                            <Border Classes="about-chip" Margin="0,0,6,6">
-                                                <TextBlock Text=".NET 10" Classes="about-chip-text" />
-                                            </Border>
-                                            <Border Classes="about-chip" Margin="0,0,6,6">
-                                                <TextBlock Text="C# 14" Classes="about-chip-text" />
-                                            </Border>
-                                            <Border Classes="about-chip" Margin="0,0,6,6">
-                                                <TextBlock Text="XAML" Classes="about-chip-text" />
-                                            </Border>
-                                            <Border Classes="about-chip" Margin="0,0,6,6">
-                                                <TextBlock Text="NekoUI" Classes="about-chip-text" />
-                                            </Border>
-                                        </WrapPanel>
-                                    </StackPanel>
                                 </Grid>
                             </Border>
 

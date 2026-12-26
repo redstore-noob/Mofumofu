@@ -118,15 +118,13 @@ public sealed class InstanceHealthPage : UserControl
             ToolUi.FullWidth(ToolUi.Group(
                 "IconFluentHeart",
                 L.T("Creator.InstanceHealth.Page.Title", "实例体检"),
-                L.T("Creator.InstanceHealth.Page.Hint", "离线只读扫描 mods 目录：前置缺失、版本不符、加载器不匹配、重复 ID 与显式不兼容。"),
-                ToolUi.Caption(L.T("Creator.InstanceHealth.Page.Intro", "不用启动游戏，也不用联网。体检只读取 jar 里的元数据，不修改任何文件。")))),
+                null)),
             ToolUi.FullWidth(ToolUi.Group(
                 "IconFluentBox",
                 L.T("Creator.InstanceHealth.Group.Instance", "选择实例"),
                 L.T("Creator.InstanceHealth.Group.InstanceHint", "体检针对当前实例的 mods 目录；关闭版本隔离时多个实例共用同一个目录。"),
                 ToolUi.Row(
                     L.T("Creator.InstanceHealth.Field.Instance", "实例"),
-                    L.T("Creator.InstanceHealth.Field.InstanceHint", "来自已登记的游戏目录"),
                     instanceRow),
                 _instanceInfo,
                 _statusText)),

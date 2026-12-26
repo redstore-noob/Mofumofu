@@ -183,8 +183,7 @@ public sealed class SeedMapPage : UserControl
 
         var seedSection = new StackPanel { Spacing = 8 };
         seedSection.Children.Add(SectionTitle(
-            L.T("Creator.SeedMap.Group.Map", "种子地图"),
-            L.T("Creator.SeedMap.Group.MapHint", "Java 版：生物群系、结构、出生点估算、史莱姆区块")));
+            L.T("Creator.SeedMap.Group.Map", "种子地图"), null));
         seedSection.Children.Add(_seedInput);
         seedSection.Children.Add(seedButtons);
 
@@ -217,8 +216,7 @@ public sealed class SeedMapPage : UserControl
 
         var layersSection = new StackPanel { Spacing = 8 };
         layersSection.Children.Add(SectionTitle(
-            L.T("Creator.SeedMap.Group.Layers", "图层"),
-            L.T("Creator.SeedMap.Group.LayersHint", "勾选要在地图上显示的结构标记")));
+            L.T("Creator.SeedMap.Group.Layers", "图层"), null));
         layersSection.Children.Add(layerChecks);
         layersSection.Children.Add(_legendHost);
         layersSection.Children.Add(_structureStatus);
@@ -273,8 +271,7 @@ public sealed class SeedMapPage : UserControl
 
         var coordinateSection = new StackPanel { Spacing = 8 };
         coordinateSection.Children.Add(SectionTitle(
-            L.T("Creator.SeedMap.Group.Coordinates", "坐标工具"),
-            L.T("Creator.SeedMap.Group.CoordinatesHint", "跳转视野、寻找最近结构、复制传送指令")));
+            L.T("Creator.SeedMap.Group.Coordinates", "坐标工具"), null));
         coordinateSection.Children.Add(viewButtons);
         coordinateSection.Children.Add(_cursorStatus);
         coordinateSection.Children.Add(_viewStatus);

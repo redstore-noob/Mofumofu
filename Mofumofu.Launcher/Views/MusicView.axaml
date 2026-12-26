@@ -295,14 +295,6 @@
                                        Foreground="{DynamicResource NekoMutedBrush}"
                                        TextTrimming="CharacterEllipsis" MaxLines="1" />
                         </StackPanel>
-                        <Border Grid.Column="1" CornerRadius="{DynamicResource ShapeChip}" Padding="9,4"
-                                Background="{DynamicResource NekoAccentSoftBrush}"
-                                VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                <neko:IconParkIcon Kind="IconFluentSpeaker" Width="12" Height="12" />
-                                <TextBlock Text="{DynamicResource L.Pages.Music.HiRes}" FontSize="10.5" />
-                            </StackPanel>
-                        </Border>
                     </Grid>
 
                     <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" Margin="0,18,0,0">
@@ -367,13 +359,24 @@
 
         <neko:NekoCard x:Name="QueuePane" Grid.Column="2" CornerRadius="{DynamicResource ShapeCard}" Padding="16,18" Margin="12,0,0,0">
             <Grid RowDefinitions="Auto,Auto,Auto,*">
-                <Grid ColumnDefinitions="*,Auto">
-                    <neko:NekoTabControl x:Name="QueueTabs" Classes="strip" SelectedIndex="0"
-                                         VerticalAlignment="Center">
-                        <TabItem Header="{DynamicResource L.Pages.Music.Tab.NowPlaying}" />
-                        <TabItem Header="{DynamicResource L.Pages.Music.Tab.Playlist}" />
-                    </neko:NekoTabControl>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,10,0,6">
+                    <TextBox x:Name="SearchBox" Height="34" FontSize="12"
+                             PlaceholderText="{DynamicResource L.Pages.Music.SearchPlaceholder}"
+                             TextChanged="OnSearchChanged" />
+                    <ComboBox x:Name="SortCombo" Grid.Column="1" Width="104" Height="34" FontSize="11.5"
+                              Margin="8,0,0,0" SelectedIndex="0" SelectionChanged="OnSortChanged">
+                        <ComboBoxItem Content="{DynamicResource L.Pages.Music.Sort.Name}" />
+                        <ComboBoxItem Content="{DynamicResource L.Pages.Music.Sort.Duration}" />
+                    </ComboBox>
+                </Grid>
+
+                <!-- 队列标题栏：原先的「正在播放 / 播放列表」标签只是装饰，切到播放列表也不会改变内容，现合并为一行标题 + 操作按钮。 -->
+                <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,4">
+                    <TextBlock Text="{DynamicResource L.Pages.Music.Tab.NowPlaying}" Classes="caption"
+                               VerticalAlignment="Center" />
+                    <TextBlock x:Name="TrackCountText" Grid.Column="1" Classes="caption"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                         <Button Classes="icon-soft" Width="30" Height="30"
                                 ToolTip.Tip="{DynamicResource L.Pages.Music.ClearQueue}" Click="OnClearQueueClick">
                             <neko:IconParkIcon Kind="IconClose" Width="14" Height="14" />
@@ -387,22 +390,6 @@
                             <neko:IconParkIcon Kind="IconFolder" Width="14" Height="14" />
                         </Button>
                     </StackPanel>
-                </Grid>
-
-                <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,10,0,6">
-                    <TextBox x:Name="SearchBox" Height="34" FontSize="12"
-                             PlaceholderText="{DynamicResource L.Pages.Music.SearchPlaceholder}"
-                             TextChanged="OnSearchChanged" />
-                    <ComboBox x:Name="SortCombo" Grid.Column="1" Width="104" Height="34" FontSize="11.5"
-                              Margin="8,0,0,0" SelectedIndex="0" SelectionChanged="OnSortChanged">
-                        <ComboBoxItem Content="{DynamicResource L.Pages.Music.Sort.Name}" />
-                        <ComboBoxItem Content="{DynamicResource L.Pages.Music.Sort.Duration}" />
-                    </ComboBox>
-                </Grid>
-
-                <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
-                    <TextBlock Text="{DynamicResource L.Pages.Music.Tab.NowPlaying}" Classes="caption" />
-                    <TextBlock x:Name="TrackCountText" Grid.Column="1" Classes="caption" />
                 </Grid>
 
                 <Grid Grid.Row="3">

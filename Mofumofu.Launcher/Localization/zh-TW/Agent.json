@@ -178,7 +178,7 @@
   "Agent.Tool.DiffTruncated": "改動太多，只顯示前 {0} 行。",
   "Agent.Tool.Output": "輸出（{0} 字元）",
   "Agent.Settings.Thinking": "思考強度",
-  "Agent.Settings.ThinkingHint": "推理模型想多少：預設不干預；調高更準，但更慢更貴。介面不認這個引數時會自動去掉。",
+  "Agent.Settings.ThinkingHint": "調高更準，但更慢更貴；介面不支援時會自動忽略。",
   "Agent.Chat.QuickTitle": "快捷操作",
   "Agent.Chat.QuickInstance": "檢查目前實例",
   "Agent.Chat.QuickInstanceTip": "讀取目前實例的版本、Java、記憶體與模組數量，交給 MofuAgent 提供檢查建議",

@@ -448,7 +448,7 @@ internal static class ContentManagerPages
         var listGroup = ToolUi.FullWidth(ToolUi.Group(
             "IconFluentPlay",
             L.T("Creator.Replay.List.Title", "录像列表"),
-            L.T("Creator.Replay.List.Hint", "Minecraft 的 replay 录像，通常在实例的 replays 目录里"),
+            null,
             ToolUi.SoftBlock(listScroll),
             status));
 
@@ -594,7 +594,7 @@ internal static class ContentManagerPages
         var listGroup = ToolUi.FullWidth(ToolUi.Group(
             "IconFluentImage",
             L.T("Creator.Packs.List.Title", "文件列表"),
-            L.T("Creator.Packs.List.Hint", "玩家本机已有的资源包与光影文件"),
+            null,
             ToolUi.SoftBlock(listScroll),
             status));
 

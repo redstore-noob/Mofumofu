@@ -79,24 +79,6 @@ internal sealed class SkinPreviewCard : Grid
         header.Children.Add(accentBar);
 
         var titles = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
-        var eyebrow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
-        eyebrow.Children.Add(new Border
-        {
-            Width = 5,
-            Height = 5,
-            CornerRadius = new CornerRadius(UiShapes.Scale(1)),
-            Background = accent,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        eyebrow.Children.Add(new TextBlock
-        {
-            Text = L.T("Home.Skin.Eyebrow", "3D 皮肤预览"),
-            FontSize = 9.5,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = accent,
-        });
-        titles.Children.Add(eyebrow);
-
         _nameText = new TextBlock
         {
             Text = L.T("Home.Skin.Loading", "正在加载…"),

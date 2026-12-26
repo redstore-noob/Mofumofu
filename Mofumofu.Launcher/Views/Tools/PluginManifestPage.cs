@@ -199,13 +199,6 @@ public sealed class PluginManifestPage : UserControl
                     FontWeight = FontWeight.Bold,
                     Foreground = ThemeTokens.Brush("NekoTextBrush"),
                 },
-                new TextBlock
-                {
-                    Text = L.T("Creator.PluginStudio.Subtitle", "基于插件 API 1.0：plugin.yaml、真实权限区、C# 工程骨架与标准 .nekoex"),
-                    FontSize = 11.5,
-                    Foreground = ThemeTokens.Brush("NekoDimBrush"),
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                },
             },
         };
 
@@ -449,8 +442,7 @@ public sealed class PluginManifestPage : UserControl
 
         var form = new StackPanel { Spacing = 10, Margin = new Thickness(16, 0, 16, 14) };
         form.Children.Add(ToolUi.Header("IconFluentPuzzle",
-            L.T("Creator.Plugin.Card.Title", "清单字段"),
-            L.T("Creator.PluginStudio.ManifestHint", "对应 API 1.0 的 plugin.yaml / info.yaml，实时校验")));
+            L.T("Creator.Plugin.Card.Title", "清单字段"), null));
 
         form.Children.Add(FieldBlock(L.T("Creator.Plugin.Id", "插件 id"), _idBox));
         form.Children.Add(FieldBlock(L.T("Creator.Plugin.Name", "名称"), _nameBox));

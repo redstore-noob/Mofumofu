@@ -186,7 +186,7 @@ public sealed class AgentSettingsPanel : UserControl
         };
         sync.Click += (_, _) => _ = SyncModelsAsync(provider2);
         stack.Children.Add(SettingRow(L.T("Agent.Settings.Models", "模型列表"),
-            L.T("Agent.Settings.ModelsHint", "从接口同步或手动添加；关掉的模型不会出现在聊天页的模型下拉里。"),
+            L.T("Agent.Settings.ModelsHint", "关掉的模型不会出现在聊天页的模型下拉里。"),
             sync));
 
         var modelInput = new TextBox
@@ -305,7 +305,6 @@ public sealed class AgentSettingsPanel : UserControl
             provider2.SupportsTools, value => { provider2.SupportsTools = value; }));
 
         stack.Children.Add(AdvancedRow(L.T("Agent.Settings.Advanced", "高级选项"),
-            L.T("Agent.Settings.AdvancedHint", "名称、接口类型、额外请求头、上下文窗口覆盖与工具调用开关。"),
             _showProviderAdvanced, advanced, value => _showProviderAdvanced = value));
         stack.Children.Add(advanced);
 
@@ -478,7 +477,7 @@ public sealed class AgentSettingsPanel : UserControl
             RequestSave();
         };
         advanced.Children.Add(SettingRow(L.T("Agent.Settings.Thinking", "思考强度"),
-            L.T("Agent.Settings.ThinkingHint", "推理模型想多少：默认不干预；调高更准，但更慢更贵。接口不认这个参数时会自动去掉。"),
+            L.T("Agent.Settings.ThinkingHint", "调高更准，但更慢更贵；接口不支持时会自动忽略。"),
             thinkingBox));
 
         advanced.Children.Add(SliderRow(L.T("Agent.Settings.TopP", "Top P"), null,
@@ -493,7 +492,6 @@ public sealed class AgentSettingsPanel : UserControl
             1, 20, 1, _settings.MaxToolRounds, value => { _settings.MaxToolRounds = (int)value; }, "0"));
 
         stack.Children.Add(AdvancedRow(L.T("Agent.Settings.Advanced", "高级选项"),
-            L.T("Agent.Settings.GenerationAdvancedHint", "单次最大输出、Top P、流式输出与单轮工具轮次。"),
             _showGenerationAdvanced, advanced, value => _showGenerationAdvanced = value));
         stack.Children.Add(advanced);
 
@@ -527,7 +525,6 @@ public sealed class AgentSettingsPanel : UserControl
             2, 60, 1, _settings.KeepRecentMessages, value => { _settings.KeepRecentMessages = (int)value; }, "0"));
 
         stack.Children.Add(AdvancedRow(L.T("Agent.Settings.Advanced", "高级选项"),
-            L.T("Agent.Settings.ContextAdvancedHint", "全局上下文窗口、触发阈值与保留最近消息数。"),
             _showContextAdvanced, advanced, value => _showContextAdvanced = value));
         stack.Children.Add(advanced);
 
@@ -583,7 +580,6 @@ public sealed class AgentSettingsPanel : UserControl
         FillToolList();
 
         stack.Children.Add(AdvancedRow(L.T("Agent.Settings.Advanced", "高级选项"),
-            L.T("Agent.Settings.ToolsAdvancedHint", "允许操作启动器、单工具超时与逐个工具的开关。"),
             _showToolsAdvanced, advanced, value => _showToolsAdvanced = value));
         stack.Children.Add(advanced);
 
@@ -702,7 +698,6 @@ public sealed class AgentSettingsPanel : UserControl
             _settings.Mcp.AllowUntrustedEndpoints, value => { _settings.Mcp.AllowUntrustedEndpoints = value; TouchMcp(); }));
 
         stack.Children.Add(AdvancedRow(L.T("Agent.Settings.Mcp.Security", "安全选项"),
-            L.T("Agent.Settings.McpAdvancedHint", "是否允许自定义 / 本机端点使用 MCP 工具。"),
             _showMcpAdvanced, advanced, value => _showMcpAdvanced = value));
         stack.Children.Add(advanced);
 
@@ -771,7 +766,6 @@ public sealed class AgentSettingsPanel : UserControl
             5, 300, 5, Math.Clamp(current.TimeoutSeconds, 5, 300), value => { current.TimeoutSeconds = (int)value; TouchMcp(); }, "0"));
 
         stack.Children.Add(AdvancedRow(L.T("Agent.Settings.Advanced", "高级选项"),
-            L.T("Agent.Settings.Mcp.AdvancedHint", "名称、免确认执行、工作目录、环境变量 / 请求头与单次请求超时。"),
             _showServerAdvanced, advanced, value => _showServerAdvanced = value));
         stack.Children.Add(advanced);
     }
@@ -919,7 +913,7 @@ public sealed class AgentSettingsPanel : UserControl
         var stack = new StackPanel();
 
         stack.Children.Add(ToggleRow(L.T("Agent.Settings.McpServer.Enabled", "允许外部工具连接"),
-            L.T("Agent.Settings.McpServer.EnabledHint", "把启动器作为 MCP 服务器开放给外部工具（Claude Code / Cursor 等），只监听本机回环地址。"),
+            L.T("Agent.Settings.McpServer.EnabledHint", "把启动器作为 MCP 服务器开放给外部工具，只监听本机回环地址。"),
             _settings.McpServer.Enabled, value =>
             {
                 _settings.McpServer.Enabled = value;
@@ -928,7 +922,7 @@ public sealed class AgentSettingsPanel : UserControl
             }));
 
         stack.Children.Add(ToggleRow(L.T("Agent.Settings.McpServer.AllowWrites", "允许外部工具执行写操作"),
-            L.T("Agent.Settings.McpServer.AllowWritesHint", "默认只开放只读工具。打开后外部工具可以启动游戏、切换页面、弹提示，每次调用仍会在启动器里弹窗确认。"),
+            L.T("Agent.Settings.McpServer.AllowWritesHint", "打开后外部工具可执行写操作，每次调用仍会弹窗确认。"),
             _settings.McpServer.AllowWrites, value => { _settings.McpServer.AllowWrites = value; }));
 
         _mcpServerStatus = Hint(string.Empty);
@@ -951,7 +945,6 @@ public sealed class AgentSettingsPanel : UserControl
         advanced.Children.Add(Actions(copy));
 
         stack.Children.Add(AdvancedRow(L.T("Agent.Settings.Advanced", "高级选项"),
-            L.T("Agent.Settings.McpServer.AdvancedHint", "监听端口与外部工具的接入配置。"),
             _showMcpServerAdvanced, advanced, value => _showMcpServerAdvanced = value));
         stack.Children.Add(advanced);
 
@@ -1011,8 +1004,8 @@ public sealed class AgentSettingsPanel : UserControl
             AgentMemory.Add(note);
             Rebuild();
         };
-        stack.Children.Add(SettingRow(L.T("Agent.Settings.Memory", "本地记忆"),
-            L.T("Agent.Settings.MemoryHint", "写一条想让 MofuAgent 长期记住的事"), Row(input, add)));
+        // 输入框占位符已经说明要写什么，行内不再重复同一句话。
+        stack.Children.Add(SettingRow(L.T("Agent.Settings.Memory", "本地记忆"), null, Row(input, add)));
 
         IReadOnlyList<string> notes = AgentMemory.All();
         if (notes.Count == 0)
@@ -1215,7 +1208,7 @@ public sealed class AgentSettingsPanel : UserControl
     }
 
     /// <summary>「高级选项」开关行：只控制给定内容块的显隐，不触发落盘。</summary>
-    private static Control AdvancedRow(string label, string hint, bool expanded, Control content, Action<bool> onChange)
+    private static Control AdvancedRow(string label, bool expanded, Control content, Action<bool> onChange)
     {
         var toggle = new ToggleSwitch { IsChecked = expanded, VerticalAlignment = VerticalAlignment.Center };
         toggle.IsCheckedChanged += (_, _) =>
@@ -1224,7 +1217,7 @@ public sealed class AgentSettingsPanel : UserControl
             content.IsVisible = value;
             onChange(value);
         };
-        return SettingRow(label, hint, toggle);
+        return SettingRow(label, null, toggle);
     }
 
     private static StackPanel Row(params Control[] controls)
