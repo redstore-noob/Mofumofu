@@ -67,6 +67,8 @@ class Program
             if (System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "solo.json")))
                 mutexName += "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
                     System.Text.Encoding.UTF8.GetBytes(AppContext.BaseDirectory.ToUpperInvariant())));
+            // 第二实例也要知道管道名才能通知第一实例；监听端只在真正成为第一实例后由 App 启动。
+            _activationPipeName = mutexName + ".activate";
             mutex = new Mutex(true, mutexName, out var isFirstInstance);
 
             if (!isFirstInstance)
@@ -92,8 +94,7 @@ class Program
                 return;
             }
 
-            // 走到这里说明本进程是唯一实例：起唤醒管道，让后续的第二实例能把自己叫回前台。
-            _activationPipeName = mutexName + ".activate";
+            // 走到这里说明本进程是唯一实例，后续由 App 起唤醒管道，让新的第二实例能把自己叫回前台。
         }
 
         try
@@ -165,10 +166,10 @@ class Program
     /// </summary>
     private static void ActivateExistingWindow()
     {
-        if (!OperatingSystem.IsWindows()) return;
-
         // 首选：走命名管道让第一实例自己把窗口拉回前台——收在托盘里也能正确还原。
+        // 命名管道在 Windows / Linux / macOS 上都可用；只有下面找窗口的兜底依赖 Win32。
         if (TrySignalRunningInstance()) return;
+        if (!OperatingSystem.IsWindows()) return;
 
         // 兜底：管道还没起来或连不上时按进程找窗口，不再依赖本地化后的窗口标题。
         try
@@ -188,14 +189,20 @@ class Program
     private static bool TrySignalRunningInstance()
     {
         if (_activationPipeName is not { Length: > 0 } pipeName) return false;
+        return TrySignalActivationPipe(pipeName);
+    }
 
-        // 第一实例可能还在启动：管道没起来时重试几次再放弃。
-        for (int attempt = 0; attempt < 5; attempt++)
+    /// <summary>
+    /// 向 <paramref name="pipeName"/> 写入一行激活指令。第一实例可能还在启动，管道没起来时重试几次再放弃。
+    /// </summary>
+    internal static bool TrySignalActivationPipe(string pipeName, int attempts = 5, int connectTimeoutMs = 300, int retryDelayMs = 150)
+    {
+        for (int attempt = 0; attempt < attempts; attempt++)
         {
             try
             {
                 using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out);
-                client.Connect(300);
+                client.Connect(connectTimeoutMs);
                 byte[] payload = Encoding.UTF8.GetBytes("activate\n");
                 client.Write(payload, 0, payload.Length);
                 client.Flush();
@@ -210,7 +217,7 @@ class Program
                 return false;
             }
 
-            Thread.Sleep(150);
+            if (attempt < attempts - 1) Thread.Sleep(retryDelayMs);
         }
 
         return false;
