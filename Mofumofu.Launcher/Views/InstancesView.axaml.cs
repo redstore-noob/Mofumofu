@@ -150,10 +150,7 @@ public partial class InstancesView : UserControl, IRetainedPage
         }
 
         // 目录枚举 / 版本 JSON 读取都在后台线程完成，UI 线程只负责把结果装进列表。
-        bool local = await Task.Run(ScanInstances);
-        ScanStatusText.Text = L.T("Instances.Scan.Status", "已检测到 {0} 个实例 · {1} 个账户 · 最后扫描 {2}",
-            _instances.Count, CountAccounts(),
-            local ? L.T("Instances.Scan.JustNow", "刚刚") : L.T("Instances.Scan.NotScanned", "尚未扫描"));
+        await Task.Run(ScanInstances);
         _ = UpdateDiskUsageAsync(_gameDirectory);
         JavaListStatus.Text = L.T("Instances.Java.Detecting", "正在检测本机 Java 运行时…");
         RefreshGameDirectoryChip();
@@ -1039,9 +1036,6 @@ public partial class InstancesView : UserControl, IRetainedPage
             _ => L.T("Instances.Detail.Launch", "启动游戏"),
         };
         DetailLaunchIcon.Kind = state == LaunchUiState.Idle ? "IconPlay" : "IconStop";
-        // 概览的「启动游戏」快捷入口跟随同一个启动状态，避免主按钮已变成「停止游戏」而快捷入口还写着「启动游戏」。
-        if (OverviewQuickLaunchTitle is not null) OverviewQuickLaunchTitle.Text = DetailLaunchText.Text;
-        if (OverviewQuickLaunchIcon is not null) OverviewQuickLaunchIcon.Kind = DetailLaunchIcon.Kind;
     }
 
     private void OnLaunchStateChanged(LaunchUiState state) => SyncLaunchState();
@@ -1164,11 +1158,7 @@ public partial class InstancesView : UserControl, IRetainedPage
             RefreshContentTab(_activeTabIndex);
         }
 
-        bool local = Directory.Exists(Path.Combine(_gameDirectory, "versions"));
-        ScanStatusText.Text = L.T("Instances.Scan.Status", "已检测到 {0} 个实例 · {1} 个账户 · 最后扫描 {2}",
-            _instances.Count, CountAccounts(), L.T("Instances.Scan.JustNow", "刚刚"));
         _ = UpdateDiskUsageAsync(_gameDirectory);
-        _ = local;
     }
 
     /// <summary>
@@ -1180,21 +1170,6 @@ public partial class InstancesView : UserControl, IRetainedPage
         long bytes = await Task.Run(() => GetDirectorySize(directory));
         if (!string.Equals(directory, _gameDirectory, StringComparison.OrdinalIgnoreCase)) return;
         DiskUsageText.Text = L.T("Instances.Scan.DiskUsage", "磁盘占用 {0}", FormatSize(bytes));
-    }
-
-    private static int CountAccounts()
-    {
-        try
-        {
-            MofuCore.Account.MinecraftTokenHandle handle = new();
-            return handle.LoadMicrosoftAccounts().Count
-                   + handle.LoadAuthlibCredentials().Count
-                   + handle.LoadOfflineAccounts().Count;
-        }
-        catch
-        {
-            return 0;
-        }
     }
 
     private async void OnImportClick(object? sender, RoutedEventArgs e)
@@ -1818,12 +1793,6 @@ public partial class InstancesView : UserControl, IRetainedPage
     private void ApplyStaticText()
     {
         // 概览
-        OverviewQuickTitle.Text = L.T("Instances.Overview.QuickTitle", "快捷操作");
-        OverviewQuickHint.Text = L.T("Instances.Overview.QuickHint", "常用操作一键直达，无需在标签页之间来回切换。");
-        OverviewQuickLaunchHint.Text = L.T("Instances.Overview.LaunchHint", "使用当前设置直接进入游戏");
-        OverviewQuickLaunchSettingsHint.Text = L.T("Instances.Overview.LaunchSettingsHint", "调整内存、Java 与 JVM 参数");
-        OverviewQuickContentHint.Text = L.T("Instances.Overview.ContentHint", "管理模组、资源包、光影与存档");
-        OverviewQuickGameHint.Text = L.T("Instances.Overview.GameHint", "修改渲染距离、帧率等游戏选项");
         WorldsRecentHint.Text = L.T("Instances.Worlds.RecentHint", "快速进入世界或回退时间线；备份、导出等更多操作在「内容」标签页。");
         WorldsEmptyHint.Text = L.T("Instances.Worlds.Empty", "还没有世界存档，启动游戏创建一个新世界吧。");
         WorldsManageButtonText.Text = L.T("Instances.Worlds.ManageAll", "管理全部存档");
@@ -1872,7 +1841,7 @@ public partial class InstancesView : UserControl, IRetainedPage
         ManageMigrationHint.Text = L.T("Instances.Manage.MigrationHint", "复制一份相同实例、打开实例所在目录，或打包成可分享的整合包。");
     }
 
-    /// <summary>切到指定详情标签（概览快捷入口 / 存档入口共用），复用正常的标签持久化与切换动画。</summary>
+    /// <summary>切到指定详情标签（概览的「管理全部存档」入口），复用正常的标签持久化与切换动画。</summary>
     private void SelectDetailTab(int index)
     {
         if (index < 0 || index >= _tabPanels.Count) return;
@@ -1883,14 +1852,6 @@ public partial class InstancesView : UserControl, IRetainedPage
         }
 
         DetailTabs.SelectedIndex = index;
-    }
-
-    private void OnOverviewOpenTabClick(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Button button && int.TryParse(button.Tag?.ToString(), out int index))
-        {
-            SelectDetailTab(index);
-        }
     }
 
     private void OnOpenWorldsFromOverviewClick(object? sender, RoutedEventArgs e)

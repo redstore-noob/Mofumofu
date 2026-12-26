@@ -23,7 +23,7 @@ namespace Mofumofu.Launcher.Tests;
 
 /// <summary>
 /// 实例页整体结构 / 排版的回归：八个标签在宽（1400×900）窄（1100×720）窗口下都渲染对应面板、
-/// 没有控件横向越出所在面板或窗口；概览的状态芯片与快捷入口、内容页的分段子标签、
+/// 没有控件横向越出所在面板或窗口；概览的指标卡与最近世界、内容页的分段子标签、
 /// 启动设置与游戏设置的分组卡片都由真实控件布局验证。
 /// 另提供环境变量 MOFU_INSTANCES_SHOTS 驱动的截图导出（仅在显式设置时写文件）。
 /// </summary>
@@ -168,7 +168,7 @@ public sealed class InstancesLayoutTests
     }
 
     [Fact]
-    public void OverviewShowsStatusChipsQuickActionsAndRecentWorlds()
+    public void OverviewShowsStatsAndRecentWorldsWithoutQuickActions()
     {
         HeadlessUi.Run(() =>
         {
@@ -213,31 +213,23 @@ public sealed class InstancesLayoutTests
                     Assert.Null(view.FindControl<TextBlock>("HeroChipWorldsText"));
                     Assert.Null(view.FindControl<TextBlock>("HeroChipDiskText"));
 
-                    // 快捷操作：四格入口（启动游戏 / 启动设置 / 内容 / 游戏设置）
-                    Button[] quickTiles = overview.GetVisualDescendants().OfType<Button>()
-                        .Where(button => button.Classes.Contains("manage-tile")).ToArray();
-                    Assert.Equal(4, quickTiles.Length);
-                    Assert.All(quickTiles, tile =>
-                    {
-                        string[] labels = tile.GetVisualDescendants().OfType<TextBlock>()
-                            .Select(block => block.Text ?? string.Empty).ToArray();
-                        Assert.Equal(2, labels.Length);
-                        Assert.All(labels, label => Assert.False(string.IsNullOrWhiteSpace(label)));
-                    });
+                    // 概览不再提供「快捷操作」四格入口，也不再重复实例状态信息。
+                    Assert.Null(view.FindControl<UniformGrid>("OverviewQuickGrid"));
+                    Assert.DoesNotContain(overview.GetVisualDescendants().OfType<Button>(),
+                        button => button.Classes.Contains("manage-tile"));
+                    string overviewText = UiText.Of(overview);
+                    Assert.DoesNotContain("快捷操作", overviewText);
+                    Assert.DoesNotContain("常用操作一键直达", overviewText);
+                    Assert.DoesNotContain("启动设置", overviewText);
+                    Assert.DoesNotContain("游戏设置", overviewText);
 
-                    // 点「启动设置」快捷入口 → 切到启动设置标签
+                    // 侧栏底部的扫描状态行已移除，磁盘占用与导入按钮保留在同一行。
+                    Assert.Null(view.FindControl<TextBlock>("ScanStatusText"));
+
                     TabControl tabs = view.FindControl<TabControl>("DetailTabs")!;
-                    Button launchSettingsTile = quickTiles.Single(tile => (tile.Tag as string) == "1");
-                    Assert.Contains("启动设置", UiText.Of(launchSettingsTile));
-                    launchSettingsTile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    Dispatcher.UIThread.RunJobs();
-                    Assert.Equal(1, tabs.SelectedIndex);
-                    Assert.True(view.FindControl<StackPanel>("LaunchSettingsPanel")!.IsVisible);
-                    Assert.Equal(1, LocalSettings.Current.InstancesActiveTab);
+                    Assert.Equal(0, tabs.SelectedIndex);
 
-                    // 回到概览，查看最近世界
-                    tabs.SelectedIndex = 0;
-                    Dispatcher.UIThread.RunJobs();
+                    // 概览只保留指标卡与最近世界。
                     Arrange(window, 1400, 900);
                     ItemsControl worlds = view.FindControl<ItemsControl>("WorldsList")!;
                     Assert.Equal(3, worlds.ItemCount);

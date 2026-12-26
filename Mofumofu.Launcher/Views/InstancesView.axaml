@@ -383,13 +383,8 @@
                                    IsVisible="False" IsHitTestVisible="False" />
                     </Grid>
 
-                    <!-- 底部：扫描状态独占一行（窄窗口或长文案时换行，不再被按钮截断），
-                         下面一行是磁盘占用 + 导入实例（从别的启动器复制实例到当前目录） -->
+                    <!-- 底部：磁盘占用 + 导入实例（从别的启动器复制实例到当前目录） -->
                     <StackPanel Grid.Row="3" Margin="2,10,2,0" Spacing="4">
-                        <TextBlock x:Name="ScanStatusText"
-                                   Text="{DynamicResource L.Instances.Scan.Placeholder}"
-                                   Classes="caption" MaxLines="2" TextWrapping="Wrap"
-                                   TextTrimming="CharacterEllipsis" />
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBlock x:Name="DiskUsageText" Text="—" Classes="caption"
                                        MaxLines="1" TextTrimming="CharacterEllipsis"
@@ -489,7 +484,7 @@
                                   HorizontalScrollBarVisibility="Disabled"
                                   VerticalScrollBarVisibility="Auto">
                         <Grid>
-                            <!-- ═══════════════ 概览：指标卡 → 快捷操作 → 最近世界 ═══════════════ -->
+                            <!-- ═══════════════ 概览：指标卡 → 最近世界 ═══════════════ -->
                             <StackPanel x:Name="OverviewPanel" Spacing="12" Margin="0,0,4,8">
                                 <!-- 四张等宽指标卡（窄窗口由 ApplyResponsiveLayout 改成两列），数值不再被挤成省略号 -->
                                 <UniformGrid x:Name="OverviewStatsGrid" Columns="4">
@@ -542,72 +537,6 @@
                                         </StackPanel>
                                     </Border>
                                 </UniformGrid>
-
-                                <!-- 快捷操作：常用入口不再分散在八个标签里 -->
-                                <Border Classes="card-soft" Padding="16">
-                                    <StackPanel Spacing="12">
-                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                                            <Border Classes="section-icon">
-                                                <neko:IconParkIcon Kind="IconFluentFlash" Width="15" Height="15"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Border>
-                                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                                <TextBlock x:Name="OverviewQuickTitle" Classes="section-title" Text="快捷操作" />
-                                                <TextBlock x:Name="OverviewQuickHint" Classes="caption" TextWrapping="Wrap" />
-                                            </StackPanel>
-                                        </Grid>
-                                        <UniformGrid x:Name="OverviewQuickGrid" Columns="2">
-                                            <Button Classes="ghost manage-tile" Margin="0,0,8,8" Click="OnLaunchClick">
-                                                <Grid ColumnDefinitions="Auto,*">
-                                                    <Border Classes="manage-tile-icon">
-                                                        <neko:IconParkIcon x:Name="OverviewQuickLaunchIcon" Kind="IconPlay" Width="15" Height="15"
-                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                    </Border>
-                                                    <StackPanel Grid.Column="1" Spacing="2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                                        <TextBlock x:Name="OverviewQuickLaunchTitle" Text="{DynamicResource L.Instances.Detail.Launch}" Classes="manage-tile-title" />
-                                                        <TextBlock x:Name="OverviewQuickLaunchHint" Classes="manage-tile-hint" />
-                                                    </StackPanel>
-                                                </Grid>
-                                            </Button>
-                                            <Button Classes="ghost manage-tile" Margin="0,0,8,8" Tag="1" Click="OnOverviewOpenTabClick">
-                                                <Grid ColumnDefinitions="Auto,*">
-                                                    <Border Classes="manage-tile-icon">
-                                                        <neko:IconParkIcon Kind="IconFluentSettings" Width="15" Height="15"
-                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                    </Border>
-                                                    <StackPanel Grid.Column="1" Spacing="2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                                        <TextBlock Text="{DynamicResource L.Instances.Tab.Launch}" Classes="manage-tile-title" />
-                                                        <TextBlock x:Name="OverviewQuickLaunchSettingsHint" Classes="manage-tile-hint" />
-                                                    </StackPanel>
-                                                </Grid>
-                                            </Button>
-                                            <Button Classes="ghost manage-tile" Margin="0,0,8,8" Tag="3" Click="OnOverviewOpenTabClick">
-                                                <Grid ColumnDefinitions="Auto,*">
-                                                    <Border Classes="manage-tile-icon">
-                                                        <neko:IconParkIcon Kind="IconFluentGrid" Width="15" Height="15"
-                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                    </Border>
-                                                    <StackPanel Grid.Column="1" Spacing="2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                                        <TextBlock Text="{DynamicResource L.Instances.Tab.Content}" Classes="manage-tile-title" />
-                                                        <TextBlock x:Name="OverviewQuickContentHint" Classes="manage-tile-hint" />
-                                                    </StackPanel>
-                                                </Grid>
-                                            </Button>
-                                            <Button Classes="ghost manage-tile" Margin="0,0,8,8" Tag="4" Click="OnOverviewOpenTabClick">
-                                                <Grid ColumnDefinitions="Auto,*">
-                                                    <Border Classes="manage-tile-icon">
-                                                        <neko:IconParkIcon Kind="IconFluentDesktop" Width="15" Height="15"
-                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                    </Border>
-                                                    <StackPanel Grid.Column="1" Spacing="2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                                        <TextBlock Text="{DynamicResource L.Instances.Tab.Game}" Classes="manage-tile-title" />
-                                                        <TextBlock x:Name="OverviewQuickGameHint" Classes="manage-tile-hint" />
-                                                    </StackPanel>
-                                                </Grid>
-                                            </Button>
-                                        </UniformGrid>
-                                    </StackPanel>
-                                </Border>
 
                                 <!-- 最近世界：快速进入 / 回退时间线，完整管理收在「内容」标签页 -->
                                 <Border Classes="card-soft" Padding="16">

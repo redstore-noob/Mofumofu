@@ -27,9 +27,9 @@ internal static class InstancesPageFixture
     /// <summary>等实例页的首轮扫描落地：目录切换、列表排版都依赖它把当前目录和列表初始化好。</summary>
     public static void PumpUntilReady(InstancesView view)
     {
-        TextBlock status = view.FindControl<TextBlock>("ScanStatusText")!;
+        ListBox list = view.FindControl<ListBox>("InstanceList")!;
         PumpUntil(
-            () => (status.Text ?? string.Empty).StartsWith("已检测到", StringComparison.Ordinal),
+            () => list.ItemsSource is not null,
             "实例页首轮扫描没有完成");
         // 首轮扫描之后还有一帧的详情加载，再排空一轮让页面停在稳定状态
         for (int round = 0; round < 10; round++)
