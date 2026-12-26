@@ -84,11 +84,17 @@ public partial class SkinView3D : OpenGlControlBase
     private readonly Dictionary<(SkinBodyPart Part, SkinLayer Layer), bool> _partVisibility = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly DispatcherTimer _ticker;
+    // 界面线程写贴图 / 模型 / 可见性，渲染线程读并把脏标志清零：所有跨线程共享的状态都在 _stateGate 内交接，
+    // 避免「渲染读到旧贴图 + 新脏标志」后清掉脏标志，让新贴图永远上不了 GPU。
+    private readonly object _stateGate = new();
     private SkinModel _effectiveModel = SkinModel.Classic;
     private SkinTextureData? _skinData;
     private bool _skinLegacy;
     private SkinTextureData? _capeData;
     private SkinTextureData? _nameTagData;
+    private bool _showInnerLayer = true;
+    private bool _showOuterLayer = true;
+    private bool _showCape = true;
     private double _lastTickSeconds;
     private double _animationTime;
     private bool _updatingProgress;
@@ -126,9 +132,9 @@ public partial class SkinView3D : OpenGlControlBase
     public bool EnableCameraControls { get => GetValue(EnableCameraControlsProperty); set => SetValue(EnableCameraControlsProperty, value); }
     public string? NameTag { get => GetValue(NameTagProperty); set => SetValue(NameTagProperty, value); }
 
-    public SkinModel ResolvedModel => _effectiveModel;
-    public bool HasSkin => _skinData is not null;
-    public bool HasCape => _capeData is not null;
+    public SkinModel ResolvedModel { get { lock (_stateGate) return _effectiveModel; } }
+    public bool HasSkin { get { lock (_stateGate) return _skinData is not null; } }
+    public bool HasCape { get { lock (_stateGate) return _capeData is not null; } }
 
     public event EventHandler? SkinLoaded;
     public event EventHandler? CapeLoaded;
@@ -144,14 +150,17 @@ public partial class SkinView3D : OpenGlControlBase
     public void LoadSkin(byte[] png, SkinModel? model = null)
     {
         SkinTextureData decoded = SkinTextureLoader.DecodeSkin(png, out bool legacy);
-        _skinData = decoded;
-        _skinLegacy = legacy;
-        if (model.HasValue) Model = model.Value;
-        // 旧版 64×32 皮肤只可能是经典 4px 手臂模型；转换后的 64×64 贴图里留空的纤细检测区
-        // 会把它误判成 Slim，因此 Auto 模式下旧版一律按 Classic 处理（显式指定的 Model 仍优先）。
-        _effectiveModel = ResolveModel(Model, legacy ? null : decoded);
-        _skinTextureDirty = true;
-        _meshesDirty = true;
+        lock (_stateGate)
+        {
+            _skinData = decoded;
+            _skinLegacy = legacy;
+            if (model.HasValue) Model = model.Value;
+            // 旧版 64×32 皮肤只可能是经典 4px 手臂模型；转换后的 64×64 贴图里留空的纤细检测区
+            // 会把它误判成 Slim，因此 Auto 模式下旧版一律按 Classic 处理（显式指定的 Model 仍优先）。
+            _effectiveModel = ResolveModel(Model, legacy ? null : decoded);
+            _skinTextureDirty = true;
+            _meshesDirty = true;
+        }
         RequestNextFrameRendering();
         SkinLoaded?.Invoke(this, EventArgs.Empty);
     }
@@ -165,26 +174,36 @@ public partial class SkinView3D : OpenGlControlBase
 
     public void LoadCape(byte[] png)
     {
-        _capeData = SkinTextureLoader.DecodeCape(png);
-        _capeTextureDirty = true;
+        SkinTextureData decoded = SkinTextureLoader.DecodeCape(png);
+        lock (_stateGate)
+        {
+            _capeData = decoded;
+            _capeTextureDirty = true;
+        }
         RequestNextFrameRendering();
         CapeLoaded?.Invoke(this, EventArgs.Empty);
     }
 
     public void ClearCape()
     {
-        _capeData = null;
-        _capeTextureDirty = true;
+        lock (_stateGate)
+        {
+            _capeData = null;
+            _capeTextureDirty = true;
+        }
         RequestNextFrameRendering();
     }
 
     public void ClearSkin()
     {
-        _skinData = null;
-        _skinLegacy = false;
-        _effectiveModel = SkinModel.Classic;
-        _skinTextureDirty = true;
-        _meshesDirty = true;
+        lock (_stateGate)
+        {
+            _skinData = null;
+            _skinLegacy = false;
+            _effectiveModel = SkinModel.Classic;
+            _skinTextureDirty = true;
+            _meshesDirty = true;
+        }
         RequestNextFrameRendering();
     }
 
@@ -192,10 +211,13 @@ public partial class SkinView3D : OpenGlControlBase
     public void Clear()
     {
         ClearSkin();
-        _capeData = null;
-        _nameTagData = null;
-        _capeTextureDirty = true;
-        _nameTagTextureDirty = true;
+        lock (_stateGate)
+        {
+            _capeData = null;
+            _nameTagData = null;
+            _capeTextureDirty = true;
+            _nameTagTextureDirty = true;
+        }
         SetCurrentValue(NameTagProperty, null);
     }
 
@@ -253,13 +275,18 @@ public partial class SkinView3D : OpenGlControlBase
 
     public void SetBodyPartVisible(SkinBodyPart part, SkinLayer layer, bool visible)
     {
-        _partVisibility[(part, layer)] = visible;
-        _meshesDirty = true;
+        lock (_stateGate)
+        {
+            _partVisibility[(part, layer)] = visible;
+            _meshesDirty = true;
+        }
         RequestNextFrameRendering();
     }
 
-    public bool IsBodyPartVisible(SkinBodyPart part, SkinLayer layer) =>
-        IsPartVisible(part, layer);
+    public bool IsBodyPartVisible(SkinBodyPart part, SkinLayer layer)
+    {
+        lock (_stateGate) return IsPartVisibleCore(part, layer, _showCape, _showInnerLayer, _showOuterLayer, _partVisibility);
+    }
 
     public void ResetCamera()
     {
@@ -313,14 +340,23 @@ public partial class SkinView3D : OpenGlControlBase
 
         if (change.Property == ModelProperty)
         {
-            _effectiveModel = ResolveModel(Model, _skinLegacy ? null : _skinData);
-            _meshesDirty = true;
+            lock (_stateGate)
+            {
+                _effectiveModel = ResolveModel(Model, _skinLegacy ? null : _skinData);
+                _meshesDirty = true;
+            }
         }
         else if (change.Property == ShowInnerLayerProperty ||
                  change.Property == ShowOuterLayerProperty ||
                  change.Property == ShowCapeProperty)
         {
-            _meshesDirty = true;
+            lock (_stateGate)
+            {
+                _showInnerLayer = ShowInnerLayer;
+                _showOuterLayer = ShowOuterLayer;
+                _showCape = ShowCape;
+                _meshesDirty = true;
+            }
         }
         else if (change.Property == AnimationProperty)
         {
@@ -439,12 +475,18 @@ public partial class SkinView3D : OpenGlControlBase
         e.Handled = true;
     }
 
-    private bool IsPartVisible(SkinBodyPart part, SkinLayer layer)
+    private static bool IsPartVisibleCore(
+        SkinBodyPart part,
+        SkinLayer layer,
+        bool showCape,
+        bool showInnerLayer,
+        bool showOuterLayer,
+        IReadOnlyDictionary<(SkinBodyPart Part, SkinLayer Layer), bool> partVisibility)
     {
-        if (part == SkinBodyPart.Cape && (layer != SkinLayer.Base || !ShowCape)) return false;
-        if (layer == SkinLayer.Base && !ShowInnerLayer) return false;
-        if (layer == SkinLayer.Overlay && !ShowOuterLayer) return false;
-        return !_partVisibility.TryGetValue((part, layer), out bool visible) || visible;
+        if (part == SkinBodyPart.Cape && (layer != SkinLayer.Base || !showCape)) return false;
+        if (layer == SkinLayer.Base && !showInnerLayer) return false;
+        if (layer == SkinLayer.Overlay && !showOuterLayer) return false;
+        return !partVisibility.TryGetValue((part, layer), out bool visible) || visible;
     }
 
     private static SkinModel ResolveModel(SkinModel requested, SkinTextureData? skin)
@@ -457,8 +499,11 @@ public partial class SkinView3D : OpenGlControlBase
 
     private void RebuildNameTag()
     {
-        _nameTagData = null;
-        _nameTagTextureDirty = true;
+        lock (_stateGate)
+        {
+            _nameTagData = null;
+            _nameTagTextureDirty = true;
+        }
         if (string.IsNullOrWhiteSpace(NameTag)) return;
 
         var text = new FormattedText(
@@ -475,6 +520,11 @@ public partial class SkinView3D : OpenGlControlBase
             context.DrawText(text, new Point(14, (height - text.Height) / 2));
         }
 
-        _nameTagData = SkinTextureLoader.DecodeNameTag(bitmap);
+        SkinTextureData decoded = SkinTextureLoader.DecodeNameTag(bitmap);
+        lock (_stateGate)
+        {
+            _nameTagData = decoded;
+            _nameTagTextureDirty = true;
+        }
     }
 }

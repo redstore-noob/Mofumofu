@@ -89,16 +89,34 @@ public partial class SkinView3D
         catch (Exception error)
         {
             // 着色器/上下文出问题时不能让异常穿过渲染线程，否则整个启动器会被带走。
+            // 初始化到一半已经创建的 GL 对象（程序、着色器、顶点缓冲、纹理句柄、API 包装）必须立刻回收，
+            // 否则上下文之后被释放时再也拿不到句柄可删。
             _glFailed = true;
+            GL? api = _gl;
             _gl = null;
+            try
+            {
+                if (api is not null)
+                {
+                    ReleaseGlResources(api);
+                    try { api.Dispose(); } catch { }
+                }
+            }
+            catch
+            {
+            }
+            ResetGlHandles();
             Trace.TraceError("[SkinView3D] OpenGL 初始化失败：" + error);
             return;
         }
 
-        _meshesDirty = true;
-        _skinTextureDirty = true;
-        _capeTextureDirty = true;
-        _nameTagTextureDirty = true;
+        lock (_stateGate)
+        {
+            _meshesDirty = true;
+            _skinTextureDirty = true;
+            _capeTextureDirty = true;
+            _nameTagTextureDirty = true;
+        }
         // 初始化完成后必须主动要一帧，否则静态界面上这个控件会一直是空的。
         RequestNextFrameRendering();
     }
@@ -119,12 +137,60 @@ public partial class SkinView3D
         }
     }
 
+    /// <summary>
+    /// 在当前帧开头把界面线程写入的贴图 / 模型 / 可见性与脏标志一次性取走并清零：
+    /// 数据与脏标志在同一个临界区里配对，渲染线程绝不会拿到「旧贴图 + 新脏标志」后清掉它。
+    /// </summary>
+    private RenderState CaptureRenderState()
+    {
+        lock (_stateGate)
+        {
+            var state = new RenderState
+            {
+                SkinData = _skinData,
+                SkinDirty = _skinTextureDirty,
+                CapeData = _capeData,
+                CapeDirty = _capeTextureDirty,
+                NameTagData = _nameTagData,
+                NameTagDirty = _nameTagTextureDirty,
+                MeshesDirty = _meshesDirty,
+                Model = _effectiveModel,
+                ShowCape = _showCape,
+                ShowInnerLayer = _showInnerLayer,
+                ShowOuterLayer = _showOuterLayer,
+            };
+            _skinTextureDirty = false;
+            _capeTextureDirty = false;
+            _nameTagTextureDirty = false;
+            _meshesDirty = false;
+            foreach (var pair in _partVisibility) state.PartVisibility[pair.Key] = pair.Value;
+            return state;
+        }
+    }
+
+    private sealed class RenderState
+    {
+        public SkinTextureData? SkinData { get; init; }
+        public bool SkinDirty { get; init; }
+        public SkinTextureData? CapeData { get; init; }
+        public bool CapeDirty { get; init; }
+        public SkinTextureData? NameTagData { get; init; }
+        public bool NameTagDirty { get; init; }
+        public bool MeshesDirty { get; init; }
+        public SkinModel Model { get; init; }
+        public bool ShowCape { get; init; }
+        public bool ShowInnerLayer { get; init; }
+        public bool ShowOuterLayer { get; init; }
+        public Dictionary<(SkinBodyPart Part, SkinLayer Layer), bool> PartVisibility { get; } = new();
+    }
+
     private void RenderScene(GL api, int fb)
     {
-        UpdateTexture(api, ref _skinTexture, _skinData, ref _skinTextureDirty);
-        UpdateTexture(api, ref _capeTexture, _capeData, ref _capeTextureDirty);
-        UpdateTexture(api, ref _nameTagTexture, _nameTagData, ref _nameTagTextureDirty);
-        if (_meshesDirty) RebuildMeshes(api);
+        RenderState state = CaptureRenderState();
+        UpdateTexture(api, ref _skinTexture, state.SkinData, state.SkinDirty);
+        UpdateTexture(api, ref _capeTexture, state.CapeData, state.CapeDirty);
+        UpdateTexture(api, ref _nameTagTexture, state.NameTagData, state.NameTagDirty);
+        if (state.MeshesDirty) RebuildMeshes(api, state);
 
         double scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0;
         // 与 OpenGlControlBase.GetPixelSize 的截断规则一致，避免小数布局尺寸下越过 FBO 边界。
@@ -202,8 +268,8 @@ public partial class SkinView3D
         }
 
         api.Disable(EnableCap.PolygonOffsetFill);
-        if (_nameTagData is not null && _nameTagMesh is not null && _nameTagTexture != 0)
-            DrawNameTag(api, cameraPosition, target, view, projection, pose.RootPosition);
+        if (state.NameTagData is not null && _nameTagMesh is not null && _nameTagTexture != 0)
+            DrawNameTag(api, cameraPosition, target, view, projection, pose.RootPosition, state.NameTagData);
 
         api.BindVertexArray(0);
         api.BindBuffer(BufferTargetARB.ArrayBuffer, 0);
@@ -218,32 +284,71 @@ public partial class SkinView3D
 
     protected override void OnOpenGlDeinit(GlInterface gl)
     {
-        if (_gl is { } api)
+        try
         {
-            foreach (GpuMesh mesh in _gpuMeshes) DeleteMesh(api, mesh);
-            _gpuMeshes.Clear();
-            if (_nameTagMesh is not null) DeleteMesh(api, _nameTagMesh);
-            _nameTagMesh = null;
-            if (_skinTexture != 0) api.DeleteTexture(_skinTexture);
-            if (_capeTexture != 0) api.DeleteTexture(_capeTexture);
-            if (_nameTagTexture != 0) api.DeleteTexture(_nameTagTexture);
-            if (_program != 0) api.DeleteProgram(_program);
+            if (_gl is { } api)
+            {
+                ReleaseGlResources(api);
+                try { api.Dispose(); } catch { }
+            }
+        }
+        catch (Exception error)
+        {
+            Trace.TraceError("[SkinView3D] OpenGL 释放失败：" + error);
         }
 
-        _skinTexture = _capeTexture = _nameTagTexture = _program = 0;
+        ResetGlHandles();
         _gl = null;
-        _meshesDirty = true;
+        lock (_stateGate)
+        {
+            _meshesDirty = true;
+            _skinTextureDirty = true;
+            _capeTextureDirty = true;
+            _nameTagTextureDirty = true;
+        }
         base.OnOpenGlDeinit(gl);
     }
 
     protected override void OnOpenGlLost()
     {
+        GL? api = _gl;
+        _gl = null;
+        if (api is not null)
+        {
+            try { api.Dispose(); } catch { }
+        }
+        ResetGlHandles();
+        // 上下文丢失后旧纹理 / 网格句柄全部无效：复位失败标志并强制下一帧重新上传、重建网格。
+        // 旧实现保留 _glFailed=true 且不清脏标志，上下文恢复后皮肤会一直空白。
+        _glFailed = false;
+        lock (_stateGate)
+        {
+            _meshesDirty = true;
+            _skinTextureDirty = true;
+            _capeTextureDirty = true;
+            _nameTagTextureDirty = true;
+        }
+        base.OnOpenGlLost();
+    }
+
+    private void ResetGlHandles()
+    {
         _gpuMeshes.Clear();
         _nameTagMesh = null;
         _skinTexture = _capeTexture = _nameTagTexture = _program = 0;
-        _gl = null;
-        _meshesDirty = true;
-        base.OnOpenGlLost();
+    }
+
+    private void ReleaseGlResources(GL api)
+    {
+        foreach (GpuMesh mesh in _gpuMeshes) DeleteMesh(api, mesh);
+        _gpuMeshes.Clear();
+        if (_nameTagMesh is not null) DeleteMesh(api, _nameTagMesh);
+        _nameTagMesh = null;
+        if (_skinTexture != 0) api.DeleteTexture(_skinTexture);
+        if (_capeTexture != 0) api.DeleteTexture(_capeTexture);
+        if (_nameTagTexture != 0) api.DeleteTexture(_nameTagTexture);
+        if (_program != 0) api.DeleteProgram(_program);
+        _skinTexture = _capeTexture = _nameTagTexture = _program = 0;
     }
 
     /// <summary>
@@ -286,12 +391,16 @@ public partial class SkinView3D
         Matrix4x4.CreateRotationY(rotation.Y) *
         Matrix4x4.CreateRotationZ(rotation.Z);
 
-    private void RebuildMeshes(GL api)
+    private void RebuildMeshes(GL api, RenderState state)
     {
         foreach (GpuMesh mesh in _gpuMeshes) DeleteMesh(api, mesh);
         _gpuMeshes.Clear();
-        foreach (SkinMeshData data in SkinGeometry.Build(_effectiveModel, IsPartVisible))
+        foreach (SkinMeshData data in SkinGeometry.Build(state.Model,
+                     (part, layer) => IsPartVisibleCore(part, layer, state.ShowCape, state.ShowInnerLayer,
+                         state.ShowOuterLayer, state.PartVisibility)))
+        {
             _gpuMeshes.Add(CreateMesh(api, data));
+        }
         _gpuMeshes.Sort(static (left, right) =>
         {
             int layer = left.Data.Layer.CompareTo(right.Data.Layer);
@@ -300,7 +409,6 @@ public partial class SkinView3D
                 : (left.Data.Part == SkinBodyPart.Cape ? 0 : 1)
                     .CompareTo(right.Data.Part == SkinBodyPart.Cape ? 0 : 1);
         });
-        _meshesDirty = false;
     }
 
     private unsafe void DrawMesh(
@@ -319,15 +427,15 @@ public partial class SkinView3D
 
     private void DrawNameTag(
         GL api, Vector3 cameraPosition, Vector3 target,
-        Matrix4x4 view, Matrix4x4 projection, Vector3 rootPosition)
+        Matrix4x4 view, Matrix4x4 projection, Vector3 rootPosition, SkinTextureData nameTagData)
     {
-        if (_nameTagData is null || _nameTagMesh is null) return;
+        if (_nameTagMesh is null) return;
 
         Vector3 normal = Vector3.Normalize(cameraPosition - target);
         Vector3 right = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, normal));
         Vector3 up = Vector3.Normalize(Vector3.Cross(normal, right));
         float height = 3.2f;
-        float width = height * _nameTagData.Width / _nameTagData.Height;
+        float width = height * nameTagData.Width / nameTagData.Height;
         Vector3 center = rootPosition + new Vector3(0, 35, 0);
         var model = new Matrix4x4(
             right.X * width, right.Y * width, right.Z * width, 0,
@@ -340,35 +448,47 @@ public partial class SkinView3D
     private static unsafe GpuMesh CreateMesh(GL api, SkinMeshData data)
     {
         uint vao = api.GenVertexArray();
-        uint vbo = api.GenBuffer();
-        uint ebo = api.GenBuffer();
-        api.BindVertexArray(vao);
-
-        fixed (float* vertexData = data.Vertices)
+        uint vbo = 0;
+        uint ebo = 0;
+        try
         {
-            api.BindBuffer(BufferTargetARB.ArrayBuffer, vbo);
-            api.BufferData(BufferTargetARB.ArrayBuffer,
-                (nuint)(data.Vertices.Length * sizeof(float)),
-                vertexData, BufferUsageARB.StaticDraw);
-        }
+            vbo = api.GenBuffer();
+            ebo = api.GenBuffer();
+            api.BindVertexArray(vao);
 
-        fixed (uint* indexData = data.Indices)
+            fixed (float* vertexData = data.Vertices)
+            {
+                api.BindBuffer(BufferTargetARB.ArrayBuffer, vbo);
+                api.BufferData(BufferTargetARB.ArrayBuffer,
+                    (nuint)(data.Vertices.Length * sizeof(float)),
+                    vertexData, BufferUsageARB.StaticDraw);
+            }
+
+            fixed (uint* indexData = data.Indices)
+            {
+                api.BindBuffer(BufferTargetARB.ElementArrayBuffer, ebo);
+                api.BufferData(BufferTargetARB.ElementArrayBuffer,
+                    (nuint)(data.Indices.Length * sizeof(uint)),
+                    indexData, BufferUsageARB.StaticDraw);
+            }
+
+            const int stride = SkinGeometry.FloatsPerVertex * sizeof(float);
+            api.EnableVertexAttribArray(0);
+            api.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, stride, (void*)0);
+            api.EnableVertexAttribArray(1);
+            api.VertexAttribPointer(1, 3, VertexAttribPointerType.Float, false, stride, (void*)(3 * sizeof(float)));
+            api.EnableVertexAttribArray(2);
+            api.VertexAttribPointer(2, 2, VertexAttribPointerType.Float, false, stride, (void*)(6 * sizeof(float)));
+            api.BindVertexArray(0);
+            return new GpuMesh { Data = data, Vao = vao, Vbo = vbo, Ebo = ebo, IndexCount = data.Indices.Length };
+        }
+        catch
         {
-            api.BindBuffer(BufferTargetARB.ElementArrayBuffer, ebo);
-            api.BufferData(BufferTargetARB.ElementArrayBuffer,
-                (nuint)(data.Indices.Length * sizeof(uint)),
-                indexData, BufferUsageARB.StaticDraw);
+            if (ebo != 0) api.DeleteBuffer(ebo);
+            if (vbo != 0) api.DeleteBuffer(vbo);
+            if (vao != 0) api.DeleteVertexArray(vao);
+            throw;
         }
-
-        const int stride = SkinGeometry.FloatsPerVertex * sizeof(float);
-        api.EnableVertexAttribArray(0);
-        api.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, stride, (void*)0);
-        api.EnableVertexAttribArray(1);
-        api.VertexAttribPointer(1, 3, VertexAttribPointerType.Float, false, stride, (void*)(3 * sizeof(float)));
-        api.EnableVertexAttribArray(2);
-        api.VertexAttribPointer(2, 2, VertexAttribPointerType.Float, false, stride, (void*)(6 * sizeof(float)));
-        api.BindVertexArray(0);
-        return new GpuMesh { Data = data, Vao = vao, Vbo = vbo, Ebo = ebo, IndexCount = data.Indices.Length };
     }
 
     private static void DeleteMesh(GL api, GpuMesh mesh)
@@ -379,10 +499,9 @@ public partial class SkinView3D
     }
 
     private static void UpdateTexture(
-        GL api, ref uint texture, SkinTextureData? data, ref bool dirty)
+        GL api, ref uint texture, SkinTextureData? data, bool dirty)
     {
         if (!dirty) return;
-        dirty = false;
         if (data is null)
         {
             if (texture != 0) api.DeleteTexture(texture);
@@ -408,20 +527,37 @@ public partial class SkinView3D
         string version = es ? "#version 300 es\n" : "#version 330 core\n";
         string fragmentPrelude = es ? "precision highp float;\n" : string.Empty;
 
-        uint vertex = CompileShader(api, ShaderType.VertexShader, version + VertexShaderBody);
-        uint fragment = CompileShader(api, ShaderType.FragmentShader, version + fragmentPrelude + FragmentShaderBody);
-        uint program = api.CreateProgram();
-        api.AttachShader(program, vertex);
-        api.AttachShader(program, fragment);
-        api.LinkProgram(program);
-        api.GetProgram(program, ProgramPropertyARB.LinkStatus, out int status);
-        if (status == 0)
-            throw new InvalidOperationException("SkinView3D 着色器链接失败：" + api.GetProgramInfoLog(program));
-        api.DetachShader(program, vertex);
-        api.DetachShader(program, fragment);
-        api.DeleteShader(vertex);
-        api.DeleteShader(fragment);
-        return program;
+        uint vertex = 0;
+        uint fragment = 0;
+        uint program = 0;
+        try
+        {
+            vertex = CompileShader(api, ShaderType.VertexShader, version + VertexShaderBody);
+            fragment = CompileShader(api, ShaderType.FragmentShader, version + fragmentPrelude + FragmentShaderBody);
+            program = api.CreateProgram();
+            api.AttachShader(program, vertex);
+            api.AttachShader(program, fragment);
+            api.LinkProgram(program);
+            api.GetProgram(program, ProgramPropertyARB.LinkStatus, out int status);
+            if (status == 0)
+                throw new InvalidOperationException("SkinView3D 着色器链接失败：" + api.GetProgramInfoLog(program));
+            api.DetachShader(program, vertex);
+            api.DetachShader(program, fragment);
+            api.DeleteShader(vertex);
+            vertex = 0;
+            api.DeleteShader(fragment);
+            fragment = 0;
+            uint result = program;
+            program = 0;
+            return result;
+        }
+        finally
+        {
+            // 任一步失败（编译 / 链接 / 上下文异常）都把已创建的 GL 对象删掉，不留给已经丢失的上下文。
+            if (program != 0) api.DeleteProgram(program);
+            if (vertex != 0) api.DeleteShader(vertex);
+            if (fragment != 0) api.DeleteShader(fragment);
+        }
     }
 
     private static bool IsEsContext(GL api)
@@ -444,12 +580,20 @@ public partial class SkinView3D
     private static uint CompileShader(GL api, ShaderType type, string source)
     {
         uint shader = api.CreateShader(type);
-        api.ShaderSource(shader, source);
-        api.CompileShader(shader);
-        api.GetShader(shader, ShaderParameterName.CompileStatus, out int status);
-        if (status == 0)
-            throw new InvalidOperationException("SkinView3D 着色器编译失败：" + api.GetShaderInfoLog(shader) + "\n" + source);
-        return shader;
+        try
+        {
+            api.ShaderSource(shader, source);
+            api.CompileShader(shader);
+            api.GetShader(shader, ShaderParameterName.CompileStatus, out int status);
+            if (status == 0)
+                throw new InvalidOperationException("SkinView3D 着色器编译失败：" + api.GetShaderInfoLog(shader) + "\n" + source);
+            return shader;
+        }
+        catch
+        {
+            api.DeleteShader(shader);
+            throw;
+        }
     }
 
     private static unsafe void SetMatrix(GL api, int location, Matrix4x4 matrix)
