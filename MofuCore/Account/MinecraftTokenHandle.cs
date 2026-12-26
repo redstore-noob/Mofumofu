@@ -245,24 +245,41 @@ public class MinecraftTokenHandle
         Func<string, Task> openLoginPage,
         IProgress<LoginStep>? onStep = null,
         CancellationToken cancellationToken = default)
+        => StartBrowserLoginAsync(openLoginPage, onStep, cancellationToken,
+            httpClient: null, storageDirectory: null, clientId: null, browserLoginTimeout: null);
+
+    /// <summary>
+    /// 可注入传输层 / 凭据目录 / 超时的浏览器登录入口，供确定性离线测试走完整条 loopback 链路；
+    /// 生产入口仍是上面的三参重载，默认使用系统 HttpClient、默认凭据库与 10 分钟超时。
+    /// </summary>
+    internal static Task<MicrosoftAccount> StartBrowserLoginAsync(
+        Func<string, Task> openLoginPage,
+        IProgress<LoginStep>? onStep,
+        CancellationToken cancellationToken,
+        HttpClient? httpClient,
+        string? storageDirectory,
+        string? clientId,
+        TimeSpan? browserLoginTimeout)
     {
         if (openLoginPage is null)
         {
             throw new MicrosoftAuthenticationException("缺少打开登录页的回调，无法开始浏览器登录。");
         }
 
-        MinecraftTokenHandle handle = new();
-        return handle.StartBrowserLoginCoreAsync(openLoginPage, onStep, cancellationToken);
+        MinecraftTokenHandle handle = new(clientId, httpClient, null, storageDirectory);
+        return handle.StartBrowserLoginCoreAsync(openLoginPage, onStep, cancellationToken,
+            browserLoginTimeout ?? BrowserLoginTimeout);
     }
 
     private async Task<MicrosoftAccount> StartBrowserLoginCoreAsync(
         Func<string, Task> openLoginPage,
         IProgress<LoginStep>? onStep,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TimeSpan timeout)
     {
         using CancellationTokenSource timeoutCts =
             CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(BrowserLoginTimeout);
+        timeoutCts.CancelAfter(timeout);
         CancellationToken token = timeoutCts.Token;
 
         string verifier = CreateRandomUrlSafeString(48);
@@ -303,6 +320,18 @@ public class MinecraftTokenHandle
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && timeoutCts.IsCancellationRequested)
         {
             throw new MicrosoftAuthenticationException("登录超时（10 分钟），请重试。", "browser_login_timeout");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // 调用方取消（用户点取消 / 关闭登录窗）：原样传播，界面据此显示「已取消登录」。
+            throw;
+        }
+        catch (TaskCanceledException e)
+        {
+            // HttpClient.Timeout 抛的是 TaskCanceledException（不是 HttpRequestException）：
+            // 不包装会冒到界面被当成「已取消登录」，把网络超时误报成用户取消。
+            throw new MicrosoftAuthenticationException(
+                "登录超时：连接 Microsoft 认证服务超时，请检查网络后重试。", string.Empty, e);
         }
         catch (HttpRequestException e)
         {

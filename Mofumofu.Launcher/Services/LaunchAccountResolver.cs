@@ -1,4 +1,5 @@
 using System;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using MofuCore.Account;
@@ -24,10 +25,21 @@ public static class LaunchAccountResolver
         return account.ExpiresAt == default || account.IsExpired;
     }
 
-    public static async Task<(IMinecraftAccount? Account, string Reason)> ResolveAsync(
+    public static Task<(IMinecraftAccount? Account, string Reason)> ResolveAsync(
         string? selectedName,
         CancellationToken cancellationToken = default,
         string? storageDirectory = null)
+        => ResolveAsync(selectedName, cancellationToken, storageDirectory, httpClient: null);
+
+    /// <summary>
+    /// 可注入 <see cref="HttpClient"/> 的解析入口：离线测试用假传输层驱动正版刷新 / 皮肤站
+    /// validate·refresh 的真实请求路径；生产入口保持三参重载，传输层使用默认系统配置。
+    /// </summary>
+    internal static async Task<(IMinecraftAccount? Account, string Reason)> ResolveAsync(
+        string? selectedName,
+        CancellationToken cancellationToken,
+        string? storageDirectory,
+        HttpClient? httpClient)
     {
         string name = (selectedName ?? string.Empty).Trim();
         if (name.Length == 0)
@@ -38,7 +50,7 @@ public static class LaunchAccountResolver
         MinecraftTokenHandle handle;
         try
         {
-            handle = new MinecraftTokenHandle(storageDirectory: storageDirectory);
+            handle = new MinecraftTokenHandle(httpClient: httpClient, storageDirectory: storageDirectory);
         }
         catch (Exception error)
         {
