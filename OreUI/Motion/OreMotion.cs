@@ -6,6 +6,7 @@ using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Transformation;
@@ -37,6 +38,7 @@ public static class OreMotion
     {
         public int Version;
         public DispatcherTimer? Timer;
+        public bool HitTestSuppressed;
     }
 
     private static AnimationHandle HandleOf(Visual target) => Handles.GetOrCreateValue(target);
@@ -58,6 +60,17 @@ public static class OreMotion
         target.Transitions = null;
         target.Opacity = 1;
         target.RenderTransform = Identity;
+        // 交叉推页期间旧页被临时关闭命中测试；Reset 打断后必须还原，否则下次显示出来点不动。
+        if (handle.HitTestSuppressed)
+        {
+            handle.HitTestSuppressed = false;
+            SetHitTestVisible(target, true);
+        }
+    }
+
+    private static void SetHitTestVisible(Visual target, bool value)
+    {
+        if (target is InputElement input) input.IsHitTestVisible = value;
     }
 
     public static void PlayIn(Visual? target, double offsetY = 8, int? milliseconds = null, Action? finished = null)
@@ -147,17 +160,42 @@ public static class OreMotion
 
     public static void PushSwap(Visual? outgoing, Visual? incoming, bool forward = true, Action? finished = null)
     {
-        if (!Enabled)
+        if (incoming is null) return;
+
+        if (outgoing is null || ReferenceEquals(outgoing, incoming))
         {
-            Reset(outgoing);
-            Reset(incoming);
-            finished?.Invoke();
+            HandleOf(incoming).HitTestSuppressed = false;
+            SetHitTestVisible(incoming, true);
+            PushIn(incoming, forward, PageMs, null);
             return;
         }
 
-        if (outgoing is not null) PushOut(outgoing, forward, PageMs, null);
-        if (incoming is not null) PushIn(incoming, forward, PageMs, finished);
-        else finished?.Invoke();
+        outgoing.ZIndex = 0;
+        incoming.ZIndex = 1;
+        HandleOf(incoming).HitTestSuppressed = false;
+        SetHitTestVisible(incoming, true);
+
+        if (!Enabled || !outgoing.IsVisible)
+        {
+            Reset(outgoing);
+            outgoing.IsVisible = false;
+            PushIn(incoming, forward, PageMs, null);
+            return;
+        }
+
+        // 推走的旧页在过渡期间不接收指针输入：新页带位移且半透明，边缘露出的旧页按钮不应被误触。
+        SetHitTestVisible(outgoing, false);
+        var outgoingHandle = HandleOf(outgoing);
+        outgoingHandle.HitTestSuppressed = true;
+
+        PushOut(outgoing, forward, PageMs, () =>
+        {
+            outgoing.IsVisible = false;
+            SetHitTestVisible(outgoing, true);
+            outgoingHandle.HitTestSuppressed = false;
+            finished?.Invoke();
+        });
+        PushIn(incoming, forward, PageMs, null);
     }
 
     public static void SwingIn(Visual? target, bool fromRight = true, int? milliseconds = null, Action? finished = null) =>
@@ -187,7 +225,13 @@ public static class OreMotion
         Run(target, NormalMs, 0, 1, "scale(1.04)", IdentityTransform, null, 0, finished);
     }
 
-    public static void Stagger(IEnumerable<Visual>? items, int stepMs = StaggerStepMs, Action? finished = null)
+    public static void Stagger(IEnumerable<Visual>? items, int stepMs = StaggerStepMs, Action? finished = null) =>
+        RunStaggered(items, stepMs, "translateY(8px)", finished);
+
+    public static void StaggerFromLeft(IEnumerable<Visual>? items, int stepMs = StaggerStepMs, Action? finished = null) =>
+        RunStaggered(items, stepMs, "translateX(-10px)", finished);
+
+    private static void RunStaggered(IEnumerable<Visual>? items, int stepMs, string fromTransform, Action? finished)
     {
         if (items is null)
         {
@@ -202,34 +246,19 @@ public static class OreMotion
             return;
         }
 
-        for (var i = 0; i < list.Count; i++)
+        // 每一项都要完成后才能触发收尾：不可见 / 未挂载的项会同步完成，
+        // 不能因为末项提前收尾就打断仍在播放的前面几项。
+        var remaining = list.Count;
+        void OnItemFinished()
         {
-            Run(list[i], NormalMs, 0, 1,
-                $"translateY(8px)", IdentityTransform, null, i * stepMs,
-                i == list.Count - 1 ? finished : null);
-        }
-    }
-
-    public static void StaggerFromLeft(IEnumerable<Visual>? items, int stepMs = StaggerStepMs, Action? finished = null)
-    {
-        if (items is null)
-        {
-            finished?.Invoke();
-            return;
-        }
-
-        var list = new List<Visual>(items);
-        if (list.Count == 0)
-        {
-            finished?.Invoke();
-            return;
+            remaining--;
+            if (remaining == 0) finished?.Invoke();
         }
 
         for (var i = 0; i < list.Count; i++)
         {
             Run(list[i], NormalMs, 0, 1,
-                $"translateX(-10px)", IdentityTransform, null, i * stepMs,
-                i == list.Count - 1 ? finished : null);
+                fromTransform, IdentityTransform, null, i * stepMs, OnItemFinished);
         }
     }
 

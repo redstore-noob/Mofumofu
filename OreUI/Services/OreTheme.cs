@@ -27,6 +27,12 @@ public static class OreTheme
         "ShapeTopMedium", "ShapeBottomMedium", "ShapeLeftMedium",
     ];
 
+    /// <summary>
+    /// 静态缓存只保存纯数据，画刷等 AvaloniaObject 必须等真正挂载时在 UI 线程创建：
+    /// AvaloniaObject 构造时会绑定 <c>Dispatcher.CurrentDispatcher</c>，静态字段里建画刷会把归属线程钉死在首次访问的线程。
+    /// </summary>
+    private readonly record struct BrushSpec(string Hex);
+
     private static readonly Dictionary<bool, Dictionary<string, object>> AppResourceOverridesByVariant = new()
     {
         [false] = BuildAppResourceOverrides(light: false),
@@ -41,32 +47,35 @@ public static class OreTheme
             ["OverlayCornerRadius"] = new CornerRadius(0),
             ["ContentDialogCornerRadius"] = new CornerRadius(0),
             ["ControlContentThemeFontSize"] = 14d,
-            ["SolidBackgroundFillColorBaseBrush"] = Brush(light ? "#F4F6F9" : "#242425"),
-            ["SolidBackgroundFillColorSecondaryBrush"] = Brush(light ? "#E7E9EC" : "#313233"),
-            ["SolidBackgroundFillColorTertiaryBrush"] = Brush(light ? "#FFFFFF" : "#1E1E1F"),
-            ["SolidBackgroundFillColorQuarternaryBrush"] = Brush(light ? "#D0D1D4" : "#48494A"),
-            ["ControlFillColorDefaultBrush"] = Brush(light ? "#D0D1D5" : "#48494A"),
-            ["ControlFillColorSecondaryBrush"] = Brush(light ? "#E7E9EC" : "#393A3B"),
-            ["ControlFillColorTertiaryBrush"] = Brush(light ? "#F4F6F9" : "#313233"),
-            ["ControlFillColorDisabledBrush"] = Brush(light ? "#E7E9EC" : "#2A2B2C"),
-            ["ControlStrokeColorDefaultBrush"] = Brush(light ? "#59595B" : "#1E1E1F"),
-            ["ControlStrokeColorSecondaryBrush"] = Brush(light ? "#8C8D90" : "#141415"),
-            ["TextFillColorPrimaryBrush"] = Brush(light ? "#1E1E1F" : "#F4F6F9"),
-            ["TextFillColorSecondaryBrush"] = Brush(light ? "#48494A" : "#D0D1D4"),
-            ["TextFillColorTertiaryBrush"] = Brush(light ? "#58585A" : "#B1B2B5"),
-            ["TextFillColorDisabledBrush"] = Brush("#8C8D90"),
-            ["DividerStrokeColorDefaultBrush"] = Brush(light ? "#B1B2B5" : "#48494A"),
-            ["SystemControlBackgroundAltHighBrush"] = Brush(light ? "#FFFFFF" : "#242425"),
-            ["SystemControlBackgroundChromeMediumLowBrush"] = Brush(light ? "#F4F6F9" : "#242425"),
-            ["SystemControlForegroundBaseHighBrush"] = Brush(light ? "#1E1E1F" : "#F4F6F9"),
-            ["SystemControlForegroundBaseMediumBrush"] = Brush(light ? "#48494A" : "#D0D1D4"),
-            ["SystemControlBackgroundBaseLowBrush"] = Brush(light ? "#E7E9EC" : "#2A2B2C"),
+            ["SolidBackgroundFillColorBaseBrush"] = new BrushSpec(light ? "#F4F6F9" : "#242425"),
+            ["SolidBackgroundFillColorSecondaryBrush"] = new BrushSpec(light ? "#E7E9EC" : "#313233"),
+            ["SolidBackgroundFillColorTertiaryBrush"] = new BrushSpec(light ? "#FFFFFF" : "#1E1E1F"),
+            ["SolidBackgroundFillColorQuarternaryBrush"] = new BrushSpec(light ? "#D0D1D4" : "#48494A"),
+            ["ControlFillColorDefaultBrush"] = new BrushSpec(light ? "#D0D1D5" : "#48494A"),
+            ["ControlFillColorSecondaryBrush"] = new BrushSpec(light ? "#E7E9EC" : "#393A3B"),
+            ["ControlFillColorTertiaryBrush"] = new BrushSpec(light ? "#F4F6F9" : "#313233"),
+            ["ControlFillColorDisabledBrush"] = new BrushSpec(light ? "#E7E9EC" : "#2A2B2C"),
+            ["ControlStrokeColorDefaultBrush"] = new BrushSpec(light ? "#59595B" : "#1E1E1F"),
+            ["ControlStrokeColorSecondaryBrush"] = new BrushSpec(light ? "#8C8D90" : "#141415"),
+            ["TextFillColorPrimaryBrush"] = new BrushSpec(light ? "#1E1E1F" : "#F4F6F9"),
+            ["TextFillColorSecondaryBrush"] = new BrushSpec(light ? "#48494A" : "#D0D1D4"),
+            ["TextFillColorTertiaryBrush"] = new BrushSpec(light ? "#58585A" : "#B1B2B5"),
+            ["TextFillColorDisabledBrush"] = new BrushSpec("#8C8D90"),
+            ["DividerStrokeColorDefaultBrush"] = new BrushSpec(light ? "#B1B2B5" : "#48494A"),
+            ["SystemControlBackgroundAltHighBrush"] = new BrushSpec(light ? "#FFFFFF" : "#242425"),
+            ["SystemControlBackgroundChromeMediumLowBrush"] = new BrushSpec(light ? "#F4F6F9" : "#242425"),
+            ["SystemControlForegroundBaseHighBrush"] = new BrushSpec(light ? "#1E1E1F" : "#F4F6F9"),
+            ["SystemControlForegroundBaseMediumBrush"] = new BrushSpec(light ? "#48494A" : "#D0D1D4"),
+            ["SystemControlBackgroundBaseLowBrush"] = new BrushSpec(light ? "#E7E9EC" : "#2A2B2C"),
         };
 
         // NekoUI 的共享形状令牌（SharedResources.axaml）；OreUI 一律直角。
         foreach (var key in ShapeTokenKeys) map[key] = new CornerRadius(0);
         return map;
     }
+
+    private static object Materialize(object value) =>
+        value is BrushSpec spec ? new SolidColorBrush(Color.Parse(spec.Hex)) : value;
 
     private static readonly Dictionary<string, object?> PreviousAppResources = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, object?> PreviousOreResources = new(StringComparer.Ordinal);
@@ -124,7 +133,7 @@ public static class OreTheme
     {
         foreach (var (key, value) in AppResourceOverridesByVariant[light])
         {
-            AssignOrUpdate(app.Resources, key, value);
+            AssignOrUpdate(app.Resources, key, Materialize(value));
         }
 
         foreach (var (key, stops) in OrePalette.OreTokensFor(light))
@@ -183,7 +192,11 @@ public static class OreTheme
     /// </summary>
     public static Dictionary<string, object> CreateScopeResources(bool light)
     {
-        Dictionary<string, object> map = BuildAppResourceOverrides(light);
+        var map = new Dictionary<string, object>(StringComparer.Ordinal);
+        foreach (var (key, value) in AppResourceOverridesByVariant[light])
+        {
+            map[key] = Materialize(value);
+        }
         foreach (var (key, stops) in OrePalette.OreTokensFor(light))
         {
             map[key] = new SolidColorBrush(Color.Parse(stops[0]));
@@ -191,6 +204,4 @@ public static class OreTheme
 
         return map;
     }
-
-    private static SolidColorBrush Brush(string hex) => new(Color.Parse(hex));
 }

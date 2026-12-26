@@ -138,6 +138,9 @@
                                       HorizontalAlignment="Center" VerticalAlignment="Center"
                                       Data="M 1,6 L 5,10 L 12,2" Stroke="{DynamicResource OreAccentOnBrush}"
                                       StrokeThickness="2" StrokeJoin="Miter"/>
+                                <Border x:Name="PART_Indeterminate" Width="10" Height="2"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        Background="{DynamicResource OreAccentOnBrush}" IsVisible="False"/>
                             </Panel>
                         </Border>
                         <ContentPresenter x:Name="PART_ContentPresenter" Grid.Column="1" Margin="8,0,0,0"
@@ -822,6 +825,9 @@
             <Style Selector="^:selected:pointerover">
                 <Setter Property="Background" Value="{DynamicResource OreListHoverBrush}"/>
             </Style>
+            <Style Selector="^:focus-visible /template/ Border#PART_LayoutRoot">
+                <Setter Property="BorderBrush" Value="{DynamicResource OreInkBrush}"/>
+            </Style>
             <Style Selector="^:disabled">
                 <Setter Property="Opacity" Value="0.5"/>
             </Style>
@@ -970,7 +976,7 @@
     <Style Selector="Button.small, Button.primary, Button.language-card, Button.pill, Button.round">
         <Setter Property="CornerRadius" Value="0"/>
     </Style>
-    <Style Selector="Button:focus-visible">
+    <Style Selector="Button:focus-visible, ToggleButton:focus-visible">
         <Setter Property="BorderBrush" Value="{DynamicResource OreInkBrush}"/>
     </Style>
     <Style Selector="Button /template/ ContentPresenter">
@@ -1055,6 +1061,13 @@
         <Setter Property="Background" Value="Transparent"/>
     </Style>
 
+    <!-- 禁用态放在所有变体 / 勾选样式之后，保证 primary / Danger / checked 也被压成灰化外观。 -->
+    <Style Selector="Button:disabled, ToggleButton:disabled">
+        <Setter Property="Background" Value="{DynamicResource OreButtonDisabledBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OreInkDimBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OreButtonBorderBrush}"/>
+    </Style>
+
     <!-- ============================== TextBox 状态 ============================== -->
     <Style Selector="TextBox">
         <Setter Property="CornerRadius" Value="0"/>
@@ -1079,6 +1092,9 @@
     <Style Selector="CheckBox /template/ Path#PART_Check">
         <Setter Property="IsVisible" Value="False"/>
     </Style>
+    <Style Selector="CheckBox /template/ Border#PART_Indeterminate">
+        <Setter Property="IsVisible" Value="False"/>
+    </Style>
     <Style Selector="CheckBox:checked /template/ Path#PART_Check">
         <Setter Property="IsVisible" Value="True"/>
     </Style>
@@ -1089,16 +1105,35 @@
     <Style Selector="CheckBox:pointerover /template/ Border#PART_Border">
         <Setter Property="BorderBrush" Value="{DynamicResource OreAccentHoverBrush}"/>
     </Style>
+    <Style Selector="CheckBox:indeterminate /template/ Border#PART_Indeterminate">
+        <Setter Property="IsVisible" Value="True"/>
+    </Style>
+    <Style Selector="CheckBox:indeterminate /template/ Border#PART_Border">
+        <Setter Property="Background" Value="{DynamicResource OreAccentBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OreAccentDeepBrush}"/>
+    </Style>
+    <Style Selector="CheckBox:focus-visible /template/ Border#PART_Border">
+        <Setter Property="BorderBrush" Value="{DynamicResource OreInkBrush}"/>
+    </Style>
+    <Style Selector="CheckBox:disabled">
+        <Setter Property="Opacity" Value="0.5"/>
+    </Style>
 
     <!-- ============================== ToggleSwitch 状态 ============================== -->
     <Style Selector="ToggleSwitch:checked">
         <Setter Property="Background" Value="{DynamicResource OreAccentBrush}"/>
     </Style>
     <Style Selector="ToggleSwitch:checked /template/ Border#SwitchKnob">
-        <Setter Property="RenderTransform" Value="translate(18px, 0px)"/>
+        <Setter Property="RenderTransform" Value="translate(14px, 0px)"/>
     </Style>
     <Style Selector="ToggleSwitch:pointerover /template/ Border#SwitchKnobBounds">
         <Setter Property="BorderBrush" Value="{DynamicResource OreGrayMidBrush}"/>
+    </Style>
+    <Style Selector="ToggleSwitch:focus-visible /template/ Border#SwitchKnobBounds">
+        <Setter Property="BorderBrush" Value="{DynamicResource OreInkBrush}"/>
+    </Style>
+    <Style Selector="ToggleSwitch:disabled">
+        <Setter Property="Opacity" Value="0.5"/>
     </Style>
 
     <!-- ============================== ListBoxItem 状态 ============================== -->
@@ -1110,6 +1145,14 @@
     </Style>
     <Style Selector="ListBoxItem:selected:pointerover">
         <Setter Property="Background" Value="{DynamicResource OreAccentDeepBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OreAccentOnBrush}"/>
+    </Style>
+    <Style Selector="ListBoxItem:focus-visible /template/ Border#PART_Root">
+        <Setter Property="BorderBrush" Value="{DynamicResource OreInkBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/>
+    </Style>
+    <Style Selector="ListBoxItem:disabled">
+        <Setter Property="Opacity" Value="0.5"/>
     </Style>
 
     <!-- ============================== ComboBox 状态 ============================== -->
@@ -1143,6 +1186,7 @@
     </Style>
     <Style Selector="ComboBoxItem:selected:pointerover">
         <Setter Property="Background" Value="{DynamicResource OreAccentDeepBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OreAccentOnBrush}"/>
     </Style>
 
     <!-- ============================== Slider 状态 ============================== -->
@@ -1172,6 +1216,9 @@
     </Style>
     <Style Selector="RadioButton:pointerover /template/ Border#PART_Root">
         <Setter Property="BorderBrush" Value="{DynamicResource OreAccentHoverBrush}"/>
+    </Style>
+    <Style Selector="RadioButton:focus-visible /template/ Border#PART_Root">
+        <Setter Property="BorderBrush" Value="{DynamicResource OreInkBrush}"/>
     </Style>
     <Style Selector="RadioButton:disabled">
         <Setter Property="Opacity" Value="0.5"/>
