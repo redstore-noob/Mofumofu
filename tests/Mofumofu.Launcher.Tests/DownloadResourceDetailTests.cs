@@ -15,6 +15,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using MofuCore.Config;
 using MofuCore.Download.Modrinth;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Models;
@@ -105,6 +106,10 @@ public sealed class DownloadResourceDetailTests
         private readonly string _originalTheme;
         private readonly bool _originalAnimations;
         private readonly bool _originalMotion;
+        private readonly string? _originalGameDir;
+        private readonly bool _originalIsolation;
+        private readonly bool _changedGameDir;
+        private readonly string? _tempGameDir;
 
         public DownloadView View { get; }
         public Window Window { get; }
@@ -112,7 +117,7 @@ public sealed class DownloadResourceDetailTests
         public FakeConflictChecker Checker { get; } = new();
         public List<ResourceInstallPlan> Installs { get; } = new();
 
-        public DetailHarness(int width = 1400, int height = 900, string activeTab = "tasks")
+        public DetailHarness(int width = 1400, int height = 900, string activeTab = "tasks", string? tempInstanceId = null)
         {
             var settings = LocalSettings.Current;
             _originalTab = settings.DownloadActiveTab;
@@ -126,6 +131,20 @@ public sealed class DownloadResourceDetailTests
             ThemeManager.Apply("dark", "klein");
             UiAnimations.Enabled = false;
             NekoUI.Services.NekoSwing.Enabled = false;
+
+            if (!string.IsNullOrWhiteSpace(tempInstanceId))
+            {
+                _changedGameDir = true;
+                _originalGameDir = YamlRead.GameDirectory;
+                _originalIsolation = YamlRead.DefaultVersionIsolation;
+                _tempGameDir = Path.Combine(AppContext.BaseDirectory, "detail-ui-test-gamedir", Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(Path.Combine(_tempGameDir, "versions", tempInstanceId));
+                File.WriteAllText(
+                    Path.Combine(_tempGameDir, "versions", tempInstanceId, tempInstanceId + ".json"),
+                    "{\"id\":\"" + tempInstanceId + "\",\"type\":\"release\"}");
+                YamlRead.SaveDefaultVersionIsolation(true);
+                YamlRead.SaveGameDirectory(_tempGameDir);
+            }
 
             View = new DownloadView();
             View.ResourceDetailProvider = Provider;
@@ -161,6 +180,12 @@ public sealed class DownloadResourceDetailTests
             }
             catch (Exception) { }
             View.DeactivatePage();
+            if (_changedGameDir)
+            {
+                YamlRead.SaveDefaultVersionIsolation(_originalIsolation);
+                YamlRead.SaveGameDirectory(_originalGameDir!);
+                try { if (_tempGameDir is not null) Directory.Delete(_tempGameDir, true); } catch (Exception) { }
+            }
             UiAnimations.Enabled = _originalAnimations;
             NekoUI.Services.NekoSwing.Enabled = _originalMotion;
             var settings = LocalSettings.Current;
@@ -937,6 +962,46 @@ public sealed class DownloadResourceDetailTests
     }
 
     [Fact]
+    public void StarMap_uses_selected_versions_own_loader_when_target_instance_uses_another_loader()
+    {
+        HeadlessUi.Run(() =>
+        {
+            Localization.Localization.Initialize();
+            Localization.Localization.SetLanguage("zh-CN");
+            using var assets = new TempGalleryAssets();
+            using var env = new DetailHarness(tempInstanceId: "1.20.1-forge");
+            DownloadView view = env.View;
+            ResourceDetailRequest request = Request("YL57xq9U", "cross-loader-sample", "Cross Loader Mod", icon: assets.Image(0));
+            env.Provider.InfoHandler = (req, _) => Task.FromResult(MinimalInfo(req));
+            env.Provider.GraphHandler = (req, _, _) => Task.FromResult(SampleGraph(req, assets));
+            // 目标实例是 Forge，但列表默认展示全部加载器，选中的根版本是 Fabric 版。
+            OpenDetail(env, request,
+            [
+                Version("v-iris-fabric", "Iris 1.7.5", "1.7.5+1.20.1", "2026-01-02T10:00:00Z", null, ["1.20.1", "1.20.2"], ["fabric"]),
+            ]);
+
+            ComboBox target = view.FindControl<ComboBox>("DetailTargetCombo")!;
+            Assert.Equal("1.20.1-forge", target.SelectedItem?.ToString());
+            Assert.Equal("Cross Loader Mod", view.FindControl<TextBlock>("DetailTitleText")!.Text);
+
+            NekoTabControl tabs = view.FindControl<NekoTabControl>("DetailTabs")!;
+            tabs.SelectedIndex = 2;
+            env.Relayout();
+            Assert.True(WaitFor(() => env.Provider.LastGraphRequest is not null && env.Provider.GraphCalls >= 1), "星图请求应已发出");
+
+            // 依赖解析跟随所选根版本自身的 Fabric 加载器，而不是目标实例的 Forge；
+            // 否则未固定 version_id 的前置（如 Iris -> Sodium）会按 Forge 查不到版本而丢失。
+            var graphRequest = env.Provider.LastGraphRequest!;
+            Assert.Equal("v-iris-fabric", graphRequest.SelectedVersionId);
+            Assert.Equal("fabric", graphRequest.Loader);
+            Assert.Equal("1.20.1", graphRequest.GameVersion);
+            StarMapView map = view.FindControl<StarMapView>("DetailStarMap")!;
+            Assert.True(WaitFor(() => map.Graph is { Nodes.Count: > 0 }), "星图应渲染出依赖节点");
+            Assert.True(view.FindControl<Grid>("DetailStarMapTab")!.IsVisible);
+        });
+    }
+
+    [Fact]
     public void StarMap_shows_loading_error_state_with_retry_and_handles_root_only_graph()
     {
         HeadlessUi.Run(() =>
@@ -975,13 +1040,72 @@ public sealed class DownloadResourceDetailTests
             Click(view.FindControl<Button>("DetailStarMapRetryButton")!);
             env.Relayout();
             Assert.Equal(2, attempts);
-            Assert.False(empty.IsVisible);
+            // 重试成功但当前版本没有声明任何依赖：星图只保留根节点，同时显示醒目的「未声明依赖」说明空态，而不是让大片空画布看起来像坏了。
+            Assert.True(empty.IsVisible);
+            Assert.False(loading.IsVisible);
             Assert.NotNull(map.Graph);
             Assert.Single(map.NodeLayouts);
             Assert.True(map.NodeLayouts[0].IsRoot);
             Assert.Empty(map.EdgeLayouts);
-            Assert.Contains("暂未声明依赖关系", view.FindControl<TextBlock>("DetailStarMapHintText")!.Text);
+            Assert.Contains("未声明依赖", view.FindControl<TextBlock>("DetailStarMapEmptyText")!.Text);
+            Assert.Contains("切换版本", view.FindControl<TextBlock>("DetailStarMapEmptyHint")!.Text);
+            Assert.False(view.FindControl<Button>("DetailStarMapRetryButton")!.IsVisible, "没有依赖不是加载失败，不显示重试按钮");
+            Assert.Contains("未声明依赖", view.FindControl<TextBlock>("DetailStarMapHintText")!.Text);
             Assert.Contains("0 个依赖", view.FindControl<TextBlock>("DetailStarMapCountText")!.Text);
+        });
+    }
+
+    [Fact]
+    public void StarMap_zoom_label_follows_auto_fit_when_async_graph_arrives_after_first_layout()
+    {
+        HeadlessUi.Run(() =>
+        {
+            Localization.Localization.Initialize();
+            Localization.Localization.SetLanguage("zh-CN");
+            using var assets = new TempGalleryAssets();
+            // 1000x700 下示例图（world 1032x570）会触发自动适配缩小；1400x900 的 fit 被 min(1, …) 夹成 1.0，观察不到标签不同步。
+            using var env = new DetailHarness(width: 1000, height: 700);
+            DownloadView view = env.View;
+            ResourceDetailRequest request = Request("ASYNCGRAPH", "async-graph", "异步星图项目", icon: assets.Image(0));
+            env.Provider.InfoHandler = (req, _) => Task.FromResult(MinimalInfo(req));
+            var gate = new TaskCompletionSource<StarMapGraph>();
+            env.Provider.GraphHandler = async (req, _, _) =>
+            {
+                StarMapGraph graph = await gate.Task;
+                return graph;
+            };
+            OpenDetail(env, request, [Version("v1", "1.0.0", "1.0.0", "2026-01-01T00:00:00Z", null, ["1.21.4"], ["fabric"])]);
+
+            view.SelectDetailTabForTests("starmap");
+            env.Relayout();
+
+            StarMapView map = view.FindControl<StarMapView>("DetailStarMap")!;
+            TextBlock zoomText = view.FindControl<TextBlock>("DetailStarMapZoomText")!;
+            Border loading = view.FindControl<Border>("DetailStarMapLoading")!;
+            Assert.Null(map.Graph);
+            Assert.True(loading.IsVisible);
+            Assert.Equal("100%", zoomText.Text);
+
+            // 图在首次布局之后异步到达：Graph setter 内 BuildLayout/ApplyFit 把实际缩放改成自动适配值，读数必须同步刷新。
+            gate.SetResult(SampleGraph(request, assets));
+            Assert.True(WaitFor(() => map.Graph is not null), "异步依赖图完成后应写入星图");
+            env.Relayout();
+
+            Assert.True(map.IsAutoFit);
+            Assert.True(map.Zoom < 0.999, "1000x700 下示例图应触发自动适配缩小");
+            int expected = (int)Math.Round(map.Zoom * 100);
+            Assert.NotEqual(100, expected);
+            Assert.Equal(expected + "%", zoomText.Text);
+            Assert.False(loading.IsVisible);
+            Assert.False(view.FindControl<Border>("DetailStarMapEmpty")!.IsVisible);
+
+            // 图到达后第一次点放大也应从实际自动适配值起算，读数与真实缩放一致；重置回到自动适配读数。
+            Click(view.FindControl<Button>("DetailStarMapZoomInButton")!);
+            Assert.False(map.IsAutoFit);
+            Assert.Equal((int)Math.Round(map.Zoom * 100) + "%", zoomText.Text);
+            Click(view.FindControl<Button>("DetailStarMapResetButton")!);
+            Assert.True(map.IsAutoFit);
+            Assert.Equal(expected + "%", zoomText.Text);
         });
     }
 

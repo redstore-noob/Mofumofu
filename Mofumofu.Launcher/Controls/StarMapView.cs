@@ -204,6 +204,8 @@ public sealed class StarMapView : Control
             _layoutValid = false;
             _layoutGraph = null;
             if (_viewWidth > 1 && _viewHeight > 1) BuildLayout(_viewWidth, _viewHeight);
+            // 异步图在首次布局之后才到达时，BuildLayout/ApplyFit 会改变自动适配缩放，必须同步通知外部读数。
+            NotifyZoomIfChanged();
             LoadIcons(value);
             InvalidateVisual();
         }

@@ -919,23 +919,47 @@ public partial class DownloadView
     private ResourceGraphRequest BuildGraphRequest()
     {
         string? targetId = (DetailTargetCombo.SelectedItem as TargetInstance)?.Id;
-        string? gameVersion = string.IsNullOrWhiteSpace(targetId) ? _detailGameVersion : GameVersionOfInstance(targetId) ?? _detailGameVersion;
-        string? loader = LoaderOfInstance(targetId);
-        if (loader is null or "vanilla")
+        string? targetGameVersion = string.IsNullOrWhiteSpace(targetId) ? null : GameVersionOfInstance(targetId);
+        string? gameVersion = targetGameVersion ?? _detailGameVersion;
+        string? loader;
+        if (_detailType is "mod" or "modpack")
         {
-            // 默认不勾选任何加载器（显示全部加载器版本）：星图分析跟随当前所选版本自身的加载器，
-            // 而不是强行指定 Forge / Fabric；用户手动勾选加载器后仍以勾选为准。
-            if (_detailType is "mod" or "modpack") loader = SelectedLoaders().FirstOrDefault() ?? SelectedVersionLoader();
-            else loader = null;
+            // 星图的根节点是当前选中的版本，依赖解析必须用这个版本自己的加载器 / 游戏版本。
+            // 目标实例可以属于另一个加载器（例如 1.20.1-forge 实例下查看 Fabric 模组）：
+            // 若把目标实例的 Forge 当成依赖的加载器，未固定 version_id 的前置就会查不到版本、星图缺节点。
+            // 用户手动勾选加载器时以勾选为准；默认未勾选时用所选版本自身的加载器，最后才回退到目标实例。
+            loader = SelectedLoaders().FirstOrDefault() ?? SelectedVersionLoader() ?? NullIfVanilla(LoaderOfInstance(targetId));
+            gameVersion = SelectedVersionGameVersion(targetGameVersion ?? _detailGameVersion) ?? gameVersion;
+        }
+        else
+        {
+            loader = LoaderOfInstance(targetId);
+            if (loader is null or "vanilla") loader = null;
         }
         return new ResourceGraphRequest(_detailSelectedVersion?.Id, gameVersion, loader);
     }
+
+    private static string? NullIfVanilla(string? loader) => loader is null or "vanilla" ? null : loader;
 
     /// <summary>当前选中版本自身声明的加载器：未勾选加载器筛选时用于星图分析 / 冲突检查的兜底。</summary>
     private string? SelectedVersionLoader()
     {
         string? loader = _detailSelectedVersion?.Loaders?.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
         return string.IsNullOrWhiteSpace(loader) ? null : loader.Trim().ToLowerInvariant();
+    }
+
+    /// <summary>当前选中版本声明的游戏版本；优先沿用筛选条件 / 目标实例的版本，其次取版本声明的第一个版本。</summary>
+    private string? SelectedVersionGameVersion(string? preferred)
+    {
+        List<string>? declared = _detailSelectedVersion?.GameVersions;
+        if (declared is null || declared.Count == 0) return null;
+        if (!string.IsNullOrWhiteSpace(preferred))
+        {
+            string? match = declared.FirstOrDefault(value => string.Equals(value, preferred, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(match)) return match;
+        }
+        string? first = declared.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+        return string.IsNullOrWhiteSpace(first) ? null : first;
     }
 
     private static string BuildGraphSignature(ResourceDetailRequest request, ResourceGraphRequest graphRequest) =>
@@ -955,10 +979,8 @@ public partial class DownloadView
         string signature = BuildGraphSignature(request, graphRequest);
         if (!force && _detailGraph is not null && string.Equals(_detailGraphSignature, signature, StringComparison.Ordinal))
         {
-            DetailStarMap.Graph = _detailGraph;
             DetailStarMapLoading.IsVisible = false;
-            DetailStarMapEmpty.IsVisible = false;
-            UpdateStarMapFooter();
+            ApplyStarMapGraphState(_detailGraph);
             return;
         }
         CancelCts(ref _detailGraphCts);
@@ -974,9 +996,7 @@ public partial class DownloadView
             if (token.IsCancellationRequested || !ReferenceEquals(_detailRequest, request)) return;
             _detailGraph = graph;
             _detailGraphSignature = signature;
-            DetailStarMap.Graph = graph;
-            DetailStarMapEmpty.IsVisible = false;
-            UpdateStarMapFooter();
+            ApplyStarMapGraphState(graph);
         }
         catch (OperationCanceledException)
         {
@@ -1005,6 +1025,24 @@ public partial class DownloadView
         }
     }
 
+    /// <summary>
+    /// 应用一份依赖图到星图：正常有依赖时直接绘制；只有根节点（当前版本没有声明任何依赖）时显示醒目的说明空态，
+    /// 避免一大片空画布让用户误以为星图加载失败；加载异常仍由调用方设置错误空态。
+    /// </summary>
+    private void ApplyStarMapGraphState(StarMapGraph graph)
+    {
+        DetailStarMap.Graph = graph;
+        bool rootOnly = !graph.IsEmpty && graph.Nodes.Count == 0;
+        DetailStarMapEmpty.IsVisible = rootOnly;
+        DetailStarMapRetryButton.IsVisible = false;
+        if (rootOnly)
+        {
+            DetailStarMapEmptyText.Text = L.T("Download.Detail.StarMap.NoDependencies", "当前版本未声明依赖关系");
+            DetailStarMapEmptyHint.Text = L.T("Download.Detail.StarMap.NoDependenciesHint", "前置、可选、不兼容与内嵌依赖均为空，因此星图只包含当前项目。可以切换版本、加载器或目标实例后重新分析。");
+        }
+        UpdateStarMapFooter();
+    }
+
     private void UpdateStarMapFooter()
     {
         StarMapGraph? graph = _detailGraph;
@@ -1013,9 +1051,11 @@ public partial class DownloadView
         DetailStarMapCountText.Text = graph is null || graph.IsEmpty
             ? string.Empty
             : L.T("Download.Detail.StarMap.Count", "{0} 个依赖 · {1} 条连线", nodeCount, edgeCount);
-        DetailStarMapHintText.Text = graph is null || graph.IsEmpty || nodeCount == 0
-            ? L.T("Download.Detail.StarMap.None", "该项目暂未声明依赖关系，未发现前置、可选或不兼容项目。")
-            : L.T("Download.Detail.StarMap.Hint", "滚轮缩放 · 拖拽平移 · 点击节点打开对应项目");
+        DetailStarMapHintText.Text = graph is null || graph.IsEmpty
+            ? string.Empty
+            : nodeCount == 0
+                ? L.T("Download.Detail.StarMap.None", "当前版本未声明依赖关系，星图只包含当前项目；切换版本、加载器或目标实例后会重新分析。")
+                : L.T("Download.Detail.StarMap.Hint", "滚轮缩放 · 拖拽平移 · 点击节点打开对应项目");
     }
 
     private void OnStarMapNodeActivated(object? sender, StarMapNode node)
