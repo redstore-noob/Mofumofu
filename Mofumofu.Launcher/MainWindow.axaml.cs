@@ -1200,12 +1200,22 @@ public partial class MainWindow : NekoWindow
         try
         {
             // The Agent page owns the active run and unsent task drafts; don't replace it on reload.
+            // 其余页面逐个走 ReleasePage：必须释放页面持有的资源（账号页的 WebView2 皮肤编辑器等），
+            // 只清空字典会把宿主、原生窗口与后台订阅一起泄漏。
+            foreach (string id in _pageCache.Keys.ToArray())
+            {
+                if (string.Equals(id, "mofuagent", StringComparison.Ordinal)) continue;
+                ReleasePage(id);
+            }
+
+            foreach (string id in _hostCache.Keys.ToArray())
+            {
+                if (string.Equals(id, "mofuagent", StringComparison.Ordinal)) continue;
+                ReleasePage(id);
+            }
+
             _pageCache.TryGetValue("mofuagent", out Control? agent);
             _hostCache.TryGetValue("mofuagent", out Control? agentHost);
-            _pageCache.Clear();
-            if (agent is not null) _pageCache.Add("mofuagent", agent);
-            _hostCache.Clear();
-            if (agentHost is not null) _hostCache.Add("mofuagent", agentHost);
             _pageLru.Clear();
             if (agent is not null) _pageLru.Touch("mofuagent");
             PageHost.Children.Clear();
@@ -1893,12 +1903,15 @@ public partial class MainWindow : NekoWindow
             return;
         }
 
-        foreach (string staleId in _pageCache.Keys.Where(id => id.StartsWith("ext:", StringComparison.Ordinal))
-                     .ToList())
+        var staleIds = _pageCache.Keys
+            .Where(id => id.StartsWith("ext:", StringComparison.Ordinal) && !PluginPages.ContainsKey(id))
+            .ToList();
+        if (staleIds.Count > 0)
         {
-            if (PluginPages.ContainsKey(staleId)) continue;
-            _pageCache.Remove(staleId);
-            _hostCache.Remove(staleId);
+            // 正在显示被撤销的插件页时先离开它，再释放缓存与视觉树，避免停在空宿主上。
+            if (staleIds.Any(id => string.Equals(id, _currentPage, StringComparison.Ordinal)))
+                Navigate("home");
+            foreach (string staleId in staleIds) ReleasePage(staleId);
         }
 
         BuildStartMenu();
@@ -4230,6 +4243,8 @@ public partial class MainWindow : NekoWindow
     protected override void OnClosed(EventArgs e)
     {
         _navigationClosed = true;
+        // 窗口关闭时若还有弹窗开着，同步收起并补发 dismissed，保证 WebView2 全局挂起计数归零。
+        DialogHost.CloseImmediately();
         _idleReclaimTimer?.Stop();
         if (ReferenceEquals(_mainInstance, this)) _mainInstance = null;
         Shell.PageRequested -= Navigate;
@@ -4245,6 +4260,10 @@ public partial class MainWindow : NekoWindow
         AccountsChanged.Changed -= OnAccountsChanged;
         LaunchController.Shared.StateChanged -= OnLaunchStateChanged;
         LaunchController.Shared.ProgressChanged -= OnLaunchProgressChanged;
+        DownloadTaskService.Added -= OnDownloadTaskAdded;
+        DownloadTaskService.Changed -= OnDownloadTaskChanged;
+        DownloadTaskService.Removed -= OnDownloadTaskRemoved;
+        DownloadTaskService.FinishedCleared -= UpdateDownloadRing;
         DownloadTaskService.Flush();
         LaunchBarRefresh.Requested -= OnLaunchBarRefreshRequested;
         PerformancePolicy.Changed -= OnPerformancePolicyChanged;

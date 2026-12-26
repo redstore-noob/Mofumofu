@@ -108,42 +108,79 @@ public static class WebViewAssets
         };
     }
 
-    private static void OnWebResourceRequested(
-        object? sender, CoreWebView2WebResourceRequestedEventArgs e)
+    /// <summary>一次本地资源请求解析出的响应；<see cref="Body"/> 为 null 时表示只回状态码。</summary>
+    internal sealed record WebAssetResponse(int StatusCode, string Reason, string ContentType, byte[]? Body)
     {
-        if (sender is not CoreWebView2 core) return;
+        public string Headers => $"Content-Type: {ContentType}\r\nCache-Control: no-store";
+    }
 
-        Uri uri;
+    /// <summary>
+    /// 把 <c>https://mofumofu.local/...</c> 请求映射为磁盘文件（优先）或嵌入的 WebAssets 资源。
+    /// 返回 null 表示不接管该请求。
+    /// </summary>
+    internal static WebAssetResponse? ResolveResponse(string? requestUri, string? root)
+    {
+        if (!Uri.TryCreate(requestUri, UriKind.Absolute, out Uri? uri)) return null;
+        // 只接管本地虚拟域；其它主机 / 协议一律拒绝，不能把请求透传到网络。
+        if (uri.Scheme != Uri.UriSchemeHttps || !uri.Host.Equals(VirtualHost, StringComparison.OrdinalIgnoreCase))
+            return Forbidden();
+        // .NET 的 Uri 会把 %2e%2e/ 规范化为 ../ 再折叠掉，AbsolutePath 里已经看不到 ..
+        // 了；必须在原始字符串上再查一遍解码后的路径段。
+        if (HasRawDotDotSegment(uri.OriginalString)) return Forbidden();
+
+        string relative;
         try
         {
-            uri = new Uri(e.Request.Uri);
+            relative = Uri.UnescapeDataString(uri.AbsolutePath);
         }
-        catch
+        catch (Exception)
         {
-            return;
+            return Forbidden();
         }
 
-        if (!uri.Host.Equals(VirtualHost, StringComparison.OrdinalIgnoreCase)) return;
+        // NUL 或其它控制字符会让 Path.GetFullPath 抛异常，必须在进入文件系统前拒绝。
+        foreach (char ch in relative)
+        {
+            if (ch == '\0' || char.IsControl(ch)) return Forbidden();
+        }
 
-        var relative = Uri.UnescapeDataString(uri.AbsolutePath).TrimStart('/');
+        relative = relative.TrimStart('/');
         // URL 解码后再校验：拒绝含 .. 段的相对路径，避免解码后才出现的目录穿越。
-        if (Array.IndexOf(relative.Replace('\\', '/').Split('/'), "..") >= 0) return;
+        if (Array.IndexOf(relative.Replace('\\', '/').Split('/'), "..") >= 0) return Forbidden();
         if (string.IsNullOrEmpty(relative)) relative = "index.html";
         var relativePath = relative.Replace('/', Path.DirectorySeparatorChar);
+        // 根路径（如 /C:/Windows/win.ini）会覆盖 Path.Combine 的 root，必须直接拒绝。
+        if (Path.IsPathRooted(relativePath)) return Forbidden();
 
-        var root = Root;
         if (root is not null)
         {
-            var rootFull = Path.GetFullPath(root);
-            var full = Path.GetFullPath(Path.Combine(rootFull, relativePath));
-            // 前缀比较必须带尾部分隔符，否则 ../ 逃逸到同名前缀目录（如 WebAssetsBak）会被放行。
-            if (full.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && File.Exists(full))
+            try
             {
-                var bytes = File.ReadAllBytes(full);
-                var headers = $"Content-Type: {ContentTypeFor(full)}\r\nCache-Control: no-store";
-                e.Response = core.Environment.CreateWebResourceResponse(
-                    new MemoryStream(bytes, writable: false), 200, "OK", headers);
-                return;
+                var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar)
+                               + Path.DirectorySeparatorChar;
+                var full = Path.GetFullPath(Path.Combine(rootFull, relativePath));
+                // 前缀比较必须带尾部分隔符，否则 ../ 逃逸到同名前缀目录（如 WebAssetsBak）会被放行。
+                if (full.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase) && File.Exists(full))
+                {
+                    var bytes = File.ReadAllBytes(full);
+                    return new WebAssetResponse(200, "OK", ContentTypeFor(full), bytes);
+                }
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return NotFound();
+            }
+            catch (IOException)
+            {
+                return NotFound();
+            }
+            catch (ArgumentException)
+            {
+                return Forbidden();
+            }
+            catch (NotSupportedException)
+            {
+                return Forbidden();
             }
         }
 
@@ -153,18 +190,50 @@ public static class WebViewAssets
             using var stream = AssetLoader.Open(avaresUri);
             using var memory = new MemoryStream();
             stream.CopyTo(memory);
-            memory.Position = 0;
-
-            var contentType = ContentTypeFor(relative);
-            e.Response = core.Environment.CreateWebResourceResponse(
-                new MemoryStream(memory.ToArray(), writable: false), 200, "OK",
-                $"Content-Type: {contentType}\r\nCache-Control: no-store");
+            return new WebAssetResponse(200, "OK", ContentTypeFor(relative), memory.ToArray());
         }
         catch
         {
-            e.Response = core.Environment.CreateWebResourceResponse(
-                null, 404, "Not Found", "Content-Type: text/plain");
+            return NotFound();
         }
+    }
+
+    private static bool HasRawDotDotSegment(string original)
+    {
+        int scheme = original.IndexOf("://", StringComparison.Ordinal);
+        if (scheme < 0) return false;
+        int pathStart = original.IndexOf('/', scheme + 3);
+        if (pathStart < 0) return false;
+        int pathEnd = original.IndexOfAny(new[] { '?', '#' }, pathStart);
+        string raw = pathEnd < 0 ? original[pathStart..] : original[pathStart..pathEnd];
+        string decoded;
+        try
+        {
+            decoded = Uri.UnescapeDataString(raw);
+        }
+        catch (Exception)
+        {
+            return true;
+        }
+
+        return Array.IndexOf(decoded.Replace('\\', '/').Split('/'), "..") >= 0;
+    }
+
+    private static WebAssetResponse Forbidden() => new(403, "Forbidden", "text/plain", null);
+
+    private static WebAssetResponse NotFound() => new(404, "Not Found", "text/plain", null);
+
+    private static void OnWebResourceRequested(
+        object? sender, CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        if (sender is not CoreWebView2 core) return;
+
+        WebAssetResponse? response = ResolveResponse(e.Request.Uri, Root);
+        if (response is null) return;
+
+        e.Response = core.Environment.CreateWebResourceResponse(
+            response.Body is null ? null : new MemoryStream(response.Body, writable: false),
+            response.StatusCode, response.Reason, response.Headers);
     }
 
     private static string ContentTypeFor(string path) =>

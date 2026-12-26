@@ -40,6 +40,9 @@ public class MofuDialogHost : Panel
 
     internal void Present(Control card, bool dismissOnBackdrop, Control? anchor = null)
     {
+        // 旧弹窗被直接替换时不会走 Dismiss/CompleteDismiss，必须在这里补发一次收尾通知，
+        // 否则监听方（WebView2 挂起计数等）会永久多算一次。
+        bool replacing = IsVisible;
         Children.Clear();
         _lifecycle++;
         _closing = false;
@@ -91,6 +94,7 @@ public class MofuDialogHost : Panel
         _origin = ResolvePopOrigin(anchor, card);
         UiAnimations.PopFrom(card, _origin, 0.86, 220);
 
+        if (replacing) Manager.RaiseDismissed();
         Manager.RaiseShown();
 
         // 先以 0 透明度入树，下一帧再赋值，Transition 才会真的跑起来
@@ -144,6 +148,7 @@ public class MofuDialogHost : Panel
         var top = TopLevel.GetTopLevel(anchor);
         if (top is null) return false;
 
+        bool replacing = IsVisible;
         var available = top is Window window ? window.ClientSize : top.Bounds.Size;
         var anchorPoint = anchor.TranslatePoint(new Point(0, 0), top);
         if (anchorPoint is null) return false;
@@ -200,6 +205,7 @@ public class MofuDialogHost : Panel
         Children.Add(stage);
 
         IsVisible = true;
+        if (replacing) Manager.RaiseDismissed();
         Manager.RaiseShown();
 
         // 先以初始缩放入树，下一帧再切到终态，Transition 才会真的跑起来
@@ -305,6 +311,24 @@ public class MofuDialogHost : Panel
         _popover = false;
         IsVisible = false;
         _closing = false;
+        Manager.RaiseDismissed();
+    }
+
+    /// <summary>
+    /// 宿主窗口关闭时同步收起弹窗并补发关闭通知（不等 160ms 收起动画），
+    /// 让依赖 OnDialogDismissed 做配对的订阅方（WebView2 挂起计数）不会悬空。
+    /// </summary>
+    internal void CloseImmediately()
+    {
+        if (!IsVisible) return;
+
+        _lifecycle++;
+        _closing = false;
+        Children.Clear();
+        _card = null;
+        _scrimDim = null;
+        _popover = false;
+        IsVisible = false;
         Manager.RaiseDismissed();
     }
 

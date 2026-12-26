@@ -35,10 +35,8 @@ public sealed class WebRegionHost : IDisposable
     private bool _ready;
     private bool _attached;
     private bool _suspended;
-    // 待执行脚本改为队列 + 单一串行泵，避免单槽覆盖与并发 ExecuteScriptAsync 乱序。
-    private readonly Queue<string> _pendingScripts = new();
-    private readonly object _scriptLock = new();
-    private Task _scriptTail = Task.CompletedTask;
+    // 待执行脚本走队列 + 单一串行泵：避免单槽覆盖与并发 ExecuteScriptAsync 乱序。
+    private readonly WebScriptPump _scripts;
 
     // 弹窗打开时统一挂起所有 WebView2 子窗口：它们是独立 HWND，永远压在 Avalonia 内容
     // （包括弹窗遮罩）之上，只能整体隐藏，弹窗关闭后再恢复。
@@ -50,6 +48,7 @@ public sealed class WebRegionHost : IDisposable
         _anchor = anchor;
         _relativePage = relativePage;
         _previewName = previewName;
+        _scripts = new WebScriptPump(() => IsReady, RunScriptAsync);
 
         lock (LiveHosts)
         {
@@ -253,53 +252,16 @@ public sealed class WebRegionHost : IDisposable
     public void Execute(string script)
     {
         if (string.IsNullOrWhiteSpace(script)) return;
-
-        lock (_scriptLock)
-        {
-            _pendingScripts.Enqueue(script);
-        }
-
-        DrainScripts();
+        _scripts.Enqueue(script);
     }
 
-    private void DrainScripts()
+    private void DrainScripts() => _scripts.Drain();
+
+    private Task RunScriptAsync(string script)
     {
-        if (!IsReady) return;
-        lock (_scriptLock)
-        {
-            _scriptTail = RunScriptsAsync(_scriptTail);
-        }
-    }
-
-    private async Task RunScriptsAsync(Task previous)
-    {
-        try
-        {
-            await previous.ConfigureAwait(false);
-        }
-        catch
-        {
-        }
-
-        while (IsReady)
-        {
-            string script;
-            lock (_scriptLock)
-            {
-                if (_pendingScripts.Count == 0) return;
-                script = _pendingScripts.Dequeue();
-            }
-
-            CoreWebView2? core = _core;
-            if (core is null) return;
-            try
-            {
-                await core.ExecuteScriptAsync(script).ConfigureAwait(false);
-            }
-            catch
-            {
-            }
-        }
+        CoreWebView2? core = _core;
+        if (core is null) return Task.CompletedTask;
+        return core.ExecuteScriptAsync(script);
     }
 
     public void Post(string channel, object payload)
@@ -402,10 +364,7 @@ public sealed class WebRegionHost : IDisposable
         // 取消仍在写截图文件的后台任务，并让脚本队列停止，避免宿主关闭后继续操作 WebView2。
         WebViewAssets.StopPreviewCapture(_core);
         _ready = false;
-        lock (_scriptLock)
-        {
-            _pendingScripts.Clear();
-        }
+        _scripts.Clear();
         _controller?.Close();
         _controller = null;
         _core = null;
