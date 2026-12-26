@@ -55,8 +55,9 @@ public static class RemoteServerStore
                 }).Where(item => !string.IsNullOrWhiteSpace(item.InstanceId) &&
                                  !string.IsNullOrWhiteSpace(item.BaseUrl)).ToList();
             }
-            catch (Exception) when (!File.Exists(StorePath))
+            catch (Exception)
             {
+                // 存储文件损坏 / 被占用 / 无法读取：按空列表处理，别让服务器页、删除或配对保存整条链路崩掉。
                 return [];
             }
         }

@@ -39,8 +39,10 @@ public static class MusicLyrics
             MatchCollection tags = TagPattern.Matches(line);
             if (tags.Count == 0) continue;
 
-            string text = line[(tags[^1].Index + tags[^1].Length)..].Trim();
-            bool hasTime = false;
+            // 正文从最后一个「时间标签」之后开始。不能取所有标签里最后一个：
+            // 歌词正文里的方括号文本（如 [Chorus]、[world]）不是时间标签，否则会被整段截掉。
+            var times = new List<TimeSpan>();
+            int textStart = 0;
 
             foreach (Match tag in tags)
             {
@@ -62,6 +64,7 @@ public static class MusicLyrics
                 Match timeMatch = TimePattern.Match(body);
                 if (!timeMatch.Success) continue; // [ti:] / [ar:] 之类
 
+                textStart = Math.Max(textStart, tag.Index + tag.Length);
                 int minutes = int.Parse(timeMatch.Groups["min"].Value, CultureInfo.InvariantCulture);
                 int seconds = int.Parse(timeMatch.Groups["sec"].Value, CultureInfo.InvariantCulture);
                 double fraction = 0;
@@ -71,11 +74,13 @@ public static class MusicLyrics
                     fraction = int.Parse(frac, CultureInfo.InvariantCulture) / Math.Pow(10, frac.Length);
                 }
 
-                lines.Add(new LyricLine(TimeSpan.FromMinutes(minutes) + TimeSpan.FromSeconds(seconds + fraction), text));
-                hasTime = true;
+                times.Add(TimeSpan.FromMinutes(minutes) + TimeSpan.FromSeconds(seconds + fraction));
             }
 
-            if (!hasTime) continue;
+            if (times.Count == 0) continue;
+
+            string text = line[textStart..].Trim();
+            foreach (TimeSpan time in times) lines.Add(new LyricLine(time, text));
         }
 
         lines.Sort((left, right) => left.Time.CompareTo(right.Time));

@@ -73,7 +73,9 @@ public static class WallpaperThumbnails
 
         lock (Gate)
         {
-            if (Cache.TryGetValue(key, out var existing) && existing.Bitmap != bitmap)
+            // 只有缓存里已经是「同一文件版本」的条目才是并发解码重复，保留先到的；
+            // 旧版本的条目（文件被改过）必须被新解码结果替换，不能继续把旧图当结果返回。
+            if (Cache.TryGetValue(key, out var existing) && existing.Stamp == stamp && existing.Bitmap != bitmap)
             {
                 // 并发解码出同一张：保留先到的，丢掉这一份引用让 GC 回收。
                 LastUsed[key] = ++_useCounter;

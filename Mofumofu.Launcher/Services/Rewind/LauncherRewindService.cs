@@ -62,8 +62,11 @@ public static class LauncherRewindService
             List<LauncherRewindSnapshot> result = [];
             foreach (string directory in Directory.EnumerateDirectories(RootDirectory))
             {
+                // 以真实目录名为准并校验：manifest 里的 id 可被手改，不能拿它当删除 / 回滚的路径。
+                string id = Path.GetFileName(directory);
+                if (!IsValidSnapshotId(id)) continue;
                 LauncherRewindSnapshot? snapshot = ReadManifest(directory);
-                if (snapshot is not null) result.Add(snapshot);
+                if (snapshot is not null) result.Add(snapshot with { Id = id });
             }
 
             result.Sort((left, right) => right.CreatedAt.CompareTo(left.CreatedAt));
@@ -76,7 +79,8 @@ public static class LauncherRewindService
     }
 
     /// <summary>打一个快照；失败时返回 null（不抛异常，别因为打快照把插件安装搞挂）。</summary>
-    public static LauncherRewindSnapshot? CreateSnapshot(string reason)
+    /// <param name="preserveId">清理旧快照时必须保留的快照 id（回滚目标不能在本轮清理中被删掉）。</param>
+    public static LauncherRewindSnapshot? CreateSnapshot(string reason, string? preserveId = null)
     {
         lock (Gate)
         {
@@ -103,7 +107,7 @@ public static class LauncherRewindService
                     id, DateTime.Now, string.IsNullOrWhiteSpace(reason) ? "manual" : reason.Trim(), fileCount, totalBytes);
 
                 WriteManifest(snapshotDirectory, snapshot);
-                Prune();
+                Prune(preserveId);
                 return snapshot;
             }
             catch
@@ -126,6 +130,12 @@ public static class LauncherRewindService
             return false;
         }
 
+        if (!IsValidSnapshotId(snapshotId))
+        {
+            error = "快照不存在或已被清理。";
+            return false;
+        }
+
         lock (Gate)
         {
             string snapshotDirectory = Path.Combine(RootDirectory, snapshotId);
@@ -137,7 +147,8 @@ public static class LauncherRewindService
             }
 
             // 安全网：回滚前先把现在这份存下来，随时可以反悔。
-            CreateSnapshot("before-rollback");
+            // 清理旧快照时必须保留本次要回滚的目标：它可能正好是最旧的一份，被清掉后回滚会直接失败且目标丢失。
+            CreateSnapshot("before-rollback", preserveId: snapshotId);
 
             try
             {
@@ -184,6 +195,8 @@ public static class LauncherRewindService
     /// <summary>删除一个快照。</summary>
     public static bool DeleteSnapshot(string snapshotId)
     {
+        if (!IsValidSnapshotId(snapshotId)) return false;
+
         lock (Gate)
         {
             try
@@ -200,18 +213,27 @@ public static class LauncherRewindService
         }
     }
 
-    /// <summary>只保留最近的 N 个快照。</summary>
-    private static void Prune()
+    /// <summary>只保留最近的 N 个快照；<paramref name="preserveId"/> 指定的快照本轮不删。</summary>
+    private static void Prune(string? preserveId = null)
     {
         try
         {
+            // ListSnapshots 按创建时间倒序（最新的在前）。保留策略是「保留最新的 N 个」，
+            // 所以要从最旧的一端开始删：正序遍历会把刚打的安全快照 / 最新快照先删掉。
             IReadOnlyList<LauncherRewindSnapshot> snapshots = ListSnapshots();
-            for (int index = DefaultMaximumSnapshots; index < snapshots.Count; index++)
+            int remaining = snapshots.Count;
+            for (int index = snapshots.Count - 1; index >= 0 && remaining > DefaultMaximumSnapshots; index--)
             {
-                string directory = Path.Combine(RootDirectory, snapshots[index].Id);
+                LauncherRewindSnapshot snapshot = snapshots[index];
+                if (preserveId is not null && string.Equals(snapshot.Id, preserveId, StringComparison.Ordinal))
+                    continue;
+
+                string directory = Path.Combine(RootDirectory, snapshot.Id);
                 try
                 {
-                    if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+                    if (!Directory.Exists(directory)) continue;
+                    Directory.Delete(directory, recursive: true);
+                    remaining--;
                 }
                 catch
                 {
@@ -221,6 +243,23 @@ public static class LauncherRewindService
         catch
         {
         }
+    }
+
+    /// <summary>
+    /// 快照 id 只能是单层目录名：拒绝路径分隔符、<c>..</c>、盘符等，
+    /// 防止回滚 / 删除 / 清理越出快照根目录去读写或删除启动器数据目录里的其它文件。
+    /// </summary>
+    private static bool IsValidSnapshotId(string? snapshotId)
+    {
+        if (string.IsNullOrWhiteSpace(snapshotId) || snapshotId is "." or "..") return false;
+        if (snapshotId.Contains("..", StringComparison.Ordinal)) return false;
+
+        foreach (char c in snapshotId)
+        {
+            if (!char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_' or '.')) return false;
+        }
+
+        return true;
     }
 
     /// <summary>列出要跟踪的文件（相对启动器数据根，用 '/' 分隔）。</summary>
@@ -257,8 +296,11 @@ public static class LauncherRewindService
     {
         foreach (string file in Directory.EnumerateFiles(payload, "*", SearchOption.AllDirectories))
         {
-            yield return file.Substring(payload.Length).TrimStart(
-                Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            // 统一成正斜杠：回滚时用这份相对路径与 EnumerateTrackedFiles 的「/」形式比对，
+            // 否则 Windows 上反斜杠路径永远匹配不上，刚还原的文件会在随后的「多余文件清理」里被删掉。
+            yield return file.Substring(payload.Length)
+                .TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                .Replace('\\', '/');
         }
     }
 

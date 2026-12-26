@@ -226,6 +226,7 @@ public static class AgentSecretProtector
 
             List<string> candidates = CandidateDirectories().ToList();
             List<string> failures = new();
+            bool unreadableExistingKey = false;
 
             // 第一遍：只找已经存在的主密钥。绝不因为顺序靠前的目录可写就在别处另起新密钥，
             // 那会把已落盘的凭据变成永远解不开的死数据。
@@ -255,11 +256,22 @@ public static class AgentSecretProtector
                 }
                 catch (Exception error)
                 {
+                    // 文件存在但这次读不出来（被其它进程短暂占用 / 权限变化）：记下并继续找别的已有密钥，
+                    // 但绝不能在第二遍把原密钥覆盖或在别处另建一把新密钥。
                     failures.Add(directory + "：" + error.Message);
+                    unreadableExistingKey = true;
                 }
             }
 
-            // 第二遍：挑第一个真正可写的目录新建主密钥。
+            if (unreadableExistingKey)
+            {
+                // 已有主密钥却读不出来：fail-closed。若此时另起新密钥，新数据会用新密钥加密，
+                // 而旧凭据仍由原密钥保护；下次启动先找到原密钥，新写入的凭据就永远解不开了。
+                _keyError = "读取已存在的主密钥失败：" + string.Join("；", failures);
+                throw new CryptographicException(_keyError);
+            }
+
+            // 第二遍：挑第一个真正可写的目录新建主密钥（此时已确认候选目录里没有任何已存在的主密钥）。
             foreach (string directory in candidates)
             {
                 try
