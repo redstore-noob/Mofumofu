@@ -17,8 +17,10 @@ public class LogWrite
 
     // 分隔符除原有的 : / = 外，还支持纯空白（--accessToken <token>）与引号形式
     // （"accessToken": "jwt"、--accessToken="jwt"）；值前的开引号并入 sep，闭合引号留在原文。
+    // 键前允许任意属性名前缀（懒匹配）：camelCase 与 JVM -D / -- 属性（-Dhttp.proxyPassword=、
+    // -DaccessToken=、proxyPassword=）里口令名前面紧挨着字母，旧的 \b 边界会让这些形式整条漏掉。
     private static readonly Regex SecretAssignment = new(
-        @"\b(?<key>access[_-]?token|refresh[_-]?token|auth[_-]?session|client[_-]?secret|client[_-]?token|api[_-]?key|password|passwd|pwd|authorization|cookie|secret|token)(?<sep>[""']?(?:\s*[:=]\s*|\s+)[""']?)(?<value>[^\s,;""'}\]&]+)",
+        @"(?<![A-Za-z0-9_])(?<key>[A-Za-z0-9_.-]*?(?:access[_-]?token|refresh[_-]?token|auth[_-]?session|client[_-]?secret|client[_-]?token|api[_-]?key|password|passwd|pwd|authorization|cookie|secret|token))(?<sep>[""']?(?:\s*[:=]\s*|\s+)[""']?)(?<value>[^\s,;""'}\]&]+)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled,
         MatchTimeout);
 
@@ -66,7 +68,7 @@ public class LogWrite
     }
 
     /// <summary>转义换行/控制字符防止伪造日志注入，并脱敏令牌与凭据。</summary>
-    private static string SanitizeLogText(string? text)
+    internal static string SanitizeLogText(string? text)
     {
         if (string.IsNullOrEmpty(text))
         {

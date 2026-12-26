@@ -472,9 +472,13 @@ public static class LogAnalysis
             decisions.Add("多半与显卡驱动、LWJGL natives 或内存稳定性有关：优先更新显卡驱动，再校验游戏文件完整性。");
             decisions.Add("若问题稳定复现且与渲染无关，运行内存检测（Windows 内存诊断）排查物理内存故障。");
         }
-        else if (code is 137 or 143)
+        else if (code == 137)
         {
-            decisions.Add("进程被系统强制终止：Linux/macOS 下常见于物理内存耗尽触发 OOM-Killer，请调小 -Xmx 或关闭其他占用内存的程序。");
+            decisions.Add("进程被强制杀死（SIGKILL）：Linux/macOS 下常见于物理内存耗尽触发 OOM-Killer，请调小 -Xmx 或关闭其他占用内存的程序；也可能是被手动或系统查杀。");
+        }
+        else if (code == 143)
+        {
+            decisions.Add("进程收到 SIGTERM 被要求终止（Unix）：常见于在终端按 Ctrl+C、手动结束进程、系统关机/注销或脚本主动停止，一般不是游戏崩溃；若频繁出现请检查是否有外部程序在结束游戏。");
         }
         else if (code is 134 or 139)
         {
