@@ -2767,14 +2767,6 @@ public partial class DownloadView : UserControl, IRetainedPage
         _ = RefreshExtensionEntriesAsync();
     }
 
-    private void Control_OnLoaded(object? sender, RoutedEventArgs e)
-    {
-        TimeZoneInfo ChinaUTC = TimeZoneInfo.Local;
-        if (ChinaUTC.Id != "China Standard Time" && ChinaUTC.Id != "Asia/Shanghai")
-        {
-            ChineseMainlandInfoBar.IsVisible = false;
-        }
-    }
 }
 
 public sealed class VersionCacheFile

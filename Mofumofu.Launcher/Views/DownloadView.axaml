@@ -431,7 +431,7 @@
     </UserControl.Styles>
 
     <Grid>
-        <Grid x:Name="DownloadHome" RowDefinitions="Auto,Auto,*">
+        <Grid x:Name="DownloadHome" RowDefinitions="Auto,*">
         <controls:PageHeader Grid.Row="0">
             <controls:PageHeader.Actions>
                 <Button Classes="ghost" Height="36" Padding="14,0" Click="OnRefreshClick">
@@ -442,18 +442,7 @@
                 </Button>
             </controls:PageHeader.Actions>
         </controls:PageHeader>
-        <Border Grid.Row="1" Classes="card" Padding="4" Margin="0,8,0,10">
-            <neko:NekoInfoBar x:Name="ChineseMainlandInfoBar" Severity="Warning" Loaded="Control_OnLoaded">
-                <StackPanel>
-                    <TextBlock Text="警告" FontSize="13" FontWeight="SemiBold"
-                               Foreground="{DynamicResource NekoTextBrush}" />
-                    <TextBlock Margin="0,2,0,0" FontSize="12" TextWrapping="Wrap"
-                               Foreground="{DynamicResource NekoMutedBrush}"
-                               Text="下载功能原则上不适用于中华人民共和国中国大陆地区. 本消息在中国大陆地区将自动显示，当切换到其他地区时将关闭." />
-                </StackPanel>
-            </neko:NekoInfoBar>
-        </Border>
-        <Grid Grid.Row="2" ColumnDefinitions="Auto,*" Margin="0,6,0,0">
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="0,6,0,0">
             <!-- 侧栏 + 内容区都由 NekoSideView 自己承载：面板挂在导航项的 Content 上，切换走统一的推页动画 -->
             <neko:NekoSideView x:Name="SideTabs" Grid.Column="0" Grid.ColumnSpan="2" SelectedIndex="0"
                                CollapseHint="{DynamicResource L.Shell.SideView.Collapse}"
