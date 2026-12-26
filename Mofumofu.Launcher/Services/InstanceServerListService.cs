@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Security;
-using MofuCore.Servers;
+using MofuCore.ServerList;
 
 namespace Mofumofu.Launcher.Services;
 

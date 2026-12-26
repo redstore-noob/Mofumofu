@@ -1,6 +1,6 @@
 using MofuCore.Nbt;
 
-namespace MofuCore.Servers;
+namespace MofuCore.ServerList;
 
 /// <summary>服务器资源包策略，对应 servers.dat 中的 <c>acceptTextures</c> 字节：缺省 = 询问，1 = 允许，0 = 拒绝。</summary>
 public enum ServerPackPolicy

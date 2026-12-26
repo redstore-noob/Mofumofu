@@ -11,7 +11,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MofuCore.Config;
 using MofuCore.Nbt;
-using MofuCore.Servers;
+using MofuCore.ServerList;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Views;
 using NekoUI.Controls;

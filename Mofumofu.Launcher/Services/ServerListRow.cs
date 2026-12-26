@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using Avalonia.Media.Imaging;
-using MofuCore.Servers;
+using MofuCore.ServerList;
 
 namespace Mofumofu.Launcher.Services;
 

@@ -1,6 +1,6 @@
 using MofuCore.Worlds;
 
-namespace MofuCore.Servers;
+namespace MofuCore.ServerList;
 
 /// <summary>
 /// <c>servers.dat</c> 条目图标（<c>icon</c> 标签）的校验：原版要求 64×64 PNG 的 Base64 文本。

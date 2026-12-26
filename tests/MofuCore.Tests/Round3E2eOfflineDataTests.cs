@@ -6,7 +6,7 @@ using System.Text;
 using MofuCore.Account;
 using MofuCore.Config;
 using MofuCore.Nbt;
-using MofuCore.Servers;
+using MofuCore.ServerList;
 using Xunit;
 
 namespace MofuCore.Tests;

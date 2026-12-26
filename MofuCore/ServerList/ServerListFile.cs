@@ -1,7 +1,8 @@
 using System.Security.Cryptography;
 using MofuCore.Nbt;
+using MofuCore.Tools;
 
-namespace MofuCore.Servers;
+namespace MofuCore.ServerList;
 
 /// <summary>servers.dat 不是合法的 NBT、缺少 servers 列表、列表元素不是 Compound 等格式错误。</summary>
 public sealed class ServerListFormatException : IOException

@@ -1,4 +1,4 @@
-namespace MofuCore.Nbt;
+namespace MofuCore.Tools;
 
 /// <summary>
 /// 小型原子写文件助手：先写同目录临时文件并刷盘，再替换目标文件。
