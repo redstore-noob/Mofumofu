@@ -824,7 +824,8 @@ public sealed class StarMapView : Control
                     double sourceWidth = iconRect.Width / scale;
                     double sourceHeight = iconRect.Height / scale;
                     var source = new Rect((pixelWidth - sourceWidth) / 2, (pixelHeight - sourceHeight) / 2, sourceWidth, sourceHeight);
-                    context.DrawImage(bitmap, iconRect, source);
+                    // Avalonia 的参数顺序是 (source, sourceRect, destRect)：先裁剪原图像素，再绘制到节点图标区域。
+                    context.DrawImage(bitmap, source, iconRect);
                 }
             }
             return;

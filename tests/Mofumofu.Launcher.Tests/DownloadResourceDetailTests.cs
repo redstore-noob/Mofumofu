@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
@@ -35,6 +36,12 @@ public sealed class DownloadResourceDetailTests
     private static readonly byte[] OnePixelPng = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
 
+    // 8x8 纯色图标：用于验证星图像素确实画进了节点图标区域，而不只是加载进了字典。
+    private const string SolidRedPng =
+        "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC";
+    private const string SolidGreenPng =
+        "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEElEQVR4nGNg+M+AHQ0tCQDpMD/B9YBzjgAAAABJRU5ErkJggg==";
+
     // ── 夹具 ───────────────────────────────────────────────────────────────
 
     private sealed class TempGalleryAssets : IDisposable
@@ -55,6 +62,14 @@ public sealed class DownloadResourceDetailTests
         }
 
         public string Image(int index) => _files[Math.Abs(index) % _files.Count];
+
+        public string Solid(string name, string base64)
+        {
+            string path = Path.Combine(_directory, name + ".png");
+            File.WriteAllBytes(path, Convert.FromBase64String(base64));
+            _files.Add(path);
+            return path;
+        }
         public string Missing(long unique) => Path.Combine(_directory, "missing-" + unique + ".png");
 
         public void Dispose()
@@ -975,6 +990,74 @@ public sealed class DownloadResourceDetailTests
             env.Relayout();
             Assert.True(view.FindControl<Grid>("DownloadHome")!.IsVisible);
             Assert.False(view.FindControl<NekoCard>("ResourceDetailPanel")!.IsVisible);
+        });
+    }
+
+    [Fact]
+    public void StarMap_paints_each_node_icon_inside_its_own_icon_rect()
+    {
+        HeadlessUi.Run(() =>
+        {
+            Localization.Localization.Initialize();
+            Localization.Localization.SetLanguage("zh-CN");
+            using var assets = new TempGalleryAssets();
+            using var env = new DetailHarness();
+            DownloadView view = env.View;
+            ResourceDetailRequest request = Request("ROOTICON", "starmap-icon-root", "星图图标测试", icon: assets.Solid("root-red", SolidRedPng));
+            var root = new StarMapNode
+            {
+                Key = "ROOTICON",
+                ProjectId = request.ProjectId,
+                Title = request.Title,
+                Version = "1.0.0",
+                IconUrl = request.IconUrl,
+                Lane = StarMapLaneKind.Required,
+                IsRoot = true,
+                Type = "mod",
+                Source = ResourceDetailRequest.ModrinthSource,
+            };
+            // 使用独立项目 id，避免命中真实 Sodium 的用户图标缓存导致断言依赖本机状态。
+            StarMapNode dependency = MapNode("TESTGREEN1", "Alpha Mod", "1.0.0", assets.Solid("dep-green", SolidGreenPng), StarMapLaneKind.Required);
+            var graph = new StarMapGraph
+            {
+                Root = root,
+                Nodes = [dependency],
+                Edges = [new StarMapEdge { FromKey = root.Key, ToKey = dependency.Key, Kind = StarMapLaneKind.Required }],
+            };
+            env.Provider.InfoHandler = (req, _) => Task.FromResult(MinimalInfo(req));
+            env.Provider.GraphHandler = (req, _, _) => Task.FromResult(graph);
+            OpenDetail(env, request);
+            view.FindControl<NekoTabControl>("DetailTabs")!.SelectedIndex = 2;
+            env.Relayout();
+            StarMapView map = view.FindControl<StarMapView>("DetailStarMap")!;
+            Assert.True(WaitFor(() => map.IconCount >= 2, 3000), "根节点与依赖节点图标应加载完成");
+            env.Relayout();
+            using var frame = env.Window.CaptureRenderedFrame();
+            Assert.NotNull(frame);
+            using var fb = frame.Lock();
+            Point mapOrigin = map.TranslatePoint(new Point(0, 0), env.Window)!.Value;
+            int stride = fb.RowBytes;
+            var row = new byte[stride];
+            // 无头 Skia 帧按 RGBA 排列（R、G、B、A）。
+            byte[] PixelAt(Point mapPoint)
+            {
+                int x = (int)Math.Round(mapOrigin.X + mapPoint.X);
+                int y = (int)Math.Round(mapOrigin.Y + mapPoint.Y);
+                Assert.InRange(x, 0, frame.PixelSize.Width - 1);
+                Assert.InRange(y, 0, frame.PixelSize.Height - 1);
+                Marshal.Copy(fb.Address + y * stride + x * 4, row, 0, 4);
+                return [row[0], row[1], row[2], row[3]];
+            }
+            StarMapNodeLayout rootLayout = map.NodeLayouts.Single(layout => layout.IsRoot);
+            StarMapNodeLayout depLayout = map.NodeLayouts.Single(layout => !layout.IsRoot);
+            // 普通节点图标 30x30、根节点 42x42；取各自图标正中心，以前参数顺序颠倒时这里画不到图标。
+            byte[] rootPixel = PixelAt(map.ToScreen(new Point(rootLayout.Bounds.X + 13 + 21, rootLayout.Bounds.Y + rootLayout.Bounds.Height / 2)));
+            byte[] depPixel = PixelAt(map.ToScreen(new Point(depLayout.Bounds.X + 11 + 15, depLayout.Bounds.Y + depLayout.Bounds.Height / 2)));
+            Assert.True(rootPixel[0] > 220 && rootPixel[1] < 60 && rootPixel[2] < 60, $"根节点图标中心应为实心红色，实际 RGBA=({rootPixel[0]},{rootPixel[1]},{rootPixel[2]},{rootPixel[3]})");
+            Assert.True(depPixel[1] > 220 && depPixel[0] < 60 && depPixel[2] < 60, $"Sodium 节点图标中心应为实心绿色，实际 RGBA=({depPixel[0]},{depPixel[1]},{depPixel[2]},{depPixel[3]})");
+            // 节点图标之外的卡片底色不应被错误地涂成图标颜色。
+            byte[] depBody = PixelAt(map.ToScreen(new Point(depLayout.Bounds.Right - 30, depLayout.Bounds.Y + depLayout.Bounds.Height - 5)));
+            Assert.True(depBody[1] < 100 && depBody[0] < 100, $"Sodium 卡片正文区域不应出现图标绿色，实际 RGBA=({depBody[0]},{depBody[1]},{depBody[2]},{depBody[3]})");
         });
     }
 
