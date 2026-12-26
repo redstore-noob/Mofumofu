@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
@@ -52,6 +54,27 @@ public static class GitHubUpdater
 
     private static readonly HttpClient ApiClient = CreateClient(TimeSpan.FromSeconds(30));
 
+    /// <summary>测试接缝：把更新接口请求交给本地假实现，避免测试访问公网。</summary>
+    internal static HttpClient? ApiClientForTests { get; set; }
+
+    private static HttpClient ActiveApiClient => ApiClientForTests ?? ApiClient;
+
+    /// <summary>
+    /// 默认线路的「对冲」延迟：代理在这个时间内没成功返回，就同时发起 GitHub 直连，谁先成功用谁。
+    /// 代理正常时（通常 1~3 秒内）会在延迟之后才完成，这时直连会被取消，不会多下一次有效请求。
+    /// </summary>
+    internal static TimeSpan HedgeDelay { get; set; } = TimeSpan.FromMilliseconds(750);
+
+    /// <summary>测试接缝：把更新目录指到临时目录，避免测试碰到用户真实的更新缓存。</summary>
+    internal static string? DirectoryOverrideForTests { get; set; }
+
+    internal static void ResetForTests()
+    {
+        ApiClientForTests = null;
+        HedgeDelay = TimeSpan.FromMilliseconds(750);
+        DirectoryOverrideForTests = null;
+    }
+
     private static HttpClient CreateClient(TimeSpan timeout)
     {
         var client = new HttpClient(new SocketsHttpHandler
@@ -97,21 +120,145 @@ public static class GitHubUpdater
             return await GetLatestFromAsync(GitHubBase, channel, cancellationToken).ConfigureAwait(false);
         }
 
+        return await GetLatestWithDirectFallbackAsync(channel, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 默认线路：代理正常时优先用代理；代理在 <see cref="HedgeDelay"/> 内没有成功返回（限流 / 冷启动慢 /
+    /// 边缘挂起）就同时发起 GitHub 直连，两路谁先成功用谁。原先要等代理整段超时（最多 30 秒）才开始直连，
+    /// 更新检查就会卡在「正在检查更新…」很久。代理明确失败（如当前 Worker 无 token 被 GitHub 限流返回 403）时
+    /// 立即启动直连，不白等对冲延迟。两路都失败时仍抛出直连线路的异常，错误分类与旧行为一致。
+    /// </summary>
+    private static async Task<ReleaseInfo?> GetLatestWithDirectFallbackAsync(
+        UpdateChannel channel,
+        CancellationToken cancellationToken)
+    {
+        using var raceCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        CancellationToken raceToken = raceCts.Token;
+        Task<ReleaseInfo?> proxyTask = GetLatestFromAsync(ProxyBase, channel, raceToken);
+        Task<ReleaseInfo?>? directTask = null;
+        Task hedgeTask = Task.Delay(HedgeDelay, raceToken);
+        Exception? proxyError = null;
+        Exception? directError = null;
+
         try
         {
-            return await GetLatestFromAsync(ProxyBase, channel, cancellationToken).ConfigureAwait(false);
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (proxyError is null && proxyTask.IsCompleted)
+                {
+                    if (proxyTask.IsCompletedSuccessfully)
+                    {
+                        return await proxyTask.ConfigureAwait(false);
+                    }
+
+                    Exception failure = UnwrapFailure(proxyTask);
+                    if (!IsFallbackFailure(failure))
+                    {
+                        throw failure;
+                    }
+
+                    // 代理线路被墙 / 限流 / 边缘异常 / 返回了非预期内容：回退直连，别让一次更新检查整体失败。
+                    proxyError = failure;
+                    LogWrite.Write("WARN", "[Updater] 代理线路不可用，回退 GitHub 直连：" + failure.Message);
+                    directTask ??= GetLatestFromAsync(GitHubBase, channel, raceToken);
+                }
+
+                if (directTask is not null && directError is null && directTask.IsCompleted)
+                {
+                    if (directTask.IsCompletedSuccessfully)
+                    {
+                        ReleaseInfo? result = await directTask.ConfigureAwait(false);
+                        // 直连先拿到结果：取消仍在路上的代理请求，不让它继续占用连接或拖住检查。
+                        CancelQuietly(raceCts);
+                        return result;
+                    }
+
+                    directError = UnwrapFailure(directTask);
+                    if (proxyError is not null)
+                    {
+                        // 与原先串行回退一致：两路都失败时抛出直连线路的异常。
+                        throw directError;
+                    }
+                }
+
+                if (directTask is null && hedgeTask.IsCompleted)
+                {
+                    // 代理超过对冲延迟还没成功：不等它超时，直接并行问直连。
+                    directTask = GetLatestFromAsync(GitHubBase, channel, raceToken);
+                }
+
+                if (proxyError is null && proxyTask.IsCompleted)
+                {
+                    continue;
+                }
+
+                if (directTask is not null && directError is null && directTask.IsCompleted)
+                {
+                    continue;
+                }
+
+                if (proxyError is not null && (directTask is null || directError is not null))
+                {
+                    throw directError ?? proxyError;
+                }
+
+                var waits = new List<Task>(3);
+                if (proxyError is null) waits.Add(proxyTask);
+                if (directTask is null) waits.Add(hedgeTask);
+                else if (directError is null) waits.Add(directTask);
+                await Task.WhenAny(waits).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or UpdateException)
+        finally
         {
-            // 代理线路被墙 / 边缘异常 / 返回了非预期内容：回退直连，别让一次更新检查整体失败。
-            // 两路都失败时下面的调用会把异常抛给调用方。
-            LogWrite.Write("WARN", "[Updater] 代理线路不可用，回退 GitHub 直连：" + ex.Message);
-            return await GetLatestFromAsync(GitHubBase, channel, cancellationToken).ConfigureAwait(false);
+            CancelQuietly(raceCts);
+            Observe(proxyTask);
+            if (directTask is not null) Observe(directTask);
         }
+    }
+
+    private static bool IsFallbackFailure(Exception error) =>
+        error is HttpRequestException or OperationCanceledException or JsonException or UpdateException;
+
+    private static Exception UnwrapFailure(Task task)
+    {
+        AggregateException? aggregate = task.Exception;
+        if (aggregate is null) return new TaskCanceledException();
+        return aggregate.InnerExceptions.Count == 1 ? aggregate.InnerExceptions[0] : aggregate;
+    }
+
+    private static void CancelQuietly(CancellationTokenSource source)
+    {
+        try
+        {
+            source.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    /// <summary>被取消/丢弃的输家任务也要观察异常，避免 UnobservedTaskException；结果不再有人关心。</summary>
+    private static void Observe(Task task)
+    {
+        if (task.IsCompleted)
+        {
+            _ = task.Exception;
+            return;
+        }
+
+        _ = task.ContinueWith(
+            static completed => _ = completed.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     /// <summary>
@@ -128,7 +275,7 @@ public static class GitHubUpdater
 
         for (int page = 1; page <= MaxReleasePages; page++)
         {
-            using var response = await ApiClient.GetAsync(ReleasesUrl(apiBase, page), cancellationToken).ConfigureAwait(false);
+            using var response = await ActiveApiClient.GetAsync(ReleasesUrl(apiBase, page), cancellationToken).ConfigureAwait(false);
             // 任何一页失败都直接抛出：宁可让「检查更新」报错，也不能只看前几页就告诉用户「已是最新」。
             EnsureOk(response);
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
@@ -299,6 +446,64 @@ public static class GitHubUpdater
         return path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     }
 
+    private const string ResumeMarkerSuffix = ".mofu-update-resume";
+    private const string ResumeStateSuffix = ".mofu-resume";
+
+    private static string? ToProxyAssetUrl(string assetUrl)
+    {
+        const string directPrefix = "https://github.com/";
+        if (!assetUrl.StartsWith(directPrefix, StringComparison.OrdinalIgnoreCase)) return null;
+        return ProxyBase.TrimEnd('/') + "/dl/" + assetUrl[directPrefix.Length..];
+    }
+
+    private static string? ToDirectAssetUrl(string assetUrl)
+    {
+        string proxyPrefix = ProxyBase.TrimEnd('/') + "/dl/";
+        if (!assetUrl.StartsWith(proxyPrefix, StringComparison.OrdinalIgnoreCase)) return null;
+        return "https://github.com/" + assetUrl[proxyPrefix.Length..];
+    }
+
+    private static bool IsAllowedAssetUrl(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) &&
+        uri.Scheme == Uri.UriSchemeHttps &&
+        (IsGitHubHost(uri.Host) || IsProxyHost(uri.Host));
+
+    /// <summary>
+    /// 解析更新包下载候选地址（按优先级）。默认线路下，代理 API 可能因限流/边缘异常被绕过而由 GitHub 直连 API
+    /// 返回资产链接；那条 github.com 直连在国内实测只有几十 KB/s，下载必须优先改走本项目的 /dl/ 代理，
+    /// 直连只作为代理失败后的退路。明确选择 GitHub 直连时不经过代理。所有候选都必须通过同一份 HTTPS + 域名白名单。
+    /// </summary>
+    internal static IReadOnlyList<string> ResolveAssetUrls(string? assetUrl, UpdateSource source)
+    {
+        if (string.IsNullOrWhiteSpace(assetUrl)) return Array.Empty<string>();
+        var candidates = new List<string>(2);
+        void Add(string? url)
+        {
+            if (string.IsNullOrWhiteSpace(url) || !IsAllowedAssetUrl(url)) return;
+            if (!candidates.Contains(url, StringComparer.OrdinalIgnoreCase)) candidates.Add(url);
+        }
+
+        if (source == UpdateSource.Proxy)
+        {
+            if (Uri.TryCreate(assetUrl, UriKind.Absolute, out Uri? uri) && IsProxyHost(uri.Host))
+            {
+                Add(assetUrl);
+                Add(ToDirectAssetUrl(assetUrl));
+            }
+            else
+            {
+                Add(ToProxyAssetUrl(assetUrl));
+                Add(assetUrl);
+            }
+        }
+        else
+        {
+            Add(assetUrl);
+        }
+
+        return candidates;
+    }
+
     public static async Task<string> DownloadAsync(
         ReleaseInfo release,
         IProgress<double>? progress,
@@ -309,10 +514,11 @@ public static class GitHubUpdater
             throw new UpdateException(UpdateErrorKind.NoAsset, "该 release 没有可下载的更新包。");
         }
 
-        // 下载地址必须 https 且落在 GitHub 自有域或本项目代理域：防止 release JSON 被篡改后把更新包指向外站
-        if (!Uri.TryCreate(release.AssetUrl, UriKind.Absolute, out Uri? assetUri) ||
-            assetUri.Scheme != Uri.UriSchemeHttps ||
-            (!IsGitHubHost(assetUri.Host) && !IsProxyHost(assetUri.Host)))
+        // 下载地址必须 https 且落在 GitHub 自有域或本项目代理域：防止 release JSON 被篡改后把更新包指向外站。
+        // 默认线路下即使 release JSON 是从 GitHub 直连回退拿到的，下载也优先改走项目 /dl/ 代理（直连只做退路）；
+        // 明确选「GitHub 直连」时只走直连。所有候选地址都要过同一份白名单。
+        IReadOnlyList<string> assetUrls = ResolveAssetUrls(release.AssetUrl, UpdateSources.Parse(LocalSettings.Current.UpdateSource));
+        if (assetUrls.Count == 0)
         {
             throw new UpdateException(UpdateErrorKind.UnsafeAsset, "更新包下载地址非法（非 GitHub HTTPS 源），已中止下载。");
         }
@@ -333,11 +539,23 @@ public static class GitHubUpdater
 
         string directory = UpdateDirectory();
         Directory.CreateDirectory(directory);
+        string targetPath = Path.Combine(directory, assetName);
+        string resumeMarker = targetPath + ResumeMarkerSuffix;
+        long expectedSize = release.AssetSize > 0 ? release.AssetSize : 0;
+        string resumeKey = $"{release.Tag}\n{expectedDigest}\n{expectedSize}";
+        bool resumable = string.Equals(ReadResumeMarker(resumeMarker), resumeKey, StringComparison.Ordinal);
+
         // 上一次更新留下的安装包/脚本已经没用了（安装器跑完就退出，删不掉自己），下载前清掉。
-        // 已下载包的记录文件（update.json）由 UpdatePackageStore 自己管，这里不能顺手删掉。
+        // 已下载包的记录文件（update.json）由 UpdatePackageStore 自己管，这里不能顺手删掉；
+        // 同一 release/摘要/大小 的断点分片（.partN/.mofu-resume）保留，取消或网络失败后重试/重启可续传。
         foreach (string stale in Directory.GetFiles(directory))
         {
-            if (string.Equals(Path.GetFileName(stale), UpdatePackageStore.FileName, StringComparison.OrdinalIgnoreCase))
+            string staleName = Path.GetFileName(stale);
+            if (string.Equals(staleName, UpdatePackageStore.FileName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            if (resumable && IsResumeArtifact(staleName, assetName))
             {
                 continue;
             }
@@ -352,19 +570,24 @@ public static class GitHubUpdater
             }
         }
 
-        string targetPath = Path.Combine(directory, assetName);
-        long expectedSize = release.AssetSize > 0 ? release.AssetSize : 0;
+        TryWriteResumeMarker(resumeMarker, resumeKey);
+
         long receivedBytes = 0;
         try
         {
             // 统一交给高速下载器：分段/Range 续传/重试，并按 release 大小与 SHA256 摘要强校验。
-            // 初始地址白名单与 digest fail-closed 预检仍保留在上方。
+            // 地址白名单与 digest fail-closed 预检仍保留在上方；代理地址失败时可退到直连地址。
             await FastDownloader.DownloadFileAsync(
                 new FastDownloadItem(
-                    release.AssetUrl,
+                    assetUrls[0],
                     targetPath,
                     expectedSize,
-                    Sha256: expectedDigest),
+                    FallbackUrls: assetUrls.Count > 1 ? assetUrls.Skip(1).ToList() : null,
+                    Sha256: expectedDigest)
+                {
+                    // 代理下到一半失败时退到直连可从现有分片续传，不把已下的几十 MB 丢掉重来。
+                    ResumeAcrossSources = true,
+                },
                 4,
                 delta =>
                 {
@@ -373,18 +596,72 @@ public static class GitHubUpdater
                     progress.Report(Math.Clamp(received * 100.0 / expectedSize, 0, 100));
                 },
                 cancellationToken).ConfigureAwait(false);
+            DeleteFileQuiet(resumeMarker);
             return targetPath;
         }
         catch (InvalidOperationException ex)
         {
-            DeleteDownloadArtifacts(targetPath);
-            throw TranslateDownloadFailure(ex);
+            UpdateException translated = TranslateDownloadFailure(ex);
+            if (translated.Kind is UpdateErrorKind.ChecksumMismatch or UpdateErrorKind.SizeMismatch)
+            {
+                // 内容不可信：半成品与断点信息一起清掉，重试必须整份重下。
+                DeleteDownloadArtifacts(targetPath);
+                DeleteFileQuiet(resumeMarker);
+            }
+            // 网络/超时类失败保留 .partN 与断点信息，重试或重启后从断点续传，不再整包重下。
+            throw translated;
+        }
+        catch (OperationCanceledException)
+        {
+            // 用户取消不是失败：FastDownloader 已保留分片和校验信息，再点下载可接着下。
+            throw;
         }
         catch
         {
-            // 取消/异常也不把半成品留在更新目录（与旧行为一致）。
-            DeleteDownloadArtifacts(targetPath);
+            // FastDownloader 对校验失败已自行清理；其余异常保留可续传半成品与标记。
             throw;
+        }
+    }
+
+    private static string? ReadResumeMarker(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? File.ReadAllText(path) : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static void TryWriteResumeMarker(string path, string key)
+    {
+        try
+        {
+            File.WriteAllText(path, key);
+        }
+        catch
+        {
+            // 标记写不进去只影响断点续传，不影响本次下载
+        }
+    }
+
+    private static bool IsResumeArtifact(string fileName, string assetName) =>
+        string.Equals(fileName, assetName, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(fileName, assetName + ResumeMarkerSuffix, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(fileName, assetName + ResumeStateSuffix, StringComparison.OrdinalIgnoreCase) ||
+        (fileName.StartsWith(assetName + ".part", StringComparison.OrdinalIgnoreCase) &&
+         int.TryParse(fileName.AsSpan(assetName.Length + ".part".Length), out _));
+
+    private static void DeleteFileQuiet(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch
+        {
         }
     }
 
@@ -417,24 +694,12 @@ public static class GitHubUpdater
 
     private static void DeleteDownloadArtifacts(string targetPath)
     {
-        try
-        {
-            if (File.Exists(targetPath)) File.Delete(targetPath);
-        }
-        catch
-        {
-        }
+        DeleteFileQuiet(targetPath);
         for (int part = 0; part < 8; part++)
         {
-            try
-            {
-                string partPath = targetPath + ".part" + part;
-                if (File.Exists(partPath)) File.Delete(partPath);
-            }
-            catch
-            {
-            }
+            DeleteFileQuiet(targetPath + ".part" + part);
         }
+        DeleteFileQuiet(targetPath + ResumeStateSuffix);
     }
 
     /// <summary>
@@ -567,7 +832,7 @@ public static class GitHubUpdater
         Environment.Exit(0);
     }
 
-    public static string UpdateDirectory() => Path.Combine(
+    public static string UpdateDirectory() => DirectoryOverrideForTests ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Mofumofu.Launcher", "update");
 }

@@ -25,7 +25,14 @@ public sealed record FastDownloadItem(
     string? Sha256 = null,
     string? Sha512 = null,
     long MaxBytes = 0,
-    bool GuardRedirects = false);
+    bool GuardRedirects = false)
+{
+    /// <summary>
+    /// 换源（如代理下载失败退到 GitHub 直连）时保留已有分片，让下一个源从断点续传而不是整包重下。
+    /// 默认 false 维持旧行为（换源即清空半成品）；调用方用 Size / 哈希 / If-Range 校验兜底，内容不一致时仍会整份重下。
+    /// </summary>
+    public bool ResumeAcrossSources { get; init; }
+}
 
 public sealed record FastDownloadProgress(
     int CompletedFiles,
@@ -55,6 +62,11 @@ public static class FastDownloader
 
     /// <summary>仅供测试缩短单次尝试超时；生产使用 <see cref="NetworkDefaults.DownloadHttpTimeout"/>。</summary>
     internal static TimeSpan? AttemptTimeoutForTests { get; set; }
+
+    /// <summary>仅供测试缩短空闲看门狗；生产默认 20 秒没有任何新字节就中止本次尝试并断点重试。</summary>
+    internal static TimeSpan? IdleTimeoutForTests { get; set; }
+
+    private static readonly TimeSpan DefaultIdleTimeout = TimeSpan.FromSeconds(20);
 
     private static HttpClient CreateHttpClient(bool allowAutoRedirect = true)
     {
@@ -150,7 +162,7 @@ public static class FastDownloader
         for (var urlIndex = 0; urlIndex < urls.Count; urlIndex++)
         {
             string url = urls[urlIndex];
-            if (urlIndex > 0)
+            if (urlIndex > 0 && !item.ResumeAcrossSources)
             {
                 // 换源后旧镜像留下的半成品与校验信息不再可信，整份清掉重来。
                 DeleteFile(item.TargetPath);
@@ -167,34 +179,54 @@ public static class FastDownloader
                 using CancellationTokenSource attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 using PauseAwareAttemptTimeout timeoutGuard = new(
                     attemptCts, pauseGate ?? DownloadPauseGate.Shared,
-                    AttemptTimeoutForTests ?? NetworkDefaults.DownloadHttpTimeout);
+                    AttemptTimeoutForTests ?? NetworkDefaults.DownloadHttpTimeout,
+                    IdleTimeoutForTests ?? DefaultIdleTimeout);
 
-                // 本次尝试累计的字节；失败或分片回退时按同一数值扣回，保证增减同源
+                // 本次尝试累计的字节；失败或分片回退时按同一数值扣回，保证增减同源。
+                // 即使调用方不需要进度，也给读循环挂上回调：收到字节就喂空闲看门狗，
+                // 避免连接静默卡死时一直等到 10 分钟的总尝试超时才重试 / 换源。
                 long attemptBytes = 0;
-                Action<long>? countedOnBytes = onBytes is null
-                    ? null
-                    : delta =>
-                    {
-                        Interlocked.Add(ref attemptBytes, delta);
-                        onBytes(delta);
-                    };
+                Action<long> countedOnBytes = delta =>
+                {
+                    if (delta > 0) timeoutGuard.NotifyProgress();
+                    if (onBytes is null) return;
+                    Interlocked.Add(ref attemptBytes, delta);
+                    onBytes(delta);
+                };
 
+                HashAccumulator? computedHashes = null;
                 try
                 {
-                    var segmented = item.Size >= MinSegmentedSize &&
-                                    segments > 1 &&
-                                    await TryDownloadSegmentedAsync(
-                                        url, item.TargetPath, item.Size, segments, countedOnBytes, attemptCts.Token, pauseGate,
-                                        item.MaxBytes, item.GuardRedirects)
-                                        .ConfigureAwait(false);
+                    var segmented = false;
+                    if (item.Size >= MinSegmentedSize && segments > 1)
+                    {
+                        // 分段合并时顺带累计摘要：读分片拼装的同时算哈希，下完不再为校验重读整个更新包。
+                        computedHashes = new HashAccumulator(item);
+                        segmented = await TryDownloadSegmentedAsync(
+                                url, item.TargetPath, item.Size, segments, countedOnBytes, attemptCts.Token, pauseGate,
+                                item.MaxBytes, item.GuardRedirects, computedHashes, () => timeoutGuard.NotifyProgress())
+                            .ConfigureAwait(false);
+                        if (!segmented)
+                        {
+                            computedHashes.Dispose();
+                            computedHashes = null;
+                        }
+                    }
 
                     if (!segmented)
                     {
-                        // 分段不可用回退单连接：先扣回分段阶段已计入的字节，避免重复累计
+                        // 分段不可用回退单连接：先扣回分段阶段已计入的字节，避免重复累计。
+                        // 全新写入（非续传追加）同样边写边算摘要；续传追加缺少前缀，落盘后再重读校验。
                         RollbackAttemptProgress(onBytes, ref attemptBytes);
-                        await DownloadSingleAsync(url, item.TargetPath, countedOnBytes, attemptCts.Token, pauseGate,
-                            item.MaxBytes, item.GuardRedirects)
+                        computedHashes = new HashAccumulator(item);
+                        bool complete = await DownloadSingleAsync(url, item.TargetPath, countedOnBytes, attemptCts.Token, pauseGate,
+                            item.MaxBytes, item.GuardRedirects, computedHashes)
                             .ConfigureAwait(false);
+                        if (!complete)
+                        {
+                            computedHashes.Dispose();
+                            computedHashes = null;
+                        }
                     }
 
                     if (item.Size > 0)
@@ -213,19 +245,19 @@ public static class FastDownloader
                     }
 
                     if (!string.IsNullOrWhiteSpace(item.Sha1) &&
-                        !await MatchesHashAsync(item.TargetPath, item.Sha1!, HashAlgorithmName.SHA1, attemptCts.Token).ConfigureAwait(false))
+                        !await MatchesHashAsync(item.TargetPath, item.Sha1!, HashAlgorithmName.SHA1, attemptCts.Token, computedHashes, () => timeoutGuard.NotifyProgress()).ConfigureAwait(false))
                     {
                         throw new DownloadValidationException($"下载文件校验失败：{item.TargetPath}");
                     }
 
                     if (!string.IsNullOrWhiteSpace(item.Sha256) &&
-                        !await MatchesHashAsync(item.TargetPath, item.Sha256!, HashAlgorithmName.SHA256, attemptCts.Token).ConfigureAwait(false))
+                        !await MatchesHashAsync(item.TargetPath, item.Sha256!, HashAlgorithmName.SHA256, attemptCts.Token, computedHashes, () => timeoutGuard.NotifyProgress()).ConfigureAwait(false))
                     {
                         throw new DownloadValidationException($"下载文件 SHA-256 校验失败：{item.TargetPath}");
                     }
 
                     if (!string.IsNullOrWhiteSpace(item.Sha512) &&
-                        !await MatchesHashAsync(item.TargetPath, item.Sha512!, HashAlgorithmName.SHA512, attemptCts.Token).ConfigureAwait(false))
+                        !await MatchesHashAsync(item.TargetPath, item.Sha512!, HashAlgorithmName.SHA512, attemptCts.Token, computedHashes, () => timeoutGuard.NotifyProgress()).ConfigureAwait(false))
                     {
                         throw new DownloadValidationException($"下载文件 SHA-512 校验失败：{item.TargetPath}");
                     }
@@ -262,20 +294,25 @@ public static class FastDownloader
                         throw;
                     }
                 }
+                finally
+                {
+                    computedHashes?.Dispose();
+                }
             }
         }
 
         throw new InvalidOperationException($"下载失败：{item.TargetPath}", lastError);
     }
 
-    private static async Task DownloadSingleAsync(
+    private static async Task<bool> DownloadSingleAsync(
         string url,
         string targetPath,
         Action<long>? onBytes,
         CancellationToken cancellationToken,
         PauseGate? pauseGate,
         long maxBytes,
-        bool guardRedirects)
+        bool guardRedirects,
+        HashAccumulator? hashAccumulator)
     {
         long existing = File.Exists(targetPath) ? new FileInfo(targetPath).Length : 0;
 
@@ -332,6 +369,9 @@ public static class FastDownloader
             targetPath, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read,
             BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
 
+        // 仅全新写入（非续传追加）能边写边得到整包摘要；续传追加缺少已有前缀，落盘后再重读校验。
+        bool collectHashes = hashAccumulator is not null && !append;
+
         // 续传的字节也要计入进度，否则整体进度会一直偏低
         if (append) onBytes?.Invoke(existing);
 
@@ -352,6 +392,7 @@ public static class FastDownloader
             }
 
             await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+            if (collectHashes) hashAccumulator!.Append(buffer, read);
             onBytes?.Invoke(read);
         }
 
@@ -363,6 +404,8 @@ public static class FastDownloader
             throw new DownloadValidationException(
                 $"断点续传返回长度与 Content-Range 不符：{targetPath}（{total} != {rangeEnd + 1}）");
         }
+
+        return collectHashes;
     }
 
     private static async Task<bool> TryDownloadSegmentedAsync(
@@ -374,7 +417,9 @@ public static class FastDownloader
         CancellationToken cancellationToken,
         PauseGate? pauseGate,
         long maxBytes,
-        bool guardRedirects)
+        bool guardRedirects,
+        HashAccumulator? computedHashes,
+        Action? heartbeat)
     {
         if (size <= 0) return false;
 
@@ -425,6 +470,8 @@ public static class FastDownloader
                     {
                         await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken)
                             .ConfigureAwait(false);
+                        heartbeat?.Invoke();
+                        if (computedHashes is not null) computedHashes.Append(buffer, read);
                     }
                 }
             }
@@ -706,8 +753,16 @@ public static class FastDownloader
         string path,
         string expected,
         HashAlgorithmName algorithm,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        HashAccumulator? computed = null,
+        Action? heartbeat = null)
     {
+        // 下载/合并过程中已经算过摘要就不再重读整包：152MB 的更新包少一次完整读盘。
+        if (computed is not null && computed.TryGetDigest(algorithm, out string digest))
+        {
+            return string.Equals(digest, expected.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
         try
         {
             await using FileStream stream = new(
@@ -718,6 +773,7 @@ public static class FastDownloader
             int read;
             while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
             {
+                heartbeat?.Invoke();
                 hasher.AppendData(buffer, 0, read);
             }
             string actual = Convert.ToHexString(hasher.GetHashAndReset());
@@ -730,6 +786,61 @@ public static class FastDownloader
         catch
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// 一次流式写入/合并过程中顺带累计所需摘要：只有调用方显式要求了对应哈希算法才创建，
+    /// 分段合并完成或单连接写完后直接给出十六进制摘要，避免落盘后再整文件读一遍。
+    /// </summary>
+    private sealed class HashAccumulator : IDisposable
+    {
+        private readonly List<(HashAlgorithmName Algorithm, IncrementalHash Hash)> _pending = new(3);
+        private readonly Dictionary<HashAlgorithmName, string> _digests = new(3);
+
+        public HashAccumulator(FastDownloadItem item)
+        {
+            if (!string.IsNullOrWhiteSpace(item.Sha1))
+            {
+                _pending.Add((HashAlgorithmName.SHA1, IncrementalHash.CreateHash(HashAlgorithmName.SHA1)));
+            }
+            if (!string.IsNullOrWhiteSpace(item.Sha256))
+            {
+                _pending.Add((HashAlgorithmName.SHA256, IncrementalHash.CreateHash(HashAlgorithmName.SHA256)));
+            }
+            if (!string.IsNullOrWhiteSpace(item.Sha512))
+            {
+                _pending.Add((HashAlgorithmName.SHA512, IncrementalHash.CreateHash(HashAlgorithmName.SHA512)));
+            }
+        }
+
+        public void Append(byte[] buffer, int count)
+        {
+            if (count <= 0) return;
+            foreach (var (_, hash) in _pending) hash.AppendData(buffer, 0, count);
+        }
+
+        public bool TryGetDigest(HashAlgorithmName algorithm, out string digest)
+        {
+            if (!_digests.TryGetValue(algorithm, out string? value))
+            {
+                for (var i = 0; i < _pending.Count; i++)
+                {
+                    if (_pending[i].Algorithm != algorithm) continue;
+                    value = Convert.ToHexString(_pending[i].Hash.GetHashAndReset());
+                    _digests[algorithm] = value;
+                    break;
+                }
+            }
+
+            digest = value ?? string.Empty;
+            return value is not null;
+        }
+
+        public void Dispose()
+        {
+            foreach (var (_, hash) in _pending) hash.Dispose();
+            _pending.Clear();
         }
     }
 
@@ -773,49 +884,74 @@ public static class FastDownloader
         }
     }
 
-    /// <summary>单次尝试的超时计时器：暂停期间不累计耗时，恢复后继续使用剩余预算。</summary>
+    /// <summary>
+    /// 单次尝试的超时计时器：暂停期间不累计总耗时与空闲时间，恢复后继续使用剩余预算；
+    /// 另带空闲看门狗：超过 <c>idleTimeout</c> 没有任何新字节（未暂停）就取消本次尝试，让上层断点重试或换源。
+    /// </summary>
     private sealed class PauseAwareAttemptTimeout : IDisposable
     {
         private readonly CancellationTokenSource _cts;
         private readonly PauseGate _pauseGate;
         private readonly Timer _timer;
+        private readonly long _idleTimeoutMs;
         private long _lastTicks;
+        private long _lastProgressTicks;
         private long _remainingMs;
         private int _disposed;
 
-        public PauseAwareAttemptTimeout(CancellationTokenSource cts, PauseGate pauseGate, TimeSpan timeout)
+        public PauseAwareAttemptTimeout(CancellationTokenSource cts, PauseGate pauseGate, TimeSpan timeout, TimeSpan? idleTimeout)
         {
             _cts = cts;
             _pauseGate = pauseGate;
             _remainingMs = Math.Max(1L, (long)timeout.TotalMilliseconds);
+            _idleTimeoutMs = idleTimeout is { } idle && idle > TimeSpan.Zero ? (long)idle.TotalMilliseconds : 0;
             _lastTicks = Environment.TickCount64;
-            int interval = (int)Math.Clamp(_remainingMs / 4, 25, 5000);
+            _lastProgressTicks = _lastTicks;
+            long tickBase = _idleTimeoutMs > 0 ? Math.Min(_remainingMs, _idleTimeoutMs) : _remainingMs;
+            int interval = (int)Math.Clamp(tickBase / 4, 25, 1000);
             _timer = new Timer(_ => Tick(), null, interval, interval);
         }
+
+        public void NotifyProgress() => Interlocked.Exchange(ref _lastProgressTicks, Environment.TickCount64);
 
         private void Tick()
         {
             if (Volatile.Read(ref _disposed) != 0) return;
             long now = Environment.TickCount64;
             long last = Interlocked.Exchange(ref _lastTicks, now);
-            // 暂停期间把计时基准不断顺延，本次暂停不消耗任何超时预算。
-            if (_pauseGate.IsPaused) return;
+            // 暂停期间把计时基准不断顺延：本次暂停不消耗任何超时预算，也不计入空闲。
+            if (_pauseGate.IsPaused)
+            {
+                NotifyProgress();
+                return;
+            }
+
+            if (_idleTimeoutMs > 0 && now - Interlocked.Read(ref _lastProgressTicks) >= _idleTimeoutMs)
+            {
+                Cancel();
+                return;
+            }
 
             long remaining = Interlocked.Read(ref _remainingMs) - Math.Max(0, now - last);
             if (remaining <= 0)
             {
                 Interlocked.Exchange(ref _remainingMs, 0);
-                try
-                {
-                    _cts.Cancel();
-                }
-                catch (ObjectDisposedException)
-                {
-                }
+                Cancel();
                 return;
             }
 
             Interlocked.Exchange(ref _remainingMs, remaining);
+        }
+
+        private void Cancel()
+        {
+            try
+            {
+                _cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }
 
         public void Dispose()
