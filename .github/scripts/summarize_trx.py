@@ -2,6 +2,10 @@
 """汇总 dotnet test 的 TRX 结果，生成可读摘要并拦截空跑或失败。
 
 独立于 dotnet 测试退出码运行：编译失败时没有 TRX，也会把日志末尾写进注解。
+
+默认在测试失败 / 空跑 / 无 TRX 时返回非零，用来拦住宿主已经绿了但结果异常的情况。
+`--report-only` 用于「Run tests 已经失败」的场景：仍输出摘要与失败注解，
+但退出码恒为 0，避免同一个失败在汇总步骤里再被判红一次。
 """
 
 from __future__ import annotations
@@ -80,7 +84,13 @@ def main() -> int:
     parser.add_argument("--dir", required=True, type=pathlib.Path, help="TRX 所在目录")
     parser.add_argument("--title", required=True, help="报告标题（通常是测试套件名）")
     parser.add_argument("--log", type=pathlib.Path, help="原始控制台日志，缺 TRX 时取末尾用于诊断")
+    parser.add_argument(
+        "--report-only",
+        action="store_true",
+        help="只输出摘要与注解，始终返回 0；用于 Run tests 已经失败的场景，避免汇总步骤重复判红",
+    )
     args = parser.parse_args()
+    exit_code = 0 if args.report_only else 1
 
     trx_files = sorted(args.dir.glob("*.trx"))
     if not trx_files:
@@ -92,7 +102,7 @@ def main() -> int:
             f"{args.title} 无测试结果",
             tail or f"未找到 TRX：{args.dir}（可能编译失败或筛选条件未匹配任何测试）",
         )
-        return 1
+        return exit_code
 
     total = executed = passed = failed = skipped = 0
     failures: list[tuple[str, str]] = []
@@ -101,7 +111,7 @@ def main() -> int:
             counters, current = parse_trx(trx)
         except ET.ParseError as error:
             fail_annotation(f"{args.title} 结果解析失败", f"{trx.name}: {error}")
-            return 1
+            return exit_code
         total += counters.get("total", 0)
         executed += counters.get("executed", 0)
         passed += counters.get("passed", 0)
@@ -125,7 +135,7 @@ def main() -> int:
         if executed == 0:
             summary = "没有用例实际执行" + (f"；{summary}" if summary else "")
         fail_annotation(f"{args.title} 测试失败", summary or f"failed={failed}, executed={executed}")
-        return 1
+        return exit_code
     return 0
 
 

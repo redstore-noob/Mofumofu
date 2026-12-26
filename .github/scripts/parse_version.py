@@ -47,10 +47,10 @@ def parse(tag: str) -> dict[str, str]:
     result = {
         "recognized": "false",
         "channel": "stable",
-        "prerelease": "false",
         "number": DEFAULT_NUMBER,
         "preview": "",
-        "prerelease": "",
+        # 布尔输出保持 "true"/"false" 字符串：release.yml 用 `steps.version.outputs.prerelease == 'true'` 判断预发布。
+        "prerelease": "false",
         "semver": "",
         "deb": DEFAULT_NUMBER,
         "rpm_release": "1",
@@ -91,7 +91,6 @@ def parse(tag: str) -> dict[str, str]:
     result["channel"] = "preview"
     result["prerelease"] = "true"
     result["preview"] = str(preview_number)
-    result["prerelease"] = suffix
     result["semver"] = f"{number}-{suffix}{build}"
     result["deb"] = f"{number}~{suffix}"
     result["rpm_release"] = f"0.{suffix}"

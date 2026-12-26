@@ -95,13 +95,16 @@ public class NekoTabControlTests
                     Assert.Equal(text, ColorOf(items[0].Foreground));
                     Assert.Equal(muted, ColorOf(items[1].Foreground));
 
+                    // 指示器宽度由过渡动画逼近目标值：PumpUntil 的条件是「误差 < 0.05px」，
+                    // 条件刚满足时动画可能还差 0.004~0.05px；下面断言的精度必须和等待窗口一致，
+                    // 否则会在毫秒级动画收尾阶段偶发失败（实测 52.9951 vs 53，精度 3 位）。
                     PumpUntil(
                         window,
                         () => Math.Abs(indicator.Width - items[0].Bounds.Width) < 0.05,
                         $"指示器没有落到初始选中项上：宽度 {indicator.Width}/{items[0].Bounds.Width}");
                     Shot(window, "neko-tabs-dark");
 
-                    Assert.Equal(items[0].Bounds.Width, indicator.Width, 3);
+                    Assert.Equal(items[0].Bounds.Width, indicator.Width, 1);
                     Assert.Equal(text, ColorOf(items[0].Foreground));
 
                     tabs.SelectedIndex = 3;

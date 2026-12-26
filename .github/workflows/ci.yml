@@ -1,7 +1,11 @@
 name: CI
 
 # push / PR 走日常门禁：核心逻辑、Windows 原生库、Windows 插件与关键 UI 交互硬阻塞；
-# 跨平台原生库 / Linux/macOS 插件矩阵日常软阻塞（测试与报告照跑，失败不卡流程），发版自动恢复硬门禁。
+# Linux 原生库 / Linux 插件矩阵日常软阻塞（测试与报告照跑，失败不卡流程），发版自动恢复硬门禁。
+# macOS 托管 runner 容量紧张：排队超过 15 分钟没拿到 runner 的 job 会被 GitHub 取消，而「未拿到 runner 被取消」
+# 无法被 soft 门禁软化，仍会把整个 run 判失败。所以 macOS 用例移出 push/PR 日常门禁，日常信号交给独立的
+# macOS Nightly 工作流；本工作流只在发版（Release Build 通过 workflow_call 传 full_ui=true）与手动触发时跑。
+# 直接 push tag 触发的 CI 也不再重复跑 macOS：同一提交的 Release 会复用本工作流做硬门禁，少排两份 macOS 抢 runner。
 # 纯文档/图片改动跳过整套测试；发版通过 workflow_call 传入 full_ui=true，不受 paths-ignore 影响。
 on:
   push:
@@ -70,7 +74,8 @@ jobs:
             # 插件相关用例在下面的 plugins 矩阵里按三平台分别跑（需要 bubblewrap / sandbox-exec）。
             filter: 'Category!=UI&Category!=Native&FullyQualifiedName!~Plugin'
             soft: false
-          # SeedMap 原生库由仓库 C 源码在各系统现场构建；Linux/macOS 日常软门禁，发版硬门禁。
+          # SeedMap 原生库由仓库 C 源码在各系统现场构建；Linux 日常软门禁，Windows 硬门禁。
+          # macOS 单独成 job（见下方 launcher-native-macos），只在发版/手动触发与 macOS Nightly 工作流里跑。
           - suite: launcher-native-linux
             os: ubuntu-latest
             python: python3
@@ -83,12 +88,6 @@ jobs:
             project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj
             filter: 'Category=Native'
             soft: false
-          - suite: launcher-native-macos
-            os: macos-latest
-            python: python3
-            project: tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj
-            filter: 'Category=Native'
-            soft: true
     continue-on-error: ${{ matrix.soft && !inputs.full_ui && !startsWith(github.ref, 'refs/tags/') }}
     steps:
       - uses: actions/checkout@v4
@@ -120,6 +119,7 @@ jobs:
           --dir "TestResults/${{ matrix.suite }}"
           --title ".NET ${{ matrix.suite }}"
           --log test-output.log
+          ${{ steps.test.outcome == 'failure' && '--report-only' || '' }}
       - name: Upload test results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -127,6 +127,57 @@ jobs:
           name: ${{ matrix.suite }}-test-results
           path: |
             TestResults/${{ matrix.suite }}/*.trx
+            test-output.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  # macOS 原生库用例：不随 push/PR 跑（runner 排队易被取消并拖红整个 run）。
+  # 发版（Release 调用的 full_ui=true）为硬门禁；手动触发且未开 full_ui 时按软门禁处理（照跑并出报告，失败不卡流程）。
+  # tag 直接触发的 CI 不跑这两个 macOS job：同提交的 Release verify 会跑，避免一次发版排 4 个 macOS job 抢 runner。
+  launcher-native-macos:
+    name: .NET launcher-native-macos
+    if: ${{ inputs.full_ui == true || github.event_name == 'workflow_dispatch' }}
+    runs-on: macos-latest
+    timeout-minutes: 35
+    continue-on-error: ${{ !inputs.full_ui && !startsWith(github.ref, 'refs/tags/') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Restore NuGet cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'Mofumofu.slnx') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Run tests
+        id: test
+        shell: bash
+        run: |
+          set -o pipefail
+          dotnet test "tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj" -c Release \
+            --filter "Category=Native" \
+            --logger "console;verbosity=normal" \
+            --logger "trx;LogFileName=launcher-native-macos-tests.trx" \
+            --results-directory "${{ github.workspace }}/TestResults/launcher-native-macos" \
+            2>&1 | tee test-output.log
+      - name: Summarize test results
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: >-
+          python3 .github/scripts/summarize_trx.py
+          --dir "TestResults/launcher-native-macos"
+          --title ".NET launcher-native-macos"
+          --log test-output.log
+          ${{ steps.test.outcome == 'failure' && '--report-only' || '' }}
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-native-macos-test-results
+          path: |
+            TestResults/launcher-native-macos/*.trx
             test-output.log
           if-no-files-found: warn
           retention-days: 7
@@ -173,12 +224,8 @@ jobs:
             worker_exe: Mofumofu.PluginHost.exe
             python: python
             soft: false
-          - os: macos-latest
-            rid: osx-x64
-            worker_exe: Mofumofu.PluginHost
-            python: python3
-            soft: true
-    # 非 Windows 沙箱策略易受系统环境差异影响：日常照跑并上传报告但不阻断，发版/tag 强制通过。
+    # Linux 沙箱策略易受系统环境差异影响：日常照跑并上传报告但不阻断，发版/tag 强制通过。
+    # macOS 插件用例单独成 job（见下方 plugins-macos），日常只由 macOS Nightly 工作流覆盖。
     continue-on-error: ${{ matrix.soft && !inputs.full_ui && !startsWith(github.ref, 'refs/tags/') }}
     steps:
       - uses: actions/checkout@v4
@@ -219,6 +266,7 @@ jobs:
             exit 1
           fi
       - name: Run plugin tests (malicious + normal usage)
+        id: test
         shell: bash
         run: |
           set -o pipefail
@@ -236,11 +284,80 @@ jobs:
           --dir "TestResults/plugins"
           --title "Plugins ${{ matrix.os }}"
           --log plugin-test-output.log
+          ${{ steps.test.outcome == 'failure' && '--report-only' || '' }}
       - name: Upload plugin test results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: plugins-${{ matrix.os }}-test-results
+          path: |
+            TestResults/plugins/*.trx
+            plugin-test-output.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  # macOS 插件用例：与原生库用例同理，只在发版/手动触发时跑硬门禁，日常交给 macOS Nightly 工作流。
+  plugins-macos:
+    name: Plugins macos-latest
+    if: ${{ inputs.full_ui == true || github.event_name == 'workflow_dispatch' }}
+    runs-on: macos-latest
+    timeout-minutes: 40
+    continue-on-error: ${{ !inputs.full_ui && !startsWith(github.ref, 'refs/tags/') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Restore NuGet cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'Mofumofu.slnx') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Build sample plugin
+        shell: bash
+        run: dotnet build Mofumofu.Extension.MofuPulse/Mofumofu.Extension.MofuPulse.csproj -c Release --nologo
+      - name: Publish launcher and verify PluginHost layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet publish Mofumofu.Launcher/Mofumofu.Launcher.csproj -c Release -r osx-x64 \
+            -p:SelfContained=false -p:DebugType=embedded -o publish/check
+          dir="publish/check/PluginHost"
+          test -f "$dir/Mofumofu.PluginHost"
+          test -f "$dir/Mofumofu.PluginHost.dll"
+          test -f "$dir/Mofumofu.PluginHost.runtimeconfig.json"
+          test -f "$dir/Mofumofu.ExtensionAPI.dll"
+          test -f "$dir/Mofumofu.PluginProtocol.dll"
+          if [ -d "$dir/osx-x64" ]; then
+            echo "::error::PluginHost 目录里多套了 RID 子目录 osx-x64"
+            exit 1
+          fi
+      - name: Run plugin tests (malicious + normal usage)
+        id: test
+        shell: bash
+        run: |
+          set -o pipefail
+          dotnet test tests/Mofumofu.Launcher.Tests/Mofumofu.Launcher.Tests.csproj -c Release \
+            --filter "FullyQualifiedName~Plugin" \
+            --logger "console;verbosity=normal" \
+            --logger "trx;LogFileName=plugin-tests.trx" \
+            --results-directory "${{ github.workspace }}/TestResults/plugins" \
+            2>&1 | tee plugin-test-output.log
+      - name: Summarize test results
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: >-
+          python3 .github/scripts/summarize_trx.py
+          --dir "TestResults/plugins"
+          --title "Plugins macos-latest"
+          --log plugin-test-output.log
+          ${{ steps.test.outcome == 'failure' && '--report-only' || '' }}
+      - name: Upload plugin test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugins-macos-latest-test-results
           path: |
             TestResults/plugins/*.trx
             plugin-test-output.log
@@ -287,6 +404,7 @@ jobs:
           --dir TestResults/launcher-ui
           --title ".NET launcher-ui-windows"
           --log test-output.log
+          ${{ steps.test.outcome == 'failure' && '--report-only' || '' }}
       - name: Upload test results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -375,7 +493,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Setup Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
