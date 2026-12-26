@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using MofuCore.Worlds;
 using L = Mofumofu.Launcher.Localization.Localization;
@@ -78,6 +79,10 @@ public static class WorldDeletion
                 return new WorldDeleteResult(WorldDeleteStatus.OutsideSavesDirectory, directory);
             }
 
+            // 先摘除存档内部的重解析点（联接点 / 符号链接）本身，不跟随到目标，再删其余内容。
+            // 直接 Directory.Delete(recursive: true) 遇到内部联接点会先把其余文件删光再抛 UnauthorizedAccessException，
+            // 结果是返回 Failed、却已经把存档删空。先摘除链接本身可让删除完整成功，同时目标目录保持不动。
+            RemoveNestedReparsePoints(directory);
             Directory.Delete(directory, recursive: true);
             return new WorldDeleteResult(WorldDeleteStatus.Deleted, directory);
         }
@@ -175,6 +180,46 @@ public static class WorldDeletion
         directory = candidate;
         error = WorldDeleteStatus.Deleted;
         return true;
+    }
+
+    /// <summary>
+    /// 不跟随重解析点地遍历存档目录：遇到联接点 / 符号链接只删除链接本身（目录链接用非递归删除），
+    /// 绝不进入链接目标，避免删除动作被重定向到存档之外。
+    /// </summary>
+    private static void RemoveNestedReparsePoints(string directory)
+    {
+        Stack<string> pending = new();
+        pending.Push(directory);
+        while (pending.Count > 0)
+        {
+            string current = pending.Pop();
+            foreach (string entry in Directory.EnumerateFileSystemEntries(current, "*", SearchOption.TopDirectoryOnly))
+            {
+                FileAttributes attributes = File.GetAttributes(entry);
+                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    try
+                    {
+                        if ((attributes & FileAttributes.Directory) != 0)
+                        {
+                            Directory.Delete(entry, recursive: false);
+                        }
+                        else
+                        {
+                            File.Delete(entry);
+                        }
+                    }
+                    catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+                    {
+                        // 并发情形下链接已被其它程序移除：视为已摘除。
+                    }
+
+                    continue;
+                }
+
+                if ((attributes & FileAttributes.Directory) != 0) pending.Push(entry);
+            }
+        }
     }
 
     /// <summary>文件夹名必须是单个普通路径段：非空、无首尾空白、不含分隔符 / 冒号 / 空字符 / 非法字符，且不是 . 或 ..。</summary>
