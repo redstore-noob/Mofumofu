@@ -117,7 +117,7 @@ public static class HeadlessUi
         }
     }
 
-    private static void EnsureStarted()
+    internal static void EnsureStarted()
     {
         lock (Gate)
         {
@@ -154,6 +154,11 @@ public static class HeadlessUi
             .SetupWithoutStarting();
 
         Dispatcher.UIThread.RunJobs();
+
+        // 关键顺序：先把所有「静态字段缓存 AvaloniaObject」的类型在本 UI 线程上初始化完，再放行测试。
+        // 否则后台线程（插件宿主请求等）可能抢先触发静态构造，把 Geometry/Brush 的归属线程钉在别的线程上，
+        // 之后本线程渲染时就会抛 The calling thread cannot access this object because a different thread owns it.
+        ThreadAffineStatics.WarmUp();
         Ready.Set();
 
         // 空闲时也要持续泵 UI Dispatcher：HeadlessUi 启动后 Avalonia.Application.Current 一直存在，

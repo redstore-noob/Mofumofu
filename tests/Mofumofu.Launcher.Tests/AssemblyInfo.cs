@@ -1,5 +1,8 @@
 using Xunit;
 
+// 在 xUnit 执行任何测试之前启动无头 UI 线程并预热线程亲和的静态缓存（见 HeadlessTestFramework）。
+[assembly: TestFramework("Mofumofu.Launcher.Tests.HeadlessTestFramework", "Mofumofu.Launcher.Tests")]
+
 // 启动器测试大量共享进程级静态状态：YamlRead.DataRoot、LocalSettings.Current、ThemeManager、
 // Localization、PluginManager、Avalonia 无头应用等。它们分散在几十个测试类里，很多类并没有加入
 // [Collection("AgentSettings")]，默认会按 collection 并行执行，于是出现这类顺序相关抖动：
