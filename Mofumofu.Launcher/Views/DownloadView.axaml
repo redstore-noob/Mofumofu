@@ -1041,17 +1041,13 @@
                     </Grid>
                 </neko:NekoCard>
                 <neko:NekoCard x:Name="MinecraftInstallPanel" IsVisible="False"
-                                         Padding="18,16"
+                                         Padding="22,18"
+                                         HorizontalAlignment="Stretch"
+                                         VerticalAlignment="Stretch"
                                          CornerRadius="{DynamicResource ShapeCard}">
-                    <Grid>
-                        <Grid MaxWidth="1120"
-                              HorizontalAlignment="Stretch">
-                            <Border Grid.Row="0" CornerRadius="{DynamicResource ShapeCard}" Padding="20,16"
-                                    Background="{DynamicResource NekoCardBrush}"
-                                    BorderBrush="{DynamicResource NekoBorderBrush}"
-                                    BorderThickness="1">
-                                <Grid RowDefinitions="*,Auto,Auto" RowSpacing="14">
-                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="18"
+                    <!-- 单层卡片直接铺满详情页内容区：不再套 MaxWidth 居中的内层卡片。 -->
+                    <Grid RowDefinitions="*,Auto,Auto" RowSpacing="16">
+                                    <Grid Grid.Row="0" ColumnDefinitions="Auto,*" ColumnSpacing="24"
                                           VerticalAlignment="Stretch">
                                         <Grid RowDefinitions="Auto,*" RowSpacing="6"
                                               VerticalAlignment="Stretch">
@@ -1172,9 +1168,6 @@
                                         <TextBlock x:Name="MinecraftInstallStatus" Classes="caption"
                                                    TextWrapping="Wrap" />
                                     </StackPanel>
-                                </Grid>
-                            </Border>
-                        </Grid>
                     </Grid>
                 </neko:NekoCard>
             </Grid>
