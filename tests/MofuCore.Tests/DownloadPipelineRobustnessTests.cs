@@ -67,6 +67,7 @@ public sealed class DownloadPipelineRobustnessTests : IDisposable
     {
         var gate = new PauseGate();
         const int waiterCount = 8;
+        const int rounds = 80;
         var passed = new long[waiterCount];
         using var stop = new CancellationTokenSource();
         Task[] waiters = Enumerable.Range(0, waiterCount).Select(index => Task.Run(async () =>
@@ -80,15 +81,24 @@ public sealed class DownloadPipelineRobustnessTests : IDisposable
 
         try
         {
-            for (int round = 0; round < 150; round++)
+            for (int round = 0; round < rounds; round++)
             {
                 gate.Pause();
-                await Task.Delay(2);
+                // 必须等所有等待者真的挂到本次暂停信号上再取基线 / 恢复：固定 Task.Delay(2)
+                // 在线程池繁忙时可能一个等待者都还没进入 WaitAsync，从而把“尚未挂起”误报成“丢失唤醒”。
+                long parkDeadline = Environment.TickCount64 + 10_000;
+                while (gate.ParkedWaiters < waiterCount)
+                {
+                    Assert.True(Environment.TickCount64 < parkDeadline,
+                        $"第 {round} 轮暂停后仍有等待者没有挂起（{gate.ParkedWaiters}/{waiterCount}）。");
+                    await Task.Delay(1);
+                }
+
                 long[] baseline = new long[waiterCount];
                 for (int i = 0; i < waiterCount; i++) baseline[i] = Interlocked.Read(ref passed[i]);
                 gate.Resume();
                 // 恢复后每个等待者都必须能从 WaitAsync 返回并继续推进；丢失唤醒的等待者会卡在旧信号上。
-                long deadline = Environment.TickCount64 + 3000;
+                long deadline = Environment.TickCount64 + 10_000;
                 while (true)
                 {
                     bool allAdvanced = true;

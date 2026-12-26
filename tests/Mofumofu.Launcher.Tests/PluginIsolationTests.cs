@@ -365,9 +365,16 @@ public sealed class PluginIsolationTests : IDisposable
         PluginRuntime runtime = WaitFor("hardcrash", r => r.State == PluginRuntimeState.Error, 25);
         Assert.Equal(PluginRuntimeState.Error, runtime.State);
 
-        // 错误报告要过几秒才会克隆出那份残留映像，它一出现就会锁住工作进程产物。
+        // 错误报告可能在崩溃几秒后才克隆出残留映像；先观察完整窗口让它暴露，再在有限时间内等待
+        // 工作进程树 / 残留映像真正退出并释放产物锁（有界重试，不把偶发的释放延迟当成永久占用）。
         Thread.Sleep(6000);
-        Assert.False(WorkerPayloadIsLocked(), "崩溃后工作进程产物仍被残留进程锁住");
+        long deadline = Environment.TickCount64 + 10_000;
+        while (WorkerPayloadIsLocked() && Environment.TickCount64 < deadline)
+        {
+            Thread.Sleep(100);
+        }
+
+        Assert.False(WorkerPayloadIsLocked(), "崩溃后工作进程产物仍被残留进程锁住（残留工作进程数：" + CountWorkers() + "）");
     }
 
     [Fact]

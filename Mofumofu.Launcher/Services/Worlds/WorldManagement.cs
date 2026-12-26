@@ -337,13 +337,23 @@ public static class WorldManagement
     {
         string raw = (name ?? string.Empty).Trim();
         if (raw.Length == 0) return string.Empty;
-        char[] invalid = Path.GetInvalidFileNameChars();
-        string cleaned = string.Concat(raw.Select(character => invalid.Contains(character) ? '_' : character)).Trim().TrimEnd('.', ' ');
+        string cleaned = string.Concat(raw.Select(character => IsInvalidFileNameChar(character) ? '_' : character)).Trim().TrimEnd('.', ' ');
         if (cleaned is "." or "..") return string.Empty;
         // Windows 设备名（CON、NUL、COM1…）不能作为文件夹名：加下划线前缀，避免导入或导出时创建失败。
         string stem = cleaned.Split('.')[0].TrimEnd();
         return IsReservedDeviceName(stem) ? "_" + cleaned : cleaned;
     }
+
+    // 存档内容要在 Windows / Linux / macOS 之间复制：Path.GetInvalidFileNameChars() 在 Unix 上只有 '/' 和 NUL，
+    // 不会拒绝 * ? < > | " 等 Windows 非法字符；这里显式按所有目标平台的并集拒绝，避免解压出在 Windows 上
+    // 无法打开 / 会被资源管理器改名的条目（也防止只存在于 Unix 的 * 等名称绕过安全检查）。
+    private const string WindowsInvalidFileNameChars = "<>:\"/\\|?*";
+
+    private static bool IsInvalidFileNameChar(char character) =>
+        character < 0x20
+        || character == 0x7F
+        || WindowsInvalidFileNameChars.IndexOf(character) >= 0
+        || Array.IndexOf(Path.GetInvalidFileNameChars(), character) >= 0;
 
     private static bool IsReservedDeviceName(string name)
     {
@@ -492,7 +502,7 @@ public static class WorldManagement
                 if (segments.Any(segment => segment.Length == 0
                         || segment.EndsWith('.')
                         || segment.EndsWith(' ')
-                        || segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                        || segment.Any(IsInvalidFileNameChar)
                         || IsReservedDeviceName(segment.Split('.')[0].TrimEnd())))
                 {
                     throw new WorldImportException(L.T("Instances.Worlds.Import.UnsafeName",
@@ -590,7 +600,7 @@ public static class WorldManagement
                 using (Stream input = item.Entry.Open())
                 using (FileStream output = new(item.FullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
-                    entryWritten = CopyEntryWithBudget(input, output, item.Entry, limits, writtenTotal);
+                    entryWritten = CopyEntryWithBudget(input, output, item.Entry.FullName, limits, writtenTotal);
                 }
 
                 writtenTotal += entryWritten;
@@ -636,10 +646,11 @@ public static class WorldManagement
         return (decimal)uncompressedBytes > (decimal)compressedBytes * maxRatio;
     }
 
-    private static long CopyEntryWithBudget(
+    /// <summary>测试接缝：按实际读出字节执行流式预算（生产路径由 <see cref="ExtractZipSafely"/> 调用）。</summary>
+    internal static long CopyEntryWithBudget(
         Stream input,
         Stream output,
-        ZipArchiveEntry entry,
+        string entryName,
         WorldImportLimits limits,
         long writtenBefore)
     {
@@ -654,7 +665,7 @@ public static class WorldManagement
             {
                 throw new WorldImportException(L.T("Instances.Worlds.Import.EntryTooLarge",
                     "ZIP 条目「{0}」解压后过大（{1} 字节，上限 {2} 字节），已拒绝导入（疑似压缩炸弹）",
-                    entry.FullName, entryBytes, limits.MaxEntryUncompressedBytes));
+                    entryName, entryBytes, limits.MaxEntryUncompressedBytes));
             }
 
             if (totalAfter > limits.MaxTotalUncompressedBytes)

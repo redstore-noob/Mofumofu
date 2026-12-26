@@ -167,6 +167,9 @@ public sealed class Round3ShellWebTests
             WebAssetResponseProbe(result => Assert.Equal(403, result.StatusCode), "https://mofumofu.local/%00", dir);
             WebAssetResponseProbe(result => Assert.Equal(403, result.StatusCode), "https://mofumofu.local/skin/%00.html", dir);
             WebAssetResponseProbe(result => Assert.Equal(403, result.StatusCode), "https://mofumofu.local/C:/Windows/win.ini", dir);
+            WebAssetResponseProbe(result => Assert.Equal(403, result.StatusCode), "https://mofumofu.local/c:/Windows/win.ini", dir);
+            WebAssetResponseProbe(result => Assert.Equal(403, result.StatusCode), "https://mofumofu.local/C:%5cWindows%5cwin.ini", dir);
+            WebAssetResponseProbe(result => Assert.Equal(403, result.StatusCode), "https://mofumofu.local/%43%3a/Windows/win.ini", dir);
         }
         finally
         {

@@ -3,6 +3,7 @@ using System.Collections;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.Loader;
 using Mofumofu.ExtensionAPI;
 using Mofumofu.Launcher.Services.Plugins;
 using Mofumofu.PluginProtocol;
@@ -21,7 +22,11 @@ public sealed class Round3PluginWorkspaceTests
     {
         string path = Path.Combine(AppContext.BaseDirectory, "PluginHost", "Mofumofu.PluginHost.dll");
         Assert.True(File.Exists(path), "缺少插件工作进程程序集：" + path);
-        return Assembly.LoadFrom(path);
+        // 不能 Assembly.LoadFrom(path)：本测试进程加载后会把共享的 PluginHost 产物一直映射住（Windows 上
+        // 对它的写打开 / FileShare.None 探测全部失败），干扰 PluginIsolationTests 的崩溃后产物锁检查，
+        // 也会让同进程后面的 dotnet build 复制产物失败。从内存加载字节不占用文件锁。
+        using MemoryStream image = new(File.ReadAllBytes(path));
+        return AssemblyLoadContext.Default.LoadFromStream(image);
     });
 
     private static Type WorkerType => PluginHostAssembly.Value.GetType("Mofumofu.PluginHost.PluginWorker", throwOnError: true)!;

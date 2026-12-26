@@ -82,7 +82,12 @@ public static class LauncherRewindService
                 if (snapshot is not null) result.Add(snapshot with { Id = id });
             }
 
-            result.Sort((left, right) => right.CreatedAt.CompareTo(left.CreatedAt));
+            // 创建时间相同的快照（粗粒度时钟 / 极快连续创建）再按 id 倒序，保证列表顺序与保留策略稳定。
+            result.Sort((left, right) =>
+            {
+                int byTime = right.CreatedAt.CompareTo(left.CreatedAt);
+                return byTime != 0 ? byTime : string.CompareOrdinal(right.Id, left.Id);
+            });
             return result;
         }
         catch
@@ -103,8 +108,20 @@ public static class LauncherRewindService
                 try
                 {
                     CleanupTombstones();
-                    string id = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
-                    string snapshotDirectory = Path.Combine(RootDirectory, id);
+                    // 时间戳 id 在同一毫秒内连续创建两份快照时会撞名（例如 Rollback 立即补一份 before-rollback 安全快照）：
+                    // 撞名会让后一份覆盖前一份的 payload，回滚目标在回滚前就被改写成当前状态。这里在进程锁 / Gate 内
+                    // 确保 id 对现有快照目录唯一（撞名时把时间戳顺延 1ms）。
+                    DateTime stamp = DateTime.Now;
+                    string id;
+                    string snapshotDirectory;
+                    while (true)
+                    {
+                        id = stamp.ToString("yyyyMMdd-HHmmss-fff");
+                        snapshotDirectory = Path.Combine(RootDirectory, id);
+                        if (!Directory.Exists(snapshotDirectory)) break;
+                        stamp = stamp.AddMilliseconds(1);
+                    }
+
                     string payload = Path.Combine(snapshotDirectory, "payload");
                     Directory.CreateDirectory(payload);
 
@@ -121,7 +138,7 @@ public static class LauncherRewindService
                     }
 
                     var snapshot = new LauncherRewindSnapshot(
-                        id, DateTime.Now, string.IsNullOrWhiteSpace(reason) ? "manual" : reason.Trim(), fileCount, totalBytes);
+                        id, stamp, string.IsNullOrWhiteSpace(reason) ? "manual" : reason.Trim(), fileCount, totalBytes);
 
                     WriteManifest(snapshotDirectory, snapshot);
                     Prune(preserveId);

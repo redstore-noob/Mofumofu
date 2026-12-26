@@ -145,6 +145,9 @@ public static class WebViewAssets
         }
 
         relative = relative.TrimStart('/');
+        // Windows 盘符路径（C:/...、C:\...）在 Unix 上 Path.IsPathRooted 返回 false，会被当成相对路径继续查找并变成 404；
+        // 按 Windows 语义它是绝对路径，必须在所有平台统一 403 拒绝（含 URL 编码后的 %43%3a / %5c）。
+        if (relative.Length >= 2 && char.IsAsciiLetter(relative[0]) && relative[1] == ':') return Forbidden();
         // URL 解码后再校验：拒绝含 .. 段的相对路径，避免解码后才出现的目录穿越。
         if (Array.IndexOf(relative.Replace('\\', '/').Split('/'), "..") >= 0) return Forbidden();
         if (string.IsNullOrEmpty(relative)) relative = "index.html";

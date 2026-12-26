@@ -356,11 +356,63 @@ public sealed class Round2WorldHardeningTests : IDisposable
         AssertOnlyExistingSaveUntouched(saves, existingWorld, markerPath, levelBefore, markerBefore);
     }
 
-    // ────────────────────────────── 6. 实际解压字节预算：stored 条目声明缩水（声明 100 字节，实际 1 MiB） ──────────────────────────────
+    // ────────────────────────────── 6. 实际解压字节预算：流式读出超过单条目 / 总量上限时立即中止并清理 ──────────────────────────────
 
+    [Fact]
+    public void StreamingBudgetEnforcesPerEntryAndTotalLimitsOnActualBytes()
+    {
+        byte[] payload = new byte[4096];
+        for (int i = 0; i < payload.Length; i++) payload[i] = (byte)(i * 31 + 7);
+
+        // 单条目预算：流实际给出 4096 字节、上限 4000 → 在写入本次超限块前抛 EntryTooLarge（已写字节不超过上限）。
+        WorldImportLimits entryLimits = new()
+        {
+            MaxEntryUncompressedBytes = 4000,
+            MaxTotalUncompressedBytes = 8L * 1024 * 1024,
+        };
+        using (MemoryStream input = new(payload))
+        using (MemoryStream output = new())
+        {
+            WorldImportException ex = Assert.Throws<WorldImportException>(() =>
+                WorldManagement.CopyEntryWithBudget(input, output, "payload.bin", entryLimits, writtenBefore: 0));
+            Assert.Equal(L.T("Instances.Worlds.Import.EntryTooLarge", EntryTooLargeFallback,
+                "payload.bin", (long)payload.Length, entryLimits.MaxEntryUncompressedBytes), ex.Message);
+            Assert.True(output.Length <= entryLimits.MaxEntryUncompressedBytes, "超限块不应写入输出");
+        }
+
+        // 总量预算：已有 999,001 字节，再读 1000 字节即越过 1,000,000 上限 → 在写入该块前按累计实际字节抛 TooLarge。
+        byte[] tail = new byte[1000];
+        WorldImportLimits totalLimits = new()
+        {
+            MaxEntryUncompressedBytes = 8L * 1024 * 1024,
+            MaxTotalUncompressedBytes = 1_000_000,
+        };
+        using (MemoryStream input = new(tail))
+        using (MemoryStream output = new())
+        {
+            WorldImportException ex = Assert.Throws<WorldImportException>(() =>
+                WorldManagement.CopyEntryWithBudget(input, output, "tail.bin", totalLimits, writtenBefore: 999_001));
+            Assert.Equal(L.T("Instances.Worlds.Import.TooLarge", TooLargeFallback,
+                1_000_001L, totalLimits.MaxTotalUncompressedBytes), ex.Message);
+            Assert.Equal(0L, output.Length);
+        }
+
+        // 未超限的同一流应完整写入并返回实际字节数。
+        using (MemoryStream input = new(payload))
+        using (MemoryStream output = new())
+        {
+            long written = WorldManagement.CopyEntryWithBudget(input, output, "payload.bin", totalLimits, writtenBefore: 0);
+            Assert.Equal(payload.Length, written);
+            Assert.Equal(payload, output.ToArray());
+        }
+    }
+
+    // Windows/.NET 对缩水声明的 stored 条目会读出超过声明值的实际字节，必须由第二遍实际字节记账拦截。
+    // Linux 实现按声明长度截断，无法在本地复现该读取行为；跨平台的字节记账语义由上面的流式 helper 测试直接覆盖。
     [Fact]
     public void ImportZipStreamingBudgetCatchesStoredEntryWithUnderstatedDeclaredSize()
     {
+        if (!OperatingSystem.IsWindows()) return;
         string saves = CreateSavesWithExistingWorld("streaming", out string existingWorld, out string markerPath, out byte[] levelBefore, out byte[] markerBefore);
         string zipPath = Path.Combine(_root, "streaming", "understated.zip");
         byte[] payload = new byte[1024 * 1024];

@@ -168,6 +168,20 @@ public sealed class WorldLock : IDisposable
             return DarwinTryLock(stream, unlock: false);
         }
 
+        if (OperatingSystem.IsLinux())
+        {
+            if (TryLinuxOfdLock(stream, unlock: false, out bool conflict))
+            {
+                return true;
+            }
+
+            if (conflict)
+            {
+                return false;
+            }
+            // 内核 / 文件系统不支持 OFD 锁：退回传统 fcntl 字节范围锁（跨进程仍然有效）。
+        }
+
         try
         {
             stream.Lock(0, 1);
@@ -188,6 +202,11 @@ public sealed class WorldLock : IDisposable
         if (OperatingSystem.IsMacOS())
         {
             DarwinTryLock(stream, unlock: true);
+            return;
+        }
+
+        if (OperatingSystem.IsLinux() && TryLinuxOfdLock(stream, unlock: true, out _))
+        {
             return;
         }
 
@@ -220,6 +239,81 @@ public sealed class WorldLock : IDisposable
 
     [DllImport("libc", EntryPoint = "fcntl", SetLastError = true)]
     private static extern int DarwinFcntl(int fd, int cmd, ref DarwinFlock flock);
+
+    // Linux (x86_64 / arm64) struct flock 布局：short l_type; short l_whence; off_t l_start; off_t l_len; pid_t l_pid;
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LinuxFlock
+    {
+        public short Type;
+        public short Whence;
+        public long Start;
+        public long Length;
+        public int Pid;
+    }
+
+    private const int LinuxFOfdSetlk = 37;
+    private const short LinuxFUnlck = 2;
+    private const short LinuxFWrlck = 1;
+    private const short LinuxFSeekSet = 0;
+    private const int LinuxEagain = 11;
+    private const int LinuxEacces = 13;
+
+    [DllImport("libc", EntryPoint = "fcntl", SetLastError = true)]
+    private static extern int LinuxFcntl(int fd, int cmd, ref LinuxFlock flock);
+
+    /// <summary>
+    /// Linux 上优先使用 OFD 字节范围锁（F_OFD_SETLK）：锁属于打开的文件描述，而不是整个进程。
+    /// 传统 fcntl 锁在同一进程的不同句柄之间互不冲突，导致 Delete 的探针无法发现同进程另一个句柄持有的
+    /// 锁；OFD 锁既与本进程其它句柄冲突，也与游戏 / 其它进程的传统 fcntl 锁（F_SETLK）冲突。
+    /// 返回 false 且 conflict=true 表示确有冲突；返回 false 且 conflict=false 表示当前内核 / 文件系统
+    /// 不支持 OFD 锁，调用方应退回传统 fcntl 锁。
+    /// </summary>
+    private static bool TryLinuxOfdLock(FileStream stream, bool unlock, out bool conflict)
+    {
+        conflict = false;
+        bool added = false;
+        try
+        {
+            stream.SafeFileHandle.DangerousAddRef(ref added);
+            int fd = (int)stream.SafeFileHandle.DangerousGetHandle();
+            LinuxFlock flock = new()
+            {
+                Type = unlock ? LinuxFUnlck : LinuxFWrlck,
+                Whence = LinuxFSeekSet,
+                Start = 0,
+                Length = 1,
+                Pid = 0,
+            };
+            if (LinuxFcntl(fd, LinuxFOfdSetlk, ref flock) == 0)
+            {
+                return true;
+            }
+
+            int errno = Marshal.GetLastPInvokeError();
+            if (!unlock && (errno == LinuxEagain || errno == LinuxEacces))
+            {
+                conflict = true;
+            }
+
+            return false;
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or PlatformNotSupportedException)
+        {
+            return false;
+        }
+        catch (IOException)
+        {
+            conflict = !unlock;
+            return false;
+        }
+        finally
+        {
+            if (added)
+            {
+                stream.SafeFileHandle.DangerousRelease();
+            }
+        }
+    }
 
     /// <summary>macOS 上对 session.lock 加 / 解整个字节范围的写锁；失败返回 false（被其他进程持有）。</summary>
     private static bool DarwinTryLock(FileStream stream, bool unlock)

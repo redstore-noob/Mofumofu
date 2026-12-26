@@ -1804,9 +1804,13 @@ public static class LogAnalysis
 
         try
         {
-            string candidate = Path.GetFullPath(Path.IsPathRooted(relativePath)
-                ? relativePath
-                : Path.Combine(directory ?? string.Empty, relativePath));
+            // 日志里的崩溃报告路径由 Windows 版游戏写出（crash-reports\xxx.txt）；Non-Windows 上
+            // 反斜杠不是目录分隔符，直接 Path.Combine 会把它当成文件名的一部分而找不到报告。
+            // 统一规范成当前平台的分隔符后再解析；越界校验仍由下面的 IsPathWithin 负责。
+            string normalizedPath = relativePath.Replace('\\', Path.DirectorySeparatorChar);
+            string candidate = Path.GetFullPath(Path.IsPathRooted(normalizedPath)
+                ? normalizedPath
+                : Path.Combine(directory ?? string.Empty, normalizedPath));
 
             if (!IsPathWithin(candidate, directory) &&
                 !IsPathWithin(candidate, crashReportsDirectory))

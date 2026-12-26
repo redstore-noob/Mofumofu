@@ -14,6 +14,11 @@ public sealed class PauseGate
     private TaskCompletionSource _resume = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private volatile bool _paused;
 
+    /// <summary>当前真正挂在本次暂停信号上的等待者数量（诊断 / 测试可观察量；计数在 _gate 内增加、await 结束后减少）。</summary>
+    private int _parkedWaiters;
+
+    internal int ParkedWaiters => Volatile.Read(ref _parkedWaiters);
+
     public event Action? StateChanged;
 
     public bool IsPaused => _paused;
@@ -55,9 +60,17 @@ public sealed class PauseGate
             {
                 if (!_paused) return;
                 signal = _resume.Task;
+                Interlocked.Increment(ref _parkedWaiters);
             }
 
-            await signal.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await signal.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _parkedWaiters);
+            }
         }
     }
 }

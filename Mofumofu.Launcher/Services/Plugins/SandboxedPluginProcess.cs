@@ -153,12 +153,18 @@ internal sealed class SandboxedPluginProcess : IPluginWorkerProcess
 
         Terminate();
         try { PipeStream.Dispose(); } catch { }
-        try { Process.Dispose(); } catch { }
         if (_job != IntPtr.Zero)
         {
+            // TerminateJobObject 是异步完成的：等 Job 变为已信号（活动进程数为 0）再关闭句柄，
+            // 确保工作进程及其子孙 / 残留的崩溃报告克隆体真正退出、释放对工作进程产物的文件锁后才返回。
+            // 超时仍然兜底关闭，不无限阻塞卸载 / 测试清理。
+            try { WaitForSingleObject(_job, 5000); } catch { }
             CloseHandle(_job);
             _job = IntPtr.Zero;
         }
+
+        try { Process.WaitForExit(5000); } catch { }
+        try { Process.Dispose(); } catch { }
 
         if (_denyEntries.Count > 0) RemovePrivacyDenyList(_restrictedSid, _denyEntries);
     }

@@ -144,7 +144,12 @@ public class ServerManage
             }
             result.Add(config);
         }
-        result.Sort((left, right) => string.CompareOrdinal(left.Name, right.Name));
+        // 目录枚举顺序依赖文件系统（ext4 等不保证稳定）；同名服务器再按 Id 排序，保证结果确定。
+        result.Sort((left, right) =>
+        {
+            int byName = string.CompareOrdinal(left.Name, right.Name);
+            return byName != 0 ? byName : string.CompareOrdinal(left.Id, right.Id);
+        });
         return result;
     }
 
