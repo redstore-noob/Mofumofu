@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -216,6 +218,19 @@ public class ViewSmokeTests
 
             Assert.NotEmpty(wizard.GetVisualDescendants().OfType<Control>());
             wizard.Close();
+            Dispatcher.UIThread.RunJobs();
+
+            // NekoWindow 默认开启退出动画：Close() 会先被 OnClosing 取消，约 180ms 后才由异步续体真正关闭窗口。
+            // 旧用例只泵一次 Dispatcher 就结束，向导仍处于关闭动画中，关闭续体会在后续用例（例如紧跟着的
+            // CodeEditor 聚焦断言）执行期间落地，抢走焦点/活动窗口造成顺序相关的偶发失败。
+            // 这里泵 Dispatcher 直到窗口真正关掉，既让「能关闭」的断言名副其实，也不把异步收尾泄漏给下一个用例。
+            var closeWatch = Stopwatch.StartNew();
+            while (wizard.IsVisible && closeWatch.ElapsedMilliseconds < 5000)
+            {
+                Dispatcher.UIThread.RunJobs();
+                Thread.Sleep(15);
+            }
+            Assert.False(wizard.IsVisible, "首次向导应在退出动画结束后真正关闭");
             Dispatcher.UIThread.RunJobs();
         });
     }
