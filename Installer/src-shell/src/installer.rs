@@ -531,19 +531,7 @@ pub fn uninstall(root: &Path, on_progress: &mut dyn FnMut(ProgressPayload)) -> I
     };
 
     on_progress(ProgressPayload {
-        percent: 20,
-        message: "删除快捷方式…".into(),
-    });
-    remove_shortcuts();
-
-    on_progress(ProgressPayload {
-        percent: 35,
-        message: "移除卸载信息…".into(),
-    });
-    remove_uninstall_entry();
-
-    on_progress(ProgressPayload {
-        percent: 50,
+        percent: 30,
         message: "删除程序文件…".into(),
     });
     let mut locked = Vec::new();
@@ -566,12 +554,27 @@ pub fn uninstall(root: &Path, on_progress: &mut dyn FnMut(ProgressPayload)) -> I
     }
 
     if !locked.is_empty() {
+        // 程序文件没删干净时不能先把快捷方式和「应用和功能」条目删掉：否则用户
+        // 关掉启动器后无处重试，只留下一个半卸载的目录。整趟卸载在文件删完之前
+        // 不改动系统集成。
         return fail(format!(
             "有 {} 个文件无法删除，请先关闭 Mofumofu 后重试：{}",
             locked.len(),
             locked.join("；")
         ));
     }
+
+    on_progress(ProgressPayload {
+        percent: 70,
+        message: "删除快捷方式…".into(),
+    });
+    remove_shortcuts();
+
+    on_progress(ProgressPayload {
+        percent: 78,
+        message: "移除卸载信息…".into(),
+    });
+    remove_uninstall_entry();
 
     let _ = std::fs::remove_file(manifest_path(root));
     prune_empty_dirs(root);

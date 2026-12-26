@@ -318,6 +318,16 @@ fn run_register_only(options: &CliOptions) -> i32 {
     0
 }
 
+/// 提权卸载子进程的命令行。目录必须按 MSVC 规则加引号：直接套双引号时，
+/// 末尾带反斜杠的目录会把右引号转义掉，整条命令行被拆坏（--wait-pid 被吞进 --dir）。
+fn uninstall_arguments(root: &std::path::Path, pid: u32) -> String {
+    format!(
+        "--uninstall --silent --dir {} --wait-pid {}",
+        installer::quote_arg(&root.display().to_string()),
+        pid
+    )
+}
+
 /// 卸载模式：「应用和功能」里的 UninstallString 不带参数，卸载程序就在安装目录里
 fn run_uninstall(options: &CliOptions) -> i32 {
     let root = match options.dir.clone() {
@@ -341,11 +351,7 @@ fn run_uninstall(options: &CliOptions) -> i32 {
     let need_admin = !installer::skip_elevation()
         && (installer::needs_elevation(&root) || installer::machine_uninstall_entry_exists());
     if need_admin && !installer::is_elevated() {
-        let arguments = format!(
-            "--uninstall --silent --dir \"{}\" --wait-pid {}",
-            root.display(),
-            std::process::id()
-        );
+        let arguments = uninstall_arguments(&root, std::process::id());
         return match installer::relaunch_elevated(&arguments, false) {
             Ok(()) => 0,
             Err(e) => {
@@ -386,6 +392,23 @@ mod tests {
         assert!(line.contains("--launch"));
         // 提权标记必须在最后：子进程靠它不再申请一次
         assert!(line.trim_end().ends_with("--elevated"));
+    }
+
+    #[test]
+    fn uninstall_arguments_quote_paths_with_trailing_backslashes() {
+        let line = uninstall_arguments(std::path::Path::new("C:\\Program Files\\Mofumofu\\"), 9876);
+        assert_eq!(
+            line,
+            "--uninstall --silent --dir \"C:\\Program Files\\Mofumofu\\\\\" --wait-pid 9876"
+        );
+        // The closing quote must stay a real quote so --wait-pid remains a separate argument.
+        assert!(line.ends_with("--wait-pid 9876"));
+
+        let plain = uninstall_arguments(std::path::Path::new("D:\\Mofumofu"), 42);
+        assert_eq!(
+            plain,
+            "--uninstall --silent --dir D:\\Mofumofu --wait-pid 42"
+        );
     }
 
     #[test]
