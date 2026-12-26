@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using MofuCore.Config;
 
 namespace Mofumofu.Launcher.Services.Rewind;
@@ -47,6 +48,18 @@ public static class LauncherRewindService
 
     private static readonly object Gate = new();
 
+    /// <summary>跨进程互斥锁文件名：同一份启动器数据可能被多个启动器实例同时操作（便携版双开 / 调试实例）。</summary>
+    private const string LockFileName = ".rewind.lock";
+
+    /// <summary>等待其它启动器实例释放快照锁的最长时间。</summary>
+    private static readonly TimeSpan ProcessLockTimeout = TimeSpan.FromSeconds(12);
+
+    /// <summary>待删除快照的墓碑前缀：'~' 不在合法快照 id 字符集里，ListSnapshots 会忽略这些目录。</summary>
+    private const string TombstonePrefix = "~deleting-";
+
+    private static FileStream? _processLock;
+    private static int _processLockDepth;
+
     /// <summary>启动器数据根（Mofumofu 目录的上一级）。</summary>
     private static string LauncherRoot => Path.Combine(YamlRead.DataRoot, YamlRead.DataDirectoryName);
 
@@ -84,35 +97,44 @@ public static class LauncherRewindService
     {
         lock (Gate)
         {
+            if (!EnterProcessLock(out _)) return null;
             try
             {
-                string id = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
-                string snapshotDirectory = Path.Combine(RootDirectory, id);
-                string payload = Path.Combine(snapshotDirectory, "payload");
-                Directory.CreateDirectory(payload);
-
-                int fileCount = 0;
-                long totalBytes = 0;
-                foreach (string relative in EnumerateTrackedFiles())
+                try
                 {
-                    string source = Path.Combine(LauncherRoot, relative);
-                    string destination = Path.Combine(payload, relative);
-                    Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                    File.Copy(source, destination, true);
-                    fileCount++;
-                    totalBytes += new FileInfo(destination).Length;
+                    CleanupTombstones();
+                    string id = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
+                    string snapshotDirectory = Path.Combine(RootDirectory, id);
+                    string payload = Path.Combine(snapshotDirectory, "payload");
+                    Directory.CreateDirectory(payload);
+
+                    int fileCount = 0;
+                    long totalBytes = 0;
+                    foreach (string relative in EnumerateTrackedFiles())
+                    {
+                        string source = Path.Combine(LauncherRoot, relative);
+                        string destination = Path.Combine(payload, relative);
+                        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                        File.Copy(source, destination, true);
+                        fileCount++;
+                        totalBytes += new FileInfo(destination).Length;
+                    }
+
+                    var snapshot = new LauncherRewindSnapshot(
+                        id, DateTime.Now, string.IsNullOrWhiteSpace(reason) ? "manual" : reason.Trim(), fileCount, totalBytes);
+
+                    WriteManifest(snapshotDirectory, snapshot);
+                    Prune(preserveId);
+                    return snapshot;
                 }
-
-                var snapshot = new LauncherRewindSnapshot(
-                    id, DateTime.Now, string.IsNullOrWhiteSpace(reason) ? "manual" : reason.Trim(), fileCount, totalBytes);
-
-                WriteManifest(snapshotDirectory, snapshot);
-                Prune(preserveId);
-                return snapshot;
+                catch
+                {
+                    return null;
+                }
             }
-            catch
+            finally
             {
-                return null;
+                ExitProcessLock();
             }
         }
     }
@@ -138,56 +160,69 @@ public static class LauncherRewindService
 
         lock (Gate)
         {
-            string snapshotDirectory = Path.Combine(RootDirectory, snapshotId);
-            string payload = Path.Combine(snapshotDirectory, "payload");
-            if (!Directory.Exists(payload))
+            if (!EnterProcessLock(out string lockError))
             {
-                error = "快照不存在或已被清理。";
+                error = "另一个启动器实例正在创建或清理快照，请稍后再试：" + lockError;
                 return false;
             }
-
-            // 安全网：回滚前先把现在这份存下来，随时可以反悔。
-            // 清理旧快照时必须保留本次要回滚的目标：它可能正好是最旧的一份，被清掉后回滚会直接失败且目标丢失。
-            CreateSnapshot("before-rollback", preserveId: snapshotId);
 
             try
             {
-                HashSet<string> restored = new(StringComparer.OrdinalIgnoreCase);
-
-                foreach (string relative in EnumeratePayloadFiles(payload))
+                string snapshotDirectory = Path.Combine(RootDirectory, snapshotId);
+                string payload = Path.Combine(snapshotDirectory, "payload");
+                if (!Directory.Exists(payload))
                 {
-                    string source = Path.Combine(payload, relative);
-                    string destination = Path.Combine(LauncherRoot, relative);
-                    Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-
-                    // 先写临时文件再替换，避免写一半把配置搞坏。
-                    string temporary = destination + ".mofu-restore-" + Guid.NewGuid().ToString("N") + ".tmp";
-                    File.Copy(source, temporary, true);
-                    File.Move(temporary, destination, true);
-                    restored.Add(relative);
+                    error = "快照不存在或已被清理。";
+                    return false;
                 }
 
-                // 快照里没有的多余文件删掉（回滚后多出来的插件 / 配置）。
-                foreach (string relative in EnumerateTrackedFiles())
-                {
-                    if (restored.Contains(relative)) continue;
-                    string live = Path.Combine(LauncherRoot, relative);
-                    try
-                    {
-                        if (File.Exists(live)) File.Delete(live);
-                    }
-                    catch
-                    {
-                        // 被占用就留着，不影响其它文件的回滚。
-                    }
-                }
+                // 安全网：回滚前先把现在这份存下来，随时可以反悔。
+                // 清理旧快照时必须保留本次要回滚的目标：它可能正好是最旧的一份，被清掉后回滚会直接失败且目标丢失。
+                CreateSnapshot("before-rollback", preserveId: snapshotId);
 
-                return true;
+                try
+                {
+                    HashSet<string> restored = new(StringComparer.OrdinalIgnoreCase);
+
+                    foreach (string relative in EnumeratePayloadFiles(payload))
+                    {
+                        string source = Path.Combine(payload, relative);
+                        string destination = Path.Combine(LauncherRoot, relative);
+                        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+
+                        // 先写临时文件再替换，避免写一半把配置搞坏。
+                        string temporary = destination + ".mofu-restore-" + Guid.NewGuid().ToString("N") + ".tmp";
+                        File.Copy(source, temporary, true);
+                        File.Move(temporary, destination, true);
+                        restored.Add(relative);
+                    }
+
+                    // 快照里没有的多余文件删掉（回滚后多出来的插件 / 配置）。
+                    foreach (string relative in EnumerateTrackedFiles())
+                    {
+                        if (restored.Contains(relative)) continue;
+                        string live = Path.Combine(LauncherRoot, relative);
+                        try
+                        {
+                            if (File.Exists(live)) File.Delete(live);
+                        }
+                        catch
+                        {
+                            // 被占用就留着，不影响其它文件的回滚。
+                        }
+                    }
+
+                    return true;
+                }
+                catch (Exception exception)
+                {
+                    error = exception.Message;
+                    return false;
+                }
             }
-            catch (Exception exception)
+            finally
             {
-                error = exception.Message;
-                return false;
+                ExitProcessLock();
             }
         }
     }
@@ -199,16 +234,20 @@ public static class LauncherRewindService
 
         lock (Gate)
         {
+            if (!EnterProcessLock(out _)) return false;
             try
             {
                 string directory = Path.Combine(RootDirectory, snapshotId);
                 if (!Directory.Exists(directory)) return false;
-                Directory.Delete(directory, recursive: true);
-                return true;
+                return TryDeleteSnapshotDirectory(directory);
             }
             catch
             {
                 return false;
+            }
+            finally
+            {
+                ExitProcessLock();
             }
         }
     }
@@ -229,20 +268,137 @@ public static class LauncherRewindService
                     continue;
 
                 string directory = Path.Combine(RootDirectory, snapshot.Id);
-                try
-                {
-                    if (!Directory.Exists(directory)) continue;
-                    Directory.Delete(directory, recursive: true);
-                    remaining--;
-                }
-                catch
-                {
-                }
+                // 某一份删不掉（目录 / 文件被占用）就停止本轮清理：继续往下删会把更早的快照也一起毁掉，
+                // 曾出现「占用目录只删掉 manifest 后删目录失败」，循环因剩余数不降而把所有快照都清空。
+                if (!TryDeleteSnapshotDirectory(directory)) break;
+                remaining--;
             }
         }
         catch
         {
         }
+    }
+
+    /// <summary>
+    /// 删除一份快照目录：先原子改名成 ListSnapshots 会忽略的墓碑名（'~' 开头），
+    /// 再尽力删除墓碑。改号成功后即使物理删除被占用卡住，这份快照也不再可见，且不会影响其它快照。
+    /// </summary>
+    private static bool TryDeleteSnapshotDirectory(string snapshotDirectory)
+    {
+        if (!Directory.Exists(snapshotDirectory)) return true;
+
+        string tombstone = Path.Combine(
+            RootDirectory,
+            TombstonePrefix + Path.GetFileName(snapshotDirectory) + "-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            Directory.Move(snapshotDirectory, tombstone);
+        }
+        catch
+        {
+            // 连改名都失败（目录或内部文件被占用）：尝试直接删除；仍失败就报告失败，让调用方停止继续清理。
+            try
+            {
+                Directory.Delete(snapshotDirectory, recursive: true);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        TryDeleteDirectoryBestEffort(tombstone);
+        return true;
+    }
+
+    /// <summary>清理上次没删干净的墓碑目录（磁盘占用回收）；失败不影响快照功能。</summary>
+    private static void CleanupTombstones()
+    {
+        try
+        {
+            if (!Directory.Exists(RootDirectory)) return;
+            foreach (string directory in Directory.EnumerateDirectories(RootDirectory, TombstonePrefix + "*"))
+            {
+                if (!TryDeleteDirectoryBestEffort(directory)) break;
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private static bool TryDeleteDirectoryBestEffort(string directory)
+    {
+        try
+        {
+            if (!Directory.Exists(directory)) return true;
+            Directory.Delete(directory, recursive: true);
+            return !Directory.Exists(directory);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 进入跨进程快照锁（同一进程内由 <see cref="Gate"/> 串行化，这里再用独占的锁文件拦住另一个启动器实例）。
+    /// 已经持有锁时只增加重入计数（Rollback 内部还会调用 CreateSnapshot）。
+    /// </summary>
+    private static bool EnterProcessLock(out string error)
+    {
+        error = string.Empty;
+        if (_processLockDepth > 0)
+        {
+            _processLockDepth++;
+            return true;
+        }
+
+        string lockPath = Path.Combine(RootDirectory, LockFileName);
+        long deadline = Environment.TickCount64 + (long)ProcessLockTimeout.TotalMilliseconds;
+        while (true)
+        {
+            try
+            {
+                Directory.CreateDirectory(RootDirectory);
+                _processLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                _processLockDepth = 1;
+                return true;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                if (Environment.TickCount64 >= deadline)
+                {
+                    error = exception.Message;
+                    return false;
+                }
+
+                Thread.Sleep(25);
+            }
+            catch (Exception exception)
+            {
+                error = exception.Message;
+                return false;
+            }
+        }
+    }
+
+    private static void ExitProcessLock()
+    {
+        if (_processLockDepth <= 0) return;
+        _processLockDepth--;
+        if (_processLockDepth > 0) return;
+
+        try
+        {
+            _processLock?.Dispose();
+        }
+        catch
+        {
+        }
+
+        _processLock = null;
     }
 
     /// <summary>

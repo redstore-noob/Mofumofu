@@ -209,6 +209,9 @@ public static class LocalMusicLibrary
         ".mp3", ".flac", ".ogg", ".wav", ".m4a", ".aac", ".opus", ".wma",
     ];
 
+    /// <summary>测试接缝：替换目录枚举实现，便于验证不可访问子目录 / 中途抛错时的容错。</summary>
+    internal static Func<string, IEnumerable<string>>? EnumerationProvider;
+
     public static Task<List<MusicItem>> ScanAsync(
         IReadOnlyList<string> folders,
         CancellationToken cancellationToken = default)
@@ -223,37 +226,129 @@ public static class LocalMusicLibrary
                 cancellationToken.ThrowIfCancellationRequested();
                 if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) continue;
 
-                IEnumerable<string> files;
                 try
                 {
-                    files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories);
+                    foreach (string file in EnumerateFiles(folder, cancellationToken))
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        string extension = Path.GetExtension(file).ToLowerInvariant();
+                        if (!SupportedExtensions.Contains(extension)) continue;
+                        if (!seen.Add(file)) continue;
+
+                        items.Add(new MusicItem
+                        {
+                            Id = "local:" + file.ToLowerInvariant(),
+                            Title = Path.GetFileNameWithoutExtension(file),
+                            Artist = Path.GetFileName(Path.GetDirectoryName(file) ?? string.Empty),
+                            Album = Path.GetFileName(folder),
+                            LocalPath = file,
+                            Source = "local",
+                        });
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
                 }
                 catch (Exception)
                 {
-                    continue;
-                }
-
-                foreach (string file in files)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    string extension = Path.GetExtension(file).ToLowerInvariant();
-                    if (!SupportedExtensions.Contains(extension)) continue;
-                    if (!seen.Add(file)) continue;
-
-                    items.Add(new MusicItem
-                    {
-                        Id = "local:" + file.ToLowerInvariant(),
-                        Title = Path.GetFileNameWithoutExtension(file),
-                        Artist = Path.GetFileName(Path.GetDirectoryName(file) ?? string.Empty),
-                        Album = Path.GetFileName(folder),
-                        LocalPath = file,
-                        Source = "local",
-                    });
+                    // 子目录不可访问 / 枚举中途失败：保留已找到的歌曲，继续扫描下一个曲库目录。
                 }
             }
 
             items.Sort((left, right) => string.Compare(left.Title, right.Title, StringComparison.OrdinalIgnoreCase));
             return items;
         }, cancellationToken);
+    }
+
+    /// <summary>
+    /// 安全枚举目录树：默认逐层递归并对每个子目录单独容错，单个不可访问的子目录
+    /// 不会让惰性迭代在 foreach 中途抛异常并中断整个扫描。
+    /// </summary>
+    private static IEnumerable<string> EnumerateFiles(string folder, CancellationToken cancellationToken)
+    {
+        if (EnumerationProvider is { } provider)
+        {
+            foreach (string file in provider(folder))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return file;
+            }
+
+            yield break;
+        }
+
+        Stack<string> pending = new();
+        pending.Push(folder);
+        while (pending.Count > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string current = pending.Pop();
+
+            IEnumerator<string>? fileEnumerator = null;
+            try
+            {
+                fileEnumerator = Directory.EnumerateFiles(current, "*", SearchOption.TopDirectoryOnly).GetEnumerator();
+            }
+            catch (Exception)
+            {
+                // 目录不可读：跳过这个目录，不影响其它子目录。
+            }
+
+            if (fileEnumerator is not null)
+            {
+                using (fileEnumerator)
+                {
+                    while (true)
+                    {
+                        string? file = null;
+                        bool moved = false;
+                        try
+                        {
+                            moved = fileEnumerator.MoveNext();
+                            if (moved) file = fileEnumerator.Current;
+                        }
+                        catch (Exception)
+                        {
+                            // 枚举中途失败：停止当前目录，已产出的文件保留。
+                        }
+
+                        if (!moved || file is null) break;
+                        yield return file;
+                    }
+                }
+            }
+
+            IEnumerator<string>? directoryEnumerator = null;
+            try
+            {
+                directoryEnumerator = Directory.EnumerateDirectories(current, "*", SearchOption.TopDirectoryOnly).GetEnumerator();
+            }
+            catch (Exception)
+            {
+                continue;
+            }
+
+            using (directoryEnumerator)
+            {
+                while (true)
+                {
+                    string? child = null;
+                    bool moved = false;
+                    try
+                    {
+                        moved = directoryEnumerator.MoveNext();
+                        if (moved) child = directoryEnumerator.Current;
+                    }
+                    catch (Exception)
+                    {
+                        // 子目录列举失败：保留已发现的部分。
+                    }
+
+                    if (!moved || child is null) break;
+                    pending.Push(child);
+                }
+            }
+        }
     }
 }

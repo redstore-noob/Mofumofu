@@ -244,8 +244,9 @@ public static class InstanceCatalog
             }
         }
 
-        // 一个目录都没登记时退回主目录，保证列表不至于空掉。
-        if (result.Count == 0) return ScanDirectory(ResolveGameDirectory());
+        // 一个目录都没登记（且没有外部目录提供器）时才退回主目录；已登记的目录 / 提供器扫出 0 个实例时
+        // 不能偷偷改扫未登记的默认 .minecraft，否则嵌入场景 / 测试会看到别的游戏目录里的实例。
+        if (roots.Count == 0 && DirectoryProvider is null) return ScanDirectory(ResolveGameDirectory());
 
         result.Sort(CompareSnapshots);
         return result;

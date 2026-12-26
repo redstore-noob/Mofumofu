@@ -26,10 +26,18 @@ public static class ResourceIconCache
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
-    private static readonly string CacheDirectory = Path.Combine(
+    private static readonly string DefaultCacheDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Mofumofu.Launcher",
         "icons");
+
+    private static string CacheDirectory => CacheDirectoryOverride ?? DefaultCacheDirectory;
+
+    /// <summary>测试接缝：替换磁盘缓存目录，避免单元测试清空真实用户的图标缓存。</summary>
+    internal static string? CacheDirectoryOverride;
+
+    /// <summary>测试接缝：替换网络 / 本地取字节的实现，便于用确定性时序验证并发缓存状态。</summary>
+    internal static Func<string?, Task<byte[]?>>? FetchProvider;
 
     private static readonly HttpClient Http = CreateHttpClient();
     private static readonly object Gate = new();
@@ -182,7 +190,9 @@ public static class ResourceIconCache
         {
             lock (Gate)
             {
-                InFlight.Remove(cacheKey);
+                // 只清理本代次登记的在途任务：Clear 之后同 key 新建的加载属于新一代，过期任务完成时不能把它删掉，
+                // 否则后续请求无法合并到新的在途任务上，会重复下载同一张图。
+                if (generation == _generation) InFlight.Remove(cacheKey);
             }
         }
     }
@@ -190,6 +200,18 @@ public static class ResourceIconCache
     private static async Task<byte[]?> FetchAsync(string? source)
     {
         if (string.IsNullOrWhiteSpace(source)) return null;
+
+        if (FetchProvider is { } provider)
+        {
+            try
+            {
+                return await provider(source).ConfigureAwait(false);
+            }
+            catch
+            {
+                return null;
+            }
+        }
 
         var trimmed = source.Trim();
 

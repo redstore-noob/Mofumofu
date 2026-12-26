@@ -171,14 +171,18 @@ public static class UpdateCenter
     /// <summary>检查当前通道里有没有更新的版本。失败不抛异常，失败原因写进状态里。</summary>
     public static async Task CheckAsync(CancellationToken cancellationToken = default)
     {
-        lock (Gate)
-        {
-            if (Current.Stage == UpdateStage.Checking) return;
-        }
-
         var settings = LocalSettings.Current;
         UpdateChannel channel = UpdateChannels.Parse(settings.UpdateChannel);
-        Publish(Current with { Stage = UpdateStage.Checking, Error = null, Percent = 0 });
+        UpdateSnapshot checking;
+        lock (Gate)
+        {
+            // 下载中 / 已下载好时不能把状态改成「检查中」，否则会把正在进行的下载状态覆盖掉。
+            if (Current.Stage is UpdateStage.Checking or UpdateStage.Downloading) return;
+            checking = Current with { Stage = UpdateStage.Checking, Error = null, Percent = 0 };
+            Current = checking;
+        }
+
+        Changed?.Invoke(checking);
 
         try
         {
@@ -190,35 +194,52 @@ public static class UpdateCenter
 
             if (release is null)
             {
-                Publish(Current with { Stage = UpdateStage.NoRelease, Release = null, Package = null, Error = null });
+                PublishCheckResult(current => current with { Stage = UpdateStage.NoRelease, Release = null, Package = null, Error = null });
                 return;
             }
 
             if (!GitHubUpdater.IsNewer(release.Version))
             {
-                Publish(Current with { Stage = UpdateStage.UpToDate, Release = release, Package = null, Error = null });
+                PublishCheckResult(current => current with { Stage = UpdateStage.UpToDate, Release = release, Package = null, Error = null });
                 return;
             }
 
-            // 已经下好同一个版本的包：直接进入「可安装」，不重复下载。
-            if (Current.Package is { } package &&
-                string.Equals(package.Tag, release.Tag, StringComparison.OrdinalIgnoreCase) &&
-                File.Exists(package.Path))
+            PublishCheckResult(current =>
             {
-                Publish(Current with { Stage = UpdateStage.Ready, Release = release, Percent = 100, Error = null });
-                return;
-            }
+                // 已经下好同一个版本的包：直接进入「可安装」，不重复下载。
+                if (current.Package is { } package &&
+                    string.Equals(package.Tag, release.Tag, StringComparison.OrdinalIgnoreCase) &&
+                    File.Exists(package.Path))
+                {
+                    return current with { Stage = UpdateStage.Ready, Release = release, Percent = 100, Error = null };
+                }
 
-            Publish(Current with { Stage = UpdateStage.Available, Release = release, Package = null, Error = null });
+                return current with { Stage = UpdateStage.Available, Release = release, Package = null, Error = null };
+            });
         }
         catch (OperationCanceledException)
         {
-            Publish(Current with { Stage = UpdateStage.Idle, Error = null });
+            PublishCheckResult(current => current with { Stage = UpdateStage.Idle, Error = null });
         }
         catch (Exception error)
         {
-            Publish(Current with { Stage = UpdateStage.Failed, Error = error });
+            // 例外可能发生在下载已开始之后：只有状态仍是「检查中」时才把失败写回，不覆盖下载中 / 可安装。
+            PublishCheckResult(current => current with { Stage = UpdateStage.Failed, Error = error });
         }
+    }
+
+    /// <summary>检查结果只在状态仍是「检查中」时发布：等待期间用户可能已开始下载 / 取消检查 / 重置状态。</summary>
+    private static void PublishCheckResult(Func<UpdateSnapshot, UpdateSnapshot> update)
+    {
+        UpdateSnapshot? snapshot = null;
+        lock (Gate)
+        {
+            if (Current.Stage != UpdateStage.Checking) return;
+            snapshot = update(Current);
+            Current = snapshot;
+        }
+
+        Changed?.Invoke(snapshot);
     }
 
     /// <summary>下载当前可用版本的更新包；下载完成并校验通过后进入「可安装」。</summary>

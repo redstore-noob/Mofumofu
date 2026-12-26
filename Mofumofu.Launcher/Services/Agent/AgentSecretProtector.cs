@@ -32,6 +32,10 @@ public static class AgentSecretProtector
     private static readonly object KeyLock = new();
     private static byte[]? _key;
     private static string? _keyError;
+    private static long _keyErrorAt;
+    // 主密钥临时读不出来（被杀毒 / 备份占用、ACL 瞬时变化）时，只短暂沿用上次失败，过窗口后重新尝试读取，
+    // 不要把一次瞬态失败缓存到进程重启。
+    private const int KeyErrorRetryDelayMs = 500;
     private static string? _resolvedDirectory;
     private static IReadOnlyList<string>? _overriddenDirectories;
 
@@ -80,6 +84,7 @@ public static class AgentSecretProtector
 
             _key = null;
             _keyError = null;
+            _keyErrorAt = 0;
             _resolvedDirectory = null;
         }
     }
@@ -217,12 +222,25 @@ public static class AgentSecretProtector
         }
     }
 
+    private static void SetKeyError(string message)
+    {
+        _keyError = message;
+        _keyErrorAt = Environment.TickCount64;
+    }
+
     private static byte[] GetKeyOrThrow()
     {
         lock (KeyLock)
         {
             if (_key is not null) return _key;
-            if (_keyError is not null) throw new CryptographicException(_keyError);
+            if (_keyError is not null)
+            {
+                if (Environment.TickCount64 - _keyErrorAt < KeyErrorRetryDelayMs)
+                    throw new CryptographicException(_keyError);
+                // 退避窗口已过：清掉上次失败重新尝试（密钥可能只是被短暂占用）。
+                _keyError = null;
+                _keyErrorAt = 0;
+            }
 
             List<string> candidates = CandidateDirectories().ToList();
             List<string> failures = new();
@@ -241,7 +259,7 @@ public static class AgentSecretProtector
                     if (!TryDecodeKey(text, out byte[] existing, out string decodeError))
                     {
                         // 有主密钥但解不开：fail-closed，不新建、不覆盖。
-                        _keyError = decodeError;
+                        SetKeyError(decodeError);
                         throw new CryptographicException(decodeError);
                     }
 
@@ -267,7 +285,7 @@ public static class AgentSecretProtector
             {
                 // 已有主密钥却读不出来：fail-closed。若此时另起新密钥，新数据会用新密钥加密，
                 // 而旧凭据仍由原密钥保护；下次启动先找到原密钥，新写入的凭据就永远解不开了。
-                _keyError = "读取已存在的主密钥失败：" + string.Join("；", failures);
+                SetKeyError("读取已存在的主密钥失败：" + string.Join("；", failures));
                 throw new CryptographicException(_keyError);
             }
 
@@ -297,8 +315,8 @@ public static class AgentSecretProtector
                 }
             }
 
-            _keyError = "创建/读取主密钥失败：" +
-                        (failures.Count > 0 ? string.Join("；", failures) : "没有可用的密钥目录");
+            SetKeyError("创建/读取主密钥失败：" +
+                        (failures.Count > 0 ? string.Join("；", failures) : "没有可用的密钥目录"));
             throw new CryptographicException(_keyError);
         }
     }
@@ -419,6 +437,7 @@ public static class AgentSecretProtector
 
             _key = null;
             _keyError = null;
+            _keyErrorAt = 0;
             _resolvedDirectory = null;
         }
     }
