@@ -14,10 +14,19 @@ public sealed class RpcConnection : IDisposable
     /// <summary>单条消息上限（32 MiB）。超过视为协议违规，直接断开连接。</summary>
     public const int MaxMessageBytes = 32 * 1024 * 1024;
 
+    /// <summary>同时在途的入站请求上限。超过视为协议违规（对端失控 / 恶意刷请求），断开连接避免线程池与内存被耗尽。</summary>
+    public const int MaxConcurrentIncomingRequests = 128;
+
+    private sealed class IncomingRequest
+    {
+        public CancellationTokenSource Cancellation { get; } = new();
+    }
+
     private readonly Stream _stream;
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private readonly ConcurrentDictionary<long, TaskCompletionSource<JsonElement?>> _pending = new();
-    private readonly ConcurrentDictionary<long, CancellationTokenSource> _incoming = new();
+    private readonly ConcurrentDictionary<long, IncomingRequest> _incoming = new();
+    private int _incomingCount;
     private readonly CancellationTokenSource _lifetime = new();
     private long _nextId;
     private int _closed;
@@ -27,6 +36,12 @@ public sealed class RpcConnection : IDisposable
     {
         _stream = stream ?? throw new ArgumentNullException(nameof(stream));
     }
+
+    /// <summary>
+    /// 出站请求的默认超时。设置后，对端在期限内没有回包会以 <see cref="TimeoutException"/> 失败
+    /// 并发送 rpc.cancel 通知对端取消在途处理。默认 <c>null</c> 表示不设超时（安装 / 下载等长耗时调用依赖各自传入的取消令牌）。
+    /// </summary>
+    public TimeSpan? RequestTimeout { get; set; }
 
     /// <summary>处理对端发来的请求；返回结果对象（序列化为 Result），抛出的异常会打包成 Error 回传。</summary>
     public Func<string, JsonElement?, CancellationToken, Task<object?>>? OnRequest { get; set; }
@@ -59,11 +74,19 @@ public sealed class RpcConnection : IDisposable
             throw new RpcRemoteException(RpcErrorCodes.Failed, "连接已关闭。");
         }
 
-        using CancellationTokenRegistration registration = cancellationToken.Register(() =>
+        using CancellationTokenSource? timeoutSource =
+            RequestTimeout is { } timeout && timeout > TimeSpan.Zero ? new CancellationTokenSource(timeout) : null;
+        using CancellationTokenSource? linkedSource = timeoutSource is null
+            ? null
+            : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token);
+        CancellationToken effectiveToken = linkedSource?.Token ?? cancellationToken;
+        using CancellationTokenRegistration registration = effectiveToken.Register(() =>
         {
             if (_pending.TryRemove(id, out TaskCompletionSource<JsonElement?>? source))
             {
-                source.TrySetCanceled(cancellationToken);
+                bool timedOut = timeoutSource is { IsCancellationRequested: true } && !cancellationToken.IsCancellationRequested;
+                if (timedOut) source.TrySetException(new TimeoutException("RPC 请求超时：" + method));
+                else source.TrySetCanceled(cancellationToken);
                 _ = NotifyAsync("rpc.cancel", new { id });
             }
         });
@@ -76,9 +99,13 @@ public sealed class RpcConnection : IDisposable
                 Id = id,
                 Method = method,
                 Params = ProtocolJson.ToElement(parameters),
-            }, cancellationToken).ConfigureAwait(false);
+            }, effectiveToken).ConfigureAwait(false);
 
             return await completion.Task.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (timeoutSource is { IsCancellationRequested: true } && !cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException("RPC 请求超时：" + method);
         }
         finally
         {
@@ -159,7 +186,11 @@ public sealed class RpcConnection : IDisposable
                 }
 
                 if (message is null) continue;
-                HandleMessage(message);
+                if (HandleMessage(message) is { } protocolFailure)
+                {
+                    failure = protocolFailure;
+                    break;
+                }
             }
         }
         catch (OperationCanceledException)
@@ -178,7 +209,7 @@ public sealed class RpcConnection : IDisposable
         Shutdown(failure);
     }
 
-    private void HandleMessage(RpcMessage message)
+    private Exception? HandleMessage(RpcMessage message)
     {
         switch (message.Type)
         {
@@ -204,9 +235,9 @@ public sealed class RpcConnection : IDisposable
                     long cancelledId;
                     try { cancelledId = ProtocolJson.FromElement<CancelPayload>(message.Params)?.Id ?? 0; }
                     catch (JsonException) { break; }
-                    if (_incoming.TryGetValue(cancelledId, out CancellationTokenSource? source))
+                    if (_incoming.TryGetValue(cancelledId, out IncomingRequest? incoming))
                     {
-                        try { source.Cancel(); } catch (ObjectDisposedException) { }
+                        try { incoming.Cancellation.Cancel(); } catch (ObjectDisposedException) { }
                     }
                 }
                 else
@@ -217,23 +248,42 @@ public sealed class RpcConnection : IDisposable
                 break;
 
             case RpcMessageTypes.Request:
-                _ = Task.Run(() => HandleRequestAsync(message));
+            {
+                // 在途入站请求有上限：失控 / 恶意对端持续灌请求时直接按协议违规断开，而不是无界 Task.Run 耗尽线程池。
+                if (Interlocked.Increment(ref _incomingCount) > MaxConcurrentIncomingRequests)
+                {
+                    Interlocked.Decrement(ref _incomingCount);
+                    return new RpcRemoteException(RpcErrorCodes.Violation,
+                        "在途请求数超过上限：" + MaxConcurrentIncomingRequests);
+                }
+
+                var incoming = new IncomingRequest();
+                if (_incoming.TryAdd(message.Id, incoming) == false)
+                {
+                    // 同一个请求 id 的并发复用会覆盖取消令牌并在先完成者收尾时误删后者的登记：
+                    // 正常对端不会复用未完成 id，这里按协议违规断开而不是静默覆盖。
+                    Interlocked.Decrement(ref _incomingCount);
+                    incoming.Cancellation.Dispose();
+                    return new RpcRemoteException(RpcErrorCodes.Violation, "重复的请求 id：" + message.Id);
+                }
+
+                _ = Task.Run(() => HandleRequestAsync(message, incoming));
                 break;
+            }
         }
+        return null;
     }
 
-    private async Task HandleRequestAsync(RpcMessage message)
+    private async Task HandleRequestAsync(RpcMessage message, IncomingRequest incoming)
     {
         long id = message.Id;
         string method = message.Method ?? string.Empty;
-        using var cancellation = new CancellationTokenSource();
-        _incoming[id] = cancellation;
         RpcMessage response;
         try
         {
             object? result = OnRequest is null
                 ? throw new RpcRemoteException(RpcErrorCodes.NotSupported, "对端未提供请求处理器。")
-                : await OnRequest(method, message.Params, cancellation.Token).ConfigureAwait(false);
+                : await OnRequest(method, message.Params, incoming.Cancellation.Token).ConfigureAwait(false);
 
             response = new RpcMessage
             {
@@ -271,7 +321,13 @@ public sealed class RpcConnection : IDisposable
         }
         finally
         {
-            _incoming.TryRemove(id, out _);
+            // 只移除自己登记的条目，不能误删同 id 的后来者。
+            if (_incoming.TryGetValue(id, out IncomingRequest? current) && ReferenceEquals(current, incoming))
+            {
+                _incoming.TryRemove(id, out _);
+            }
+            Interlocked.Decrement(ref _incomingCount);
+            incoming.Cancellation.Dispose();
         }
 
         try
@@ -296,7 +352,7 @@ public sealed class RpcConnection : IDisposable
         _pending.Clear();
         foreach (var pair in _incoming)
         {
-            try { pair.Value.Cancel(); } catch (ObjectDisposedException) { }
+            try { pair.Value.Cancellation.Cancel(); } catch (ObjectDisposedException) { }
         }
         _incoming.Clear();
 
