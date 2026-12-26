@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace MofuCore.Worlds;
@@ -155,14 +156,16 @@ public sealed class WorldLock : IDisposable
     }
 
     /// <summary>
-    /// 尝试对 session.lock 加 OS 文件锁。返回 false 表示锁已被其他句柄/进程持有或打开失败；
-    /// macOS 不支持 FileStream.Lock，退化为仅进程内互斥（返回 true）。
+    /// 尝试对 session.lock 加 OS 文件锁。返回 false 表示锁已被其他句柄/进程持有或打开失败。
+    /// Windows / Linux 使用 <see cref="FileStream.Lock"/>（不支持时退化为仅进程内互斥）；
+    /// macOS 的 .NET 不支持 <see cref="FileStream.Lock"/>，改用 libc <c>fcntl(F_SETLK)</c> 字节范围锁，
+    /// 与 Minecraft Java 的 <c>FileChannel.tryLock()</c> 互斥；若原生调用不可用仍退化为仅进程内互斥。
     /// </summary>
     private static bool TryLock(FileStream stream)
     {
         if (OperatingSystem.IsMacOS())
         {
-            return true;
+            return DarwinTryLock(stream, unlock: false);
         }
 
         try
@@ -184,6 +187,7 @@ public sealed class WorldLock : IDisposable
     {
         if (OperatingSystem.IsMacOS())
         {
+            DarwinTryLock(stream, unlock: true);
             return;
         }
 
@@ -193,6 +197,74 @@ public sealed class WorldLock : IDisposable
         }
         catch (Exception e) when (e is IOException or PlatformNotSupportedException)
         {
+        }
+    }
+
+    // macOS (Darwin) struct flock 布局：off_t l_start; off_t l_len; pid_t l_pid; short l_type; short l_whence;
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DarwinFlock
+    {
+        public long Start;
+        public long Length;
+        public int Pid;
+        public short Type;
+        public short Whence;
+    }
+
+    private const int DarwinFSetlk = 8;
+    private const short DarwinFUnlck = 2;
+    private const short DarwinFWrlck = 3;
+    private const short DarwinSeekSet = 0;
+    private const int DarwinEacces = 13;
+    private const int DarwinEagain = 35;
+
+    [DllImport("libc", EntryPoint = "fcntl", SetLastError = true)]
+    private static extern int DarwinFcntl(int fd, int cmd, ref DarwinFlock flock);
+
+    /// <summary>macOS 上对 session.lock 加 / 解整个字节范围的写锁；失败返回 false（被其他进程持有）。</summary>
+    private static bool DarwinTryLock(FileStream stream, bool unlock)
+    {
+        bool added = false;
+        try
+        {
+            stream.SafeFileHandle.DangerousAddRef(ref added);
+            int fd = (int)stream.SafeFileHandle.DangerousGetHandle();
+            DarwinFlock flock = new()
+            {
+                Start = 0,
+                Length = 1,
+                Pid = 0,
+                Type = unlock ? DarwinFUnlck : DarwinFWrlck,
+                Whence = DarwinSeekSet,
+            };
+            if (DarwinFcntl(fd, DarwinFSetlk, ref flock) == 0)
+            {
+                return true;
+            }
+
+            int errno = Marshal.GetLastPInvokeError();
+            if (!unlock && (errno == DarwinEagain || errno == DarwinEacces))
+            {
+                return false;
+            }
+
+            // 其它错误（含结构体/系统调用不兼容）按平台不支持降级为仅进程内互斥。
+            return true;
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or PlatformNotSupportedException)
+        {
+            return true;
+        }
+        catch (IOException)
+        {
+            return unlock;
+        }
+        finally
+        {
+            if (added)
+            {
+                stream.SafeFileHandle.DangerousRelease();
+            }
         }
     }
 

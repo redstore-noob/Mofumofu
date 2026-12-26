@@ -45,6 +45,33 @@ public static class WorldCatalog
         return Sort(result);
     }
 
+    /// <summary>
+    /// 在线程池上异步扫描一个 saves 目录（避免在 UI 线程同步读取大量 level.dat / 玩家数据）。
+    /// </summary>
+    public static Task<IReadOnlyList<WorldCatalogEntry>> ScanAsync(string savesDirectory, CancellationToken cancellationToken = default)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled<IReadOnlyList<WorldCatalogEntry>>(cancellationToken);
+        }
+
+        return Task.Run(() => Scan(savesDirectory), cancellationToken);
+    }
+
+    /// <summary>在线程池上异步依次扫描多个 saves 目录，结果与 <see cref="ScanAll"/> 一致。</summary>
+    public static Task<IReadOnlyList<WorldCatalogEntry>> ScanAllAsync(IEnumerable<string?> savesDirectories,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(savesDirectories);
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled<IReadOnlyList<WorldCatalogEntry>>(cancellationToken);
+        }
+
+        string?[] snapshot = savesDirectories.ToArray();
+        return Task.Run(() => ScanAll(snapshot), cancellationToken);
+    }
+
     private static IReadOnlyList<WorldCatalogEntry> ScanDirectories(IEnumerable<string> directories)
     {
         List<WorldCatalogEntry> entries = [];

@@ -329,6 +329,18 @@ public sealed class WorldMetadata
 
     public bool HasIcon => IconPath is not null;
 
+    /// <summary>读取 icon.png 原始字节；不存在时返回 null（过大或为符号链接时抛 <see cref="WorldEditException"/>）。</summary>
+    public byte[]? ReadIcon() => WorldIcon.Read(DirectoryPath);
+
+    /// <summary>
+    /// 校验并原子写入 icon.png（必须是有效 PNG，尺寸 1~1024 像素，≤4 MiB）。
+    /// 存档被其他进程通过 session.lock 占用时抛 <see cref="WorldLockedException"/>。
+    /// </summary>
+    public void SetIcon(byte[] png) => WorldIcon.Write(DirectoryPath, png);
+
+    /// <summary>删除 icon.png；返回是否确实删除了文件。被其他进程占用时抛 <see cref="WorldLockedException"/>。</summary>
+    public bool RemoveIcon() => WorldIcon.Remove(DirectoryPath);
+
     /// <summary>Data.LastPlayed（Unix 毫秒）。</summary>
     public DateTimeOffset? LastPlayed
     {
