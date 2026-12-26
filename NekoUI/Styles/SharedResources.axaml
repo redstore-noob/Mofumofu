@@ -10,9 +10,10 @@
   <parameters:MarginMultiplyParameter x:Key="RightMarginCreatorParam" RightMultiplier="-1" />
   <!--
       NekoUI 形状体系：全项目唯一的圆角来源。
-      统一阶梯压缩为两档小圆角：0 / 4 / 8；full（9999）只保留给圆形或轨道类部件（徽标、开关、进度、滑块、滚动条、指示条）。
+      通用阶梯压缩为两档小圆角：0 / 4 / 8；full（9999）只保留给圆形或轨道类部件（徽标、开关、进度、滑块、滚动条、指示条）。
       组件形状：容器、按钮、卡片、面板、对话框、图标容器统一 8；
       内嵌小控件（菜单、菜单条目、列表行、标签页、文本框、芯片、提示）统一 4。
+      唯一例外是标签页底轨内嵌的激活块：外轨 8、内块 6（shadcn Tabs 的嵌套圆角），由 ShapeTabList / ShapeTabTrigger 专用令牌承载。
       必须放在本文件里而不是单独一个字典：NekoUI.Styles 的控件主题统一合并本文件，
       主题内部用 {DynamicResource Shape*} 在运行期解析；OreUI 模式会在应用资源里把同名键覆盖成 0，
       这样切到 OreUI 时所有内置控件的圆角也能一起变成直角。
@@ -60,6 +61,10 @@
   <CornerRadius x:Key="ShapeListItem">4</CornerRadius>
   <!-- 标签页 -->
   <CornerRadius x:Key="ShapeTab">4</CornerRadius>
+  <!-- 标签页底轨：shadcn Tabs 的外层圆角 -->
+  <CornerRadius x:Key="ShapeTabList">8</CornerRadius>
+  <!-- 标签页激活滑块：嵌在底轨内，取 shadcn Tabs 的 rounded-md（8 - 2 = 6） -->
+  <CornerRadius x:Key="ShapeTabTrigger">6</CornerRadius>
   <!-- 开关 -->
   <CornerRadius x:Key="ShapeSwitch">9999</CornerRadius>
   <!-- 进度指示器 -->

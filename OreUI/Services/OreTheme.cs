@@ -22,7 +22,7 @@ public static class OreTheme
         "ShapeCornerExtraLarge", "ShapeCornerFull", "ShapeButton", "ShapeIconButton", "ShapeCard",
         "ShapePanel", "ShapeDialog", "ShapeMenu", "ShapeMenuPanel", "ShapeMenuItem", "ShapeTextField",
         "ShapeChip", "ShapeBadge", "ShapeIconContainer", "ShapeThumbnail", "ShapeFab", "ShapeListItem",
-        "ShapeTab", "ShapeSwitch", "ShapeProgress", "ShapeSlider", "ShapeTooltip", "ShapeSnackbar",
+        "ShapeTab", "ShapeTabList", "ShapeTabTrigger", "ShapeSwitch", "ShapeProgress", "ShapeSlider", "ShapeTooltip", "ShapeSnackbar",
         "ShapeScrollbar", "ShapeIndicator", "ShapeTopSmall", "ShapeBottomSmall", "ShapeBottomRightSmall",
         "ShapeTopMedium", "ShapeBottomMedium", "ShapeLeftMedium",
     ];

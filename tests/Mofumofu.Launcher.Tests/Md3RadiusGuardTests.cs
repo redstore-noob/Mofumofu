@@ -10,7 +10,7 @@ namespace Mofumofu.Launcher.Tests;
 /// <summary>
 /// 圆角守门：Avalonia 标记里的字面圆角必须落在 NekoUI 统一紧凑阶梯上。
 ///
-/// NekoUI 统一阶梯：0 / 4 / 8 / 9999（圆形或轨道类部件）；
+/// NekoUI 通用阶梯：0 / 4 / 8 / 9999（圆形或轨道类部件）；标签页激活块的专用 6 只放在 ShapeTabTrigger 组件令牌里；
 /// Web 资源仍沿用原 MD3 阶梯：0 / 4 / 8 / 12 / 16 / 28 / 9999。
 /// 需要改圆角时只改 <c>NekoUI/Styles/SharedResources.axaml</c> 里的令牌，
 /// 视图层一律写 <c>{DynamicResource Shape*}</c>；这里负责把偷写死数字（包括 Setter 的 Value）的行为挡住。

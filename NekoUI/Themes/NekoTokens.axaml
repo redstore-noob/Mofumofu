@@ -86,4 +86,6 @@
     <Thickness x:Key="PadControl">12,8</Thickness>
     <Thickness x:Key="PadChip">10,4</Thickness>
     <Thickness x:Key="PadTab">14,6</Thickness>
+    <!-- 标签页激活滑块的轻量投影（shadcn Tabs 的 shadow-sm），不随强调色变化 -->
+    <BoxShadows x:Key="NekoTabIndicatorShadow">0 1 2 0 #1A000000</BoxShadows>
 </ResourceDictionary>

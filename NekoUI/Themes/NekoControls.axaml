@@ -308,18 +308,19 @@
                 </Style>
             </ControlTheme>
 
-            <!-- TabControl：shadcn 风格胶囊条 + 跟随选中项滑动的指示器 -->
+            <!-- TabControl：shadcn/ui Tabs —— 圆角底轨 + 跟随选中项滑动的浮起指示器 -->
             <ControlTheme x:Key="{x:Type neko:NekoTabControl}" TargetType="neko:NekoTabControl">
                 <Setter Property="Template">
                     <ControlTemplate>
                         <Grid RowDefinitions="Auto,*">
-                            <Border CornerRadius="{DynamicResource ShapeTab}" Background="{DynamicResource NekoFieldSoftBrush}"
-                                    BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1"
+                            <Border CornerRadius="{DynamicResource ShapeTabList}"
+                                    Background="{DynamicResource NekoFieldSoftBrush}"
                                     Padding="4" HorizontalAlignment="Left">
                                 <Panel Name="PART_StripPanel">
-                                    <Border Name="PART_Indicator" CornerRadius="{DynamicResource ShapeTab}" Width="0"
-                                            Background="{DynamicResource NekoAccentSoftBrush}"
-                                            neko:NekoGlow.IsEnabled="True" neko:NekoGlow.Radius="12"
+                                    <Border Name="PART_Indicator" CornerRadius="{DynamicResource ShapeTabTrigger}" Width="0"
+                                            Background="{DynamicResource NekoCardSolidBrush}"
+                                            BorderBrush="{DynamicResource NekoBorderSubtleBrush}" BorderThickness="1"
+                                            BoxShadow="{DynamicResource NekoTabIndicatorShadow}"
                                             HorizontalAlignment="Left" VerticalAlignment="Stretch" />
                                     <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
                                 </Panel>
@@ -598,10 +599,11 @@
 
     <Style Selector="neko|NekoTabControl TabItem">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="CornerRadius" Value="{DynamicResource ShapeTab}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeTabTrigger}" />
         <Setter Property="Padding" Value="{StaticResource PadTab}" />
         <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
         <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="MinHeight" Value="0" />
         <Setter Property="MinWidth" Value="0" />
         <!-- 自定义模板：去掉内置 TabItem 的选中下划线与 48px 最小高度 -->
@@ -623,7 +625,6 @@
     </Style>
     <Style Selector="neko|NekoTabControl TabItem:selected">
         <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
-        <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <!-- strip：只把胶囊条当选择器用（内容面板挂在外部），隐藏内容区 -->
     <Style Selector="neko|NekoTabControl.strip /template/ Grid#PART_ContentHost">

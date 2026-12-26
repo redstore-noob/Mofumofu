@@ -10,7 +10,8 @@ namespace NekoUI.Services;
 /// XAML 侧用 <c>{DynamicResource ShapeButton}</c> 之类的资源键，
 /// C# 侧用这里的静态成员，两边的数值必须保持一致。
 ///
-/// 统一圆角阶梯只保留 0 / 4 / 8 三档（full 9999 仅用于圆形或轨道类部件）。
+/// 通用圆角阶梯只保留 0 / 4 / 8 三档（full 9999 仅用于圆形或轨道类部件）；
+/// 标签页激活块专用的 6dp 内嵌圆角由 <see cref="TabTrigger"/> 单独承载，不参与 <see cref="Scale"/> 吸附。
 /// 修改形状阶梯时，两处一起改，否则样式与代码会分叉。
 /// </summary>
 public static class NekoShape
@@ -88,6 +89,12 @@ public static class NekoShape
     /// <summary>标签页。</summary>
     public static readonly CornerRadius Tab = ExtraSmall;
 
+    /// <summary>标签页底轨：shadcn Tabs 的外层 8dp 圆角。</summary>
+    public static readonly CornerRadius TabList = Small;
+
+    /// <summary>标签页激活滑块：嵌在 8dp 底轨内的 6dp 圆角（shadcn rounded-md）。</summary>
+    public static readonly CornerRadius TabTrigger = new(6);
+
     /// <summary>开关。</summary>
     public static readonly CornerRadius Switch = Full;
 
@@ -109,7 +116,7 @@ public static class NekoShape
     /// <summary>选中指示条。</summary>
     public static readonly CornerRadius Indicator = Full;
 
-    /// <summary>统一形状阶梯：把任意半径吸附到 0 / 4 / 8。</summary>
+    /// <summary>通用形状阶梯：把任意半径吸附到 0 / 4 / 8。</summary>
     private static readonly double[] ScaleSteps = { 0, 4, 8 };
 
     /// <summary>
