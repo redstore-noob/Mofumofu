@@ -996,9 +996,11 @@ public static class ModLoaderInstaller
                 ? new ModLoaderVersionInfo(kind, mc, loader, liteName, liteStable, liteSource)
                 : throw new InvalidOperationException($"LiteLoader 没有适用于 Minecraft {mc} 的版本 {loader}。"),
             ModLoaderKind.Cleanroom => CreateCleanroomVersion(kind, mc, loader),
-            ModLoaderKind.LegacyFabric => new ModLoaderVersionInfo(
-                kind, mc, loader, $"Legacy Fabric Loader {loader}", !IsPrereleaseLoaderVersion(loader),
-                $"{LegacyFabricDownload.LoaderRoot}{Uri.EscapeDataString(mc)}/{Uri.EscapeDataString(loader)}/profile/json"),
+            ModLoaderKind.LegacyFabric => LegacyFabricDownload.IsMinecraftVersionSupported(mc)
+                ? new ModLoaderVersionInfo(
+                    kind, mc, loader, $"Legacy Fabric Loader {loader}", !IsPrereleaseLoaderVersion(loader),
+                    $"{LegacyFabricDownload.LoaderRoot}{Uri.EscapeDataString(mc)}/{Uri.EscapeDataString(loader)}/profile/json")
+                : throw new InvalidOperationException($"Legacy Fabric 只支持 Minecraft 1.3.1–1.13.2 等旧版本，不支持 {mc}。"),
             ModLoaderKind.FabricApi => new ModLoaderVersionInfo(
                 kind, mc, loader, $"Fabric API {loader}", !IsPrereleaseLoaderVersion(loader), "https://modrinth.com/mod/fabric-api"),
             ModLoaderKind.QuiltApi => new ModLoaderVersionInfo(

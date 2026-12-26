@@ -121,6 +121,9 @@ public class NekoSideView : TabControl
     private bool _contentReady;
     private int _previousIndex = -1;
 
+    /// <summary>正在把选中项从禁用项纠正回可用项；避免纠正过程中再次触发禁用校验。</summary>
+    private bool _enforcingEnabledSelection;
+
     /// <summary>左缘的细指示条。</summary>
     private Border? _selectionIndicator;
 
@@ -250,8 +253,105 @@ public class NekoSideView : TabControl
         ImplicitThemeRefresh.RefreshTree(this, includeRoot: false);
     }
 
+    /// <summary>方向键 / Home / End 在可用项之间移动，跳过被禁用的导航项。</summary>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        int targetIndex;
+        switch (e.Key)
+        {
+            case Key.Up:
+            case Key.Left:
+            case Key.PageUp:
+                targetIndex = FindEnabledIndex(SelectedIndex - 1, -1);
+                break;
+            case Key.Down:
+            case Key.Right:
+            case Key.PageDown:
+                targetIndex = FindEnabledIndex(SelectedIndex + 1, 1);
+                break;
+            case Key.Home:
+                targetIndex = FindEnabledIndex(0, 1);
+                break;
+            case Key.End:
+                targetIndex = FindEnabledIndex(ItemCount - 1, -1);
+                break;
+            default:
+                base.OnKeyDown(e);
+                return;
+        }
+
+        e.Handled = true;
+        if (targetIndex < 0 || targetIndex == SelectedIndex) return;
+
+        SelectedIndex = targetIndex;
+        if (IsKeyboardFocusWithin && ContainerFromIndex(targetIndex) is InputElement container)
+        {
+            container.Focus();
+        }
+    }
+
+    /// <summary>某个导航项的 IsEnabled 变化后由 NekoSideViewItem 通知：选中项被禁用时立刻回退到可用项。</summary>
+    internal void NotifyItemEnabledChanged()
+    {
+        if (_enforcingEnabledSelection) return;
+        int index = SelectedIndex;
+        if (index < 0 || index >= ItemCount || !IsItemDisabled(index)) return;
+
+        _enforcingEnabledSelection = true;
+        try
+        {
+            SelectedIndex = FindEnabledIndex(0, 1);
+        }
+        finally
+        {
+            _enforcingEnabledSelection = false;
+        }
+    }
+
+    /// <summary>直接挂载的导航项被禁用（IsEnabled=false）时视为不可选；数据项或可用项返回 false。</summary>
+    private bool IsItemDisabled(int index)
+        => index >= 0 && index < ItemCount && Items[index] is InputElement { IsEnabled: false };
+
+    /// <summary>从 start 起按 step 方向找第一个可用项；找不到返回 -1。</summary>
+    private int FindEnabledIndex(int start, int step)
+    {
+        if (step == 0) return -1;
+        for (int i = start; i >= 0 && i < ItemCount; i += step)
+        {
+            if (!IsItemDisabled(i)) return i;
+        }
+        return -1;
+    }
+
+    /// <summary>被拒绝的选中请求应该回到哪里：上一个仍然可用的选中项，没有就取第一个可用项。</summary>
+    private int ResolveFallbackIndex(int oldIndex)
+    {
+        if (oldIndex >= 0 && oldIndex < ItemCount && !IsItemDisabled(oldIndex)) return oldIndex;
+        return FindEnabledIndex(0, 1);
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
+        // 禁用项不能被选中：不管选中请求来自键盘、指针还是代码，都退回上一个可用项（没有就找第一个可用项）。
+        // 必须赶在基类广播选中变化之前纠正，否则宿主会收到一次指向禁用项的假选中事件。
+        if (!_enforcingEnabledSelection &&
+            change.Property == SelectedIndexProperty &&
+            change.NewValue is int requestedIndex &&
+            IsItemDisabled(requestedIndex))
+        {
+            int fallbackIndex = ResolveFallbackIndex(change.OldValue is int oldIndex ? oldIndex : -1);
+            _enforcingEnabledSelection = true;
+            try
+            {
+                SelectedIndex = fallbackIndex;
+            }
+            finally
+            {
+                _enforcingEnabledSelection = false;
+            }
+            return;
+        }
+
         base.OnPropertyChanged(change);
         if (change.Property == IsPaneOpenProperty)
         {
@@ -857,14 +957,38 @@ public class NekoSideViewItem : TabItem
             $"translateY({offset.ToString(System.Globalization.CultureInfo.InvariantCulture)}px)");
     }
 
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsEnabledProperty && _sideView is not null)
+        {
+            _sideView.NotifyItemEnabledChanged();
+        }
+    }
+
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
+        // 禁用项不参与按压 / 选中：提前吞掉事件，避免基类或 TabControl 把选中切过来。
+        if (!IsEffectivelyEnabled)
+        {
+            e.Handled = true;
+            Press(false);
+            return;
+        }
+
         base.OnPointerPressed(e);
         Press(true);
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
+        if (!IsEffectivelyEnabled)
+        {
+            e.Handled = true;
+            Press(false);
+            return;
+        }
+
         base.OnPointerReleased(e);
         Press(false);
     }

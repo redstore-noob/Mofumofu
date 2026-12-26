@@ -1072,12 +1072,20 @@ public partial class DownloadView : UserControl, IRetainedPage
         MinecraftLoaderSide.SelectedIndex = loaderIndex;
     }
 
+    // 测试接缝：指定 Minecraft 版本打开安装面板并尝试选中指定加载器（验证旧版本下加载器仍可选、高版本下禁用）。
+    internal void DebugOpenInstallPanelForVersion(int loaderIndex, string versionId)
+    {
+        OpenMinecraftInstallPanel(versionId);
+        MinecraftLoaderSide.SelectedIndex = loaderIndex;
+    }
+
     private void OpenMinecraftInstallPanel(string versionId)
     {
         CancelCts(ref _minecraftLoaderCts);
         _minecraftInstallVersionId = versionId;
 
         _minecraftInstallReady = false;
+        RefreshMinecraftLoaderAvailability(versionId);
         MinecraftLoaderSide.SelectedIndex = 0;
         MinecraftLoaderVersionCombo.ItemsSource = null;
         MinecraftLoaderVersionRow.IsVisible = false;
@@ -1150,6 +1158,21 @@ public partial class DownloadView : UserControl, IRetainedPage
 
         if (!_minecraftInstallReady) return;
 
+        // 当前 Minecraft 版本不支持的加载器绝不能触发版本加载：回退到原版。
+        if (!IsMinecraftLoaderAvailable(kind, _minecraftInstallVersionId))
+        {
+            CancelCts(ref _minecraftLoaderCts);
+            _minecraftLoaderVersions = [];
+            MinecraftLoaderVersionCombo.ItemsSource = null;
+            if (MinecraftLoaderSide.SelectedIndex != 0)
+            {
+                // 选中变化会再次进入本方法，由原版分支把面板恢复成原版状态。
+                MinecraftLoaderSide.SelectedIndex = 0;
+            }
+            ShowVanillaLoaderState();
+            return;
+        }
+
         CancelCts(ref _minecraftLoaderCts);
         _minecraftLoaderVersions = [];
         MinecraftLoaderVersionCombo.ItemsSource = null;
@@ -1158,10 +1181,7 @@ public partial class DownloadView : UserControl, IRetainedPage
 
         if (kind == ModLoaderKind.Vanilla)
         {
-            MinecraftLoaderLoadingText.IsVisible = false;
-            MinecraftInstanceNameBox.Text = _minecraftInstallVersionId;
-            MinecraftInstanceNameBox.IsReadOnly = true;
-            MinecraftInstallButton.IsEnabled = true;
+            ShowVanillaLoaderState();
             return;
         }
 
@@ -1171,6 +1191,15 @@ public partial class DownloadView : UserControl, IRetainedPage
         MinecraftLoaderLoadingText.IsVisible = true;
         MinecraftInstallButton.IsEnabled = false;
         await LoadMinecraftLoaderVersionsAsync(kind);
+    }
+
+    private void ShowVanillaLoaderState()
+    {
+        MinecraftLoaderLoadingText.IsVisible = false;
+        MinecraftLoaderVersionRow.IsVisible = false;
+        MinecraftInstanceNameBox.Text = _minecraftInstallVersionId;
+        MinecraftInstanceNameBox.IsReadOnly = true;
+        MinecraftInstallButton.IsEnabled = true;
     }
 
     private void OnMinecraftLoaderVersionChanged(object? sender, SelectionChangedEventArgs e)
@@ -1186,6 +1215,9 @@ public partial class DownloadView : UserControl, IRetainedPage
 
     private async Task LoadMinecraftLoaderVersionsAsync(ModLoaderKind kind)
     {
+        // 双保险：即使有调用方绕过选中态校验，也绝不请求不适用于当前 Minecraft 版本的加载器。
+        if (!IsMinecraftLoaderAvailable(kind, _minecraftInstallVersionId)) return;
+
         CancellationTokenSource cts = new();
         _minecraftLoaderCts = cts;
         try
@@ -1246,6 +1278,57 @@ public partial class DownloadView : UserControl, IRetainedPage
             ? kind
             : ModLoaderKind.Vanilla;
 
+    /// <summary>当前 Minecraft 版本是否可用该安装方式（原版始终可用；仅旧版专用加载器受支持范围限制）。</summary>
+    private static bool IsMinecraftLoaderAvailable(ModLoaderKind kind, string minecraftVersion)
+        => kind == ModLoaderKind.Vanilla || LoaderCompatibility.IsMinecraftVersionSupported(kind, minecraftVersion);
+
+    /// <summary>加载器不适用于当前 Minecraft 版本时，给禁用项 ToolTip 与安装拦截共用的说明文案。</summary>
+    private static string MinecraftLoaderUnavailableMessage(ModLoaderKind kind, string minecraftVersion)
+    {
+        return kind switch
+        {
+            ModLoaderKind.Cleanroom => L.T("Download.Minecraft.Loader.Unsupported.Cleanroom",
+                "当前 Minecraft 版本不支持 Cleanroom（{0}）：仅支持 Minecraft 1.12.2。", minecraftVersion),
+            ModLoaderKind.LiteLoader => L.T("Download.Minecraft.Loader.Unsupported.LiteLoader",
+                "当前 Minecraft 版本不支持 LiteLoader（{0}）：仅支持 Minecraft 1.5.2–1.12.2 的旧版本（如 1.7.10、1.8.9、1.12.2）。", minecraftVersion),
+            ModLoaderKind.LegacyFabric => L.T("Download.Minecraft.Loader.Unsupported.LegacyFabric",
+                "当前 Minecraft 版本不支持 Legacy Fabric（{0}）：仅支持 Minecraft 1.3.1–1.13.2 的旧版本（含部分快照）。", minecraftVersion),
+            _ => L.T("Download.Minecraft.Loader.Unsupported.Generic",
+                "当前 Minecraft 版本不支持 {1}（{0}）。", minecraftVersion, ModLoaderInstaller.DisplayName(kind)),
+        };
+    }
+
+    /// <summary>
+    /// 按当前所选 Minecraft 版本刷新安装方式列表：仅 LiteLoader / Cleanroom / Legacy Fabric 有固定的
+    /// Minecraft 版本支持范围，其余加载器保持可用。禁用项设置 ToolTip 说明，并保证当前选中项仍然可用。
+    /// </summary>
+    private void RefreshMinecraftLoaderAvailability(string versionId)
+    {
+        if (MinecraftLoaderSide is null) return;
+
+        foreach (NekoSideViewItem item in MinecraftLoaderSide.Items.OfType<NekoSideViewItem>())
+        {
+            if (item.Tag is not string tag || !Enum.TryParse(tag, out ModLoaderKind kind)) continue;
+            if (kind is not (ModLoaderKind.LiteLoader or ModLoaderKind.Cleanroom or ModLoaderKind.LegacyFabric))
+            {
+                continue;
+            }
+
+            bool available = IsMinecraftLoaderAvailable(kind, versionId);
+            // 让禁用项也能弹出提示，而不是因为 IsEnabled=false 被 ToolTip 忽略。
+            ToolTip.SetShowOnDisabled(item, true);
+            ToolTip.SetTip(item, available ? null : MinecraftLoaderUnavailableMessage(kind, versionId));
+            item.IsEnabled = available;
+        }
+
+        // 选中的加载器在新版本下不可用时回退到原版；NekoSideViewItem 被禁用时也会通知 NekoSideView 做同样的回退。
+        if (!IsMinecraftLoaderAvailable(CurrentMinecraftLoaderKind(), versionId) &&
+            MinecraftLoaderSide.SelectedIndex != 0)
+        {
+            MinecraftLoaderSide.SelectedIndex = 0;
+        }
+    }
+
     private ModLoaderVersionInfo? CurrentMinecraftLoaderVersion()
     {
         int index = MinecraftLoaderVersionCombo.SelectedIndex;
@@ -1280,6 +1363,23 @@ public partial class DownloadView : UserControl, IRetainedPage
         if (!_minecraftInstallReady) return;
 
         ModLoaderKind kind = CurrentMinecraftLoaderKind();
+        if (!IsMinecraftLoaderAvailable(kind, _minecraftInstallVersionId))
+        {
+            // 不允许通过安装按钮绕过禁用态：不启动下载任务，回退原版并提示原因。
+            string reason = MinecraftLoaderUnavailableMessage(kind, _minecraftInstallVersionId);
+            if (MinecraftLoaderSide.SelectedIndex != 0)
+            {
+                MinecraftLoaderSide.SelectedIndex = 0;
+            }
+            else
+            {
+                ShowVanillaLoaderState();
+            }
+            MinecraftInstallStatus.Text = string.Empty;
+            Shell.Toast(reason);
+            return;
+        }
+
         ModLoaderVersionInfo? loader = kind == ModLoaderKind.Vanilla ? null : CurrentMinecraftLoaderVersion();
         if (kind != ModLoaderKind.Vanilla && loader is null)
         {
@@ -1326,6 +1426,13 @@ public partial class DownloadView : UserControl, IRetainedPage
         string instanceName,
         MinecraftVersion? version = null)
     {
+        // 最后一道拦截：包括断点续传在内的所有安装路径都必须在创建下载任务前通过版本支持性校验。
+        if (!IsMinecraftLoaderAvailable(kind, versionId))
+        {
+            Shell.Toast(MinecraftLoaderUnavailableMessage(kind, versionId));
+            return false;
+        }
+
         string title = kind == ModLoaderKind.Vanilla
             ? $"Minecraft {versionId}"
             : $"Minecraft {versionId} · {ModLoaderInstaller.DisplayName(kind)} {loader!.LoaderVersion}";

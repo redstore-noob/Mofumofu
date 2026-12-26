@@ -90,6 +90,18 @@ public static class LiteLoaderDownload
     internal static IReadOnlyList<string> GetSupportedMinecraftVersions()
         => Entries.Value.Select(entry => entry.GameVersion).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
+    /// <summary>内置版本表里是否有适用于该 Minecraft 版本的 LiteLoader（精确匹配版本号）。</summary>
+    public static bool IsMinecraftVersionSupported(string minecraftVersion)
+    {
+        string mc = (minecraftVersion ?? string.Empty).Trim();
+        if (mc.Length == 0) return false;
+        foreach (LiteLoaderEntry entry in Entries.Value)
+        {
+            if (string.Equals(entry.GameVersion, mc, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
     internal static bool TryFindEntry(
         string minecraftVersion,
         string loaderVersion,
@@ -219,6 +231,10 @@ public static class CleanroomDownload
     public const string FilesRoot = "https://hmcl.glavo.site/metadata/cleanroom/files/";
     public const string SupportedMinecraftVersion = "1.12.2";
 
+    /// <summary>Cleanroom 只支持 Minecraft 1.12.2。</summary>
+    public static bool IsMinecraftVersionSupported(string minecraftVersion)
+        => string.Equals((minecraftVersion ?? string.Empty).Trim(), SupportedMinecraftVersion, StringComparison.OrdinalIgnoreCase);
+
     public static string InstallerUrl(string loaderVersion)
     {
         string loader = (loaderVersion ?? string.Empty).Trim();
@@ -338,11 +354,38 @@ public static class LegacyFabricDownload
     public const string MetaRoot = "https://meta.legacyfabric.net/v2";
     public const string LoaderRoot = MetaRoot + "/versions/loader/";
 
+    // 来自 https://meta.legacyfabric.net/v2/versions/game 的全部游戏版本（2026-12-26 拉取）。
+    // Legacy Fabric 目前最高只支持到 1.13.2：对 1.14+ 请求 /v2/versions/loader/<mc> 会返回 HTTP 400。
+    // 需要更新支持范围时按该元数据端点重新核对本表，不要直接放宽成「所有旧版本」。
+    private static readonly HashSet<string> SupportedMinecraftVersions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "1.3", "1.3.1", "1.3.2",
+        "1.4", "1.4.1", "1.4.2", "1.4.3", "1.4.4", "1.4.5", "1.4.6", "1.4.7",
+        "1.5", "1.5.1", "1.5.2",
+        "1.6", "1.6.1", "1.6.2", "1.6.3", "1.6.4",
+        "1.7", "1.7.1", "1.7.2", "1.7.3", "1.7.4", "1.7.5", "1.7.6", "1.7.7", "1.7.8", "1.7.9", "1.7.10",
+        "1.7.6-pre1", "1.7.6-pre2", "1.7.10-pre1", "1.7.10-pre2", "1.7.10-pre3", "1.7.10-pre4",
+        "1.8", "1.8.1", "1.8.2", "1.8.3", "1.8.4", "1.8.5", "1.8.6", "1.8.7", "1.8.8", "1.8.9",
+        "1.8.1-pre1", "1.8.1-pre2", "1.8.1-pre3", "1.8.1-pre4", "1.8.1-pre5",
+        "1.8.2-pre1", "1.8.2-pre2", "1.8.2-pre3", "1.8.2-pre4", "1.8.2-pre5", "1.8.2-pre6", "1.8.2-pre7",
+        "1.9.4", "1.10.2", "1.11.2", "1.12.2", "1.13.2",
+        "13w11a", "13w47a", "13w47b", "13w47c", "13w47d", "13w47e", "13w48a", "13w48b", "13w49a", "15w14a",
+        "2point0_blue", "2point0_purple", "2point0_red",
+    };
+
+    /// <summary>判断 Legacy Fabric 是否为该 Minecraft 版本提供加载器（仅 1.3.1–1.13.2 及同时代的预发布/快照）。</summary>
+    public static bool IsMinecraftVersionSupported(string minecraftVersion)
+    {
+        string mc = (minecraftVersion ?? string.Empty).Trim();
+        return mc.Length > 0 && SupportedMinecraftVersions.Contains(mc);
+    }
+
     public static async Task<IReadOnlyList<ModLoaderVersionInfo>> GetVersionsAsync(
         string minecraftVersion,
         CancellationToken cancellationToken = default)
     {
         string mc = FabricDownload.RequireMinecraftVersion(minecraftVersion);
+        if (!IsMinecraftVersionSupported(mc)) return [];
         string url = LoaderRoot + Uri.EscapeDataString(mc);
         string json = await DownloadSourceProvider.GetStringAsync(url, TimeSpan.FromSeconds(10), cancellationToken)
             .ConfigureAwait(false);
@@ -391,6 +434,11 @@ public static class LegacyFabricDownload
         if (loader.Length == 0)
         {
             throw new InvalidOperationException("Legacy Fabric Loader 版本不能为空。");
+        }
+        if (!IsMinecraftVersionSupported(mc))
+        {
+            throw new InvalidOperationException(
+                $"Legacy Fabric 仅支持 Minecraft 1.3.1–1.13.2 的旧版本，不支持 {mc}。");
         }
 
         string profileUrl = $"{LoaderRoot}{Uri.EscapeDataString(mc)}/{Uri.EscapeDataString(loader)}/profile/json";
@@ -771,4 +819,23 @@ public static class LoaderAddonDownload
             return false;
         }
     }
+}
+
+/// <summary>
+/// 仅对特定或旧版 Minecraft 有效的加载器兼容性规则，供下载安装面板与安装入口共用。
+/// 未列出的加载器（Fabric / Quilt / Forge / NeoForge / OptiFine 等）仍按各自版本列表与安装器判断，不在这里误伤。
+/// </summary>
+public static class LoaderCompatibility
+{
+    /// <summary>
+    /// 判断加载器 <paramref name="kind"/> 是否支持该 Minecraft 版本。
+    /// 仅 LiteLoader / Cleanroom / Legacy Fabric 有固定的 Minecraft 版本支持范围；其余类型返回 true。
+    /// </summary>
+    public static bool IsMinecraftVersionSupported(ModLoaderKind kind, string minecraftVersion) => kind switch
+    {
+        ModLoaderKind.LiteLoader => LiteLoaderDownload.IsMinecraftVersionSupported(minecraftVersion),
+        ModLoaderKind.Cleanroom => CleanroomDownload.IsMinecraftVersionSupported(minecraftVersion),
+        ModLoaderKind.LegacyFabric => LegacyFabricDownload.IsMinecraftVersionSupported(minecraftVersion),
+        _ => true,
+    };
 }

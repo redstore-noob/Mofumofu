@@ -238,6 +238,15 @@
                     <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
                     <Setter Property="FontWeight" Value="SemiBold" />
                 </Style>
+                <!-- 禁用项：整项灰化、不响应悬停高亮；ToolTip 在禁用状态下仍可弹出说明 -->
+                <Style Selector="^:disabled">
+                    <Setter Property="Opacity" Value="0.38" />
+                    <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+                    <Setter Property="ToolTip.ShowOnDisabled" Value="True" />
+                </Style>
+                <Style Selector="^:disabled /template/ Border#PART_Root">
+                    <Setter Property="Background" Value="Transparent" />
+                </Style>
             </ControlTheme>
 
             <!-- 图片图标版：除图标元素外与上面的 NekoSideView / NekoSideViewItem 完全一致 -->
@@ -288,6 +297,14 @@
                 </Setter>
                 <Style Selector="^:selected /template/ Image#PART_Icon">
                     <Setter Property="RenderTransform" Value="scale(1.18)" />
+                </Style>
+                <Style Selector="^:disabled">
+                    <Setter Property="Opacity" Value="0.38" />
+                    <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+                    <Setter Property="ToolTip.ShowOnDisabled" Value="True" />
+                </Style>
+                <Style Selector="^:disabled /template/ Border#PART_Root">
+                    <Setter Property="Background" Value="Transparent" />
                 </Style>
             </ControlTheme>
 
