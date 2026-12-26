@@ -18,7 +18,11 @@ public static class Export
         if (width <= 0 || height <= 0 || (long)width * height > 16_777_216)
             throw new ArgumentException("导出区域超过 1600 万像素。");
         bool grid = profile.Grid, slime = profile.Slime && world.Dimension == 0;
-        var markers = profile.Waypoints.Where(w => w.Dimension == world.Dimension).Select(w => (w.X, w.Z)).ToArray();
+        // 航点与结构命中一样必须先按导出边界过滤：边界外的航点若直接算像素坐标，
+        // 会在 (marker.X - x0) / step 截断 / 绘制循环里把半个标记画到图像边缘。
+        var markers = profile.Waypoints
+            .Where(w => w.Dimension == world.Dimension && bounds.Contains(w.X, w.Z))
+            .Select(w => (w.X, w.Z)).ToArray();
         var selected = profile.Structures.ToHashSet();
         var types = Api.Structures(world.Version, world.Dimension).Where(t => selected.Contains(t.Id)).ToArray();
         using var structureEngine = new Engine(world);
@@ -59,7 +63,8 @@ public static class Export
             foreach (var marker in structures.Hits.Select(h => (h.X, h.Z, Color: 0xff00a8b5u))
                 .Concat(markers.Select(m => (m.X, m.Z, Color: 0xffffbe18u))))
             {
-                int x = (marker.X - x0) / step, z = (marker.Z - z0) / step;
+                int x = (int)Math.Floor((marker.X - (double)x0) / step);
+                int z = (int)Math.Floor((marker.Z - (double)z0) / step);
                 for (int dz = -4; dz <= 4; dz++)
                     for (int dx = -4; dx <= 4; dx++)
                         if (x + dx >= 0 && x + dx < width && z + dz >= 0 && z + dz < height && dx * dx + dz * dz <= 16)

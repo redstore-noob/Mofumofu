@@ -154,6 +154,7 @@ public sealed class Engine : IDisposable
     public async Task<(int X, int Z)?> FindBiomeAsync(int biome, int centerX, int centerZ, int radius, CancellationToken ct)
     {
         const int step = 32;
+        if (radius < 0) return null;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);
         ct = linked.Token;
         await _workers.WaitAsync(ct).ConfigureAwait(false);
@@ -162,16 +163,26 @@ public sealed class Engine : IDisposable
             return await Task.Run(() =>
             {
                 using var generator = Api.Create(_world);
-                int cx = Api.FloorDiv(centerX, step), cz = Api.FloorDiv(centerZ, step);
-                for (int ring = 0; ring <= radius / step; ring++)
-                    for (int dz = -ring; dz <= ring; dz++)
-                        for (int dx = -ring; dx <= ring; dx++)
+                long cx = Api.FloorDiv(centerX, step), cz = Api.FloorDiv(centerZ, step);
+                // 扫描到 ceil(radius / step) 环：多出来的外环里仍可能有距离 <= radius 的网格点
+                //（例如圆心 (31,31)、半径 40 时 (64,32) 距离 33，落在第 2 环）。
+                long maxRing = ((long)radius + step - 1) / step;
+                long worldRing = 2L * (Api.WorldLimit / step) + 2;
+                if (maxRing > worldRing) maxRing = worldRing;
+                long radiusSquared = (long)radius * radius;
+                for (long ring = 0; ring <= maxRing; ring++)
+                    for (long dz = -ring; dz <= ring; dz++)
+                        for (long dx = -ring; dx <= ring; dx++)
                         {
                             if (ring > 0 && Math.Abs(dx) != ring && Math.Abs(dz) != ring) continue;
                             ct.ThrowIfCancellationRequested();
-                            int x = (cx + dx) * step, z = (cz + dz) * step;
-                            if (Math.Abs((long)x) >= Api.WorldLimit || Math.Abs((long)z) >= Api.WorldLimit) continue;
-                            if (Api.Generate(generator, x, z, 1, 1, 1, _world.Y)[0] == biome) return ((int X, int Z)?)(x, z);
+                            long x = (cx + dx) * step, z = (cz + dz) * step;
+                            if (Math.Abs(x) >= Api.WorldLimit || Math.Abs(z) >= Api.WorldLimit) continue;
+                            // 旧实现只按网格环号限制，角点 / 取整偏移会把半径外的点当结果返回；
+                            // 这里按真实欧氏距离过滤，保证返回值一定落在请求半径内。
+                            long ox = x - centerX, oz = z - centerZ;
+                            if (ox * ox + oz * oz > radiusSquared) continue;
+                            if (Api.Generate(generator, x, z, 1, 1, 1, _world.Y)[0] == biome) return ((int X, int Z)?)((int)x, (int)z);
                         }
                 return null;
             }, ct).ConfigureAwait(false);
