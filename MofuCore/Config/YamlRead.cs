@@ -358,7 +358,7 @@ public class YamlRead
             {
                 string configured = GetValue(YamlDomain.Config, Keys.MinecraftPath);
                 string path = string.IsNullOrWhiteSpace(configured) ? DefaultGameDirectory : configured.Trim();
-                return Path.GetFullPath(path);
+                return TrimEndSeparators(Path.GetFullPath(path));
             }
             catch (Exception)
             {
@@ -838,8 +838,8 @@ public class YamlRead
             foreach (object? raw in entries)
             {
                 if (raw is not Dictionary<string, object?> entry) continue;
-                string path = DirectoryPathOf(entry);
-                if (string.IsNullOrWhiteSpace(path)) continue;
+                string? path = NormalizeDirectoryPath(DirectoryPathOf(entry));
+                if (path is null) continue;
                 result.Add(path);
             }
         }
@@ -865,21 +865,33 @@ public class YamlRead
     private static bool SameDirectory(string left, string right)
     {
         if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right)) return false;
-        return string.Equals(left.Trim(), right.Trim(), StringComparison.OrdinalIgnoreCase);
+        return string.Equals(TrimEndSeparators(left), TrimEndSeparators(right), StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>把目录路径规范成绝对路径；路径非法时返回 null。</summary>
+    /// <summary>把目录路径规范成绝对路径（去掉末尾分隔符，根目录保留）；路径非法时返回 null。</summary>
     private static string? NormalizeDirectoryPath(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return null;
         try
         {
-            return Path.GetFullPath(path.Trim());
+            return TrimEndSeparators(Path.GetFullPath(path.Trim()));
         }
         catch (Exception)
         {
             return null;
         }
+    }
+
+    /// <summary>去掉目录末尾的分隔符（"C:\" / "/" 这类根目录保持原样），避免同一目录因尾部斜杠被当成两个目录。</summary>
+    private static string TrimEndSeparators(string path)
+    {
+        string trimmed = path.Trim();
+        if (trimmed.Length == 0) return trimmed;
+        string without = trimmed.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (without.Length == 0) return trimmed;
+        string? root = Path.GetPathRoot(trimmed);
+        if (!string.IsNullOrEmpty(root) && without.Length < root.Length) return root;
+        return without;
     }
 
     private static List<object?> JavaEntriesOf(Dictionary<string, object?> document)
