@@ -75,14 +75,24 @@ pwsh Installer/scripts/build_installer.ps1 #当你需要构建 Windows 安装器
 
 
 点链接查看[开源许可](LICENSE)
-## 贡献者名单
+## 鸣谢名单
 
-> 项目初起步，贡献者数量较少，后续可能会有单开的md文件写上这些名字。
->
-> 下列名字不分先后，无固定顺序。
+项目鸣谢（没有以下项目，Mofumofu不可能实现）：
 
-[hacker1232345](https://github.com/hacker1232345)
+- [Axolotl Launcher](https://github.com/Axolotl-Launcher/Axolotl)
+- [HMCL](https://github.com/HMCL-dev/HMCL)
 
+- XianYu Launcher（该项目已在七月份死亡，但是该启动器内的内置Agent想法间接启发了MofuAgent）
+
+贡献者鸣谢（为项目提交过PR的人）：
+
+- [hacker1232345](https://github.com/hacker1232345)
+
+特殊贡献者（可能没提交过代码，但是对项目早期开发和内部测试做出了巨大贡献）：
+
+- [Eternal Blue](https://github.com/yygit1)
+- [IrisDream-Cubic](https://github.com/IrisDream-Cubic)
+- [shjdy666](https://github.com/shjdy666/)
 ## 项目相关链接💥
 
 🟢线路1：[Cloudflare托管](https://project-mofumofu.online/)
