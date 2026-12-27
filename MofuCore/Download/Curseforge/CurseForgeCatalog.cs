@@ -167,6 +167,9 @@ public sealed class CurseForgeApiException : InvalidOperationException
     /// <summary>响应体（截断前原始文本，可能为 null）。</summary>
     public string? ResponseBody { get; }
 
+    /// <summary>服务端建议的重试等待时间（仅内部重试使用）。</summary>
+    internal TimeSpan? RetryAfter { get; set; }
+
     public bool IsUnauthorized => StatusCode is 401 or 403;
 }
 
@@ -928,58 +931,140 @@ public sealed class CurseForgeCatalog
         return ModrinthApiClient.IsAllowedDownloadUrl(trimmed) ? trimmed : null;
     }
 
+    private const int MaxApiAttempts = 3;
+    private static readonly TimeSpan BaseRetryDelay = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// 官方端点遇到限流、服务端故障、网络/超时或损坏响应时有限重试，并遵循下载源的 CurseForge API 镜像策略切换候选。
+    /// 只有官方 404 是权威“无数据”；镜像的 404/业务错误或损坏响应绝不当作官方结论，也不会清除缓存以外的业务状态。
+    /// 自定义 API 根（测试或显式覆盖）只直连该根，保持原有错误语义。
+    /// </summary>
     private async Task<JsonDocument?> SendAsync(HttpMethod method, string relativePath, CancellationToken cancellationToken, string purpose)
     {
-        using HttpRequestMessage request = new(method, _apiRoot + relativePath);
-        request.Headers.TryAddWithoutValidation("x-api-key", _apiKey);
-        request.Headers.TryAddWithoutValidation("Accept", "application/json");
-
-        HttpResponseMessage response;
-        try
+        if (!string.Equals(_apiRoot, OfficialApiRoot, StringComparison.OrdinalIgnoreCase))
         {
-            response = await _http.SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException)
-        {
-            throw new CurseForgeApiException(null, $"CurseForge API 请求失败（{purpose}）：{e.Message}。请检查网络连接或代理后重试。", null, e);
+            return await SendToRootAsync(_apiRoot, retryTransient: false, method, relativePath, cancellationToken, purpose).ConfigureAwait(false);
         }
 
-        using (response)
+        IReadOnlyList<string> roots = ModrinthApiClient.ResolveCurseForgeApiRoots(_apiRoot);
+        CurseForgeApiException? officialFailure = null;
+        foreach (string root in roots)
         {
-            string body;
+            bool usingMirror = !string.Equals(root, _apiRoot, StringComparison.OrdinalIgnoreCase);
             try
             {
-                body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                JsonDocument? document = await SendToRootAsync(root, retryTransient: true, method, relativePath, cancellationToken, purpose).ConfigureAwait(false);
+                if (usingMirror && document is null) continue;
+                ModrinthApiClient.RecordCurseForgeSuccess(usingMirror);
+                return document;
+            }
+            catch (CurseForgeApiException error) when (usingMirror || IsRetryableFailure(error))
+            {
+                if (usingMirror)
+                {
+                    // 镜像的业务拒绝、404、损坏响应与瞬时故障均不能代表官方；继续尝试官方候选。
+                    if (officialFailure is not null) throw officialFailure;
+                    continue;
+                }
+                // 官方瞬时失败：保留为最终错误；若启用了镜像则继续尝试镜像。
+                officialFailure = error;
+            }
+        }
+        if (officialFailure is not null) throw officialFailure;
+        return null;
+    }
+
+    private async Task<JsonDocument?> SendToRootAsync(string apiRoot, bool retryTransient, HttpMethod method, string relativePath, CancellationToken cancellationToken, string purpose)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                using HttpRequestMessage request = new(method, apiRoot + relativePath);
+                request.Headers.TryAddWithoutValidation("x-api-key", _apiKey);
+                request.Headers.TryAddWithoutValidation("Accept", "application/json");
+
+                HttpResponseMessage response;
+                try
+                {
+                    response = await _http.SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or TimeoutException)
+                {
+                    throw new CurseForgeApiException(null, $"CurseForge API 请求失败（{purpose}）：{e.Message}。请检查网络连接或代理后重试。", null, e);
+                }
+
+                using (response)
+                {
+                    string body;
+                    try
+                    {
+                        body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception e) when (e is HttpRequestException or IOException or TaskCanceledException or TimeoutException)
+                    {
+                        throw new CurseForgeApiException(null, $"CurseForge 响应读取失败（{purpose}）：{e.Message}", null, e);
+                    }
+
+                    int status = (int)response.StatusCode;
+                    if (response.IsSuccessStatusCode)
+                    {
+                        if (string.IsNullOrWhiteSpace(body)) return null;
+                        try
+                        {
+                            return JsonDocument.Parse(body);
+                        }
+                        catch (JsonException e)
+                        {
+                            throw new CurseForgeApiException(status, $"CurseForge 响应解析失败（{purpose}）：{e.Message}", body, e);
+                        }
+                    }
+                    if (response.StatusCode == HttpStatusCode.NotFound) return null;
+                    CurseForgeApiException failure = CreateStatusException(status, body, purpose);
+                    if (IsRetryableStatus(status)) failure.RetryAfter = GetRetryAfter(response);
+                    throw failure;
+                }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
             }
-            catch (Exception e) when (e is HttpRequestException or IOException)
+            catch (OperationCanceledException e) when (!cancellationToken.IsCancellationRequested)
             {
-                throw new CurseForgeApiException(null, $"CurseForge 响应读取失败（{purpose}）：{e.Message}", null, e);
+                CurseForgeApiException timeout = new(null, $"CurseForge API 请求超时（{purpose}）：{e.Message}。请检查网络连接或代理后重试。", null, e);
+                if (!retryTransient || attempt >= MaxApiAttempts) throw timeout;
+                await Task.Delay(GetBackoff(attempt), cancellationToken).ConfigureAwait(false);
             }
-
-            int status = (int)response.StatusCode;
-            if (response.IsSuccessStatusCode)
+            catch (CurseForgeApiException e) when (retryTransient && IsRetryableFailure(e) && attempt < MaxApiAttempts)
             {
-                if (string.IsNullOrWhiteSpace(body)) return null;
-                try
-                {
-                    return JsonDocument.Parse(body);
-                }
-                catch (JsonException e)
-                {
-                    throw new CurseForgeApiException(status, $"CurseForge 响应解析失败（{purpose}）：{e.Message}", body, e);
-                }
+                await Task.Delay(e.RetryAfter ?? GetBackoff(attempt), cancellationToken).ConfigureAwait(false);
             }
-            if (response.StatusCode == HttpStatusCode.NotFound) return null;
-            throw CreateStatusException(status, body, purpose);
         }
+    }
+
+    private static bool IsRetryableStatus(int status) => status is 408 or 429 || status >= 500;
+
+    private static bool IsRetryableFailure(CurseForgeApiException error)
+        => error.InnerException is JsonException || (error.StatusCode is int status && IsRetryableStatus(status)) || error.StatusCode is null;
+
+    private static TimeSpan GetBackoff(int attempt)
+        => TimeSpan.FromMilliseconds(BaseRetryDelay.TotalMilliseconds * (1 << (attempt - 1)));
+
+    private static TimeSpan? GetRetryAfter(HttpResponseMessage response)
+    {
+        TimeSpan? requested = response.Headers.RetryAfter?.Delta;
+        if (requested is null && response.Headers.RetryAfter?.Date is { } date) requested = date - DateTimeOffset.UtcNow;
+        if (requested is not { } wait || wait <= TimeSpan.Zero) return null;
+        return wait < MaxRetryDelay ? wait : MaxRetryDelay;
     }
 
     private static CurseForgeApiException CreateStatusException(int status, string body, string purpose)

@@ -501,6 +501,45 @@ internal static class ModrinthApiClient
         }
     }
 
+    /// <summary>
+    /// 返回 CurseForge API 根的有序候选。仅官方根可映射；是否启用镜像、是否优先镜像完全遵循当前下载源策略，
+    /// 自定义或测试端点保持原样，不会把 API Key 发送给未启用的第三方主机。
+    /// </summary>
+    internal static IReadOnlyList<string> ResolveCurseForgeApiRoots(string officialRoot)
+    {
+        string official = officialRoot.TrimEnd('/');
+        const string productionOfficial = "https://api.curseforge.com/v1";
+        IReadOnlyList<string> officialOnly = [official];
+        if (!string.Equals(official, productionOfficial, StringComparison.Ordinal)) return officialOnly;
+
+        string mirrorRoot;
+        bool allowMirror;
+        bool preferMirror;
+        lock (Gate)
+        {
+            mirrorRoot = _mirrorRoot;
+            allowMirror = _mirrorAllowed;
+            preferMirror = _preferMirror;
+        }
+        if (!allowMirror || string.IsNullOrWhiteSpace(mirrorRoot)
+            || !Uri.TryCreate(mirrorRoot, UriKind.Absolute, out Uri? mirrorEndpoint) || mirrorEndpoint is null
+            || mirrorEndpoint.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(mirrorEndpoint.UserInfo))
+        {
+            return officialOnly;
+        }
+
+        // HMCL 的映射规则：api.curseforge.com → mod.mcimirror.top/curseforge，保留 /v1 及其后的路径。
+        string mirror = mirrorEndpoint.GetLeftPart(UriPartial.Authority).TrimEnd('/') + "/curseforge/v1";
+        if (!IsAllowedDownloadUrl(mirror) || string.Equals(mirror, official, StringComparison.OrdinalIgnoreCase))
+        {
+            return officialOnly;
+        }
+        return preferMirror ? [mirror, official] : [official, mirror];
+    }
+
+    /// <summary>CurseForge API 成功响应也参与自适应镜像偏好：镜像成功则继续优先镜像，官方成功后恢复官方优先。</summary>
+    internal static void RecordCurseForgeSuccess(bool usedMirror) => RecordSuccess(usedMirror);
+
     private static void RecordSuccess(bool usedMirror)
     {
         _preferMirror = usedMirror;

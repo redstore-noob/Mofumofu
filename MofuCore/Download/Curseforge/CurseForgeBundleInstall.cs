@@ -985,6 +985,9 @@ public static class CurseForgeBundleInstall
             : base(message, innerException)
         {
         }
+
+        /// <summary>是否属于可在其他 API 候选（镜像/官方）上继续尝试的瞬时失败。</summary>
+        public bool Retryable { get; init; }
     }
 
     private sealed class CurseForgeClient
@@ -1162,11 +1165,46 @@ public static class CurseForgeBundleInstall
         /// </summary>
         private async Task<JsonDocument?> GetJsonAsync(string relativePath, CancellationToken cancellationToken)
         {
+            if (!string.Equals(_apiRoot, CurseForgeCatalog.OfficialApiRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                return await GetJsonFromRootAsync(_apiRoot, relativePath, cancellationToken).ConfigureAwait(false);
+            }
+
+            IReadOnlyList<string> roots = ModrinthApiClient.ResolveCurseForgeApiRoots(_apiRoot);
+            CurseForgeApiException? officialFailure = null;
+            foreach (string root in roots)
+            {
+                bool usingMirror = !string.Equals(root, _apiRoot, StringComparison.OrdinalIgnoreCase);
+                try
+                {
+                    JsonDocument? document = await GetJsonFromRootAsync(root, relativePath, cancellationToken).ConfigureAwait(false);
+                    // 镜像的 404/410 不具权威性（镜像可能尚未同步或上游异常），必须回验官方。
+                    if (usingMirror && document is null) continue;
+                    ModrinthApiClient.RecordCurseForgeSuccess(usingMirror);
+                    return document;
+                }
+                catch (CurseForgeApiException error) when (usingMirror || error.Retryable)
+                {
+                    if (usingMirror)
+                    {
+                        if (officialFailure is not null) throw officialFailure;
+                        continue;
+                    }
+                    officialFailure = error;
+                }
+            }
+            if (officialFailure is not null) throw officialFailure;
+            return null;
+        }
+
+        /// <summary>在单个 API 根上请求：瞬时故障有限重试，永久业务错误立即抛出。</summary>
+        private async Task<JsonDocument?> GetJsonFromRootAsync(string apiRoot, string relativePath, CancellationToken cancellationToken)
+        {
             for (int attempt = 1; ; attempt++)
             {
                 try
                 {
-                    using var request = new HttpRequestMessage(HttpMethod.Get, _apiRoot + relativePath);
+                    using var request = new HttpRequestMessage(HttpMethod.Get, apiRoot + relativePath);
                     request.Headers.TryAddWithoutValidation("x-api-key", _apiKey);
                     request.Headers.TryAddWithoutValidation("Accept", "application/json");
 
@@ -1181,7 +1219,7 @@ public static class CurseForgeBundleInstall
                         if (attempt >= MaxApiAttempts)
                         {
                             throw new CurseForgeApiException(
-                                $"CurseForge API {relativePath} 请求失败：HTTP {(int)response.StatusCode} {response.ReasonPhrase}（共尝试 {MaxApiAttempts} 次）");
+                                $"CurseForge API {relativePath} 请求失败：HTTP {(int)response.StatusCode} {response.ReasonPhrase}（共尝试 {MaxApiAttempts} 次）") { Retryable = true };
                         }
 
                         await Task.Delay(GetRetryDelay(response, attempt), cancellationToken).ConfigureAwait(false);
@@ -1207,7 +1245,7 @@ public static class CurseForgeBundleInstall
                     if (attempt >= MaxApiAttempts)
                     {
                         throw new CurseForgeApiException(
-                            $"CurseForge API {relativePath} 请求超时（共尝试 {MaxApiAttempts} 次）", error);
+                            $"CurseForge API {relativePath} 请求超时（共尝试 {MaxApiAttempts} 次）", error) { Retryable = true };
                     }
 
                     await Task.Delay(GetBackoff(attempt), cancellationToken).ConfigureAwait(false);
@@ -1225,7 +1263,7 @@ public static class CurseForgeBundleInstall
                     if (attempt >= MaxApiAttempts)
                     {
                         throw new CurseForgeApiException(
-                            $"CurseForge API {relativePath} 请求失败：{error.Message}（共尝试 {MaxApiAttempts} 次）", error);
+                            $"CurseForge API {relativePath} 请求失败：{error.Message}（共尝试 {MaxApiAttempts} 次）", error) { Retryable = true };
                     }
 
                     await Task.Delay(GetBackoff(attempt), cancellationToken).ConfigureAwait(false);
