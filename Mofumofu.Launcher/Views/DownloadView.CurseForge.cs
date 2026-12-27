@@ -185,6 +185,20 @@ public partial class DownloadView
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
+    /// <summary>构造 CurseForge CDN 文件的高速下载项：与整合包安装共用下载源策略，先试配置的镜像，校验失败再回退官方。</summary>
+    internal static FastDownloadItem BuildCurseForgeDownloadItem(string url, string temporary, long expectedSize, string? sha1)
+    {
+        IReadOnlyList<string> sources = ModrinthResourceDownload.ResolveDownloadUrls(url);
+        return new FastDownloadItem(
+            sources[0],
+            temporary,
+            expectedSize > 0 ? expectedSize : 0,
+            sha1,
+            FallbackUrls: sources.Count > 1 ? sources.Skip(1).ToArray() : null,
+            MaxBytes: SizeLimits.BundleEntryMaximumBytes,
+            GuardRedirects: true);
+    }
+
     /// <summary>下载单个 CF 文件到目标目录：先写同目录唯一临时文件 → 校验 SHA-1（提供时）→ 原子改名覆盖；失败清理临时文件。</summary>
     private async Task<string> DownloadCurseForgeFileAtomicAsync(
         string url, string targetDirectory, string fileName, long expectedSize, string? expectedSha1, IProgress<long>? progress, CancellationToken token)
@@ -206,7 +220,7 @@ public partial class DownloadView
                 long downloaded = 0;
                 long ceiling = expectedSize > 0 ? expectedSize : SizeLimits.BundleEntryMaximumBytes;
                 await FastDownloader.DownloadFileAsync(
-                    new FastDownloadItem(url, temporary, expectedSize > 0 ? expectedSize : 0, sha1, MaxBytes: SizeLimits.BundleEntryMaximumBytes, GuardRedirects: true),
+                    BuildCurseForgeDownloadItem(url, temporary, expectedSize, sha1),
                     4,
                     delta =>
                     {

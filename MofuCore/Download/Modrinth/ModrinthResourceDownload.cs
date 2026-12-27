@@ -45,6 +45,12 @@ public sealed class ModrinthResourceDownload
     public const int VersionFileLookupBatchSize = 100;
     private const int MaximumDependencyDepth = 8;
 
+    /// <summary>
+    /// 解析资源 CDN 地址的下载候选顺序：遵循当前下载源策略的镜像开关与优先级，并保留经过校验的官方地址作为回退。
+    /// 只接受允许的 HTTPS 公网地址；非 CDN 地址原样返回。
+    /// </summary>
+    public static IReadOnlyList<string> ResolveDownloadUrls(string url) => ModrinthApiClient.ResolveDownloadUrls(url);
+
     public static async Task<IReadOnlyList<ModrinthVersion>> GetVersionsAsync(
         string projectId,
         IEnumerable<string>? gameVersions = null,
