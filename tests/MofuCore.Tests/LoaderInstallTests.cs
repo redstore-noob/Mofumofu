@@ -649,6 +649,57 @@ public sealed class LoaderInstallTests : IDisposable
         Assert.Equal(new byte[] { 1, 2, 3 }, await File.ReadAllBytesAsync(Path.Combine(_root, "versions", "1.12.2", "1.12.2.jar")));
     }
 
+    [Fact]
+    public async Task Installer_payload_falls_back_from_unavailable_official_maven_to_bmcl()
+    {
+        DownloadSourceProvider.SetFallback(DownloadSources.Official);
+        byte[] installer = BuildZip(("install_profile.json", """{"spec":1,"minecraft":"1.20.1","version":"47.2.0"}"""));
+        string official = ForgeDownload.InstallerUrl("47.2.0", "1.20.1");
+        string mirror = "https://bmclapi2.bangbang93.com/maven/net/minecraftforge/forge/1.20.1-47.2.0/forge-1.20.1-47.2.0-installer.jar";
+        List<string> requests = [];
+        _responder = request =>
+        {
+            string url = request.RequestUri!.AbsoluteUri;
+            requests.Add(url);
+            return url == mirror ? Bytes(installer) : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        };
+
+        byte[] downloaded = await ModLoaderInstaller.DownloadInstallerPayloadAsync(official, resolveSource: true, CancellationToken.None);
+
+        Assert.Equal(installer, downloaded);
+        Assert.Contains(official, requests);
+        Assert.Contains(mirror, requests);
+    }
+
+    [Fact]
+    public async Task Loader_metadata_falls_back_to_mirrored_maven_when_official_is_unavailable()
+    {
+        DownloadSourceProvider.SetFallback(DownloadSources.Official);
+        string forgeMetadata = "https://bmclapi2.bangbang93.com/maven/net/minecraftforge/forge/maven-metadata.xml";
+        string neoMetadata = "https://bmclapi2.bangbang93.com/maven/net/neoforged/neoforge/maven-metadata.xml";
+        List<string> requests = [];
+        _responder = request =>
+        {
+            string url = request.RequestUri!.AbsoluteUri;
+            requests.Add(url);
+            if (url == forgeMetadata) return Text("<metadata><versioning><versions><version>1.20.1-47.2.0</version></versions></versioning></metadata>");
+            if (url == neoMetadata) return Text("<metadata><versioning><versions><version>21.1.1</version></versions></versioning></metadata>");
+            return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        };
+
+        IReadOnlyList<ModLoaderVersionInfo> forge = await ForgeDownload.GetVersionsAsync("1.20.1");
+        IReadOnlyList<ModLoaderVersionInfo> neo = await NeoforgeLoaderDownload.GetVersionsAsync("1.21.1");
+
+        ModLoaderVersionInfo forgeVersion = Assert.Single(forge);
+        Assert.Equal("1.20.1-47.2.0", forgeVersion.LoaderVersion);
+        ModLoaderVersionInfo neoVersion = Assert.Single(neo);
+        Assert.Equal("21.1.1", neoVersion.LoaderVersion);
+        Assert.Contains("https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml", requests);
+        Assert.Contains(forgeMetadata, requests);
+        Assert.Contains("https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml", requests);
+        Assert.Contains(neoMetadata, requests);
+    }
+
     private void PrepareVanilla(string minecraftVersion)
     {
         string directory = Path.Combine(_root, "versions", minecraftVersion);

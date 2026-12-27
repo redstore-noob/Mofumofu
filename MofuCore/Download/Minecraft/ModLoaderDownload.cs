@@ -294,7 +294,9 @@ public static class ForgeDownload
     {
         try
         {
-            byte[] metadataBytes = await DownloadSourceProvider.GetBytesDirectAsync(
+            // 官方 Maven 在部分网络不可达；沿用资源候选链（主源 → 回退源 → 内置互备），
+            // 让 BMCLAPI 的 /maven 镜像也能提供 Forge 版本清单。
+            byte[] metadataBytes = await DownloadSourceProvider.GetBytesAsync(
                 MetadataUrl, TimeSpan.FromSeconds(20), cancellationToken).ConfigureAwait(false);
             string metadata = System.Text.Encoding.UTF8.GetString(metadataBytes);
 
@@ -608,7 +610,8 @@ public static class NeoforgeLoaderDownload
     {
         try
         {
-            byte[] metadataBytes = await DownloadSourceProvider.GetBytesDirectAsync(
+            // 官方站点是首选，但超时/5xx 时继续尝试用户回退源与 BMCLAPI /maven 镜像。
+            byte[] metadataBytes = await DownloadSourceProvider.GetBytesAsync(
                 OfficialMetadataUrl, TimeSpan.FromSeconds(15), cancellationToken).ConfigureAwait(false);
             string metadata = System.Text.Encoding.UTF8.GetString(metadataBytes);
 
@@ -1338,25 +1341,23 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         string path = Path.Combine(directory, "installer.bin");
         try
         {
-            string primaryUrl = resolveSource
-                ? DownloadSourceProvider.EnsureHttps(DownloadSourceProvider.Resolve(url))
-                : DownloadSourceProvider.EnsureHttps(url);
-            string? fallbackUrl = null;
-            if (resolveSource)
+            // 与版本 JSON / 资源对象共用候选链：官方安装器不再只试主源一次，
+            // 主源、用户回退源和内置互备（官方 ↔ BMCLAPI）都按顺序尝试。
+            // 直接来源（如官方直链兜底）保持只访问给定 URL。
+            IReadOnlyList<string> candidates = resolveSource
+                ? DownloadSourceProvider.GetCandidateUrls(url)
+                : [DownloadSourceProvider.EnsureHttps(url)];
+            if (candidates.Count == 0)
             {
-                fallbackUrl = DownloadSourceProvider.ResolveFallback(url);
-                if (!string.IsNullOrWhiteSpace(fallbackUrl))
-                {
-                    fallbackUrl = DownloadSourceProvider.EnsureHttps(fallbackUrl);
-                    if (string.Equals(fallbackUrl, primaryUrl, StringComparison.OrdinalIgnoreCase)) fallbackUrl = null;
-                }
+                throw new InvalidOperationException($"加载器安装器没有可用的 HTTPS 下载地址：{url}");
             }
 
+            string[] fallbackUrls = candidates.Count > 1 ? candidates.Skip(1).ToArray() : [];
             await FastDownloader.DownloadFileAsync(
                 new FastDownloadItem(
-                    primaryUrl,
+                    candidates[0],
                     path,
-                    FallbackUrls: fallbackUrl is null ? null : [fallbackUrl]),
+                    FallbackUrls: fallbackUrls.Length == 0 ? null : fallbackUrls),
                 4,
                 null,
                 cancellationToken,
