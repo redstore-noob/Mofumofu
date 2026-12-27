@@ -362,23 +362,15 @@ public partial class PluginsView : UserControl
             ? L.T($"Pages.Plugins.Perm.{permission}", permission)
             : L.T("Pages.Plugins.Perm.Unknown", "未知权限（API 不兼容）") + $"（{permission}）";
 
-    private void ShowConsentDialog(PluginRuntime runtime)
+    public static void ShowConsentDialog(PluginRuntime runtime)
     {
         PluginManifest manifest = runtime.Manifest;
         PluginConsentState consentState = PluginConsent.Evaluate(manifest, out string dllHash);
 
         var content = new StackPanel { Spacing = 12, Width = 440 };
 
-        var warningRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9 };
-        warningRow.Children.Add(new IconParkIcon
-        {
-            Kind = "IconWarning",
-            Width = 17,
-            Height = 17,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 1, 0, 0),
-        });
-        warningRow.Children.Add(new TextBlock
+        // 横向 StackPanel 会按无限宽度测量子元素导致换行失效、文字溢出卡片；改用 Auto,* 两列 Grid 约束文本宽度。
+        var warningText = new TextBlock
         {
             Text = L.T("Pages.Plugins.Consent.Warning",
                 "插件与启动器拥有相同系统权限，可以读取你的账号数据（含 Microsoft 登录凭据）、修改启动器配置。请确认你信任该插件的作者与来源。"),
@@ -386,7 +378,21 @@ public partial class PluginsView : UserControl
             FontSize = 12.5,
             FontWeight = FontWeight.SemiBold,
             Foreground = ThemeTokens.Brush("NekoDangerBrush"),
-        });
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        var warningIcon = new IconParkIcon
+        {
+            Kind = "IconWarning",
+            Width = 17,
+            Height = 17,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 1, 0, 0),
+        };
+        var warningRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 9 };
+        warningRow.Children.Add(warningIcon);
+        Grid.SetColumn(warningText, 1);
+        warningRow.Children.Add(warningText);
+
         content.Children.Add(new Border
         {
             CornerRadius = UiShapes.Card,
@@ -397,25 +403,32 @@ public partial class PluginsView : UserControl
             Child = warningRow,
         });
 
-        var nameRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        nameRow.Children.Add(new TextBlock
+        var nameText = new TextBlock
         {
             Text = manifest.Name,
             FontSize = 15,
             FontWeight = FontWeight.SemiBold,
             Foreground = ThemeTokens.Brush("NekoTextBrush"),
+            TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center,
-        });
+        };
+        var nameRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+        nameRow.Children.Add(nameText);
         string meta = string.Join(" · ", new[] { manifest.Version, manifest.Author }
             .Where(value => !string.IsNullOrWhiteSpace(value)));
         if (meta.Length > 0)
         {
-            nameRow.Children.Add(new TextBlock
+            var metaText = new TextBlock
             {
                 Text = meta,
                 Classes = { "caption" },
                 VerticalAlignment = VerticalAlignment.Center,
-            });
+                MaxWidth = 200,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = TextWrapping.NoWrap,
+            };
+            Grid.SetColumn(metaText, 1);
+            nameRow.Children.Add(metaText);
         }
         content.Children.Add(nameRow);
 
@@ -465,21 +478,25 @@ public partial class PluginsView : UserControl
             var permList = new StackPanel { Spacing = 3 };
             foreach (string permission in manifest.Permissions)
             {
-                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7 };
-                row.Children.Add(new IconParkIcon
+                var permIcon = new IconParkIcon
                 {
                     Kind = "IconFluentInfo",
                     Width = 13,
                     Height = 13,
                     VerticalAlignment = VerticalAlignment.Center,
-                });
-                row.Children.Add(new TextBlock
+                };
+                var permText = new TextBlock
                 {
                     Text = PermissionLabel(permission),
                     FontSize = 12,
                     Foreground = ThemeTokens.Brush("NekoTextBrush"),
                     TextWrapping = TextWrapping.Wrap,
-                });
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 7 };
+                row.Children.Add(permIcon);
+                Grid.SetColumn(permText, 1);
+                row.Children.Add(permText);
                 permList.Children.Add(row);
             }
             content.Children.Add(permList);
@@ -536,10 +553,9 @@ public partial class PluginsView : UserControl
             _selectedId = id;
             UpdateInfoPanel();
 
-            // 首次安装：先弹同意窗，同意后才会真正加载
+            // 首次安装：直接弹一次同意确认窗，同意后自动授权并启用加载
             if (PluginManager.ById(id) is { State: PluginRuntimeState.PendingConsent } pending)
             {
-                Shell.Toast(L.T("Pages.Plugins.Install.NeedConsent", "已安装 {0}，请先确认授权", id));
                 ShowConsentDialog(pending);
             }
             else

@@ -221,7 +221,10 @@ public partial class HomeView : UserControl, IRetainedPage
             host.Children.Add(resizeHandle);
 
             WidgetLayer.Children.Add(host);
-            _widgets.Add(new WidgetHost(definition, host, resizeHandle) { Card = card, Size = size });
+            var widget = new WidgetHost(definition, host, resizeHandle) { Card = card, Size = size };
+            _widgets.Add(widget);
+            // 拖拽 / 缩放 / 右键移除菜单统一在创建宿主时挂载，插件后注册或内容编辑重建的组件也能正常移动和删除。
+            AttachWidgetInteractions(widget);
         }
     }
 
@@ -235,6 +238,8 @@ public partial class HomeView : UserControl, IRetainedPage
 
         List<string> dynamicIds = WidgetRegistry.DynamicIds.ToList();
 
+        // 注销只移除视觉宿主，不删除 _placements / 持久化位置：插件热重载或下次启动重新注册后按原位恢复。
+        // 只有用户主动点「移除组件」（RemoveWidgetAsync）才会真正清除摆放位置。
         foreach (WidgetHost stale in _widgets
                      .Where(widget => IsDynamicWidgetId(widget.Definition.Id) &&
                                       dynamicIds.Contains(widget.Definition.Id) == false)
@@ -242,7 +247,6 @@ public partial class HomeView : UserControl, IRetainedPage
         {
             WidgetLayer.Children.Remove(stale.Host);
             _widgets.Remove(stale);
-            _placements.Remove(stale.Definition.Id);
         }
 
         foreach (WidgetHost existing in _widgets
@@ -252,24 +256,9 @@ public partial class HomeView : UserControl, IRetainedPage
             var fresh = WidgetRegistry.ById(existing.Definition.Id);
             if (fresh is null || ReferenceEquals(fresh, existing.Definition)) continue;
 
-            bool wasVisible = existing.Host.IsVisible;
-            var placement = _placements.TryGetValue(existing.Definition.Id, out var current)
-                ? new { current.X, current.Y, current.W, current.H }
-                : null;
-
             WidgetLayer.Children.Remove(existing.Host);
             _widgets.Remove(existing);
-            _placements.Remove(existing.Definition.Id);
-
             CreateWidgetHost(fresh);
-            if (placement is not null && _widgets.FirstOrDefault(w => w.Definition.Id == fresh.Id) is { } created)
-            {
-                _placements[fresh.Id] = new DesktopWidgetPlacement
-                {
-                    Id = fresh.Id, X = placement.X, Y = placement.Y, W = placement.W, H = placement.H,
-                };
-                created.Host.IsVisible = wasVisible;
-            }
         }
 
         foreach (string id in dynamicIds)
@@ -281,7 +270,6 @@ public partial class HomeView : UserControl, IRetainedPage
 
         RefreshDrawer();
         LayoutBoard();
-        SaveLayout();
     }
 
     private static bool IsDynamicWidgetId(string id) => id.Contains('.');
@@ -318,6 +306,26 @@ public partial class HomeView : UserControl, IRetainedPage
                 // 稳态工作集少约三十兆，详见 docs/PERFORMANCE_OPTIMIZATION.md 第 21 节。
                 border.BackdropEffect = null;
                 border.BackdropEffectCache = null;
+            }
+
+            if (IsDynamicWidgetId(definition.Id))
+            {
+                // 自定义小组件同样套上与默认小组件一致的内 Border 容器（圆角与内边距），由外层 NekoCard 出边框。
+                if (inner is Border innerBorder)
+                {
+                    innerBorder.CornerRadius = UiShapes.Card;
+                    innerBorder.Padding = new Thickness(16, 14, 16, 14);
+                }
+                else
+                {
+                    inner = new Border
+                    {
+                        CornerRadius = UiShapes.Card,
+                        Padding = new Thickness(16, 14, 16, 14),
+                        Background = Brushes.Transparent,
+                        Child = inner,
+                    };
+                }
             }
 
             return inner;
@@ -367,27 +375,26 @@ public partial class HomeView : UserControl, IRetainedPage
 
     private void BuildBoardInteractions()
     {
-        foreach (var widget in _widgets)
-        {
-            var captured = widget;
-            captured.Host.PointerPressed += (_, e) => OnWidgetPointerPressed(captured, e);
-            captured.Host.PointerEntered += (_, _) => captured.ResizeHandle.Opacity = 1;
-            captured.Host.PointerExited += (_, _) =>
-            {
-                if (!_resizing) captured.ResizeHandle.Opacity = 0;
-            };
-            captured.ResizeHandle.PointerPressed += (_, e) => OnResizeHandlePressed(captured, e);
-            captured.ResizeHandle.PointerReleased += (_, _) => EndResize();
-            captured.ResizeHandle.DoubleTapped += (_, _) => ResetWidgetSize(captured);
-
-            var removeItem = new MenuItem { Header = L.T("Home.Menu.RemoveWidget", "移除组件") };
-            removeItem.Click += (_, _) => RemoveWidget(captured);
-            var resetItem = new MenuItem { Header = L.T("Home.Menu.ResetSize", "恢复默认大小") };
-            resetItem.Click += (_, _) => ResetWidgetSize(captured);
-            captured.Host.ContextMenu = new ContextMenu { ItemsSource = new[] { removeItem, resetItem } };
-        }
-
         WidgetBoard.ContextMenu = BuildDesktopMenu();
+    }
+
+    private void AttachWidgetInteractions(WidgetHost captured)
+    {
+        captured.Host.PointerPressed += (_, e) => OnWidgetPointerPressed(captured, e);
+        captured.Host.PointerEntered += (_, _) => captured.ResizeHandle.Opacity = 1;
+        captured.Host.PointerExited += (_, _) =>
+        {
+            if (!_resizing) captured.ResizeHandle.Opacity = 0;
+        };
+        captured.ResizeHandle.PointerPressed += (_, e) => OnResizeHandlePressed(captured, e);
+        captured.ResizeHandle.PointerReleased += (_, _) => EndResize();
+        captured.ResizeHandle.DoubleTapped += (_, _) => ResetWidgetSize(captured);
+
+        var removeItem = new MenuItem { Header = L.T("Home.Menu.RemoveWidget", "移除组件") };
+        removeItem.Click += (_, _) => RemoveWidget(captured);
+        var resetItem = new MenuItem { Header = L.T("Home.Menu.ResetSize", "恢复默认大小") };
+        resetItem.Click += (_, _) => ResetWidgetSize(captured);
+        captured.Host.ContextMenu = new ContextMenu { ItemsSource = new[] { removeItem, resetItem } };
     }
 
     private ContextMenu BuildDesktopMenu()
@@ -622,9 +629,9 @@ public partial class HomeView : UserControl, IRetainedPage
         {
             foreach (var placement in page.Widgets)
             {
-                var definition = WidgetRegistry.ById(placement.Id);
-                if (definition is null) continue;
                 if (placement.W < 1 || placement.H < 1) continue;
+                // 插件动态小组件在启动早期还没完成注册，definition 可能暂时为 null；
+                // 仍然保留它的摆放位置，等插件注册完成后 LayoutBoard 会自动按原位置显示。
                 _placements[placement.Id] = placement;
             }
         }
@@ -827,7 +834,7 @@ public partial class HomeView : UserControl, IRetainedPage
         WidgetLayer.Height = height;
 
         BuildGridLines();
-        EmptyBoardHint.IsVisible = _placements.Count == 0;
+        EmptyBoardHint.IsVisible = !_widgets.Any(widget => _placements.ContainsKey(widget.Definition.Id));
         UpdateDrawerHint();
     }
 

@@ -39,42 +39,17 @@ internal static class WidgetChrome
         return card;
     }
 
-    public static Border Card(string value, Control? action, Control? body, bool live = false) =>
-        CardWithValue(value, action, body, live).Card;
-
+    /// <summary>
+    /// 只包一层统一内边距的卡片并返回一枚正文级 ValueText：不再生成固定的顶部大字标题行。
+    /// valueText 的摆放位置、字号与操作按钮排布由各小组件放进自己的内容布局中决定。
+    /// </summary>
     public static (Border Card, TextBlock ValueText) CardWithValue(
         string value, Control? action, Control? body, bool live = false)
     {
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-
-        var valueText = Text(value, ValueSize, "NekoTextBrush", FontWeight.Bold);
-        valueText.TextTrimming = TextTrimming.CharacterEllipsis;
+        var valueText = Text(value, CaptionSize + 1, "NekoMutedBrush", FontWeight.Medium);
         valueText.MaxLines = 2;
         valueText.VerticalAlignment = VerticalAlignment.Center;
-        header.Children.Add(valueText);
-
-        if (action is not null)
-        {
-            Grid.SetColumn(action, 1);
-            action.VerticalAlignment = VerticalAlignment.Center;
-            action.Margin = new Thickness(8, 0, 0, 0);
-            header.Children.Add(action);
-        }
-
-        // 用两行 Grid（Auto,*）而不是 StackPanel：内容区的 ScrollViewer 才能拿到
-        // 确定的可用高度，卡片被拖小时内部才会滚动而不是溢出裁掉
-        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
-        grid.Children.Add(header);
-
-        if (body is not null)
-        {
-            var bodyHost = Body(body);
-            bodyHost.Margin = new Thickness(0, 10, 0, 0);
-            Grid.SetRow(bodyHost, 1);
-            grid.Children.Add(bodyHost);
-        }
-
-        return (Card(grid, live), valueText);
+        return (Card(body ?? new StackPanel(), live), valueText);
     }
 
     public static ScrollViewer Body(Control content) =>

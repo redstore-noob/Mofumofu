@@ -107,10 +107,11 @@ internal static partial class WidgetCards
         WidgetChrome.OnDetach(root, () => service.StateChanged -= Update);
         Update();
 
-        return WidgetChrome.Card(
-            L.T("Widgets.music.Title", "音乐控制"),
-            WidgetChrome.IconButton("IconFluentMusic", L.T("Home.Music.Page", "音乐页"), () => Shell.Go("music")),
-            root);
+        var musicAction = WidgetChrome.IconButton("IconFluentMusic", L.T("Home.Music.Page", "音乐页"), () => Shell.Go("music"));
+        var musicContent = new StackPanel { Spacing = 6 };
+        musicContent.Children.Add(root);
+        musicContent.Children.Add(WidgetChrome.Line(WidgetChrome.Caption(L.T("Widgets.music.Title", "音乐控制")), musicAction));
+        return WidgetChrome.Card(musicContent);
     }
 
     public static Control DailyLuck()
@@ -150,7 +151,8 @@ internal static partial class WidgetCards
             WidgetChrome.InlineIcon("IconFluentSparkle", L.T("Home.Luck.LuckyNumber", "幸运数字 {0}", luck.Number), "NekoDimBrush"),
             colorLine));
 
-        return WidgetChrome.Card(LuckLevelName(luck.Level), null, body);
+        body.Children.Insert(0, WidgetChrome.Pill(LuckLevelName(luck.Level)));
+        return WidgetChrome.Card(body);
     }
 
     private static string LuckLevelName(string level) => level switch
@@ -278,7 +280,8 @@ internal static partial class WidgetCards
                 if (!detached) button.IsEnabled = true;
             });
 
-        var card = WidgetChrome.Card(L.T("Home.Hitokoto.Title", "一言"), refresh, body);
+        body.Children.Add(WidgetChrome.Line(WidgetChrome.Caption(L.T("Home.Hitokoto.Title", "一言")), refresh));
+        var card = WidgetChrome.Card(body);
 
         // 卡片真正上树后才发第一次请求；重新挂回树上（切页回来）不再重复请求。
         WidgetChrome.OnBecameVisible(card, () =>
@@ -339,7 +342,8 @@ internal static partial class WidgetCards
                 ? L.T("Home.Countdown.WeekendNow", "周末进行中")
                 : L.T("Home.Countdown.NoTarget", "暂无目标"))
             : DaysLabel(primary.Days);
-        return WidgetChrome.Card(value, null, body);
+        body.Children.Insert(0, WidgetChrome.Text(value, 14, "NekoAccentBrush", FontWeight.SemiBold));
+        return WidgetChrome.Card(body);
     }
 
     private sealed record CountdownTarget(string Name, DateTime Date, int Days);
@@ -568,10 +572,13 @@ internal static partial class WidgetCards
             VerticalAlignment = VerticalAlignment.Center,
         };
 
+        var content = new StackPanel { Spacing = 6 };
+        content.Children.Add(body);
         var (card, valueText) = WidgetChrome.CardWithValue(
             L.T("Home.Screenshots.Loading", "扫描中…"),
             actions,
-            body);
+            content);
+        content.Children.Add(WidgetChrome.Line(valueText, actions));
 
         actions.Children.Add(WidgetChrome.IconButton("IconFluentArrowClockwise",
             L.T("Home.Screenshots.Refresh", "重新扫描截图"), () => Refresh()));
@@ -672,7 +679,9 @@ internal static partial class WidgetCards
 
         var (card, valueText) = WidgetChrome.CardWithValue("25:00", null, body, true);
         valueText.FontFamily = ThemeTokens.MonoFont;
-        valueText.FontSize = 26;
+        valueText.FontSize = 24;
+        valueText.Foreground = ThemeTokens.Brush("NekoTextBrush");
+        body.Children.Insert(0, valueText);
 
         void Render()
         {
@@ -817,7 +826,9 @@ internal static partial class WidgetCards
 
         (card, valueText) = WidgetChrome.CardWithValue(string.Empty, copyAction, body);
         valueText.FontFamily = ThemeTokens.MonoFont;
-        valueText.FontSize = 18;
+        valueText.FontSize = 13;
+        valueText.Foreground = ThemeTokens.Brush("NekoTextBrush");
+        body.Children.Insert(1, valueText);
 
         var timer = AmbientTimers.Create(TimeSpan.FromMinutes(1));
         timer.Tick += (_, _) =>

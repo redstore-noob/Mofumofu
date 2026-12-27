@@ -39,6 +39,10 @@ internal static partial class WidgetCards
         body.Children.Add(javaPill);
 
         var (card, valueText) = WidgetChrome.CardWithValue(L.T("Home.Memory.Loading", "读取中…"), null, body);
+        valueText.FontSize = 13;
+        valueText.FontWeight = FontWeight.SemiBold;
+        valueText.Foreground = ThemeTokens.Brush("NekoTextBrush");
+        body.Children.Insert(0, valueText);
 
         var busy = false;
         async void Refresh()
@@ -152,8 +156,12 @@ internal static partial class WidgetCards
         body.Children.Add(legend);
         if (!size.IsSmall) body.Children.Add(chart);
         if (size.IsLarge) body.Children.Add(caption);
-        var (card, valueText) = WidgetChrome.CardWithValue(
-            "—", WidgetChrome.Pill(L.T("Home.Performance.Live", "实时")), body);
+        var liveBadge = WidgetChrome.Pill(L.T("Home.Performance.Live", "实时"));
+        var (card, valueText) = WidgetChrome.CardWithValue("—", liveBadge, body);
+        valueText.FontSize = 14;
+        valueText.FontWeight = FontWeight.SemiBold;
+        valueText.Foreground = ThemeTokens.Brush("NekoTextBrush");
+        body.Children.Insert(0, WidgetChrome.Line(valueText, liveBadge));
 
         var cpuSamples = new List<double>(window);
         var memorySamples = new List<double>(window);
@@ -262,6 +270,7 @@ internal static partial class WidgetCards
         action.Children.Add(WidgetChrome.IconButton("IconDownload", L.T("Home.Java.OpenDownloadTip", "打开 Java 下载页"), () => Shell.Go("download")));
 
         var (card, valueText) = WidgetChrome.CardWithValue(L.T("Home.Memory.Loading", "读取中…"), action, body);
+        body.Children.Add(WidgetChrome.Line(valueText, action));
 
         var busy = false;
         async void Refresh()
@@ -373,6 +382,7 @@ internal static partial class WidgetCards
             () => OpenGameDirectory(ResolveGameDirectory()));
 
         var (card, valueText) = WidgetChrome.CardWithValue(L.T("Home.Memory.Loading", "读取中…"), action, body);
+        body.Children.Add(WidgetChrome.Line(valueText, action));
 
         var busy = false;
         async void Refresh()

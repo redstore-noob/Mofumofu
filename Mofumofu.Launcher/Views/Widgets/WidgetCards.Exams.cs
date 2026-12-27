@@ -38,6 +38,10 @@ internal static partial class WidgetCards
             L.T("Home.Exams.EditDate", "修改中考日期"), () => ShowZhongkaoDateDialog(card!, refresh));
 
         (card, valueText) = WidgetChrome.CardWithValue("—", editButton, body);
+        valueText.FontSize = 13;
+        valueText.FontWeight = FontWeight.SemiBold;
+        valueText.Foreground = ThemeTokens.Brush("NekoAccentBrush");
+        body.Children.Add(WidgetChrome.Line(valueText, editButton));
 
         void Render()
         {

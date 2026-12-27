@@ -55,6 +55,7 @@ internal static partial class WidgetCards
             L.T("Home.SaveGallery.Loading", "扫描中…"),
             actions,
             body);
+        body.Children.Add(WidgetChrome.Line(valueText, actions));
 
         // 断点决定排布：窄尺寸一行一个，中等两列，宽尺寸三列并额外列出最近玩的实例。
         int columns = size.IsSmall ? 1 : size.IsMedium ? 2 : 3;

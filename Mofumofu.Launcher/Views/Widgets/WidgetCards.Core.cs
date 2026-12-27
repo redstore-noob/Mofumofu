@@ -29,10 +29,13 @@ internal static partial class WidgetCards
 
         var busy = false;
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        var body = new StackPanel { Spacing = 6 };
+        body.Children.Add(rowsHost);
         var (card, valueText) = WidgetChrome.CardWithValue(
             L.T("Home.Worlds.Loading", "扫描中…"),
             actions,
-            rowsHost);
+            body);
+        body.Children.Add(WidgetChrome.Line(valueText, actions));
 
         // 窄尺寸只留世界名；中尺寸补副标题；宽尺寸再补一行入口。
         int limit = size.IsSmall ? 3 : size.IsMedium ? 5 : 8;
@@ -132,10 +135,13 @@ internal static partial class WidgetCards
 
         var busy = false;
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        var body = new StackPanel { Spacing = 6 };
+        body.Children.Add(rowsHost);
         var (card, valueText) = WidgetChrome.CardWithValue(
             L.T("Home.Hosted.Loading", "读取中…"),
             actions,
-            rowsHost);
+            body);
+        body.Children.Add(WidgetChrome.Line(valueText, actions));
 
         async void Refresh()
         {
@@ -264,6 +270,7 @@ internal static partial class WidgetCards
                 : L.T("Home.Log.NotStarted", "未启动"),
             actions,
             body);
+        body.Children.Add(WidgetChrome.Line(valueText, actions));
 
         async void Refresh()
         {
@@ -416,10 +423,13 @@ internal static partial class WidgetCards
 
         var busy = false;
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        var body = new StackPanel { Spacing = 6 };
+        body.Children.Add(rowsHost);
         var (card, valueText) = WidgetChrome.CardWithValue(
             L.T("Home.Favorites.Loading", "扫描中…"),
             actions,
-            rowsHost);
+            body);
+        body.Children.Add(WidgetChrome.Line(valueText, actions));
 
         // 窄尺寸只列实例名；中尺寸补加载器与时间；宽尺寸改成双列卡片。
         int limit = size.IsSmall ? 3 : size.IsMedium ? 5 : 8;
@@ -591,12 +601,14 @@ internal static partial class WidgetCards
                 () => Shell.Toast(L.T("Home.Rewind.Created", "已创建快照")), "IconPlus"),
             WidgetChrome.LinkButton(L.T("Home.Rewind.RollbackLatest", "回滚最近"), () => Shell.Dialog(RewindDialogContent.Build(SelectedInstanceName), "Rewind"), "IconFluentArrowCounterclockwise")));
 
+        var manageAction = WidgetChrome.LinkButton(L.T("Common.Manage", "管理"), () => Shell.Dialog(RewindDialogContent.Build(SelectedInstanceName), "Rewind"));
         var (card, valueText) = WidgetChrome.CardWithValue(
             L.T("Home.Rewind.Value", "快照"),
-            WidgetChrome.LinkButton(L.T("Common.Manage", "管理"), () => Shell.Dialog(RewindDialogContent.Build(SelectedInstanceName), "Rewind")),
+            manageAction,
             body);
-        valueText.FontSize = 14;
+        valueText.FontSize = 11.5;
         valueText.MaxLines = 1;
+        body.Children.Add(WidgetChrome.Line(valueText, manageAction));
 
         void Apply(IReadOnlyList<RewindPoint> points, int count, long bytes, string hint)
         {
@@ -836,10 +848,13 @@ internal static partial class WidgetCards
     public static Control Download()
     {
         var rowsHost = new StackPanel { Spacing = 6 };
+        var body = new StackPanel { Spacing = 6 };
+        body.Children.Add(rowsHost);
         var (card, valueText) = WidgetChrome.CardWithValue(
             L.T("Home.DownloadWidget.Loading", "读取中…"),
             null,
-            rowsHost);
+            body);
+        body.Children.Add(valueText);
 
         void Render()
         {

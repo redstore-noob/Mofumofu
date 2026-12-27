@@ -29,10 +29,13 @@ internal static partial class WidgetCards
 
         var busy = false;
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        var body = new StackPanel { Spacing = 6 };
+        body.Children.Add(rowsHost);
         var (card, valueText) = WidgetChrome.CardWithValue(
             L.T("Home.Servers.Loading", "读取中…"),
             actions,
-            rowsHost);
+            body);
+        body.Children.Add(WidgetChrome.Line(valueText, actions));
 
         void JoinWith(QuickServerEntry server, string instanceId, string? gameVersion)
         {
