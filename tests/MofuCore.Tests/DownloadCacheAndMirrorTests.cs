@@ -212,6 +212,29 @@ public sealed class DownloadCacheAndMirrorTests : IDisposable
     }
 
     [Fact]
+    public async Task Explicitly_disabled_fallback_keeps_resources_and_manifest_on_the_primary_source()
+    {
+        DownloadSettings.MetadataCacheDirectory = Path.Combine(_root, "manifest-no-fallback");
+        DownloadSourceProvider.SetActive(DownloadSources.Bmcl);
+        DownloadSourceProvider.DisableFallback();
+        Assert.True(DownloadSourceProvider.FallbackDisabled);
+        Assert.Null(DownloadSourceProvider.ResolveFallback("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"));
+        const string library = "https://libraries.minecraft.net/org/ow2/asm/asm/9.7/asm-9.7.jar";
+        Assert.Equal(["https://bmclapi2.bangbang93.com/maven/org/ow2/asm/asm/9.7/asm-9.7.jar"], DownloadSourceProvider.GetCandidateUrls(library));
+
+        List<string> requested = [];
+        Use(request =>
+        {
+            requested.Add(request.RequestUri!.AbsoluteUri);
+            return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        });
+        string manifestUrl = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json?no-fallback=" + Guid.NewGuid().ToString("N");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new MinecraftManifest(manifestUrl).GetVersionsAsync());
+        Assert.Single(requested);
+        Assert.Contains("bmclapi2.bangbang93.com", requested[0]);
+    }
+
+    [Fact]
     public async Task Install_reuses_metadata_disk_cache_and_content_cache_when_offline()
     {
         DownloadSettings.MetadataCacheDirectory = Path.Combine(_root, "cache-meta");
@@ -313,6 +336,20 @@ public sealed class DownloadCacheAndMirrorTests : IDisposable
         File.WriteAllBytes(cache.GetPath(sha1), Encoding.UTF8.GetBytes("corrupted"));
         Assert.Null(cache.TryGetPath(sha1));
         Assert.False(ContentAddressedCache.VerifyFile(cache.GetPath(sha1), sha1));
+    }
+
+    [Fact]
+    public void Apache_maven_alias_uses_central_mirrors_and_is_allowed_by_download_policy()
+    {
+        DownloadSourceProvider.SetActive(DownloadSources.Official);
+        DownloadSourceProvider.SetFallback(null);
+        const string original = "https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.7/asm-9.7.jar";
+        IReadOnlyList<string> candidates = DownloadSourceProvider.GetCandidateUrls(original);
+        Assert.Equal(3, candidates.Count);
+        Assert.Equal(original, candidates[0]);
+        Assert.Equal("https://mirrors.cloud.tencent.com/nexus/repository/maven-public/org/ow2/asm/asm/9.7/asm-9.7.jar", candidates[1]);
+        Assert.Equal("https://maven.aliyun.com/repository/public/org/ow2/asm/asm/9.7/asm-9.7.jar", candidates[2]);
+        foreach (string candidate in candidates) DownloadSourceProvider.EnsureAllowedUrl(candidate);
     }
 
     [Fact]

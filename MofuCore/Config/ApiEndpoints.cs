@@ -33,6 +33,9 @@ public static class ApiEndpoints
     /// <summary>Maven Central 官方地址；部分加载器 / 第三方库的 version JSON 会直接引用这里。</summary>
     public const string MavenCentral = "https://repo1.maven.org/maven2";
 
+    /// <summary>Maven Central 的 Apache 官方别名；与 repo1.maven.org 指向同一仓库。</summary>
+    public const string MavenCentralApache = "https://repo.maven.apache.org/maven2";
+
     /// <summary>Maven Central 的腾讯云公共镜像（repo1.maven.org / repo.maven.apache.org 的备选）。</summary>
     public const string TencentMavenMirror = "https://mirrors.cloud.tencent.com/nexus/repository/maven-public";
 
