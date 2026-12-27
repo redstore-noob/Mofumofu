@@ -2,12 +2,15 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:system="clr-namespace:System;assembly=netstandard">
   <!--
-      NekoUI 原生 ScrollBar 样式：
+      NekoUI 原生 ScrollBar 样式（重写版）：
       - 直接基于 Avalonia 原生 ScrollBar（PART_Track / PART_Thumb / PART_PageUpButton / PART_PageDownButton），
         只通过 ControlTheme 改外观，不改滚动行为。
-      - 无箭头按钮、无任何过渡动画；滑块尺寸在收起 / 展开两种状态下保持一致，
-        避免 Track 在滚动时按新长度重算滑块位置导致抖动。
-      - 命中区固定 12px，滑块 6px 胶囊；轨道底色只在指针移上滚动条时出现。
+      - 无箭头按钮、无任何过渡动画。滑块的粗细与边距在收起 / 展开、悬停 / 拖拽之间完全一致，
+        Track 不会因滑块尺寸变化重算位置，拖动时不会来回跳。
+      - 命中区固定 12px，滑块 6px 胶囊；轨道底色只在指针移上滚动条时出现，
+        用更高一档的边框令牌，浅色 / 深色主题下都看得见。
+      - 状态反馈只动透明度与颜色：常态 0.6、悬停 0.85、拖拽满不透明并切强调色，
+        禁用态保留 0.35 的可见度（不再整个隐形）。
   -->
   <Design.PreviewWith>
     <Border Padding="20">
@@ -30,7 +33,7 @@
   <system:Double x:Key="ScrollBarThumbMinimumLength">24</system:Double>
   <system:Double x:Key="NekoScrollBarHitThickness">12</system:Double>
 
-  <!-- 轨道两侧的翻页按钮：整条命中区都能点一下翻一页，但不绘制任何内容。 -->
+  <!-- 轨道两侧的翻页按钮：整条命中区都能点一下翻一页，但不绘制任何内容、不抢焦点。 -->
   <ControlTheme x:Key="NekoScrollPageButton" TargetType="RepeatButton">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Focusable" Value="False" />
@@ -46,7 +49,7 @@
   <ControlTheme x:Key="NekoScrollThumb" TargetType="Thumb">
     <Setter Property="Background" Value="{DynamicResource NekoMutedBrush}" />
     <Setter Property="CornerRadius" Value="{DynamicResource ShapeScrollbar}" />
-    <Setter Property="Opacity" Value="0.5" />
+    <Setter Property="Opacity" Value="0.6" />
     <Setter Property="Template">
       <ControlTemplate>
         <Border Name="PART_RootBorder"
@@ -56,7 +59,7 @@
     </Setter>
 
     <Style Selector="^:pointerover">
-      <Setter Property="Opacity" Value="0.8" />
+      <Setter Property="Opacity" Value="0.85" />
     </Style>
 
     <Style Selector="^:pressed">
@@ -65,12 +68,14 @@
     </Style>
 
     <Style Selector="^:disabled">
-      <Setter Property="Opacity" Value="0" />
+      <Setter Property="Opacity" Value="0.35" />
     </Style>
   </ControlTheme>
 
   <ControlTheme x:Key="NekoSlimScrollBar" TargetType="ScrollBar">
-    <Setter Property="Background" Value="{DynamicResource NekoBorderBrush}" />
+    <!-- 轨道底色用更高一档的边框令牌：旧的 NekoBorderBrush 太淡，
+         浅色主题下几乎看不见，这里换成 NekoBorderStrongBrush。 -->
+    <Setter Property="Background" Value="{DynamicResource NekoBorderStrongBrush}" />
     <Setter Property="CornerRadius" Value="{DynamicResource ShapeScrollbar}" />
     <Setter Property="Template">
       <ControlTemplate>
@@ -122,7 +127,7 @@
         <Setter Property="IsDirectionReversed" Value="True" />
       </Style>
 
-      <!-- 滑块宽度固定 6px（12px 命中区 - 左右各 3px 透明边），展开 / 收起都不改尺寸。 -->
+      <!-- 滑块宽度固定 6px（12px 命中区 - 左右各 3px 透明边），任何状态都不改尺寸。 -->
       <Style Selector="^ /template/ Thumb#PART_Thumb">
         <Setter Property="MinHeight" Value="{DynamicResource ScrollBarThumbMinimumLength}" />
         <Setter Property="Margin" Value="3,2" />
@@ -140,6 +145,11 @@
         <Setter Property="MinWidth" Value="{DynamicResource ScrollBarThumbMinimumLength}" />
         <Setter Property="Margin" Value="2,3" />
       </Style>
+    </Style>
+
+    <!-- 禁用态：整条滚动条降透明度但保持可见，滑块不再整个隐形。 -->
+    <Style Selector="^:disabled">
+      <Setter Property="Opacity" Value="0.55" />
     </Style>
   </ControlTheme>
 

@@ -3,6 +3,8 @@ using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -434,6 +436,268 @@ public class ScrollBarThemeTests
                 settings.UiStyle = originalStyle;
                 settings.Theme = originalTheme;
                 ThemeManager.Apply(originalTheme, settings.AccentColor);
+            }
+        });
+    }
+
+    // ===================== 重写版补充回归 =====================
+
+    private static void Relayout(Window window, double width, double height)
+    {
+        Dispatcher.UIThread.RunJobs();
+        window.Measure(new Size(width, height));
+        window.Arrange(new Rect(0, 0, width, height));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    /// <summary>控件本地坐标 → 窗口坐标（无头鼠标注入按窗口坐标命中）。</summary>
+    private static Point ToWindow(Control control, Window window, Point local) =>
+        control.TranslatePoint(local, window)!.Value;
+
+    private static SolidColorBrush TokenBrush(string key)
+    {
+        Assert.True(Application.Current!.TryFindResource(key, out var value), "缺少令牌 " + key);
+        return Assert.IsType<SolidColorBrush>(value);
+    }
+
+    /// <summary>
+    /// 真实指针拖拽：按住滑块往下拖，滚动值必须跟着走，松手后停在新位置，
+    /// 不能回跳、不能卡死（重写前的核心验收点）。
+    /// </summary>
+    [Fact]
+    public void ThumbDragScrollsContentAndSettlesWithoutJumpBack()
+    {
+        HeadlessUi.Run(() =>
+        {
+            ScrollViewer viewer = Viewer(Orientation.Vertical);
+            ScrollBar bar = Host(viewer, out Window window);
+            try
+            {
+                Thumb thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
+                Point start = ToWindow(thumb, window,
+                    new Point(thumb.Bounds.Width / 2, thumb.Bounds.Height / 2));
+
+                window.MouseDown(start, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(viewer.Offset.Y >= 0);
+
+                window.MouseMove(start + new Vector(0, 20));
+                Dispatcher.UIThread.RunJobs();
+                double afterFirst = viewer.Offset.Y;
+                Assert.True(afterFirst > 0, "往下拖滑块应带动内容向下滚动");
+
+                window.MouseMove(start + new Vector(0, 40));
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(viewer.Offset.Y > afterFirst, "继续拖动应继续滚动，不能停滞");
+
+                window.MouseUp(start + new Vector(0, 40), MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                double settled = viewer.Offset.Y;
+                Assert.True(settled > 0, "松手后应停在新位置");
+
+                // 松手后再泵几轮布局：值不允许自己往回跳。
+                Relayout(window, 280, 180);
+                Assert.Equal(settled, viewer.Offset.Y, 1);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>
+    /// 点击滑块下方的轨道空白应翻一页；点击滑块上方应往回翻。
+    /// </summary>
+    [Fact]
+    public void ClickingTrackPagesScrollViewer()
+    {
+        HeadlessUi.Run(() =>
+        {
+            ScrollViewer viewer = Viewer(Orientation.Vertical);
+            ScrollBar bar = Host(viewer, out Window window);
+            try
+            {
+                Point belowThumb = ToWindow(bar, window,
+                    new Point(bar.Bounds.Width / 2, bar.Bounds.Height - 2));
+
+                window.MouseDown(belowThumb, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                window.MouseUp(belowThumb, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(viewer.Offset.Y > 0, "点轨道下段应向下翻一页");
+
+                Point aboveThumb = ToWindow(bar, window, new Point(bar.Bounds.Width / 2, 2));
+                window.MouseDown(aboveThumb, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                window.MouseUp(aboveThumb, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(0, viewer.Offset.Y, 1);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>
+    /// 轨道底色只在指针悬停时出现，移开立刻消失；滑块透明度不受轨道显隐影响。
+    /// </summary>
+    [Fact]
+    public void TrackBackgroundAppearsOnlyOnPointerOver()
+    {
+        HeadlessUi.Run(() =>
+        {
+            ScrollBar bar = Host(Viewer(Orientation.Vertical), out Window window);
+            try
+            {
+                Border trackBackground = bar.GetVisualDescendants()
+                    .OfType<Border>().First(b => b.Name == "PART_TrackBackground");
+                Thumb thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
+
+                Assert.Equal(0, trackBackground.Opacity, 3);
+                double idleThumbOpacity = thumb.Opacity;
+                Assert.True(idleThumbOpacity > 0, "静默态滑块必须可见");
+
+                Point over = ToWindow(bar, window,
+                    new Point(bar.Bounds.Width / 2, bar.Bounds.Height / 2));
+                window.MouseMove(over);
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(bar.IsPointerOver, "指针应命中滚动条");
+                Assert.Equal(1, trackBackground.Opacity, 3);
+                Assert.Equal(idleThumbOpacity, thumb.Opacity, 3);
+
+                window.MouseMove(new Point(2, 2));
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(0, trackBackground.Opacity, 3);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>
+    /// 轨道底色用更高一档的边框令牌，浅色 / 深色下都看得见（旧 NekoBorderBrush 太淡）。
+    /// </summary>
+    [Fact]
+    public void TrackBackgroundUsesVisibleBorderToken()
+    {
+        HeadlessUi.Run(() =>
+        {
+            ScrollBar bar = Host(Viewer(Orientation.Vertical), out Window window);
+            try
+            {
+                SolidColorBrush expected = TokenBrush("NekoBorderStrongBrush");
+                SolidColorBrush actual = Assert.IsType<SolidColorBrush>(bar.Background);
+                Assert.Equal(expected.Color, actual.Color);
+                Assert.True(actual.Color.A > 0x24, "轨道底色透明度应高于旧边框令牌，否则浅色下看不见");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>
+    /// 禁用态整条滚动条降透明度但保持可见；滑块不许整个隐形。
+    /// </summary>
+    [Fact]
+    public void DisabledScrollBarStaysVisible()
+    {
+        HeadlessUi.Run(() =>
+        {
+            ScrollBar bar = Host(Viewer(Orientation.Vertical), out Window window);
+            try
+            {
+                bar.IsEnabled = false;
+                Relayout(window, 280, 180);
+
+                Thumb thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
+                Assert.True(thumb.IsVisible, "禁用态滑块不应被隐藏");
+                Assert.True(thumb.Opacity > 0, "禁用态滑块不应整个隐形");
+                Assert.True(bar.Opacity > 0, "禁用态滚动条整体仍应可见");
+                Assert.True(bar.Opacity < 1, "禁用态应有明确的降透明度反馈");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>
+    /// 常态 / 悬停 / 拖拽三档反馈只动透明度与颜色，滑块尺寸全程不变。
+    /// </summary>
+    [Fact]
+    public void ThumbFeedbackChangesOnlyOpacityAndColor()
+    {
+        HeadlessUi.Run(() =>
+        {
+            var window = new Window { Width = 120, Height = 160 };
+            ScrollBar bar = PinnedBar(window);
+            try
+            {
+                Thumb thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
+                double idleWidth = thumb.Bounds.Width;
+                double idleOpacity = thumb.Opacity;
+                Assert.True(idleOpacity > 0.5, "常态滑块应比旧版更醒目");
+
+                Point thumbCenter = ToWindow(thumb, window,
+                    new Point(thumb.Bounds.Width / 2, thumb.Bounds.Height / 2));
+
+                window.MouseMove(thumbCenter);
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(thumb.IsPointerOver, "指针应命中滑块");
+                Assert.True(thumb.Opacity > idleOpacity, "悬停应加深滑块");
+                Assert.Equal(idleWidth, thumb.Bounds.Width, 0.5);
+
+                window.MouseDown(thumbCenter, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(1, thumb.Opacity, 3);
+                SolidColorBrush accent = TokenBrush("NekoAccentBrush");
+                Assert.Equal(accent.Color, Assert.IsType<SolidColorBrush>(thumb.Background).Color);
+                Assert.Equal(idleWidth, thumb.Bounds.Width, 0.5);
+
+                window.MouseUp(thumbCenter, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>
+    /// 内容不足一屏时 Track 自己收起滑块与翻页区，不画任何残留；内容变多后恢复。
+    /// </summary>
+    [Fact]
+    public void TrackHidesThumbWhenContentFits()
+    {
+        HeadlessUi.Run(() =>
+        {
+            var window = new Window { Width = 120, Height = 160 };
+            ScrollBar bar = PinnedBar(window);
+            try
+            {
+                Thumb thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
+                Assert.True(thumb.IsVisible);
+
+                bar.Maximum = 0;
+                Relayout(window, 120, 160);
+                Assert.False(thumb.IsVisible, "没有可滚动内容时滑块应隐藏");
+
+                bar.Maximum = 100;
+                Relayout(window, 120, 160);
+                Assert.True(thumb.IsVisible, "内容恢复溢出后滑块应重新出现");
+            }
+            finally
+            {
+                window.Close();
             }
         });
     }
