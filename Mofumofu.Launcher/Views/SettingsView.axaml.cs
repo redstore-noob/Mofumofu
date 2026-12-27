@@ -366,6 +366,7 @@ public partial class SettingsView : UserControl, IRetainedPage
         if (_loading) return;
         LocalSettings.Current.GameProxyMode = GameProxyModeKey(GameProxyModeCombo.SelectedIndex);
         UpdateGameProxyState(LocalSettings.Current.BuildLaunchProxySettings());
+        LocalSettings.RefreshApplicationProxy();
     }
 
     private void OnGameProxyFieldLostFocus(object? sender, RoutedEventArgs e)
@@ -385,6 +386,7 @@ public partial class SettingsView : UserControl, IRetainedPage
         settings.GameProxyUsername = (GameProxyUsernameBox.Text ?? string.Empty).Trim();
         settings.GameProxyPassword = GameProxyPasswordBox.Text ?? string.Empty;
         UpdateGameProxyState(settings.BuildLaunchProxySettings());
+        LocalSettings.RefreshApplicationProxy();
     }
 
     private void UpdateGameProxyState(LaunchProxySettings proxy)

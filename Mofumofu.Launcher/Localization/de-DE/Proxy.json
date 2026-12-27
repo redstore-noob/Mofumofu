@@ -1,5 +1,5 @@
 {
-  "Settings.Network.Proxy.Title": "Spielproxy",
+  "Settings.Network.Proxy.Title": "Proxy für Launcher und Spiel",
   "Settings.Network.Proxy.Mode": "Proxy-Modus",
   "Settings.Network.Proxy.ModeSystem": "System folgen",
   "Settings.Network.Proxy.ModeDirect": "Direkt",

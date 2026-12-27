@@ -1,5 +1,5 @@
 {
-  "Settings.Network.Proxy.Title": "ゲームプロキシ",
+  "Settings.Network.Proxy.Title": "ランチャーとゲームのプロキシ",
   "Settings.Network.Proxy.Mode": "プロキシモード",
   "Settings.Network.Proxy.ModeSystem": "システムに従う",
   "Settings.Network.Proxy.ModeDirect": "直接接続",

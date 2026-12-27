@@ -4,6 +4,7 @@ using System.IO;
 using MofuCore.Config;
 using MofuCore.Launch;
 using MofuCore.Log;
+using MofuCore.Net;
 using Mofumofu.Launcher.Services.Agent;
 using YamlDotNet.Serialization;
 
@@ -168,7 +169,10 @@ public sealed class LocalSettings
 
     public int ParallelDownloads { get; set; } = 32;
 
-    /// <summary>启动游戏时代理模式：system（跟随系统）/ direct（直连）/ http / socks5。</summary>
+    /// <summary>
+    /// 启动器与游戏的共享代理模式：system（跟随系统）/ direct（直连）/ http / socks5。
+    /// 启动器自身的账号、下载、更新等 .NET HTTP 请求也立即使用同一代理；游戏 JVM 仍由 BuildLaunchProxySettings 生成参数。
+    /// </summary>
     public string GameProxyMode { get; set; } = "system";
 
     public string GameProxyHost { get; set; } = string.Empty;
@@ -207,6 +211,21 @@ public sealed class LocalSettings
             "socks5" => LaunchProxySettings.Socks5(GameProxyHost ?? string.Empty, GameProxyPort, GameProxyUsername, GameProxyPassword),
             _ => LaunchProxySettings.System,
         };
+    }
+
+    /// <summary>设置页改动代理后立即刷新当前进程的应用程序代理，无需等待下一次保存或重启。</summary>
+    internal static void RefreshApplicationProxy() => ApplyApplicationProxy(Current);
+
+    private static void ApplyApplicationProxy(LocalSettings settings)
+    {
+        try
+        {
+            ApplicationProxy.Apply(settings.BuildLaunchProxySettings());
+        }
+        catch (Exception ex)
+        {
+            LogWrite.Write("WARN", "[LocalSettings] 应用网络代理失败，保留系统默认代理：" + ex.Message);
+        }
     }
 
     [YamlIgnore]
@@ -350,7 +369,11 @@ public sealed class LocalSettings
         lock (Gate)
         {
             _loadedOnce = true;
-            if (!File.Exists(SettingsPath)) return;
+            if (!File.Exists(SettingsPath))
+            {
+                ApplyApplicationProxy(Current);
+                return;
+            }
             bool decryptFailed = false;
             try
             {
@@ -399,6 +422,7 @@ public sealed class LocalSettings
 
             if (decryptFailed)
                 LogWrite.Write("ERROR", "[LocalSettings] 部分加密凭据无法解密（可能换过账户/机器或主密钥丢失），未改动的值不会被覆盖。");
+            ApplyApplicationProxy(Current);
         }
     }
 
@@ -540,6 +564,7 @@ public sealed class LocalSettings
 
     private static void SaveCore()
     {
+        ApplyApplicationProxy(Current);
         // 先写临时文件再原子替换，避免写一半把原文件损坏。
         string temp = SettingsPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
