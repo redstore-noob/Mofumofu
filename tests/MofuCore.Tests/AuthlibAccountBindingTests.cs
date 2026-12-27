@@ -233,4 +233,65 @@ public sealed class AuthlibAccountBindingTests : IDisposable
         Assert.False(store.UpdateAuthlibCredential(UuidDashed, Root, refreshed));
         Assert.Empty(store.LoadAuthlibCredentials());
     }
+
+    [Theory]
+    [InlineData("//api.example.com/v1", "https://api.example.com/v1")]
+    [InlineData("//skin.example.com/api", "https://skin.example.com/api")]
+    public async Task Scheme_relative_api_location_is_resolved_as_https_on_the_declared_same_site_host(
+        string header, string expectedApiRoot)
+    {
+        var handler = new RecordingHandler(request =>
+        {
+            string url = request.RequestUri!.AbsoluteUri;
+            if (url == "https://skin.example.com/")
+            {
+                HttpResponseMessage response = Json(HttpStatusCode.OK, "{\"meta\":{\"serverName\":\"Portal\"}}");
+                response.Headers.TryAddWithoutValidation("X-Authlib-Injector-API-Location", header);
+                return response;
+            }
+
+            return url == expectedApiRoot
+                ? Json(HttpStatusCode.OK, "{\"meta\":{\"serverName\":\"Resolved\"}}")
+                : new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        using var http = new HttpClient(handler);
+        var manager = new AuthlibAccountManage(http, _storage);
+
+        AuthlibServerInfo info = await manager.ResolveServerAsync("skin.example.com");
+
+        Assert.Equal(expectedApiRoot, info.ApiRoot);
+        Assert.Equal("Resolved", info.ServerName);
+        Assert.Equal(["https://skin.example.com/", expectedApiRoot], handler.Requests.Select(request => request.Url.AbsoluteUri).ToArray());
+    }
+
+    [Theory]
+    [InlineData("//evil.example/api")]
+    [InlineData("//evil.co.uk/api")]
+    [InlineData("//skin.example.com@evil.example/api")]
+    public async Task Scheme_relative_api_location_cannot_hijack_authentication_to_another_site(string header)
+    {
+        var handler = new RecordingHandler(request =>
+        {
+            string url = request.RequestUri!.AbsoluteUri;
+            if (url == "https://skin.example.co.uk/")
+            {
+                HttpResponseMessage response = Json(HttpStatusCode.OK, "{}");
+                response.Headers.TryAddWithoutValidation("X-Authlib-Injector-API-Location", header);
+                return response;
+            }
+
+            return url == "https://skin.example.co.uk/api"
+                ? Json(HttpStatusCode.OK, "{\"meta\":{\"serverName\":\"Safe\"}}")
+                : new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        using var http = new HttpClient(handler);
+        var manager = new AuthlibAccountManage(http, _storage);
+
+        AuthlibServerInfo info = await manager.ResolveServerAsync("skin.example.co.uk");
+
+        Assert.Equal("https://skin.example.co.uk/api", info.ApiRoot);
+        Assert.Equal("Safe", info.ServerName);
+        Assert.All(handler.Requests, request => Assert.Equal("skin.example.co.uk", request.Url.Host));
+        Assert.DoesNotContain(handler.Requests, request => request.Url.AbsoluteUri.Contains("//api", StringComparison.Ordinal));
+    }
 }

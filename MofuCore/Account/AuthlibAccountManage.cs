@@ -153,6 +153,13 @@ public partial class AuthlibAccountManage
     {
         Uri baseUri = finalUri ?? new Uri(baseUrl);
 
+        // 协议相对地址（//api.example.com/v1）按当前 HTTPS 协议解析为绝对地址，再走同一套主机校验。
+        // 不能把它当成本站的根相对路径，否则会拼成 https://原站//api.example.com/v1。
+        if (location.StartsWith("//", StringComparison.Ordinal))
+        {
+            location = "https:" + location;
+        }
+
         if (location.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
             location.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
         {
