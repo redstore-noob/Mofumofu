@@ -103,6 +103,7 @@ public sealed class DownloadSourceSettingsAutoTests : IDisposable
         DownloadSourceSettings.Apply(Settings(DownloadSourceSettings.Auto, DownloadSourceSettings.None));
         Assert.Equal(heuristic.Name, DownloadSourceProvider.Active.Name);
         Assert.Null(DownloadSourceProvider.Fallback);
+        Assert.True(DownloadSourceProvider.FallbackDisabled);
 
         // 自动主源 + 回退 auto：回退到互补的内置源。
         DownloadSourceSettings.Apply(Settings(DownloadSourceSettings.Auto, DownloadSourceSettings.Auto));
@@ -114,6 +115,7 @@ public sealed class DownloadSourceSettingsAutoTests : IDisposable
         DownloadSourceSettings.Apply(Settings(DownloadSourceSettings.RegionCn, DownloadSourceSettings.Auto));
         Assert.Equal(DownloadSources.Bmcl.Name, DownloadSourceProvider.Active.Name);
         Assert.Equal(DownloadSources.Official.Name, DownloadSourceProvider.Fallback!.Name);
+        Assert.False(DownloadSourceProvider.FallbackDisabled);
 
         DownloadSourceSettings.Apply(Settings(DownloadSourceSettings.RegionGlobal, DownloadSourceSettings.Auto));
         Assert.Equal(DownloadSources.Official.Name, DownloadSourceProvider.Active.Name);
@@ -123,6 +125,8 @@ public sealed class DownloadSourceSettingsAutoTests : IDisposable
         DownloadSourceSettings.Apply(Settings(DownloadSourceSettings.Bmcl, DownloadSourceSettings.Bmcl));
         Assert.Equal(DownloadSources.Bmcl.Name, DownloadSourceProvider.Active.Name);
         Assert.Null(DownloadSourceProvider.Fallback);
+        Assert.True(DownloadSourceProvider.FallbackDisabled);
+        Assert.Single(DownloadSourceProvider.GetCandidateUrls("https://libraries.minecraft.net/org/ow2/asm/asm/9.7/asm-9.7.jar"));
 
         Assert.Equal(0, _requests);
     }

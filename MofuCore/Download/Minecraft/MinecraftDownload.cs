@@ -68,6 +68,7 @@ public static class DownloadSourceProvider
     private static volatile HttpClient? _testHttp;
     private static DownloadSource _active = DownloadSources.Official;
     private static DownloadSource? _fallback = DownloadSources.Official;
+    private static bool _fallbackDisabled;
     // 允许主机集合随主源 / 回退源切换重建，供文件下载前做主机白名单校验
     private static volatile HashSet<string> _allowedHosts = BuildAllowedHosts(DownloadSources.Official, DownloadSources.Official);
 
@@ -102,6 +103,12 @@ public static class DownloadSourceProvider
         get { lock (Gate) return _fallback; }
     }
 
+    /// <summary>用户是否显式禁用了回退源（设置为 none）。与「尚未配置回退源」不同，此时也不追加官方/BMCL 互备。</summary>
+    public static bool FallbackDisabled
+    {
+        get { lock (Gate) return _fallbackDisabled; }
+    }
+
     public static void SetActive(DownloadSource source)
     {
         lock (Gate)
@@ -116,7 +123,19 @@ public static class DownloadSourceProvider
         lock (Gate)
         {
             _fallback = source;
+            _fallbackDisabled = false;
             _allowedHosts = BuildAllowedHosts(_active, _fallback);
+        }
+    }
+
+    /// <summary>显式禁用回退源：只使用当前主源（Maven Central 官方仓库仍保留其公共镜像候选）。</summary>
+    public static void DisableFallback()
+    {
+        lock (Gate)
+        {
+            _fallback = null;
+            _fallbackDisabled = true;
+            _allowedHosts = BuildAllowedHosts(_active, null);
         }
     }
 
@@ -139,6 +158,12 @@ public static class DownloadSourceProvider
 
         DownloadSource active = Active;
         DownloadSource? fallback = Fallback;
+
+        // 显式 none 只走主源，不把官方源偷偷塞回候选链。
+        if (FallbackDisabled)
+        {
+            return null;
+        }
 
         // 没有单独配置回退源时，只要主源不是官方源，就默认回退到官方源。
         // 镜像不可能覆盖官方全部产物（例如 assets/log_configs 这类对象 BMCLAPI 就没有镜像），
@@ -187,7 +212,7 @@ public static class DownloadSourceProvider
 
         // 内置互备：即使主源与用户回退源都不可用（或用户把回退源设成了另一个自定义源），
         // 仍能落到官方 / BMCLAPI 这两个内置源之一。
-        if (Fallback is not null)
+        if (Fallback is not null && !FallbackDisabled)
         {
             Add(officialUrl);
             Add(ReplaceBaseUrl(officialUrl, DownloadSources.Bmcl));
@@ -253,8 +278,8 @@ public static class DownloadSourceProvider
 
     private static readonly string[] MavenCentralOrigins =
     [
-        "https://repo1.maven.org/maven2/",
-        "https://repo.maven.apache.org/maven2/",
+        ApiEndpoints.MavenCentral + "/",
+        ApiEndpoints.MavenCentralApache + "/",
     ];
 
     private static readonly string[] MavenCentralMirrors =
@@ -432,6 +457,7 @@ public static class DownloadSourceProvider
         AddEndpoint(ApiEndpoints.LegacyFabricMaven);
         AddEndpoint(ApiEndpoints.BmclApi);
         AddEndpoint(ApiEndpoints.MavenCentral);
+        AddEndpoint(ApiEndpoints.MavenCentralApache);
         AddEndpoint(ApiEndpoints.TencentMavenMirror);
         AddEndpoint(ApiEndpoints.AliyunMavenMirror);
         AddEndpoint(ApiEndpoints.GitHubApi);

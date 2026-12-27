@@ -143,7 +143,8 @@ public static class DownloadSourceSettings
         }
 
         DownloadSourceProvider.SetActive(active);
-        DownloadSourceProvider.SetFallback(fallback);
+        if (fallback is null) DownloadSourceProvider.DisableFallback();
+        else DownloadSourceProvider.SetFallback(fallback);
     }
 
     private static DownloadSource? OppositeBuiltin(DownloadSource active)

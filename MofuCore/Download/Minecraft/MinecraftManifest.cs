@@ -159,6 +159,13 @@ public class MinecraftManifest
     private List<string> BuildFetchCandidates()
     {
         List<string> candidates = [];
+        // 用户显式禁用回退源时，清单也只走当前主源。
+        if (DownloadSourceProvider.FallbackDisabled)
+        {
+            foreach (string url in DownloadSourceProvider.GetCandidateUrls(_url)) AddCandidate(candidates, url);
+            return candidates;
+        }
+
         foreach (string url in DownloadSourceProvider.GetCandidateUrls(_url))
         {
             AddCandidate(candidates, url);
