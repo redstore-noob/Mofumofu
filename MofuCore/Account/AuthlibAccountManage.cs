@@ -641,6 +641,14 @@ public static class AuthlibInjector
     private const string MirrorLatestJsonUrl = "https://bmclapi2.bangbang93.com/mirrors/authlib-injector/artifact/latest.json";
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(2) };
+    private static volatile HttpClient? _httpForTests;
+
+    /// <summary>仅供离线测试注入 HTTP 客户端；同时覆盖元数据请求与 FastDownloader 的分片下载。</summary>
+    internal static void SetHttpForTests(HttpClient? client)
+    {
+        _httpForTests = client;
+        FastDownloader.SetHttpForTests(client);
+    }
 
     public static async Task<string> EnsureAsync(
         string minecraftDirectory,
@@ -715,9 +723,32 @@ public static class AuthlibInjector
             File.Delete(targetPath);
         }
 
-        string downloadUrl = ResolveDownloadUrl(latestJsonUrl, artifact.ArtifactUrl);
-        log?.Invoke($"正在下载 authlib-injector {artifact.Version}…");
-        await DownloadFileAsync(downloadUrl, targetPath, artifact, cancellationToken).ConfigureAwait(false);
+        // 同一份元数据同时给出官方产物与镜像产物；镜像失败/内容不匹配时必须还能回到官方地址，
+        // 而不是在两个元数据源里反复只下载镜像。元数据里的哈希仍由 FastDownloader 在换源时强制校验。
+        IReadOnlyList<string> downloadUrls = ResolveDownloadUrls(latestJsonUrl, artifact.ArtifactUrl);
+        if (downloadUrls.Count == 0)
+        {
+            throw new InvalidOperationException("latest.json 未提供有效的 HTTPS 注入器下载地址。");
+        }
+
+        Exception? downloadError = null;
+        foreach (string downloadUrl in downloadUrls)
+        {
+            try
+            {
+                log?.Invoke($"正在下载 authlib-injector {artifact.Version}（{HostOf(downloadUrl)}）…");
+                await DownloadFileAsync(downloadUrl, targetPath, artifact, cancellationToken).ConfigureAwait(false);
+                downloadError = null;
+                break;
+            }
+            catch (Exception e) when (e is HttpRequestException or IOException or InvalidOperationException or OperationCanceledException)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                downloadError = e;
+                log?.Invoke($"注入器产物地址 {HostOf(downloadUrl)} 不可用，尝试下一个候选：{e.Message}");
+            }
+        }
+        if (downloadError is not null) throw downloadError;
 
         if (HasKnownHash(artifact) && !await MatchesHashAsync(targetPath, artifact, cancellationToken).ConfigureAwait(false))
         {
@@ -733,7 +764,8 @@ public static class AuthlibInjector
         string latestJsonUrl,
         CancellationToken cancellationToken)
     {
-        using HttpResponseMessage response = await Http.GetAsync(latestJsonUrl, cancellationToken).ConfigureAwait(false);
+        HttpClient http = _httpForTests ?? Http;
+        using HttpResponseMessage response = await http.GetAsync(latestJsonUrl, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
             throw new HttpRequestException($"latest.json 请求失败（HTTP {(int)response.StatusCode}）");
@@ -744,19 +776,44 @@ public static class AuthlibInjector
         return artifact ?? throw new JsonException("latest.json 解析结果为空。");
     }
 
-    private static string ResolveDownloadUrl(string latestJsonUrl, string artifactUrl)
+    internal static IReadOnlyList<string> ResolveDownloadUrls(string latestJsonUrl, string artifactUrl)
     {
-        if (latestJsonUrl != OfficialLatestJsonUrl ||
-            !(artifactUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-              artifactUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
+        List<string> candidates = [];
+        void Add(string? url)
         {
-            return artifactUrl;
+            string value = (url ?? string.Empty).Trim();
+            if (!value.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                !Uri.TryCreate(value, UriKind.Absolute, out Uri? uri) || uri is null ||
+                string.IsNullOrWhiteSpace(uri.Host)) return;
+            if (!candidates.Contains(value, StringComparer.OrdinalIgnoreCase)) candidates.Add(value);
         }
 
+        if (string.Equals(latestJsonUrl, OfficialLatestJsonUrl, StringComparison.Ordinal))
+        {
+            Add(ResolveMirrorDownloadUrl(artifactUrl));
+            Add(artifactUrl);
+        }
+        else
+        {
+            Add(artifactUrl);
+            // BMCL 的 latest.json 已把 download_url 改写到镜像；同一 build 在官方站点有固定路径。
+            const string mirrorArtifactPrefix = "https://bmclapi2.bangbang93.com/mirrors/authlib-injector/";
+            if (artifactUrl.StartsWith(mirrorArtifactPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                Add("https://authlib-injector.yushi.moe/" + artifactUrl[mirrorArtifactPrefix.Length..]);
+            }
+        }
+        return candidates;
+    }
+
+    private static string? ResolveMirrorDownloadUrl(string artifactUrl)
+    {
+        if (!(artifactUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+              artifactUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))) return null;
         string mirrorRoot = MirrorLatestJsonUrl[..(MirrorLatestJsonUrl.LastIndexOf('/') + 1)];
         mirrorRoot = mirrorRoot[..(mirrorRoot.TrimEnd('/').LastIndexOf('/') + 1)];
         int index = artifactUrl[8..].IndexOf('/');
-        return index < 0 ? artifactUrl : mirrorRoot + artifactUrl[(8 + index + 1)..];
+        return index < 0 ? null : mirrorRoot + artifactUrl[(8 + index + 1)..];
     }
 
     private static bool HasKnownHash(AuthlibArtifact artifact)
