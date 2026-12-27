@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MofuCore.Launch;
 using Xunit;
 
@@ -248,5 +249,98 @@ public sealed class JavaCompatibilityTests
         Assert.Equal(8, minimum);
         Assert.Equal(8, maximum);
         Assert.Equal("Java 8", JavaRuntimeLocator.DescribeRequirement(minimum, maximum));
+    }
+
+    private static LaunchProfile CleanroomProfile(string version, string? id = null, string? declaredVersion = null)
+    {
+        JsonElement[] libraries = string.IsNullOrEmpty(declaredVersion)
+            ? [JsonDocument.Parse($"{{\"name\":\"com.cleanroommc:cleanroom:{version}\"}}").RootElement.Clone()]
+            : [];
+        return new LaunchProfile
+        {
+            Id = id ?? $"1.12.2-cleanroom-{version}",
+            ClientVersion = "1.12.2",
+            MainClass = " net.minecraft.launchwrapper.Launch ",
+            Libraries = libraries,
+            RequiredJavaMajorVersion = declaredVersion is null ? null : int.Parse(declaredVersion),
+        };
+    }
+
+    [Theory]
+    [InlineData("0.4.15-alpha", 21)]
+    [InlineData("0.5.0-alpha", 25)]
+    [InlineData("0.5.1-beta", 25)]
+    [InlineData("0.6.13-alpha", 25)]
+    [InlineData("0.10.0", 25)]
+    public void Cleanroom_requires_modern_java_despite_using_launchwrapper_main(string version, int expected)
+    {
+        LaunchProfile profile = CleanroomProfile(version);
+        Assert.Equal(version, JavaCompatibility.FindCleanroomVersion(profile));
+        Assert.Equal(expected, JavaCompatibility.GetMinimumJavaMajor(profile));
+        Assert.Null(JavaCompatibility.GetMaximumJavaMajor(profile));
+        Assert.Null(JavaCompatibility.GetMaximumJavaMajor(profile, linuxX64: true));
+    }
+
+    [Fact]
+    public void Cleanroom_id_is_a_fallback_when_library_list_is_not_merged_yet()
+    {
+        LaunchProfile profile = new()
+        {
+            Id = "1.12.2-cleanroom-0.6.13-alpha",
+            ClientVersion = "1.12.2",
+            MainClass = "net.minecraft.launchwrapper.Launch",
+        };
+        Assert.Equal("0.6.13-alpha", JavaCompatibility.FindCleanroomVersion(profile));
+        Assert.Equal(25, JavaCompatibility.GetMinimumJavaMajor(profile));
+        Assert.Null(JavaCompatibility.GetMaximumJavaMajor(profile));
+    }
+
+    [Fact]
+    public void Cleanroom_library_version_wins_and_higher_declared_java_is_never_downgraded()
+    {
+        LaunchProfile librarySaysOld = CleanroomProfile("0.4.15-alpha", id: "1.12.2-cleanroom-0.6.13-alpha");
+        Assert.Equal(21, JavaCompatibility.GetMinimumJavaMajor(librarySaysOld));
+        Assert.Equal(21, JavaCompatibility.GetMinimumJavaMajor(CleanroomProfile("0.4.15-alpha", declaredVersion: "8")));
+        Assert.Equal(30, JavaCompatibility.GetMinimumJavaMajor(CleanroomProfile("0.6.13-alpha", declaredVersion: "30")));
+        Assert.Null(JavaCompatibility.GetCleanroomJavaMajor("not-a-version"));
+    }
+
+    [Fact]
+    public void Cleanroom_java_selection_never_falls_back_to_java_8()
+    {
+        JavaSelectionCandidate[] candidates = [new("java-8", 8, true, 0), new("java-21", 21, false, 1), new("java-25", 25, false, 2)];
+        Assert.Equal("java-25", JavaCompatibility.SelectExecutable(candidates, 25, null));
+        Assert.Equal("java-21", JavaCompatibility.SelectExecutable(candidates, 21, null));
+        Assert.Null(JavaCompatibility.SelectExecutable([new("java-8", 8, false, 0), new("java-17", 17, false, 1)], 21, null));
+    }
+
+    [Theory]
+    [InlineData("1.7.10")]
+    [InlineData("1.12.2")]
+    [InlineData("1.12.999")]
+    public void Legacy_vanilla_on_linux_x64_is_capped_at_java_8_unless_newer_is_declared(string gameVersion)
+    {
+        var vanilla = new LaunchProfile { Id = gameVersion, ClientVersion = gameVersion, MainClass = "net.minecraft.client.main.Main" };
+        Assert.Equal(8, JavaCompatibility.GetMaximumJavaMajor(vanilla, linuxX64: true));
+        Assert.Null(JavaCompatibility.GetMaximumJavaMajor(vanilla, linuxX64: false));
+        int? hostLimit = System.OperatingSystem.IsLinux() && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.X64 ? 8 : null;
+        Assert.Equal(hostLimit, JavaCompatibility.GetMaximumJavaMajor(vanilla));
+
+        var declares8 = new LaunchProfile { Id = gameVersion, ClientVersion = gameVersion, RequiredJavaMajorVersion = 8 };
+        Assert.Equal(8, JavaCompatibility.GetMaximumJavaMajor(declares8, linuxX64: true));
+
+        var declares17 = new LaunchProfile { Id = gameVersion, ClientVersion = gameVersion, RequiredJavaMajorVersion = 17, MainClass = "net.minecraft.client.main.Main" };
+        Assert.Equal(17, JavaCompatibility.GetMinimumJavaMajor(declares17));
+        Assert.Null(JavaCompatibility.GetMaximumJavaMajor(declares17, linuxX64: true));
+    }
+
+    [Theory]
+    [InlineData("1.13")]
+    [InlineData("1.16.5")]
+    [InlineData("1.20.1")]
+    public void Modern_vanilla_is_not_restricted_by_legacy_linux_rule(string gameVersion)
+    {
+        var vanilla = new LaunchProfile { Id = gameVersion, ClientVersion = gameVersion, MainClass = "net.minecraft.client.main.Main" };
+        Assert.Null(JavaCompatibility.GetMaximumJavaMajor(vanilla, linuxX64: true));
     }
 }

@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace MofuCore.Launch;
@@ -50,12 +52,77 @@ public static class JavaCompatibility
     public static int? GetMinimumJavaMajor(LaunchProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        if (profile.RequiredJavaMajorVersion is int declared and > 0)
+        int? bundled = profile.RequiredJavaMajorVersion is int declared and > 0 ? declared : null;
+        int? cleanroomMinimum = GetCleanroomMinimumJavaMajor(profile);
+        if (cleanroomMinimum is int cleanroom)
         {
-            return declared;
+            // Cleanroom 使用 LaunchWrapper 主类，但旧版 0.4 起就要求 Java 21，不能按原版 LaunchWrapper 选 Java 8。
+            // 清单若声明了更高 Java 也以更高者为准。
+            return Math.Max(bundled ?? GetMinimumJavaMajor(ExtractGameVersion(profile)) ?? 8, cleanroom);
         }
 
-        return GetMinimumJavaMajor(ExtractGameVersion(profile));
+        return bundled ?? GetMinimumJavaMajor(ExtractGameVersion(profile));
+    }
+
+    /// <summary>Cleanroom 的 Java 门槛对照 HMCL GameJavaVersion.getCleanroomJavaVersion：0.5.0+ 用 25，更早用 21。</summary>
+    internal static int? GetCleanroomJavaMajor(string? cleanroomVersion)
+    {
+        if (string.IsNullOrWhiteSpace(cleanroomVersion)) return null;
+        Match match = Regex.Match(cleanroomVersion.Trim(), @"^(\d+)\.(\d+)(?:\.(\d+))?", RegexOptions.CultureInvariant);
+        if (!match.Success ||
+            !int.TryParse(match.Groups[1].Value, out int major) ||
+            !int.TryParse(match.Groups[2].Value, out int minor))
+        {
+            return null;
+        }
+
+        int patch = match.Groups[3].Success && int.TryParse(match.Groups[3].Value, out int parsed) ? parsed : 0;
+        return new GameVersion(major, minor, patch) >= new GameVersion(0, 5, 0) ? 25 : 21;
+    }
+
+    /// <summary>从合并后的版本库识别 Cleanroom 版本；库坐标优先，其次才是带严格版本号的实例 id。</summary>
+    internal static string? FindCleanroomVersion(LaunchProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        foreach (JsonElement library in profile.Libraries)
+        {
+            if (library.ValueKind != JsonValueKind.Object ||
+                !library.TryGetProperty("name", out JsonElement nameElement) ||
+                nameElement.ValueKind != JsonValueKind.String)
+            {
+                continue;
+            }
+
+            string[] parts = (nameElement.GetString() ?? string.Empty).Split(':');
+            if (parts.Length >= 3 &&
+                parts[0].Equals("com.cleanroommc", StringComparison.OrdinalIgnoreCase) &&
+                parts[1].Equals("cleanroom", StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(parts[2]))
+            {
+                return parts[2].Trim();
+            }
+        }
+
+        foreach (string? id in new[] { profile.SourceId, profile.InheritsFrom, profile.Id })
+        {
+            if (string.IsNullOrWhiteSpace(id)) continue;
+            Match match = Regex.Match(id, @"(?:^|[-_/ ])cleanroom[-_](\d+\.\d+(?:\.\d+){0,2}(?:-[0-9A-Za-z]+)*)(?=$|[-_/ ])",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (match.Success) return match.Groups[1].Value;
+        }
+
+        return null;
+    }
+
+    private static int? GetCleanroomMinimumJavaMajor(LaunchProfile profile)
+    {
+        if (!TryParseGameVersion(ExtractGameVersion(profile), out GameVersion game) ||
+            game < new GameVersion(1, 12, 2) || game > new GameVersion(1, 12, 999))
+        {
+            return null;
+        }
+
+        return GetCleanroomJavaMajor(FindCleanroomVersion(profile));
     }
 
     /// <summary>
@@ -65,9 +132,36 @@ public static class JavaCompatibility
     public static int? GetMaximumJavaMajor(LaunchProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        return string.Equals(profile.MainClass?.Trim(), LaunchWrapperMainClass, StringComparison.Ordinal)
-            ? 8
-            : null;
+        return GetMaximumJavaMajor(profile, OperatingSystem.IsLinux() && RuntimeInformation.OSArchitecture == Architecture.X64);
+    }
+
+    /// <summary>
+    /// <paramref name="linuxX64"/> 时对齐 HMCL VANILLA_LINUX_JAVA_8：旧版原版的原生库会被新 JDK 拒绝，
+    /// 因此 ≤1.12.999 默认封顶 Java 8；清单显式声明更高 Java 或 Cleanroom 实例不受此限制。
+    /// </summary>
+    internal static int? GetMaximumJavaMajor(LaunchProfile profile, bool linuxX64)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        if (GetCleanroomMinimumJavaMajor(profile) is not null)
+        {
+            // Cleanroom 的 LaunchWrapper 分支运行在 Java 21/25；绝不能套用原版 LaunchWrapper 的 Java 8 上限。
+            return null;
+        }
+
+        if (string.Equals(profile.MainClass?.Trim(), LaunchWrapperMainClass, StringComparison.Ordinal))
+        {
+            return 8;
+        }
+
+        if (linuxX64 &&
+            (profile.RequiredJavaMajorVersion is not int declared || declared <= 8) &&
+            TryParseGameVersion(ExtractGameVersion(profile), out GameVersion game) &&
+            game <= new GameVersion(1, 12, 999))
+        {
+            return 8;
+        }
+
+        return null;
     }
 
     /// <summary>实例中可用于判断游戏版本的最可信来源：clientVersion → inheritsFrom → 原始 id → 实例 id。</summary>
