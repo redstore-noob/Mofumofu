@@ -1,9 +1,11 @@
 name: macOS Nightly
 
-# macOS 托管 arm64 runner 容量紧张：排队超过 15 分钟仍没拿到 runner 的 job 会被 GitHub 取消，
-# 而「未拿到 runner 被取消」无法被 continue-on-error 软化，仍会让整个 run 判失败。
-# 因此 macOS 原生库与插件用例改成每天定时（以及手动）在这个独立工作流里跑，失败只影响这里，
-# 不再拖红 push/PR 的 CI。发版时 Release 仍通过 ci.yml 的 workflow_call full_ui=true 以硬门禁运行同一批 macOS 用例。
+# macOS 托管 runner 容量紧张：2026-12-26 的 Nightly 中，launcher-native-macos 排队 15 分钟仍未被接管，
+# 被 GitHub 以 "The job was not acquired by Runner of type hosted even after multiple attempts" 取消；
+# annotation 同时提示 arm64（macos-latest）容量不足。该类基础设施取消无法被 continue-on-error 软化，会让整个 run 判失败。
+# 因此 macOS 原生库与插件用例每天定时（以及手动）在这个独立工作流里跑，失败只影响这里，不拖红 push/PR 的 CI。
+# 原生库 job 固定到官方 x64 托管镜像 macos-15-intel，避开 arm64 容量池；插件 job 保留在 macos-latest（arm64）验证真实 arm64 路径。
+# 发版时 Release 仍通过 ci.yml 的 workflow_call full_ui=true 以硬门禁运行同一批 macOS 用例。
 on:
   schedule:
     # 02:00 Asia/Shanghai（UTC 18:00），避开白天高峰。
@@ -26,7 +28,7 @@ env:
 jobs:
   launcher-native-macos:
     name: .NET launcher-native-macos
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4

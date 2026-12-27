@@ -2,9 +2,10 @@ name: CI
 
 # push / PR 走日常门禁：核心逻辑、Windows 原生库、Windows 插件与关键 UI 交互硬阻塞；
 # Linux 原生库 / Linux 插件矩阵日常软阻塞（测试与报告照跑，失败不卡流程），发版自动恢复硬门禁。
-# macOS 托管 runner 容量紧张：排队超过 15 分钟没拿到 runner 的 job 会被 GitHub 取消，而「未拿到 runner 被取消」
-# 无法被 soft 门禁软化，仍会把整个 run 判失败。所以 macOS 用例移出 push/PR 日常门禁，日常信号交给独立的
-# macOS Nightly 工作流；本工作流只在发版（Release Build 通过 workflow_call 传 full_ui=true）与手动触发时跑。
+# macOS 托管 runner 容量紧张：arm64 的 macos-latest 在容量不足时，排队 job 未被 runner 接走会被 GitHub 取消，
+# 而「未拿到 runner 被取消」无法被 soft 门禁软化，仍会把整个 run 判失败。所以 macOS 用例移出 push/PR 日常门禁，
+# 日常信号交给独立的 macOS Nightly 工作流；本工作流只在发版（Release Build 通过 workflow_call 传 full_ui=true）与手动触发时跑。
+# 原生库 job 固定到 Intel 的 macos-15-intel，避开 arm64 容量池；插件 job 继续在 macos-latest（arm64）实跑。
 # 直接 push tag 触发的 CI 也不再重复跑 macOS：同一提交的 Release 会复用本工作流做硬门禁，少排两份 macOS 抢 runner。
 # 纯文档/图片改动跳过整套测试；发版通过 workflow_call 传入 full_ui=true，不受 paths-ignore 影响。
 on:
@@ -137,7 +138,9 @@ jobs:
   launcher-native-macos:
     name: .NET launcher-native-macos
     if: ${{ inputs.full_ui == true || github.event_name == 'workflow_dispatch' }}
-    runs-on: macos-latest
+    # 2026-12-26 Nightly 的 annotation：arm64 runner 容量不足，hosted runner 多次尝试仍未接走该 job。
+    # macos-15-intel 是 GitHub 官方目录里的 x64 托管镜像；原生测试在 Intel 上仍完整覆盖 macOS 路径。
+    runs-on: macos-15-intel
     timeout-minutes: 35
     continue-on-error: ${{ !inputs.full_ui && !startsWith(github.ref, 'refs/tags/') }}
     steps:
