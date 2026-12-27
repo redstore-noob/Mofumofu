@@ -8,6 +8,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Views;
 using L = Mofumofu.Launcher.Localization.Localization;
@@ -68,6 +69,14 @@ public sealed class StarMapView : Control
     private const int ColumnsPerRow = 4;
     private const double SurfaceRadius = 16;
 
+    // 根节点到后排节点的绕行轨道：全部放在根节点与泳道之间的留白和行间留白中，不穿过任何卡片。
+    private const double RootTrackInset = 8;
+    private const double RootTrackStep = 8;
+    private const double RootPortStep = 8;
+    private const double RouteCornerRadius = 8;
+    private const double RouteHandle = 0.5522847498307936; // 半径 1 的四分之一圆三次贝塞尔控制点距离。
+    private const int LaneKindCount = 5;
+
     internal const double MinZoom = 0.5;
     internal const double MaxZoom = 2.0;
     private const double MinFitZoom = 0.72;
@@ -75,81 +84,9 @@ public sealed class StarMapView : Control
     private const double LaneWidth = LanePadX * 2 + ColumnsPerRow * NodeWidth + (ColumnsPerRow - 1) * NodeGapX;
     internal const double WorldWidth = Pad + RootWidth + RootGap + LaneWidth + Pad;
 
-    // 固定的深色星图配色：不跟随浅色主题，像一块独立的「夜空」画布。
-    private static readonly Color TitleColor = Color.Parse("#EEF4FF");
-    private static readonly Color DimTitleColor = Color.Parse("#C7D6EF");
-    private static readonly Color RootFillTop = Color.Parse("#203A66");
-    private static readonly Color RootFillBottom = Color.Parse("#12223D");
-    private static readonly Color RootBorderColor = Color.Parse("#7EB0FF");
-    private static readonly Color RootSubColor = Color.Parse("#B7CFF7");
-    private static readonly Color NodeFillColor = Color.Parse("#152238");
-    private static readonly Color NodeHoverColor = Color.Parse("#1D3050");
-    private static readonly Color SurfaceBorderColor = Color.Parse("#2B3D5E");
-    private static readonly Color StarColor = Color.Parse("#FFFFFF");
-
-    private static readonly Color RequiredColor = Color.Parse("#5B9DFF");
-    private static readonly Color OptionalColor = Color.Parse("#F5B955");
-    private static readonly Color IncompatibleColor = Color.Parse("#F87171");
-    private static readonly Color EmbeddedColor = Color.Parse("#34D399");
-    private static readonly Color DependentColor = Color.Parse("#C084FC");
-
-    private static readonly LinearGradientBrush BackdropBrush = new()
-    {
-        StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-        EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
-        GradientStops =
-        {
-            new GradientStop(Color.Parse("#0A1120"), 0),
-            new GradientStop(Color.Parse("#0E1A30"), 0.52),
-            new GradientStop(Color.Parse("#0B1427"), 1),
-        },
-    };
-
-    private static readonly RadialGradientBrush BlueGlow = new()
-    {
-        Center = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
-        GradientOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
-        RadiusX = new RelativeScalar(0.5, RelativeUnit.Relative),
-        RadiusY = new RelativeScalar(0.5, RelativeUnit.Relative),
-        GradientStops =
-        {
-            new GradientStop(Color.FromArgb(0x44, 0x3B, 0x82, 0xF6), 0),
-            new GradientStop(Color.FromArgb(0x14, 0x3B, 0x82, 0xF6), 0.55),
-            new GradientStop(Color.FromArgb(0x00, 0x3B, 0x82, 0xF6), 1),
-        },
-    };
-
-    private static readonly RadialGradientBrush VioletGlow = new()
-    {
-        Center = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
-        GradientOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
-        RadiusX = new RelativeScalar(0.5, RelativeUnit.Relative),
-        RadiusY = new RelativeScalar(0.5, RelativeUnit.Relative),
-        GradientStops =
-        {
-            new GradientStop(Color.FromArgb(0x3A, 0x8B, 0x5C, 0xF6), 0),
-            new GradientStop(Color.FromArgb(0x10, 0x8B, 0x5C, 0xF6), 0.55),
-            new GradientStop(Color.FromArgb(0x00, 0x8B, 0x5C, 0xF6), 1),
-        },
-    };
-
-    private static readonly LinearGradientBrush RootBodyBrush = new()
-    {
-        StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-        EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
-        GradientStops =
-        {
-            new GradientStop(RootFillTop, 0),
-            new GradientStop(RootFillBottom, 1),
-        },
-    };
-
-    private static readonly IBrush NodeBodyBrush = new SolidColorBrush(NodeFillColor);
-    private static readonly IBrush NodeHoverBrush = new SolidColorBrush(NodeHoverColor);
-    private static readonly IBrush TitleBrush = new SolidColorBrush(TitleColor);
-    private static readonly IBrush RootSubBrush = new SolidColorBrush(RootSubColor);
-    private static readonly IPen SurfaceBorderPen = new Pen(new SolidColorBrush(SurfaceBorderColor), 1);
-    private static readonly IPen RootBorderPen = new Pen(new SolidColorBrush(RootBorderColor), 1.3);
+    // 两套完整配色：深色保持原来的「夜空」画布，浅色是明亮的「日轨」画布；跟随应用主题实时切换。
+    private static readonly StarMapPalette DarkPalette = StarMapPalette.CreateDark();
+    private static readonly StarMapPalette LightPalette = StarMapPalette.CreateLight();
 
     private static readonly StarPoint[] Stars = CreateStars();
     private static readonly Cursor HandCursor = new(StandardCursorType.Hand);
@@ -186,6 +123,8 @@ public sealed class StarMapView : Control
     {
         ClipToBounds = true;
         Focusable = true;
+        // 主题切换时只重绘，不改布局、缩放与平移状态。
+        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
     }
 
     /// <summary>当前依赖图；赋值后自动布局、加载图标并在允许时自动适配视口。</summary>
@@ -231,14 +170,13 @@ public sealed class StarMapView : Control
     private double ViewWidth => _viewWidth > 1 ? _viewWidth : Bounds.Width;
     private double ViewHeight => _viewHeight > 1 ? _viewHeight : Bounds.Height;
 
-    internal static Color LaneAccent(StarMapLaneKind kind) => kind switch
-    {
-        StarMapLaneKind.Required => RequiredColor,
-        StarMapLaneKind.Optional => OptionalColor,
-        StarMapLaneKind.Incompatible => IncompatibleColor,
-        StarMapLaneKind.Embedded => EmbeddedColor,
-        _ => DependentColor,
-    };
+    internal static Color LaneAccent(StarMapLaneKind kind) => DarkPalette.Accent(kind);
+
+    /// <summary>按主题取关系强调色：浅色下使用更深的同色系，保证文字在亮底上的对比度。</summary>
+    internal static Color LaneAccent(StarMapLaneKind kind, bool light) => (light ? LightPalette : DarkPalette).Accent(kind);
+
+    /// <summary>当前是否使用浅色画布（由 Avalonia 实际主题决定，Default 解析后同样生效）。</summary>
+    internal bool UsesLightPalette => ActualThemeVariant == ThemeVariant.Light;
 
     internal static string LaneLabel(StarMapLaneKind kind) => kind switch
     {
@@ -380,36 +318,49 @@ public sealed class StarMapView : Control
             Point end;
             Point c1;
             Point c2;
-            if (from.IsRoot || to.Bounds.Left >= from.Bounds.Right)
+            Geometry geometry;
+            if (from.IsRoot && TryBuildRootRoute(from, to, edge.Kind, laneX, out start, out end, out geometry))
             {
-                start = new Point(from.Bounds.Right, from.Bounds.Center.Y);
-                end = new Point(to.Bounds.Left, to.Bounds.Center.Y);
-                double bend = Math.Max(22, (end.X - start.X) * 0.46);
-                c1 = new Point(start.X + bend, start.Y);
-                c2 = new Point(end.X - bend, end.Y);
-            }
-            else if (to.Bounds.Right <= from.Bounds.Left)
-            {
-                start = new Point(from.Bounds.Left, from.Bounds.Center.Y);
-                end = new Point(to.Bounds.Right, to.Bounds.Center.Y);
-                double bend = Math.Max(22, (start.X - end.X) * 0.46);
-                c1 = new Point(start.X - bend, start.Y);
-                c2 = new Point(end.X + bend, end.Y);
+                // 绕行线由直线与圆角组成，没有旧版三次贝塞尔的两个控制点。
+                c1 = start;
+                c2 = end;
             }
             else
             {
-                start = new Point(from.Bounds.Center.X, from.Bounds.Bottom);
-                end = new Point(to.Bounds.Center.X, to.Bounds.Top);
-                c1 = new Point(start.X, start.Y + 34);
-                c2 = new Point(end.X, end.Y - 34);
-            }
+                if (from.IsRoot || to.Bounds.Left >= from.Bounds.Right)
+                {
+                    start = new Point(from.Bounds.Right, from.Bounds.Center.Y);
+                    end = new Point(to.Bounds.Left, to.Bounds.Center.Y);
+                    // 相邻节点之间的间距可能只有十几像素，弯度不能超过一半间距，否则控制点会越过终点形成回环。
+                    double bend = (end.X - start.X) * 0.46;
+                    c1 = new Point(start.X + bend, start.Y);
+                    c2 = new Point(end.X - bend, end.Y);
+                }
+                else if (to.Bounds.Right <= from.Bounds.Left)
+                {
+                    start = new Point(from.Bounds.Left, from.Bounds.Center.Y);
+                    end = new Point(to.Bounds.Right, to.Bounds.Center.Y);
+                    double bend = (start.X - end.X) * 0.46;
+                    c1 = new Point(start.X - bend, start.Y);
+                    c2 = new Point(end.X + bend, end.Y);
+                }
+                else
+                {
+                    start = new Point(from.Bounds.Center.X, from.Bounds.Bottom);
+                    end = new Point(to.Bounds.Center.X, to.Bounds.Top);
+                    double bend = Math.Min(34, (end.Y - start.Y) * 0.46);
+                    c1 = new Point(start.X, start.Y + bend);
+                    c2 = new Point(end.X, end.Y - bend);
+                }
 
-            var geometry = new StreamGeometry();
-            using (StreamGeometryContext context = geometry.Open())
-            {
-                context.BeginFigure(start, false);
-                context.CubicBezierTo(c1, c2, end);
-                context.EndFigure(false);
+                var curve = new StreamGeometry();
+                using (StreamGeometryContext context = curve.Open())
+                {
+                    context.BeginFigure(start, false);
+                    context.CubicBezierTo(c1, c2, end);
+                    context.EndFigure(false);
+                }
+                geometry = curve;
             }
 
             _edges.Add(new StarMapEdgeLayout
@@ -435,6 +386,124 @@ public sealed class StarMapView : Control
             ClampPan(viewWidth, viewHeight);
         }
     }
+
+    /// <summary>
+    /// 根节点连线统一从按关系分色的独立轨道引出，避免纵向相隔较远的第一列节点曲线在窄留白中粘连。
+    /// 第一列从轨道水平接入卡片左侧；后面的列沿目标行下方留白横穿，从卡片底边进入，避免穿过前排卡片。
+    /// </summary>
+    private static bool TryBuildRootRoute(
+        StarMapNodeLayout root,
+        StarMapNodeLayout target,
+        StarMapLaneKind kind,
+        double laneX,
+        out Point start,
+        out Point end,
+        out Geometry geometry)
+    {
+        start = default;
+        end = default;
+        geometry = null!;
+
+        int laneIndex = (int)kind;
+        if (laneIndex < 0 || laneIndex >= LaneKindCount) return false;
+
+        double firstColumnX = laneX + LanePadX;
+        double offsetX = target.Bounds.Left - firstColumnX;
+        if (offsetX < -0.5) return false;
+        int column = (int)Math.Round(offsetX / (NodeWidth + NodeGapX));
+        if (column < 0 || column >= ColumnsPerRow) return false;
+        if (Math.Abs(offsetX - column * (NodeWidth + NodeGapX)) > 0.5) return false;
+
+        // 根节点右侧的走线区只有 RootGap 宽，各关系的干线以 8px 等距排开并留出边距。
+        double trackX = laneX - RootTrackInset - (LaneKindCount - 1 - laneIndex) * RootTrackStep;
+        if (trackX <= root.Bounds.Right + 0.5) return false;
+
+        double trackY = root.Bounds.Center.Y + (laneIndex - (LaneKindCount - 1) / 2.0) * RootPortStep;
+        if (trackY <= root.Bounds.Top + SurfaceRadius || trackY >= root.Bounds.Bottom - SurfaceRadius) return false;
+
+        // 第一列从卡片左侧中点接入；后排只能走行间留白，从底边中点进入。
+        bool firstColumn = column == 0;
+        double railY = firstColumn ? target.Bounds.Center.Y : target.Bounds.Bottom + 2.75 + (column - 1) * 2.25;
+        start = new Point(root.Bounds.Right, trackY);
+        end = firstColumn ? new Point(target.Bounds.Left, target.Bounds.Center.Y) : new Point(target.Bounds.Center.X, target.Bounds.Bottom);
+        geometry = BuildRoundedPolyline(
+        [
+            start,
+            new Point(trackX, trackY),
+            new Point(trackX, railY),
+            new Point(end.X, railY),
+            end,
+        ], RouteCornerRadius);
+        return true;
+    }
+
+    private static Geometry BuildRoundedPolyline(IReadOnlyList<Point> rawPoints, double radius)
+    {
+        var points = new List<Point>(rawPoints.Count);
+        foreach (Point point in rawPoints)
+        {
+            if (points.Count == 0 || !IsNearlySame(points[^1], point)) points.Add(point);
+        }
+
+        // 去掉重复点后，如果连续三点共线且同向，中间点不构成拐角，直接并成一条直线。
+        for (int i = 1; i < points.Count - 1;)
+        {
+            Point a = points[i - 1];
+            Point b = points[i];
+            Point c = points[i + 1];
+            double cross = (b.X - a.X) * (c.Y - b.Y) - (b.Y - a.Y) * (c.X - b.X);
+            double dot = (b.X - a.X) * (c.X - b.X) + (b.Y - a.Y) * (c.Y - b.Y);
+            if (Math.Abs(cross) < 1e-6 && dot > 0)
+            {
+                points.RemoveAt(i);
+                continue;
+            }
+            i++;
+        }
+
+        var geometry = new StreamGeometry();
+        using (StreamGeometryContext context = geometry.Open())
+        {
+            context.BeginFigure(points[0], false);
+            for (int i = 1; i < points.Count - 1; i++)
+            {
+                Point previous = points[i - 1];
+                Point corner = points[i];
+                Point next = points[i + 1];
+                double inX = corner.X - previous.X;
+                double inY = corner.Y - previous.Y;
+                double outX = next.X - corner.X;
+                double outY = next.Y - corner.Y;
+                double inLength = Math.Sqrt(inX * inX + inY * inY);
+                double outLength = Math.Sqrt(outX * outX + outY * outY);
+                double cornerRadius = Math.Min(radius, Math.Min(inLength, outLength) / 2);
+                if (cornerRadius < 0.01)
+                {
+                    context.LineTo(corner);
+                    continue;
+                }
+
+                double inUnitX = inX / inLength;
+                double inUnitY = inY / inLength;
+                double outUnitX = outX / outLength;
+                double outUnitY = outY / outLength;
+                var entry = new Point(corner.X - inUnitX * cornerRadius, corner.Y - inUnitY * cornerRadius);
+                var exit = new Point(corner.X + outUnitX * cornerRadius, corner.Y + outUnitY * cornerRadius);
+                double handle = cornerRadius * RouteHandle;
+                context.LineTo(entry);
+                context.CubicBezierTo(
+                    new Point(entry.X + inUnitX * handle, entry.Y + inUnitY * handle),
+                    new Point(exit.X - outUnitX * handle, exit.Y - outUnitY * handle),
+                    exit);
+            }
+            context.LineTo(points[^1]);
+            context.EndFigure(false);
+        }
+        return geometry;
+    }
+
+    private static bool IsNearlySame(Point a, Point b) =>
+        Math.Abs(a.X - b.X) < 0.01 && Math.Abs(a.Y - b.Y) < 0.01;
 
     private void ApplyFit(double viewWidth, double viewHeight)
     {
@@ -655,49 +724,53 @@ public sealed class StarMapView : Control
         if (width <= 1 || height <= 1) return;
         EnsureLayout();
         var full = new Rect(0, 0, width, height);
+        StarMapPalette palette = UsesLightPalette ? LightPalette : DarkPalette;
         using (context.PushClip(new RoundedRect(full, SurfaceRadius, SurfaceRadius)))
         {
-            DrawBackdrop(context, full);
+            DrawBackdrop(context, full, palette);
             using (context.PushTransform(Matrix.CreateScale(_zoom, _zoom) * Matrix.CreateTranslation(_panX, _panY)))
             {
-                foreach (StarMapLaneBand band in _laneBands) DrawLaneBand(context, band);
-                DrawEdges(context);
-                foreach (StarMapNodeLayout node in _nodes) DrawNode(context, node);
+                foreach (StarMapLaneBand band in _laneBands) DrawLaneBand(context, band, palette);
+                DrawEdges(context, palette);
+                foreach (StarMapNodeLayout node in _nodes) DrawNode(context, node, palette);
             }
         }
-        context.DrawRectangle(null, SurfaceBorderPen, full.Deflate(0.5), SurfaceRadius, SurfaceRadius);
+        context.DrawRectangle(null, palette.SurfaceBorderPen, full.Deflate(0.5), SurfaceRadius, SurfaceRadius);
     }
 
-    private static void DrawBackdrop(DrawingContext context, Rect full)
+    private static void DrawBackdrop(DrawingContext context, Rect full, StarMapPalette palette)
     {
-        context.DrawRectangle(BackdropBrush, null, full);
-        context.DrawEllipse(BlueGlow, null, new Point(full.Width * 0.16, full.Height * 0.34), full.Width * 0.46, full.Height * 0.62);
-        context.DrawEllipse(VioletGlow, null, new Point(full.Width * 0.86, full.Height * 0.78), full.Width * 0.42, full.Height * 0.55);
+        context.DrawRectangle(palette.BackdropBrush, null, full);
+        context.DrawEllipse(palette.BlueGlow, null, new Point(full.Width * 0.16, full.Height * 0.34), full.Width * 0.46, full.Height * 0.62);
+        context.DrawEllipse(palette.VioletGlow, null, new Point(full.Width * 0.86, full.Height * 0.78), full.Width * 0.42, full.Height * 0.55);
+        Color starColor = palette.StarColor;
         foreach (StarPoint star in Stars)
         {
             double x = star.X * full.Width;
             double y = star.Y * full.Height;
-            context.DrawEllipse(new SolidColorBrush(Color.FromArgb(star.Alpha, StarColor.R, StarColor.G, StarColor.B)), null,
+            // 浅色下星点变成低透明度的蓝紫色微光，避免白点在亮底上消失或显得脏。
+            byte alpha = (byte)Math.Clamp(Math.Round(star.Alpha * palette.StarOpacity), 0, 255);
+            context.DrawEllipse(new SolidColorBrush(Color.FromArgb(alpha, starColor.R, starColor.G, starColor.B)), null,
                 new Point(x, y), star.Size, star.Size);
         }
-        // 极淡的纵向网格线，给深色画布一点空间感。
-        var gridPen = new Pen(new SolidColorBrush(Color.FromArgb(12, 255, 255, 255)), 1);
+        // 极淡的纵向网格线，给画布一点空间感。
+        var gridPen = new Pen(new SolidColorBrush(palette.GridColor), 1);
         for (double x = 64; x < full.Width; x += 64)
         {
             context.DrawLine(gridPen, new Point(x, 0), new Point(x, full.Height));
         }
     }
 
-    private static void DrawLaneBand(DrawingContext context, StarMapLaneBand band)
+    private static void DrawLaneBand(DrawingContext context, StarMapLaneBand band, StarMapPalette palette)
     {
-        Color accent = LaneAccent(band.Kind);
-        var fill = new SolidColorBrush(Color.FromArgb(17, accent.R, accent.G, accent.B));
-        var border = new Pen(new SolidColorBrush(Color.FromArgb(52, accent.R, accent.G, accent.B)), 1);
+        Color accent = palette.Accent(band.Kind);
+        var fill = new SolidColorBrush(Color.FromArgb(palette.BandFillAlpha, accent.R, accent.G, accent.B));
+        var border = new Pen(new SolidColorBrush(Color.FromArgb(palette.BandBorderAlpha, accent.R, accent.G, accent.B)), 1);
         context.DrawRectangle(fill, border, band.Bounds, 14, 14);
 
         double dotX = band.Bounds.X + 17;
         double dotY = band.Bounds.Y + 18;
-        context.DrawEllipse(new SolidColorBrush(Color.FromArgb(70, accent.R, accent.G, accent.B)), null, new Point(dotX, dotY), 7, 7);
+        context.DrawEllipse(new SolidColorBrush(Color.FromArgb(palette.BandDotHaloAlpha, accent.R, accent.G, accent.B)), null, new Point(dotX, dotY), 7, 7);
         context.DrawEllipse(new SolidColorBrush(accent), null, new Point(dotX, dotY), 3.2, 3.2);
 
         string label = band.Count > 0 ? band.Label + "  ·  " + band.Count : band.Label;
@@ -709,14 +782,14 @@ public sealed class StarMapView : Control
         double lineEnd = band.Bounds.Right - 16;
         if (lineEnd - lineStart > 20)
         {
-            var linePen = new Pen(new SolidColorBrush(Color.FromArgb(30, accent.R, accent.G, accent.B)), 1);
+            var linePen = new Pen(new SolidColorBrush(Color.FromArgb(palette.BandLineAlpha, accent.R, accent.G, accent.B)), 1);
             context.DrawLine(linePen, new Point(lineStart, dotY), new Point(lineEnd, dotY));
         }
     }
 
     private string? RootHoverKey => _graph?.Root?.KeyOrDefault;
 
-    private void DrawEdges(DrawingContext context)
+    private void DrawEdges(DrawingContext context, StarMapPalette palette)
     {
         string? hover = _hoverKey;
         foreach (StarMapEdgeLayout edge in _edges)
@@ -726,8 +799,8 @@ public sealed class StarMapView : Control
             {
                 continue;
             }
-            Color accent = LaneAccent(edge.Kind);
-            var pen = new Pen(new SolidColorBrush(Color.FromArgb(112, accent.R, accent.G, accent.B)), 1.5, lineCap: PenLineCap.Round);
+            Color accent = palette.Accent(edge.Kind);
+            var pen = new Pen(new SolidColorBrush(Color.FromArgb(palette.EdgeAlpha, accent.R, accent.G, accent.B)), 1.5, lineCap: PenLineCap.Round);
             context.DrawGeometry(null, pen, edge.Geometry);
         }
 
@@ -737,80 +810,81 @@ public sealed class StarMapView : Control
             if (hover is null) continue;
             if (!string.Equals(edge.ToKey, hover, StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(edge.FromKey, hover, StringComparison.OrdinalIgnoreCase)) continue;
-            Color accent = LaneAccent(edge.Kind);
-            var glowPen = new Pen(new SolidColorBrush(Color.FromArgb(52, accent.R, accent.G, accent.B)), 5.5, lineCap: PenLineCap.Round);
-            var pen = new Pen(new SolidColorBrush(Color.FromArgb(240, accent.R, accent.G, accent.B)), 1.9, lineCap: PenLineCap.Round);
+            Color accent = palette.Accent(edge.Kind);
+            var glowPen = new Pen(new SolidColorBrush(Color.FromArgb(palette.EdgeHoverGlowAlpha, accent.R, accent.G, accent.B)), 5.5, lineCap: PenLineCap.Round);
+            var pen = new Pen(new SolidColorBrush(Color.FromArgb(palette.EdgeHoverAlpha, accent.R, accent.G, accent.B)), 1.9, lineCap: PenLineCap.Round);
             context.DrawGeometry(null, glowPen, edge.Geometry);
             context.DrawGeometry(null, pen, edge.Geometry);
             context.DrawEllipse(new SolidColorBrush(accent), null, edge.End, 3.2, 3.2);
         }
     }
 
-    private void DrawNode(DrawingContext context, StarMapNodeLayout layout)
+    private void DrawNode(DrawingContext context, StarMapNodeLayout layout, StarMapPalette palette)
     {
         StarMapNode node = layout.Node;
         Rect rect = layout.Bounds;
         if (node.IsRoot)
         {
-            DrawRootNode(context, node, rect);
+            DrawRootNode(context, node, rect, palette);
             return;
         }
 
-        Color accent = LaneAccent(node.Lane);
+        Color accent = palette.Accent(node.Lane);
         bool hovered = _hoverKey is not null && string.Equals(node.KeyOrDefault, _hoverKey, StringComparison.OrdinalIgnoreCase);
         const double radius = 12;
         if (hovered)
         {
-            context.DrawRectangle(new SolidColorBrush(Color.FromArgb(46, accent.R, accent.G, accent.B)), null, rect.Inflate(2.5), radius + 2, radius + 2);
+            // 浅色下悬停光晕稍收一点，避免白卡片外沿出现明显色边。
+            context.DrawRectangle(new SolidColorBrush(Color.FromArgb(palette.NodeHoverHaloAlpha, accent.R, accent.G, accent.B)), null, rect.Inflate(2.5), radius + 2, radius + 2);
         }
-        IBrush fill = hovered ? NodeHoverBrush : NodeBodyBrush;
-        var border = new Pen(new SolidColorBrush(Color.FromArgb((byte)(hovered ? 235 : 120), accent.R, accent.G, accent.B)), hovered ? 1.4 : 1);
+        IBrush fill = hovered ? palette.NodeHoverBrush : palette.NodeBodyBrush;
+        var border = new Pen(new SolidColorBrush(Color.FromArgb((byte)(hovered ? 235 : palette.NodeBorderAlpha), accent.R, accent.G, accent.B)), hovered ? 1.4 : 1);
         context.DrawRectangle(fill, border, rect, radius, radius);
-        context.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)(hovered ? 240 : 150), accent.R, accent.G, accent.B)), null,
+        context.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)(hovered ? 240 : palette.NodeBarAlpha), accent.R, accent.G, accent.B)), null,
             new Rect(rect.X, rect.Y + 12, 2.6, rect.Height - 24), 1.3, 1.3);
 
-        DrawNodeIcon(context, node, new Rect(rect.X + 11, rect.Y + (rect.Height - 30) / 2, 30, 30), 9);
+        DrawNodeIcon(context, node, new Rect(rect.X + 11, rect.Y + (rect.Height - 30) / 2, 30, 30), 9, palette);
 
         double textX = rect.X + 49;
         double maxWidth = rect.Right - textX - (node.CanOpen ? 20 : 8);
-        FormattedText title = MakeText(node.DisplayTitle, 12.5, FontWeight.SemiBold, TitleColor, maxWidth);
+        FormattedText title = MakeText(node.DisplayTitle, 12.5, FontWeight.SemiBold, palette.TitleColor, maxWidth);
         context.DrawText(title, new Point(textX, rect.Y + 8.5));
-        Color versionColor = Mix(accent, Colors.White, 0.22);
+        Color versionColor = palette.VersionColor(accent);
         FormattedText version = MakeText(node.DisplayVersion, 10.5, FontWeight.Medium, versionColor, maxWidth);
         context.DrawText(version, new Point(textX, rect.Y + 26.5));
 
         if (node.CanOpen)
         {
-            FormattedText arrow = MakeText("›", 15, FontWeight.SemiBold, Color.FromArgb(150, accent.R, accent.G, accent.B), 0);
+            FormattedText arrow = MakeText("›", 15, FontWeight.SemiBold, Color.FromArgb(palette.NodeArrowAlpha, accent.R, accent.G, accent.B), 0);
             context.DrawText(arrow, new Point(rect.Right - 15, rect.Y + (rect.Height - arrow.Height) / 2));
         }
     }
 
-    private void DrawRootNode(DrawingContext context, StarMapNode node, Rect rect)
+    private void DrawRootNode(DrawingContext context, StarMapNode node, Rect rect, StarMapPalette palette)
     {
-        Color accent = RootBorderColor;
-        context.DrawRectangle(new SolidColorBrush(Color.FromArgb(38, accent.R, accent.G, accent.B)), null, rect.Inflate(3).Translate(new Vector(0, 2)), 19, 19);
-        context.DrawRectangle(RootBodyBrush, RootBorderPen, rect, 16, 16);
+        Color accent = palette.RootBorderColor;
+        context.DrawRectangle(new SolidColorBrush(Color.FromArgb(palette.RootShadowAlpha, accent.R, accent.G, accent.B)), null, rect.Inflate(3).Translate(new Vector(0, 2)), 19, 19);
+        context.DrawRectangle(palette.RootBodyBrush, palette.RootBorderPen, rect, 16, 16);
         // 左上角高光，让根节点像一张微微发光的卡片。
-        context.DrawRectangle(new SolidColorBrush(Color.FromArgb(28, 255, 255, 255)), null, new Rect(rect.X + 12, rect.Y + 1.5, rect.Width - 24, 1.5), 0.75, 0.75);
+        context.DrawRectangle(new SolidColorBrush(Color.FromArgb(palette.RootHighlightAlpha, 255, 255, 255)), null, new Rect(rect.X + 12, rect.Y + 1.5, rect.Width - 24, 1.5), 0.75, 0.75);
 
-        DrawNodeIcon(context, node, new Rect(rect.X + 13, rect.Y + (rect.Height - 42) / 2, 42, 42), 11);
+        DrawNodeIcon(context, node, new Rect(rect.X + 13, rect.Y + (rect.Height - 42) / 2, 42, 42), 11, palette);
 
         double textX = rect.X + 66;
         double maxWidth = rect.Right - textX - 10;
-        FormattedText title = MakeText(node.DisplayTitle, 14, FontWeight.SemiBold, Colors.White, maxWidth);
+        FormattedText title = MakeText(node.DisplayTitle, 14, FontWeight.SemiBold, palette.RootTitleColor, maxWidth);
         context.DrawText(title, new Point(textX, rect.Y + 13));
-        FormattedText version = MakeText(node.DisplayVersion, 11, FontWeight.Medium, RootSubColor, maxWidth);
+        FormattedText version = MakeText(node.DisplayVersion, 11, FontWeight.Medium, palette.RootSubColor, maxWidth);
         context.DrawText(version, new Point(textX, rect.Y + 35));
 
         string badgeText = L.T("Download.Detail.StarMap.RootBadge", "当前项目");
-        FormattedText badge = MakeText(badgeText, 9.5, FontWeight.SemiBold, Color.Parse("#BBD4FF"), 0);
+        FormattedText badge = MakeText(badgeText, 9.5, FontWeight.SemiBold, palette.RootBadgeColor, 0);
         var badgeRect = new Rect(textX, rect.Y + 56, badge.Width + 14, 17);
-        context.DrawRectangle(new SolidColorBrush(Color.FromArgb(40, 126, 176, 255)), null, badgeRect, 8.5, 8.5);
+        context.DrawRectangle(new SolidColorBrush(Color.FromArgb(palette.RootBadgeBackdropAlpha, accent.R, accent.G, accent.B)), null, badgeRect, 8.5, 8.5);
         context.DrawText(badge, new Point(textX + 7, rect.Y + 56 + (17 - badge.Height) / 2));
     }
 
-    private void DrawNodeIcon(DrawingContext context, StarMapNode node, Rect iconRect, double radius)
+    private void DrawNodeIcon(DrawingContext context, StarMapNode node, Rect iconRect, double radius, StarMapPalette palette)
     {
         if (_icons.TryGetValue(node.KeyOrDefault, out Bitmap? bitmap) && bitmap is not null)
         {
@@ -832,11 +906,11 @@ public sealed class StarMapView : Control
         }
 
         // 没有图标（尚未加载完 / 加载失败 / 本来就没有）：用分组色画一个带首字母的宝石底色。
-        Color accent = node.IsRoot ? RootBorderColor : LaneAccent(node.Lane);
-        var baseColor = Color.FromArgb(255, (byte)(18 + accent.R * 0.24), (byte)(30 + accent.G * 0.24), (byte)(52 + accent.B * 0.24));
-        context.DrawRectangle(new SolidColorBrush(baseColor), new Pen(new SolidColorBrush(Color.FromArgb(120, accent.R, accent.G, accent.B)), 1), iconRect, radius, radius);
+        Color accent = node.IsRoot ? palette.RootBorderColor : palette.Accent(node.Lane);
+        var baseColor = palette.IconFallbackFill(accent);
+        context.DrawRectangle(new SolidColorBrush(baseColor), new Pen(new SolidColorBrush(Color.FromArgb(palette.IconBorderAlpha, accent.R, accent.G, accent.B)), 1), iconRect, radius, radius);
         string initial = InitialOf(node.DisplayTitle);
-        FormattedText text = MakeText(initial, iconRect.Width * 0.46, FontWeight.Bold, Mix(accent, Colors.White, 0.35), 0);
+        FormattedText text = MakeText(initial, iconRect.Width * 0.46, FontWeight.Bold, palette.IconFallbackGlyph(accent), 0);
         context.DrawText(text, new Point(iconRect.Center.X - text.Width / 2, iconRect.Center.Y - text.Height / 2));
     }
 
@@ -894,6 +968,212 @@ public sealed class StarMapView : Control
             };
         }
         return stars;
+    }
+
+    /// <summary>星图的一整套自绘配色与透明度。深色与旧版逐值一致；浅色为亮底重新调配文字、描边与连线对比度。</summary>
+    private sealed class StarMapPalette
+    {
+        public bool IsLight { get; init; }
+        public Color TitleColor { get; init; }
+        public Color RootBorderColor { get; init; }
+        public Color RootSubColor { get; init; }
+        public Color RootTitleColor { get; init; }
+        public Color RootBadgeColor { get; init; }
+        public Color SurfaceBorderColor { get; init; }
+        public Color StarColor { get; init; }
+        public double StarOpacity { get; init; }
+        public Color GridColor { get; init; }
+        public Color RequiredAccent { get; init; }
+        public Color OptionalAccent { get; init; }
+        public Color IncompatibleAccent { get; init; }
+        public Color EmbeddedAccent { get; init; }
+        public Color DependentAccent { get; init; }
+        public IBrush BackdropBrush { get; set; } = null!;
+        public IBrush BlueGlow { get; set; } = null!;
+        public IBrush VioletGlow { get; set; } = null!;
+        public IBrush RootBodyBrush { get; set; } = null!;
+        public IBrush NodeBodyBrush { get; set; } = null!;
+        public IBrush NodeHoverBrush { get; set; } = null!;
+        public IPen SurfaceBorderPen { get; set; } = null!;
+        public IPen RootBorderPen { get; set; } = null!;
+        public byte BandFillAlpha { get; init; }
+        public byte BandBorderAlpha { get; init; }
+        public byte BandDotHaloAlpha { get; init; }
+        public byte BandLineAlpha { get; init; }
+        public byte EdgeAlpha { get; init; }
+        public byte EdgeHoverGlowAlpha { get; init; }
+        public byte EdgeHoverAlpha { get; init; }
+        public byte NodeHoverHaloAlpha { get; init; }
+        public byte NodeBorderAlpha { get; init; }
+        public byte NodeBarAlpha { get; init; }
+        public byte NodeArrowAlpha { get; init; }
+        public byte RootShadowAlpha { get; init; }
+        public byte RootHighlightAlpha { get; init; }
+        public byte RootBadgeBackdropAlpha { get; init; }
+        public byte IconBorderAlpha { get; init; }
+
+        public Color Accent(StarMapLaneKind kind) => kind switch
+        {
+            StarMapLaneKind.Required => RequiredAccent,
+            StarMapLaneKind.Optional => OptionalAccent,
+            StarMapLaneKind.Incompatible => IncompatibleAccent,
+            StarMapLaneKind.Embedded => EmbeddedAccent,
+            _ => DependentAccent,
+        };
+
+        /// <summary>节点副标题（版本号）：深色提亮强调色，浅色把强调色压向深蓝以保证小字号可读。</summary>
+        public Color VersionColor(Color accent) => IsLight
+            ? Mix(accent, Color.Parse("#172B4D"), 0.34)
+            : Mix(accent, Colors.White, 0.22);
+
+        public Color IconFallbackFill(Color accent) => IsLight
+            ? Mix(Color.Parse("#EEF5FF"), accent, 0.24)
+            : Color.FromArgb(255, (byte)(18 + accent.R * 0.24), (byte)(30 + accent.G * 0.24), (byte)(52 + accent.B * 0.24));
+
+        public Color IconFallbackGlyph(Color accent) => IsLight
+            ? Mix(accent, Color.Parse("#10244A"), 0.30)
+            : Mix(accent, Colors.White, 0.35);
+
+        private static LinearGradientBrush DiagonalGradient(Color from, Color to) => new()
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+            GradientStops =
+            {
+                new GradientStop(from, 0),
+                new GradientStop(to, 1),
+            },
+        };
+
+        private static RadialGradientBrush Glow(Color center, Color mid) => new()
+        {
+            Center = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
+            GradientOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
+            RadiusX = new RelativeScalar(0.5, RelativeUnit.Relative),
+            RadiusY = new RelativeScalar(0.5, RelativeUnit.Relative),
+            GradientStops =
+            {
+                new GradientStop(center, 0),
+                new GradientStop(mid, 0.55),
+                new GradientStop(Color.FromArgb(0x00, center.R, center.G, center.B), 1),
+            },
+        };
+
+        public static StarMapPalette CreateDark()
+        {
+            // 深色沿用初始版的夜空配色，所有 alpha 与旧实现一致。
+            const string rootBorder = "#7EB0FF";
+            var palette = new StarMapPalette
+            {
+                IsLight = false,
+                TitleColor = Color.Parse("#EEF4FF"),
+                RootBorderColor = Color.Parse(rootBorder),
+                RootSubColor = Color.Parse("#B7CFF7"),
+                RootTitleColor = Colors.White,
+                RootBadgeColor = Color.Parse("#BBD4FF"),
+                SurfaceBorderColor = Color.Parse("#2B3D5E"),
+                StarColor = Color.Parse("#FFFFFF"),
+                StarOpacity = 1.0,
+                GridColor = Color.FromArgb(12, 255, 255, 255),
+                RequiredAccent = Color.Parse("#5B9DFF"),
+                OptionalAccent = Color.Parse("#F5B955"),
+                IncompatibleAccent = Color.Parse("#F87171"),
+                EmbeddedAccent = Color.Parse("#34D399"),
+                DependentAccent = Color.Parse("#C084FC"),
+                BandFillAlpha = 17,
+                BandBorderAlpha = 52,
+                BandDotHaloAlpha = 70,
+                BandLineAlpha = 30,
+                EdgeAlpha = 112,
+                EdgeHoverGlowAlpha = 52,
+                EdgeHoverAlpha = 240,
+                NodeHoverHaloAlpha = 46,
+                NodeBorderAlpha = 120,
+                NodeBarAlpha = 150,
+                NodeArrowAlpha = 150,
+                RootShadowAlpha = 38,
+                RootHighlightAlpha = 28,
+                RootBadgeBackdropAlpha = 40,
+                IconBorderAlpha = 120,
+            };
+            palette.BackdropBrush = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+                GradientStops =
+                {
+                    new GradientStop(Color.Parse("#0A1120"), 0),
+                    new GradientStop(Color.Parse("#0E1A30"), 0.52),
+                    new GradientStop(Color.Parse("#0B1427"), 1),
+                },
+            };
+            var rootBorderColor = Color.Parse(rootBorder);
+            palette.BlueGlow = Glow(Color.FromArgb(0x44, 0x3B, 0x82, 0xF6), Color.FromArgb(0x14, 0x3B, 0x82, 0xF6));
+            palette.VioletGlow = Glow(Color.FromArgb(0x3A, 0x8B, 0x5C, 0xF6), Color.FromArgb(0x10, 0x8B, 0x5C, 0xF6));
+            palette.RootBodyBrush = DiagonalGradient(Color.Parse("#203A66"), Color.Parse("#12223D"));
+            palette.NodeBodyBrush = new SolidColorBrush(Color.Parse("#152238"));
+            palette.NodeHoverBrush = new SolidColorBrush(Color.Parse("#1D3050"));
+            palette.SurfaceBorderPen = new Pen(new SolidColorBrush(palette.SurfaceBorderColor), 1);
+            palette.RootBorderPen = new Pen(new SolidColorBrush(rootBorderColor), 1.3);
+            return palette;
+        }
+
+        public static StarMapPalette CreateLight()
+        {
+            // 浅色是明亮、低饱和的蓝紫白天画布：白卡片、深蓝正文、同色系加深的强调色与描边。
+            var palette = new StarMapPalette
+            {
+                IsLight = true,
+                TitleColor = Color.Parse("#172B4D"),
+                RootBorderColor = Color.Parse("#2B63D9"),
+                RootSubColor = Color.Parse("#E6F0FF"),
+                RootTitleColor = Colors.White,
+                RootBadgeColor = Colors.White,
+                SurfaceBorderColor = Color.Parse("#C7D6EC"),
+                StarColor = Color.Parse("#6C8CD5"),
+                StarOpacity = 0.42,
+                GridColor = Color.FromArgb(18, 47, 95, 184),
+                RequiredAccent = Color.Parse("#2563EB"),
+                OptionalAccent = Color.Parse("#B45309"),
+                IncompatibleAccent = Color.Parse("#DC2626"),
+                EmbeddedAccent = Color.Parse("#047857"),
+                DependentAccent = Color.Parse("#7C3AED"),
+                BandFillAlpha = 30,
+                BandBorderAlpha = 64,
+                BandDotHaloAlpha = 58,
+                BandLineAlpha = 44,
+                EdgeAlpha = 124,
+                EdgeHoverGlowAlpha = 38,
+                EdgeHoverAlpha = 235,
+                NodeHoverHaloAlpha = 38,
+                NodeBorderAlpha = 132,
+                NodeBarAlpha = 215,
+                NodeArrowAlpha = 195,
+                RootShadowAlpha = 30,
+                RootHighlightAlpha = 54,
+                RootBadgeBackdropAlpha = 44,
+                IconBorderAlpha = 110,
+            };
+            palette.BackdropBrush = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+                GradientStops =
+                {
+                    new GradientStop(Color.Parse("#F8FBFF"), 0),
+                    new GradientStop(Color.Parse("#EEF4FF"), 0.52),
+                    new GradientStop(Color.Parse("#F3F1FF"), 1),
+                },
+            };
+            palette.BlueGlow = Glow(Color.FromArgb(0x32, 0x60, 0xA5, 0xFA), Color.FromArgb(0x14, 0x60, 0xA5, 0xFA));
+            palette.VioletGlow = Glow(Color.FromArgb(0x2C, 0xA7, 0x8B, 0xFA), Color.FromArgb(0x10, 0xA7, 0x8B, 0xFA));
+            palette.RootBodyBrush = DiagonalGradient(Color.Parse("#4F8DFF"), Color.Parse("#2E6BE6"));
+            palette.NodeBodyBrush = new SolidColorBrush(Color.Parse("#FFFFFF"));
+            palette.NodeHoverBrush = new SolidColorBrush(Color.Parse("#F0F6FF"));
+            palette.SurfaceBorderPen = new Pen(new SolidColorBrush(palette.SurfaceBorderColor), 1);
+            palette.RootBorderPen = new Pen(new SolidColorBrush(palette.RootBorderColor), 1.3);
+            return palette;
+        }
     }
 
     private readonly struct StarPoint

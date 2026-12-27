@@ -1162,6 +1162,38 @@ public partial class DownloadView
         DetailStarMapZoomText.Text = percent + "%";
     }
 
+
+    /// <summary>星图自绘画布跟随 ActualThemeVariant；这里同步它外层的浮层、工具条与空状态，深色保持原配色。</summary>
+    private void ApplyStarMapTheme()
+    {
+        if (DetailStarMapToolbar is null) return;
+        bool light = ThemeManager.IsLight;
+        static IBrush Brush(string hex) => new SolidColorBrush(Color.Parse(hex));
+
+        DetailStarMapToolbar.Background = Brush(light ? "#E8FFFFFF" : "#D90F1A2E");
+        DetailStarMapToolbar.BorderBrush = Brush(light ? "#33436CA8" : "#33FFFFFF");
+        DetailStarMapZoomText.Foreground = Brush(light ? "#2A426B" : "#DCE8FF");
+        foreach (Button button in new[] { DetailStarMapZoomOutButton, DetailStarMapZoomInButton, DetailStarMapResetButton })
+        {
+            button.Classes.Set("light", light);
+            // 自绘画布是瞬间换色的，工具条图标也去掉颜色过渡并写入本地值：
+            // 一方面避免 OreUI 的按钮覆盖样式压过类选择器，另一方面不会出现夜空已变亮、图标还停留在浅色中间帧的低对比状态。
+            button.Transitions = null;
+            button.Foreground = Brush(light ? "#2A426B" : "#DCE8FF");
+        }
+
+        // 重试按钮同样叠在会瞬间换色的浮层上；保留 OreUI 的前景色过渡会让文字短暂淡成接近背景的灰色。
+        DetailStarMapRetryButton.Transitions = null;
+
+        DetailStarMapLoading.Background = Brush(light ? "#E6F4F8FF" : "#CC0A1120");
+        DetailStarMapLoadingText.Foreground = Brush(light ? "#455E85" : "#C7D6EF");
+        DetailStarMapEmpty.Background = Brush(light ? "#E6F4F8FF" : "#CC0A1120");
+        DetailStarMapEmptyIconHost.Background = Brush(light ? "#162C64B4" : "#1AFFFFFF");
+        DetailStarMapEmptyText.Foreground = Brush(light ? "#1B2E4F" : "#EEF4FF");
+        DetailStarMapEmptyHint.Foreground = Brush(light ? "#586E91" : "#A8BBD8");
+        DetailStarMapRetryButton.Foreground = Brush(light ? "#285AAB" : "#EEF4FF");
+    }
+
     // ── 安装前冲突检查 / 确认浮层 ─────────────────────────────────────────────
 
     /// <summary>安装前检查：无冲突直接安装；有警告 / 缺失前置 / 硬冲突时弹出确认浮层。</summary>

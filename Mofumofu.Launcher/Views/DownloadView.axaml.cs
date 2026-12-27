@@ -178,6 +178,7 @@ public partial class DownloadView : UserControl, IRetainedPage
     public DownloadView()
     {
         InitializeComponent();
+        ApplyStarMapTheme();
 
         _gameDirectory = EnsureGameDirectory();
         VersionLoadingOverlay.IsVisible = true;
@@ -348,6 +349,7 @@ public partial class DownloadView : UserControl, IRetainedPage
         if (_active) return;
         _active = true;
         ThemeManager.ThemeChanged += OnThemeChanged;
+        ApplyStarMapTheme();
         ExtensionTabRequested += OnExtensionTabRequested;
         ActivateTab((string)_tabButtons[_activeTabIndex].Tag!, resuming: true);
         if (MinecraftInstallPanel.IsVisible && MinecraftLoaderLoadingText.IsVisible)
@@ -422,6 +424,7 @@ public partial class DownloadView : UserControl, IRetainedPage
 
     private void OnThemeChanged()
     {
+        ApplyStarMapTheme();
         foreach (var card in _taskCards.Values)
         {
             ApplyTaskStatus(card);

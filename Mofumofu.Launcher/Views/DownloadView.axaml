@@ -419,6 +419,15 @@
         <Style Selector="Button.starmap-ctl:pressed /template/ ContentPresenter">
             <Setter Property="Background" Value="#3DFFFFFF" />
         </Style>
+        <Style Selector="Button.starmap-ctl.light">
+            <Setter Property="Foreground" Value="#2A426B" />
+        </Style>
+        <Style Selector="Button.starmap-ctl.light:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#1A2F5FB8" />
+        </Style>
+        <Style Selector="Button.starmap-ctl.light:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="#2E2F5FB8" />
+        </Style>
         <Style Selector="Button.info-link">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
@@ -986,7 +995,7 @@
                                     <controls:StarMapView x:Name="DetailStarMap" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
                                     <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right"
                                                 VerticalAlignment="Top" Margin="12">
-                                        <Border Background="#D90F1A2E" CornerRadius="{DynamicResource ShapeChip}" Padding="4" BorderBrush="#33FFFFFF" BorderThickness="1">
+                                        <Border x:Name="DetailStarMapToolbar" Background="#D90F1A2E" CornerRadius="{DynamicResource ShapeChip}" Padding="4" BorderBrush="#33FFFFFF" BorderThickness="1">
                                             <StackPanel Orientation="Horizontal" Spacing="2">
                                                 <Button x:Name="DetailStarMapZoomOutButton" Classes="starmap-ctl" Click="OnStarMapZoomOutClick"
                                                         ToolTip.Tip="{DynamicResource L.Download.Detail.ZoomOut}">
@@ -1013,7 +1022,7 @@
                                     </Border>
                                     <Border x:Name="DetailStarMapEmpty" IsVisible="False" Background="#CC0A1120" CornerRadius="{DynamicResource ShapeCard}">
                                         <StackPanel Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="340">
-                                            <Border Width="46" Height="46" CornerRadius="{DynamicResource ShapeBadge}" Background="#1AFFFFFF" HorizontalAlignment="Center">
+                                            <Border x:Name="DetailStarMapEmptyIconHost" Width="46" Height="46" CornerRadius="{DynamicResource ShapeBadge}" Background="#1AFFFFFF" HorizontalAlignment="Center">
                                                 <neko:IconParkIcon Kind="IconNetwork" Width="20" Height="20"
                                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Border>

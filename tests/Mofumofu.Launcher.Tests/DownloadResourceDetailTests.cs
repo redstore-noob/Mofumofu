@@ -1062,6 +1062,272 @@ public sealed class DownloadResourceDetailTests
     }
 
     [Fact]
+    public void StarMap_detours_later_dependencies_around_cards_and_keeps_every_connection_visible()
+    {
+        HeadlessUi.Run(() =>
+        {
+            Localization.Localization.Initialize();
+            Localization.Localization.SetLanguage("zh-CN");
+            using var env = new DetailHarness();
+            DownloadView view = env.View;
+            ResourceDetailRequest request = Request("STARMAPROOT", "starmap-routing", "星图连线回归");
+            var root = new StarMapNode
+            {
+                Key = "STARMAPROOT",
+                ProjectId = request.ProjectId,
+                Title = request.Title,
+                Version = "1.0.0",
+                Lane = StarMapLaneKind.Required,
+                IsRoot = true,
+                Type = "mod",
+                Source = ResourceDetailRequest.ModrinthSource,
+            };
+            var nodes = new List<StarMapNode>();
+            var edges = new List<StarMapEdge>();
+            // 每种关系的第一行都排满四列，只有必需依赖多一行：既覆盖五种颜色的第 2~4 列，也覆盖第二行卡片下方的末行留白。
+            (StarMapLaneKind Lane, int Count)[] lanes =
+            [
+                (StarMapLaneKind.Required, 6),
+                (StarMapLaneKind.Optional, 4),
+                (StarMapLaneKind.Incompatible, 4),
+                (StarMapLaneKind.Embedded, 4),
+                (StarMapLaneKind.Dependent, 4),
+            ];
+            foreach ((StarMapLaneKind lane, int count) in lanes)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    StarMapNode dependency = MapNode("ROUTE-" + lane + "-" + i, lane + " " + i, "1.0.0", null, lane);
+                    nodes.Add(dependency);
+                    edges.Add(new StarMapEdge { FromKey = root.Key, ToKey = dependency.Key, Kind = lane });
+                }
+            }
+            var graph = new StarMapGraph { Root = root, Nodes = nodes, Edges = edges };
+            env.Provider.InfoHandler = (req, _) => Task.FromResult(MinimalInfo(req));
+            env.Provider.GraphHandler = (req, _, _) => Task.FromResult(graph);
+            OpenDetail(env, request);
+            view.FindControl<NekoTabControl>("DetailTabs")!.SelectedIndex = 2;
+            env.Relayout();
+            StarMapView map = view.FindControl<StarMapView>("DetailStarMap")!;
+            Assert.True(WaitFor(() => map.NodeLayouts.Count == 23 && map.EdgeLayouts.Count == 22, 3000), "22 个依赖节点及其连线应全部完成布局");
+            env.Relayout();
+            Assert.Equal(1.0, map.Zoom, 3);
+
+            StarMapNodeLayout rootLayout = map.NodeLayouts.Single(layout => layout.IsRoot);
+            StarMapNodeLayout[] targets = map.NodeLayouts.Where(layout => !layout.IsRoot).ToArray();
+            double firstColumnX = targets.Min(layout => layout.Bounds.Left);
+            int ColumnOf(StarMapNodeLayout target) => (int)Math.Round((target.Bounds.Left - firstColumnX) / 180.0);
+            var detours = new List<StarMapEdgeLayout>();
+            foreach (StarMapEdgeLayout edge in map.EdgeLayouts)
+            {
+                StarMapNodeLayout target = targets.Single(layout => layout.Key == edge.ToKey);
+                Assert.Equal(rootLayout.Bounds.Right, edge.Start.X, 3);
+                int column = ColumnOf(target);
+                if (column == 0)
+                {
+                    // 第一列也必须走独立轨道，不能因纵向距离远而与其他关系的曲线粘连。
+                    Assert.Equal(target.Bounds.Left, edge.End.X, 3);
+                    Assert.Equal(target.Bounds.Center.Y, edge.End.Y, 3);
+                    detours.Add(edge);
+                }
+                else
+                {
+                    // 后排的线不能再从左侧穿过前面的卡片，而是从目标下方留白上行，接到卡片底边中点。
+                    Assert.Equal(target.Bounds.Center.X, edge.End.X, 3);
+                    Assert.Equal(target.Bounds.Bottom, edge.End.Y, 3);
+                    detours.Add(edge);
+                }
+            }
+            Assert.Equal(22, detours.Count);
+            foreach (StarMapLaneKind lane in Enum.GetValues<StarMapLaneKind>())
+            {
+                Assert.Contains(detours, edge => edge.Kind == lane);
+            }
+            // 每种关系的干线在根节点右侧各占一条独立轨道，颜色不同的线不会先叠在一起再分叉。
+            double[] lanePorts = map.EdgeLayouts.GroupBy(edge => edge.Kind).OrderBy(group => group.Key).Select(group => group.First().Start.Y).ToArray();
+            Assert.Equal(5, lanePorts.Distinct().Count());
+            Assert.All(lanePorts.Zip(lanePorts.Skip(1)), pair => Assert.Equal(8.0, pair.Second - pair.First, 3));
+
+            using var frame = env.Window.CaptureRenderedFrame();
+            Assert.NotNull(frame);
+            using var fb = frame.Lock();
+            Point origin = map.TranslatePoint(new Point(0, 0), env.Window)!.Value;
+            byte[] row = new byte[fb.RowBytes];
+            byte[] ReadPixel(int x, int y)
+            {
+                Assert.InRange(x, 0, frame.PixelSize.Width - 1);
+                Assert.InRange(y, 0, frame.PixelSize.Height - 1);
+                // 无头 Skia 帧按 RGBA 排列（R、G、B、A）。
+                Marshal.Copy(fb.Address + y * fb.RowBytes + x * 4, row, 0, 4);
+                return [row[0], row[1], row[2], row[3]];
+            }
+            (int X, int Y) ScreenOf(Point world)
+            {
+                Point point = map.ToScreen(world);
+                return ((int)Math.Round(origin.X + point.X), (int)Math.Round(origin.Y + point.Y));
+            }
+            // 连线只有约 1.5px 宽，比较 3×3 邻域：候选点取与背景色差最大的像素，背景取同一条卡片边沿旁的空白。
+            // 对左侧入口，空白在连线同一 x 的下方 6px；对底部入口，空白在连线同一 y 的右侧 8px。
+            // 这样节点边框的抗锯齿在两侧一致，检测到的色差来自真正的连线笔画。
+            int SampleStrokeDelta(StarMapNodeLayout target, int column)
+            {
+                bool leftPort = column == 0;
+                Point probe = leftPort
+                    ? new Point(target.Bounds.Left - 0.8, target.Bounds.Center.Y)
+                    : new Point(target.Bounds.Center.X, target.Bounds.Bottom + 0.8);
+                Point control = leftPort ? new Point(probe.X, probe.Y + 6) : new Point(probe.X + 8, probe.Y);
+                (int X, int Y) a = ScreenOf(probe);
+                (int X, int Y) b = ScreenOf(control);
+                double[] background = new double[3];
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    for (int dy = -1; dy <= 1; dy++)
+                    {
+                        byte[] pixel = ReadPixel(b.X + dx, b.Y + dy);
+                        for (int channel = 0; channel < 3; channel++) background[channel] += pixel[channel] / 9.0;
+                    }
+                }
+                double best = 0;
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    for (int dy = -1; dy <= 1; dy++)
+                    {
+                        byte[] pixel = ReadPixel(a.X + dx, a.Y + dy);
+                        double delta = 0;
+                        for (int channel = 0; channel < 3; channel++) delta += Math.Abs(pixel[channel] - background[channel]);
+                        best = Math.Max(best, delta);
+                    }
+                }
+                return (int)Math.Round(best);
+            }
+
+            var hidden = new List<string>();
+            foreach (StarMapEdgeLayout edge in map.EdgeLayouts)
+            {
+                StarMapNodeLayout target = targets.Single(layout => layout.Key == edge.ToKey);
+                int column = ColumnOf(target);
+                int delta = SampleStrokeDelta(target, column);
+                if (delta < 60) hidden.Add($"{edge.Kind}→{target.Key}(第{column + 1}列) RGB色差={delta}");
+            }
+            Assert.True(hidden.Count == 0, "每个依赖节点都应有实际绘制到卡片入口的连线，疑似被卡片遮挡：" + string.Join("；", hidden));
+        });
+    }
+
+    [Fact]
+    public void StarMap_light_theme_repaints_palette_overlays_and_toolbar_then_restores_dark()
+    {
+        HeadlessUi.Run(() =>
+        {
+            Localization.Localization.Initialize();
+            Localization.Localization.SetLanguage("zh-CN");
+            using var assets = new TempGalleryAssets();
+            using var env = new DetailHarness();
+            DownloadView view = env.View;
+            ResourceDetailRequest request = Request("P7dR8mSH", "fabric-api", "Fabric API", icon: assets.Image(0));
+            env.Provider.InfoHandler = (req, _) => Task.FromResult(MinimalInfo(req));
+            env.Provider.GraphHandler = (req, _, _) => Task.FromResult(SampleGraph(req, assets));
+            OpenDetail(env, request);
+            view.FindControl<NekoTabControl>("DetailTabs")!.SelectedIndex = 2;
+            env.Relayout();
+            StarMapView map = view.FindControl<StarMapView>("DetailStarMap")!;
+            Assert.True(WaitFor(() => map.IconCount >= 3, 3000), "星图节点图标应加载完成");
+            env.Relayout();
+            Assert.False(map.UsesLightPalette);
+
+            string? shots = Environment.GetEnvironmentVariable("MOFU_DOWNLOAD_SHOTS");
+            StarMapNodeLayout depLayout = map.NodeLayouts.First(layout => !layout.IsRoot && layout.Node.Title == "Alpha Mod");
+            Point nodeBodyPoint = map.ToScreen(new Point(depLayout.Bounds.X + depLayout.Bounds.Width * 0.62, depLayout.Bounds.Y + depLayout.Bounds.Height - 6));
+            Point[] backgroundPoints =
+            [
+                new Point(28, 28),
+                new Point(28, map.Bounds.Height - 28),
+            ];
+
+            byte[][] Sample(Point[] points)
+            {
+                using var frame = env.Window.CaptureRenderedFrame();
+                Assert.NotNull(frame);
+                using var fb = frame.Lock();
+                Point origin = map.TranslatePoint(new Point(0, 0), env.Window)!.Value;
+                byte[] row = new byte[fb.RowBytes];
+                var samples = new List<byte[]>();
+                foreach (Point point in points)
+                {
+                    int x = (int)Math.Round(origin.X + point.X);
+                    int y = (int)Math.Round(origin.Y + point.Y);
+                    Assert.InRange(x, 0, frame.PixelSize.Width - 1);
+                    Assert.InRange(y, 0, frame.PixelSize.Height - 1);
+                    // 无头 Skia 帧按 RGBA 排列（R、G、B、A）。
+                    Marshal.Copy(fb.Address + y * fb.RowBytes + x * 4, row, 0, 4);
+                    samples.Add([row[0], row[1], row[2], row[3]]);
+                }
+                return samples.ToArray();
+            }
+            static double Brightness(byte[] pixel) => (pixel[0] + pixel[1] + pixel[2]) / 3.0;
+            static double Channel(byte value)
+            {
+                double s = value / 255.0;
+                return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+            }
+            static double ContrastOnWhite(Color color) =>
+                1.05 / (0.2126 * Channel(color.R) + 0.7152 * Channel(color.G) + 0.0722 * Channel(color.B) + 0.05);
+            static bool HasColor(IBrush? brush, string hex) => brush is ISolidColorBrush solid && solid.Color == Color.Parse(hex);
+
+            // 深色基线：夜空画布很暗，普通节点是深蓝卡片。
+            byte[][] dark = Sample([nodeBodyPoint, .. backgroundPoints]);
+            Assert.True(Brightness(dark[0]) < 110, $"深色节点正文应保持深色，实际 RGBA=({string.Join(",", dark[0])})");
+            Assert.All(dark.Skip(1), pixel => Assert.True(Brightness(pixel) < 110, $"深色星图背景应保持深色，实际 RGBA=({string.Join(",", pixel)})"));
+            Shot(env.Window, shots, "starmap-dark");
+
+            // 运行中切到浅色：自绘画布、工具栏、缩放文字、按钮与加载 / 空态一起刷新，不需要重建详情页。
+            ThemeManager.Apply("light", "klein");
+            env.Relayout();
+            Assert.True(WaitFor(() => map.UsesLightPalette), "星图应跟随应用切换到浅色画布");
+            Assert.Equal(Color.Parse("#E8FFFFFF"), Assert.IsAssignableFrom<ISolidColorBrush>(view.FindControl<Border>("DetailStarMapToolbar")!.Background).Color);
+            Assert.Equal(Color.Parse("#33436CA8"), Assert.IsAssignableFrom<ISolidColorBrush>(view.FindControl<Border>("DetailStarMapToolbar")!.BorderBrush).Color);
+            TextBlock zoomText = view.FindControl<TextBlock>("DetailStarMapZoomText")!;
+            Button zoomIn = view.FindControl<Button>("DetailStarMapZoomInButton")!;
+            Assert.True(zoomIn.Classes.Contains("light"));
+            // 前景色有主题过渡动画：等动画落到浅色目标色再断言并取像素。
+            Assert.True(WaitFor(() => { env.Relayout(); return HasColor(zoomText.Foreground, "#2A426B"); }, 10000), "浅色下缩放读数前景未切换，实际：" + (zoomText.Foreground as ISolidColorBrush)?.Color);
+            Assert.True(WaitFor(() => { env.Relayout(); return HasColor(zoomIn.Foreground, "#2A426B"); }, 10000), "浅色下缩放按钮前景未切换，实际：" + (zoomIn.Foreground as ISolidColorBrush)?.Color);
+            Assert.Equal(Color.Parse("#E6F4F8FF"), Assert.IsAssignableFrom<ISolidColorBrush>(view.FindControl<Border>("DetailStarMapLoading")!.Background).Color);
+            Assert.Equal(Color.Parse("#455E85"), Assert.IsAssignableFrom<ISolidColorBrush>(view.FindControl<TextBlock>("DetailStarMapLoadingText")!.Foreground).Color);
+            Assert.Equal(Color.Parse("#E6F4F8FF"), Assert.IsAssignableFrom<ISolidColorBrush>(view.FindControl<Border>("DetailStarMapEmpty")!.Background).Color);
+            Assert.Equal(Color.Parse("#162C64B4"), Assert.IsAssignableFrom<ISolidColorBrush>(view.FindControl<Border>("DetailStarMapEmptyIconHost")!.Background).Color);
+            Assert.Equal(Color.Parse("#1B2E4F"), Assert.IsAssignableFrom<ISolidColorBrush>(view.FindControl<TextBlock>("DetailStarMapEmptyText")!.Foreground).Color);
+            Assert.Equal(Color.Parse("#586E91"), Assert.IsAssignableFrom<ISolidColorBrush>(view.FindControl<TextBlock>("DetailStarMapEmptyHint")!.Foreground).Color);
+            Assert.Equal(Color.Parse("#285AAB"), Assert.IsAssignableFrom<ISolidColorBrush>(view.FindControl<Button>("DetailStarMapRetryButton")!.Foreground).Color);
+
+            // 浅色强调色在白底上保持 4.5:1 以上的文字对比度，并与深色强调色区分开。
+            foreach (StarMapLaneKind lane in Enum.GetValues<StarMapLaneKind>())
+            {
+                Color lightAccent = StarMapView.LaneAccent(lane, light: true);
+                Assert.NotEqual(StarMapView.LaneAccent(lane), lightAccent);
+                Assert.True(ContrastOnWhite(lightAccent) >= 4.5, lane + " 浅色强调色对比度不足：" + ContrastOnWhite(lightAccent).ToString("0.00"));
+            }
+
+            byte[][] light = Sample([nodeBodyPoint, .. backgroundPoints]);
+            Assert.True(Brightness(light[0]) > 235, $"浅色普通节点应为明亮的白卡片，实际 RGBA=({string.Join(",", light[0])})");
+            Assert.All(light.Skip(1), pixel => Assert.True(Brightness(pixel) > 190, $"浅色星图背景应为明亮渐变，实际 RGBA=({string.Join(",", pixel)})"));
+            Shot(env.Window, shots, "starmap-light");
+
+            // 切回深色：恢复原始夜空配色，工具条 / 按钮的主题类与深色画布同步撤销。
+            ThemeManager.Apply("dark", "klein");
+            env.Relayout();
+            Assert.True(WaitFor(() => !map.UsesLightPalette), "星图应能实时切回深色画布");
+            Assert.False(zoomIn.Classes.Contains("light"));
+            Assert.Equal(Color.Parse("#D90F1A2E"), Assert.IsAssignableFrom<ISolidColorBrush>(view.FindControl<Border>("DetailStarMapToolbar")!.Background).Color);
+            Assert.True(WaitFor(() => { env.Relayout(); return HasColor(zoomIn.Foreground, "#DCE8FF"); }, 10000), "切回深色后缩放按钮前景应恢复，实际：" + (zoomIn.Foreground as ISolidColorBrush)?.Color);
+            Assert.Equal(Color.Parse("#CC0A1120"), Assert.IsAssignableFrom<ISolidColorBrush>(view.FindControl<Border>("DetailStarMapEmpty")!.Background).Color);
+            byte[][] restored = Sample([nodeBodyPoint, .. backgroundPoints]);
+            Assert.Equal(dark[0], restored[0]);
+            Assert.All(restored.Skip(1), pixel => Assert.True(Brightness(pixel) < 110));
+            Shot(env.Window, shots, "starmap-dark-restored");
+        });
+    }
+
+    [Fact]
     public void StarMap_represents_the_whole_project_even_when_target_instance_uses_another_loader()
     {
         HeadlessUi.Run(() =>
