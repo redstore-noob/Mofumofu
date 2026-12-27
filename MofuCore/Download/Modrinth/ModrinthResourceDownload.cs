@@ -245,25 +245,26 @@ public sealed class ModrinthResourceDownload
         for (int start = 0; start < unique.Count; start += VersionFileLookupBatchSize)
         {
             List<string> batch = unique.GetRange(start, Math.Min(VersionFileLookupBatchSize, unique.Count - start));
-            byte[] payload;
+            Dictionary<string, VersionFileMatchPayload>? decoded;
             try
             {
-                payload = await ModrinthApiClient.RequestAsync(HttpMethod.Post, "/version_files",
-                    new Dictionary<string, object> { ["hashes"] = batch, ["algorithm"] = "sha1" }, cancellationToken).ConfigureAwait(false);
+                decoded = await ModrinthApiClient.RequestJsonAsync(HttpMethod.Post, "/version_files",
+                    new Dictionary<string, object> { ["hashes"] = batch, ["algorithm"] = "sha1" },
+                    payload =>
+                    {
+                        try
+                        {
+                            return JsonSerializer.Deserialize<Dictionary<string, VersionFileMatchPayload>>(payload, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                        }
+                        catch (JsonException e)
+                        {
+                            throw new InvalidOperationException("解析 Modrinth 文件哈希查询结果失败：" + e.Message, e);
+                        }
+                    }, cancellationToken).ConfigureAwait(false);
             }
             catch (InvalidOperationException e) when (e.InnerException is ModrinthStatusException { StatusCode: 404 })
             {
                 continue;
-            }
-
-            Dictionary<string, VersionFileMatchPayload>? decoded;
-            try
-            {
-                decoded = JsonSerializer.Deserialize<Dictionary<string, VersionFileMatchPayload>>(payload, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            }
-            catch (JsonException e)
-            {
-                throw new InvalidOperationException("解析 Modrinth 文件哈希查询结果失败：" + e.Message, e);
             }
             if (decoded is null) continue;
             foreach ((string hash, VersionFileMatchPayload entry) in decoded)
@@ -292,17 +293,18 @@ public sealed class ModrinthResourceDownload
             if (versionFilter.Count > 0) body["game_versions"] = versionFilter;
             if (loaderFilter.Count > 0) body["loaders"] = loaderFilter;
 
-            byte[] payload;
+            Dictionary<string, ModrinthVersionFileUpdate> updates;
             try
             {
-                payload = await ModrinthApiClient.RequestAsync(HttpMethod.Post, "/version_files/update", body, cancellationToken).ConfigureAwait(false);
+                updates = await ModrinthApiClient.RequestJsonAsync(HttpMethod.Post, "/version_files/update", body,
+                    DecodeUpdatePayload, cancellationToken).ConfigureAwait(false);
             }
             catch (InvalidOperationException e) when (e.InnerException is ModrinthStatusException { StatusCode: 404 })
             {
                 continue;
             }
 
-            foreach ((string hash, ModrinthVersionFileUpdate update) in DecodeUpdatePayload(payload))
+            foreach ((string hash, ModrinthVersionFileUpdate update) in updates)
             {
                 result[hash] = update;
             }

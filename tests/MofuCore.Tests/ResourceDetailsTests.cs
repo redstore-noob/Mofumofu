@@ -263,7 +263,7 @@ public sealed class ResourceDetailsTests : IDisposable
     }
 
     [Fact]
-    public async Task GetProjectAsync_returns_null_when_official_unreachable_and_mirror_says_404()
+    public async Task GetProjectAsync_does_not_trust_mirror_404_when_official_is_unreachable_or_negative_cache_it()
     {
         ModrinthApiClient.SetEndpoints(OfficialRoot, MirrorRoot);
         ModrinthResourceDetails.ClearCache();
@@ -273,9 +273,21 @@ public sealed class ResourceDetailsTests : IDisposable
             return ResourceApiTestSupport.Empty(HttpStatusCode.NotFound);
         };
 
-        ModrinthProjectDetails? project = await ModrinthResourceDetails.GetProjectAsync("missing");
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => ModrinthResourceDetails.GetProjectAsync("missing"));
+        Assert.False(ModrinthApiClient.IsNotFound(error));
+        Assert.Null(ModrinthApiClient.StatusOf(error));
+        Assert.Contains("official down", error.Message);
+        Assert.Equal(3, _handler.Requests.Count); // 官方瞬时故障重试一次，其间只向镜像核实一次
+        Assert.StartsWith(OfficialRoot, _handler.Requests[0]);
+        Assert.StartsWith(MirrorRoot, _handler.Requests[1]);
+        Assert.StartsWith(OfficialRoot, _handler.Requests[2]);
+        Assert.False(ModrinthResourceDetails.UsedMirror);
 
-        Assert.Null(project);
+        // 镜像的 404 不是官方结论：不能写负缓存，下一次仍从官方重新验证。
+        InvalidOperationException again = await Assert.ThrowsAsync<InvalidOperationException>(() => ModrinthResourceDetails.GetProjectAsync("missing"));
+        Assert.False(ModrinthApiClient.IsNotFound(again));
+        Assert.Equal(6, _handler.Requests.Count);
+        Assert.StartsWith(OfficialRoot, _handler.Requests[3]);
     }
 
     [Fact]

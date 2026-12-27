@@ -279,13 +279,19 @@ internal static class ModrinthApiClient
         }
     }
 
-    public static async Task<T> GetJsonAsync<T>(string path, CancellationToken cancellationToken)
-    {
-        byte[] payload = await RequestAsync(HttpMethod.Get, path, null, cancellationToken).ConfigureAwait(false);
-        return Deserialize<T>(payload);
-    }
+    public static Task<T> GetJsonAsync<T>(string path, CancellationToken cancellationToken)
+        => RequestJsonAsync(HttpMethod.Get, path, null, Deserialize<T>, cancellationToken);
 
-    public static async Task<byte[]> RequestAsync(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
+    public static Task<byte[]> RequestAsync(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
+        => SendWithFailoverAsync(method, path, body, static payload => payload, cancellationToken);
+
+    /// <summary>发送 JSON 请求，并把响应解码也纳入故障切换：镜像返回损坏/非预期内容时不能直接当成功。</summary>
+    internal static Task<T> RequestJsonAsync<T>(
+        HttpMethod method, string path, object? body, Func<byte[], T> decode, CancellationToken cancellationToken)
+        => SendWithFailoverAsync(method, path, body, decode, cancellationToken);
+
+    private static async Task<T> SendWithFailoverAsync<T>(
+        HttpMethod method, string path, object? body, Func<byte[], T> decode, CancellationToken cancellationToken)
     {
         string apiRoot;
         string mirrorRoot;
@@ -303,21 +309,16 @@ internal static class ModrinthApiClient
             if (!string.Equals(candidate, primary, StringComparison.OrdinalIgnoreCase)) mirror = candidate;
         }
 
-        string first = primary;
-        string? second = mirror;
-        if (mirror is not null && _preferMirror)
-        {
-            first = mirror;
-            second = primary;
-        }
-
+        bool firstIsMirror = mirror is not null && _preferMirror;
+        string first = firstIsMirror ? mirror! : primary;
+        string? second = mirror is null ? null : (firstIsMirror ? primary : mirror);
         byte[]? encodedBody = body is null ? null : JsonSerializer.SerializeToUtf8Bytes(body, JsonOptions);
+        Exception? officialError = null;
+        Exception? mirrorError = null;
         Exception firstError;
         try
         {
-            byte[] payload = await RequestOnceAsync(method, first, encodedBody, cancellationToken).ConfigureAwait(false);
-            RecordSuccess(mirror is not null && string.Equals(first, mirror, StringComparison.Ordinal));
-            return payload;
+            return await RequestAndDecodeAsync(first, firstIsMirror).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -326,16 +327,27 @@ internal static class ModrinthApiClient
         catch (Exception e)
         {
             firstError = e;
+            if (firstIsMirror) mirrorError = e;
+            else officialError = e;
         }
 
-        Exception? secondError = null;
-        if (second is not null && IsRetryable(firstError))
+        async Task<T> RequestAndDecodeAsync(string endpoint, bool usedMirror)
         {
+            byte[] payload = await RequestOnceAsync(method, endpoint, encodedBody, cancellationToken).ConfigureAwait(false);
+            // 解码也属于本次尝试：截断、非 JSON、字段类型不符都不能记为镜像/官方成功。
+            T decoded = decode(payload);
+            RecordSuccess(usedMirror);
+            return decoded;
+        }
+
+        // 官方作为首选时，404/400 等是权威答复，不应拿镜像的缓存覆盖；镜像作为首选时，
+        // 无论镜像返回 404、403、业务错误还是 200 损坏内容，都要回到官方核实。
+        if (second is not null && (firstIsMirror || IsRetryable(firstError)))
+        {
+            bool secondIsMirror = !firstIsMirror;
             try
             {
-                byte[] payload = await RequestOnceAsync(method, second, encodedBody, cancellationToken).ConfigureAwait(false);
-                RecordSuccess(mirror is not null && string.Equals(second, mirror, StringComparison.Ordinal));
-                return payload;
+                return await RequestAndDecodeAsync(second, secondIsMirror).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -343,17 +355,17 @@ internal static class ModrinthApiClient
             }
             catch (Exception e)
             {
-                secondError = e;
+                if (secondIsMirror) mirrorError = e;
+                else officialError = e;
             }
         }
 
+        // 保留对首选瞬时故障的一次重试（仅有官方时共尝试两次）；镜像/解码失败走完互备后不再无限循环。
         if (IsRetryable(firstError))
         {
             try
             {
-                byte[] payload = await RequestOnceAsync(method, first, encodedBody, cancellationToken).ConfigureAwait(false);
-                RecordSuccess(mirror is not null && string.Equals(first, mirror, StringComparison.Ordinal));
-                return payload;
+                return await RequestAndDecodeAsync(first, firstIsMirror).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -364,7 +376,14 @@ internal static class ModrinthApiClient
             }
         }
 
-        throw DescribeFailure(firstError, secondError, second is not null);
+        // 任何一次失败都会清除镜像优先，下一次重新验证官方；尤其不能把镜像 404 当作不存在做负缓存。
+        _preferMirror = false;
+        Exception officialFailure = officialError ?? firstError;
+        if (mirrorError is null && officialFailure is InvalidOperationException decodeFailure && IsDecodeFailure(decodeFailure))
+        {
+            throw decodeFailure;
+        }
+        throw DescribeFailure(officialFailure, mirrorError, apiRoot, mirrorRoot);
     }
 
     private static async Task<byte[]> RequestOnceAsync(HttpMethod method, string endpoint, byte[]? body, CancellationToken cancellationToken)
@@ -420,28 +439,31 @@ internal static class ModrinthApiClient
         _lastUsedMirror = usedMirror;
     }
 
+    private static bool IsDecodeFailure(InvalidOperationException error)
+        => error.InnerException is JsonException
+           || error.Message.Equals("Modrinth 响应为空。", StringComparison.Ordinal)
+           || error.Message.Equals("Modrinth 最新版本查询返回了非预期的内容。", StringComparison.Ordinal)
+           || error.Message.StartsWith("解析 Modrinth", StringComparison.Ordinal);
+
     private static bool IsRetryable(Exception error) => error switch
     {
         ModrinthStatusException status => status.StatusCode is (int)HttpStatusCode.RequestTimeout or (int)HttpStatusCode.TooManyRequests or >= 500,
-        InvalidOperationException => false,
+        InvalidOperationException invalid => IsDecodeFailure(invalid),
         _ => true,
     };
 
-    private static InvalidOperationException DescribeFailure(Exception primaryError, Exception? mirrorError, bool mirrorTried)
+    private static InvalidOperationException DescribeFailure(Exception officialError, Exception? mirrorError, string officialRoot, string mirrorRoot)
     {
-        // 官方不可达但镜像返回了状态码（如 404）时，把镜像的状态异常作为内部异常保留，
-        // 这样上层仍能区分「不存在」与「网络失败」；其余情况保持原有内部异常不变。
-        Exception inner = primaryError is not ModrinthStatusException && mirrorError is ModrinthStatusException
-            ? mirrorError
-            : primaryError;
-        if (mirrorTried && mirrorError is not null)
+        // 只暴露官方错误作为异常链：镜像的 403/404 不能伪装成 official 的权威答复。官方不可达时抛出的是
+        // 非 404 错误，上层因此不会负缓存；镜像损坏、限流等具体原因同时保留在可读消息里。
+        if (mirrorError is not null)
         {
             return new InvalidOperationException(
-                $"Modrinth 接口访问失败：官方（{HostOf(OfficialApiRoot)}）与国内镜像（{HostOf(MirrorApiRoot)}）均未返回数据。" +
-                $"请检查网络或代理后重试（原始错误：{primaryError.Message}；镜像错误：{mirrorError.Message}）", inner);
+                $"Modrinth 接口访问失败：官方（{HostOf(officialRoot)}）与国内镜像（{HostOf(mirrorRoot)}）均未返回数据。" +
+                $"请检查网络或代理后重试（原始错误：{officialError.Message}；镜像错误：{mirrorError.Message}）", officialError);
         }
         return new InvalidOperationException(
-            $"Modrinth 接口访问失败（{HostOf(OfficialApiRoot)}）：{primaryError.Message}。请检查网络或代理后重试", inner);
+            $"Modrinth 接口访问失败（{HostOf(officialRoot)}）：{officialError.Message}。请检查网络或代理后重试", officialError);
     }
 
     public static async Task DownloadToFileAsync(
