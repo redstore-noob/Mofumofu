@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using MofuCore.Download.Minecraft;
+using MofuCore.Download.Modrinth;
 
 namespace Mofumofu.Launcher.Services;
 
@@ -145,6 +146,14 @@ public static class DownloadSourceSettings
         DownloadSourceProvider.SetActive(active);
         if (fallback is null) DownloadSourceProvider.DisableFallback();
         else DownloadSourceProvider.SetFallback(fallback);
+
+        // Modrinth 不存在于 BMCLAPI，但国内镜像同样属于可关闭的加速线路：
+        // 官方主源+无回退/重复回退时严格只访问官方；任一选择 BMCL 才启用镜像，BMCL 主源时镜像优先。
+        // 用户的自定义源只映射游戏资源，不擅自当作 Modrinth 镜像。
+        bool activeBmcl = string.Equals(active.Name, DownloadSources.Bmcl.Name, StringComparison.OrdinalIgnoreCase);
+        bool fallbackBmcl = fallback is not null &&
+            string.Equals(fallback.Name, DownloadSources.Bmcl.Name, StringComparison.OrdinalIgnoreCase);
+        ModrinthResourceSearch.SetMirrorPolicy(activeBmcl || fallbackBmcl, activeBmcl);
     }
 
     private static DownloadSource? OppositeBuiltin(DownloadSource active)

@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using MofuCore.Download.Minecraft;
+using MofuCore.Download.Modrinth;
 using Mofumofu.Launcher.Services;
 using Xunit;
 
@@ -35,6 +36,7 @@ public sealed class DownloadSourceSettingsAutoTests : IDisposable
         DownloadSourceProvider.SetHttpForTests(null);
         DownloadSourceProvider.SetActive(_previousActive);
         DownloadSourceProvider.SetFallback(_previousFallback);
+        ModrinthResourceSearch.ResetEndpoints();
         _client.Dispose();
     }
 
@@ -62,6 +64,38 @@ public sealed class DownloadSourceSettingsAutoTests : IDisposable
         DownloadSource = source,
         DownloadFallbackSource = fallback,
     };
+
+    [Theory]
+    [InlineData("official", "official", false, false)]
+    [InlineData("official", "none", false, false)]
+    [InlineData("official", "bmcl", true, false)]
+    [InlineData("region-global", "bmcl", true, false)]
+    [InlineData("bmcl", "official", true, true)]
+    [InlineData("bmcl", "none", true, true)]
+    [InlineData("bmcl", "bmcl", true, true)]
+    [InlineData("region-cn", "none", true, true)]
+    [InlineData("none", "none", false, false)]
+    public void Modrinth_mirror_policy_follows_resolved_download_source(string source, string fallback, bool mirrorAllowed, bool mirrorPreferred)
+    {
+        LocalSettings settings = Settings(source, fallback);
+        DownloadSourceSettings.Apply(settings);
+
+        Assert.Equal(mirrorAllowed, ModrinthResourceSearch.MirrorAllowed);
+        Assert.Equal(mirrorPreferred, ModrinthResourceSearch.MirrorPreferred);
+    }
+
+    [Fact]
+    public void Custom_source_does_not_enable_the_modrinth_community_mirror()
+    {
+        LocalSettings settings = Settings(DownloadSourceSettings.Custom, DownloadSourceSettings.Official);
+        settings.CustomDownloadSourceUrl = "https://downloads.example.test/maven/";
+        settings.CustomDownloadSourceName = "Example";
+
+        DownloadSourceSettings.Apply(settings);
+
+        Assert.False(ModrinthResourceSearch.MirrorAllowed);
+        Assert.False(ModrinthResourceSearch.MirrorPreferred);
+    }
 
     [Fact]
     public void Normalized_keys_cover_auto_region_and_legacy_aliases()

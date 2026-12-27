@@ -205,4 +205,64 @@ public sealed class ModrinthFailoverTests : IDisposable
         Assert.False(ModrinthResourceDetails.UsedMirror);
         Assert.Equal([MirrorRoot + "/version_files", OfficialRoot + "/version_files"], _handler.Requests);
     }
+
+    [Fact]
+    public async Task Disabled_mirror_policy_never_contacts_mirror_even_when_official_is_unreachable()
+    {
+        ModrinthApiClient.SetEndpoints(OfficialRoot, MirrorRoot);
+        ModrinthApiClient.SetMirrorPolicy(false, preferMirror: true);
+        _handler.Responder = request => IsOfficial(request)
+            ? throw new HttpRequestException("official down")
+            : ResourceApiTestSupport.RawJson(ProjectJson("Mirror should stay untouched"));
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => ModrinthResourceDetails.GetProjectAsync("demo"));
+
+        Assert.Contains("official down", error.Message, StringComparison.Ordinal);
+        Assert.False(ModrinthApiClient.MirrorAllowed);
+        Assert.False(ModrinthResourceDetails.UsedMirror);
+        Assert.Equal([OfficialRoot + "/project/demo", OfficialRoot + "/project/demo"], _handler.Requests);
+        Assert.All(_handler.Requests, url => Assert.DoesNotContain("mirror.test", url, StringComparison.Ordinal));
+
+        // 重新开启镜像优先后，官方不可达会立即选择镜像。
+        _handler.Requests.Clear();
+        ModrinthApiClient.SetMirrorPolicy(true, preferMirror: true);
+        ModrinthProjectDetails? project = await ModrinthResourceDetails.GetProjectAsync("demo");
+        Assert.Equal("Mirror should stay untouched", project!.Title);
+        Assert.True(ModrinthResourceDetails.UsedMirror);
+        Assert.Equal([MirrorRoot + "/project/demo"], _handler.Requests);
+    }
+
+    [Fact]
+    public async Task Official_primary_with_mirror_fallback_restores_official_priority_after_earlier_mirror_success()
+    {
+        await WarmMirrorPreferenceAsync();
+        Assert.True(ModrinthApiClient.UsedMirror);
+
+        ModrinthApiClient.SetMirrorPolicy(true, preferMirror: false);
+        _handler.Responder = request => IsOfficial(request)
+            ? ResourceApiTestSupport.RawJson(ProjectJson("Official Priority"))
+            : throw new InvalidOperationException("mirror must not be requested while official succeeds");
+
+        ModrinthProjectDetails? project = await ModrinthResourceDetails.GetProjectAsync("demo");
+
+        Assert.Equal("Official Priority", project!.Title);
+        Assert.False(ModrinthResourceDetails.UsedMirror);
+        Assert.Equal([OfficialRoot + "/project/demo"], _handler.Requests);
+    }
+
+    [Fact]
+    public async Task Explicit_endpoint_configuration_clears_a_previous_disable_policy()
+    {
+        ModrinthApiClient.SetMirrorPolicy(false, preferMirror: true);
+        Assert.False(ModrinthApiClient.MirrorAllowed);
+        // SetEndpoints 是测试夹具及恢复默认端点的公共入口，必须重新允许默认镜像并清除旧偏好。
+        ModrinthApiClient.SetEndpoints(OfficialRoot, MirrorRoot);
+        Assert.True(ModrinthApiClient.MirrorAllowed);
+
+        _handler.Responder = request => IsOfficial(request)
+            ? throw new HttpRequestException("official down")
+            : ResourceApiTestSupport.RawJson(ProjectJson("Mirror After Reset"));
+        Assert.Equal("Mirror After Reset", (await ModrinthResourceDetails.GetProjectAsync("demo"))!.Title);
+        Assert.Equal([OfficialRoot + "/project/demo", MirrorRoot + "/project/demo"], _handler.Requests);
+    }
 }

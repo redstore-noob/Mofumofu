@@ -172,6 +172,7 @@ internal static class ModrinthApiClient
     private static string _apiRoot = OfficialApiRoot;
     private static string _mirrorRoot = MirrorApiRoot;
     private static volatile bool _preferMirror;
+    private static volatile bool _mirrorAllowed = true;
     private static volatile bool _lastUsedMirror;
     private static volatile HttpClient? _testHttp;
 
@@ -184,6 +185,10 @@ internal static class ModrinthApiClient
     }
 
     public static bool UsedMirror => _lastUsedMirror;
+
+    internal static bool MirrorAllowed => _mirrorAllowed;
+
+    internal static bool MirrorPreferred => _preferMirror;
 
     public static string HostOf(string root)
     {
@@ -243,9 +248,24 @@ internal static class ModrinthApiClient
         {
             _apiRoot = official.TrimEnd('/');
             _mirrorRoot = (mirror ?? string.Empty).TrimEnd('/');
+            _mirrorAllowed = true;
+            _preferMirror = false;
+            _lastUsedMirror = false;
         }
-        _preferMirror = false;
-        _lastUsedMirror = false;
+    }
+
+    /// <summary>
+    /// 由启动器下载源设置控制国内镜像。关闭时任何请求都只访问官方端点，不会回退第三方镜像；
+    /// 启用时可由调用方指定镜像优先（选择 BMCL 主源），瞬时故障后仍按既有规则回验官方并清除镜像优先。
+    /// </summary>
+    internal static void SetMirrorPolicy(bool allowMirror, bool preferMirror)
+    {
+        lock (Gate)
+        {
+            _mirrorAllowed = allowMirror;
+            _preferMirror = allowMirror && preferMirror;
+            _lastUsedMirror = false;
+        }
     }
 
     public static void ResetEndpoints() => SetEndpoints(OfficialApiRoot, MirrorApiRoot);
@@ -298,7 +318,7 @@ internal static class ModrinthApiClient
         lock (Gate)
         {
             apiRoot = _apiRoot;
-            mirrorRoot = _mirrorRoot;
+            mirrorRoot = _mirrorAllowed ? _mirrorRoot : string.Empty;
         }
 
         string primary = apiRoot + path;
@@ -548,6 +568,14 @@ public sealed class ModrinthResourceSearch
     public static void SetEndpoints(string official, string? mirror = null) => ModrinthApiClient.SetEndpoints(official, mirror);
 
     public static void ResetEndpoints() => ModrinthApiClient.ResetEndpoints();
+
+    /// <summary>按启动器的下载源选择启用/禁用 Modrinth 国内镜像；禁用时只访问官方接口。</summary>
+    public static void SetMirrorPolicy(bool allowMirror, bool preferMirror = false) => ModrinthApiClient.SetMirrorPolicy(allowMirror, preferMirror);
+
+    /// <summary>当前下载源策略是否允许访问国内镜像（测试与诊断用）。</summary>
+    internal static bool MirrorAllowed => ModrinthApiClient.MirrorAllowed;
+
+    internal static bool MirrorPreferred => ModrinthApiClient.MirrorPreferred;
 
     /// <summary>projectType: mod / modpack / resourcepack / shader / plugin。</summary>
     public static async Task<IReadOnlyList<ModrinthProject>> SearchAsync(
