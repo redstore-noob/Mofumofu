@@ -149,6 +149,7 @@ public static class LaunchAccountResolver
                     ProfileUuid = credential.ProfileUuid,
                     AccessToken = accessToken,
                     ApiRoot = credential.ApiRoot,
+                    YggdrasilMetadata = credential.YggdrasilMetadata,
                 }, string.Empty);
             }
         }

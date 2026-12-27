@@ -18,6 +18,9 @@ public sealed class AuthlibCredential
     [JsonPropertyName("ApiRoot")] public string ApiRoot { get; set; } = string.Empty;
     [JsonPropertyName("ServerName")] public string ServerName { get; set; } = string.Empty;
 
+    /// <summary>登录时取得的原始 Yggdrasil 元数据，启动时提供给 authlib-injector 预取，避免客户端再次联网。</summary>
+    [JsonPropertyName("YggdrasilMetadata")] public string YggdrasilMetadata { get; set; } = string.Empty;
+
     public AuthlibCredential Clone()
     {
         return (AuthlibCredential)MemberwiseClone();
@@ -41,6 +44,8 @@ public sealed class AuthlibServerInfo
     public string ApiRoot { get; set; } = string.Empty;
     public string ServerName { get; set; } = string.Empty;
     public IReadOnlyList<string> SkinDomains { get; set; } = [];
+    /// <summary>皮肤站原始元数据响应；原样保存供 authlib-injector 离线预取。</summary>
+    public string Metadata { get; set; } = string.Empty;
 }
 
 public sealed class AuthlibProfileInfo
@@ -382,7 +387,7 @@ public class AuthlibAccountManage
                 }
             }
 
-            return new AuthlibServerInfo { ApiRoot = apiRoot, ServerName = serverName, SkinDomains = skinDomains };
+            return new AuthlibServerInfo { ApiRoot = apiRoot, ServerName = serverName, SkinDomains = skinDomains, Metadata = body };
         }
         catch (JsonException e)
         {

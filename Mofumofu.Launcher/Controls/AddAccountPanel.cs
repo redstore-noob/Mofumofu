@@ -276,6 +276,7 @@ public sealed class AddAccountPanel : UserControl
                 AccessToken = accessToken,
                 ApiRoot = info.ApiRoot,
                 ServerName = info.ServerName,
+                YggdrasilMetadata = info.Metadata,
             });
 
             SkinHeadService.Invalidate(profile.Name);

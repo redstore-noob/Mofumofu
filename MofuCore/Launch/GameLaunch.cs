@@ -326,8 +326,21 @@ public class GameLaunch
             options.LogCallback?.Invoke("正在准备 authlib-injector 注入器。");
             string injectorPath = await AuthlibInjector.EnsureAsync(
                 minecraftDirectory, options.LogCallback, cancellationToken).ConfigureAwait(false);
-            arguments.Add($"-javaagent:{injectorPath}={authlib.ApiRoot}");
+            arguments.AddRange(BuildAuthlibJvmArguments(injectorPath, authlib.ApiRoot, authlib.YggdrasilMetadata));
             options.LogCallback?.Invoke($"已启用外置登录：{authlib.ApiRoot}");
+        }
+
+        return arguments;
+    }
+
+    /// <summary>与 HMCL 一致：声明 client 侧，并把原始元数据以 UTF-8 Base64 预取给注入器。</summary>
+    internal static IReadOnlyList<string> BuildAuthlibJvmArguments(string injectorPath, string apiRoot, string? yggdrasilMetadata)
+    {
+        List<string> arguments = [$"-javaagent:{injectorPath}={apiRoot}", "-Dauthlibinjector.side=client"];
+        if (!string.IsNullOrWhiteSpace(yggdrasilMetadata))
+        {
+            arguments.Add("-Dauthlibinjector.yggdrasil.prefetched=" +
+                Convert.ToBase64String(Encoding.UTF8.GetBytes(yggdrasilMetadata)));
         }
 
         return arguments;
@@ -883,6 +896,9 @@ public sealed class AuthlibLaunchAccount : IMinecraftAccount
     public string AccessToken { get; set; } = string.Empty;
 
     public string ApiRoot { get; set; } = string.Empty;
+
+    /// <summary>登录时缓存的原始 Yggdrasil 元数据；为空时注入器按 ApiRoot 在线获取。</summary>
+    public string YggdrasilMetadata { get; set; } = string.Empty;
 
     public string Kind => "authlib";
     public string Username => ProfileName;
