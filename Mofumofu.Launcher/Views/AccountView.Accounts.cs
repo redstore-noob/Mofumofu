@@ -82,13 +82,16 @@ public partial class AccountView
 
                 try
                 {
-                    string freshToken = await handle.Authlib
-                        .ValidateOrRefreshAsync(credential, clientToken).ConfigureAwait(false);
-                    if (!string.Equals(freshToken, credential.AccessToken, StringComparison.Ordinal))
+                    AuthlibCredential refreshed = await handle.Authlib
+                        .ValidateOrRefreshCredentialAsync(credential, clientToken).ConfigureAwait(false);
+                    bool changed = !string.Equals(refreshed.AccessToken, credential.AccessToken, StringComparison.Ordinal) ||
+                        !string.Equals(refreshed.ClientToken, credential.ClientToken, StringComparison.Ordinal) ||
+                        !string.Equals(refreshed.ProfileName, credential.ProfileName, StringComparison.Ordinal) ||
+                        !string.Equals(refreshed.ProfileUuid, credential.ProfileUuid, StringComparison.Ordinal);
+                    if (changed)
                     {
                         // 只更新仍存在的凭据：保活期间账号可能已被删除，不能把它写回库里
-                        handle.UpdateAuthlibAccessToken(
-                            credential.ProfileUuid, credential.ApiRoot, freshToken);
+                        handle.UpdateAuthlibCredential(credential.ProfileUuid, credential.ApiRoot, refreshed);
                     }
                 }
                 catch (Exception error)

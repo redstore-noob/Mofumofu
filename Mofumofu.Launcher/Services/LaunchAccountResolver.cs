@@ -118,19 +118,30 @@ public static class LaunchAccountResolver
                 if (!string.Equals(display, name, StringComparison.OrdinalIgnoreCase)) continue;
 
                 string accessToken = credential.AccessToken;
+                AuthlibCredential refreshed = credential;
                 try
                 {
-                    accessToken = await handle.Authlib
-                        .ValidateOrRefreshAsync(credential, clientToken, cancellationToken).ConfigureAwait(false);
-                    if (!string.Equals(accessToken, credential.AccessToken, StringComparison.Ordinal))
+                    refreshed = await handle.Authlib
+                        .ValidateOrRefreshCredentialAsync(credential, clientToken, cancellationToken).ConfigureAwait(false);
+                    bool changed = !string.Equals(refreshed.AccessToken, credential.AccessToken, StringComparison.Ordinal) ||
+                        !string.Equals(refreshed.ClientToken, credential.ClientToken, StringComparison.Ordinal) ||
+                        !string.Equals(refreshed.ProfileName, credential.ProfileName, StringComparison.Ordinal) ||
+                        !string.Equals(refreshed.ProfileUuid, credential.ProfileUuid, StringComparison.Ordinal);
+                    if (changed)
                     {
                         // 只更新仍存在的凭据：刷新期间账号可能已被删除，不能把它写回库里
-                        if (!handle.UpdateAuthlibAccessToken(
-                                credential.ProfileUuid, credential.ApiRoot, accessToken))
+                        if (!handle.UpdateAuthlibCredential(credential.ProfileUuid, credential.ApiRoot, refreshed))
                         {
                             return (null, L.T("Launch.Reason.AccountMissing",
                                 "找不到账号「{0}」，它可能已被删除；请到「账户」页重新登录或添加账号", name));
                         }
+                    }
+
+                    accessToken = refreshed.AccessToken;
+                    if (!string.IsNullOrWhiteSpace(refreshed.ProfileName))
+                    {
+                        // 角色在皮肤站改名后，本次启动与后续列表都必须使用服务器确认的新名字。
+                        display = refreshed.ProfileName;
                     }
                 }
                 catch (OperationCanceledException)
@@ -146,7 +157,7 @@ public static class LaunchAccountResolver
                 return (new AuthlibLaunchAccount
                 {
                     ProfileName = display,
-                    ProfileUuid = credential.ProfileUuid,
+                    ProfileUuid = refreshed.ProfileUuid,
                     AccessToken = accessToken,
                     ApiRoot = credential.ApiRoot,
                     YggdrasilMetadata = credential.YggdrasilMetadata,

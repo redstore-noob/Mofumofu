@@ -150,6 +150,46 @@ public sealed class AccountStore
         }
     }
 
+    /// <summary>
+    /// 把 validate / refresh 后仍绑定的令牌、ClientToken 与角色名写回仍存在的凭据，
+    /// 不替换存储键或重新插入；账号在刷新期间被删除时返回 false，绝不复活。
+    /// </summary>
+    public bool UpdateAuthlibCredential(string profileUuid, string apiRoot, AuthlibCredential refreshed)
+    {
+        ArgumentNullException.ThrowIfNull(refreshed);
+        string uuid = (profileUuid ?? string.Empty).Trim();
+        string root = (apiRoot ?? string.Empty).Trim().TrimEnd('/');
+        if (uuid.Length == 0)
+        {
+            return false;
+        }
+
+        lock (VaultGate)
+        {
+            Vault vault = LoadVault();
+            int index = vault.Authlib.FindIndex(item =>
+                string.Equals(item.ProfileUuid, uuid, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(item.ApiRoot.TrimEnd('/'), root, StringComparison.OrdinalIgnoreCase));
+            if (index < 0)
+            {
+                return false;
+            }
+
+            AuthlibCredential existing = vault.Authlib[index];
+            existing.AccessToken = refreshed.AccessToken;
+            if (!string.IsNullOrWhiteSpace(refreshed.ClientToken))
+            {
+                existing.ClientToken = refreshed.ClientToken.Trim();
+            }
+            if (!string.IsNullOrWhiteSpace(refreshed.ProfileName))
+            {
+                existing.ProfileName = refreshed.ProfileName.Trim();
+            }
+            SaveVault(vault);
+            return true;
+        }
+    }
+
     public void SaveOfflineAccount(string username)
     {
         string name = (username ?? string.Empty).Trim();

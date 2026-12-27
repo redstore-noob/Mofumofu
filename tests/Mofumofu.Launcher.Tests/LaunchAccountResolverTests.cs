@@ -380,19 +380,19 @@ public sealed class LaunchAccountResolverTests : IDisposable
     public async Task Authlib_account_with_rejected_validate_is_refreshed_and_new_token_persisted_for_launch_args()
     {
         SaveAuthlib(profileName: "Alex", username: "alex@example.com", accessToken: "authlib-access-old");
+        string clientToken = Vault.GetOrCreateClientToken();
         var handler = new StubHandler((url, _) => url switch
         {
             AuthlibValidateUrl => new HttpResponseMessage(HttpStatusCode.Forbidden),
             AuthlibRefreshUrl => Json(JsonSerializer.Serialize(new
             {
                 accessToken = "authlib-access-new",
-                clientToken = "ignored",
+                clientToken,
                 selectedProfile = new { id = AuthlibUuidCompact, name = "Alex" },
             })),
             _ => new HttpResponseMessage(HttpStatusCode.NotFound),
         });
         using var http = new HttpClient(handler);
-        string clientToken = Vault.GetOrCreateClientToken();
 
         (IMinecraftAccount? account, string reason) = await ResolveAsync("Alex", http);
 
@@ -420,6 +420,11 @@ public sealed class LaunchAccountResolverTests : IDisposable
         Assert.Equal(AuthlibRoot, stored.ApiRoot);
         Assert.Equal("alex@example.com", stored.Username);
         Assert.Equal("Alex", stored.ProfileName);
+        Assert.Equal(clientToken, stored.ClientToken);
+        Dictionary<string, string> selectedPayload = JsonBody(handler.Requests[1].Body);
+        using JsonDocument selectedDocument = JsonDocument.Parse(selectedPayload["selectedProfile"]);
+        Assert.Equal(AuthlibUuidCompact, selectedDocument.RootElement.GetProperty("id").GetString());
+        Assert.Equal("Alex", selectedDocument.RootElement.GetProperty("name").GetString());
 
         IReadOnlyList<string> modern = BuildModernArgs(authlib);
         AssertPair(modern, "--accessToken", "authlib-access-new");
@@ -479,13 +484,19 @@ public sealed class LaunchAccountResolverTests : IDisposable
     {
         SaveAuthlib(profileName: "Alex", accessToken: "authlib-access-old");
         Vault.SaveOfflineAccount("Alex");
+        string clientToken = Vault.GetOrCreateClientToken();
         var handler = new StubHandler((url, _) =>
         {
             if (url == AuthlibRefreshUrl)
             {
                 // 刷新请求进行期间，用户删除了这个皮肤站账号。
                 Vault.RemoveAuthlibCredential(AuthlibUuid, AuthlibRoot);
-                return Json(JsonSerializer.Serialize(new { accessToken = "authlib-access-new" }));
+                return Json(JsonSerializer.Serialize(new
+                {
+                    accessToken = "authlib-access-new",
+                    clientToken,
+                    selectedProfile = new { id = AuthlibUuidCompact, name = "Alex" },
+                }));
             }
 
             return url == AuthlibValidateUrl

@@ -15,6 +15,9 @@ public sealed class AuthlibCredential
     [JsonPropertyName("ProfileName")] public string ProfileName { get; set; } = string.Empty;
     [JsonPropertyName("ProfileUuid")] public string ProfileUuid { get; set; } = string.Empty;
     [JsonPropertyName("AccessToken")] public string AccessToken { get; set; } = string.Empty;
+
+    /// <summary>该角色令牌绑定的客户端令牌；与 AccessToken 一起用于后续 validate / refresh。</summary>
+    [JsonPropertyName("ClientToken")] public string ClientToken { get; set; } = string.Empty;
     [JsonPropertyName("ApiRoot")] public string ApiRoot { get; set; } = string.Empty;
     [JsonPropertyName("ServerName")] public string ServerName { get; set; } = string.Empty;
 
@@ -57,6 +60,11 @@ public sealed class AuthlibProfileInfo
 public sealed class AuthlibLoginResult
 {
     public string AccessToken { get; set; } = string.Empty;
+    /// <summary>皮肤站确认的客户端令牌，后续 validate / refresh 必须继续使用同一个值。</summary>
+    public string ClientToken { get; set; } = string.Empty;
+    /// <summary>本次登录由皮肤站选中的角色；多角色账户不能用列表第一项猜身份。</summary>
+    public AuthlibProfileInfo? SelectedProfile { get; set; }
+    /// <summary>可选角色列表；若皮肤站返回了选中角色，它排在第一位。</summary>
     public IReadOnlyList<AuthlibProfileInfo> Profiles { get; set; } = [];
     public string ServerName { get; set; } = string.Empty;
 }
@@ -436,16 +444,52 @@ public class AuthlibAccountManage
             throw new AuthlibAuthenticationException("皮肤站未返回有效的访问令牌。");
         }
 
-        List<AuthlibProfileInfo> profiles = [];
-        foreach (AuthlibProfileEntry profile in parsed.AvailableProfiles ?? [])
+        // Yggdrasil 要求服务器原样回显 clientToken；否则令牌可能绑定到了别的客户端会话。
+        if (!string.Equals(parsed.ClientToken, clientToken, StringComparison.Ordinal))
         {
-            if (!string.IsNullOrWhiteSpace(profile.Id) && !string.IsNullOrWhiteSpace(profile.Name))
-            {
-                profiles.Add(new AuthlibProfileInfo { Id = profile.Id, Name = profile.Name });
-            }
+            throw new AuthlibAuthenticationException("皮肤站返回的客户端令牌与本次登录不一致，请重试。");
         }
 
-        return new AuthlibLoginResult { AccessToken = parsed.AccessToken, Profiles = profiles };
+        AuthlibProfileInfo? selected = null;
+        if (parsed.SelectedProfile is not null)
+        {
+            if (string.IsNullOrWhiteSpace(parsed.SelectedProfile.Id) || string.IsNullOrWhiteSpace(parsed.SelectedProfile.Name))
+            {
+                throw new AuthlibAuthenticationException("皮肤站返回的选中角色信息不完整，请重新登录。");
+            }
+
+            selected = new AuthlibProfileInfo { Id = parsed.SelectedProfile.Id.Trim(), Name = parsed.SelectedProfile.Name.Trim() };
+        }
+
+        List<AuthlibProfileInfo> profiles = [];
+        if (selected is not null)
+        {
+            profiles.Add(selected);
+        }
+
+        foreach (AuthlibProfileEntry profile in parsed.AvailableProfiles ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(profile.Id) || string.IsNullOrWhiteSpace(profile.Name))
+            {
+                continue;
+            }
+
+            string id = profile.Id.Trim();
+            if (profiles.Any(existing => ProfileIdsEqual(existing.Id, id)))
+            {
+                continue;
+            }
+
+            profiles.Add(new AuthlibProfileInfo { Id = id, Name = profile.Name.Trim() });
+        }
+
+        return new AuthlibLoginResult
+        {
+            AccessToken = parsed.AccessToken,
+            ClientToken = parsed.ClientToken,
+            SelectedProfile = selected,
+            Profiles = profiles,
+        };
     }
 
     private static AuthlibAuthenticationException CreateLoginFailure(int statusCode, string body)
@@ -490,8 +534,23 @@ public class AuthlibAccountManage
             : new AuthlibAuthenticationException($"登录失败：{errorMessage}");
     }
 
-    /// <summary>validate 通过则原样返回；失效则 refresh 换新令牌，全部失败提示重新登录。</summary>
+    /// <summary>兼容旧调用：只取 validate / refresh 后的 AccessToken。需要写回 ClientToken 或角色改名时使用 <see cref="ValidateOrRefreshCredentialAsync"/>。</summary>
     public async Task<string> ValidateOrRefreshAsync(
+        AuthlibCredential credential,
+        string clientToken,
+        CancellationToken cancellationToken = default)
+    {
+        AuthlibCredential refreshed = await ValidateOrRefreshCredentialAsync(credential, clientToken, cancellationToken)
+            .ConfigureAwait(false);
+        return refreshed.AccessToken;
+    }
+
+    /// <summary>
+    /// validate 通过则返回补齐 ClientToken 的凭据副本；失效则用同一 clientToken 与已绑定角色 refresh。
+    /// refresh 必须确认令牌仍绑定到原角色，不能把响应里的其他角色令牌写进当前账号。
+    /// 调用方应把返回值写回原凭据，且仅在账号仍存在时更新。
+    /// </summary>
+    public async Task<AuthlibCredential> ValidateOrRefreshCredentialAsync(
         AuthlibCredential credential,
         string clientToken,
         CancellationToken cancellationToken = default)
@@ -502,25 +561,43 @@ public class AuthlibAccountManage
             throw new AuthlibAuthenticationException("皮肤站凭据缺少 ApiRoot 或 AccessToken。");
         }
 
-        if (string.IsNullOrWhiteSpace(clientToken))
+        // 已保存的 clientToken 优先；旧版本凭据未保存时才沿用调用方（启动器持久化的）令牌。
+        string effectiveClientToken = !string.IsNullOrWhiteSpace(credential.ClientToken)
+            ? credential.ClientToken.Trim()
+            : clientToken?.Trim() ?? string.Empty;
+        if (effectiveClientToken.Length == 0)
         {
-            clientToken = Guid.NewGuid().ToString("D");
+            effectiveClientToken = Guid.NewGuid().ToString("D");
         }
 
+        AuthlibCredential current = credential.Clone();
+        current.ClientToken = effectiveClientToken;
         string root = credential.ApiRoot.TrimEnd('/');
         (HttpStatusCode statusCode, _) = await PostJsonVerifiedAsync(
             root + "/authserver/validate",
-            new { accessToken = credential.AccessToken, clientToken },
+            new { accessToken = current.AccessToken, clientToken = effectiveClientToken },
             "校验皮肤站登录状态",
             cancellationToken).ConfigureAwait(false);
         if ((int)statusCode is >= 200 and < 300)
         {
-            return credential.AccessToken;
+            return current;
+        }
+
+        bool bindProfile = !string.IsNullOrWhiteSpace(current.ProfileUuid) && !string.IsNullOrWhiteSpace(current.ProfileName);
+        Dictionary<string, object?> payload = new()
+        {
+            ["accessToken"] = current.AccessToken,
+            ["clientToken"] = effectiveClientToken,
+            ["requestUser"] = true,
+        };
+        if (bindProfile)
+        {
+            payload["selectedProfile"] = new { id = NormalizeProfileId(current.ProfileUuid), name = current.ProfileName };
         }
 
         (HttpStatusCode refreshStatusCode, string body) = await PostJsonVerifiedAsync(
             root + "/authserver/refresh",
-            new { accessToken = credential.AccessToken, clientToken, requestUser = true },
+            payload,
             "刷新皮肤站登录状态",
             cancellationToken).ConfigureAwait(false);
         if ((int)refreshStatusCode is < 200 or >= 300)
@@ -534,7 +611,49 @@ public class AuthlibAccountManage
             throw new AuthlibAuthenticationException("皮肤站登录状态已失效，请重新登录该账号。");
         }
 
-        return parsed.AccessToken;
+        if (!string.Equals(parsed.ClientToken, effectiveClientToken, StringComparison.Ordinal))
+        {
+            throw new AuthlibAuthenticationException("皮肤站刷新返回的客户端令牌不一致，请重新登录该账号。");
+        }
+
+        AuthlibProfileEntry? returned = parsed.SelectedProfile;
+        if (bindProfile && returned is null)
+        {
+            throw new AuthlibAuthenticationException("皮肤站刷新未确认当前选中角色，请重新登录该账号。");
+        }
+
+        if (returned is not null)
+        {
+            if (string.IsNullOrWhiteSpace(returned.Id) || string.IsNullOrWhiteSpace(returned.Name))
+            {
+                throw new AuthlibAuthenticationException("皮肤站刷新返回的角色信息不完整，请重新登录该账号。");
+            }
+
+            if (bindProfile && !ProfileIdsEqual(returned.Id, current.ProfileUuid))
+            {
+                throw new AuthlibAuthenticationException("皮肤站刷新返回的角色与当前账号不一致，请重新登录该账号。");
+            }
+
+            // 保留本地 UUID 的原始写法作为存储键；同名大小写/连字符差异不算换角色。
+            if (string.IsNullOrWhiteSpace(current.ProfileUuid))
+            {
+                current.ProfileUuid = returned.Id.Trim();
+            }
+
+            current.ProfileName = returned.Name.Trim();
+        }
+
+        current.AccessToken = parsed.AccessToken;
+        return current;
+    }
+
+    private static string NormalizeProfileId(string? id) =>
+        (id ?? string.Empty).Trim().Replace("-", string.Empty).ToLowerInvariant();
+
+    private static bool ProfileIdsEqual(string? left, string? right)
+    {
+        string normalized = NormalizeProfileId(left);
+        return normalized.Length > 0 && string.Equals(normalized, NormalizeProfileId(right), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -605,6 +724,7 @@ public class AuthlibAccountManage
     {
         [JsonPropertyName("accessToken")] public string AccessToken { get; set; } = string.Empty;
         [JsonPropertyName("clientToken")] public string ClientToken { get; set; } = string.Empty;
+        [JsonPropertyName("selectedProfile")] public AuthlibProfileEntry? SelectedProfile { get; set; }
         [JsonPropertyName("availableProfiles")] public List<AuthlibProfileEntry>? AvailableProfiles { get; set; }
     }
 
@@ -617,6 +737,8 @@ public class AuthlibAccountManage
     private sealed class AuthlibRefreshPayload
     {
         [JsonPropertyName("accessToken")] public string AccessToken { get; set; } = string.Empty;
+        [JsonPropertyName("clientToken")] public string ClientToken { get; set; } = string.Empty;
+        [JsonPropertyName("selectedProfile")] public AuthlibProfileEntry? SelectedProfile { get; set; }
     }
 }
 

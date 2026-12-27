@@ -245,35 +245,30 @@ public sealed class AddAccountPanel : UserControl
             AuthlibServerInfo info = await manager.ResolveServerAsync(server);
             AuthlibLoginResult login = await manager.AuthenticateAsync(info.ApiRoot, username, password,
                 clientToken);
-            AuthlibProfileInfo? profile = login.Profiles.FirstOrDefault();
+            // 多角色账号必须使用皮肤站 selectedProfile 指定的角色，不能默认挑选列表第一项。
+            // 仅一个可用角色且服务器未标 selectedProfile 的兼容情形下才能安全地唯一确定身份。
+            AuthlibProfileInfo? profile = login.SelectedProfile ??
+                (login.Profiles.Count == 1 ? login.Profiles[0] : null);
             if (profile is null)
             {
-                SetStatus(_authlibStatus, L.T("Oobe.Account.AuthlibNoProfile", "该账号没有可用角色"),
-                    "NekoDangerBrush");
+                string key = login.Profiles.Count > 1
+                    ? "Oobe.Account.AuthlibAmbiguousProfile"
+                    : "Oobe.Account.AuthlibNoProfile";
+                string fallback = login.Profiles.Count > 1
+                    ? "该账号有多个角色，但皮肤站没有返回选中角色；请先在皮肤站选择角色后重新登录"
+                    : "该账号没有可用角色";
+                SetStatus(_authlibStatus, L.T(key, fallback), "NekoDangerBrush");
                 return;
             }
 
-            string accessToken = login.AccessToken;
-            try
-            {
-                accessToken = await manager.ValidateOrRefreshAsync(new AuthlibCredential
-                {
-                    ApiRoot = info.ApiRoot,
-                    AccessToken = login.AccessToken,
-                    ProfileUuid = profile.Id,
-                }, clientToken);
-            }
-            catch (Exception)
-            {
-                accessToken = login.AccessToken;
-            }
-
+            // 刚登录拿到的令牌直接绑定到皮肤站确认的 ClientToken 与角色；不再额外刷新导致角色/令牌二次轮换。
             handle.SaveAuthlibCredential(new AuthlibCredential
             {
                 Username = username,
                 ProfileName = profile.Name,
                 ProfileUuid = profile.Id,
-                AccessToken = accessToken,
+                AccessToken = login.AccessToken,
+                ClientToken = login.ClientToken,
                 ApiRoot = info.ApiRoot,
                 ServerName = info.ServerName,
                 YggdrasilMetadata = info.Metadata,

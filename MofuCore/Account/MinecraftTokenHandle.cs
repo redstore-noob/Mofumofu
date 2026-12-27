@@ -1126,6 +1126,10 @@ public class MinecraftTokenHandle
     public bool UpdateAuthlibAccessToken(string profileUuid, string apiRoot, string accessToken) =>
         _store.UpdateAuthlibAccessToken(profileUuid, apiRoot, accessToken);
 
+    /// <summary>把刷新后的令牌、ClientToken 与角色名写回仍存在的凭据；账号已删除时返回 false。</summary>
+    public bool UpdateAuthlibCredential(string profileUuid, string apiRoot, AuthlibCredential refreshed) =>
+        _store.UpdateAuthlibCredential(profileUuid, apiRoot, refreshed);
+
     public void SaveOfflineAccount(string username) => _store.SaveOfflineAccount(username);
 
     public IReadOnlyList<string> LoadOfflineAccounts() => _store.LoadOfflineAccounts();
