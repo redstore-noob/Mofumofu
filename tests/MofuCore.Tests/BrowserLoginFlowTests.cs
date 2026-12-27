@@ -473,16 +473,22 @@ public sealed class BrowserLoginFlowTests : IDisposable
         Assert.DoesNotContain(handler.Requests, request => request.Url == MinecraftLoginUrl);
     }
 
-    [Fact]
-    public async Task Xsts_child_account_error_maps_to_readable_message()
+    [Theory]
+    [InlineData(2148916238L, MicrosoftAuthErrorCodes.XboxFamilyRequired, "家庭组")]
+    [InlineData(2148916235L, MicrosoftAuthErrorCodes.XboxRegionBlocked, "国家或地区")]
+    [InlineData(2148916227L, MicrosoftAuthErrorCodes.XboxBanned, "封禁")]
+    [InlineData(2148916236L, "2148916236", "XErr 2148916236")]
+    public async Task Xsts_error_codes_keep_their_real_meanings_and_unknown_codes_remain_diagnosable(
+        long xerr, string expectedCode, string expectedText)
     {
-        (MicrosoftAuthenticationException error, _) = await RunFailingLoginAsync(
+        (MicrosoftAuthenticationException error, RoutingHandler handler) = await RunFailingLoginAsync(
             url => url == XstsUrl
-                ? Json(JsonSerializer.Serialize(new { XErr = 2148916235L }), HttpStatusCode.Forbidden)
+                ? Json(JsonSerializer.Serialize(new { XErr = xerr }), HttpStatusCode.Forbidden)
                 : null);
 
-        Assert.Equal(MicrosoftAuthErrorCodes.XboxChildAccount, error.ErrorCode);
-        Assert.Contains("儿童账号", error.Message);
+        Assert.Equal(expectedCode, error.ErrorCode);
+        Assert.Contains(expectedText, error.Message);
+        Assert.DoesNotContain(handler.Requests, request => request.Url == MinecraftLoginUrl);
     }
 
     [Fact]

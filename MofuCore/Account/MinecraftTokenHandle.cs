@@ -963,11 +963,11 @@ public class MinecraftTokenHandle
 
         string message = errorCode switch
         {
-            MicrosoftAuthErrorCodes.XboxNoAccount => "该 Microsoft 账号没有 Xbox Live 档案，无法完成 Minecraft 登录。",
-            MicrosoftAuthErrorCodes.XboxChildAccount => "该账号是儿童账号，需要家长将其加入家庭组后才能游玩。",
-            MicrosoftAuthErrorCodes.XboxConsentRequired => "该账号需要获得家长同意（可能未满 18 岁），请先完成相关流程。",
-            MicrosoftAuthErrorCodes.XboxRegionBlocked => "当前国家或地区不支持 Minecraft 服务。",
-            MicrosoftAuthErrorCodes.XboxAgeVerification => "该账号需要先完成年龄验证才能游玩。",
+            MicrosoftAuthErrorCodes.XboxBanned => "该 Microsoft 账号已被 Xbox 服务封禁，无法完成 Minecraft 登录。",
+            MicrosoftAuthErrorCodes.XboxNoAccount => "该 Microsoft 账号没有 Xbox Live 档案，请先在 Xbox 官网创建档案后再登录。",
+            MicrosoftAuthErrorCodes.XboxRegionBlocked => "当前账号所在的国家或地区不支持 Xbox / Minecraft 服务。",
+            MicrosoftAuthErrorCodes.XboxFamilyRequired => "该账号是儿童账号，需要家长将其加入 Microsoft 家庭组后才能游玩。",
+            _ when errorCode.Length > 0 => $"XSTS 授权失败（HTTP {statusCode}，XErr {errorCode}）。",
             _ => $"XSTS 授权失败（HTTP {statusCode}）。",
         };
         return new MicrosoftAuthenticationException(message, errorCode);
@@ -1308,11 +1308,10 @@ public static class MicrosoftAuthErrorCodes
 {
     public const string AuthorizationDeclined = "authorization_declined";
     public const string DeviceCodeExpired = "expired_token";
+    public const string XboxBanned = "2148916227";
     public const string XboxNoAccount = "2148916233";
-    public const string XboxChildAccount = "2148916235";
-    public const string XboxConsentRequired = "2148916236";
-    public const string XboxRegionBlocked = "2148916237";
-    public const string XboxAgeVerification = "2148916238";
+    public const string XboxRegionBlocked = "2148916235";
+    public const string XboxFamilyRequired = "2148916238";
 }
 
 public sealed class MicrosoftAuthenticationException : Exception
