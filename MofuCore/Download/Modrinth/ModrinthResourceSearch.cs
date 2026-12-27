@@ -242,6 +242,54 @@ internal static class ModrinthApiClient
         return true;
     }
 
+    /// <summary>
+    /// 返回文件下载的有序候选地址。仅对 Modrinth / CurseForge 的公开文件 CDN 做同路径镜像，
+    /// 是否启用及优先级完全由下载源策略决定；第三方直链、自定义域名、带凭据或非默认端口的地址原样保留。
+    /// 镜像与原地址携带相同的大小/哈希校验要求，内容不符时下载器会清除半成品并切换下一个来源。
+    /// </summary>
+    internal static IReadOnlyList<string> ResolveDownloadUrls(string url)
+    {
+        if (!IsAllowedDownloadUrl(url))
+        {
+            throw new InvalidOperationException($"下载地址不是允许的 HTTPS URL：{url}");
+        }
+
+        IReadOnlyList<string> officialOnly = [url];
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? source) || source is null
+            || !source.IsDefaultPort || !string.IsNullOrEmpty(source.UserInfo))
+        {
+            return officialOnly;
+        }
+        bool isMirroredCdn = source.Host.Equals("cdn.modrinth.com", StringComparison.OrdinalIgnoreCase)
+                             || source.Host.Equals("edge.forgecdn.net", StringComparison.OrdinalIgnoreCase);
+        if (!isMirroredCdn) return officialOnly;
+
+        string mirrorRoot;
+        bool allowMirror;
+        bool preferMirror;
+        lock (Gate)
+        {
+            mirrorRoot = _mirrorRoot;
+            allowMirror = _mirrorAllowed;
+            preferMirror = _preferMirror;
+        }
+        if (!allowMirror || string.IsNullOrWhiteSpace(mirrorRoot)) return officialOnly;
+        if (!Uri.TryCreate(mirrorRoot, UriKind.Absolute, out Uri? mirrorEndpoint) || mirrorEndpoint is null
+            || mirrorEndpoint.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(mirrorEndpoint.UserInfo))
+        {
+            return officialOnly;
+        }
+
+        // 镜像沿用官方 CDN 的路径与查询串（例如 /data/...、/files/... 或 /v2/...）。
+        // 配置的是 Modrinth API 镜像根时，文件位于同一主机的根路径下。
+        string mirror = mirrorEndpoint.GetLeftPart(UriPartial.Authority).TrimEnd('/') + source.PathAndQuery;
+        if (!IsAllowedDownloadUrl(mirror) || string.Equals(mirror, url, StringComparison.OrdinalIgnoreCase))
+        {
+            return officialOnly;
+        }
+        return preferMirror ? [mirror, url] : [url, mirror];
+    }
+
     public static void SetEndpoints(string official, string? mirror)
     {
         lock (Gate)
@@ -506,14 +554,16 @@ internal static class ModrinthApiClient
         try
         {
             // 统一走高速下载器：逐跳 HTTPS/DNS 私网校验、单文件体积上限、大小/SHA-1 校验、重试与分段。
-            // IsAllowedDownloadUrl 的字面预检仍保留在上面；临时文件仍由本方法 finally 清理。
+            // 镜像只改变候选顺序；任一来源内容不合格都会校验失败并换源重下。
+            IReadOnlyList<string> sources = ResolveDownloadUrls(url);
             long downloaded = 0;
             await FastDownloader.DownloadFileAsync(
                 new FastDownloadItem(
-                    url,
+                    sources[0],
                     temporary,
                     expectedSize > 0 ? expectedSize : 0,
                     string.IsNullOrWhiteSpace(expectedSha1) ? null : expectedSha1.Trim(),
+                    FallbackUrls: sources.Count > 1 ? sources.Skip(1).ToArray() : null,
                     MaxBytes: MaximumDownloadBytes,
                     GuardRedirects: true),
                 4,

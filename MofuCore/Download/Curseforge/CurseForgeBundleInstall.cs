@@ -908,16 +908,19 @@ public static class CurseForgeBundleInstall
             throw new InvalidOperationException($"下载地址不是允许的 HTTPS URL：{url}");
         }
 
+        // CurseForge 文件同样按下载源策略选择 edge.forgecdn.net 官方或镜像；故障/篡改时由下载器换源回验。
+        IReadOnlyList<string> sources = ModrinthApiClient.ResolveDownloadUrls(url);
         // 唯一临时名避免复用上个 URL 留下的半成品；逐跳 HTTPS/DNS 私网校验、体积上限、重试与分段由下载器负责。
         string temporary = targetPath + ".mofu-download-" + Guid.NewGuid().ToString("N");
         try
         {
             await FastDownloader.DownloadFileAsync(
                 new FastDownloadItem(
-                    url,
+                    sources[0],
                     temporary,
                     Size: expectedSize > 0 ? expectedSize : 0,
                     Sha1: string.IsNullOrWhiteSpace(sha1) ? null : sha1.Trim(),
+                    FallbackUrls: sources.Count > 1 ? sources.Skip(1).ToArray() : null,
                     Sha256: string.IsNullOrWhiteSpace(sha256) ? null : sha256.Trim(),
                     Sha512: string.IsNullOrWhiteSpace(sha512) ? null : sha512.Trim(),
                     MaxBytes: MaximumDownloadBytes,

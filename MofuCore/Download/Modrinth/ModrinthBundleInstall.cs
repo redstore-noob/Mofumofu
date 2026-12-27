@@ -743,16 +743,19 @@ public class ModrinthBundleInstall
             throw new InvalidOperationException($"下载地址不是允许的 HTTPS URL：{url}");
         }
 
+        // 下载源策略决定官方 CDN 与镜像的先后；镜像只是候选，声明的大小和哈希仍然是共同约束。
+        IReadOnlyList<string> sources = ModrinthApiClient.ResolveDownloadUrls(url);
         // 统一走高速下载器：逐跳 HTTPS/DNS 私网校验、大小/哈希校验、体积上限、重试与分段。
         string? sha1 = IsDeclaredHashWellFormed(expectedSha1 ?? string.Empty, 40) ? expectedSha1 : null;
         string? sha512 = IsDeclaredHashWellFormed(expectedSha512 ?? string.Empty, 128) ? expectedSha512 : null;
         long downloaded = 0;
         await FastDownloader.DownloadFileAsync(
             new FastDownloadItem(
-                url,
+                sources[0],
                 targetPath,
                 expectedSize > 0 ? expectedSize : 0,
                 Sha1: sha1,
+                FallbackUrls: sources.Count > 1 ? sources.Skip(1).ToArray() : null,
                 Sha512: sha512,
                 MaxBytes: MaximumDownloadBytes,
                 GuardRedirects: true),
