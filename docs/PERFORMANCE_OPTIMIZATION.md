@@ -1329,3 +1329,52 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 ### 25.5 未采用 / 后续
 - 停用页小组件计时器实测单次时钟 layout 仅 0.31–0.63 ms/s，Memory 的 `SnapshotAsync` 16.9 ms 每 2 s 在后台线程；收益量级小，本轮未改 HomeView/Widget 时序以避免扩大边界。
 - `NekoWindow.PlaySettle` 的果冻抖动每帧 `TransformOperations.Parse` 与 `UiAnimations` 单次动画分配属微优化；`NekoSwing` 3D 切换是否值得加位图缓存需真机帧数据，留待后续。
+
+## 26. 第十三轮：移除未被主题使用的 Inter 字体（降低启动后常驻内存）
+
+### 26.1 定位：随 Avalonia 默认模板带入、却没有任何主题使用的字体
+- `Program.cs` 的 `BuildAvaloniaApp()` 一直调用 `.WithInterFont()`，启动器项目也引用了 `Avalonia.Fonts.Inter` 12.2.0；但全仓启动器、NekoUI、OreUI 的产品代码和 axaml 中没有选择 Inter 的字体族。Neko 主题显式使用 Quicksand → Neko Rounded SC → Neko Rounded Fallback → Microsoft YaHei UI；等宽使用 JetBrains Mono；Ore 使用 Segoe UI / Microsoft YaHei UI。
+- 对 Release 性能探针进程采 `dotnet-dump collect --type Heap` 后分析 `dumpheap -stat -live` 与 `GlyphTypeface` 实例的 `FamilyName`：登记 Inter 时，托管堆里实际驻留了 **6 个 Inter GlyphTypeface**（Inter、Inter Light、Inter Medium、Inter SemiBold、Inter Thin 以及同一可变字体的常规映射），加上 JetBrains Mono、Neko Rounded Fallback/SC、Quicksand 和系统回退，共 24 个；这是库被显式注册后实际加载的证据，不是仅凭包引用推断。
+
+### 26.2 改动（仅两行删除，不改任何字体族、回退链、渲染后端或回收策略）
+- `Mofumofu.Launcher/Program.cs`：删除 `BuildAvaloniaApp()` 里的 `.WithInterFont()`。
+- `Mofumofu.Launcher/Mofumofu.Launcher.csproj`：删除 `Avalonia.Fonts.Inter` 的 `PackageReference`。
+- 保留全部 NekoUI 自带字体资源、Ore 字体设置、`MemoryReclaimer` 与默认 ANGLE GPU 渲染。
+
+### 26.3 实测 A：同一 Release 探针，同参数交替对照
+口径：.NET 10.0.15 / Release，`--perf-pages instances,music,settings,download,debug,home --perf-hold 45000`，以进程退出后报告的 `[memory]` 为准。对照组为带 Inter 的构建，实验组为删除后的构建；最终保留实验组。
+
+| 运行 | 字体 | workingSetMiB | privateMiB | peakWorkingSetMiB | gcCommittedMiB | gcHeapSizeMiB | gcFragmentationMiB |
+|---|---|---:|---:|---:|---:|---:|---:|
+| r13-profile（原 Inter 基线） | Inter | 84.08 | 400.57 | 735.68 | 111.30 | 79.50 | 14.34 |
+| r13-inter-1 | Inter | 69.45 | 401.91 | 722.36 | 108.45 | 74.79 | 9.65 |
+| r13-inter-2 | Inter | 88.29 | 405.64 | 733.24 | 105.97 | 74.56 | 9.42 |
+| r13-nointer-1 | 无 Inter | 67.11 | 383.07 | 718.27 | 99.95 | 67.31 | 3.27 |
+| r13-nointer-2 | 无 Inter | 18.72 | 383.00 | 708.89 | 106.33 | 69.73 | 5.71 |
+
+- **privateMiB**：Inter 三次 400.57 / 401.91 / 405.64（均值 **402.71**）→ 无 Inter 两次 **383.07 / 383.00**（均值 **383.04**），稳定少约 **19–22 MB（≈ −4.8%）**。workingSetMiB 随 `EmptyWorkingSet` 恰好落在报告前后而波动，不作收益主指标。
+- **峰值工作集**：均值 730.43 → 713.58 MiB（约 −16.9 MB）；GC 已提交 108.57 → 103.14 MiB（约 −5.4 MB，单次有波动）；GC 堆大小均值 76.28 → 68.52 MiB（约 −7.8 MB）；碎片均值 11.14 → 4.49 MiB。
+- `managedHeapMiB` 是 `GC.GetTotalMemory(false)` 的非强制快照，会包含尚未回收的浮动垃圾：Inter 三次 55.96 / 59.13 / 59.48，无 Inter 两次 61.89 / 62.94；它没有下降，不能拿它当存活量。`allocatedMiB` 基本持平（191.38 → 190.08 MiB），说明收益是少加载常驻字体，不是减少切页分配。两组的 `idleReclaimCollects=6`、`idleReclaimWorkingSetTrims=6`、`pageCache=1` 一致。
+- **存活对象交叉验证**：22 s 时停止线程采堆，Inter 构建 `dumpheap -stat -live` 为 482,725 对象 / **68,310,014 B**，`Byte[]` 2,882 个 / 28,482,244 B，24 个 `GlyphTypeface`；无 Inter 构建为 482,348 对象 / **67,168,488 B**，`Byte[]` 2,846 个 / 27,353,532 B，18 个 `GlyphTypeface`，`Avalonia.Fonts.Inter.InterFontCollection` 与 Inter 字形对象均已消失。字体编码数组少 36 个、合计 **1,128,712 B**，存活对象总量少 **1.14 MB**。因此不能把 private 约 19 MB 的差值全部说成托管字体数组：dump 能证明少 6 个 Inter 字形，其余是进程提交/GC 保留与原生映射差异，未逐页归因。
+
+### 26.4 实测 B：真机 120 Hz / 200% DPI，ANGLE/D3D 帧探针与画面核对
+命令：`--perf-frames artifacts/perf/r13-{inter,nointer}-frames.json --perf-scenarios idle,nav-cold,nav-warm,scroll,idle-after`，单次配对运行（帧时间受桌面调度影响，不把单次小差值当性能提升）。
+
+| 场景 | Inter 平均 / P95 / 最差 ms · 超预算帧 | 无 Inter 平均 / P95 / 最差 ms · 超预算帧 |
+|---|---|---|
+| idle | 20.31 / 32.27 / 71.78 · 29/121 | 20.18 / 31.43 / 45.31 · 31/123 |
+| nav-cold | 18.36 / 54.60 / 95.44 · 30/136 · 8 停顿 | 19.01 / 72.62 / 99.06 · 35/143 · 5 停顿 |
+| nav-warm | 16.54 / 45.04 / 80.96 · 32/153 · 6 停顿 | 15.43 / 36.44 / 76.76 · 31/185 · 3 停顿 |
+| scroll-settings-plain | 9.38 / 16.55 / 17.53 · 0/239 | 9.83 / 16.61 / 41.37 · 1/239 |
+| scroll-creator-plain | 8.35 / 8.96 / 16.67 · 0/239 | 8.69 / 9.00 / 86.19 · 1/239 |
+| scroll-instances-plain | 18.89 / 25.13 / 42.37 · 22/239 | 19.68 / 25.27 / 72.07 · 25/239 |
+| scroll-download-plain | 17.06 / 17.49 / 91.62 · 2/239 | 17.06 / 17.35 / 91.38 · 2/238 |
+| idle-after | 18.74 / 30.61 / 32.54 · 29/138 | 19.99 / 31.55 / 43.45 · 40/129 |
+
+- 两组的滚动距离一致（settings 5679 px、creator 5280 px、instances 5085 px、download 5756/5752 px；music 仍因内容未超出视口而 `skipped`）。整体帧分布接近，没有迹象显示删字体引入卡顿或 GPU 回退；本轮不为帧时间宣称收益，既有转场卡顿仍留待后续。
+- 截图（980×606，RGBA）逐像素对比：`scroll-instances-plain-mid.png`、`scroll-download-plain-mid.png` 与最终画面 **0 像素差异**，这些含文字的静态采样页渲染逐像素一致；`scroll-settings-plain-mid.png` 仅 234 像素（0.039%）在一个 33×9 小区域有差异；`opening.png` 775 像素（0.130%，差异包围盒 621×323）、`scroll-creator-plain-mid.png` 4,404 像素（0.742%，包围盒 621×446）有局部差异，单凭配对截图不能把这些瞬时差异逐像素归因为动画或布局；最终静态画面 SHA-256 两边相同（`df25c51b…`）。
+
+### 26.5 验证与清理
+- `dotnet build Mofumofu.Launcher/Mofumofu.Launcher.csproj -c Release -v:minimal`：0 警告 0 错误；Release 输出不再含 `Avalonia.Fonts.Inter.dll`；`git grep` 无产品代码/项目引用。
+- 相关回归子集（`HomeWidgetGlassTests`、`RetainedPageNavigationTests`、`SoftwareRenderingSettingsTests`、`PerformancePolicyTests`、`PageCacheLruTests`、`StartupWarmupSchedulingTests`、`PreBlurGlassTests`、`MemoryReclaimerTests`、`DebugViewPerfTests`、`ThreadAffineStatics`）：**50 / 50 通过**（18 s，未跳过）。其中较窄的内存/预热/性能 5 类 **9 / 9 通过**（4 s）。完整测试套件两次运行（约 4 分钟与约 10 分钟）均超时未产出结果，未计入通过，也未定位到具体慢测；检查后无残留 testhost/launcher 进程。
+- 临时 402–403 MB 堆转储和诊断脚本在取证后删除；保留文本报告与截图供复核。此前未提交的无关文件未纳入本次改动，本轮产品改动仅上述两行。
