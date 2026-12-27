@@ -2,12 +2,14 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:system="clr-namespace:System;assembly=netstandard">
   <!--
-      NekoUI 原生 ScrollBar 样式（重写版）：
+      NekoUI 原生 ScrollBar 样式（重写版 + 轻量动效）：
       - 直接基于 Avalonia 原生 ScrollBar（PART_Track / PART_Thumb / PART_PageUpButton / PART_PageDownButton），
         只通过 ControlTheme 改外观，不改滚动行为。
-      - 无箭头按钮、无任何过渡动画。滑块的粗细与边距在收起 / 展开、悬停 / 拖拽之间完全一致，
+      - 无箭头按钮。小动画只允许出现在「不影响布局」的属性上：
+        滑块 / 轨道底色的 Opacity 用 120ms 缓动过渡，按下切强调色即时生效（拖拽反馈要跟手）；
+        滑块的粗细、边距、圆角在任何状态下都恒定且不参与过渡，
         Track 不会因滑块尺寸变化重算位置，拖动时不会来回跳。
-      - 命中区固定 12px，滑块 6px 胶囊；轨道底色只在指针移上滚动条时出现，
+      - 命中区固定 12px，滑块 6px 胶囊；轨道底色只在指针移上滚动条时淡入、移开淡出，
         用更高一档的边框令牌，浅色 / 深色主题下都看得见。
       - 状态反馈只动透明度与颜色：常态 0.6、悬停 0.85、拖拽满不透明并切强调色，
         禁用态保留 0.35 的可见度（不再整个隐形）。
