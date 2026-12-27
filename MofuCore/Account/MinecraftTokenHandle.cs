@@ -31,6 +31,13 @@ public class MinecraftTokenHandle
 
     private const int DeviceCodeTransientRetryLimit = 3;
 
+    // Xbox Live / XSTS / Minecraft 登录的瞬时故障：仅对无副作用的认证交换重试，不重试 OAuth 授权码兑换。
+    private const int XboxTransientAttemptLimit = 3;
+
+    private static readonly TimeSpan XboxTransientRetryDelay = TimeSpan.FromMilliseconds(250);
+
+    private static readonly TimeSpan XboxTransientRetryMaxDelay = TimeSpan.FromSeconds(3);
+
     private static readonly TimeSpan BrowserLoginTimeout = TimeSpan.FromMinutes(10);
 
     private const int LoopbackListenRetryLimit = 5;
@@ -845,8 +852,13 @@ public class MinecraftTokenHandle
             .ConfigureAwait(false);
         onStep?.Invoke(LoginStep.XboxLive);
 
-        (string xstsToken, string xstsXuid) = await AuthenticateWithXstsAsync(xblToken, cancellationToken)
+        (string xstsToken, string xstsXuid, string? xstsUhs) = await AuthenticateWithXstsAsync(xblToken, cancellationToken)
             .ConfigureAwait(false);
+        // XSTS 有时同时返回 uhs；若返回则必须与 Xbox Live 为同一用户签发的 uhs 一致，不能拼接错配的票据。
+        if (!string.IsNullOrWhiteSpace(xstsUhs) && !string.Equals(xstsUhs.Trim(), uhs.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new MicrosoftAuthenticationException("Xbox 身份验证返回的用户标识不一致，请重新登录。");
+        }
         onStep?.Invoke(LoginStep.Xsts);
 
         (string minecraftToken, int expiresInSeconds) = await LoginWithMinecraftAsync(uhs, xstsToken, cancellationToken)
@@ -893,7 +905,7 @@ public class MinecraftTokenHandle
         };
         (HttpStatusCode statusCode, string body) = await PostJsonAsync(
             XboxLiveAuthenticateUrl, payload, new Dictionary<string, string> { ["x-xbl-contract-version"] = "1" },
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, retryTransient: true).ConfigureAwait(false);
         if ((int)statusCode is < 200 or >= 300)
         {
             throw new MicrosoftAuthenticationException($"Xbox Live 认证失败（HTTP {(int)statusCode}）。");
@@ -914,7 +926,7 @@ public class MinecraftTokenHandle
         return (parsed.Token, uhs);
     }
 
-    private async Task<(string Token, string Xuid)> AuthenticateWithXstsAsync(
+    private async Task<(string Token, string Xuid, string? Uhs)> AuthenticateWithXstsAsync(
         string xblToken,
         CancellationToken cancellationToken)
     {
@@ -930,7 +942,7 @@ public class MinecraftTokenHandle
         };
         (HttpStatusCode statusCode, string body) = await PostJsonAsync(
             XstsAuthorizeUrl, payload, new Dictionary<string, string> { ["x-xbl-contract-version"] = "1" },
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, retryTransient: true).ConfigureAwait(false);
         if ((int)statusCode is < 200 or >= 300)
         {
             throw CreateXstsError((int)statusCode, body);
@@ -942,8 +954,10 @@ public class MinecraftTokenHandle
             throw new MicrosoftAuthenticationException("XSTS 授权响应格式不正确。");
         }
 
-        string xuid = parsed.DisplayClaims?.Xui?.FirstOrDefault()?.Xid ?? string.Empty;
-        return (parsed.Token, xuid);
+        XboxUserClaim? claims = parsed.DisplayClaims?.Xui?.FirstOrDefault();
+        string xuid = claims?.Xid ?? string.Empty;
+        string? returnedUhs = string.IsNullOrWhiteSpace(claims?.Uhs) ? null : claims.Uhs.Trim();
+        return (parsed.Token, xuid, returnedUhs);
     }
 
     private static MicrosoftAuthenticationException CreateXstsError(int statusCode, string body)
@@ -979,8 +993,8 @@ public class MinecraftTokenHandle
         CancellationToken cancellationToken)
     {
         object payload = new { identityToken = $"XBL3.0 x={uhs};{xstsToken}" };
-        (HttpStatusCode statusCode, string body) = await PostJsonAsync(MinecraftLoginUrl, payload, null, cancellationToken)
-            .ConfigureAwait(false);
+        (HttpStatusCode statusCode, string body) = await PostJsonAsync(MinecraftLoginUrl, payload, null, cancellationToken,
+            retryTransient: true).ConfigureAwait(false);
         if ((int)statusCode is < 200 or >= 300)
         {
             if (statusCode == HttpStatusCode.Forbidden &&
@@ -1156,28 +1170,68 @@ public class MinecraftTokenHandle
         string endpoint,
         object payload,
         Dictionary<string, string>? headers,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool retryTransient = false)
     {
-        using HttpRequestMessage request = new(HttpMethod.Post, endpoint)
+        byte[] encoded = JsonSerializer.SerializeToUtf8Bytes(payload, RequestJsonOptions);
+        int maxAttempts = retryTransient ? XboxTransientAttemptLimit : 1;
+        for (int attempt = 1; ; attempt++)
         {
-            Content = new StringContent(
-                JsonSerializer.Serialize(payload, RequestJsonOptions),
-                Encoding.UTF8,
-                "application/json"),
-        };
-        // Xbox Live 文档要求同时声明可接收 JSON；部分代理/边缘节点缺少 Accept 时会直接 400
-        request.Headers.TryAddWithoutValidation("Accept", "application/json");
-        if (headers is not null)
-        {
-            foreach ((string name, string value) in headers)
+            // 每次重试都构造新请求，避免复用已发送的 HttpRequestMessage/Content。
+            using HttpRequestMessage request = new(HttpMethod.Post, endpoint)
             {
-                request.Headers.TryAddWithoutValidation(name, value);
+                Content = new ByteArrayContent(encoded),
+            };
+            request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+            // Xbox Live 文档要求同时声明可接收 JSON；部分代理/边缘节点缺少 Accept 时会直接 400
+            request.Headers.TryAddWithoutValidation("Accept", "application/json");
+            if (headers is not null)
+            {
+                foreach ((string name, string value) in headers)
+                {
+                    request.Headers.TryAddWithoutValidation(name, value);
+                }
+            }
+
+            try
+            {
+                using HttpResponseMessage response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+                string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                if (attempt < maxAttempts && IsTransientXboxStatus(response.StatusCode))
+                {
+                    await Task.Delay(GetXboxRetryDelay(response, attempt), cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                return (response.StatusCode, body);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && attempt < maxAttempts)
+            {
+                // HttpClient.Timeout 表现为未由调用方取消的 TaskCanceledException，按瞬时超时退避重试。
+                await Task.Delay(GetXboxRetryDelay(null, attempt), cancellationToken).ConfigureAwait(false);
+            }
+            catch (HttpRequestException) when (attempt < maxAttempts)
+            {
+                await Task.Delay(GetXboxRetryDelay(null, attempt), cancellationToken).ConfigureAwait(false);
             }
         }
+    }
 
-        using HttpResponseMessage response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        return (response.StatusCode, body);
+    private static bool IsTransientXboxStatus(HttpStatusCode status) => status is
+        HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or HttpStatusCode.InternalServerError
+        or HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout;
+
+    private static TimeSpan GetXboxRetryDelay(HttpResponseMessage? response, int attempt)
+    {
+        TimeSpan fallback = TimeSpan.FromMilliseconds(XboxTransientRetryDelay.TotalMilliseconds * (1 << (attempt - 1)));
+        TimeSpan? retryAfter = response?.Headers.RetryAfter?.Delta;
+        if (retryAfter is null && response?.Headers.RetryAfter?.Date is { } retryDate)
+        {
+            retryAfter = retryDate - DateTimeOffset.UtcNow;
+        }
+
+        TimeSpan delay = retryAfter is { } requested && requested > TimeSpan.Zero ? requested : fallback;
+        return delay > XboxTransientRetryMaxDelay ? XboxTransientRetryMaxDelay : delay;
     }
 
     private static T Deserialize<T>(string body) where T : class, new()
