@@ -285,6 +285,7 @@ public partial class MainWindow : NekoWindow
         {
             UiAnimations.WindowActive = true;
         };
+        InstanceCatalog.Changed += (_, _) => ReloadInstanceChoices();
     }
 
     private string _dropPreviewKey = string.Empty;
@@ -2284,6 +2285,12 @@ public partial class MainWindow : NekoWindow
         _instanceSnapshots = snapshots;
 
         var desired = FindSelectedInstance() ?? snapshots.FirstOrDefault();
+        if (desired is null)
+        {
+            GameState.SetVersion(string.Empty);
+            LocalSettings.Current.SelectedInstanceId = string.Empty;
+            LocalSettings.Save();
+        }
         if (desired is not null && !string.Equals(desired.Id, GameState.SelectedVersion, StringComparison.Ordinal))
         {
             GameState.SetVersion(desired.Id);

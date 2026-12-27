@@ -416,7 +416,8 @@
             </neko:NekoCard>
 
             <Border x:Name="DetailPanel" Grid.Column="1" Classes="card" Padding="18">
-                <Grid RowDefinitions="Auto,Auto,*">
+                <Grid>
+                <Grid x:Name="DetailContent" RowDefinitions="Auto,Auto,*">
                     <!-- 实例头部：左侧图标 + 名称 / 版本副标题 / 状态芯片，右侧主启动按钮，次要操作收在下一行 -->
                     <Border Grid.Row="0" Classes="card-soft" Padding="16">
                         <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto">
@@ -1342,6 +1343,15 @@
                                             HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
                         </Grid>
                     </ScrollViewer>
+                </Grid>
+                <StackPanel x:Name="DetailEmptyState" IsVisible="False"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8"
+                            Background="{DynamicResource NekoSurfaceBrush}">
+                    <neko:IconParkIcon Kind="IconFolder" Width="36" Height="36" />
+                    <TextBlock Text="暂无实例" Classes="section-title" />
+                    <TextBlock Text="导入或创建一个实例后，即可在这里管理并启动游戏。" Classes="muted"
+                               TextAlignment="Center" TextWrapping="Wrap" MaxWidth="320" />
+                </StackPanel>
                 </Grid>
             </Border>
         </Grid>

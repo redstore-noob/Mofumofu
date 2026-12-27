@@ -83,6 +83,9 @@ public static class InstanceCatalog
     private static Task<IReadOnlyList<InstanceSnapshot>>? _refreshing;
     private static int _generation;
 
+    /// <summary>实例增删后通知开始栏 / 托盘重新取快照；在 UI 线程触发。</summary>
+    public static event EventHandler? Changed;
+
     /// <summary>当前共享快照里的实例数量（诊断页 / 探针用，不触发扫描）。</summary>
     public static int CachedCount
     {
@@ -118,6 +121,12 @@ public static class InstanceCatalog
             // 关键：把在途扫描从「可合并」里摘掉。它属于旧代号，Refresh 不会发布它的结果；
             // 若还留着 _refreshing，失效后的下一次 ScanAsync 会直接拿到这份过期结果（且缓存仍为空）。
             _refreshing = null;
+        }
+
+        EventHandler? changed = Changed;
+        if (changed is not null)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => changed(null, EventArgs.Empty));
         }
     }
 

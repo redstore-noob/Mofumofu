@@ -759,6 +759,9 @@ public partial class InstancesView : UserControl, IRetainedPage
         // 切到别的实例或刷新列表时，作废还在路上的体检，按钮回到新实例的可点击状态。
         InvalidateInstanceHealthCheck();
         _current = info;
+        DetailContent.IsVisible = true;
+        DetailEmptyState.IsVisible = false;
+        for (var i = 0; i < _tabPanels.Count; i++) _tabPanels[i].IsVisible = i == _activeTabIndex;
         LocalSettings.Current.SelectedInstanceId = info.Id;
         LocalSettings.Save();
 
@@ -769,6 +772,15 @@ public partial class InstancesView : UserControl, IRetainedPage
         if (!loadDetails) return;
 
         LoadInstanceDetails(info);
+    }
+
+    private void ShowEmptyInstanceDetail()
+    {
+        // 内容标签保留在视觉树中并重建为无实例页；空态覆盖层置顶，挡住下面的旧详情骨架。
+        DetailContent.IsVisible = true;
+        DetailEmptyState.IsVisible = true;
+        DetailEmptyState.ZIndex = 1;
+        InstanceCatalog.Invalidate();
     }
 
     private void LoadInstanceDetails(InstanceInfo info)
@@ -1200,6 +1212,14 @@ public partial class InstancesView : UserControl, IRetainedPage
             _suppressSelection = true;
             InstanceList.SelectedItem = null;
             _suppressSelection = false;
+            if (_instances.Count == 0)
+            {
+                _current = null;
+                LocalSettings.Current.SelectedInstanceId = string.Empty;
+                LocalSettings.Save();
+                GameState.SetVersion(string.Empty);
+                ShowEmptyInstanceDetail();
+            }
             return;
         }
 
@@ -1246,6 +1266,10 @@ public partial class InstancesView : UserControl, IRetainedPage
         {
             // 最后一个实例被删除 / 目录清空：不再保留旧实例，实例体检入口随之禁用。
             _current = null;
+            LocalSettings.Current.SelectedInstanceId = string.Empty;
+            LocalSettings.Save();
+            GameState.SetVersion(string.Empty);
+            ShowEmptyInstanceDetail();
             InvalidateInstanceHealthCheck();
             UpdateInstanceHealthAction();
             if (_activeTabIndex == ReplayTabIndex || _activeTabIndex == PacksTabIndex)
@@ -3385,6 +3409,7 @@ public partial class InstancesView : UserControl, IRetainedPage
                 }
 
                 MofuDialog.Close(panel);
+                InstanceCatalog.Invalidate();
                 RefreshInstanceList();
                 Shell.Toast(L.T("Instances.Toast.Deleted", "已删除实例「{0}」", target.Name));
             }
