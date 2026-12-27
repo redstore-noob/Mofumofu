@@ -39,6 +39,14 @@ public sealed class PluginStateEntry
     public string ConsentTime { get; set; } = string.Empty;
 }
 
+public sealed class PluginSourceCustomEntry
+{
+    public string Url { get; set; } = string.Empty;
+    public string DisplayName { get; set; } = string.Empty;
+    public string IconUrl { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+}
+
 public sealed class LocalSettings
 {
     private static string SettingsPath => Path.Combine(YamlRead.ConfigDirectory, "settings.yaml");
@@ -273,6 +281,8 @@ public sealed class LocalSettings
 
     public List<string> PluginRepos { get; set; } = new();
 
+    public List<PluginSourceCustomEntry> PluginSourceCustoms { get; set; } = new();
+
     public List<QuickServerEntry> QuickServers { get; set; } = new();
 
     public List<DesktopWidgetPlacement> DesktopWidgets { get; set; } = new();
@@ -390,6 +400,7 @@ public sealed class LocalSettings
                         entry.ConsentPermissions ??= new();
                     }
                     parsed.PluginRepos ??= new();
+                    parsed.PluginSourceCustoms ??= new();
                     parsed.QuickServers ??= new();
                     parsed.RecentAccentColors ??= new();
                     parsed.TaskbarPages ??= new() { "home", "download", "instances", "settings" };

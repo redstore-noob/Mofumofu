@@ -577,15 +577,14 @@ public partial class PluginsView : UserControl
 
         foreach (string repo in LocalSettings.Current.PluginRepos)
         {
-            if (PluginStore.NormalizeRepo(repo)?.Split('/')[1] is not { } repoName ||
-                string.Equals(repoName, pluginId, StringComparison.OrdinalIgnoreCase) == false)
-            {
-                continue;
-            }
-
             try
             {
-                PluginStoreEntry entry = await PluginStore.FetchLatestAsync(repo);
+                PluginSourceResult source = await PluginStore.FetchSourceAsync(repo);
+                PluginStoreEntry? entry = source.Entries.FirstOrDefault(e =>
+                    string.Equals(PluginStore.RepoId(e), pluginId, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(PluginStore.NormalizeRepo(repo)?.Split('/')[^1], pluginId, StringComparison.OrdinalIgnoreCase));
+                if (entry is null) continue;
+
                 if (PluginStore.IsUpToDate(entry))
                 {
                     Shell.Toast(L.T("Pages.Plugins.Update.Latest", "已是最新版本 {0}", runtime.Manifest.Version));
@@ -604,7 +603,7 @@ public partial class PluginsView : UserControl
             return;
         }
 
-        Shell.Toast(L.T("Pages.Plugins.Update.NoRepo", "没有找到托管该插件的仓库，先在 下载 → 插件 添加它的仓库。"));
+        Shell.Toast(L.T("Pages.Plugins.Update.NoRepo", "没有找到托管该插件的插件源，先在 下载 → 插件 添加它的仓库。"));
     }
 
     private void OnUninstallClick(object? sender, RoutedEventArgs e)

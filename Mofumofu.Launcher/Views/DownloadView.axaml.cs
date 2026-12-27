@@ -156,7 +156,6 @@ public partial class DownloadView : UserControl, IRetainedPage
     private bool _versionsReady;
     private bool _watchingTasks;
     private CancellationTokenSource? _javaCts;
-    private CancellationTokenSource? _extensionCts;
     private int _activeTabIndex;
     private int _versionPage;
     private string _gameDirectory = string.Empty;
@@ -197,6 +196,8 @@ public partial class DownloadView : UserControl, IRetainedPage
         RegisterResumeHandlers();
         // 恢复由服务负责；历史卡片直到真正查看任务时才构建。
         DownloadTaskService.Restore();
+
+        InitializeExtensionPanel();
 
         VersionPager.PageChanged += page =>
         {
@@ -1117,6 +1118,7 @@ public partial class DownloadView : UserControl, IRetainedPage
 
     private void CloseDownloadDetailPage()
     {
+        ExtensionDetailPanel.IsVisible = false;
         DownloadHome.IsVisible = true;
         DownloadDetailPage.IsVisible = false;
         SideTabs.ShowContent = true;
@@ -2596,270 +2598,6 @@ public partial class DownloadView : UserControl, IRetainedPage
         if (target is null) return;
         target.Opacity = 1;
         target.RenderTransform = TransformOperations.Parse("translateX(0px) scale(1)");
-    }
-
-    private void RenderExtensionRepos()
-    {
-        ExtensionRepoList.Children.Clear();
-        foreach (string repo in LocalSettings.Current.PluginRepos)
-        {
-            var reference = PluginStore.ParseRepo(repo);
-            string display = reference?.Slug ?? repo;
-
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto") };
-
-            if (reference is not null)
-            {
-                var badge = new Border
-                {
-                    CornerRadius = UiShapes.Chip,
-                    Padding = new Thickness(7, 1),
-                    Margin = new Thickness(0, 0, 8, 0),
-                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                    Background = ThemeTokens.Brush(HostSoftBrushOf(reference.HostName)),
-                    Child = new TextBlock
-                    {
-                        Text = reference.HostName,
-                        FontSize = 10,
-                        Foreground = ThemeTokens.Brush(HostBrushOf(reference.HostName)),
-                    },
-                };
-                row.Children.Add(badge);
-            }
-
-            var name = new TextBlock
-            {
-                Text = display,
-                FontSize = 12.5,
-                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                Foreground = ThemeTokens.Brush("NekoTextBrush"),
-                TextTrimming = TextTrimming.CharacterEllipsis,
-            };
-            Grid.SetColumn(name, reference is null ? 0 : 1);
-            Grid.SetColumnSpan(name, reference is null ? 3 : 2);
-            row.Children.Add(name);
-
-            ToolTip.SetTip(name, repo);
-
-            string captured = repo;
-            var remove = new Button
-            {
-                Content = L.T("Download.Extension.Remove", "移除"),
-                Classes = { "ghost" },
-                Height = 28,
-                Padding = new Thickness(10, 0),
-            };
-            remove.Click += (_, _) =>
-            {
-                LocalSettings.Current.PluginRepos.Remove(captured);
-                LocalSettings.Save();
-                _ = RefreshExtensionEntriesAsync();
-            };
-            Grid.SetColumn(remove, 3);
-            row.Children.Add(remove);
-            ExtensionRepoList.Children.Add(row);
-        }
-    }
-
-    private void OnExtensionRepoAddClick(object? sender, RoutedEventArgs e)
-    {
-        string raw = (ExtensionRepoBox.Text ?? string.Empty).Trim();
-        var reference = PluginStore.ParseRepo(raw);
-        if (reference is null)
-        {
-            Shell.Toast(L.T("Download.Extension.BadRepo",
-                "无法识别的仓库地址，试试 github.com / gitee.com / gitcode.com 的仓库链接"));
-            return;
-        }
-
-        if (LocalSettings.Current.PluginRepos.Any(existing =>
-                PluginStore.ParseRepo(existing)?.HomeUrl.Equals(reference.HomeUrl, StringComparison.OrdinalIgnoreCase) == true))
-        {
-            Shell.Toast(L.T("Download.Extension.Duplicate", "这个仓库已经添加过了"));
-            return;
-        }
-
-        LocalSettings.Current.PluginRepos.Add(reference.HomeUrl);
-        LocalSettings.Save();
-        ExtensionRepoBox.Text = string.Empty;
-        _ = RefreshExtensionEntriesAsync();
-    }
-
-    private void OnExtensionRefreshClick(object? sender, RoutedEventArgs e) => _ = RefreshExtensionEntriesAsync();
-
-    private async Task RefreshExtensionEntriesAsync()
-    {
-        if (!_active) return;
-        CancelCts(ref _extensionCts);
-        _extensionCts = new CancellationTokenSource();
-        var token = _extensionCts.Token;
-        RenderExtensionRepos();
-
-        var repos = LocalSettings.Current.PluginRepos.ToList();
-        if (repos.Count == 0)
-        {
-            ExtensionEntryList.Children.Clear();
-            ExtensionEntryList.Children.Add(new TextBlock
-            {
-                Text = L.T("Download.Extension.NoRepos", "先添加一个插件仓库（GitHub 仓库地址）。"),
-                Classes = { "caption" },
-            });
-            return;
-        }
-
-        ExtensionEntryList.Children.Clear();
-        ExtensionEntryList.Children.Add(new TextBlock
-        {
-            Text = L.T("Download.Extension.Loading", "正在读取仓库 Release…"),
-            Classes = { "caption" },
-        });
-
-        foreach (string repo in repos)
-        {
-            PluginStoreEntry entry;
-            try
-            {
-                entry = await PluginStore.FetchLatestAsync(repo, token);
-                if (token.IsCancellationRequested) return;
-            }
-            catch (Exception error)
-            {
-                if (token.IsCancellationRequested) return;
-                ExtensionEntryList.Children.Add(new TextBlock
-                {
-                    Text = L.T("Download.Extension.RepoFailed", "读取 {0} 失败：{1}", repo, error.Message),
-                    Classes = { "caption" },
-                    Foreground = ThemeTokens.Brush("NekoDangerBrush"),
-                    TextWrapping = TextWrapping.Wrap,
-                });
-                continue;
-            }
-
-            ExtensionEntryList.Children.Add(BuildExtensionEntryCard(entry));
-        }
-    }
-
-    private static (string Brush, string SoftBrush) HostBrushes(string hostName) => hostName switch
-    {
-        "Gitee" => ("NekoDangerBrush", "NekoDangerSoftBrush"),
-        "GitCode" => ("NekoWarningBrush", "NekoWarningSoftBrush"),
-        _ => ("NekoInfoBrush", "NekoInfoSoftBrush"),
-    };
-
-    private static string HostBrushOf(string hostName) => HostBrushes(hostName).Brush;
-
-    private static string HostSoftBrushOf(string hostName) => HostBrushes(hostName).SoftBrush;
-
-    private Control BuildExtensionEntryCard(PluginStoreEntry entry)
-    {
-        bool installed = PluginManager.ById(PluginStore.RepoId(entry)) is not null;
-        bool upToDate = PluginStore.IsUpToDate(entry);
-
-        string action = entry.AssetUrl is null
-            ? L.T("Download.Extension.NoAsset", "无安装包")
-            : installed && upToDate
-                ? L.T("Download.Extension.UpToDate", "已是最新")
-                : installed
-                    ? L.T("Download.Extension.Update", "更新")
-                    : L.T("Download.Extension.Install", "安装");
-
-        var card = new Border
-        {
-            Classes = { "card" },
-            CornerRadius = UiShapes.Card,
-            Padding = new Thickness(16, 12),
-        };
-
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        var info = new StackPanel { Spacing = 3 };
-
-        var titleRow = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-        };
-        titleRow.Children.Add(new TextBlock
-        {
-            Text = entry.Name + "  v" + entry.Version,
-            FontSize = 13.5,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = ThemeTokens.Brush("NekoTextBrush"),
-        });
-        titleRow.Children.Add(new Border
-        {
-            CornerRadius = UiShapes.Chip,
-            Padding = new Thickness(7, 1),
-            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            Background = ThemeTokens.Brush(HostSoftBrushOf(entry.HostName)),
-            Child = new TextBlock
-            {
-                Text = entry.HostName,
-                FontSize = 10,
-                Foreground = ThemeTokens.Brush(HostBrushOf(entry.HostName)),
-            },
-        });
-        info.Children.Add(titleRow);
-        info.Children.Add(new TextBlock
-        {
-            Text = entry.AssetUrl is null
-                ? L.T("Download.Extension.NoAssetHint", "最新 Release 没有 .nekoex 资产")
-                : entry.RepoName + (entry.AssetSize > 0 ? " · " + (entry.AssetSize / 1024.0 / 1024.0).ToString("0.0") + " MB" : ""),
-            Classes = { "caption" },
-        });
-        if (string.IsNullOrWhiteSpace(entry.Notes) == false)
-        {
-            string notes = entry.Notes.Length > 160 ? entry.Notes[..160] + "…" : entry.Notes;
-            info.Children.Add(new TextBlock
-            {
-                Text = notes.Replace("\r", " ").Replace("\n", " "),
-                FontSize = 12,
-                Foreground = ThemeTokens.Brush("NekoMutedBrush"),
-                TextWrapping = TextWrapping.Wrap,
-                MaxLines = 2,
-            });
-        }
-
-        var actionButton = new Button
-        {
-            Content = action,
-            Classes = { entry.AssetUrl is null || (installed && upToDate) ? "ghost" : "primary" },
-            Height = 32,
-            Padding = new Thickness(14, 0),
-            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            IsEnabled = entry.AssetUrl is not null && (installed && upToDate) == false,
-        };
-        actionButton.Click += (_, _) => _ = InstallExtensionEntryAsync(entry);
-
-        grid.Children.Add(info);
-        Grid.SetColumn(actionButton, 1);
-        grid.Children.Add(actionButton);
-        card.Child = grid;
-        return card;
-    }
-
-    private async Task InstallExtensionEntryAsync(PluginStoreEntry entry)
-    {
-        var task = DownloadTaskService.Start(
-            L.T("Download.Extension.TaskTitle", "插件 {0} v{1}", entry.Name, entry.Version),
-            L.T("Download.Version.Preparing", "准备下载"));
-        try
-        {
-            var progress = new Progress<long>(bytes => task.Report(
-                entry.AssetSize > 0 ? Math.Clamp(bytes * 100.0 / entry.AssetSize, 0, 100) : 0,
-                null,
-                null,
-                MemoryRead.FormatBytes(bytes)));
-            string id = await PluginStore.InstallAsync(entry, progress);
-            task.Complete(L.T("Download.Extension.Installed", "已安装 {0}", id));
-            Shell.Toast(L.T("Pages.Plugins.Install.Done", "已安装插件 {0}", id));
-        }
-        catch (Exception error)
-        {
-            task.Fail(error.Message);
-            Shell.Toast(L.T("Pages.Plugins.Install.Failed", "安装失败：{0}", error.Message));
-        }
-
-        _ = RefreshExtensionEntriesAsync();
     }
 
 }

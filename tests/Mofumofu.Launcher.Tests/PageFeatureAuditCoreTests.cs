@@ -959,6 +959,9 @@ public sealed class PageFeatureAuditCoreTests
             TextBox box = view.FindControl<TextBox>("ExtensionRepoBox")!;
             StackPanel repoList = view.FindControl<StackPanel>("ExtensionRepoList")!;
             StackPanel entries = view.FindControl<StackPanel>("ExtensionEntryList")!;
+            view.FindControl<NekoTabControl>("ExtensionSubTabs")!.SelectedIndex = 1;
+            Relayout(env.Window);
+            Assert.True(view.FindControl<Grid>("ExtensionSourcesView")!.IsVisible);
             WaitFor(() => UiText.Of(entries).Contains("先添加一个插件仓库"), env.Window);
 
             box.Text = "not a repo";
@@ -983,6 +986,112 @@ public sealed class PageFeatureAuditCoreTests
             WaitFor(() => LocalSettings.Current.PluginRepos.Count == 0, env.Window);
             Assert.Empty(repoList.Children);
             WaitFor(() => UiText.Of(entries).Contains("先添加一个插件仓库"), env.Window);
+        });
+    }
+
+    [Fact]
+    public void Download_plugin_store_list_detail_and_source_customization()
+    {
+        HeadlessUi.Run(() =>
+        {
+            using var env = new Env();
+            DownloadTaskService.ResetForTests();
+            const string repoUrl = "https://github.com/owner/plugin-pack";
+            LocalSettings.Current.PluginRepos.Clear();
+            LocalSettings.Current.PluginRepos.Add(repoUrl);
+            LocalSettings.Current.PluginSourceCustoms.Clear();
+            LocalSettings.Current.DownloadActiveTab = "extension";
+
+            PluginSourceResult source = PluginStore.TryBuildIndexResult(
+                """
+                {
+                  "schemaVersion": 1,
+                  "name": "我的插件合集",
+                  "description": "仓库自带的源简介",
+                  "plugins": [
+                    {
+                      "id": "com.example.clock",
+                      "name": "桌面时钟",
+                      "version": "1.2.0",
+                      "author": "clock-author",
+                      "description": "一个漂亮的桌面时钟",
+                      "downloadUrl": "https://github.com/owner/plugin-pack/releases/download/plugins-latest/clock.nekoex",
+                      "tags": ["widget"]
+                    },
+                    {
+                      "id": "com.example.weather",
+                      "name": "天气助手",
+                      "version": "2.0.0",
+                      "downloadUrl": "https://github.com/owner/plugin-pack/releases/download/plugins-latest/weather.nekoex"
+                    }
+                  ]
+                }
+                """,
+                repoUrl, new PluginRepoRef(PluginRepoHost.GitHub, "owner", "plugin-pack"), "main", repoUrl)!;
+
+            try
+            {
+                var view = new DownloadView();
+                env.Show(view);
+                view.SetExtensionSourcesForTests(new[] { source });
+                Relayout(env.Window);
+
+                NekoTabControl subTabs = view.FindControl<NekoTabControl>("ExtensionSubTabs")!;
+                StackPanel entries = view.FindControl<StackPanel>("ExtensionEntryList")!;
+                StackPanel repoList = view.FindControl<StackPanel>("ExtensionRepoList")!;
+
+                // 默认在「安装」标签页：列表与资源下载一致，每项展示来源。
+                Assert.Equal(0, subTabs.SelectedIndex);
+                Assert.True(view.FindControl<Grid>("ExtensionInstallView")!.IsVisible);
+                Assert.Equal(2, entries.Children.Count);
+                Assert.Contains("我的插件合集", UiText.Of(entries));
+                Assert.Contains("桌面时钟", UiText.Of(entries));
+
+                // 切到「插件镜像源」设置页：自定义显示名称、图片、简介。
+                subTabs.SelectedIndex = 1;
+                Relayout(env.Window);
+                Assert.True(view.FindControl<Grid>("ExtensionSourcesView")!.IsVisible);
+                Assert.False(view.FindControl<Grid>("ExtensionInstallView")!.IsVisible);
+
+                view.ApplySourceCustomization(repoUrl, "精选工具镜像",
+                    "https://raw.githubusercontent.com/owner/plugin-pack/main/banner.png", "专门收录实用小组件");
+                Assert.Single(LocalSettings.Current.PluginSourceCustoms);
+                Assert.Contains("精选工具镜像", UiText.Of(repoList));
+                Assert.Contains("专门收录实用小组件", UiText.Of(repoList));
+
+                // 回到安装页：列表项来源标签同步使用自定义名称。
+                subTabs.SelectedIndex = 0;
+                Relayout(env.Window);
+                Assert.Contains("精选工具镜像", UiText.Of(entries));
+
+                // 点击条目的「详情」进入与 Mod 共用的详情页，展示插件信息与来源简介。
+                Button detailButton = Buttons(entries).First(b =>
+                    (UiText.Of(b) ?? string.Empty).Contains("详情", StringComparison.Ordinal));
+                Click(detailButton, env.Window);
+                Relayout(env.Window);
+                Assert.True(view.FindControl<Grid>("DownloadDetailPage")!.IsVisible);
+                Assert.True(view.FindControl<Control>("ExtensionDetailPanel")!.IsVisible);
+                Assert.Equal("桌面时钟", view.FindControl<TextBlock>("ExtensionDetailTitleText")!.Text);
+                Assert.Equal("com.example.clock", view.FindControl<TextBlock>("ExtensionDetailIdValue")!.Text);
+                Assert.Equal("精选工具镜像", view.FindControl<TextBlock>("ExtensionDetailSourceName")!.Text);
+                Assert.Equal("专门收录实用小组件", view.FindControl<TextBlock>("ExtensionDetailSourceDesc")!.Text);
+
+                Click(view.FindControl<Button>("DetailPageBackButton")!, env.Window);
+                Relayout(env.Window);
+                Assert.False(view.FindControl<Grid>("DownloadDetailPage")!.IsVisible);
+
+                // 搜索过滤仍然生效。
+                TextBox search = view.FindControl<TextBox>("ExtensionSearchBox")!;
+                search.Text = "天气";
+                Relayout(env.Window);
+                Assert.Single(entries.Children);
+                Assert.Contains("天气助手", UiText.Of(entries));
+            }
+            finally
+            {
+                LocalSettings.Current.PluginRepos.Clear();
+                LocalSettings.Current.PluginSourceCustoms.Clear();
+            }
         });
     }
 

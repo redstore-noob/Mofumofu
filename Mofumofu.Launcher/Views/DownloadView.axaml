@@ -613,20 +613,98 @@
                     <ScrollViewer x:Name="ExtensionPanel" IsVisible="False"
                                   HorizontalScrollBarVisibility="Disabled"
                                   VerticalScrollBarVisibility="Auto">
-                        <StackPanel Spacing="14" Margin="4,4,12,16" MaxWidth="880" HorizontalAlignment="Left">
-                            <TextBox x:Name="ExtensionRepoBox" Height="36" FontSize="12.5"
-                                     PlaceholderText="{DynamicResource L.Download.Extension.RepoPlaceholder}" />
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button Classes="primary" Height="32" Padding="14,0" Click="OnExtensionRepoAddClick">
-                                    <TextBlock Text="{DynamicResource L.Download.Extension.AddRepo}" FontSize="12" />
-                                </Button>
-                                <Button Classes="ghost" Height="32" Padding="14,0" Click="OnExtensionRefreshClick">
-                                    <TextBlock Text="{DynamicResource L.Download.Extension.Refresh}" FontSize="12" />
-                                </Button>
-                            </StackPanel>
-                            <StackPanel x:Name="ExtensionRepoList" Spacing="6" />
-                            <Border Height="1" Background="{DynamicResource NekoBorderBrush}" />
-                            <StackPanel x:Name="ExtensionEntryList" Spacing="10" />
+                        <StackPanel Spacing="12" Margin="4,4,12,16" MaxWidth="1020" HorizontalAlignment="Stretch">
+                            <neko:NekoTabControl x:Name="ExtensionSubTabs" Classes="strip" SelectedIndex="0"
+                                                 Margin="0" SelectionChanged="OnExtensionSubTabChanged">
+                                <TabItem x:Name="ExtensionInstallTabItem" Tag="install" />
+                                <TabItem x:Name="ExtensionSourceSettingsTabItem" Tag="sources" />
+                            </neko:NekoTabControl>
+
+                            <!-- 标签页一：安装（与 Mod / 资源包一致的搜索栏 + 筛选 + 行列表） -->
+                            <Grid x:Name="ExtensionInstallView">
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                                        <TextBox x:Name="ExtensionSearchBox" Classes="search" Height="40" FontSize="12.5"
+                                                 TextChanged="OnExtensionSearchTextChanged" />
+                                        <TextBlock x:Name="ExtensionCountText" Grid.Column="1" Classes="caption"
+                                                   VerticalAlignment="Center" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,12,4" VerticalAlignment="Center">
+                                                <TextBlock x:Name="ExtensionSourceFilterLabel" FontSize="11.5"
+                                                           Foreground="{DynamicResource NekoMutedBrush}" VerticalAlignment="Center" />
+                                                <ComboBox x:Name="ExtensionSourceFilterBox" Height="32" MinWidth="150" FontSize="12"
+                                                          SelectionChanged="OnExtensionSourceFilterChanged" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="ExtensionOnlyUpdatesBox" FontSize="12" VerticalAlignment="Center"
+                                                      Margin="0,0,12,4" IsCheckedChanged="OnExtensionOnlyUpdatesChanged" />
+                                        </WrapPanel>
+                                        <Button x:Name="ExtensionRefreshButton" Grid.Column="1" Classes="ghost" Height="32"
+                                                Padding="12,0" Margin="0,0,0,4" Click="OnExtensionRefreshClick">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <neko:IconParkIcon Kind="IconRefresh" Width="13" Height="13" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="ExtensionRefreshButtonText" FontSize="12" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                    <Border Classes="card" Padding="8,4">
+                                        <StackPanel x:Name="ExtensionEntryList" Spacing="2" />
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- 标签页二：设置（插件镜像源管理） -->
+                            <Grid x:Name="ExtensionSourcesView" IsVisible="False">
+                                <StackPanel Spacing="12">
+                                    <Border Classes="card" Padding="18,14" CornerRadius="{DynamicResource ShapeCard}">
+                                        <StackPanel Spacing="10">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <StackPanel Spacing="3" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="ExtensionHeaderTitle" FontSize="15" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource NekoTextBrush}" />
+                                                    <TextBlock x:Name="ExtensionHeaderSubtitle" Classes="caption"
+                                                               TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                                            Margin="12,0,0,0" VerticalAlignment="Center">
+                                                    <Button x:Name="ExtensionExportTemplateButton" Classes="primary" Height="30"
+                                                            Padding="10,0" Click="OnExtensionExportTemplateClick">
+                                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                                            <neko:IconParkIcon Kind="IconDownload" Width="13" Height="13" VerticalAlignment="Center" />
+                                                            <TextBlock x:Name="ExtensionExportTemplateText" FontSize="11.5" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Button x:Name="ExtensionHelpButton" Classes="ghost" Height="30"
+                                                            Padding="10,0" VerticalAlignment="Center"
+                                                            Click="OnExtensionHelpClick">
+                                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                                            <neko:IconParkIcon Kind="IconNetwork" Width="13" Height="13" VerticalAlignment="Center" />
+                                                            <TextBlock x:Name="ExtensionHelpButtonText" FontSize="11.5" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                </StackPanel>
+                                            </Grid>
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBox x:Name="ExtensionRepoBox" Height="36" FontSize="12.5"
+                                                         VerticalContentAlignment="Center"
+                                                         PlaceholderText="{DynamicResource L.Download.Extension.RepoPlaceholder}" />
+                                                <Button x:Name="ExtensionAddRepoButton" Grid.Column="1" Classes="primary"
+                                                        Height="36" Padding="16,0" Margin="8,0,0,0"
+                                                        Content="{DynamicResource L.Download.Extension.AddRepo}"
+                                                        Click="OnExtensionRepoAddClick" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock x:Name="ExtensionSourcesLabel" FontSize="13" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource NekoTextBrush}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="ExtensionSourceSummaryText" Grid.Column="1" Classes="caption"
+                                                   VerticalAlignment="Center" />
+                                    </Grid>
+                                    <StackPanel x:Name="ExtensionRepoList" Spacing="8" />
+                                </StackPanel>
+                            </Grid>
                         </StackPanel>
                     </ScrollViewer>
 
@@ -1173,6 +1251,119 @@
                                                    TextWrapping="Wrap" />
                                     </StackPanel>
                     </Grid>
+                </neko:NekoCard>
+
+                <!-- 插件详情：与 Mod / 资源详情共用 DownloadDetailPage 顶栏与返回逻辑 -->
+                <neko:NekoCard x:Name="ExtensionDetailPanel" IsVisible="False" Padding="20,16"
+                               HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                               CornerRadius="{DynamicResource ShapeCard}">
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="16" Margin="0,0,4,4">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                                <Border Width="64" Height="64" CornerRadius="{DynamicResource ShapeCard}"
+                                        Background="{DynamicResource NekoFieldBrush}" ClipToBounds="True">
+                                    <Grid>
+                                        <TextBlock x:Name="ExtensionDetailIconFallback" FontSize="24" FontWeight="SemiBold"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource NekoMutedBrush}" />
+                                        <Image x:Name="ExtensionDetailIcon" Width="64" Height="64" Stretch="UniformToFill" />
+                                    </Grid>
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock x:Name="ExtensionDetailTitleText" FontSize="20" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource NekoTextBrush}" VerticalAlignment="Center" />
+                                        <Border Classes="resource-type-chip" VerticalAlignment="Center">
+                                            <TextBlock x:Name="ExtensionDetailVersionChip" FontSize="10.5"
+                                                       Foreground="{DynamicResource NekoAccentBrush}" VerticalAlignment="Center" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock x:Name="ExtensionDetailMetaText" Classes="caption" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="ExtensionDetailSummaryLine" FontSize="12.5" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource NekoTextBrush}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Spacing="8" VerticalAlignment="Center" MinWidth="136">
+                                    <Button x:Name="ExtensionDetailInstallButton" Classes="primary" Height="36" Padding="16,0"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                            Click="OnExtensionDetailInstallClick" />
+                                    <ProgressBar x:Name="ExtensionDetailProgressBar" Minimum="0" Maximum="100" Height="4"
+                                                 IsVisible="False" />
+                                    <Button x:Name="ExtensionDetailOpenRepoButton" Classes="ghost" Height="32" Padding="12,0"
+                                            HorizontalAlignment="Stretch" Click="OnExtensionDetailOpenRepoClick">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                                            <neko:IconParkIcon Kind="IconFluentGlobe" Width="13" Height="13" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="ExtensionDetailOpenRepoText" FontSize="11.5" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                            <Border Height="1" Background="{DynamicResource NekoBorderBrush}" />
+                            <Grid ColumnDefinitions="*,256" ColumnSpacing="16">
+                                <StackPanel Spacing="14">
+                                    <Border Classes="card-soft" Padding="16,12">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock x:Name="ExtensionDetailAboutTitle" Classes="section-title" />
+                                            <ContentControl x:Name="ExtensionDetailBodyHost" HorizontalContentAlignment="Stretch" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border x:Name="ExtensionDetailNotesCard" Classes="card-soft" Padding="16,12">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock x:Name="ExtensionDetailNotesTitle" Classes="section-title" />
+                                            <ContentControl x:Name="ExtensionDetailNotesHost" HorizontalContentAlignment="Stretch" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="12">
+                                    <Border Classes="card-soft" Padding="14,12">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock x:Name="ExtensionDetailFactsTitle" Classes="section-title" />
+                                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
+                                                  ColumnSpacing="12" RowSpacing="6">
+                                                <TextBlock Classes="caption" Text="ID" />
+                                                <TextBlock x:Name="ExtensionDetailIdValue" Grid.Column="1" Classes="info-value"
+                                                           FontSize="11.5" TextWrapping="Wrap" TextAlignment="Right" />
+                                                <TextBlock x:Name="ExtensionDetailAuthorLabel" Grid.Row="1" Classes="caption" Text="作者" />
+                                                <TextBlock x:Name="ExtensionDetailAuthorValue" Grid.Row="1" Grid.Column="1" Classes="info-value"
+                                                           FontSize="11.5" TextWrapping="Wrap" TextAlignment="Right" />
+                                                <TextBlock x:Name="ExtensionDetailVersionLabel" Grid.Row="2" Classes="caption" Text="版本" />
+                                                <TextBlock x:Name="ExtensionDetailVersionValue" Grid.Row="2" Grid.Column="1" Classes="info-value"
+                                                           FontSize="11.5" TextAlignment="Right" />
+                                                <TextBlock Grid.Row="3" Classes="caption" Text="API" />
+                                                <TextBlock x:Name="ExtensionDetailApiValue" Grid.Row="3" Grid.Column="1" Classes="info-value"
+                                                           FontSize="11.5" TextAlignment="Right" />
+                                                <TextBlock x:Name="ExtensionDetailSizeLabel" Grid.Row="4" Classes="caption" Text="大小" />
+                                                <TextBlock x:Name="ExtensionDetailSizeValue" Grid.Row="4" Grid.Column="1" Classes="info-value"
+                                                           FontSize="11.5" TextAlignment="Right" />
+                                                <TextBlock Grid.Row="5" Classes="caption" Text="SHA-256" />
+                                                <TextBlock x:Name="ExtensionDetailHashValue" Grid.Row="5" Grid.Column="1" Classes="info-value"
+                                                           FontSize="10.5" TextWrapping="Wrap" TextAlignment="Right" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Classes="card-soft" Padding="14,12">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock x:Name="ExtensionDetailSourceTitle" Classes="section-title" />
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                                <Border Width="38" Height="38" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                                        Background="{DynamicResource NekoFieldBrush}" ClipToBounds="True">
+                                                    <Grid>
+                                                        <neko:IconParkIcon Kind="IconNetwork" Width="18" Height="18"
+                                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        <Image x:Name="ExtensionDetailSourceIcon" Width="38" Height="38" Stretch="UniformToFill" />
+                                                    </Grid>
+                                                </Border>
+                                                <TextBlock x:Name="ExtensionDetailSourceName" Grid.Column="1" FontSize="12.5"
+                                                           FontWeight="SemiBold" TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource NekoTextBrush}" VerticalAlignment="Center" />
+                                            </Grid>
+                                            <TextBlock x:Name="ExtensionDetailSourceDesc" Classes="caption" TextWrapping="Wrap" />
+                                            <WrapPanel x:Name="ExtensionDetailTagsPanel" Orientation="Horizontal" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </ScrollViewer>
                 </neko:NekoCard>
             </Grid>
         </Grid>
