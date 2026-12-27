@@ -49,6 +49,8 @@ public static class FastDownloader
     // 与半成品同目录的断点校验信息（ETag / Last-Modified）：续传时作为 If-Range 发出，远端变更即整份重下。
     private const string ResumeStateSuffix = ".mofu-resume";
 
+    // 逐请求设置，确保测试注入的 HttpClient 与生产客户端使用相同的版本化标识。
+    private static readonly string UserAgent = "MofuCore/" + MofuCoreInfo.Version + " (fast-downloader)";
     private static readonly HttpClient Http = CreateHttpClient();
 
     // 逐跳校验使用单独客户端关闭自动重定向，避免 302 跳到回环 / 私网地址。
@@ -60,7 +62,7 @@ public static class FastDownloader
 
     internal static void SetHttpForTests(HttpClient? client) => _testHttp = client;
 
-    /// <summary>仅供测试缩短单次尝试超时；生产使用 <see cref="NetworkDefaults.DownloadHttpTimeout"/>。</summary>
+    /// <summary>仅供测试缩短单次尝试的无进展超时；生产使用 <see cref="NetworkDefaults.DownloadHttpTimeout"/>。</summary>
     internal static TimeSpan? AttemptTimeoutForTests { get; set; }
 
     /// <summary>仅供测试缩短空闲看门狗；生产默认 20 秒没有任何新字节就中止本次尝试并断点重试。</summary>
@@ -79,9 +81,7 @@ public static class FastDownloader
             AllowAutoRedirect = allowAutoRedirect,
         };
 
-        var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("MofumofuLauncher/1.0 (fast-downloader)");
-        return client;
+        return new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
     }
 
     public static async Task DownloadAllAsync(
@@ -174,7 +174,8 @@ public static class FastDownloader
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                // 每次尝试单独兜底超时，避免只依赖外部 CancellationToken 时连接永久挂起。
+                // 每次尝试单独兜底超时：只要仍持续收到字节 / 校验进度就重新获得完整预算，
+                // 因此慢速大文件不会被固定的 10 分钟总时长截断；真正卡住时由空闲看门狗和本超时兜底。
                 // 暂停期间不计入超时：否则一次长暂停会把尝试取消，重试预算耗尽后下载在用户仍暂停时失败。
                 using CancellationTokenSource attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 using PauseAwareAttemptTimeout timeoutGuard = new(
@@ -317,6 +318,7 @@ public static class FastDownloader
         long existing = File.Exists(targetPath) ? new FileInfo(targetPath).Length : 0;
 
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
         if (existing > 0)
         {
             request.Headers.Range = new RangeHeaderValue(existing, null);
@@ -518,6 +520,7 @@ public static class FastDownloader
 
         long from = start + existing;
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
         request.Headers.Range = new RangeHeaderValue(from, end);
         // 分片同样带 If-Range：远端文件变化时服务器返回 200，本分片走 RangeNotSupported 回退整份重下。
         if (ReadResumeValidator(targetPath) is { } rangeValidator)
@@ -615,6 +618,7 @@ public static class FastDownloader
         {
             if (hop > 5) throw new InvalidOperationException("下载地址重定向次数过多");
             using HttpRequestMessage hopRequest = new(HttpMethod.Get, current);
+            hopRequest.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
             if (template.Headers.Range is { } range)
             {
                 hopRequest.Headers.Range = new RangeHeaderValue();
@@ -885,8 +889,8 @@ public static class FastDownloader
     }
 
     /// <summary>
-    /// 单次尝试的超时计时器：暂停期间不累计总耗时与空闲时间，恢复后继续使用剩余预算；
-    /// 另带空闲看门狗：超过 <c>idleTimeout</c> 没有任何新字节（未暂停）就取消本次尝试，让上层断点重试或换源。
+    /// 单次尝试的无进展超时计时器：收到字节或校验进度时重置预算，持续传输的慢速大文件不会因总时长被截断；
+    /// 暂停期间不消耗预算，恢复后继续使用剩余预算。另带空闲看门狗：超过 <c>idleTimeout</c> 没有任何新字节（未暂停）就取消本次尝试，让上层断点重试或换源。
     /// </summary>
     private sealed class PauseAwareAttemptTimeout : IDisposable
     {
@@ -894,6 +898,7 @@ public static class FastDownloader
         private readonly PauseGate _pauseGate;
         private readonly Timer _timer;
         private readonly long _idleTimeoutMs;
+        private readonly long _attemptTimeoutMs;
         private long _lastTicks;
         private long _lastProgressTicks;
         private long _remainingMs;
@@ -904,6 +909,7 @@ public static class FastDownloader
             _cts = cts;
             _pauseGate = pauseGate;
             _remainingMs = Math.Max(1L, (long)timeout.TotalMilliseconds);
+            _attemptTimeoutMs = _remainingMs;
             _idleTimeoutMs = idleTimeout is { } idle && idle > TimeSpan.Zero ? (long)idle.TotalMilliseconds : 0;
             _lastTicks = Environment.TickCount64;
             _lastProgressTicks = _lastTicks;
@@ -912,7 +918,13 @@ public static class FastDownloader
             _timer = new Timer(_ => Tick(), null, interval, interval);
         }
 
-        public void NotifyProgress() => Interlocked.Exchange(ref _lastProgressTicks, Environment.TickCount64);
+        public void NotifyProgress()
+        {
+            long now = Environment.TickCount64;
+            Interlocked.Exchange(ref _lastProgressTicks, now);
+            // 仍在持续传输：重新获得完整的无进展预算，而不是让总活动时长被单次尝试上限截断。
+            Interlocked.Exchange(ref _remainingMs, _attemptTimeoutMs);
+        }
 
         private void Tick()
         {
@@ -922,7 +934,8 @@ public static class FastDownloader
             // 暂停期间把计时基准不断顺延：本次暂停不消耗任何超时预算，也不计入空闲。
             if (_pauseGate.IsPaused)
             {
-                NotifyProgress();
+                // 暂停只冻结空闲计时与总预算，不能像真实进度那样补充预算。
+                Interlocked.Exchange(ref _lastProgressTicks, now);
                 return;
             }
 
