@@ -6,6 +6,7 @@ using System.Text.Json;
 using MofuCore.Config;
 using MofuCore.Download.Cache;
 using MofuCore.Download.Minecraft;
+using MofuCore.Download.Modrinth;
 using MofuCore.Launch;
 using Xunit;
 
@@ -35,6 +36,8 @@ public sealed class LoaderDownloadsTests : IDisposable
         DownloadSettings.MetadataCacheDirectory = string.Empty;
         DownloadSettings.ContentAddressedCacheEnabled = false;
         DownloadSourceProvider.SetHttpForTests(_client);
+        ModrinthApiClient.SetHttpForTests(_client);
+        ModrinthApiClient.SetEndpoints(ModrinthApiClient.OfficialApiRoot, null);
         DownloadSourceProvider.SetActive(DownloadSources.Official);
         DownloadSourceProvider.SetFallback(null);
     }
@@ -42,6 +45,8 @@ public sealed class LoaderDownloadsTests : IDisposable
     public void Dispose()
     {
         DownloadSourceProvider.SetHttpForTests(null);
+        ModrinthApiClient.SetHttpForTests(null);
+        ModrinthApiClient.ResetEndpoints();
         DownloadSourceProvider.SetActive(_previousActive);
         DownloadSourceProvider.SetFallback(_previousFallback);
         DownloadSettings.MetadataCacheDirectory = _previousMetadataDir;
@@ -473,6 +478,159 @@ public sealed class LoaderDownloadsTests : IDisposable
         string modsDir = VersionIsolation.ResolveContentDirectory(_root, badInstance, "mods", YamlRead.DefaultVersionIsolation);
         Assert.False(Directory.Exists(modsDir) && Directory.EnumerateFiles(modsDir).Any());
         Assert.DoesNotContain(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories), path => path.EndsWith(".mofu-download", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Addon_metadata_recovers_from_official_broken_json_via_mirror_and_file_falls_back_after_mirror_503()
+    {
+        const string instance = "fabric-mirror-recovery";
+        PrepareFabricInstance(instance);
+        ModrinthApiClient.SetEndpoints(ModrinthApiClient.OfficialApiRoot, "https://mirror.test/v2");
+        byte[] payload = Encoding.UTF8.GetBytes("verified-fabric-api-from-official");
+        const string fileUrl = "https://cdn.modrinth.com/data/fabric-api/versions/abc/fabric-api-0.116.0.jar";
+        const string mirrorFileUrl = "https://mirror.test/data/fabric-api/versions/abc/fabric-api-0.116.0.jar";
+        string versionJson = ModrinthJson(("0.116.0+1.21.1", "release", "2025-06-10T00:00:00Z", fileUrl, "fabric-api-0.116.0.jar", payload));
+        List<string> requests = [];
+        _responder = request =>
+        {
+            string url = request.RequestUri!.AbsoluteUri;
+            requests.Add(url);
+            if (url.StartsWith("https://api.modrinth.com/v2/project/fabric-api/version?", StringComparison.Ordinal)) return Json("{broken");
+            if (url.StartsWith("https://mirror.test/v2/project/fabric-api/version?", StringComparison.Ordinal)) return Json(versionJson);
+            if (url == mirrorFileUrl) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            if (url == fileUrl) return Bytes(payload);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        };
+
+        IReadOnlyList<ModLoaderVersionInfo> versions = await ModLoaderInstaller.GetVersionsAsync(ModLoaderKind.FabricApi, "1.21.1");
+        ModLoaderVersionInfo version = Assert.Single(versions);
+        Assert.Equal("0.116.0+1.21.1", version.LoaderVersion);
+        string id = await ModLoaderInstaller.InstallAsync(version, _root, instanceName: instance);
+        Assert.Equal(instance, id);
+        string target = Path.Combine(
+            VersionIsolation.ResolveContentDirectory(_root, instance, "mods", YamlRead.DefaultVersionIsolation),
+            "fabric-api-0.116.0+1.21.1.jar");
+        Assert.Equal(payload, await File.ReadAllBytesAsync(target));
+        Assert.Equal(
+            [
+                "https://api.modrinth.com/v2/project/fabric-api/version?game_versions=%5B%221.21.1%22%5D",
+                "https://mirror.test/v2/project/fabric-api/version?game_versions=%5B%221.21.1%22%5D",
+                "https://mirror.test/v2/project/fabric-api/version?game_versions=%5B%221.21.1%22%5D",
+                mirrorFileUrl,
+                fileUrl,
+            ],
+            requests);
+        Assert.DoesNotContain(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories), path => path.EndsWith(".mofu-download", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Addon_file_rejects_tampered_mirror_payload_and_installs_the_verified_official_copy()
+    {
+        const string instance = "fabric-mirror-tampered";
+        PrepareFabricInstance(instance);
+        ModrinthApiClient.SetEndpoints(ModrinthApiClient.OfficialApiRoot, "https://mirror.test/v2");
+        ModrinthApiClient.SetMirrorPolicy(allowMirror: true, preferMirror: true);
+        byte[] payload = Encoding.UTF8.GetBytes("verified-fabric-api-expected-payload");
+        byte[] tampered = (byte[])payload.Clone();
+        tampered[0] ^= 0x20;
+        const string fileUrl = "https://cdn.modrinth.com/data/fabric-api/versions/tampered/fabric-api-0.116.0.jar";
+        const string mirrorFileUrl = "https://mirror.test/data/fabric-api/versions/tampered/fabric-api-0.116.0.jar";
+        string versionJson = ModrinthJson(("0.116.0+1.21.1", "release", "2025-06-10T00:00:00Z", fileUrl, "fabric-api-0.116.0.jar", payload));
+        List<string> requests = [];
+        _responder = request =>
+        {
+            string url = request.RequestUri!.AbsoluteUri;
+            requests.Add(url);
+            if (url.StartsWith("https://mirror.test/v2/project/fabric-api/version?", StringComparison.Ordinal)) return Json(versionJson);
+            if (url == mirrorFileUrl) return Bytes(tampered);
+            if (url == fileUrl) return Bytes(payload);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        };
+
+        ModLoaderVersionInfo version = ModLoaderInstaller.CreateVersion(ModLoaderKind.FabricApi, "1.21.1", "0.116.0+1.21.1");
+        string id = await ModLoaderInstaller.InstallAsync(version, _root, instanceName: instance);
+        Assert.Equal(instance, id);
+        string modsDir = VersionIsolation.ResolveContentDirectory(_root, instance, "mods", YamlRead.DefaultVersionIsolation);
+        string target = Path.Combine(modsDir, "fabric-api-0.116.0+1.21.1.jar");
+        Assert.Equal(payload, await File.ReadAllBytesAsync(target));
+        Assert.Equal([mirrorFileUrl, fileUrl], requests.Skip(1));
+        Assert.StartsWith("https://mirror.test/v2/project/fabric-api/version?", requests[0], StringComparison.Ordinal);
+        Assert.Single(Directory.EnumerateFiles(modsDir));
+        Assert.DoesNotContain(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories), path => path.EndsWith(".mofu-download", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Addon_file_reports_all_failed_sources_and_writes_nothing_when_mirror_and_official_are_tampered()
+    {
+        const string instance = "fabric-all-bad";
+        PrepareFabricInstance(instance);
+        ModrinthApiClient.SetEndpoints(ModrinthApiClient.OfficialApiRoot, "https://mirror.test/v2");
+        ModrinthApiClient.SetMirrorPolicy(allowMirror: true, preferMirror: true);
+        byte[] declared = Encoding.UTF8.GetBytes("expected-fabric-api-bytes");
+        byte[] served = Encoding.UTF8.GetBytes("tampered-fabric-api-bytes");
+        Assert.Equal(declared.Length, served.Length);
+        const string fileUrl = "https://cdn.modrinth.com/data/fabric-api/versions/allbad/fabric-api-0.116.0.jar";
+        const string mirrorFileUrl = "https://mirror.test/data/fabric-api/versions/allbad/fabric-api-0.116.0.jar";
+        string versionJson = ModrinthJson(("0.116.0+1.21.1", "release", "2025-06-10T00:00:00Z", fileUrl, "fabric-api-0.116.0.jar", declared));
+        List<string> requests = [];
+        _responder = request =>
+        {
+            string url = request.RequestUri!.AbsoluteUri;
+            requests.Add(url);
+            if (url.StartsWith("https://mirror.test/v2/project/fabric-api/version?", StringComparison.Ordinal)) return Json(versionJson);
+            if (url == mirrorFileUrl || url == fileUrl) return Bytes(served);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        };
+
+        ModLoaderVersionInfo version = ModLoaderInstaller.CreateVersion(ModLoaderKind.FabricApi, "1.21.1", "0.116.0+1.21.1");
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => ModLoaderInstaller.InstallAsync(version, _root, instanceName: instance));
+        Assert.Contains("所有下载源均无法提供校验通过的 Fabric API 文件（共尝试 2 个地址）", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Fabric API 文件 SHA-1 校验失败", error.Message, StringComparison.Ordinal);
+        Assert.Equal([mirrorFileUrl, fileUrl], requests.Skip(1));
+        Assert.IsType<AggregateException>(error.InnerException);
+        string modsDir = VersionIsolation.ResolveContentDirectory(_root, instance, "mods", YamlRead.DefaultVersionIsolation);
+        Assert.False(Directory.Exists(modsDir) && Directory.EnumerateFiles(modsDir).Any());
+        Assert.DoesNotContain(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories), path => path.EndsWith(".mofu-download", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Addon_metadata_rejects_both_corrupt_sources_without_returning_an_empty_version_list_or_caching_failure()
+    {
+        ModrinthApiClient.SetEndpoints(ModrinthApiClient.OfficialApiRoot, "https://mirror.test/v2");
+        List<string> requests = [];
+        _responder = request =>
+        {
+            string url = request.RequestUri!.AbsoluteUri;
+            requests.Add(url);
+            if (url.StartsWith("https://api.modrinth.com/v2/project/fabric-api/version?", StringComparison.Ordinal)) return Json("not-json-official");
+            if (url.StartsWith("https://mirror.test/v2/project/fabric-api/version?", StringComparison.Ordinal)) return Json("not-json-mirror");
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        };
+
+        for (int round = 0; round < 2; round++)
+        {
+            InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => ModLoaderInstaller.GetVersionsAsync(ModLoaderKind.FabricApi, "1.21.1"));
+            Assert.Contains("官方（api.modrinth.com）与国内镜像（mirror.test）均未返回数据", error.Message, StringComparison.Ordinal);
+            Assert.Contains("解析 Modrinth API 附加包版本列表失败", error.Message, StringComparison.Ordinal);
+        }
+        Assert.Equal(6, requests.Count);
+        Assert.StartsWith("https://api.modrinth.com/v2/project/fabric-api/version?", requests[0], StringComparison.Ordinal);
+        Assert.StartsWith("https://mirror.test/v2/project/fabric-api/version?", requests[1], StringComparison.Ordinal);
+        Assert.StartsWith("https://api.modrinth.com/v2/project/fabric-api/version?", requests[2], StringComparison.Ordinal);
+        Assert.StartsWith("https://api.modrinth.com/v2/project/fabric-api/version?", requests[3], StringComparison.Ordinal);
+    }
+
+    private void PrepareFabricInstance(string instanceName)
+    {
+        string directory = Path.Combine(_root, "versions", instanceName);
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(
+            Path.Combine(directory, instanceName + ".json"),
+            """{"id":"__ID__","inheritsFrom":"1.21.1","mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient","libraries":[{"name":"net.fabricmc:fabric-loader:0.16.0"}]}"""
+                .Replace("__ID__", instanceName, StringComparison.Ordinal),
+            new UTF8Encoding(false));
     }
 
     private void PrepareVanilla(string minecraftVersion)

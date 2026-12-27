@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using MofuCore.Config;
+using MofuCore.Download.Modrinth;
 using MofuCore.Launch;
 
 namespace MofuCore.Download.Minecraft;
@@ -494,17 +495,20 @@ public static class LoaderAddonDownload
     };
 
     internal static string GetApiUrl(ModLoaderKind kind, string minecraftVersion, string? loaderVersion = null)
+        => ApiEndpoints.ModrinthApi + GetApiPath(kind, minecraftVersion, loaderVersion);
+
+    private static string GetApiPath(ModLoaderKind kind, string minecraftVersion, string? loaderVersion = null)
     {
         AddonSpec spec = SpecFor(kind);
         string mc = FabricDownload.RequireMinecraftVersion(minecraftVersion);
-        string url = $"{ApiEndpoints.ModrinthApi}/project/{spec.ProjectId}/version?game_versions={Uri.EscapeDataString("[\"" + mc + "\"]")}";
+        string path = $"/project/{spec.ProjectId}/version?game_versions={Uri.EscapeDataString("[\"" + mc + "\"]")}";
         if (!string.IsNullOrWhiteSpace(loaderVersion))
         {
-            url += $"&loaders={Uri.EscapeDataString("[\"" + loaderVersion.Trim() + "\"]")}";
+            path += $"&loaders={Uri.EscapeDataString("[\"" + loaderVersion.Trim() + "\"]")}";
         }
         // 注意：Legacy Fabric API 在 Modrinth 上只标了 ornithe/legacy-fabric 加载器，QSL 版本是 Quilt；
         // 因此默认不按 loaders 过滤，只按 game_versions 过滤，避免把真实存在的版本过滤没了。
-        return url;
+        return path;
     }
 
     public static async Task<IReadOnlyList<ModLoaderVersionInfo>> GetVersionsAsync(
@@ -512,11 +516,69 @@ public static class LoaderAddonDownload
         string minecraftVersion,
         CancellationToken cancellationToken = default)
     {
-        AddonSpec spec = SpecFor(kind);
         string mc = FabricDownload.RequireMinecraftVersion(minecraftVersion);
-        string json = await DownloadSourceProvider.GetStringAsync(
-            GetApiUrl(kind, mc), TimeSpan.FromSeconds(15), cancellationToken).ConfigureAwait(false);
+        string json = await GetVersionListJsonAsync(kind, mc, cancellationToken).ConfigureAwait(false);
         return ParseVersionList(json, kind, mc, out _);
+    }
+
+    private static Task<string> GetVersionListJsonAsync(ModLoaderKind kind, string minecraftVersion, CancellationToken cancellationToken)
+    {
+        // 和资源检索共用 Modrinth 出口：校验 HTTP 状态与损坏响应，镜像失败时回退官方，且绝不把镜像 404 当作“没有版本”。
+        return ModrinthApiClient.RequestJsonAsync(
+            HttpMethod.Get,
+            GetApiPath(kind, minecraftVersion),
+            null,
+            static payload =>
+            {
+                try
+                {
+                    using JsonDocument document = JsonDocument.Parse(payload);
+                    return Encoding.UTF8.GetString(payload);
+                }
+                catch (JsonException error)
+                {
+                    throw new InvalidOperationException("解析 Modrinth API 附加包版本列表失败：" + error.Message, error);
+                }
+            },
+            cancellationToken);
+    }
+
+    private static async Task<byte[]> DownloadVerifiedPayloadAsync(
+        AddonFile file,
+        ModLoaderKind kind,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<string> sources = ModrinthApiClient.ResolveDownloadUrls(file.Url);
+        List<Exception> failures = [];
+        foreach (string source in sources)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                // 每个候选分别校验；镜像返回截断、哈希不符或 HTTP 错误时继续尝试下一个来源，绝不写入未校验的数据。
+                byte[] payload = await DownloadSourceProvider.GetBytesDirectAsync(
+                    source, TimeSpan.FromSeconds(120), cancellationToken).ConfigureAwait(false);
+                VerifyPayload(file, payload, kind);
+                return payload;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception error) when (error is InvalidOperationException or HttpRequestException or IOException or OperationCanceledException)
+            {
+                failures.Add(error);
+            }
+        }
+
+        if (failures.Count == 1)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failures[0]).Throw();
+        }
+        throw new InvalidOperationException(
+            $"所有下载源均无法提供校验通过的 {DisplayName(kind)} 文件（共尝试 {sources.Count} 个地址）：" +
+            string.Join("；", failures.Select(error => error.Message)),
+            new AggregateException(failures));
     }
 
     internal static IReadOnlyList<ModLoaderVersionInfo> ParseVersionList(
@@ -725,8 +787,7 @@ public static class LoaderAddonDownload
         ValidateTargetInstance(root, name, version.Kind, out _);
 
         ModLoaderInstaller.Report(progress, 10, "解析版本", $"正在确认 {DisplayName(version.Kind)} {loaderVersion}（Minecraft {mc}）…");
-        string json = await DownloadSourceProvider.GetStringAsync(
-            GetApiUrl(version.Kind, mc), TimeSpan.FromSeconds(15), cancellationToken).ConfigureAwait(false);
+        string json = await GetVersionListJsonAsync(version.Kind, mc, cancellationToken).ConfigureAwait(false);
         IReadOnlyList<ModLoaderVersionInfo> versions = ParseVersionList(json, version.Kind, mc, out Dictionary<string, AddonFile> files);
         AddonFile? file = null;
         if (!files.TryGetValue(loaderVersion, out file) ||
@@ -738,8 +799,7 @@ public static class LoaderAddonDownload
 
         await ModLoaderInstaller.WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
         ModLoaderInstaller.Report(progress, 35, "下载 API", $"正在下载 {DisplayName(version.Kind)} {loaderVersion}…");
-        byte[] payload = await DownloadSourceProvider.GetBytesAsync(
-            file.Url, TimeSpan.FromSeconds(120), cancellationToken).ConfigureAwait(false);
+        byte[] payload = await DownloadVerifiedPayloadAsync(file, version.Kind, cancellationToken).ConfigureAwait(false);
         await ModLoaderInstaller.WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
 
         ModLoaderInstaller.Report(progress, 75, "校验文件", "正在校验大小、SHA-1 与 SHA-512…");
