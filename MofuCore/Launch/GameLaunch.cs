@@ -1464,8 +1464,15 @@ public sealed class MinecraftArgumentBuilder
         bool classpathDeclaredByProfile = false;
         if (profile.JvmArguments.Count > 0)
         {
+            int profileArgumentStart = result.Count;
             classpathDeclaredByProfile = AppendModernArguments(
                 result, profile.JvmArguments, features, placeholders, options, jvmWhitelist: true);
+            // 旧版 BootstrapLauncher 按子串匹配 ignoreList；清单参数展开后再按本次真实类路径改成精确路径。
+            // 只处理版本清单产生的参数，不擅自改动用户显式写的 JVM 属性。
+            if (LaunchManifestNormalizer.GetLegacyBootstrapVersion(mainClass, profile.Libraries) is not null)
+            {
+                RewriteLegacyBootstrapIgnoreList(result, profileArgumentStart, classpath, primaryJarPath);
+            }
         }
 
         // NeoForge / Forge 的 FML 要求 system property libraryDirectory 指向 libraries
@@ -1764,6 +1771,60 @@ public sealed class MinecraftArgumentBuilder
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// 对齐 HMCL DefaultLauncher.rewriteIgnoreList：BootstrapLauncher &lt; 0.1.17 的短词改为本次类路径中的精确文件。
+    /// 一级 jar 始终保留；匹配的库使用最终绝对路径（Mofu 此处占位符已经展开，不能再输出未展开的 ${...}）。
+    /// 不在本次类路径内的旧词会被移除，因此不会误伤路径碰巧含该词的无关 jar。
+    /// </summary>
+    internal static void RewriteLegacyBootstrapIgnoreList(
+        List<string> arguments,
+        int startIndex,
+        IReadOnlyList<string> classpath,
+        string primaryJarPath)
+    {
+        string? primary = TryGetFullPath(primaryJarPath);
+        if (primary is null) return;
+        for (int index = Math.Max(0, startIndex); index < arguments.Count; index++)
+        {
+            string value = arguments[index];
+            const string prefix = "-DignoreList=";
+            if (!value.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            string[] ignored = value[prefix.Length..].Split(',');
+            List<string> exact = [primary];
+            HashSet<string> seen = new(PathComparer);
+            foreach (string entry in classpath)
+            {
+                string? full = TryGetFullPath(entry);
+                if (full is null || PathComparer.Equals(full, primary)) continue;
+                string fileName = Path.GetFileName(full);
+                if (!ignored.Any(token => token.Length > 0 && fileName.Contains(token, StringComparison.Ordinal))) continue;
+                // 逗号是 BootstrapLauncher ignoreList 的分隔符，与 HMCL substringBefore 一致。
+                int comma = full.IndexOf(',');
+                string exactEntry = comma >= 0 ? full[..comma] : full;
+                if (exactEntry.Length > 0 && seen.Add(exactEntry)) exact.Add(exactEntry);
+            }
+
+            arguments[index] = prefix + string.Join(',', exact);
+        }
+    }
+
+    private static StringComparer PathComparer => OperatingSystem.IsWindows()
+        ? StringComparer.OrdinalIgnoreCase
+        : StringComparer.Ordinal;
+
+    private static string? TryGetFullPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        try
+        {
+            return Path.GetFullPath(path);
+        }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
     }
 
     private static bool AppendModernArguments(

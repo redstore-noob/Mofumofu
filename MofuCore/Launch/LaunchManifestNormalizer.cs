@@ -510,6 +510,24 @@ public static class LaunchManifestNormalizer
 
     // ------------------------------------------------------------ BootstrapLauncher ignoreList
 
+    /// <summary>
+    /// 旧版 BootstrapLauncher（&lt; 0.1.17）把 ignoreList 当子串匹配类路径。Forge/NeoForge 清单仍保留原始短词，
+    /// 启动参数装配完成后必须用实际类路径文件改写，避免游戏目录名碰巧含 asm 等字样时误忽略库。
+    /// </summary>
+    internal static string? GetLegacyBootstrapVersion(string? mainClass, IReadOnlyList<JsonElement> libraries)
+    {
+        if (!string.Equals(mainClass?.Trim(), BootstrapLauncherMain, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        ComponentAnalysis analysis = Analyze(libraries);
+        return (analysis.Forge || analysis.NeoForge) && analysis.BootstrapVersion is { } version &&
+               VersionTokens.Compare(version, "0.1.17") < 0
+            ? version
+            : null;
+    }
+
     private static LaunchProfile RepairBootstrapLauncher(LaunchProfile profile, ComponentAnalysis analyzer)
     {
         if (!analyzer.Forge && !analyzer.NeoForge)
