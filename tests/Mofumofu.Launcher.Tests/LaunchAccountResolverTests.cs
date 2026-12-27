@@ -68,12 +68,14 @@ public sealed class LaunchAccountResolverTests : IDisposable
     // ── Microsoft 正版 ────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task Microsoft_account_with_future_expiry_resolves_without_network_and_maps_to_msa_launch_args()
+    public async Task Microsoft_account_with_future_expiry_is_validated_online_and_maps_to_msa_launch_args()
     {
         DateTimeOffset expiry = DateTimeOffset.UtcNow.AddHours(1);
         SaveMicrosoftAccount(expiresAt: expiry, accessToken: "mc-token-fresh", refreshToken: "refresh-fresh",
             xboxUserId: "xuid-42");
-        var handler = new StubHandler((url, _) => throw new InvalidOperationException("未过期账号不应刷新或触网：" + url));
+        var handler = new StubHandler((url, _) => url == ProfileUrl
+            ? Json(JsonSerializer.Serialize(new { id = ProfileId, name = "Steve" }))
+            : throw new InvalidOperationException("有效令牌只应验证档案，不应刷新：" + url));
         using var http = new HttpClient(handler);
 
         (IMinecraftAccount? account, string reason) = await ResolveAsync("Steve", http);
@@ -87,7 +89,16 @@ public sealed class LaunchAccountResolverTests : IDisposable
         Assert.Equal("xuid-42", microsoft.XboxUserId);
         Assert.Equal(MinecraftTokenHandle.DefaultClientId, microsoft.ClientId);
         Assert.Equal(expiry, microsoft.ExpiresAt);
-        Assert.Empty(handler.Requests);
+        // 与 HMCL 的 MicrosoftAccount.logIn 一致：未过期会话在启动前仍向服务端确认一次。
+        CapturedRequest validation = Assert.Single(handler.Requests);
+        Assert.Equal("GET", validation.Method);
+        Assert.Equal(ProfileUrl, validation.Url);
+        Assert.Equal("Bearer mc-token-fresh", validation.Authorization);
+        Assert.Equal(string.Empty, validation.Body);
+        // 验证成功不需要改写凭据库。
+        MicrosoftAccount stored = Assert.Single(Vault.LoadMicrosoftAccounts());
+        Assert.Equal("refresh-fresh", stored.RefreshToken);
+        Assert.Equal(expiry, stored.ExpiresAt);
 
         IReadOnlyList<string> modern = BuildModernArgs(microsoft);
         AssertPair(modern, "--username", "Steve");
@@ -332,6 +343,177 @@ public sealed class LaunchAccountResolverTests : IDisposable
 
         Assert.IsAssignableFrom<OperationCanceledException>(error);
         Assert.Equal("old-refresh", Assert.Single(Vault.LoadMicrosoftAccounts()).RefreshToken);
+    }
+
+
+    [Fact]
+    public async Task Server_rejected_fresh_microsoft_token_is_refreshed_before_launch_and_persisted()
+    {
+        DateTimeOffset oldExpiry = DateTimeOffset.UtcNow.AddHours(1);
+        SaveMicrosoftAccount(expiresAt: oldExpiry, accessToken: "mc-token-revoked", refreshToken: "old-refresh", xboxUserId: "old-xuid");
+        Vault.SaveOfflineAccount("Steve");
+        bool rejected = false;
+        var handler = new StubHandler((url, _) =>
+        {
+            if (url == ProfileUrl && !rejected)
+            {
+                rejected = true;
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            }
+
+            return MsSuccess(url);
+        });
+        using var http = new HttpClient(handler);
+
+        (IMinecraftAccount? account, string reason) = await ResolveAsync("Steve", http);
+
+        Assert.Equal(string.Empty, reason);
+        MicrosoftLaunchAccount microsoft = Assert.IsType<MicrosoftLaunchAccount>(account);
+        Assert.Equal("new-mc-token", microsoft.AccessToken);
+        Assert.Equal("xuid-new", microsoft.XboxUserId);
+        Assert.True(microsoft.ExpiresAt > oldExpiry);
+        Assert.Equal(
+            new[] { ("GET", ProfileUrl), ("POST", TokenUrl), ("POST", XboxUrl), ("POST", XstsUrl),
+                ("POST", MinecraftLoginUrl), ("GET", EntitlementsUrl), ("GET", ProfileUrl) },
+            handler.Requests.Select(request => (request.Method, request.Url)).ToArray());
+        Assert.Equal("Bearer mc-token-revoked", handler.Requests[0].Authorization);
+        Assert.Equal("Bearer new-mc-token", handler.Requests[5].Authorization);
+        Assert.Equal("Bearer new-mc-token", handler.Requests[6].Authorization);
+        Assert.Equal("refresh_token", FormBody(handler.Requests[1].Body)["grant_type"]);
+        Assert.Equal("old-refresh", FormBody(handler.Requests[1].Body)["refresh_token"]);
+        MicrosoftAccount stored = Assert.Single(Vault.LoadMicrosoftAccounts());
+        Assert.Equal("new-mc-token", stored.AccessToken);
+        Assert.Equal("rotated-refresh", stored.RefreshToken);
+        Assert.Equal("xuid-new", stored.XboxUserId);
+        Assert.Equal(microsoft.ExpiresAt, stored.ExpiresAt);
+    }
+
+    [Fact]
+    public async Task Temporary_validation_outage_keeps_unexpired_microsoft_session_for_offline_launch()
+    {
+        DateTimeOffset expiry = DateTimeOffset.UtcNow.AddHours(1);
+        SaveMicrosoftAccount(expiresAt: expiry, accessToken: "mc-token-fresh", refreshToken: "refresh-fresh", xboxUserId: "xuid-42");
+        var handler = new StubHandler((url, _) => url == ProfileUrl
+            ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+            : throw new InvalidOperationException("验证服务暂时不可用不应触发令牌刷新：" + url));
+        using var http = new HttpClient(handler);
+
+        (IMinecraftAccount? account, string reason) = await ResolveAsync("Steve", http);
+
+        Assert.Equal(string.Empty, reason);
+        MicrosoftLaunchAccount microsoft = Assert.IsType<MicrosoftLaunchAccount>(account);
+        Assert.Equal("mc-token-fresh", microsoft.AccessToken);
+        Assert.Equal("xuid-42", microsoft.XboxUserId);
+        Assert.Equal(3, handler.Requests.Count);
+        Assert.All(handler.Requests, request =>
+        {
+            Assert.Equal("GET", request.Method);
+            Assert.Equal(ProfileUrl, request.Url);
+            Assert.Equal("Bearer mc-token-fresh", request.Authorization);
+        });
+        MicrosoftAccount stored = Assert.Single(Vault.LoadMicrosoftAccounts());
+        Assert.Equal("refresh-fresh", stored.RefreshToken);
+        Assert.Equal(expiry, stored.ExpiresAt);
+    }
+
+    [Fact]
+    public async Task Network_failure_during_microsoft_validation_keeps_unexpired_session_without_rotation()
+    {
+        DateTimeOffset expiry = DateTimeOffset.UtcNow.AddHours(1);
+        SaveMicrosoftAccount(expiresAt: expiry, accessToken: "mc-token-fresh", refreshToken: "refresh-fresh", xboxUserId: "xuid-42");
+        var handler = new StubHandler((url, _) => throw new HttpRequestException("simulated validation network outage"));
+        using var http = new HttpClient(handler);
+
+        (IMinecraftAccount? account, string reason) = await ResolveAsync("Steve", http);
+
+        Assert.Equal(string.Empty, reason);
+        MicrosoftLaunchAccount microsoft = Assert.IsType<MicrosoftLaunchAccount>(account);
+        Assert.Equal("mc-token-fresh", microsoft.AccessToken);
+        Assert.Equal("xuid-42", microsoft.XboxUserId);
+        Assert.Equal(3, handler.Requests.Count);
+        Assert.All(handler.Requests, request => Assert.Equal(ProfileUrl, request.Url));
+        MicrosoftAccount stored = Assert.Single(Vault.LoadMicrosoftAccounts());
+        Assert.Equal("refresh-fresh", stored.RefreshToken);
+        Assert.Equal(expiry, stored.ExpiresAt);
+    }
+
+    [Fact]
+    public async Task Microsoft_account_deleted_while_validation_is_in_flight_is_not_resurrected_or_launched()
+    {
+        DateTimeOffset expiry = DateTimeOffset.UtcNow.AddHours(1);
+        SaveMicrosoftAccount(expiresAt: expiry, accessToken: "mc-token-fresh", refreshToken: "refresh-fresh", xboxUserId: "xuid-42");
+        Vault.SaveOfflineAccount("Steve");
+        var handler = new StubHandler((url, _) =>
+        {
+            if (url != ProfileUrl) throw new InvalidOperationException("有效令牌验证期间不应刷新：" + url);
+            Vault.RemoveMicrosoftAccount(ProfileIdCompact);
+            return Json(JsonSerializer.Serialize(new { id = ProfileId, name = "Steve" }));
+        });
+        using var http = new HttpClient(handler);
+
+        (IMinecraftAccount? account, string reason) = await ResolveAsync("Steve", http);
+
+        Assert.Null(account);
+        Assert.Contains("找不到账号「Steve」", reason);
+        Assert.Contains("可能已被删除", reason);
+        Assert.Single(handler.Requests);
+        Assert.Empty(Vault.LoadMicrosoftAccounts());
+        Assert.Equal(new[] { "Steve" }, Vault.LoadOfflineAccounts().ToArray());
+    }
+
+    [Fact]
+    public async Task Microsoft_credentials_updated_during_readonly_validation_are_not_overwritten_and_newer_session_is_used()
+    {
+        DateTimeOffset oldExpiry = DateTimeOffset.UtcNow.AddHours(1);
+        DateTimeOffset newExpiry = oldExpiry.AddHours(1);
+        SaveMicrosoftAccount(expiresAt: oldExpiry, accessToken: "mc-token-fresh", refreshToken: "refresh-fresh", xboxUserId: "xuid-42");
+        var handler = new StubHandler((url, _) =>
+        {
+            if (url != ProfileUrl) throw new InvalidOperationException("有效令牌验证期间不应刷新：" + url);
+            // 模拟另一个流程（例如账号管理页的刷新）在这次只读验证完成之前写入了更新的凭据。
+            SaveMicrosoftAccount(expiresAt: newExpiry, accessToken: "mc-token-concurrent", refreshToken: "refresh-concurrent", xboxUserId: "xuid-newer");
+            return Json(JsonSerializer.Serialize(new { id = ProfileId, name = "Steve" }));
+        });
+        using var http = new HttpClient(handler);
+
+        (IMinecraftAccount? account, string reason) = await ResolveAsync("Steve", http);
+
+        Assert.Equal(string.Empty, reason);
+        MicrosoftLaunchAccount microsoft = Assert.IsType<MicrosoftLaunchAccount>(account);
+        Assert.Equal("mc-token-concurrent", microsoft.AccessToken);
+        Assert.Equal("xuid-newer", microsoft.XboxUserId);
+        Assert.Equal(newExpiry, microsoft.ExpiresAt);
+        Assert.Single(handler.Requests);
+        MicrosoftAccount stored = Assert.Single(Vault.LoadMicrosoftAccounts());
+        Assert.Equal("mc-token-concurrent", stored.AccessToken);
+        Assert.Equal("refresh-concurrent", stored.RefreshToken);
+        Assert.Equal(newExpiry, stored.ExpiresAt);
+    }
+
+    [Fact]
+    public async Task Caller_cancellation_during_microsoft_validation_propagates_without_refresh_or_credential_changes()
+    {
+        DateTimeOffset expiry = DateTimeOffset.UtcNow.AddHours(1);
+        SaveMicrosoftAccount(expiresAt: expiry, accessToken: "mc-token-fresh", refreshToken: "refresh-fresh", xboxUserId: "xuid-42");
+        using var cts = new CancellationTokenSource();
+        var handler = new StubHandler((url, _) =>
+        {
+            if (url != ProfileUrl) throw new InvalidOperationException("取消后不应刷新令牌：" + url);
+            cts.Cancel();
+            throw new OperationCanceledException("caller cancelled", cts.Token);
+        });
+        using var http = new HttpClient(handler);
+
+        Exception? error = await Record.ExceptionAsync(async () =>
+        {
+            _ = await ResolveAsync("Steve", http, cts.Token);
+        });
+
+        Assert.IsAssignableFrom<OperationCanceledException>(error);
+        Assert.Single(handler.Requests);
+        MicrosoftAccount stored = Assert.Single(Vault.LoadMicrosoftAccounts());
+        Assert.Equal("refresh-fresh", stored.RefreshToken);
+        Assert.Equal(expiry, stored.ExpiresAt);
     }
 
     // ── Authlib 外置登录（皮肤站） ────────────────────────────────────────────
@@ -675,24 +857,30 @@ public sealed class LaunchAccountResolverTests : IDisposable
             accessToken: "ms-access-priority", refreshToken: "refresh-priority", xboxUserId: "xuid-priority");
         SaveAuthlib(profileName: "Shared", username: "shared@example.com", accessToken: "authlib-token");
         Vault.SaveOfflineAccount("Shared");
-        var handler = new StubHandler((url, _) => url == AuthlibValidateUrl
-            ? new HttpResponseMessage(HttpStatusCode.NoContent)
-            : throw new InvalidOperationException("不应请求：" + url));
+        var handler = new StubHandler((url, _) => url switch
+        {
+            ProfileUrl => Json(JsonSerializer.Serialize(new { id = ProfileId, name = "Shared" })),
+            AuthlibValidateUrl => new HttpResponseMessage(HttpStatusCode.NoContent),
+            _ => throw new InvalidOperationException("不应请求：" + url)
+        });
         using var http = new HttpClient(handler);
 
-        // 1) 正版优先：未过期，不触网，不 validate 皮肤站。
+        // 1) 正版优先：未过期仍在线确认档案，不刷新，不 validate 皮肤站。
         (IMinecraftAccount? first, _) = await ResolveAsync("Shared", http);
         MicrosoftLaunchAccount microsoft = Assert.IsType<MicrosoftLaunchAccount>(first);
         Assert.Equal("ms-access-priority", microsoft.AccessToken);
-        Assert.Empty(handler.Requests);
+        CapturedRequest profile = Assert.Single(handler.Requests);
+        Assert.Equal(ProfileUrl, profile.Url);
+        Assert.Equal("Bearer ms-access-priority", profile.Authorization);
 
         // 2) 去掉正版后，皮肤站账号优先于同名离线账号。
         Assert.True(Vault.RemoveMicrosoftAccount(ProfileIdCompact));
         (IMinecraftAccount? second, _) = await ResolveAsync("Shared", http);
         AuthlibLaunchAccount authlib = Assert.IsType<AuthlibLaunchAccount>(second);
         Assert.Equal("authlib-token", authlib.AccessToken);
-        CapturedRequest validate = Assert.Single(handler.Requests);
-        Assert.Equal(AuthlibValidateUrl, validate.Url);
+        CapturedRequest validate = Assert.Single(handler.Requests, request => request.Url == AuthlibValidateUrl);
+        Assert.Equal("POST", validate.Method);
+        Assert.Equal(2, handler.Requests.Count);
 
         // 3) 再去掉皮肤站账号，才落到离线账号。
         Assert.True(Vault.RemoveAuthlibCredential(AuthlibUuid, AuthlibRoot));
@@ -700,7 +888,8 @@ public sealed class LaunchAccountResolverTests : IDisposable
         OfflineAccount offline = Assert.IsType<OfflineAccount>(third);
         Assert.Equal("Shared", offline.Username);
         Assert.Equal(string.Empty, reason);
-        Assert.Single(handler.Requests);
+        // 离线身份不发请求：仍只有先前的一次档案验证和一次皮肤站 validate。
+        Assert.Equal(2, handler.Requests.Count);
     }
 
     // ── 离线链路端到端（真实默认 vault 路径 + 真实 AccountStore + 真实参数装配） ──
@@ -979,7 +1168,7 @@ public sealed class LaunchAccountResolverTests : IDisposable
         }
     }
 
-    private sealed record CapturedRequest(string Method, string Url, string Body);
+    private sealed record CapturedRequest(string Method, string Url, string Body, string? Authorization = null);
 
     /// <summary>离线假传输层：记录每次请求的方法 / URL / 请求体后交给 responder；不发出任何真实网络请求。</summary>
     private sealed class StubHandler(Func<string, string, HttpResponseMessage> responder) : HttpMessageHandler
@@ -1004,7 +1193,8 @@ public sealed class LaunchAccountResolverTests : IDisposable
             string url = request.RequestUri?.AbsoluteUri ?? string.Empty;
             lock (_gate)
             {
-                _requests.Add(new CapturedRequest(request.Method.Method, url, body));
+                string? authorization = request.Headers.Authorization?.ToString();
+                _requests.Add(new CapturedRequest(request.Method.Method, url, body, authorization));
             }
 
             cancellationToken.ThrowIfCancellationRequested();

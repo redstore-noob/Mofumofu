@@ -804,10 +804,59 @@ public class MinecraftTokenHandle
         }
     }
 
-    public Task<MicrosoftAccount> ValidateAsync(MicrosoftAccount account, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// 像 HMCL 的 MicrosoftAccount.logIn 一样在启动前确认会话仍然有效：
+    /// 过期、缺少访问令牌或服务端拒绝时刷新；明确验证成功则返回凭据副本。
+    /// 验证通道本身超时或不可达时抛出 <see cref="MicrosoftAuthenticationException.IsTransient"/> 错误，
+    /// 不把网络故障误判为登录失效，从而避免无谓轮换刷新令牌。
+    /// </summary>
+    public async Task<MicrosoftAccount> ValidateAsync(MicrosoftAccount account, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(account);
-        return account.IsExpired ? RefreshAsync(account, cancellationToken) : Task.FromResult(account.Clone());
+        if (account.ExpiresAt == default || account.IsExpired || string.IsNullOrWhiteSpace(account.AccessToken))
+        {
+            return await RefreshAsync(account, cancellationToken).ConfigureAwait(false);
+        }
+
+        HttpStatusCode statusCode;
+        try
+        {
+            (statusCode, _) = await GetWithBearerAsync(
+                MinecraftProfileUrl, account.AccessToken, cancellationToken, retryTransient: true).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException error)
+        {
+            throw new MicrosoftAuthenticationException(
+                "验证 Minecraft 登录状态超时：连接 Microsoft 服务超时，请检查网络后重试。", string.Empty, error)
+            {
+                IsTransient = true,
+            };
+        }
+        catch (Exception error) when (error is HttpRequestException or IOException)
+        {
+            throw new MicrosoftAuthenticationException(
+                "无法验证 Minecraft 登录状态：连接 Microsoft 服务失败，请检查网络后重试。", string.Empty, error)
+            {
+                IsTransient = true,
+            };
+        }
+
+        int status = (int)statusCode;
+        if (status is >= 200 and < 300) return account.Clone();
+        if (status is 408 or 429 || status >= 500)
+        {
+            throw new MicrosoftAuthenticationException($"验证 Minecraft 登录状态失败（HTTP {status}）。", string.Empty)
+            {
+                IsTransient = true,
+            };
+        }
+
+        // 401/403 表示访问令牌被吊销或失效；其他明确的非成功状态同样先尝试用刷新令牌重新交换。
+        return await RefreshAsync(account, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<(string AccessToken, string RefreshToken)> RequestTokenByRefreshTokenAsync(
@@ -1533,6 +1582,9 @@ public sealed class MicrosoftAuthenticationException : Exception
     }
 
     public string ErrorCode { get; }
+
+    /// <summary>网络、超时或服务端瞬时故障；调用方可保留现有未过期会话，不应据此清空凭据。</summary>
+    public bool IsTransient { get; init; }
 }
 
 public sealed class RotatedCredentialsException : Exception

@@ -284,6 +284,168 @@ public sealed class MicrosoftAccountOwnershipTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Validation_of_unexpired_access_token_checks_profile_and_returns_an_independent_clone()
+    {
+        var handler = new ScriptedHandler().Respond(ProfileUrl,
+            _ => Json(new { id = "069a79f444e9c726a5befca90e38aaf5", name = "TestPlayer" }));
+        using var http = new HttpClient(handler);
+        var handle = new MinecraftTokenHandle(httpClient: http, storageDirectory: _dir);
+        MicrosoftAccount cached = FreshAccount();
+
+        MicrosoftAccount validated = await handle.ValidateAsync(cached);
+
+        Assert.NotSame(cached, validated);
+        Assert.Equal(cached.Username, validated.Username);
+        Assert.Equal(cached.Uuid, validated.Uuid);
+        Assert.Equal(cached.AccessToken, validated.AccessToken);
+        Assert.Equal(cached.RefreshToken, validated.RefreshToken);
+        Assert.Equal(cached.XboxUserId, validated.XboxUserId);
+        Assert.Equal(cached.ExpiresAt, validated.ExpiresAt);
+        CapturedRequest request = Assert.Single(handler.Requests);
+        Assert.Equal("GET", request.Method);
+        Assert.Equal(ProfileUrl, request.Url);
+        Assert.Equal("Bearer fresh-access-token", request.Authorization);
+        Assert.Equal("application/json", request.Accept);
+        Assert.Equal(string.Empty, request.Body);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.BadRequest)]
+    public async Task Validation_server_rejection_refreshes_and_verifies_ownership_before_returning(HttpStatusCode rejection)
+    {
+        var handler = ConfigureExchangeStages(new ScriptedHandler());
+        handler.Respond(TokenUrl, _ => Json(new { access_token = NewMsAccess, refresh_token = RotatedRefresh, expires_in = 3600 }));
+        handler.Respond(ProfileUrl,
+            _ => Json(new { error = "invalid_token" }, rejection),
+            _ => Json(new { id = "069a79f444e9c726a5befca90e38aaf5", name = "TestPlayer" }));
+        using var http = new HttpClient(handler);
+        var handle = new MinecraftTokenHandle(
+            clientId: TestClientId, httpClient: http, crypto: new MinecraftTokenCrypto(_dir), storageDirectory: _dir);
+        MicrosoftAccount cached = FreshAccount();
+
+        MicrosoftAccount validated = await handle.ValidateAsync(cached);
+
+        Assert.Equal(MinecraftToken, validated.AccessToken);
+        Assert.Equal(RotatedRefresh, validated.RefreshToken);
+        Assert.Equal("TestPlayer", validated.Username);
+        Assert.NotEqual(cached.ExpiresAt, validated.ExpiresAt);
+        Assert.Equal("fresh-access-token", cached.AccessToken);
+        Assert.Equal(
+            new[] { ProfileUrl, TokenUrl, XboxUrl, XstsUrl, MinecraftLoginUrl, EntitlementsUrl, ProfileUrl },
+            handler.Requests.Select(request => request.Url).ToArray());
+        Assert.Equal("Bearer fresh-access-token", handler.Requests[0].Authorization);
+        Assert.Equal("Bearer " + MinecraftToken, handler.Requests[^1].Authorization);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    public async Task Validation_outage_is_bounded_to_three_attempts_and_marked_transient_for_cached_session(HttpStatusCode status)
+    {
+        var handler = new ScriptedHandler().Respond(ProfileUrl,
+            _ => Json(new { error = "temporarily unavailable" }, status, TimeSpan.FromMilliseconds(1)));
+        using var http = new HttpClient(handler);
+        var handle = new MinecraftTokenHandle(httpClient: http, storageDirectory: _dir);
+        MicrosoftAccount cached = FreshAccount();
+
+        MicrosoftAuthenticationException error = await Assert.ThrowsAsync<MicrosoftAuthenticationException>(
+            () => handle.ValidateAsync(cached));
+
+        Assert.True(error.IsTransient);
+        Assert.Contains($"验证 Minecraft 登录状态失败（HTTP {(int)status}）", error.Message);
+        Assert.Equal(3, handler.Requests.Count);
+        Assert.All(handler.Requests, request =>
+        {
+            Assert.Equal(ProfileUrl, request.Url);
+            Assert.Equal("GET", request.Method);
+            Assert.Equal("Bearer fresh-access-token", request.Authorization);
+        });
+        Assert.Equal(3, handler.Requests.Select(request => request.Identity).Distinct().Count());
+        Assert.Equal("old-refresh-token", cached.RefreshToken);
+        Assert.Equal("fresh-access-token", cached.AccessToken);
+    }
+
+    [Fact]
+    public async Task Validation_network_and_timeout_failures_are_retried_then_marked_transient_without_refreshing()
+    {
+        (Exception Failure, string Expected)[] cases =
+        [
+            (new HttpRequestException("connection reset"), "无法验证 Minecraft 登录状态：连接 Microsoft 服务失败"),
+            (new TaskCanceledException("simulated HttpClient timeout", new TimeoutException()), "验证 Minecraft 登录状态超时"),
+        ];
+        foreach ((Exception failure, string expected) in cases)
+        {
+            var handler = new ScriptedHandler().Respond(ProfileUrl, _ => throw failure);
+            using var http = new HttpClient(handler);
+            var handle = new MinecraftTokenHandle(httpClient: http, storageDirectory: _dir);
+            MicrosoftAccount cached = FreshAccount();
+
+            MicrosoftAuthenticationException error = await Assert.ThrowsAsync<MicrosoftAuthenticationException>(
+                () => handle.ValidateAsync(cached));
+
+            Assert.True(error.IsTransient);
+            Assert.Contains(expected, error.Message);
+            Assert.DoesNotContain("fresh-access-token", error.Message);
+            Assert.Same(failure, error.InnerException);
+            Assert.Equal(3, handler.Requests.Count);
+            Assert.All(handler.Requests, request => Assert.Equal(ProfileUrl, request.Url));
+            Assert.Equal(3, handler.Requests.Select(request => request.Identity).Distinct().Count());
+        }
+    }
+
+    [Fact]
+    public async Task Validation_caller_cancellation_is_not_wrapped_or_marked_transient()
+    {
+        var handler = new ScriptedHandler().Respond(ProfileUrl,
+            _ => Json(new { id = "069a79f444e9c726a5befca90e38aaf5", name = "TestPlayer" }));
+        using var http = new HttpClient(handler);
+        var handle = new MinecraftTokenHandle(httpClient: http, storageDirectory: _dir);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        OperationCanceledException error = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => handle.ValidateAsync(FreshAccount(), cts.Token));
+
+        Assert.IsNotType<MicrosoftAuthenticationException>(error);
+        Assert.Equal(cts.Token, error.CancellationToken);
+        Assert.All(handler.Requests, request => Assert.Equal(ProfileUrl, request.Url));
+    }
+
+    [Fact]
+    public async Task Validation_with_expired_clock_or_missing_access_token_refreshes_without_probing_profile_first()
+    {
+        MicrosoftAccount[] invalid =
+        [
+            new()
+            {
+                Username = "TestPlayer", Uuid = "069a79f444e9c726a5befca90e38aaf5",
+                AccessToken = "fresh-access-token", RefreshToken = "old-refresh-token", ClientId = TestClientId, ExpiresAt = default,
+            },
+            FreshAccount(),
+        ];
+        invalid[1].AccessToken = " ";
+        foreach (MicrosoftAccount cached in invalid)
+        {
+            var handler = ConfigureExchangeStages(new ScriptedHandler());
+            handler.Respond(TokenUrl, _ => Json(new { access_token = NewMsAccess, refresh_token = RotatedRefresh, expires_in = 3600 }));
+            using var http = new HttpClient(handler);
+            var handle = new MinecraftTokenHandle(
+                clientId: TestClientId, httpClient: http, crypto: new MinecraftTokenCrypto(_dir), storageDirectory: _dir);
+
+            MicrosoftAccount validated = await handle.ValidateAsync(cached);
+
+            Assert.Equal(MinecraftToken, validated.AccessToken);
+            Assert.Equal(RotatedRefresh, validated.RefreshToken);
+            Assert.Equal(
+                new[] { TokenUrl, XboxUrl, XstsUrl, MinecraftLoginUrl, EntitlementsUrl, ProfileUrl },
+                handler.Requests.Select(request => request.Url).ToArray());
+        }
+    }
+
     private async Task<(MicrosoftAuthenticationException Error, ScriptedHandler Handler)> RunMissingProfileAsync(
         Func<HttpRequestMessage, HttpResponseMessage> licenseResponse)
     {
@@ -303,6 +465,17 @@ public sealed class MicrosoftAccountOwnershipTests : IDisposable
         .Respond(MinecraftLoginUrl, _ => Json(new { access_token = MinecraftToken, expires_in = 86400 }))
         .Respond(EntitlementsUrl, _ => Json(new { items = new[] { new { name = "game_minecraft" } } }))
         .Respond(ProfileUrl, _ => Json(new { id = "069a79f444e9c726a5befca90e38aaf5", name = "TestPlayer" }));
+
+    private static MicrosoftAccount FreshAccount() => new()
+    {
+        Username = "TestPlayer",
+        Uuid = "069a79f444e9c726a5befca90e38aaf5",
+        AccessToken = "fresh-access-token",
+        RefreshToken = "old-refresh-token",
+        ClientId = TestClientId,
+        XboxUserId = "xuid-cached",
+        ExpiresAt = DateTimeOffset.UtcNow.AddHours(1),
+    };
 
     private static MicrosoftAccount ExpiredAccount() => new()
     {
