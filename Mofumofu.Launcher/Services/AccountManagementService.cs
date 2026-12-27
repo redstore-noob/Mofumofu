@@ -117,6 +117,16 @@ internal interface IAccountCredentialGateway
     Task<MicrosoftAccount> RefreshAsync(MicrosoftAccount account, CancellationToken cancellationToken);
 
     bool UpdateMicrosoft(MicrosoftAccount account);
+
+    /// <summary>查找可用于皮肤站皮肤上传的角色凭据；旧测试假实现可保持默认返回空。</summary>
+    AuthlibCredential? FindAuthlib(AccountRow account) => null;
+
+    /// <summary>校验或刷新皮肤站令牌并原位写回凭据库，再用刷新后的令牌上传皮肤。</summary>
+    Task<AuthlibCredential> RefreshAuthlibForUploadAsync(AuthlibCredential credential, CancellationToken cancellationToken) =>
+        Task.FromException<AuthlibCredential>(new NotSupportedException("当前凭据网关不支持皮肤站令牌刷新。"));
+
+    Task UploadAuthlibSkinAsync(AuthlibCredential credential, byte[] pngBytes, bool slim, CancellationToken cancellationToken) =>
+        Task.FromException(new NotSupportedException("当前凭据网关不支持皮肤站皮肤上传。"));
 }
 
 /// <summary>默认凭据网关：复用 MofuCore 的加密凭据库与令牌刷新链路，只在更新仍存在的账号时写回。</summary>
@@ -165,6 +175,22 @@ internal sealed class TokenHandleAccountGateway : IAccountCredentialGateway
     }
 
     public bool UpdateMicrosoft(MicrosoftAccount account) => _handle.UpdateMicrosoftAccount(account);
+
+    public AuthlibCredential? FindAuthlib(AccountRow account) =>
+        SkinTextureService.FindAuthlibCredential(_handle.LoadAuthlibCredentials(), account)?.Clone();
+
+    public async Task<AuthlibCredential> RefreshAuthlibForUploadAsync(AuthlibCredential credential, CancellationToken cancellationToken)
+    {
+        AuthlibCredential refreshed = await _handle.Authlib
+            .ValidateOrRefreshCredentialAsync(credential, _handle.GetOrCreateClientToken(), cancellationToken)
+            .ConfigureAwait(false);
+        // 只更新仍存在的原账号，不把页面打开期间已删除的凭据写回来。
+        _handle.UpdateAuthlibCredential(credential.ProfileUuid, credential.ApiRoot, refreshed);
+        return refreshed;
+    }
+
+    public Task UploadAuthlibSkinAsync(AuthlibCredential credential, byte[] pngBytes, bool slim, CancellationToken cancellationToken) =>
+        _handle.Authlib.UploadSkinAsync(credential, pngBytes, slim, cancellationToken);
 }
 
 /// <summary>
@@ -482,9 +508,9 @@ internal sealed class AccountManagementService : IAccountManagementService
 
         if (!account.IsMicrosoft)
         {
-            string unsupported = ResolveKind(account) == ManagedAccountKind.Authlib
-                ? "皮肤站账户不支持上传官方皮肤，可使用「本地皮肤」更换本机预览"
-                : "离线账户不支持上传官方皮肤，可使用「本地皮肤」更换本机预览";
+            if (account.IsAuthlib || ResolveKind(account) == ManagedAccountKind.Authlib)
+                return UploadAuthlibSkinCoreAsync(account, pngBytes, slim, cancellationToken);
+            const string unsupported = "离线账户不支持上传官方皮肤，可使用「本地皮肤」更换本机预览";
             return Task.FromResult(AccountManagementResult.Fail(unsupported, AccountErrorKind.NotSupported));
         }
 
@@ -525,6 +551,49 @@ internal sealed class AccountManagementService : IAccountManagementService
 
                 UpdateCachedSkin(account.Name, pngBytes, slim);
                 return AccountManagementResult.Ok("皮肤已上传到 Mojang，稍等片刻即可在游戏中生效");
+            }
+        }, cancellationToken);
+    }
+
+    private Task<AccountManagementResult> UploadAuthlibSkinCoreAsync(
+        AccountRow account, byte[] pngBytes, bool slim, CancellationToken cancellationToken)
+    {
+        return RunAsync(async () =>
+        {
+            AuthlibCredential? stored;
+            try { stored = _gateway.FindAuthlib(account); }
+            catch (Exception) { stored = null; }
+            if (stored is null)
+            {
+                return AccountManagementResult.Fail(
+                    "找不到该皮肤站账号的登录令牌，请重新登录该皮肤站账户", AccountErrorKind.Unauthorized);
+            }
+
+            using var timeout = CreateTimeout(cancellationToken);
+            try
+            {
+                AuthlibCredential refreshed = await _gateway
+                    .RefreshAuthlibForUploadAsync(stored, timeout.Token).ConfigureAwait(false);
+                await _gateway.UploadAuthlibSkinAsync(refreshed, pngBytes, slim, timeout.Token).ConfigureAwait(false);
+                return AccountManagementResult.Ok("皮肤已上传到皮肤站，稍等片刻即可在游戏中生效");
+            }
+            catch (AuthlibAuthenticationException error)
+            {
+                AccountErrorKind kind = error.Message.Contains("重新登录", StringComparison.Ordinal) ||
+                    error.Message.Contains("访问令牌", StringComparison.Ordinal) ||
+                    error.Message.Contains("HTTP 401", StringComparison.Ordinal) ||
+                    error.Message.Contains("HTTP 403", StringComparison.Ordinal)
+                    ? AccountErrorKind.Unauthorized
+                    : error.Message.Contains("无法连接", StringComparison.Ordinal) ||
+                      error.Message.Contains("超时", StringComparison.Ordinal) ||
+                      error.Message.Contains("网络", StringComparison.Ordinal)
+                        ? AccountErrorKind.Network
+                        : AccountErrorKind.NotAvailable;
+                return AccountManagementResult.Fail(error.Message, kind);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return AccountManagementResult.Fail("连接皮肤站超时，请检查网络后重试", AccountErrorKind.Network);
             }
         }, cancellationToken);
     }

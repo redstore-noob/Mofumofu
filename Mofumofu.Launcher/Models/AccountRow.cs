@@ -28,6 +28,14 @@ public sealed class AccountRow : INotifyPropertyChanged
 
     public bool IsMicrosoft { get; }
 
+    /// <summary>已登录的 authlib-injector 皮肤站角色；与离线账户不同，可读取并上传皮肤站贴图。</summary>
+    public bool IsAuthlib { get; set; }
+
+    /// <summary>皮肤站角色绑定的 API 根地址、角色 UUID 与登录时保存的原始 Yggdrasil 元数据。</summary>
+    public string AuthlibApiRoot { get; set; } = string.Empty;
+    public string AuthlibProfileUuid { get; set; } = string.Empty;
+    public string AuthlibMetadata { get; set; } = string.Empty;
+
     /// <summary>正版账号的 Minecraft UUID（离线账号为空）。</summary>
     public string Uuid { get; set; } = string.Empty;
 
@@ -42,10 +50,12 @@ public sealed class AccountRow : INotifyPropertyChanged
 
     public string Variant => IsMicrosoft
         ? "microsoft"
+        : IsAuthlib ? "authlib"
         : string.Equals(Name, "Mofu", StringComparison.OrdinalIgnoreCase) ? "mofu" : "offline";
 
     public string TypeLabel => IsMicrosoft
         ? L.T("Account.Type.Premium", "正版账户")
+        : IsAuthlib ? L.T("Account.Type.Authlib", "皮肤站账户")
         : L.T("Account.Type.Offline", "离线账户");
 
     public string Initial => Name.Length > 0 ? Name[..1].ToUpperInvariant() : "?";
@@ -76,10 +86,10 @@ public sealed class AccountRow : INotifyPropertyChanged
     public IBrush InitialBrush => AvatarInitial;
 
     /// <summary>类型徽章底色：走主题令牌，跟随深 / 浅色变化。</summary>
-    public IBrush TypeBadgeBg => ThemeTokens.Brush(IsMicrosoft ? "NekoAccentSoftBrush" : "NekoFieldHoverBrush");
+    public IBrush TypeBadgeBg => ThemeTokens.Brush(IsMicrosoft || IsAuthlib ? "NekoAccentSoftBrush" : "NekoFieldHoverBrush");
 
-    /// <summary>类型徽章文字：正版用强调色，离线用正文色，保证在各自底色上可读。</summary>
-    public IBrush TypeBadgeFg => ThemeTokens.Brush(IsMicrosoft ? "NekoAccentBrush" : "NekoTextBrush");
+    /// <summary>类型徽章文字：正版/皮肤站用强调色，离线用正文色，保证在各自底色上可读。</summary>
+    public IBrush TypeBadgeFg => ThemeTokens.Brush(IsMicrosoft || IsAuthlib ? "NekoAccentBrush" : "NekoTextBrush");
 
     public bool IsDefault
     {

@@ -166,7 +166,7 @@ public partial class AccountView
                 {
                     AccountRow? row = _skinEditorRow;
                     if (row is null) return;
-                    if (!row.IsMicrosoft)
+                    if (!row.IsMicrosoft && !row.IsAuthlib)
                     {
                         Shell.Toast(L.T("Account.Toast.UploadOffline",
                             "离线账号不能上传到 Mojang，请用「编辑皮肤」保存到本机"));

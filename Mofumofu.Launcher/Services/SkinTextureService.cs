@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
 using Mofumofu.Launcher.Models;
+using MofuCore.Account;
 using L = Mofumofu.Launcher.Localization.Localization;
 using MofuCore.Config;
 
@@ -26,6 +27,9 @@ internal static class SkinTextureService
         "Mofumofu.Launcher", "skins");
 
     private static string? _rootOverride;
+
+    /// <summary>测试可替换皮肤站贴图读取；生产默认为空，走保存的皮肤站凭据真实请求。</summary>
+    internal static Func<AccountRow, CancellationToken, Task<AuthlibTextures?>>? AuthlibTexturesOverride { get; set; }
 
     /// <summary>
     /// 本地皮肤 / 披风 / 档案缓存的根目录；默认位于 LocalAppData。
@@ -95,6 +99,32 @@ internal static class SkinTextureService
             }
         }
 
+        // 2.5) 皮肤站角色：按元数据 skinDomains 白名单读取档案贴图；无档案或网络失败时回退本地预览。
+        if (row.IsAuthlib)
+        {
+            try
+            {
+                AuthlibTextures? textures = await FetchAuthlibTexturesAsync(row, cancellationToken);
+                if (textures is { Skin.Length: > 0 })
+                {
+                    return WithLocalCape(new SkinTexture(
+                        row.Name,
+                        ToDataUrl(textures.Skin),
+                        textures.Cape is { Length: > 0 } cape ? ToDataUrl(cape) : null,
+                        textures.Slim,
+                        "authlib"), row);
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                // 皮肤站暂时不可达或贴图被白名单拒绝：使用本机/内置预览，不阻断账户页。
+            }
+        }
+
         // 3) 离线目录：客户端 jar 里的官方 Steve / Alex 等贴图
         var choice = FindChoice(row.OfflineSkinId);
         var bytes = await ClientSkinExtractor.ResolveDefaultBytesAsync(choice, cancellationToken);
@@ -115,6 +145,41 @@ internal static class SkinTextureService
         return WithLocalCape(
             new SkinTexture(row.Name, ToDataUrl(bytes), null, choice.Slim, "builtin"), row);
     }
+
+    private static async Task<AuthlibTextures?> FetchAuthlibTexturesAsync(AccountRow row, CancellationToken cancellationToken)
+    {
+        if (AuthlibTexturesOverride is { } provider) return await provider(row, cancellationToken);
+        var handle = new MinecraftTokenHandle();
+        AuthlibCredential? credential = FindAuthlibCredential(handle.LoadAuthlibCredentials(), row);
+        return credential is null ? null : await handle.Authlib.FetchTexturesAsync(credential, cancellationToken);
+    }
+
+    /// <summary>按角色 UUID 与 API 根匹配已保存的皮肤站凭据；旧数据没有记录绑定时才退回账户名。</summary>
+    internal static AuthlibCredential? FindAuthlibCredential(IEnumerable<AuthlibCredential> credentials, AccountRow row)
+    {
+        string uuid = NormalizeAuthlibId(row.AuthlibProfileUuid);
+        string root = row.AuthlibApiRoot.Trim().TrimEnd('/');
+        AuthlibCredential? nameMatch = null;
+        foreach (AuthlibCredential credential in credentials)
+        {
+            string candidateId = NormalizeAuthlibId(credential.ProfileUuid);
+            string candidateRoot = credential.ApiRoot.Trim().TrimEnd('/');
+            bool rootMatches = root.Length == 0 || string.Equals(root, candidateRoot, StringComparison.OrdinalIgnoreCase);
+            if (uuid.Length > 0 && candidateId.Length > 0)
+            {
+                if (string.Equals(uuid, candidateId, StringComparison.Ordinal) && rootMatches) return credential;
+                continue;
+            }
+
+            string name = string.IsNullOrWhiteSpace(credential.ProfileName) ? credential.Username : credential.ProfileName;
+            if (string.Equals(name, row.Name, StringComparison.OrdinalIgnoreCase) && rootMatches) nameMatch ??= credential;
+        }
+
+        return nameMatch;
+    }
+
+    private static string NormalizeAuthlibId(string? value) =>
+        (value ?? string.Empty).Trim().Replace("-", string.Empty).ToLowerInvariant();
 
     /// <summary>账号设置了本地自定义披风时，用它替换纹理结果里的披风（官方披风优先级低于本地披风）。</summary>
     private static SkinTexture WithLocalCape(SkinTexture texture, AccountRow row)

@@ -36,6 +36,10 @@ internal static class AccountDirectory
             if (string.IsNullOrWhiteSpace(name) || !names.Add(name)) continue;
             rows.Add(new AccountRow(name, false, false)
             {
+                IsAuthlib = true,
+                AuthlibApiRoot = credential.ApiRoot,
+                AuthlibProfileUuid = credential.ProfileUuid,
+                AuthlibMetadata = credential.YggdrasilMetadata,
                 CustomSkinPath = SkinTextureService.ExistingCustomSkin(name),
                 LocalCapePath = SkinTextureService.ExistingCape(name),
             });

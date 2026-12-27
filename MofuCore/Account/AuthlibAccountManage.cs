@@ -69,7 +69,7 @@ public sealed class AuthlibLoginResult
     public string ServerName { get; set; } = string.Empty;
 }
 
-public class AuthlibAccountManage
+public partial class AuthlibAccountManage
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 

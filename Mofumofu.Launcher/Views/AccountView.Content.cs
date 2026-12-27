@@ -175,6 +175,9 @@ public partial class AccountView
         _contentCapeAvailable = false;
 
         ContentSubtitleText.Text = row.Name + " · " + row.TypeLabel;
+        ContentSkinUploadButton.Content = row.IsAuthlib
+            ? L.T("Account.Content.Skin.UploadAuthlib", "上传到皮肤站")
+            : L.T("Account.Content.Skin.Upload", "上传到 Mojang");
         ContentSkinStateText.Text = L.T("Account.Content.Loading", "正在读取账户内容…");
         ContentSkinHintText.Text = string.Empty;
         ContentSkinSourceTag.Text = string.Empty;
@@ -210,7 +213,7 @@ public partial class AccountView
         {
             if (cts.IsCancellationRequested || !ReferenceEquals(SelectedRow, row) || !_contentOpen) return;
             _contentSnapshot = AccountContentSnapshot.LocalOnly(
-                row.IsMicrosoft ? ManagedAccountKind.Microsoft : ManagedAccountKind.Offline,
+                row.IsMicrosoft ? ManagedAccountKind.Microsoft : row.IsAuthlib ? ManagedAccountKind.Authlib : ManagedAccountKind.Offline,
                 row.Name,
                 L.T("Account.Content.LoadFailed", "读取账户内容失败，请稍后重试"));
             ApplyContentSnapshot(row, _contentSnapshot);
@@ -248,11 +251,13 @@ public partial class AccountView
     private static string SkinSourceLabel(string? source) => source switch
     {
         "mojang" => L.T("Account.Content.Skin.Source.Mojang", "Mojang 官方档案"),
+        "authlib" => L.T("Account.Content.Skin.Source.Authlib", "皮肤站档案"),
         "cache" => L.T("Account.Content.Skin.Source.Cache", "本地档案缓存"),
         "custom" => L.T("Account.Content.Skin.Source.Custom", "本机自定义皮肤（仅启动器预览）"),
         "client-jar" => L.T("Account.Content.Skin.Source.ClientJar", "客户端内置皮肤"),
         "builtin" => L.T("Account.Content.Skin.Source.Builtin", "启动器内置皮肤"),
         "official-upload" => L.T("Account.Content.Skin.Source.Upload", "刚上传的官方皮肤"),
+        "authlib-upload" => L.T("Account.Content.Skin.Source.AuthlibUpload", "刚上传的皮肤站皮肤"),
         _ => L.T("Account.Content.Skin.Source.Pending", "等待皮肤解析"),
     };
 
@@ -293,6 +298,19 @@ public partial class AccountView
                 ? L.T("Account.Content.Skin.Hint.Microsoft", "可上传 64×64 PNG 更换官方皮肤（经典 / 纤细）；「本地皮肤」只影响启动器预览。")
                 : L.T("Account.Content.Skin.Hint.MicrosoftOffline", "暂时无法读取官方档案；仍可使用「本地皮肤」预览，恢复网络后重试。");
         }
+        else if (snapshot.Kind == ManagedAccountKind.Authlib)
+        {
+            bool fromAuthlib = _skinTexture?.Source is "authlib" or "authlib-upload";
+            string source = hasLocalSkin
+                ? L.T("Account.Content.Skin.Source.Custom", "本机自定义皮肤（仅启动器预览）")
+                : SkinSourceLabel(_skinTexture?.Source);
+            ContentSkinSourceTag.Text = !hasLocalSkin && fromAuthlib
+                ? L.T("Account.Content.Skin.Tag.Authlib", "皮肤站档案")
+                : L.T("Account.Content.Skin.Tag.Local", "本机预览");
+            ContentSkinStateText.Text = L.T("Account.Content.Skin.State.LocalOnly", "当前：{0} · {1}", source, model);
+            ContentSkinHintText.Text = L.T("Account.Content.Skin.Hint.Authlib",
+                "可上传 64×64 PNG 更换皮肤站皮肤（经典 / 纤细）；「本地皮肤」只影响启动器预览。上传前会自动验证该角色的登录令牌。");
+        }
         else
         {
             string source = hasLocalSkin
@@ -301,7 +319,7 @@ public partial class AccountView
             ContentSkinSourceTag.Text = L.T("Account.Content.Skin.Tag.Local", "本机预览");
             ContentSkinStateText.Text = L.T("Account.Content.Skin.State.LocalOnly", "当前：{0} · {1}", source, model);
             ContentSkinHintText.Text = L.T("Account.Content.Skin.Hint.LocalOnly",
-                "离线账户与皮肤站账户无法上传官方皮肤；可使用「本地皮肤」更换本机预览。");
+                "离线账户无法上传官方皮肤；可使用「本地皮肤」更换本机预览。");
         }
     }
 
@@ -392,7 +410,9 @@ public partial class AccountView
         }
 
         if (!_contentOpen || !ReferenceEquals(SelectedRow, row)) return;
-        SetContentSkinStatus(L.T("Account.Content.Skin.Uploading", "正在上传皮肤到 Mojang…"), null);
+        SetContentSkinStatus(row.IsAuthlib
+            ? L.T("Account.Content.Skin.UploadingAuthlib", "正在上传皮肤到皮肤站…")
+            : L.T("Account.Content.Skin.Uploading", "正在上传皮肤到 Mojang…"), null);
         SetContentBusy(true);
         try
         {
@@ -454,7 +474,7 @@ public partial class AccountView
             SkinTextureService.ToDataUrl(bytes),
             _skinTexture?.CapeDataUrl,
             slim,
-            "official-upload");
+            row.IsAuthlib ? "authlib-upload" : "official-upload");
         _nativeSkinSource = null;
         _nativeCapeSource = null;
         PushCurrentState();

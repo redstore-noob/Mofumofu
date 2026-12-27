@@ -212,7 +212,7 @@ public partial class AccountView
         var row = SelectedRow;
         if (row is null) return;
 
-        if (!row.IsMicrosoft)
+        if (!row.IsMicrosoft && !row.IsAuthlib)
         {
             Shell.Toast(L.T("Account.Toast.UploadOffline",
                 "离线账号不能上传到 Mojang，请用「编辑皮肤」保存到本机"));
@@ -230,6 +230,12 @@ public partial class AccountView
         try
         {
             byte[] bytes = await File.ReadAllBytesAsync(path);
+            if (row.IsAuthlib)
+            {
+                await UploadAuthlibSkinBytesAsync(row, bytes, EffectiveSlim);
+                return;
+            }
+
             var handle = new MinecraftTokenHandle();
             MicrosoftAccount? account = handle.LoadMicrosoftAccounts()
                 .FirstOrDefault(candidate =>
@@ -259,6 +265,12 @@ public partial class AccountView
     {
         try
         {
+            if (row.IsAuthlib)
+            {
+                await UploadAuthlibSkinBytesAsync(row, bytes, slim);
+                return;
+            }
+
             var handle = new MinecraftTokenHandle();
             MicrosoftAccount? account = handle.LoadMicrosoftAccounts()
                 .FirstOrDefault(candidate =>
@@ -281,6 +293,35 @@ public partial class AccountView
             SkinLog("upload skin failed", exception);
             Shell.Toast(L.T("Account.Toast.UploadFailed", "上传皮肤失败：{0}", exception.Message));
         }
+    }
+
+    /// <summary>皮肤站上传：先校验/刷新并保存同一角色的绑定令牌，再 PUT multipart 贴图，最后重新读取皮肤站档案。</summary>
+    private async Task UploadAuthlibSkinBytesAsync(AccountRow row, byte[] bytes, bool slim)
+    {
+        var handle = new MinecraftTokenHandle();
+        AuthlibCredential? credential = SkinTextureService.FindAuthlibCredential(handle.LoadAuthlibCredentials(), row);
+        if (credential is null)
+        {
+            Shell.Toast(L.T("Account.Toast.AuthlibUploadNoToken",
+                "找不到该账号的登录令牌，请重新登录皮肤站账号"));
+            return;
+        }
+
+        AuthlibCredential refreshed = await handle.Authlib.ValidateOrRefreshCredentialAsync(
+            credential, handle.GetOrCreateClientToken());
+        if (!string.Equals(refreshed.AccessToken, credential.AccessToken, StringComparison.Ordinal) ||
+            !string.Equals(refreshed.ClientToken, credential.ClientToken, StringComparison.Ordinal) ||
+            !string.Equals(refreshed.ProfileName, credential.ProfileName, StringComparison.Ordinal) ||
+            !string.Equals(refreshed.ProfileUuid, credential.ProfileUuid, StringComparison.Ordinal))
+        {
+            handle.UpdateAuthlibCredential(credential.ProfileUuid, credential.ApiRoot, refreshed);
+        }
+
+        await handle.Authlib.UploadSkinAsync(refreshed, bytes, slim);
+        row.CustomSkinPath = null;
+        SkinHeadService.Invalidate(row.Name);
+        await ApplySkinPaletteAsync(row, forceRefresh: true);
+        Shell.Toast(L.T("Account.Toast.AuthlibUploadDone", "已上传到皮肤站，稍等片刻即可生效"));
     }
 
     private async Task<string?> PickSkinFileAsync()
