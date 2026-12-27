@@ -65,6 +65,10 @@
     <ItemGroup>
         <!-- 局部 WebView2 页面（皮肤预览 / 3D 文字）静态资源：嵌入程序集，单文件发布不需要外挂文件夹 -->
         <AvaloniaResource Include="WebAssets\**\*" />
+        <!-- 多插件镜像源仓库模板：内嵌后用户可在「下载 → 插件 → 插件镜像源」一键导出成仓库目录 -->
+        <EmbeddedResource Include="..\templates\plugin-source\**\*"
+                          Exclude="..\templates\plugin-source\**\bin\**;..\templates\plugin-source\**\obj\**;..\templates\plugin-source\.extapi\**;..\templates\plugin-source\dist\**"
+                          LogicalName="MofuPluginSourceTemplate/%(RecursiveDir)%(FileName)%(Extension)" />
     </ItemGroup>
     <!-- 插件工作进程（Mofumofu.PluginHost）与宿主运行在同一平台，产物放在输出目录的 PluginHost/ 下。
          普通构建取 net10.0 扁平输出；带 RuntimeIdentifier 的发布用同一 RID 发布工作进程（与宿主同样自包含），

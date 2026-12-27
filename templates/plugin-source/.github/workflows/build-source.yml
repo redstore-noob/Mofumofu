@@ -1,0 +1,80 @@
+name: Build Plugin Source
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+    paths:
+      - 'plugins/**'
+      - 'scripts/**'
+      - 'Directory.Build.props'
+      - '.github/workflows/build-source.yml'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '发布到的 Release tag（留空则使用 plugins-latest）'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-plugin-source-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Resolve release tag
+        id: release
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.release_tag }}" ]; then
+            TAG="${{ inputs.release_tag }}"
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="plugins-latest"
+          fi
+          BRANCH="${GITHUB_HEAD_REF:-$(git rev-parse --abbrev-ref HEAD)}"
+          if [ "$BRANCH" = "HEAD" ]; then BRANCH="main"; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+      - name: Build plugins and generate index
+        run: >-
+          python3 scripts/build_source.py build
+          --repo "${{ github.repository }}"
+          --release-tag "${{ steps.release.outputs.tag }}"
+          --branch "${{ steps.release.outputs.branch }}"
+          --title "${{ github.event.repository.name }}"
+      - name: Publish packages and index to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.release.outputs.tag }}"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes "Auto-built Mofumofu plugin packages." --target "${{ github.sha }}"
+          gh release upload "$TAG" dist/packages/*.nekoex mofumofu-plugins.json --clobber
+      - name: Commit index to default branch (for raw discovery)
+        if: github.ref_type == 'branch'
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add mofumofu-plugins.json
+          if git diff --cached --quiet; then
+            echo "Index unchanged, skip commit."
+          else
+            git commit -m "chore: update plugin source index [skip ci]"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi

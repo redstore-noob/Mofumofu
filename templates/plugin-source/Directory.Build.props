@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- build_source.py build 会自动拉取契约库到 .extapi/ 并传入 -p:ExtensionApiPath=... 覆盖这里 -->
+    <ExtensionApiPath Condition="'$(ExtensionApiPath)' == ''">$(MSBuildThisFileDirectory).extapi/Mofumofu.ExtensionAPI.dll</ExtensionApiPath>
+  </PropertyGroup>
+</Project>
