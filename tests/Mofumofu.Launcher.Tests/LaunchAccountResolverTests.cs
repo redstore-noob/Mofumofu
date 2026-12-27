@@ -34,6 +34,8 @@ public sealed class LaunchAccountResolverTests : IDisposable
     private const string XboxUrl = "https://user.auth.xboxlive.com/user/authenticate";
     private const string XstsUrl = "https://xsts.auth.xboxlive.com/xsts/authorize";
     private const string MinecraftLoginUrl = "https://api.minecraftservices.com/authentication/login_with_xbox";
+    private const string EntitlementsUrl = "https://api.minecraftservices.com/entitlements/mcstore";
+    private const string LicenseUrl = "https://api.minecraftservices.com/entitlements/license";
     private const string ProfileUrl = "https://api.minecraftservices.com/minecraft/profile";
 
     private const string ProfileId = "11111111-2222-3333-4444-555555555555";
@@ -125,9 +127,9 @@ public sealed class LaunchAccountResolverTests : IDisposable
         Assert.Equal(expectedClientId, microsoft.ClientId);
         Assert.InRange(microsoft.ExpiresAt, before.AddSeconds(7200).AddSeconds(-5), after.AddSeconds(7200).AddSeconds(5));
 
-        // 刷新走完整链路：refresh_token → Xbox → XSTS → Minecraft login → profile，且顺序固定。
+        // 刷新走完整链路：refresh_token → Xbox → XSTS → Minecraft login → 所有权验证 → profile，且顺序固定。
         Assert.Equal(
-            new[] { ("POST", TokenUrl), ("POST", XboxUrl), ("POST", XstsUrl), ("POST", MinecraftLoginUrl), ("GET", ProfileUrl) },
+            new[] { ("POST", TokenUrl), ("POST", XboxUrl), ("POST", XstsUrl), ("POST", MinecraftLoginUrl), ("GET", EntitlementsUrl), ("GET", ProfileUrl) },
             handler.Requests.Select(request => (request.Method, request.Url)).ToArray());
 
         Dictionary<string, string> refreshForm = FormBody(handler.Requests[0].Body);
@@ -286,8 +288,8 @@ public sealed class LaunchAccountResolverTests : IDisposable
         Assert.Null(account);
         Assert.Contains("找不到账号「Steve」", reason);
         Assert.Contains("可能已被删除", reason);
-        // 刷新本身走完了整条交换链，但写回时发现账号已不存在，不能把它复活。
-        Assert.Equal(5, handler.Requests.Count);
+        // 刷新本身走完了整条交换链（含所有权验证），但写回时发现账号已不存在，不能把它复活。
+        Assert.Equal(6, handler.Requests.Count);
         Assert.Empty(Vault.LoadMicrosoftAccounts());
         // 离线同名账号仍在，但没有被用来兜底启动。
         Assert.Equal(new[] { "Steve" }, Vault.LoadOfflineAccounts().ToArray());
@@ -307,8 +309,9 @@ public sealed class LaunchAccountResolverTests : IDisposable
         Assert.Null(account);
         Assert.Contains("正版账号「Steve」的登录状态已失效", reason);
         Assert.Contains("超时", reason);
-        CapturedRequest request = Assert.Single(handler.Requests);
-        Assert.Equal(TokenUrl, request.Url);
+        // 刷新请求遇到客户端超时属于可恢复瞬时故障，有限重试三次后才报告失败。
+        Assert.Equal(3, handler.Requests.Count);
+        Assert.All(handler.Requests, request => Assert.Equal(TokenUrl, request.Url));
         Assert.Equal("old-refresh", Assert.Single(Vault.LoadMicrosoftAccounts()).RefreshToken);
         Assert.Equal(new[] { "Steve" }, Vault.LoadOfflineAccounts().ToArray());
     }
@@ -896,6 +899,8 @@ public sealed class LaunchAccountResolverTests : IDisposable
             access_token = newMcToken,
             expires_in = 7200,
         })),
+        EntitlementsUrl => Json("{\"items\":[{\"name\":\"game_minecraft\"}]}"),
+        LicenseUrl => Json("{\"items\":[]}"),
         ProfileUrl => Json(JsonSerializer.Serialize(new { id = ProfileId, name = "Steve" })),
         _ => new HttpResponseMessage(HttpStatusCode.NotFound),
     };
