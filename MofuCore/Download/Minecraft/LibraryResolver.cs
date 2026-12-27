@@ -159,9 +159,11 @@ public class LibraryResolver
         string versionId,
         IReadOnlyList<NativeLibrary> nativeLibraries,
         string minecraftDirectory,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? nativeSubdirectory = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        string requestedSubdirectory = nativeSubdirectory?.Trim() ?? string.Empty;
         string safeVersionId = new(versionId.Select(character =>
             character is '<' or '>' or ':' or '"' or '/' or '\\' or '|' or '?' or '*' || character < 0x20
                 ? '_'
@@ -170,7 +172,7 @@ public class LibraryResolver
         string baseDirectory = string.IsNullOrWhiteSpace(minecraftDirectory)
             ? Path.Combine(Path.GetTempPath(), "MofuCore", "natives")
             : Path.Combine(minecraftDirectory, ".mofu-natives");
-        string directoryName = $"{safeVersionId}-{ComputeNativesFingerprint(versionId, nativeLibraries)}";
+        string directoryName = $"{safeVersionId}-{ComputeNativesFingerprint(versionId, nativeLibraries, requestedSubdirectory)}";
         string nativeDirectory = Path.Combine(baseDirectory, directoryName);
         string markerPath = Path.Combine(nativeDirectory, NativeCacheMarker);
 
@@ -187,10 +189,30 @@ public class LibraryResolver
         Directory.CreateDirectory(stagingDirectory);
         try
         {
+            // 少数版本清单把 java.library.path 指向 natives_directory 下的子目录（HMCL 会保守地解析该前缀）。
+            // 原生库必须真正解到该子目录，否则路径存在但内容为空；指纹包含子目录，旧缓存不会误命中。
+            string extractionDirectory = stagingDirectory;
+            if (requestedSubdirectory.Length > 0)
+            {
+                if (Path.IsPathRooted(requestedSubdirectory))
+                {
+                    throw new ArgumentException("原生库解压子目录必须是相对路径。", nameof(nativeSubdirectory));
+                }
+
+                string stagingRoot = Path.GetFullPath(stagingDirectory);
+                extractionDirectory = Path.GetFullPath(Path.Combine(stagingRoot, requestedSubdirectory));
+                if (!extractionDirectory.StartsWith(stagingRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                {
+                    throw new ArgumentException("原生库解压子目录不能指向缓存目录之外。", nameof(nativeSubdirectory));
+                }
+
+                Directory.CreateDirectory(extractionDirectory);
+            }
+
             foreach (NativeLibrary nativeLibrary in nativeLibraries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                ExtractNativeArchive(nativeLibrary, stagingDirectory);
+                ExtractNativeArchive(nativeLibrary, extractionDirectory);
             }
 
             File.WriteAllText(Path.Combine(stagingDirectory, NativeCacheMarker), directoryName);
@@ -237,9 +259,16 @@ public class LibraryResolver
         }
     }
 
-    private static string ComputeNativesFingerprint(string versionId, IReadOnlyList<NativeLibrary> nativeLibraries)
+    private static string ComputeNativesFingerprint(
+        string versionId,
+        IReadOnlyList<NativeLibrary> nativeLibraries,
+        string nativeSubdirectory = "")
     {
         StringBuilder builder = new(versionId);
+        if (nativeSubdirectory.Length > 0)
+        {
+            builder.Append('\n').Append("native-subdirectory:").Append(nativeSubdirectory);
+        }
         foreach (NativeLibrary nativeLibrary in nativeLibraries
                      .OrderBy(library => library.ArchivePath, StringComparer.OrdinalIgnoreCase))
         {

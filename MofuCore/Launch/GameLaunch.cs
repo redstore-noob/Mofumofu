@@ -181,8 +181,11 @@ public class GameLaunch
 
             ResolvedLibraries resolved = await _libraryResolver
                 .ResolveAsync(profile, minecraftDirectory, features, cancellationToken).ConfigureAwait(false);
+            // 少数清单把 java.library.path 指向 natives_directory 下的子目录，原生库要解压到同一位置。
+            string? nativeExtractionSubdirectory = LegacyNativePath.GetNativeExtractionSubdirectory(profile);
             string nativeDirectory = await _libraryResolver
-                .ExtractNativesAsync(profile.Id, resolved.Natives, minecraftDirectory, cancellationToken)
+                .ExtractNativesAsync(profile.Id, resolved.Natives, minecraftDirectory, cancellationToken,
+                    nativeExtractionSubdirectory)
                 .ConfigureAwait(false);
             // LWJGL 3.4（26.3 等新清单）会把原生库解压到 natives_directory/lwjgl 或游戏目录 .lwjgl，
             // 复用已存在文件前会检查可写性；在受限 ACL / 非交互令牌下该检查为 false，导致第二次启动
@@ -213,16 +216,38 @@ public class GameLaunch
                 IReadOnlyList<string> additionalJvmArguments = await PrepareAccountJvmArgumentsAsync(
                     options, minecraftDirectory, cancellationToken).ConfigureAwait(false);
 
+                // 1.19 前的 LWJGL 在 Linux/macOS 上无法可靠加载含非 ASCII 字符的原生库路径：
+                // 本次启动先规划 /tmp 下的 ASCII 符号链接别名，让清单里的原生库占位符同时带上别名；
+                // Build/校验通过后才创建链接，失败或退出时只删除链接本身（真实 natives 缓存继续复用）。
+                string? nativeAliasPath = LegacyNativePath.NeedsAsciiAlias(
+                    MinecraftVersionRules.ResolveGameVersion(profile), nativeDirectory)
+                    ? LegacyNativePath.CreateAliasPath()
+                    : null;
+                string nativePlaceholderValue = LegacyNativePath.BuildPlaceholderValue(nativeDirectory, nativeAliasPath);
                 IReadOnlyList<string> arguments = _argumentBuilder.Build(
                     profile, options, options.Account!, nativeDirectory, resolved.Classpath, profile.MainClass,
                     additionalJvmArguments, gameDirectory, gameAssetsDirectory,
-                    jvmRuntime, log4jConfigurationPath);
+                    jvmRuntime, log4jConfigurationPath, nativePlaceholderValue);
                 ValidateFinalArguments(arguments);
-                options.LogCallback?.Invoke("启动命令：" + CrashDiagnosis.DescribeCommandLine(javaExecutable, arguments));
                 cancellationToken.ThrowIfCancellationRequested();
+                options.LogCallback?.Invoke("启动命令：" + CrashDiagnosis.DescribeCommandLine(javaExecutable, arguments));
+                if (nativeAliasPath is not null)
+                {
+                    LegacyNativePath.CreateAlias(nativeAliasPath, nativeDirectory);
+                }
 
-                MinecraftLaunchResult result = StartProcess(options, profile, gameDirectory, javaExecutable,
-                    nativeDirectory, arguments, requiredJavaMajorVersion);
+                MinecraftLaunchResult result;
+                try
+                {
+                    result = StartProcess(options, profile, gameDirectory, javaExecutable,
+                        nativeDirectory, arguments, requiredJavaMajorVersion, nativeAliasPath);
+                }
+                catch
+                {
+                    // 启动进程前的任何失败都不能遗留本次 /tmp 别名。
+                    LegacyNativePath.TryDeleteAlias(nativeAliasPath);
+                    throw;
+                }
                 result.HoldInstanceUpdateLock(processLock);
                 processLock = null;
                 lock (_gate)
@@ -408,7 +433,8 @@ public class GameLaunch
         string javaExecutable,
         string nativeDirectory,
         IReadOnlyList<string> arguments,
-        int? requiredJavaMajorVersion)
+        int? requiredJavaMajorVersion,
+        string? nativeTemporaryAlias = null)
     {
         (string program, IReadOnlyList<string> programArguments, bool usedWrapper) = BuildProcessCommand(
             javaExecutable, arguments, options.WrapperCommand, options.LogCallback);
@@ -452,11 +478,12 @@ public class GameLaunch
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
+            LegacyNativePath.TryDeleteAlias(nativeTemporaryAlias);
             throw new MinecraftLaunchException("Java 进程未能启动：" + e.Message, e);
         }
 
         MinecraftLaunchResult result = new(process, profile.Id, options.Account!.Username, requiredJavaMajorVersion,
-            nativeDirectory);
+            nativeDirectory, nativeTemporaryAlias);
         // 先接上输出管道与退出监视，再去识别真实游戏进程：包装命令下的假 Java/极快失败进程可能在识别期间就退出，
         // 若等识别完再挂事件就会丢输出。
         result.AttachOutput(options.GameOutputCallback);
@@ -1013,6 +1040,7 @@ public sealed class MinecraftLaunchResult
     }
 
     private readonly Process _rootProcess;
+    private readonly string? _nativeTemporaryAlias;
     private volatile bool _stoppedManually;
 
     internal MinecraftLaunchResult(
@@ -1020,8 +1048,9 @@ public sealed class MinecraftLaunchResult
         string versionId,
         string username,
         int? requiredJavaMajorVersion,
-        string nativeDirectory)
-        : this(process, process, versionId, username, requiredJavaMajorVersion, nativeDirectory)
+        string nativeDirectory,
+        string? nativeTemporaryAlias = null)
+        : this(process, process, versionId, username, requiredJavaMajorVersion, nativeDirectory, nativeTemporaryAlias)
     {
     }
 
@@ -1031,8 +1060,10 @@ public sealed class MinecraftLaunchResult
         string versionId,
         string username,
         int? requiredJavaMajorVersion,
-        string nativeDirectory)
+        string nativeDirectory,
+        string? nativeTemporaryAlias = null)
     {
+        _nativeTemporaryAlias = nativeTemporaryAlias;
         _rootProcess = rootProcess;
         Process = gameProcess;
         VersionId = versionId;
@@ -1193,6 +1224,8 @@ public sealed class MinecraftLaunchResult
             }
             finally
             {
+                // 只清理本次启动的 /tmp ASCII 别名；真实 native 缓存继续复用。
+                LegacyNativePath.TryDeleteAlias(_nativeTemporaryAlias);
                 // native 目录是跨启动复用的缓存（见 LibraryResolver.ExtractNativesAsync），
                 // 退出时不再删除，否则每次启动都要重解压一遍。
                 try
@@ -1272,9 +1305,13 @@ public sealed class MinecraftArgumentBuilder
         string? gameDirectory = null,
         string? gameAssetsDirectory = null,
         LaunchJvmRuntimeInfo? jvmRuntime = null,
-        string? log4jConfigurationPath = null)
+        string? log4jConfigurationPath = null,
+        string? nativeDirectoryArgument = null)
     {
         string minecraftDirectory = Path.GetFullPath(options.MinecraftDirectory);
+        string nativePlaceholderValue = string.IsNullOrEmpty(nativeDirectoryArgument)
+            ? nativeDirectory
+            : nativeDirectoryArgument;
         // 与 LaunchAsync 同一套默认目录：版本隔离开启时是 versions/<id>，不是共享根目录。
         // 以前直接 Build 时 game_directory 会落到根目录，与 LaunchAsync 实际使用的目录不一致。
         string resolvedGameDirectory = !string.IsNullOrWhiteSpace(gameDirectory)
@@ -1352,7 +1389,7 @@ public sealed class MinecraftArgumentBuilder
             ["user_properties"] = "{}",
             ["profile_properties"] = "{}",
             ["game_assets"] = resolvedGameAssetsDirectory,
-            ["natives_directory"] = nativeDirectory,
+            ["natives_directory"] = nativePlaceholderValue,
             ["launcher_name"] = options.LauncherName,
             ["launcher_version"] = options.LauncherVersion,
             ["classpath"] = classpathValue,
@@ -1449,7 +1486,7 @@ public sealed class MinecraftArgumentBuilder
             // 旧版（没有 arguments.jvm）等价于 HMCL Arguments.DEFAULT_JVM_ARGUMENTS；
             // 以前只加了 java.library.path，缺 Windows 转储路径 / Windows 10 兼容属性 / 启动器品牌。
             // 必须放在用户参数前面：-D 同名属性后者生效，不能反过来覆盖用户显式设置。
-            AppendLegacyDefaultJvmArguments(result, userJvmArguments, nativeDirectory, options);
+            AppendLegacyDefaultJvmArguments(result, userJvmArguments, nativePlaceholderValue, options);
         }
 
         result.AddRange(userJvmArguments);
