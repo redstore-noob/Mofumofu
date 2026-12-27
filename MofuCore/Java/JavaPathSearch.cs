@@ -52,7 +52,23 @@ public class JavaPathSearch
             return null;
         }
 
-        return BuildRuntime(fullPath, output);
+        JavaRuntime runtime = BuildRuntime(fullPath, output);
+        if (runtime.Architecture.Length == 0)
+        {
+            // Java 8 的 32 位 Client VM 在 -version 里只写 "Client VM"，看不出位数。
+            // 仅在这种情况下再读一次 JVM 属性；其他运行时保持一次探测，不让旧 Java 因额外开关退化。
+            string? properties = await RunJavaVersionAsync(fullPath, cancellationToken, includeProperties: true).ConfigureAwait(false);
+            if (properties is not null)
+            {
+                string architecture = DetectArchitecture(properties);
+                if (architecture.Length > 0)
+                {
+                    runtime.Architecture = architecture;
+                }
+            }
+        }
+
+        return runtime;
     }
 
     public static JavaRuntime? Detect(string javaExecutable)
@@ -617,12 +633,12 @@ public class JavaPathSearch
                 : match.Groups["plain"].Value) ?? string.Empty);
     }
 
-    private static async Task<string?> RunJavaVersionAsync(string javaExecutable, CancellationToken cancellationToken)
+    private static async Task<string?> RunJavaVersionAsync(string javaExecutable, CancellationToken cancellationToken, bool includeProperties = false)
     {
         ProcessStartInfo startInfo = new()
         {
             FileName = javaExecutable,
-            Arguments = "-version",
+            Arguments = includeProperties ? "-XshowSettings:properties -version" : "-version",
             RedirectStandardError = true,
             RedirectStandardOutput = true,
             UseShellExecute = false,
@@ -805,9 +821,22 @@ public class JavaPathSearch
             : JavaVendor.Unknown;
     }
 
-    private static string DetectArchitecture(string output)
+    internal static string DetectArchitecture(string output)
     {
         string text = output.ToLowerInvariant();
+        // -XshowSettings:properties 输出 sun.arch.data.model = 32/64；os.arch 在 32 位 ARM 上可能是 arm。
+        Match dataModel = Regex.Match(text, @"(?m)^\s*sun\.arch\.data\.model\s*=\s*(32|64)\s*$");
+        if (dataModel.Success)
+        {
+            if (dataModel.Groups[1].Value == "32")
+            {
+                return "x86";
+            }
+            if (!text.Contains("aarch64", StringComparison.Ordinal) && !text.Contains("arm64", StringComparison.Ordinal))
+            {
+                return "x64";
+            }
+        }
         if (text.Contains("aarch64", StringComparison.Ordinal) || text.Contains("arm64", StringComparison.Ordinal))
         {
             return "aarch64";

@@ -1087,6 +1087,7 @@ internal static class LaunchRequestResolver
             JavaRuntimeDirectory = JavaDownload.GetRuntimeDirectory(minecraftDirectory),
             MinimumMemoryMb = memory.MinimumMb,
             MaximumMemoryMb = memory.MaximumMb,
+            AutomaticMemory = memory.Automatic,
             WindowWidth = settings.WindowWidth,
             WindowHeight = settings.WindowHeight,
             ProcessPriority = settings.ProcessPriority,

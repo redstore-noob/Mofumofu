@@ -10,6 +10,10 @@ public static class MemoryAllocation
     public const int DefaultMaximumMb = 4096;
     public const int MaximumMb = 1048576;
 
+    /// <summary>32 位 JVM 的自动堆上下限；手动选择的堆内存不在这里擅自改写。</summary>
+    public const int Minimum32BitAutomaticMb = 256;
+    public const int Maximum32BitAutomaticMb = 768;
+
     public static int NormalizeMaximum(int value) => Math.Clamp(value, MinimumMb, MaximumMb);
 
     public static MemoryAllocationResult Resolve(GlobalLaunchSettings global, InstanceJavaConfig? instance = null,
@@ -64,6 +68,23 @@ public static class MemoryAllocation
         {
             RecommendedMb = NormalizeMaximum(recommended),
         };
+    }
+
+    /// <summary>
+    /// 实际选中的 Java 已明确识别为 32 位时，把自动模式的堆限制在 JVM 可寻址范围内。
+    /// 必须在选好运行时（探测版本、位数）之后、生成 JVM 参数之前调用；架构未知或 64 位时保持原值。
+    /// </summary>
+    public static void ApplyRuntimeLimits(MinecraftLaunchOptions options, LaunchJvmRuntimeInfo? runtime)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (!options.AutomaticMemory || runtime is not { Is32Bit: true })
+        {
+            return;
+        }
+
+        int maximum = Math.Clamp(options.MaximumMemoryMb, Minimum32BitAutomaticMb, Maximum32BitAutomaticMb);
+        options.MaximumMemoryMb = maximum;
+        options.MinimumMemoryMb = Math.Min(options.MinimumMemoryMb, Math.Min(Minimum32BitAutomaticMb, maximum));
     }
 
     public static int SliderMaximum(long totalMb, int configuredMb) =>

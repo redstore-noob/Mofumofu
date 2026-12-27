@@ -130,6 +130,61 @@ public sealed class MemoryAllocationTests
         Assert.Equal(6144, result.MaximumMb);
     }
 
+    [Theory]
+    [InlineData(1024, 4096)]
+    [InlineData(1024, 12288)]
+    public void Automatic_memory_is_capped_for_a_detected_32_bit_runtime(int minimum, int maximum)
+    {
+        var options = new MinecraftLaunchOptions
+        {
+            AutomaticMemory = true,
+            MinimumMemoryMb = minimum,
+            MaximumMemoryMb = maximum,
+        };
+        var runtime = new LaunchJvmRuntimeInfo("1.8.0_402", 8, "x86", 16384);
+
+        MemoryAllocation.ApplyRuntimeLimits(options, runtime);
+
+        Assert.Equal(MemoryAllocation.Minimum32BitAutomaticMb, options.MinimumMemoryMb);
+        Assert.Equal(MemoryAllocation.Maximum32BitAutomaticMb, options.MaximumMemoryMb);
+        Assert.True(options.MinimumMemoryMb <= options.MaximumMemoryMb);
+    }
+
+    [Theory]
+    [InlineData("x64")]
+    [InlineData("aarch64")]
+    [InlineData("")]
+    public void Automatic_memory_is_unchanged_when_runtime_is_not_known_32_bit(string architecture)
+    {
+        var options = new MinecraftLaunchOptions
+        {
+            AutomaticMemory = true,
+            MinimumMemoryMb = 1024,
+            MaximumMemoryMb = 5120,
+        };
+
+        MemoryAllocation.ApplyRuntimeLimits(options, new LaunchJvmRuntimeInfo("21.0.5", 21, architecture, 16384));
+
+        Assert.Equal(1024, options.MinimumMemoryMb);
+        Assert.Equal(5120, options.MaximumMemoryMb);
+    }
+
+    [Fact]
+    public void Manual_memory_is_preserved_even_when_runtime_is_32_bit()
+    {
+        var options = new MinecraftLaunchOptions
+        {
+            AutomaticMemory = false,
+            MinimumMemoryMb = 1024,
+            MaximumMemoryMb = 2048,
+        };
+
+        MemoryAllocation.ApplyRuntimeLimits(options, new LaunchJvmRuntimeInfo("1.8.0_402", 8, "x86", 16384));
+
+        Assert.Equal(1024, options.MinimumMemoryMb);
+        Assert.Equal(2048, options.MaximumMemoryMb);
+    }
+
     [Fact]
     public void SliderMaximum_never_drops_below_the_configured_value()
     {

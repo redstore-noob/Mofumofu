@@ -196,6 +196,9 @@ public class GameLaunch
                 // 实际选中的 Java 的版本/位数/物理内存用于分档 JVM 调优；探测失败不阻塞启动。
                 LaunchJvmRuntimeInfo jvmRuntime = await LaunchJvmRuntimeInfo.DetectAsync(
                     javaExecutable, requiredJavaMajorVersion, cancellationToken).ConfigureAwait(false);
+                // 自动内存按实际选中的 JVM 收口：32 位运行时的地址空间容不下桌面默认的 4 GiB 堆。
+                // 手动值保持不变，且必须在下面的参数装配和分档 JVM 调优之前应用。
+                MemoryAllocation.ApplyRuntimeLimits(options, jvmRuntime);
 
                 // 1.7+ 使用启动器内嵌的 log4j2 配置（写到实例目录），不再信任版本 JSON 里的
                 // logging.client.argument，同时保留 4 个安全 -D 属性兜底。
@@ -931,6 +934,8 @@ public sealed class MinecraftLaunchOptions
 
     public int MinimumMemoryMb { get; set; } = MemoryAllocation.MinimumMb;
     public int MaximumMemoryMb { get; set; } = 4096;
+    /// <summary>上下限由 <see cref="MemoryAllocation"/> 自动计算；仅此模式会在探测到 32 位 JVM 时收口。</summary>
+    public bool AutomaticMemory { get; set; }
     public int WindowWidth { get; set; }
     public int WindowHeight { get; set; }
     public string LauncherName { get; set; } = "Mofumofu";
