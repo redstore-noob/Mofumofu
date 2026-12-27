@@ -148,7 +148,8 @@ public static class JavaCompatibility
             return null;
         }
 
-        if (string.Equals(profile.MainClass?.Trim(), LaunchWrapperMainClass, StringComparison.Ordinal))
+        if (string.Equals(profile.MainClass?.Trim(), LaunchWrapperMainClass, StringComparison.Ordinal) &&
+            (!TryParseGameVersion(ExtractGameVersion(profile), out GameVersion launchWrapperGame) || launchWrapperGame <= new GameVersion(1, 12, 999)))
         {
             return 8;
         }

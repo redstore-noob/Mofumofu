@@ -433,6 +433,7 @@ public static class FastDownloader
         var tasks = new Task[actualSegments];
         ByteBudget? budget = maxBytes > 0 ? new ByteBudget(maxBytes) : null;
 
+        using CancellationTokenSource segmentsCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
             for (var i = 0; i < actualSegments; i++)
@@ -442,15 +443,24 @@ public static class FastDownloader
                 string partPath = targetPath + $".part{i}";
                 partPaths[i] = partPath;
 
-                int index = i;
-                tasks[i] = DownloadRangeAsync(url, targetPath, partPath, start, end, onBytes, cancellationToken, pauseGate, budget, guardRedirects);
+                tasks[i] = DownloadRangeAsync(url, targetPath, partPath, start, end, onBytes, segmentsCts.Token, pauseGate, budget, guardRedirects);
             }
 
             await Task.WhenAll(tasks).ConfigureAwait(false);
         }
         catch (RangeNotSupportedException)
         {
-            // 服务器不支持 Range：分片没有意义，整份丢掉改走单连接
+            segmentsCts.Cancel();
+            try { await Task.WhenAll(tasks).ConfigureAwait(false); } catch { }
+            foreach (string path in partPaths) DeleteFile(path);
+            return false;
+        }
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested &&
+                                  (e is SegmentStalledException or HttpRequestException or OperationCanceledException))
+        {
+            // 单个分片停滞/断连时取消其余分片并等它们退出，随后回退到单连接下载，不反复重试坏分段。
+            segmentsCts.Cancel();
+            try { await Task.WhenAll(tasks).ConfigureAwait(false); } catch { }
             foreach (string path in partPaths) DeleteFile(path);
             return false;
         }
@@ -488,6 +498,8 @@ public static class FastDownloader
             throw;
         }
     }
+
+    private sealed class SegmentStalledException : Exception;
 
     private static async Task DownloadRangeAsync(
         string url,
@@ -565,13 +577,23 @@ public static class FastDownloader
 
         byte[] buffer = new byte[BufferSize];
         long written = existing;
+        using CancellationTokenSource readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         while (true)
         {
             await WaitIfPausedAsync(pauseGate, cancellationToken).ConfigureAwait(false);
             int chunkSize = DownloadSpeedLimiter.PermitReadSize(buffer.Length);
             await DownloadSpeedLimiter.AcquireAsync(chunkSize, cancellationToken).ConfigureAwait(false);
 
-            int read = await source.ReadAsync(buffer.AsMemory(0, chunkSize), cancellationToken).ConfigureAwait(false);
+            int read;
+            readCts.CancelAfter(IdleTimeoutForTests ?? DefaultIdleTimeout);
+            try
+            {
+                read = await source.ReadAsync(buffer.AsMemory(0, chunkSize), readCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new SegmentStalledException();
+            }
             if (read <= 0) break;
 
             written += read;

@@ -30,11 +30,23 @@ internal static class InstallerIntegrity
                     ForgeDownload.InstallerUrl(loader, mc),
                 ];
             case ModLoaderKind.NeoForge:
-                return
+            {
+                string neoName = $"neoforge-{Uri.EscapeDataString(loader)}-installer.jar";
+                string neoPath = $"net/neoforged/neoforge/{Uri.EscapeDataString(loader)}/{neoName}";
+                List<string> urls =
                 [
-                    $"https://maven.neoforged.net/releases/net/neoforged/neoforge/{Uri.EscapeDataString(loader)}/neoforge-{Uri.EscapeDataString(loader)}-installer.jar",
-                    $"https://maven.neoforged.net/releases/net/neoforged/forge/{Uri.EscapeDataString(mc + "-" + loader)}/forge-{Uri.EscapeDataString(mc + "-" + loader)}-installer.jar",
+                    $"https://maven.neoforged.net/releases/{neoPath}",
+                    $"https://neoforged.forgecdn.net/releases/{neoPath}",
                 ];
+                if (string.Equals(mc, "1.20.1", StringComparison.OrdinalIgnoreCase))
+                {
+                    string legacyName = $"forge-{Uri.EscapeDataString(mc + "-" + loader)}-installer.jar";
+                    string legacyPath = $"net/neoforged/forge/{Uri.EscapeDataString(mc + "-" + loader)}/{legacyName}";
+                    urls.Add($"https://maven.neoforged.net/releases/{legacyPath}");
+                    urls.Add($"https://neoforged.forgecdn.net/releases/{legacyPath}");
+                }
+                return urls;
+            }
             case ModLoaderKind.Cleanroom:
                 return
                 [
@@ -276,7 +288,8 @@ internal static class InstallerPackageValidator
                         throw new InvalidOperationException(
                             $"{display} 安装器内容校验失败：processors 中存在缺少 jar 声明的处理器。");
                     }
-                    if (FindEntry(archive, jar) is null && FindEntry(archive, "maven/" + jar) is null)
+                    // Maven 坐标形式的处理器由安装器从仓库解析，不要求内嵌于安装器。
+                    if (!IsMavenCoordinate(jar) && FindEntry(archive, jar) is null && FindEntry(archive, "maven/" + jar) is null)
                     {
                         throw new InvalidOperationException(
                             $"{display} 安装器内容校验失败：安装器缺少处理器 {jar}。");
@@ -320,7 +333,12 @@ internal static class InstallerPackageValidator
         }
         else
         {
-            versionOk = profileVersion.Contains(loader, StringComparison.OrdinalIgnoreCase);
+            string bareLoader = loader.Trim();
+            if (!string.IsNullOrWhiteSpace(mc) && bareLoader.StartsWith(mc + "-", StringComparison.OrdinalIgnoreCase))
+            {
+                bareLoader = bareLoader[(mc.Length + 1)..];
+            }
+            versionOk = bareLoader.Length > 0 && profileVersion.Contains(bareLoader, StringComparison.OrdinalIgnoreCase);
         }
 
         if (lenient)
@@ -404,6 +422,18 @@ internal static class InstallerPackageValidator
         }
     }
 
+    private static bool IsMavenCoordinate(string value)
+    {
+        string[] parts = value.Split(':');
+        if (parts.Length is not (3 or 4)) return false;
+        foreach (string part in parts)
+        {
+            if (string.IsNullOrWhiteSpace(part) || part.Any(char.IsWhiteSpace)) return false;
+            if (part.Contains('/') || part.Contains('\\')) return false;
+        }
+        return true;
+    }
+
     private static ZipArchiveEntry? FindEntry(ZipArchive archive, string name)
     {
         string trimmed = name.Trim().TrimStart('/', '\\').Replace('\\', '/');
@@ -451,6 +481,309 @@ internal static class InstallerPackageValidator
             }
         }
         return ~crc;
+    }
+}
+
+/// <summary>
+/// 在运行官方 Java 安装器前预取运行库与 processor classpath，避免安装器内部 Java 下载器只走单一 Maven/镜像而失败。
+/// 内嵌 maven/ 库优先提取；其余依赖使用启动器的哈希校验、候选源与断点续传下载器。
+/// </summary>
+internal static class InstallerLibraryPreparer
+{
+    private const string BmclMavenRoot = "https://bmclapi2.bangbang93.com/maven/";
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    private sealed record LibraryWorkItem(
+        string RelativePath,
+        string TargetPath,
+        string? Sha1,
+        long Size,
+        List<string> Urls);
+
+    internal static async Task<int> PrepareAsync(
+        string installerPath,
+        string gameDirectory,
+        IProgress<ModLoaderInstallProgress>? progress,
+        PauseGate? pauseGate,
+        CancellationToken cancellationToken,
+        string? sharedGameDirectory = null)
+    {
+        if (!File.Exists(installerPath)) return 0;
+        using ZipArchive archive = ZipFile.OpenRead(installerPath);
+        ZipArchiveEntry? profileEntry = FindEntry(archive, "install_profile.json");
+        if (profileEntry is null) return 0;
+        JsonObject? profile = JsonNode.Parse(await ReadEntryTextAsync(profileEntry, cancellationToken).ConfigureAwait(false)) as JsonObject;
+        if (profile is null) return 0;
+
+        string librariesRoot = Path.GetFullPath(Path.Combine(gameDirectory, "libraries"));
+        var items = new Dictionary<string, LibraryWorkItem>(StringComparer.OrdinalIgnoreCase);
+
+        void AddLibraryPlan(LibraryDownloadPlan plan)
+        {
+            if (string.IsNullOrWhiteSpace(plan.RelativePath)) return;
+            string relative = NormalizeRelative(plan.RelativePath);
+            string target = ResolveUnderRoot(librariesRoot, relative);
+            if (!items.TryGetValue(target, out LibraryWorkItem? item))
+            {
+                item = new LibraryWorkItem(relative, target, plan.Sha1, plan.Size, new List<string>());
+                items[target] = item;
+            }
+            if (string.IsNullOrWhiteSpace(item.Sha1) && !string.IsNullOrWhiteSpace(plan.Sha1))
+            {
+                item = item with { Sha1 = plan.Sha1, Size = plan.Size };
+                items[target] = item;
+            }
+            AddUrls(item, plan.Url, relative);
+        }
+
+        void CollectLibraries(JsonNode? node, bool onlyExplicitArtifacts = false)
+        {
+            if (node is not JsonArray array || array.Count == 0) return;
+            List<MinecraftLibrary>? libraries = JsonSerializer.Deserialize<List<MinecraftLibrary>>(array.ToJsonString(), JsonOptions);
+            if (libraries is null) return;
+            if (onlyExplicitArtifacts)
+            {
+                libraries = libraries.Where(library => library.Downloads?.Artifact is not null ||
+                    library.Downloads?.Classifiers is { Count: > 0 } || !string.IsNullOrWhiteSpace(library.Url)).ToList();
+            }
+            foreach (LibraryDownloadPlan plan in new LibraryResolver().ResolveDownloads(libraries, MinecraftRuleEvaluator.DefaultFeatures()))
+            {
+                AddLibraryPlan(plan);
+            }
+            // Forge/Cleanroom 安装器会检查所有已声明的 native classifier，不只当前 OS 的那一个。
+            foreach (MinecraftLibrary library in libraries)
+            {
+                if (library.Downloads is not { Classifiers: { Count: > 0 } classifiers }) continue;
+                foreach (MinecraftDownloadInfo native in classifiers.Values)
+                {
+                    if (native is { Path.Length: > 0 })
+                    {
+                        AddLibraryPlan(new LibraryDownloadPlan(native.Path, native.Url, native.Sha1, native.Size, true, "安装器分类库"));
+                    }
+                }
+            }
+        }
+
+        CollectLibraries(profile["libraries"]);
+        if (profile["versionInfo"] is JsonObject rootVersionInfo)
+            CollectLibraries(rootVersionInfo["libraries"], onlyExplicitArtifacts: true);
+        if (profile["install"] is JsonObject legacyInstall && legacyInstall["versionInfo"] is JsonObject nestedVersionInfo)
+            CollectLibraries(nestedVersionInfo["libraries"], onlyExplicitArtifacts: true);
+        string? versionJsonName = profile["json"] is JsonValue value && value.TryGetValue(out string? jsonName) ? jsonName : null;
+        if (!string.IsNullOrWhiteSpace(versionJsonName) && FindEntry(archive, versionJsonName) is { } versionEntry)
+        {
+            JsonObject? versionJson = JsonNode.Parse(await ReadEntryTextAsync(versionEntry, cancellationToken).ConfigureAwait(false)) as JsonObject;
+            CollectLibraries(versionJson?["libraries"], onlyExplicitArtifacts: true);
+        }
+
+        if (profile["processors"] is JsonArray processors)
+        {
+            foreach (JsonNode? processorNode in processors)
+            {
+                if (processorNode is not JsonObject processor) continue;
+                AddCoordinate(GetString(processor, "jar"));
+                if (processor["classpath"] is JsonArray classpath)
+                {
+                    foreach (JsonNode? node in classpath)
+                    {
+                        if (node is JsonValue text && text.TryGetValue(out string? coordinate)) AddCoordinate(coordinate);
+                    }
+                }
+            }
+        }
+
+        void AddCoordinate(string? rawCoordinate)
+        {
+            if (string.IsNullOrWhiteSpace(rawCoordinate)) return;
+            string value = rawCoordinate.Trim().TrimStart('[').TrimEnd(']');
+            string extension = "jar";
+            int at = value.IndexOf('@');
+            if (at >= 0)
+            {
+                string declaredExtension = value[(at + 1)..];
+                if (!IsSafeMavenToken(declaredExtension)) return;
+                extension = declaredExtension;
+                value = value[..at];
+            }
+            string[] parts = value.Split(':');
+            if (parts.Length is not (3 or 4)) return;
+            if (parts.Take(3).Any(part => !IsSafeMavenToken(part))) return;
+            string? classifier = parts.Length == 4 ? parts[3] : null;
+            if (classifier is not null && !IsSafeMavenToken(classifier)) return;
+
+            string suffix = (classifier is null ? string.Empty : "-" + classifier) + "." + extension;
+            string relative = parts[0].Replace('.', '/') + "/" + parts[1] + "/" + parts[2] + "/" + parts[1] + "-" + parts[2] + suffix;
+            AddLibraryPlan(new LibraryDownloadPlan(relative, RepositoryForGroup(parts[0]) + relative, null, 0, false, "处理器依赖"));
+        }
+
+        var embedded = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            string name = entry.FullName.Replace('\\', '/').TrimStart('/');
+            if (name.StartsWith("maven/", StringComparison.OrdinalIgnoreCase) && name.Length > 6)
+            {
+                embedded[NormalizeRelative(name[6..])] = entry;
+            }
+        }
+
+        int prepared = 0;
+        string? sharedLibrariesRoot = string.IsNullOrWhiteSpace(sharedGameDirectory)
+            ? null
+            : Path.GetFullPath(Path.Combine(sharedGameDirectory, "libraries"));
+        foreach (LibraryWorkItem item in items.Values.ToArray())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (sharedLibrariesRoot is not null && !File.Exists(item.TargetPath))
+            {
+                string sharedFile = ResolveUnderRoot(sharedLibrariesRoot, item.RelativePath);
+                if (await IsValidAsync(sharedFile, item.Sha1, item.Size, cancellationToken).ConfigureAwait(false))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(item.TargetPath)!);
+                    File.Copy(sharedFile, item.TargetPath, true);
+                    prepared++;
+                }
+            }
+        }
+
+        foreach (LibraryWorkItem item in items.Values.ToArray())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (await IsValidAsync(item.TargetPath, item.Sha1, item.Size, cancellationToken).ConfigureAwait(false)) continue;
+            if (embedded.TryGetValue(NormalizeRelative(item.RelativePath), out ZipArchiveEntry? entry))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(item.TargetPath)!);
+                string temporary = item.TargetPath + ".mofu-prepare";
+                try
+                {
+                    await using (Stream source = entry.Open())
+                    await using (FileStream output = new(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        await source.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
+                    }
+                    if (await IsValidAsync(temporary, item.Sha1, item.Size, cancellationToken).ConfigureAwait(false))
+                    {
+                        File.Move(temporary, item.TargetPath, true);
+                        prepared++;
+                        continue;
+                    }
+                    File.Delete(temporary);
+                }
+                finally
+                {
+                    if (File.Exists(temporary)) File.Delete(temporary);
+                }
+            }
+        }
+
+        var pending = new List<LibraryWorkItem>();
+        foreach (LibraryWorkItem item in items.Values)
+        {
+            if (!await IsValidAsync(item.TargetPath, item.Sha1, item.Size, cancellationToken).ConfigureAwait(false)) pending.Add(item);
+        }
+
+        int maxUrls = pending.Count == 0 ? 0 : pending.Max(item => item.Urls.Count);
+        for (int round = 0; round < maxUrls && pending.Count > 0; round++)
+        {
+            List<LibraryWorkItem> batch = pending.Where(item => item.Urls.Count > round).ToList();
+            if (batch.Count == 0) break;
+            ModLoaderInstaller.Report(progress, 63, "预取安装器依赖", $"正在准备 {batch.Count} 个安装器运行库与处理器依赖…");
+            List<MinecraftSmallFileJob> jobs = batch
+                .Select(item => new MinecraftSmallFileJob(Path.GetFileName(item.TargetPath), item.Urls[round], item.TargetPath, item.Sha1, null, item.Size))
+                .ToList();
+            Exception?[] errors = await MinecraftDownload.DownloadSmallFilesAsync(
+                jobs, Math.Min(12, jobs.Count), null, cancellationToken, pauseGate).ConfigureAwait(false);
+
+            var next = new List<LibraryWorkItem>();
+            for (int i = 0; i < batch.Count; i++)
+            {
+                LibraryWorkItem item = batch[i];
+                if (errors[i] is null && await IsValidAsync(item.TargetPath, item.Sha1, item.Size, cancellationToken).ConfigureAwait(false))
+                {
+                    prepared++;
+                }
+                else
+                {
+                    next.Add(item);
+                }
+            }
+            pending = next;
+        }
+
+        if (pending.Count > 0)
+        {
+            string names = string.Join("、", pending.Take(5).Select(item => item.RelativePath));
+            throw new InvalidOperationException($"{pending.Count} 个安装器依赖无法通过可用下载源获取：{names}");
+        }
+        return prepared;
+    }
+
+    private static void AddUrls(LibraryWorkItem item, string? primaryUrl, string relative)
+    {
+        void Add(string? url)
+        {
+            if (string.IsNullOrWhiteSpace(url) || !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return;
+            if (!item.Urls.Contains(url, StringComparer.OrdinalIgnoreCase)) item.Urls.Add(url);
+        }
+
+        string? bmclUrl = DownloadSourceProvider.FallbackDisabled ? null : BmclMavenRoot + relative.Replace('\\', '/');
+        if (!string.IsNullOrWhiteSpace(primaryUrl) &&
+            DownloadSourceProvider.TryGetMavenCentralEquivalent(primaryUrl, relative, out string centralUrl))
+        {
+            Add(centralUrl);
+            Add(bmclUrl);
+        }
+        Add(primaryUrl);
+        Add(bmclUrl);
+    }
+
+    private static string RepositoryForGroup(string group)
+    {
+        if (group.StartsWith("net.neoforged", StringComparison.Ordinal)) return "https://maven.neoforged.net/releases/";
+        if (group.StartsWith("net.minecraftforge", StringComparison.Ordinal) || group.StartsWith("cpw.mods", StringComparison.Ordinal))
+            return "https://maven.minecraftforge.net/";
+        if (group.StartsWith("net.fabricmc", StringComparison.Ordinal)) return "https://maven.fabricmc.net/";
+        if (group.StartsWith("org.quiltmc", StringComparison.Ordinal)) return "https://maven.quiltmc.org/repository/release/";
+        return "https://repo1.maven.org/maven2/";
+    }
+
+    private static bool IsSafeMavenToken(string token)
+        => !string.IsNullOrWhiteSpace(token) && token.All(c => char.IsLetterOrDigit(c) || c is '.' or '_' or '-' or '+');
+
+    private static string NormalizeRelative(string path) => path.Replace('\\', '/').TrimStart('/');
+
+    private static string ResolveUnderRoot(string root, string relative)
+    {
+        string target = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
+        if (!target.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("安装器依赖路径超出 libraries 目录：" + relative);
+        }
+        return target;
+    }
+
+    private static async Task<bool> IsValidAsync(string path, string? sha1, long size, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(path)) return false;
+        if (MinecraftFileHash.IsSha1(sha1))
+            return await MinecraftFileHash.MatchesSha1Async(path, sha1, cancellationToken).ConfigureAwait(false);
+        long length = new FileInfo(path).Length;
+        return size > 0 ? length == size : length > 0;
+    }
+
+    private static ZipArchiveEntry? FindEntry(ZipArchive archive, string name)
+    {
+        string wanted = NormalizeRelative(name);
+        return archive.Entries.FirstOrDefault(entry => NormalizeRelative(entry.FullName) == wanted);
+    }
+
+    private static string? GetString(JsonObject obj, string property)
+        => obj[property] is JsonValue value && value.TryGetValue(out string? text) ? text : null;
+
+    private static async Task<string> ReadEntryTextAsync(ZipArchiveEntry entry, CancellationToken cancellationToken)
+    {
+        using Stream stream = entry.Open();
+        using StreamReader reader = new(stream, Encoding.UTF8, true);
+        return await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
     }
 }
 

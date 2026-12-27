@@ -208,6 +208,13 @@ public static class DownloadSourceProvider
         }
 
         Add(Resolve(officialUrl));
+        if (TryGetMavenCentralEquivalent(officialUrl, null, out string centralUrl))
+        {
+            Add(centralUrl);
+            string centralRelative = officialUrl["https://maven.minecraftforge.net/".Length..];
+            Add(ApiEndpoints.TencentMavenMirror + "/" + centralRelative);
+            Add(ApiEndpoints.AliyunMavenMirror + "/" + centralRelative);
+        }
         Add(ResolveFallback(officialUrl));
 
         // 内置互备：即使主源与用户回退源都不可用（或用户把回退源设成了另一个自定义源），
@@ -217,6 +224,16 @@ public static class DownloadSourceProvider
             Add(officialUrl);
             Add(ReplaceBaseUrl(officialUrl, DownloadSources.Bmcl));
             Add(ReplaceBaseUrl(officialUrl, DownloadSources.Official));
+            const string neoForgePrefix = "https://maven.neoforged.net/";
+            if (officialUrl.StartsWith(neoForgePrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                Add("https://neoforged.forgecdn.net/" + officialUrl[neoForgePrefix.Length..]);
+            }
+            const string cleanroomRepoPrefix = "https://repo.cleanroommc.com/releases/";
+            if (officialUrl.StartsWith(cleanroomRepoPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                Add("https://maven.cleanroommc.com/" + officialUrl[cleanroomRepoPrefix.Length..]);
+            }
             // 地址本身已是 BMCLAPI 镜像时（例如从 BMCLAPI 清单里拿到的版本 JSON / 资源索引地址），补齐回官方地址。
             foreach (string counterpart in GetOfficialCounterparts(officialUrl)) Add(counterpart);
         }
@@ -270,6 +287,8 @@ public static class DownloadSourceProvider
                 yield return "https://maven.fabricmc.net/" + relative;
             else if (relative.StartsWith("org/quiltmc/", StringComparison.OrdinalIgnoreCase))
                 yield return "https://maven.quiltmc.org/repository/release/" + relative;
+            else if (relative.StartsWith("com/mumfrey/", StringComparison.OrdinalIgnoreCase))
+                yield return "https://dl.liteloader.com/repo/" + relative;
             else
                 yield return "https://libraries.minecraft.net/" + relative;
             yield break;
@@ -322,17 +341,27 @@ public static class DownloadSourceProvider
         List<string> errors = [];
         foreach (string url in candidates)
         {
-            try
+            for (int attempt = 0; attempt < 3; attempt++)
             {
-                return await GetBytesOnceAsync(url, attemptTimeout, cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception e)
-            {
-                errors.Add($"{url}: {e.Message}");
+                try
+                {
+                    return await GetBytesOnceAsync(url, attemptTimeout, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception e)
+                {
+                    bool transient = e is OperationCanceledException ||
+                        (e is HttpRequestException httpError && !httpError.StatusCode.HasValue);
+                    if (!transient || attempt == 2)
+                    {
+                        errors.Add($"{url}: {e.Message}");
+                        break;
+                    }
+                    await Task.Delay(TimeSpan.FromMilliseconds(200 * (attempt + 1)), cancellationToken).ConfigureAwait(false);
+                }
             }
         }
 
@@ -354,11 +383,24 @@ public static class DownloadSourceProvider
 
     private static async Task<byte[]> GetBytesOnceAsync(string url, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(timeout);
-        using HttpResponseMessage response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token).ConfigureAwait(false);
+        using CancellationTokenSource headerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        headerCts.CancelAfter(timeout);
+        using HttpResponseMessage response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, headerCts.Token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsByteArrayAsync(timeoutCts.Token).ConfigureAwait(false);
+
+        // 对齐 HMCL socket readTimeout：限制两次数据到达之间的空闲时间，而不是持续下载数据的总时长。
+        await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using MemoryStream buffer = new();
+        byte[] chunk = new byte[64 * 1024];
+        while (true)
+        {
+            using CancellationTokenSource readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            readCts.CancelAfter(timeout);
+            int read = await stream.ReadAsync(chunk, readCts.Token).ConfigureAwait(false);
+            if (read <= 0) break;
+            buffer.Write(chunk, 0, read);
+        }
+        return buffer.ToArray();
     }
 
     public static async Task<int> MeasureLatencyAsync(DownloadSource source, CancellationToken cancellationToken = default)
@@ -455,6 +497,11 @@ public static class DownloadSourceProvider
         AddEndpoint(ApiEndpoints.NeoForgeMaven);
         AddEndpoint(ApiEndpoints.LegacyFabricMeta);
         AddEndpoint(ApiEndpoints.LegacyFabricMaven);
+        AddEndpoint("https://dl.liteloader.com");
+        AddEndpoint("https://repo.mumfrey.com");
+        AddEndpoint("https://repo.cleanroommc.com");
+        AddEndpoint("https://maven.cleanroommc.com");
+        AddEndpoint("https://maven.arcseekers.com");
         AddEndpoint(ApiEndpoints.BmclApi);
         AddEndpoint(ApiEndpoints.MavenCentral);
         AddEndpoint(ApiEndpoints.MavenCentralApache);
@@ -482,6 +529,18 @@ public static class DownloadSourceProvider
         if (lower.Contains("resources.download.minecraft.net", StringComparison.Ordinal))
         {
             return rawUrl.Replace("https://resources.download.minecraft.net", target.Resources, StringComparison.Ordinal);
+        }
+        if (lower.Contains("dl.liteloader.com/versions/", StringComparison.Ordinal))
+        {
+            return ReplaceRepositoryRoot(rawUrl, "https://dl.liteloader.com/versions/", target.Maven);
+        }
+        if (lower.Contains("dl.liteloader.com/repo/", StringComparison.Ordinal))
+        {
+            return ReplaceRepositoryRoot(rawUrl, "https://dl.liteloader.com/repo/", target.Maven);
+        }
+        if (lower.Contains("repo.mumfrey.com/content/repositories/snapshots/", StringComparison.Ordinal))
+        {
+            return ReplaceRepositoryRoot(rawUrl, "https://repo.mumfrey.com/content/repositories/snapshots/", target.Maven);
         }
         // files.minecraftforge.net 是官网（promotions 等元数据），不是 Maven 镜像；
         // 只有 maven.minecraftforge.net 才走 BMCL 的 /maven 路径
@@ -518,6 +577,32 @@ public static class DownloadSourceProvider
             return rawUrl.Replace("https://launchermeta.mojang.com", target.Meta, StringComparison.Ordinal);
         }
         return rawUrl;
+    }
+
+    internal static bool TryGetMavenCentralEquivalent(string url, string? relativePath, out string centralUrl)
+    {
+        const string forgeRoot = "https://maven.minecraftforge.net/";
+        if (!url.StartsWith(forgeRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            centralUrl = string.Empty;
+            return false;
+        }
+        string relative = (relativePath ?? url[forgeRoot.Length..]).Replace('\\', '/').TrimStart('/');
+        if (relative.StartsWith("net/minecraftforge/", StringComparison.OrdinalIgnoreCase) ||
+            relative.StartsWith("cpw/mods/", StringComparison.OrdinalIgnoreCase) ||
+            relative.StartsWith("org/spongepowered/", StringComparison.OrdinalIgnoreCase))
+        {
+            centralUrl = string.Empty;
+            return false;
+        }
+        centralUrl = ApiEndpoints.MavenCentralApache + "/" + relative;
+        return true;
+    }
+
+    private static string ReplaceRepositoryRoot(string rawUrl, string prefix, string targetMaven)
+    {
+        if (!rawUrl.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return rawUrl;
+        return targetMaven.TrimEnd('/') + "/" + rawUrl[prefix.Length..];
     }
 }
 

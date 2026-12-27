@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using MofuCore.Download.Minecraft;
+using MofuCore.Config;
 
 using MofuCore.Download;
 
@@ -38,6 +39,7 @@ public sealed class ServerDownload
     {
         public string ServerDirectory { get; set; } = string.Empty;
         public string CoreJarPath { get; set; } = string.Empty;
+        public string StartupArgumentsPath { get; set; } = string.Empty;
         public string StartScriptPath { get; set; } = string.Empty;
         public string MinecraftVersion { get; set; } = string.Empty;
         public string CoreVersion { get; set; } = string.Empty;
@@ -131,18 +133,7 @@ public sealed class ServerDownload
                 }
 
                 case CoreKind.NeoForge:
-                {
-                    string prefix = NeoForgeVersionPrefix(minecraftVersion);
-                    MavenVersionsPayload? versions = await HttpGetJsonAsync<MavenVersionsPayload>(
-                        "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge", cancellationToken).ConfigureAwait(false);
-                    List<string> matched = [];
-                    foreach (string version in versions?.Versions ?? [])
-                    {
-                        if (version.StartsWith(prefix, StringComparison.Ordinal)) matched.Add(version);
-                    }
-                    matched.Reverse();
-                    return matched;
-                }
+                    return await ListNeoForgeVersionsAsync(minecraftVersion, cancellationToken).ConfigureAwait(false);
 
                 default:
                     throw new InvalidOperationException("不支持的服务器核心：" + core);
@@ -202,10 +193,9 @@ public sealed class ServerDownload
     {
         return FetchCachedAsync<IReadOnlyDictionary<string, bool>>("neoforge-supported", MinecraftVersionCacheTtl, async () =>
         {
-            MavenVersionsPayload? versions = await HttpGetJsonAsync<MavenVersionsPayload>(
-                "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge", cancellationToken).ConfigureAwait(false);
+            MavenVersionsPayload versions = await FetchNeoForgeVersionsPayloadAsync("neoforge", cancellationToken).ConfigureAwait(false);
             Dictionary<string, bool> supported = new(StringComparer.OrdinalIgnoreCase);
-            foreach (string version in versions?.Versions ?? [])
+            foreach (string version in versions.Versions ?? [])
             {
                 string minecraft = NeoForgeMinecraftVersion(version);
                 if (minecraft.Length > 0) supported[minecraft] = true;
@@ -231,6 +221,7 @@ public sealed class ServerDownload
     internal static string NeoForgeMinecraftVersion(string? neoForgeVersion)
     {
         string version = (neoForgeVersion ?? string.Empty).Trim();
+        if (version.StartsWith("1.20.1-", StringComparison.Ordinal)) return "1.20.1";
         string[] parts = version.Split('.');
         if (parts.Length < 2) return string.Empty;
         if (!int.TryParse(parts[0], out int major) || !int.TryParse(parts[1], out int minor)) return string.Empty;
@@ -240,6 +231,57 @@ public sealed class ServerDownload
         if (major >= 26) return $"{major}.{minor}";
         // 1.21 对应 NeoForge 21.0.x：minor 为 0 时 Minecraft 版本是两位的 1.21。
         return minor == 0 ? $"1.{major}" : $"1.{major}.{minor}";
+    }
+
+    private static async Task<List<string>> ListNeoForgeVersionsAsync(string minecraftVersion, CancellationToken cancellationToken)
+    {
+        bool legacy = string.Equals(minecraftVersion, "1.20.1", StringComparison.Ordinal);
+        MavenVersionsPayload payload = await FetchNeoForgeVersionsPayloadAsync(legacy ? "forge" : "neoforge", cancellationToken).ConfigureAwait(false);
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        List<string> matched = [];
+        foreach (string raw in payload.Versions ?? [])
+        {
+            string normalized = NeoforgeLoaderDownload.NormalizeVersion(raw);
+            if (normalized.Length == 0 || !seen.Add(normalized)) continue;
+            if (string.Equals(NeoForgeMinecraftVersion(normalized), minecraftVersion, StringComparison.Ordinal))
+            {
+                matched.Add(normalized);
+            }
+        }
+        return matched.OrderByDescending(v => v, Comparer<string>.Create(ModLoaderInstaller.CompareLoaderVersion)).ToList();
+    }
+
+    private static async Task<MavenVersionsPayload> FetchNeoForgeVersionsPayloadAsync(string artifact, CancellationToken cancellationToken)
+    {
+        Exception? lastError = null;
+        foreach (string root in new[] { ApiEndpoints.NeoForgeVersionApi, ApiEndpoints.NeoForgeVersionApiMirror })
+        {
+            string url = $"{root}/{artifact}";
+            try
+            {
+                using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
+                using HttpResponseMessage response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    lastError = new InvalidOperationException($"HTTP {(int)response.StatusCode}：{url}");
+                    continue;
+                }
+                await using Stream stream = await response.Content.ReadAsStreamAsync(timeoutCts.Token).ConfigureAwait(false);
+                MavenVersionsPayload? payload = await JsonSerializer.DeserializeAsync<MavenVersionsPayload>(stream, JsonOptions, timeoutCts.Token).ConfigureAwait(false);
+                if (payload?.Versions is not null) return payload;
+                lastError = new InvalidOperationException($"NeoForge 版本响应缺少 versions：{url}");
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception e)
+            {
+                lastError = e;
+            }
+        }
+        throw new InvalidOperationException($"NeoForge {artifact} 版本列表的所有接口均不可用：{lastError?.Message}", lastError);
     }
 
     private static async Task<T> FetchCachedAsync<T>(string key, TimeSpan ttl, Func<Task<T>> fetch, CancellationToken cancellationToken)
@@ -392,7 +434,7 @@ public sealed class ServerDownload
 
     private static async Task InstallFabricAsync(InstallResult result, IProgress<InstallProgress>? progress, CancellationToken cancellationToken)
     {
-        List<FabricLoaderPayload>? loaders = await HttpGetJsonAsync<List<FabricLoaderPayload>>(
+        List<FabricLoaderPayload>? loaders = await HttpGetJsonWithCandidatesAsync<List<FabricLoaderPayload>>(
             $"https://meta.fabricmc.net/v2/versions/loader/{result.MinecraftVersion}", cancellationToken).ConfigureAwait(false);
         string? firstLoader = loaders is { Count: > 0 } ? loaders[0].Loader?.Version : null;
         if (string.IsNullOrWhiteSpace(firstLoader))
@@ -400,7 +442,7 @@ public sealed class ServerDownload
             throw new InvalidOperationException($"Fabric 没有 {result.MinecraftVersion} 的可用加载器。");
         }
 
-        List<FabricInstallerPayload>? installers = await HttpGetJsonAsync<List<FabricInstallerPayload>>(
+        List<FabricInstallerPayload>? installers = await HttpGetJsonWithCandidatesAsync<List<FabricInstallerPayload>>(
             "https://meta.fabricmc.net/v2/versions/installer", cancellationToken).ConfigureAwait(false);
         if (installers is null || installers.Count == 0 || string.IsNullOrWhiteSpace(installers[0].Version))
         {
@@ -422,30 +464,60 @@ public sealed class ServerDownload
     {
         if (string.IsNullOrWhiteSpace(result.CoreVersion))
         {
-            string prefix = NeoForgeVersionPrefix(result.MinecraftVersion);
-            MavenVersionsPayload? versions = await HttpGetJsonAsync<MavenVersionsPayload>(
-                "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge", cancellationToken).ConfigureAwait(false);
-            string? latest = null;
-            foreach (string version in versions?.Versions ?? [])
-            {
-                if (version.StartsWith(prefix, StringComparison.Ordinal)) latest = version;
-            }
-            if (string.IsNullOrWhiteSpace(latest)) throw new InvalidOperationException($"NeoForge 没有 Minecraft {result.MinecraftVersion} 的可用版本。");
-            result.CoreVersion = latest;
+            IReadOnlyList<string> versions = await ListNeoForgeVersionsAsync(result.MinecraftVersion, cancellationToken).ConfigureAwait(false);
+            result.CoreVersion = versions.FirstOrDefault()
+                ?? throw new InvalidOperationException($"NeoForge 没有 Minecraft {result.MinecraftVersion} 的可用版本。");
         }
 
         string installerPath = Path.Combine(result.ServerDirectory, "neoforge-installer.jar");
-        string installerUrl = $"https://maven.neoforged.net/releases/net/neoforged/neoforge/{result.CoreVersion}/neoforge-{result.CoreVersion}-installer.jar";
-        await DownloadFileAsync(installerUrl, installerPath, progress, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<string> installerUrls = NeoforgeLoaderDownload.GetInstallerCandidateUrls(
+            result.MinecraftVersion, result.CoreVersion);
+        Exception? lastDownloadError = null;
+        bool downloaded = false;
+        foreach (string installerUrl in installerUrls.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                using CancellationTokenSource attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                attemptCts.CancelAfter(TimeSpan.FromSeconds(90));
+                await DownloadFileAsync(installerUrl, installerPath, progress, attemptCts.Token).ConfigureAwait(false);
+                downloaded = true;
+                break;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception e)
+            {
+                lastDownloadError = e;
+                DeleteIfExists(installerPath);
+            }
+        }
+        if (!downloaded)
+        {
+            throw new InvalidOperationException($"NeoForge {result.CoreVersion} 服务端安装器所有下载源均失败：{lastDownloadError?.Message}", lastDownloadError);
+        }
+
+        progress?.Report(new InstallProgress(1, "正在预取 NeoForge 服务端依赖"));
+        await InstallerLibraryPreparer.PrepareAsync(installerPath, result.ServerDirectory, null, null, cancellationToken)
+            .ConfigureAwait(false);
 
         progress?.Report(new InstallProgress(1, "正在运行 NeoForge 安装器（可能需要数分钟）"));
         string javaPath = ResolveJavaPath(options.JavaPath);
         string output = await RunProcessAsync(javaPath, ["-jar", "neoforge-installer.jar", "--installServer"], result.ServerDirectory, TimeSpan.FromMinutes(10), cancellationToken).ConfigureAwait(false);
 
-        string argsDirectory = Path.Combine(result.ServerDirectory, "libraries", "net", "neoforged", "neoforge", result.CoreVersion);
-        string argsFile = new[] { "win_args.txt", "unix_args.txt" }
-            .Select(name => Path.Combine(argsDirectory, name))
-            .FirstOrDefault(File.Exists) ?? throw new InvalidOperationException($"NeoForge 安装完成但未找到启动参数文件。{TailLines(output, 10)}");
+        string neoforgedLibraries = Path.Combine(result.ServerDirectory, "libraries", "net", "neoforged");
+        string[] argsFileNames = OperatingSystem.IsWindows() ? ["win_args.txt", "unix_args.txt"] : ["unix_args.txt", "win_args.txt"];
+        string? argsFile = Directory.Exists(neoforgedLibraries)
+            ? argsFileNames.SelectMany(name => Directory.GetFiles(neoforgedLibraries, name, SearchOption.AllDirectories)).FirstOrDefault()
+            : null;
+        if (argsFile is null)
+        {
+            throw new InvalidOperationException($"NeoForge 安装完成但未找到启动参数文件。{TailLines(output, 10)}");
+        }
+        result.StartupArgumentsPath = Path.GetRelativePath(result.ServerDirectory, argsFile).Replace('\\', '/');
 
         DeleteIfExists(installerPath);
         result.CoreJarPath = argsFile;
@@ -498,7 +570,7 @@ public sealed class ServerDownload
             CoreKind.Vanilla => $"-jar {jarName} nogui",
             CoreKind.Paper => $"-jar {jarName} nogui",
             CoreKind.Fabric => $"-jar {jarName} nogui",
-            CoreKind.NeoForge => $"@libraries/net/neoforged/neoforge/{result.CoreVersion}/{(OperatingSystem.IsWindows() ? "win_args.txt" : "unix_args.txt")} nogui",
+            CoreKind.NeoForge => $"@{(string.IsNullOrWhiteSpace(result.StartupArgumentsPath) ? $"libraries/net/neoforged/neoforge/{result.CoreVersion}/{(OperatingSystem.IsWindows() ? "win_args.txt" : "unix_args.txt")}" : result.StartupArgumentsPath)} nogui",
             _ => $"-jar {jarName} nogui",
         };
         launchArguments = SanitizeScriptValue(launchArguments);
@@ -653,6 +725,38 @@ public sealed class ServerDownload
         return await JsonSerializer.DeserializeAsync<T>(stream, JsonOptions, cancellationToken).ConfigureAwait(false);
     }
 
+    internal static async Task<T?> HttpGetJsonWithCandidatesAsync<T>(string officialUrl, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<string> candidates = DownloadSourceProvider.GetCandidateUrls(officialUrl);
+        if (candidates.Count == 0) candidates = [officialUrl];
+        Exception? lastError = null;
+        foreach (string url in candidates)
+        {
+            try
+            {
+                using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeoutCts.CancelAfter(TimeSpan.FromSeconds(20));
+                using HttpResponseMessage response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    lastError = new InvalidOperationException($"HTTP {(int)response.StatusCode}：{url}");
+                    continue;
+                }
+                await using Stream stream = await response.Content.ReadAsStreamAsync(timeoutCts.Token).ConfigureAwait(false);
+                return await JsonSerializer.DeserializeAsync<T>(stream, JsonOptions, timeoutCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception e)
+            {
+                lastError = e;
+            }
+        }
+        throw new InvalidOperationException($"元数据所有候选下载源均失败：{officialUrl}（{lastError?.Message}）", lastError);
+    }
+
     internal static async Task DownloadFileAsync(string url, string targetPath, IProgress<InstallProgress>? progress,
         CancellationToken cancellationToken, long expectedSize = 0, string? expectedSha1 = null)
     {
@@ -664,16 +768,32 @@ public sealed class ServerDownload
         string? directory = Path.GetDirectoryName(targetPath);
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
 
-        long total;
-        using (HttpResponseMessage probe = await Http
-                   .SendAsync(new HttpRequestMessage(HttpMethod.Head, url), cancellationToken)
-                   .ConfigureAwait(false))
+        long total = 0;
+        try
         {
-            total = probe.Content.Headers.ContentLength ?? 0;
+            using CancellationTokenSource probeCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            probeCts.CancelAfter(TimeSpan.FromSeconds(30));
+            using HttpResponseMessage probe = await Http
+                .SendAsync(new HttpRequestMessage(HttpMethod.Head, url), probeCts.Token)
+                .ConfigureAwait(false);
+            total = probe.IsSuccessStatusCode ? probe.Content.Headers.ContentLength ?? 0 : 0;
             if (total > MaxCoreDownloadBytes)
             {
                 throw new InvalidOperationException("服务端核心下载超过体积上限");
             }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (InvalidOperationException)
+        {
+            throw;
+        }
+        catch
+        {
+            // HEAD 探测不可用时仍交给 FastDownloader 做 GET 下载与体积/哈希校验。
+            total = 0;
         }
 
         // 镜像不返回 Content-Length 时 total 为 0，优先用版本元数据里的 size / sha1 兜底校验

@@ -57,6 +57,38 @@ public sealed class Round2ServerDownloadTests
     }
 
     [Fact]
+    public async Task NeoForge_server_versions_fall_back_to_forgecdn_api()
+    {
+        List<string> requests = [];
+        using HttpClient client = new(new DelegateHandler(request =>
+        {
+            string url = request.RequestUri!.AbsoluteUri;
+            requests.Add(url);
+            if (url.Contains("neoforged.forgecdn.net", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"isSnapshot\":false,\"versions\":[\"21.0.167\",\"21.1.1\"]}")
+                };
+            }
+            throw new HttpRequestException("official endpoint unreachable");
+        }));
+        ServerDownload.SetHttpForTests(client);
+        try
+        {
+            IReadOnlyList<string> versions = await ServerDownload.ListCoreVersionsAsync(
+                ServerDownload.CoreKind.NeoForge, "1.21", CancellationToken.None);
+
+            Assert.Equal(["21.0.167"], versions);
+            Assert.Contains(requests, u => u.Contains("neoforged.forgecdn.net", StringComparison.Ordinal));
+        }
+        finally
+        {
+            ServerDownload.SetHttpForTests(null);
+        }
+    }
+
+    [Fact]
     public async Task DownloadFileAsync_rejects_redirect_to_loopback_and_never_requests_it()
     {
         RedirectToLoopbackHandler handler = new();
@@ -89,6 +121,69 @@ public sealed class Round2ServerDownloadTests
             {
             }
         }
+    }
+
+    [Fact]
+    public async Task NeoForge_server_start_script_uses_discovered_arguments_file_path()
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "test-data", "server-script-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var result = new ServerDownload.InstallResult
+            {
+                ServerDirectory = directory,
+                CoreVersion = "47.1.105",
+                StartupArgumentsPath = "libraries/net/neoforged/forge/1.20.1-47.1.105/win_args.txt"
+            };
+            string script = await ServerDownload.WriteStartScriptAsync(
+                result, new ServerDownload.InstallOptions { Core = ServerDownload.CoreKind.NeoForge }, CancellationToken.None);
+            string content = await File.ReadAllTextAsync(script);
+            Assert.Contains("@libraries/net/neoforged/forge/1.20.1-47.1.105/win_args.txt nogui", content, StringComparison.Ordinal);
+
+            IReadOnlyList<string> sources = MofuCore.Download.Minecraft.NeoforgeLoaderDownload
+                .GetInstallerCandidateUrls("1.21.1", "21.1.268");
+            Assert.StartsWith("https://bmclapi2.bangbang93.com/neoforge/version/21.1.268/", sources[0], StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task Server_metadata_request_falls_back_to_candidate_mirror()
+    {
+        List<string> requested = [];
+        using HttpClient client = new(new DelegateHandler(request =>
+        {
+            string url = request.RequestUri!.AbsoluteUri;
+            requested.Add(url);
+            if (url.StartsWith("https://bmclapi2.bangbang93.com/fabric-meta/", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"version\":\"ok\"}") };
+            }
+            throw new HttpRequestException("primary metadata unreachable");
+        }));
+        ServerDownload.SetHttpForTests(client);
+        try
+        {
+            var payload = await ServerDownload.HttpGetJsonWithCandidatesAsync<Dictionary<string, string>>(
+                "https://meta.fabricmc.net/v2/versions/test", CancellationToken.None);
+
+            Assert.Equal("ok", payload!["version"]);
+            Assert.Contains(requested, url => url.StartsWith("https://bmclapi2.bangbang93.com/fabric-meta/", StringComparison.Ordinal));
+        }
+        finally
+        {
+            ServerDownload.SetHttpForTests(null);
+        }
+    }
+
+    private sealed class DelegateHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(handler(request));
     }
 
     private sealed class RedirectToLoopbackHandler : HttpMessageHandler

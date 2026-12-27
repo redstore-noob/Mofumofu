@@ -679,6 +679,45 @@ public sealed class LoaderDownloadsTests : IDisposable
     private static HttpResponseMessage Json(string json)
         => new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 
+    [Fact]
+    public void LiteLoader_official_urls_are_trusted_and_have_bmcl_maven_candidates()
+    {
+        DownloadSourceProvider.SetActive(DownloadSources.Official);
+        DownloadSourceProvider.SetFallback(DownloadSources.Official);
+        const string url = "https://dl.liteloader.com/repo/com/mumfrey/liteloader/1.10.2/liteloader-1.10.2.jar";
+
+        DownloadSourceProvider.EnsureAllowedUrl(url);
+        DownloadSourceProvider.EnsureAllowedUrl("https://repo.mumfrey.com/content/repositories/snapshots/com/mumfrey/liteloader/1.12.2-SNAPSHOT/test.jar");
+
+        IReadOnlyList<string> candidates = DownloadSourceProvider.GetCandidateUrls(url);
+        Assert.Contains("https://bmclapi2.bangbang93.com/maven/com/mumfrey/liteloader/1.10.2/liteloader-1.10.2.jar", candidates);
+    }
+
+    [Fact]
+    public void Cleanroom_repository_urls_include_official_alternate_root_candidate()
+    {
+        DownloadSourceProvider.SetActive(DownloadSources.Official);
+        DownloadSourceProvider.SetFallback(DownloadSources.Official);
+        const string url = "https://repo.cleanroommc.com/releases/com/cleanroommc/lwjglxx/1.1.22/lwjglxx-1.1.22.jar";
+
+        IReadOnlyList<string> candidates = DownloadSourceProvider.GetCandidateUrls(url);
+
+        Assert.Contains("https://maven.cleanroommc.com/com/cleanroommc/lwjglxx/1.1.22/lwjglxx-1.1.22.jar", candidates);
+    }
+
+    [Fact]
+    public void Cleanroom_declared_repository_hosts_are_trusted_without_wildcards()
+    {
+        DownloadSourceProvider.EnsureAllowedUrl("https://repo.cleanroommc.com/releases/com/cleanroommc/cleanmix/0.7.2/cleanmix-0.7.2.jar");
+        DownloadSourceProvider.EnsureAllowedUrl("https://maven.cleanroommc.com/com/cleanroommc/lwjglxx/1.1.22/lwjglxx-1.1.22.jar");
+        DownloadSourceProvider.EnsureAllowedUrl("https://maven.arcseekers.com/releases/de/oceanlabs/mcp/mcp_config/1.12.2/mcp_config-1.12.2.zip");
+
+        Assert.Throws<InvalidOperationException>(() => DownloadSourceProvider.EnsureAllowedUrl(
+            "https://repo.cleanroommc.com.evil.example/releases/fake.jar"));
+        Assert.Throws<InvalidOperationException>(() => DownloadSourceProvider.EnsureAllowedUrl(
+            "http://maven.cleanroommc.com/com/cleanroommc/fake.jar"));
+    }
+
     private static HttpResponseMessage Bytes(byte[] payload)
         => new(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) };
 

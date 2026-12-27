@@ -70,6 +70,73 @@ public sealed class FastDownloaderWatchdogTests : IDisposable
     }
 
     [Fact]
+    public async Task Stalled_range_segment_falls_back_to_single_stream_download()
+    {
+        byte[] data = CreatePayload(8 * 1024 * 1024 + 128);
+        string path = Path.Combine(_root, "segment-stall-fallback.bin");
+        long segmentSize = data.Length / 4;
+        long stalledStart = segmentSize * 3;
+        int singleRequests = 0;
+        using var handler = new DelegateRangeHandler(request =>
+        {
+            RangeItemHeaderValue? range = request.Headers.Range?.Ranges.FirstOrDefault();
+            if (range is null || range.To is null)
+            {
+                Interlocked.Increment(ref singleRequests);
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(data) };
+            }
+            int from = (int)range.From!.Value;
+            int to = (int)range.To.Value;
+            if (range.From.Value == stalledStart)
+            {
+                var stalled = new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = new StreamContent(new NeverStream()) };
+                stalled.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, to, data.Length);
+                return stalled;
+            }
+            var normal = new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = new ByteArrayContent(data[from..(to + 1)]) };
+            normal.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, to, data.Length);
+            return normal;
+        });
+        using var client = new HttpClient(handler);
+        FastDownloader.SetHttpForTests(client);
+        FastDownloader.IdleTimeoutForTests = TimeSpan.FromMilliseconds(150);
+        FastDownloader.AttemptTimeoutForTests = TimeSpan.FromSeconds(5);
+
+        await FastDownloader.DownloadFileAsync(
+            new FastDownloadItem("https://downloads.example/stall-segment.bin", path, data.Length,
+                Convert.ToHexStringLower(SHA1.HashData(data))),
+            segments: 4, onBytes: null, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(data, await File.ReadAllBytesAsync(path));
+        Assert.Equal(1, singleRequests);
+    }
+
+    private sealed class DelegateRangeHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(respond(request));
+    }
+
+    private sealed class NeverStream : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => 0; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
+    }
+
+    [Fact]
     public async Task Fast_downloader_identifies_itself_with_the_versioned_core_user_agent()
     {
         byte[] data = CreatePayload(8192);

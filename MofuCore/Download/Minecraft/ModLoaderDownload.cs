@@ -473,8 +473,6 @@ public static class ForgeDownload
 
 public static class NeoforgeLoaderDownload
 {
-    private const string OfficialMetadataUrl =
-        ApiEndpoints.NeoForgeMaven + "/net/neoforged/neoforge/maven-metadata.xml";
     private const string OfficialInstallerRoot =
         ApiEndpoints.NeoForgeMaven + "/net/neoforged/neoforge/";
     private const string BmclListUrl = ApiEndpoints.BmclApi + "/neoforge/list/";
@@ -517,14 +515,10 @@ public static class NeoforgeLoaderDownload
     {
         string bare = Uri.EscapeDataString(version.LoaderVersion);
         string full = Uri.EscapeDataString(version.MinecraftVersion + "-" + version.LoaderVersion);
-        List<string> sources =
-        [
-            version.InstallSource,
-            $"{BmclInstallerRoot}{full}/download/installer.jar",
-            $"{BmclInstallerRoot}{bare}/download/installer.jar",
-            $"{OfficialInstallerRoot}{bare}/neoforge-{bare}-installer.jar",
-            $"https://maven.neoforged.net/releases/net/neoforged/forge/{full}/forge-{full}-installer.jar",
-        ];
+        List<string> sources = new[] { version.InstallSource }
+            .Concat(GetInstallerCandidateUrls(version.MinecraftVersion, version.LoaderVersion))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
         return ModLoaderInstaller.InstallWithInstallerAsync(
             version, gameDirectory, instanceName, progress, cancellationToken, sources,
@@ -549,7 +543,7 @@ public static class NeoforgeLoaderDownload
     public static string NormalizeVersion(string version)
     {
         string value = (version ?? string.Empty).Trim();
-        int dash = value.IndexOf('-');
+        int dash = value.LastIndexOf('-');
         if (dash > 0 && dash < value.Length - 1 && char.IsDigit(value[dash + 1]))
         {
             return value[(dash + 1)..];
@@ -563,6 +557,24 @@ public static class NeoforgeLoaderDownload
         if (parts.Length >= 3) return parts[1] + "." + parts[2];
         if (parts.Length == 2) return parts[1] + ".0";
         return minecraftVersion ?? string.Empty;
+    }
+
+    internal static IReadOnlyList<string> GetInstallerCandidateUrls(string minecraftVersion, string loaderVersion)
+    {
+        string bareValue = NormalizeVersion(loaderVersion);
+        string bare = Uri.EscapeDataString(bareValue);
+        string full = Uri.EscapeDataString(minecraftVersion + "-" + bareValue);
+        return new[]
+        {
+            $"{BmclInstallerRoot}{Uri.EscapeDataString(loaderVersion.Trim())}/download/installer.jar",
+            $"{BmclInstallerRoot}{bare}/download/installer.jar",
+            $"{BmclInstallerRoot}{full}/download/installer.jar",
+            $"https://neoforged.forgecdn.net/releases/net/neoforged/neoforge/{bare}/neoforge-{bare}-installer.jar",
+            $"https://neoforged.forgecdn.net/releases/net/neoforged/forge/{full}/forge-{full}-installer.jar",
+            $"{OfficialInstallerRoot}{bare}/neoforge-{bare}-installer.jar",
+            $"https://maven.neoforged.net/releases/net/neoforged/forge/{full}/forge-{full}-installer.jar",
+            $"https://maven.neoforged.net/releases/net/neoforged/forge/{bare}/forge-{bare}-installer.jar",
+        }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     private static async Task<IReadOnlyList<ModLoaderVersionInfo>> TryBmclAsync(
@@ -584,7 +596,8 @@ public static class NeoforgeLoaderDownload
             foreach (JsonElement entry in document.RootElement.EnumerateArray())
             {
                 if (!entry.TryGetProperty("version", out JsonElement versionElement)) continue;
-                string version = NormalizeVersion(versionElement.GetString() ?? string.Empty);
+                string rawVersion = (versionElement.GetString() ?? string.Empty).Trim();
+                string version = NormalizeVersion(rawVersion);
                 if (version.Length == 0 || !seen.Add(version)) continue;
 
                 result.Add(new ModLoaderVersionInfo(
@@ -592,8 +605,9 @@ public static class NeoforgeLoaderDownload
                     minecraftVersion,
                     version,
                     $"NeoForge {version}",
-                    true,
-                    $"{BmclInstallerRoot}{Uri.EscapeDataString(version)}/download/installer.jar"));
+                    !version.Contains("beta", StringComparison.OrdinalIgnoreCase) &&
+                    !version.Contains("alpha", StringComparison.OrdinalIgnoreCase),
+                    $"{BmclInstallerRoot}{Uri.EscapeDataString(rawVersion)}/download/installer.jar"));
             }
 
             return ModLoaderInstaller.SortLoaderVersions(result);
@@ -608,20 +622,42 @@ public static class NeoforgeLoaderDownload
         string minecraftVersion,
         CancellationToken cancellationToken)
     {
+        bool legacy = string.Equals(minecraftVersion, "1.20.1", StringComparison.Ordinal);
+        string artifact = legacy ? "forge" : "neoforge";
+        foreach (string apiRoot in new[] { ApiEndpoints.NeoForgeVersionApi, ApiEndpoints.NeoForgeVersionApiMirror })
+        {
+            try
+            {
+                string json = await DownloadSourceProvider.GetStringAsync(
+                    $"{apiRoot}/{artifact}", TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
+                IReadOnlyList<ModLoaderVersionInfo> fromApi = ParseOfficialApiVersions(json, minecraftVersion, legacy);
+                if (fromApi.Count > 0) return fromApi;
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // 与 HMCL 一致：官方 JSON 接口失败后继续 forgecdn 镜像。
+            }
+        }
+
         try
         {
-            // 官方站点是首选，但超时/5xx 时继续尝试用户回退源与 BMCLAPI /maven 镜像。
+            // 兼容仍提供 maven-metadata.xml 的旧镜像源。
             byte[] metadataBytes = await DownloadSourceProvider.GetBytesAsync(
-                OfficialMetadataUrl, TimeSpan.FromSeconds(15), cancellationToken).ConfigureAwait(false);
+                OfficialMetadataUrlFor(minecraftVersion), TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
             string metadata = System.Text.Encoding.UTF8.GetString(metadataBytes);
 
-            string prefix = ToVersionPrefix(minecraftVersion);
+            string prefix = legacy ? "47." : ToVersionPrefix(minecraftVersion);
             HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
             List<ModLoaderVersionInfo> result = [];
             foreach (Match match in VersionTag.Matches(metadata))
             {
-                string version = match.Groups[1].Value.Trim();
-                if (!MatchesPrefix(version, prefix) || !seen.Add(version)) continue;
+                string rawVersion = match.Groups[1].Value.Trim();
+                bool matches = legacy
+                    ? rawVersion.StartsWith("1.20.1-", StringComparison.Ordinal) || rawVersion.StartsWith("47.", StringComparison.Ordinal)
+                    : MatchesPrefix(rawVersion, prefix);
+                if (!matches) continue;
+                string version = legacy ? NormalizeVersion(rawVersion) : rawVersion;
+                if (!seen.Add(version)) continue;
 
                 result.Add(new ModLoaderVersionInfo(
                     ModLoaderKind.NeoForge,
@@ -629,7 +665,7 @@ public static class NeoforgeLoaderDownload
                     version,
                     $"NeoForge {version}",
                     true,
-                    $"{OfficialInstallerRoot}{Uri.EscapeDataString(version)}/neoforge-{Uri.EscapeDataString(version)}-installer.jar"));
+                    BuildOfficialInstallerUrl(minecraftVersion, rawVersion)));
             }
 
             return ModLoaderInstaller.SortLoaderVersions(result);
@@ -638,6 +674,81 @@ public static class NeoforgeLoaderDownload
         {
             return [];
         }
+    }
+
+    internal static string OfficialMetadataUrlFor(string minecraftVersion)
+    {
+        string artifact = string.Equals(minecraftVersion, "1.20.1", StringComparison.Ordinal) ? "forge" : "neoforge";
+        return $"{ApiEndpoints.NeoForgeMaven}/net/neoforged/{artifact}/maven-metadata.xml";
+    }
+
+    private static IReadOnlyList<ModLoaderVersionInfo> ParseOfficialApiVersions(string json, string minecraftVersion, bool legacy)
+    {
+        using JsonDocument document = JsonDocument.Parse(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Object ||
+            !document.RootElement.TryGetProperty("versions", out JsonElement versionsElement) ||
+            versionsElement.ValueKind != JsonValueKind.Array) return [];
+
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        List<ModLoaderVersionInfo> result = [];
+        foreach (JsonElement item in versionsElement.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String) continue;
+            string rawVersion = (item.GetString() ?? string.Empty).Trim();
+            if (rawVersion.Length == 0) continue;
+            if (legacy)
+            {
+                if (!rawVersion.StartsWith("1.20.1-", StringComparison.Ordinal) &&
+                    !rawVersion.StartsWith("47.", StringComparison.Ordinal)) continue;
+            }
+            else if (!string.Equals(ResolveModernMinecraftVersion(rawVersion), minecraftVersion, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string version = NormalizeVersion(rawVersion);
+            if (version.Length == 0 || !seen.Add(version)) continue;
+            result.Add(new ModLoaderVersionInfo(
+                ModLoaderKind.NeoForge,
+                minecraftVersion,
+                version,
+                $"NeoForge {version}",
+                !rawVersion.Contains("beta", StringComparison.OrdinalIgnoreCase) &&
+                !rawVersion.Contains("alpha", StringComparison.OrdinalIgnoreCase),
+                BuildOfficialInstallerUrl(minecraftVersion, rawVersion)));
+        }
+        return ModLoaderInstaller.SortLoaderVersions(result);
+    }
+
+    private static string? ResolveModernMinecraftVersion(string version)
+    {
+        int first = version.IndexOf('.');
+        int second = first >= 0 ? version.IndexOf('.', first + 1) : -1;
+        if (first < 0 || second < 0) return null;
+        if (!int.TryParse(version[..first], out int major)) return null;
+        if (major == 0) return version[(first + 1)..second];
+
+        if (major >= 26)
+        {
+            int third = version.IndexOf('.', second + 1);
+            if (third < 0 || !int.TryParse(version[(second + 1)..third], out int patch)) return null;
+            string prefix = patch == 0 ? version[..second] : version[..third];
+            int plus = version.IndexOf('+');
+            return plus < 0 ? prefix : prefix + "-" + version[(plus + 1)..];
+        }
+
+        if (!int.TryParse(version[(first + 1)..second], out int minor)) return null;
+        string line = minor == 0 ? version[..first] : version[..second];
+        return "1." + line;
+    }
+
+    private static string BuildOfficialInstallerUrl(string minecraftVersion, string rawVersion)
+    {
+        bool legacy = string.Equals(minecraftVersion, "1.20.1", StringComparison.Ordinal);
+        string artifact = legacy ? "forge" : "neoforge";
+        string pathVersion = Uri.EscapeDataString(rawVersion);
+        string root = $"{ApiEndpoints.NeoForgeMaven}/net/neoforged/{artifact}/{pathVersion}/";
+        return $"{root}{artifact}-{pathVersion}-installer.jar";
     }
 
     private static bool MatchesPrefix(string value, string prefix)
@@ -1338,7 +1449,6 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         PauseGate? pauseGate = null)
     {
         string directory = CreateScratchDirectory("mofu-loader-payload-");
-        string path = Path.Combine(directory, "installer.bin");
         try
         {
             // 与版本 JSON / 资源对象共用候选链：官方安装器不再只试主源一次，
@@ -1352,17 +1462,35 @@ private const string LoaderTemporarySuffix = ".mofu-download";
                 throw new InvalidOperationException($"加载器安装器没有可用的 HTTPS 下载地址：{url}");
             }
 
-            string[] fallbackUrls = candidates.Count > 1 ? candidates.Skip(1).ToArray() : [];
-            await FastDownloader.DownloadFileAsync(
-                new FastDownloadItem(
-                    candidates[0],
-                    path,
-                    FallbackUrls: fallbackUrls.Length == 0 ? null : fallbackUrls),
-                4,
-                null,
-                cancellationToken,
-                pauseGate).ConfigureAwait(false);
-            return await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+            TimeSpan candidateTimeout = InstallerCandidateTimeoutForTests ?? TimeSpan.FromSeconds(60);
+            Exception? lastError = null;
+            for (int index = 0; index < candidates.Count; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                string candidatePath = Path.Combine(directory, $"installer-candidate-{index}.bin");
+                try
+                {
+                    using CancellationTokenSource candidateCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    candidateCts.CancelAfter(candidateTimeout);
+                    await FastDownloader.DownloadFileAsync(
+                        new FastDownloadItem(candidates[index], candidatePath),
+                        4,
+                        null,
+                        candidateCts.Token,
+                        pauseGate).ConfigureAwait(false);
+                    return await File.ReadAllBytesAsync(candidatePath, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception e)
+                {
+                    // 慢滴流主源不能一直喂活进度看门狗而挡住后面的镜像。
+                    lastError = e;
+                }
+            }
+            throw new InvalidOperationException($"所有候选下载源均失败：{lastError?.Message}", lastError);
         }
         finally
         {
@@ -1405,12 +1533,137 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         }
         if (version.Kind == ModLoaderKind.OptiFine)
         {
-            // OptiFine 的安装器类（optifine.Installer）不遵守 Forge 的目录约定，保留原有原地安装 + 对齐逻辑。
-            return await RunLegacyInstallerAndAlignAsync(
+            // optifine.Installer.main 忽略命令行参数并固定操作 %APPDATA%/.minecraft，非 GUI 安装改用官方 Patcher。
+            return await RunOptiFinePatcherAndAlignAsync(
                 root, version, id, installerPath, progress, cancellationToken, pauseGate).ConfigureAwait(false);
         }
         return await RunStagedInstallerAndAlignAsync(
             root, version, id, installerPath, progress, cancellationToken, pauseGate).ConfigureAwait(false);
+    }
+
+    private static async Task<string> RunOptiFinePatcherAndAlignAsync(
+        string root,
+        ModLoaderVersionInfo version,
+        string id,
+        string installerPath,
+        IProgress<ModLoaderInstallProgress>? progress,
+        CancellationToken cancellationToken,
+        PauseGate? pauseGate)
+    {
+        string mc = version.MinecraftVersion;
+        string loader = version.LoaderVersion.Trim();
+        string fullVersion = loader.StartsWith(mc + "_", StringComparison.OrdinalIgnoreCase)
+            ? loader
+            : $"{mc}_{loader}";
+
+        EnsureLauncherProfiles(root);
+        using StagedGameRoot staged = StagedGameRoot.Create(root, mc);
+        string vanillaJar = Path.Combine(staged.VersionsDirectory, mc, mc + ".jar");
+        if (!File.Exists(vanillaJar)) throw new InvalidOperationException("未找到暂存的原版客户端 JAR，无法运行 OptiFine Patcher。");
+
+        string relativeOptiFine = $"optifine/OptiFine/{fullVersion}/OptiFine-{fullVersion}.jar";
+        string patchedJar = Path.Combine(staged.Root, "libraries", relativeOptiFine.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(patchedJar)!);
+
+        var libraries = new List<object> { new Dictionary<string, string> { ["name"] = $"optifine:OptiFine:{fullVersion}" } };
+        bool hasPatcher;
+        using (var installerZip = System.IO.Compression.ZipFile.OpenRead(installerPath))
+        {
+            hasPatcher = installerZip.Entries.Any(entry => string.Equals(
+                entry.FullName.Replace('\\', '/').TrimStart('/'), "optifine/Patcher.class", StringComparison.OrdinalIgnoreCase));
+
+            System.IO.Compression.ZipArchiveEntry? wrapper2 = installerZip.Entries.FirstOrDefault(entry =>
+                string.Equals(entry.FullName.Replace('\\', '/').TrimStart('/'), "launchwrapper-2.0.jar", StringComparison.OrdinalIgnoreCase));
+            if (wrapper2 is not null)
+            {
+                string wrapperPath = Path.Combine(staged.Root, "libraries", "optifine", "launchwrapper", "2.0", "launchwrapper-2.0.jar");
+                Directory.CreateDirectory(Path.GetDirectoryName(wrapperPath)!);
+                System.IO.Compression.ZipFileExtensions.ExtractToFile(wrapper2, wrapperPath, true);
+                libraries.Add(new Dictionary<string, string> { ["name"] = "optifine:launchwrapper:2.0" });
+            }
+
+            System.IO.Compression.ZipArchiveEntry? wrapperOfText = installerZip.Entries.FirstOrDefault(entry =>
+                string.Equals(entry.FullName.Replace('\\', '/').TrimStart('/'), "launchwrapper-of.txt", StringComparison.OrdinalIgnoreCase));
+            if (wrapperOfText is not null)
+            {
+                string wrapperVersion = (await ReadArchiveEntryTextAsync(wrapperOfText, cancellationToken).ConfigureAwait(false)).Trim();
+                string jarName = $"launchwrapper-of-{wrapperVersion}.jar";
+                System.IO.Compression.ZipArchiveEntry? wrapperJar = installerZip.Entries.FirstOrDefault(entry =>
+                    string.Equals(entry.FullName.Replace('\\', '/').TrimStart('/'), jarName, StringComparison.OrdinalIgnoreCase));
+                if (!string.IsNullOrWhiteSpace(wrapperVersion) && wrapperJar is not null)
+                {
+                    string wrapperPath = Path.Combine(staged.Root, "libraries", "optifine", "launchwrapper-of", wrapperVersion, jarName);
+                    Directory.CreateDirectory(Path.GetDirectoryName(wrapperPath)!);
+                    System.IO.Compression.ZipFileExtensions.ExtractToFile(wrapperJar, wrapperPath, true);
+                    libraries.Add(new Dictionary<string, string> { ["name"] = $"optifine:launchwrapper-of:{wrapperVersion}" });
+                }
+            }
+        }
+
+        if (!libraries.Any(item => ((Dictionary<string, string>)item)["name"].Contains("launchwrapper", StringComparison.Ordinal)))
+        {
+            libraries.Add(new Dictionary<string, string> { ["name"] = "net.minecraft:launchwrapper:1.12" });
+        }
+
+        string javaExecutable = await ResolveJavaAsync(
+            root, mc, version.Kind, progress, cancellationToken, pauseGate).ConfigureAwait(false);
+        Report(progress, 68, "运行 OptiFine Patcher", "正在暂存目录中生成 OptiFine 补丁库…");
+        if (hasPatcher)
+        {
+            (int exitCode, string output) = await RunProcessAsync(
+                javaExecutable,
+                ["-Djava.awt.headless=true", "-cp", installerPath, "optifine.Patcher",
+                 Path.GetFullPath(vanillaJar), Path.GetFullPath(installerPath), Path.GetFullPath(patchedJar)],
+                staged.Root,
+                cancellationToken).ConfigureAwait(false);
+            if (exitCode != 0)
+            {
+                throw new InvalidOperationException($"OptiFine Patcher 退出码 {exitCode}：{Tail(output, 1600)}");
+            }
+        }
+        else
+        {
+            File.Copy(installerPath, patchedJar, true);
+        }
+
+        using (var patchedZip = new System.IO.Compression.ZipArchive(
+            File.Open(patchedJar, FileMode.Open, FileAccess.ReadWrite, FileShare.None),
+            System.IO.Compression.ZipArchiveMode.Update))
+        {
+            patchedZip.Entries.FirstOrDefault(entry => string.Equals(entry.FullName, "META-INF/mods.toml", StringComparison.OrdinalIgnoreCase))?.Delete();
+        }
+
+        string targetDirectory = Path.Combine(staged.VersionsDirectory, id);
+        Directory.CreateDirectory(targetDirectory);
+        var profile = new
+        {
+            id,
+            inheritsFrom = mc,
+            time = DateTime.UtcNow.ToString("O"),
+            releaseTime = DateTime.UtcNow.ToString("O"),
+            type = "release",
+            mainClass = "net.minecraft.launchwrapper.Launch",
+            arguments = new { game = new[] { "--tweakClass", "optifine.OptiFineTweaker" } },
+            libraries
+        };
+        await File.WriteAllTextAsync(
+            Path.Combine(targetDirectory, id + ".json"),
+            JsonSerializer.Serialize(profile, new JsonSerializerOptions { WriteIndented = true }),
+            new UTF8Encoding(false),
+            cancellationToken).ConfigureAwait(false);
+
+        InstallerPackageValidator.ValidateInstalledVersion(targetDirectory, id, version);
+        Report(progress, 94, "并入实例目录", "正在并入 OptiFine 补丁库与配置…");
+        staged.Commit(targetDirectory, id);
+        return id;
+    }
+
+    private static async Task<string> ReadArchiveEntryTextAsync(
+        System.IO.Compression.ZipArchiveEntry entry, CancellationToken cancellationToken)
+    {
+        using Stream stream = entry.Open();
+        using StreamReader reader = new(stream, Encoding.UTF8, true);
+        return await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<string> RunLegacyInstallerAndAlignAsync(
@@ -1480,8 +1733,16 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         string javaExecutable = await ResolveJavaAsync(
             root, version.MinecraftVersion, version.Kind, progress, cancellationToken, pauseGate).ConfigureAwait(false);
 
+        if (version.Kind is ModLoaderKind.Forge or ModLoaderKind.NeoForge or ModLoaderKind.Cleanroom)
+        {
+            Report(progress, 62, "准备安装器依赖", "正在预取安装器运行库与处理器依赖…");
+            int prepared = await InstallerLibraryPreparer.PrepareAsync(
+                installerPath, staged.Root, progress, pauseGate, cancellationToken, root).ConfigureAwait(false);
+            Report(progress, 65, "安装器依赖就绪", $"已准备 {prepared} 个安装器依赖文件。");
+            await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
+        }
+
         HashSet<string> before = SnapshotDirectories(stagedVersions);
-        await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
         Report(progress, 68, "运行安装器", $"正在暂存目录中运行 {displayName} 安装器…");
         string output = await RunInstallerAttemptsAsync(
             javaExecutable, installerPath, staged.Root, version, id, cancellationToken, pauseGate).ConfigureAwait(false);
@@ -1492,7 +1753,7 @@ private const string LoaderTemporarySuffix = ".mofu-download";
             stagedVersions, before, version.MinecraftVersion, id, version.Kind);
         string targetDirectory = Path.Combine(stagedVersions, id);
         AlignInstanceDirectory(sourceDirectory, targetDirectory, id);
-        VerifyRuntimeArtifact(staged.Root, version.Kind);
+        VerifyRuntimeArtifact(staged.Root, version.Kind, version.MinecraftVersion);
 
         string targetJson = Path.Combine(targetDirectory, id + ".json");
         if (!File.Exists(targetJson))
@@ -1517,6 +1778,8 @@ private const string LoaderTemporarySuffix = ".mofu-download";
 
     /// <summary>仅供测试替换安装器进程执行（用委托模拟安装器写入暂存区）；生产代码始终为 null。</summary>
     internal static Func<string, IReadOnlyList<string>, string, CancellationToken, Task<(int ExitCode, string Output)>>? ProcessRunnerForTests { get; set; }
+
+    internal static TimeSpan? InstallerCandidateTimeoutForTests { get; set; }
 
     public static void Report(
         IProgress<ModLoaderInstallProgress>? progress,
@@ -1704,9 +1967,9 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         DownloadSource? fallback = DownloadSourceProvider.Fallback;
         if (fallback is not null) AddMirror(mirrors, fallback.Maven);
 
-        if (mirrors.Count > 0)
+        foreach (string mirror in mirrors)
         {
-            result.Add(["--mirror", .. mirrors]);
+            result.Add(["--mirror", mirror]);
         }
         result.Add([]);
         return result;
@@ -1875,11 +2138,21 @@ private const string LoaderTemporarySuffix = ".mofu-download";
             if (string.Equals(name, instanceName, StringComparison.OrdinalIgnoreCase)) continue;
             if (before.Contains(name)) continue;
             // Cleanroom 安装器基于 Forge 安装器，不同版本生成的目录名可能是 forge-* 也可能是 cleanroom-*。
-            bool matches = kind == ModLoaderKind.Cleanroom
-                ? name.Contains("forge", StringComparison.OrdinalIgnoreCase) || name.Contains("cleanroom", StringComparison.OrdinalIgnoreCase)
-                : name.Contains(marker, StringComparison.OrdinalIgnoreCase);
-            if (!matches) continue;
-            return directory;
+            bool matches = kind switch
+            {
+                ModLoaderKind.Cleanroom => name.Contains("forge", StringComparison.OrdinalIgnoreCase) || name.Contains("cleanroom", StringComparison.OrdinalIgnoreCase),
+                ModLoaderKind.NeoForge => name.Contains("neoforge", StringComparison.OrdinalIgnoreCase) || name.Contains("forge", StringComparison.OrdinalIgnoreCase),
+                _ => name.Contains(marker, StringComparison.OrdinalIgnoreCase),
+            };
+            if (matches) return directory;
+        }
+
+        // 旧 NeoForge 可能直接以 1.20.1-<version> 命名目录；只认本次新增且含版本 JSON 的目录，再交给后续结构校验。
+        foreach (string directory in directories)
+        {
+            string name = Path.GetFileName(directory);
+            if (string.Equals(name, minecraftVersion, StringComparison.OrdinalIgnoreCase) || before.Contains(name)) continue;
+            if (Directory.EnumerateFiles(directory, "*.json").Any()) return directory;
         }
 
         string target = Path.Combine(versionsDirectory, instanceName);
@@ -1983,7 +2256,7 @@ private const string LoaderTemporarySuffix = ".mofu-download";
         }
     }
 
-    private static void VerifyRuntimeArtifact(string gameDirectory, ModLoaderKind kind)
+    private static void VerifyRuntimeArtifact(string gameDirectory, ModLoaderKind kind, string? minecraftVersion = null)
     {
         if (kind == ModLoaderKind.OptiFine) return;
 
@@ -2016,12 +2289,29 @@ private const string LoaderTemporarySuffix = ".mofu-download";
             return;
         }
 
+        if (kind == ModLoaderKind.Forge && IsForgeBefore1_13(minecraftVersion))
+        {
+            string forgeLibraries = Path.Combine(libraries, "net", "minecraftforge", "forge");
+            bool hasUniversal = Directory.Exists(forgeLibraries) &&
+                Directory.EnumerateFiles(forgeLibraries, "forge-*.jar", SearchOption.AllDirectories).Any();
+            if (hasUniversal) return;
+            throw new InvalidOperationException("旧版 Forge 安装器没有生成 forge universal 运行库，安装不完整。");
+        }
+
         string forgeClient = Path.Combine(libraries, "net", "minecraft", "client");
         if (FindFile(forgeClient, "*-srg.jar") is null)
         {
             throw new InvalidOperationException(
                 "Forge 安装器没有生成 SRG 重映射客户端（*-srg.jar），安装不完整。");
         }
+    }
+
+    private static bool IsForgeBefore1_13(string? minecraftVersion)
+    {
+        if (string.IsNullOrWhiteSpace(minecraftVersion)) return false;
+        string[] parts = minecraftVersion.Split('.');
+        if (parts.Length < 2 || !int.TryParse(parts[0], out int major) || !int.TryParse(parts[1], out int minor)) return false;
+        return major < 1 || major == 1 && minor < 13;
     }
 
     private static string? FindPatchedClientJar(string libraries)

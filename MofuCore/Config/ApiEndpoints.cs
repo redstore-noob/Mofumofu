@@ -22,6 +22,9 @@ public static class ApiEndpoints
 
     public const string NeoForgeMaven = "https://maven.neoforged.net/releases";
 
+    public const string NeoForgeVersionApi = "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged";
+    public const string NeoForgeVersionApiMirror = "https://neoforged.forgecdn.net/api/maven/versions/releases/net/neoforged";
+
     /// <summary>Legacy Fabric 元数据（profile 与版本列表）。</summary>
     public const string LegacyFabricMeta = "https://meta.legacyfabric.net";
 

@@ -413,7 +413,10 @@ public class VersionLoader
         }
 
         string classifier = parts.Length >= 4 ? parts[3] : string.Empty;
-        return parts[0] + ":" + parts[1] + ":" + classifier + extension;
+        string rules = library.TryGetProperty("rules", out JsonElement rulesElement) && rulesElement.ValueKind == JsonValueKind.Array
+            ? rulesElement.GetRawText()
+            : string.Empty;
+        return parts[0] + ":" + parts[1] + ":" + classifier + extension + "|" + rules;
     }
 
     internal sealed record VersionChainEntry(string Id, JsonElement Root);

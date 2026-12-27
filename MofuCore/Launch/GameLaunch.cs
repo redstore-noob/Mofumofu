@@ -3164,7 +3164,8 @@ public sealed class MinecraftVersionJsonFlattener
         }
 
         string classifier = parts.Length >= 4 ? parts[3] : string.Empty;
-        return parts[0] + ":" + parts[1] + ":" + classifier + extension;
+        string rules = library["rules"]?.ToJsonString() ?? string.Empty;
+        return parts[0] + ":" + parts[1] + ":" + classifier + extension + "|" + rules;
     }
 
     private static string? TryGetNodeString(JsonObject parent, string name)

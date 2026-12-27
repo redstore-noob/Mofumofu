@@ -137,6 +137,22 @@ public sealed class JavaCompatibilityTests
     }
 
     [Fact]
+    public void Modern_optifine_launchwrapper_is_not_capped_at_java_8()
+    {
+        var profile = new LaunchProfile
+        {
+            Id = "OptiFine_1.20.1_HD_U_I6",
+            ClientVersion = "1.20.1",
+            RequiredJavaMajorVersion = 17,
+            MainClass = JavaCompatibility.LaunchWrapperMainClass,
+            Libraries = [JsonDocument.Parse("""{"name":"optifine:launchwrapper-of:2.3"}""").RootElement.Clone()],
+        };
+
+        Assert.Equal(17, JavaCompatibility.GetMinimumJavaMajor(profile));
+        Assert.Null(JavaCompatibility.GetMaximumJavaMajor(profile));
+    }
+
+    [Fact]
     public void Non_launch_wrapper_versions_have_no_upper_bound()
     {
         var modern = new LaunchProfile

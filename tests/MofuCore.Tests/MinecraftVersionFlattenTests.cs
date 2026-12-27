@@ -27,6 +27,40 @@ public sealed class MinecraftVersionFlattenTests : IDisposable
     }
 
     [Fact]
+    public async Task Version_loader_and_flattener_preserve_os_specific_library_variants()
+    {
+        WriteVersion("1.10.2", """
+        {
+          "id":"1.10.2","type":"release","mainClass":"net.minecraft.client.main.Main",
+          "downloads":{"client":{"url":"https://example.invalid/client.jar","sha1":"0000000000000000000000000000000000000000","size":3}},
+          "libraries":[
+            {"name":"org.lwjgl.lwjgl:lwjgl:2.9.4","rules":[{"action":"allow"},{"action":"disallow","os":{"name":"osx"}}]},
+            {"name":"org.lwjgl.lwjgl:lwjgl:2.9.2-osx","rules":[{"action":"allow","os":{"name":"osx"}}]}
+          ]
+        }
+        """);
+        WriteVersion("liteloader-os-test", """
+        {"id":"liteloader-os-test","inheritsFrom":"1.10.2","mainClass":"net.minecraft.launchwrapper.Launch","libraries":[]}
+        """);
+        WriteFile(Path.Combine(_root, "versions", "1.10.2", "1.10.2.jar"), [1, 2, 3]);
+
+        LaunchProfile loaded = await new VersionLoader().LoadAsync(_root, "liteloader-os-test");
+        Assert.Equal(2, loaded.Libraries.Count);
+
+        await new MinecraftVersionJsonFlattener().FlattenAsync(_root, "liteloader-os-test");
+        using JsonDocument document = JsonDocument.Parse(await File.ReadAllTextAsync(
+            Path.Combine(_root, "versions", "liteloader-os-test", "liteloader-os-test.json")));
+        var features = MofuCore.Launch.MinecraftRuleEvaluator.CreateDefaultFeatures(false);
+        List<string> activeNames = document.RootElement.GetProperty("libraries").EnumerateArray()
+            .Where(item => MofuCore.Launch.MinecraftRuleEvaluator.IsAllowed(item, features))
+            .Select(item => item.GetProperty("name").GetString()!)
+            .ToList();
+
+        Assert.Contains("org.lwjgl.lwjgl:lwjgl:2.9.4", activeNames);
+        Assert.DoesNotContain("org.lwjgl.lwjgl:lwjgl:2.9.2-osx", activeNames);
+    }
+
+    [Fact]
     public async Task Flatten_merges_inherited_chain_into_self_contained_instance()
     {
         WriteVersion("1.20.1", """

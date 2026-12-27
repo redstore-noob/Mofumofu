@@ -127,6 +127,350 @@ public sealed class LoaderInstallTests : IDisposable
     }
 
     [Fact]
+    public async Task Metadata_body_timeout_resets_while_bytes_keep_arriving()
+    {
+        byte[] expected = Enumerable.Range(0, 90).Select(i => (byte)(i % 251)).ToArray();
+        _responder = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new DelayedChunkStream(expected, chunkSize: 30, delayMs: 120))
+        };
+
+        byte[] actual = await DownloadSourceProvider.GetBytesDirectAsync(
+            "https://example.test/slow-metadata.json", TimeSpan.FromMilliseconds(200));
+
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public async Task Metadata_fetch_retries_transient_network_failure()
+    {
+        int requests = 0;
+        _responder = _ =>
+        {
+            if (Interlocked.Increment(ref requests) == 1) throw new HttpRequestException("connection reset");
+            return Bytes(Encoding.UTF8.GetBytes("ok"));
+        };
+
+        byte[] result = await DownloadSourceProvider.GetBytesAsync(
+            "https://example.test/flaky-metadata.json", TimeSpan.FromSeconds(2));
+
+        Assert.Equal("ok", Encoding.UTF8.GetString(result));
+        Assert.Equal(2, requests);
+    }
+
+    [Fact]
+    public async Task Metadata_body_timeout_cancels_stalled_reads()
+    {
+        _responder = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new DelayedChunkStream(new byte[64], chunkSize: 64, delayMs: 2000))
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => DownloadSourceProvider.GetBytesDirectAsync(
+            "https://example.test/stalled-metadata.json", TimeSpan.FromMilliseconds(200)));
+    }
+
+    [Fact]
+    public void Installer_package_validation_accepts_forge_full_version_prefix()
+    {
+        ModLoaderVersionInfo forge = ModLoaderInstaller.CreateVersion(ModLoaderKind.Forge, "1.12.2", "1.12.2-14.23.5.2860");
+        byte[] installer = BuildZip(
+            ("install_profile.json", """{"spec":1,"minecraft":"1.12.2","version":"1.12.2-forge-14.23.5.2860","json":"/version.json","processors":[]}"""),
+            ("version.json", """{"id":"1.12.2-forge-14.23.5.2860","mainClass":"net.minecraft.launchwrapper.Launch","libraries":[]}"""));
+
+        InstallerPackageValidator.ValidateInstallerPackage(installer, forge);
+    }
+
+    [Fact]
+    public void Installer_package_validation_accepts_maven_processor_dependencies()
+    {
+        ModLoaderVersionInfo neoForge = ModLoaderInstaller.CreateVersion(ModLoaderKind.NeoForge, "1.21.1", "21.1.168");
+        byte[] installer = BuildZip(
+            ("install_profile.json", """{"spec":1,"minecraft":"1.21.1","version":"21.1.168","json":"/version.json","processors":[{"jar":"net.neoforged.installertools:installertools:2.1.2","classpath":[],"args":[]},{"jar":"net.neoforged:AutoRenamingTool:2.0.3:all","classpath":[],"args":[]}]}"""),
+            ("version.json", """{"id":"1.21.1-neoforge-21.1.168","mainClass":"cpw.mods.bootstraplauncher.BootstrapLauncher","libraries":[]}"""));
+
+        InstallerPackageValidator.ValidateInstallerPackage(installer, neoForge);
+
+        byte[] missingEmbeddedProcessor = BuildZip(
+            ("install_profile.json", """{"spec":1,"minecraft":"1.21.1","version":"21.1.168","json":"/version.json","processors":[{"jar":"processors/installertools.jar"}]}"""),
+            ("version.json", """{"id":"1.21.1-neoforge-21.1.168","mainClass":"cpw.mods.bootstraplauncher.BootstrapLauncher","libraries":[]}"""));
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(
+            () => InstallerPackageValidator.ValidateInstallerPackage(missingEmbeddedProcessor, neoForge));
+        Assert.Contains("processors/installertools.jar", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Installer_library_preparation_prefers_maven_central_for_third_party_forge_mirror_artifacts()
+    {
+        string payload = "scala-from-central";
+        byte[] bytes = Encoding.UTF8.GetBytes(payload);
+        string sha1 = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(bytes)).ToLowerInvariant();
+        string profile = JsonSerializer.Serialize(new
+        {
+            spec = 1, minecraft = "1.12.2", version = "1.12.2-forge-test", json = "/version.json",
+            libraries = new object[]
+            {
+                new { name = "org.scala-lang:scala-compiler:2.11.1", downloads = new { artifact = new { path = "org/scala-lang/scala-compiler/2.11.1/scala-compiler-2.11.1.jar", url = "https://maven.minecraftforge.net/org/scala-lang/scala-compiler/2.11.1/scala-compiler-2.11.1.jar", sha1, size = bytes.Length } } }
+            },
+            processors = Array.Empty<object>()
+        });
+        string installerPath = Path.Combine(_root, "scala-central-installer.jar");
+        await File.WriteAllBytesAsync(installerPath, BuildZip(("install_profile.json", profile), ("version.json", "{}")));
+        DownloadSourceProvider.SetFallback(DownloadSources.Official);
+        string? firstRequest = null;
+        _responder = request =>
+        {
+            firstRequest ??= request.RequestUri!.AbsoluteUri;
+            return request.RequestUri!.Host == "repo.maven.apache.org" ? Bytes(bytes) : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        };
+
+        await InstallerLibraryPreparer.PrepareAsync(installerPath, _root, null, null, CancellationToken.None);
+
+        Assert.StartsWith("https://repo.maven.apache.org/", firstRequest, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Installer_library_preparation_reuses_verified_shared_libraries_without_network()
+    {
+        string content = "already-downloaded-library";
+        byte[] bytes = Encoding.UTF8.GetBytes(content);
+        string sha1 = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(bytes)).ToLowerInvariant();
+        string profile = JsonSerializer.Serialize(new
+        {
+            spec = 1, minecraft = "1.20.1", version = "test", json = "/version.json",
+            libraries = new object[] { new { name = "org.example:shared:1.0", downloads = new { artifact = new { path = "org/example/shared/1.0/shared-1.0.jar", url = "https://maven.creeperhost.net/org/example/shared/1.0/shared-1.0.jar", sha1, size = bytes.Length } } } },
+            processors = Array.Empty<object>()
+        });
+        string installerPath = Path.Combine(_root, "reuse-installer.jar");
+        await File.WriteAllBytesAsync(installerPath, BuildZip(("install_profile.json", profile), ("version.json", "{}")));
+
+        string sharedRoot = Path.Combine(_root, "shared-root");
+        string sharedLibrary = Path.Combine(sharedRoot, "libraries", "org", "example", "shared", "1.0", "shared-1.0.jar");
+        Directory.CreateDirectory(Path.GetDirectoryName(sharedLibrary)!);
+        await File.WriteAllBytesAsync(sharedLibrary, bytes);
+        string stagedRoot = Path.Combine(_root, "staged-root");
+        int requests = 0;
+        _responder = _ => { requests++; return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable); };
+
+        await InstallerLibraryPreparer.PrepareAsync(installerPath, stagedRoot, null, null, CancellationToken.None, sharedRoot);
+
+        Assert.Equal(0, requests);
+        Assert.Equal(content, await File.ReadAllTextAsync(Path.Combine(stagedRoot, "libraries", "org", "example", "shared", "1.0", "shared-1.0.jar")));
+    }
+
+    [Fact]
+    public async Task Installer_library_preparation_prefetches_runtime_and_processor_dependencies_via_mirrors()
+    {
+        string embedded = "embedded-installer-library";
+        string library = "external-library-payload";
+        string mixin = "mixin-library-payload";
+        string tool = "processor-tool-payload";
+        string cp = "processor-classpath-payload";
+        static string Sha(string text) => Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
+
+        string profile = JsonSerializer.Serialize(new
+        {
+            spec = 1, minecraft = "1.20.1", version = "1.20.1-forge-test", json = "/version.json",
+            libraries = new object[]
+            {
+                new { name = "org.example:embedded:1.0", downloads = new { artifact = new { path = "org/example/embedded/1.0/embedded-1.0.jar", url = "", sha1 = Sha(embedded), size = Encoding.UTF8.GetByteCount(embedded) } } },
+                new { name = "org.example:library:1.0", downloads = new { artifact = new { path = "org/example/library/1.0/library-1.0.jar", url = "https://maven.creeperhost.net/org/example/library/1.0/library-1.0.jar", sha1 = Sha(library), size = Encoding.UTF8.GetByteCount(library) } } }
+            },
+            processors = new object[] { new { jar = "org.example:tool:2.0", classpath = new[] { "org.example:cp:3.0" } } }
+        });
+        string classifierText = "linux-native-classifier-payload";
+        string versionJson = JsonSerializer.Serialize(new
+        {
+            id = "test", libraries = new object[]
+            {
+                new { name = "org.spongepowered:mixin:0.8.5", downloads = new { artifact = new { path = "org/spongepowered/mixin/0.8.5/mixin-0.8.5.jar", url = "https://maven.minecraftforge.net/org/spongepowered/mixin/0.8.5/mixin-0.8.5.jar", sha1 = Sha(mixin), size = Encoding.UTF8.GetByteCount(mixin) } } },
+                new { name = "org.lwjgl:lwjgl-openal:3.4.1", downloads = new { artifact = new { path = "org/lwjgl/lwjgl-openal/3.4.1/lwjgl-openal-3.4.1.jar", url = "https://libraries.minecraft.net/org/lwjgl/lwjgl-openal/3.4.1/lwjgl-openal-3.4.1.jar", sha1 = Sha(classifierText), size = Encoding.UTF8.GetByteCount(classifierText) }, classifiers = new Dictionary<string, object> { ["natives-linux"] = new { path = "org/lwjgl/lwjgl-openal/3.4.1/lwjgl-openal-3.4.1-natives-linux.jar", url = "https://libraries.minecraft.net/org/lwjgl/lwjgl-openal/3.4.1/lwjgl-openal-3.4.1-natives-linux.jar", sha1 = Sha(classifierText), size = Encoding.UTF8.GetByteCount(classifierText) } } } }
+            }
+        });
+        byte[] installerBytes = BuildZip(
+            ("install_profile.json", profile), ("version.json", versionJson),
+            ("maven/org/example/embedded/1.0/embedded-1.0.jar", embedded));
+        string installerPath = Path.Combine(_root, "installer.jar");
+        await File.WriteAllBytesAsync(installerPath, installerBytes);
+
+        var payloads = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["org/example/library/1.0/library-1.0.jar"] = Encoding.UTF8.GetBytes(library),
+            ["org/spongepowered/mixin/0.8.5/mixin-0.8.5.jar"] = Encoding.UTF8.GetBytes(mixin),
+            ["org/example/tool/2.0/tool-2.0.jar"] = Encoding.UTF8.GetBytes(tool),
+            ["org/example/cp/3.0/cp-3.0.jar"] = Encoding.UTF8.GetBytes(cp),
+            ["org/lwjgl/lwjgl-openal/3.4.1/lwjgl-openal-3.4.1-natives-linux.jar"] = Encoding.UTF8.GetBytes(classifierText),
+            ["org/lwjgl/lwjgl-openal/3.4.1/lwjgl-openal-3.4.1.jar"] = Encoding.UTF8.GetBytes(classifierText)
+        };
+        DownloadSourceProvider.SetFallback(DownloadSources.Official);
+        _responder = request =>
+        {
+            string url = request.RequestUri!.AbsoluteUri;
+            const string prefix = "https://bmclapi2.bangbang93.com/maven/";
+            if (url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                payloads.TryGetValue(Uri.UnescapeDataString(url[prefix.Length..]), out byte[]? data))
+            {
+                return Bytes(data);
+            }
+            return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        };
+
+        await InstallerLibraryPreparer.PrepareAsync(installerPath, _root, null, null, CancellationToken.None);
+
+        foreach ((string relative, string expected) in new[]
+        {
+            ("org/example/embedded/1.0/embedded-1.0.jar", embedded),
+            ("org/example/library/1.0/library-1.0.jar", library),
+            ("org/spongepowered/mixin/0.8.5/mixin-0.8.5.jar", mixin),
+            ("org/example/tool/2.0/tool-2.0.jar", tool),
+            ("org/example/cp/3.0/cp-3.0.jar", cp),
+            ("org/lwjgl/lwjgl-openal/3.4.1/lwjgl-openal-3.4.1-natives-linux.jar", classifierText),
+            ("org/lwjgl/lwjgl-openal/3.4.1/lwjgl-openal-3.4.1.jar", classifierText)
+        })
+        {
+            string path = Path.Combine(_root, "libraries", relative.Replace('/', Path.DirectorySeparatorChar));
+            Assert.Equal(expected, await File.ReadAllTextAsync(path));
+        }
+    }
+
+    [Fact]
+    public async Task Forge_1_12_2_verifies_universal_library_instead_of_modern_srg_client()
+    {
+        PrepareVanilla("1.12.2");
+        byte[] installerBytes = BuildZip(("install_profile.json", """{"spec":1,"minecraft":"1.12.2","version":"1.12.2-14.23.5.2860","json":"/version.json","libraries":[],"processors":[]}"""));
+        string installerPath = Path.Combine(_root, "forge-legacy.jar");
+        await File.WriteAllBytesAsync(installerPath, installerBytes);
+        ModLoaderVersionInfo version = ModLoaderInstaller.CreateVersion(ModLoaderKind.Forge, "1.12.2", "1.12.2-14.23.5.2860");
+        ModLoaderInstaller.JavaResolverForTests = (_, _, _, _, _, _) => Task.FromResult("java");
+        ModLoaderInstaller.ProcessRunnerForTests = (_, _, workingDirectory, _) =>
+        {
+            string dir = Path.Combine(workingDirectory, "versions", "1.12.2-forge-14.23.5.2860");
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "1.12.2-forge-14.23.5.2860.json"),
+                """{"id":"1.12.2-forge-14.23.5.2860","mainClass":"net.minecraft.launchwrapper.Launch","libraries":[{"name":"net.minecraftforge:forge:1.12.2-14.23.5.2860:universal"}]}""");
+            string universal = Path.Combine(workingDirectory, "libraries", "net", "minecraftforge", "forge", "1.12.2-14.23.5.2860", "forge-1.12.2-14.23.5.2860.jar");
+            Directory.CreateDirectory(Path.GetDirectoryName(universal)!);
+            File.WriteAllBytes(universal, [1, 2, 3]);
+            return Task.FromResult((0, "installed"));
+        };
+
+        string id = await ModLoaderInstaller.RunStagedInstallerAndAlignAsync(
+            _root, version, "forge-legacy-output", installerPath, null, CancellationToken.None);
+
+        Assert.Equal("forge-legacy-output", id);
+        Assert.True(File.Exists(Path.Combine(_root, "versions", id, id + ".json")));
+    }
+
+    [Fact]
+    public async Task NeoForge_1_20_1_installer_output_accepts_non_neoforge_directory_name()
+    {
+        PrepareVanilla("1.20.1");
+        byte[] installerBytes = BuildZip(("install_profile.json", """{"spec":1,"minecraft":"1.20.1","version":"1.20.1-47.1.106","json":"/version.json","libraries":[],"processors":[]}"""));
+        string installerPath = Path.Combine(_root, "neoforge-old.jar");
+        await File.WriteAllBytesAsync(installerPath, installerBytes);
+        ModLoaderVersionInfo version = ModLoaderInstaller.CreateVersion(ModLoaderKind.NeoForge, "1.20.1", "47.1.106");
+        ModLoaderInstaller.JavaResolverForTests = (_, _, _, _, _, _) => Task.FromResult("java");
+        ModLoaderInstaller.ProcessRunnerForTests = (_, _, workingDirectory, _) =>
+        {
+            string dir = Path.Combine(workingDirectory, "versions", "1.20.1-47.1.106");
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "1.20.1-47.1.106.json"),
+                """{"id":"1.20.1-47.1.106","mainClass":"cpw.mods.bootstraplauncher.BootstrapLauncher","libraries":[{"name":"net.neoforged:forge:47.1.106"}]}""");
+            string patched = Path.Combine(workingDirectory, "libraries", "net", "neoforged", "forge", "47.1.106", "forge-47.1.106-client.jar");
+            Directory.CreateDirectory(Path.GetDirectoryName(patched)!);
+            File.WriteAllBytes(patched, [1, 2, 3]);
+            return Task.FromResult((0, "installed"));
+        };
+
+        string id = await ModLoaderInstaller.RunStagedInstallerAndAlignAsync(
+            _root, version, "neoforge-old-test", installerPath, null, CancellationToken.None);
+
+        Assert.Equal("neoforge-old-test", id);
+        Assert.True(File.Exists(Path.Combine(_root, "versions", id, id + ".json")));
+    }
+
+    [Fact]
+    public async Task OptiFine_install_uses_patcher_instead_of_gui_installer()
+    {
+        PrepareVanilla("1.20.1");
+        ModLoaderVersionInfo version = ModLoaderInstaller.CreateVersion(ModLoaderKind.OptiFine, "1.20.1", "1.20.1_HD_U_I6");
+        byte[] installerBytes = BuildZip(
+            ("install_profile.json", """{"spec":1,"minecraft":"1.20.1","version":"1.20.1_HD_U_I6","json":"/version.json"}"""),
+            ("version.json", """{"id":"optifine-test","mainClass":"net.minecraft.launchwrapper.Launch","libraries":[]}"""),
+            ("optifine/Patcher.class", "stub-patcher"),
+            ("launchwrapper-of.txt", "2.3"),
+            ("launchwrapper-of-2.3.jar", "wrapper-bytes"));
+        string installerPath = Path.Combine(_root, "optifine-installer.jar");
+        await File.WriteAllBytesAsync(installerPath, installerBytes);
+
+        bool sawPatcher = false;
+        ModLoaderInstaller.JavaResolverForTests = (_, _, _, _, _, _) => Task.FromResult("java");
+        ModLoaderInstaller.ProcessRunnerForTests = (_, arguments, workingDirectory, _) =>
+        {
+            Assert.NotEqual(_root, workingDirectory);
+            Assert.Contains("optifine.Patcher", arguments);
+            Assert.DoesNotContain("optifine.Installer", arguments);
+            sawPatcher = true;
+            string outputPath = arguments[^1];
+            Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
+            using var archive = ZipFile.Open(outputPath, ZipArchiveMode.Create);
+            archive.CreateEntry("OptiFine.class");
+            return Task.FromResult((0, "patched"));
+        };
+
+        string id = await ModLoaderInstaller.RunInstallerAndAlignAsync(
+            _root, version, "optifine-patcher-test", installerPath, null, CancellationToken.None);
+
+        Assert.True(sawPatcher);
+        Assert.Equal("optifine-patcher-test", id);
+        string versionJson = await File.ReadAllTextAsync(Path.Combine(_root, "versions", id, id + ".json"));
+        using JsonDocument document = JsonDocument.Parse(versionJson);
+        Assert.Equal("net.minecraft.launchwrapper.Launch", document.RootElement.GetProperty("mainClass").GetString());
+        Assert.Contains("optifine.OptiFineTweaker", versionJson, StringComparison.Ordinal);
+        Assert.Contains("optifine:OptiFine:1.20.1_HD_U_I6", versionJson, StringComparison.Ordinal);
+        Assert.Contains("optifine:launchwrapper-of:2.3", versionJson, StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(_root, "libraries", "optifine", "OptiFine", "1.20.1_HD_U_I6", "OptiFine-1.20.1_HD_U_I6.jar")));
+        Assert.True(File.Exists(Path.Combine(_root, "libraries", "optifine", "launchwrapper-of", "2.3", "launchwrapper-of-2.3.jar")));
+    }
+
+    [Fact]
+    public async Task Installer_payload_abandons_stalled_primary_candidate_for_mirror()
+    {
+        DownloadSourceProvider.SetActive(DownloadSources.Official);
+        DownloadSourceProvider.SetFallback(DownloadSources.Official);
+        ModLoaderInstaller.InstallerCandidateTimeoutForTests = TimeSpan.FromMilliseconds(150);
+        try
+        {
+            string official = ForgeDownload.InstallerUrl("47.2.0", "1.20.1");
+            byte[] slowBytes = Encoding.UTF8.GetBytes("PK-slow-primary");
+            byte[] mirrorBytes = Encoding.UTF8.GetBytes("PK-fast-mirror");
+            bool mirrorRequested = false;
+            _responder = request =>
+            {
+                string url = request.RequestUri!.AbsoluteUri;
+                if (url.StartsWith("https://bmclapi2.bangbang93.com/maven/", StringComparison.OrdinalIgnoreCase))
+                {
+                    mirrorRequested = true;
+                    return Bytes(mirrorBytes);
+                }
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StreamContent(new DelayedChunkStream(slowBytes, slowBytes.Length, 2000))
+                };
+            };
+
+            byte[] result = await ModLoaderInstaller.DownloadInstallerPayloadAsync(official, true, CancellationToken.None);
+
+            Assert.True(mirrorRequested);
+            Assert.Equal(mirrorBytes, result);
+        }
+        finally
+        {
+            ModLoaderInstaller.InstallerCandidateTimeoutForTests = null;
+        }
+    }
+
+    [Fact]
     public async Task Installer_digest_sidecars_are_parsed_and_preferred()
     {
         string sha256 = new('a', 64);
@@ -149,6 +493,10 @@ public sealed class LoaderInstallTests : IDisposable
         Assert.Contains(
             "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.0/neoforge-21.1.0-installer.jar",
             InstallerIntegrity.GetSidecarBaseUrls(neo));
+        Assert.Contains(
+            "https://neoforged.forgecdn.net/releases/net/neoforged/neoforge/21.1.0/neoforge-21.1.0-installer.jar",
+            InstallerIntegrity.GetSidecarBaseUrls(neo));
+        Assert.All(InstallerIntegrity.GetSidecarBaseUrls(neo), url => Assert.DoesNotContain("/forge/", url, StringComparison.Ordinal));
         ModLoaderVersionInfo cleanroom = ModLoaderInstaller.CreateVersion(ModLoaderKind.Cleanroom, "1.12.2", "0.6.13-alpha");
         Assert.Equal(
             ["https://hmcl.glavo.site/metadata/cleanroom/files/cleanroom-0.6.13-alpha-installer.jar"],
@@ -700,6 +1048,48 @@ public sealed class LoaderInstallTests : IDisposable
         Assert.Contains(neoMetadata, requests);
     }
 
+    [Fact]
+    public async Task NeoForge_versions_fall_back_to_forgecdn_json_api()
+    {
+        List<string> requests = [];
+        _responder = request =>
+        {
+            string url = request.RequestUri!.AbsoluteUri;
+            requests.Add(url);
+            if (url.StartsWith("https://neoforged.forgecdn.net/api/maven/versions/releases/net/neoforged/neoforge", StringComparison.Ordinal))
+            {
+                return Json("""{"isSnapshot":false,"versions":["21.1.268","21.1.100","21.4.1"]}""");
+            }
+            return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        };
+
+        IReadOnlyList<ModLoaderVersionInfo> versions = await NeoforgeLoaderDownload.GetVersionsAsync("1.21.1");
+
+        Assert.Equal(["21.1.268", "21.1.100"], versions.Select(v => v.LoaderVersion).ToArray());
+        Assert.Contains(requests, u => u.Contains("neoforged.forgecdn.net/api/maven/versions/releases/net/neoforged/neoforge", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task NeoForge_1_20_1_uses_legacy_forge_repository_layout()
+    {
+        _responder = request =>
+        {
+            string url = request.RequestUri!.AbsoluteUri;
+            if (url.StartsWith("https://neoforged.forgecdn.net/api/maven/versions/releases/net/neoforged/forge", StringComparison.Ordinal))
+            {
+                return Json("""{"isSnapshot":false,"versions":["1.20.1-47.1.105","47.1.82","21.1.268"]}""");
+            }
+            return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        };
+
+        IReadOnlyList<ModLoaderVersionInfo> versions = await NeoforgeLoaderDownload.GetVersionsAsync("1.20.1");
+
+        Assert.Equal(2, versions.Count);
+        Assert.Contains(versions, v => v.LoaderVersion == "47.1.105");
+        Assert.Contains(versions, v => v.LoaderVersion == "47.1.82");
+        Assert.All(versions, v => Assert.Contains("/forge/", v.InstallSource, StringComparison.Ordinal));
+    }
+
     private void PrepareVanilla(string minecraftVersion)
     {
         string directory = Path.Combine(_root, "versions", minecraftVersion);
@@ -737,6 +1127,32 @@ public sealed class LoaderInstallTests : IDisposable
 
     private static HttpResponseMessage Bytes(byte[] payload)
         => new(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) };
+
+    private sealed class DelayedChunkStream(byte[] data, int chunkSize, int delayMs) : Stream
+    {
+        private int _offset;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => data.Length;
+        public override long Position { get => _offset; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_offset >= data.Length) return 0;
+            await Task.Delay(delayMs, cancellationToken);
+            int count = Math.Min(Math.Min(chunkSize, buffer.Length), data.Length - _offset);
+            data.AsMemory(_offset, count).CopyTo(buffer);
+            _offset += count;
+            return count;
+        }
+    }
 
     private sealed class DelegateHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
