@@ -13,6 +13,7 @@ public sealed class MicrosoftXboxReliabilityTests : IDisposable
     private const string XboxUrl = "https://user.auth.xboxlive.com/user/authenticate";
     private const string XstsUrl = "https://xsts.auth.xboxlive.com/xsts/authorize";
     private const string MinecraftLoginUrl = "https://api.minecraftservices.com/authentication/login_with_xbox";
+    private const string EntitlementsUrl = "https://api.minecraftservices.com/entitlements/mcstore";
     private const string ProfileUrl = "https://api.minecraftservices.com/minecraft/profile";
     private readonly string _dir = Path.Combine(AppContext.BaseDirectory, "test-data", "xbox-retry-" + Guid.NewGuid().ToString("N"));
 
@@ -37,6 +38,7 @@ public sealed class MicrosoftXboxReliabilityTests : IDisposable
             XstsUrl => Json(new { Token = "xsts-token", DisplayClaims = new { xui = new[] { new { xid = "xuid-123", uhs = "USER-HASH-1" } } } }),
             MinecraftLoginUrl when attempt == 1 => throw new HttpRequestException("connection reset"),
             MinecraftLoginUrl => Json(new { access_token = "mc-token", expires_in = 86400 }),
+            EntitlementsUrl => Json(new { items = new[] { new { name = "game_minecraft" } } }),
             ProfileUrl => Json(new { id = "069a79f444e9c726a5befca90e38aaf5", name = "TestPlayer" }),
             _ => throw new InvalidOperationException("unexpected " + request.RequestUri),
         }, calls);
@@ -51,6 +53,7 @@ public sealed class MicrosoftXboxReliabilityTests : IDisposable
         Assert.Equal(2, calls[XboxUrl]);
         Assert.Equal(2, calls[XstsUrl]);
         Assert.Equal(2, calls[MinecraftLoginUrl]);
+        Assert.Equal(1, calls[EntitlementsUrl]);
         Assert.Equal(1, calls[ProfileUrl]);
     }
 

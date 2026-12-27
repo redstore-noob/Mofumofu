@@ -22,6 +22,8 @@ public sealed class BrowserLoginFlowTests : IDisposable
     private const string XboxUrl = "https://user.auth.xboxlive.com/user/authenticate";
     private const string XstsUrl = "https://xsts.auth.xboxlive.com/xsts/authorize";
     private const string MinecraftLoginUrl = "https://api.minecraftservices.com/authentication/login_with_xbox";
+    private const string EntitlementsUrl = "https://api.minecraftservices.com/entitlements/mcstore";
+    private const string LicenseUrl = "https://api.minecraftservices.com/entitlements/license";
     private const string ProfileUrl = "https://api.minecraftservices.com/minecraft/profile";
 
     private const string MsAccessToken = "ms-access-secret";
@@ -102,12 +104,12 @@ public sealed class BrowserLoginFlowTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, callbackStatus);
         Assert.Contains("登录已完成", callbackBody);
 
-        // 3) 恰好五段请求且顺序固定：token → Xbox → XSTS → Minecraft login → profile。
+        // 3) 恰好六段请求且顺序固定：token → Xbox → XSTS → Minecraft login → mcstore → profile。
         Assert.Equal(
             new[]
             {
                 ("POST", TokenUrl), ("POST", XboxUrl), ("POST", XstsUrl),
-                ("POST", MinecraftLoginUrl), ("GET", ProfileUrl),
+                ("POST", MinecraftLoginUrl), ("GET", EntitlementsUrl), ("GET", ProfileUrl),
             },
             handler.Requests.Select(request => (request.Method, request.Url)).ToArray());
 
@@ -162,12 +164,19 @@ public sealed class BrowserLoginFlowTests : IDisposable
                 document.RootElement.GetProperty("identityToken").GetString());
         }
 
-        // 8) profile：Bearer 使用 Minecraft 访问令牌（不是 Microsoft 令牌）。
-        CapturedRequest profile = handler.Requests[4];
+        // 8) mcstore：登录后先验证游戏所有权；Bearer 使用 Minecraft 访问令牌（不是 Microsoft 令牌）。
+        CapturedRequest entitlements = handler.Requests[4];
+        Assert.Equal("Bearer " + MinecraftToken, entitlements.Authorization);
+        Assert.Equal("application/json", entitlements.Headers["Accept"]);
+        Assert.Equal(string.Empty, entitlements.Body);
+        Assert.DoesNotContain(MsAccessToken, entitlements.Authorization);
+
+        // 9) profile：同样使用 Minecraft 访问令牌。
+        CapturedRequest profile = handler.Requests[5];
         Assert.Equal("Bearer " + MinecraftToken, profile.Authorization);
         Assert.DoesNotContain(MsAccessToken, profile.Authorization);
 
-        // 9) 返回的账号字段：档案名/UUID、MC 令牌、refresh token、XSTS xuid、client id、过期时间。
+        // 10) 返回的账号字段：档案名/UUID、MC 令牌、refresh token、XSTS xuid、client id、过期时间。
         Assert.Equal(ProfileName, account.Username);
         Assert.Equal("069a79f444e9c726a5befca90e38aaf5", account.Uuid);
         Assert.Equal(MinecraftToken, account.AccessToken);
@@ -176,7 +185,7 @@ public sealed class BrowserLoginFlowTests : IDisposable
         Assert.Equal(TestClientId, account.ClientId);
         Assert.InRange(account.ExpiresAt, before.AddSeconds(86400).AddSeconds(-5), after.AddSeconds(86400).AddSeconds(5));
 
-        // 10) 进度回调序列完整且只到一次 Done。
+        // 11) 进度回调序列完整且只到一次 Done。
         Assert.Equal(
             new[]
             {
@@ -185,7 +194,7 @@ public sealed class BrowserLoginFlowTests : IDisposable
             },
             progress.Values.ToArray());
 
-        // 11) 凭据真正落进隔离 vault，且磁盘文件是密文（不泄漏令牌 / 用户名明文）。
+        // 12) 凭据真正落进隔离 vault，且磁盘文件是密文（不泄漏令牌 / 用户名明文）。
         IReadOnlyList<MicrosoftAccount> stored = new MinecraftTokenHandle(storageDirectory: _dir).LoadMicrosoftAccounts();
         MicrosoftAccount saved = Assert.Single(stored);
         Assert.Equal(ProfileName, saved.Username);
@@ -501,16 +510,24 @@ public sealed class BrowserLoginFlowTests : IDisposable
 
         Assert.Contains("封禁", error.Message);
         Assert.Contains("ACCOUNT_SUSPENDED", error.Message);
+        Assert.DoesNotContain(handler.Requests, request => request.Url == EntitlementsUrl);
         Assert.DoesNotContain(handler.Requests, request => request.Url == ProfileUrl);
     }
 
     [Fact]
     public async Task Minecraft_profile_not_found_is_reported_as_not_purchased()
     {
-        (MicrosoftAuthenticationException error, _) = await RunFailingLoginAsync(
+        (MicrosoftAuthenticationException error, RoutingHandler handler) = await RunFailingLoginAsync(
             url => url == ProfileUrl ? new HttpResponseMessage(HttpStatusCode.NotFound) : null);
 
         Assert.Contains("尚未购买 Minecraft", error.Message);
+        // profile 404 后必须以同一个 Minecraft 令牌查许可证，不能把档案缺失直接当成未购买。
+        CapturedRequest license = Assert.Single(handler.Requests, request => request.Url == LicenseUrl);
+        Assert.Equal("GET", license.Method);
+        Assert.Equal("Bearer " + MinecraftToken, license.Authorization);
+        Assert.Equal("application/json", license.Headers["Accept"]);
+        Assert.Equal(1, handler.Requests.Count(request => request.Url == ProfileUrl));
+        Assert.Equal(1, handler.Requests.Count(request => request.Url == EntitlementsUrl));
     }
 
     // ── 401 refresh ───────────────────────────────────────────────────────────
@@ -652,6 +669,8 @@ public sealed class BrowserLoginFlowTests : IDisposable
             access_token = MinecraftToken,
             expires_in = 86400,
         })),
+        EntitlementsUrl => Json(JsonSerializer.Serialize(new { items = new[] { new { name = "game_minecraft" } } })),
+        LicenseUrl => Json(JsonSerializer.Serialize(new { items = Array.Empty<object>() })),
         ProfileUrl => Json(JsonSerializer.Serialize(new { id = ProfileId, name = ProfileName })),
         _ => new HttpResponseMessage(HttpStatusCode.NotFound),
     };

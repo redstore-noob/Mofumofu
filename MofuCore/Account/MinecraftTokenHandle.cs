@@ -28,6 +28,8 @@ public class MinecraftTokenHandle
     private const string XstsAuthorizeUrl = "https://xsts.auth.xboxlive.com/xsts/authorize";
     private const string MinecraftLoginUrl = "https://api.minecraftservices.com/authentication/login_with_xbox";
     private const string MinecraftProfileUrl = "https://api.minecraftservices.com/minecraft/profile";
+    private const string MinecraftEntitlementsUrl = "https://api.minecraftservices.com/entitlements/mcstore";
+    private const string MinecraftLicenseUrl = "https://api.minecraftservices.com/entitlements/license";
 
     private const int DeviceCodeTransientRetryLimit = 3;
 
@@ -820,8 +822,9 @@ public class MinecraftTokenHandle
             ["refresh_token"] = refreshToken,
             ["scope"] = MicrosoftScope,
         };
-        (HttpStatusCode statusCode, string body) = await PostFormAsync(TokenEndpoint, form, cancellationToken)
-            .ConfigureAwait(false);
+        // 刷新令牌可能已被服务端轮换：仅对瞬时故障重试，invalid_grant 等永久错误必须立即返回。
+        (HttpStatusCode statusCode, string body) = await PostFormAsync(
+            TokenEndpoint, form, cancellationToken, retryTransient: true).ConfigureAwait(false);
         TokenPayload? token = Deserialize<TokenPayload>(body);
 
         if ((int)statusCode is < 200 or >= 300 || string.IsNullOrWhiteSpace(token.AccessToken))
@@ -864,6 +867,9 @@ public class MinecraftTokenHandle
         (string minecraftToken, int expiresInSeconds) = await LoginWithMinecraftAsync(uhs, xstsToken, cancellationToken)
             .ConfigureAwait(false);
         onStep?.Invoke(LoginStep.Minecraft);
+
+        // 与 HMCL 一致：Minecraft 登录成功不代表账号拥有游戏，先确认 mcstore 所有权再读取档案。
+        await VerifyMinecraftOwnershipAsync(minecraftToken, cancellationToken).ConfigureAwait(false);
 
         string xuid = string.IsNullOrWhiteSpace(xstsXuid) ? ExtractXuidFromMinecraftToken(minecraftToken) : xstsXuid;
         MinecraftProfilePayload profile = await FetchMinecraftProfileAsync(minecraftToken, cancellationToken)
@@ -1027,7 +1033,8 @@ public class MinecraftTokenHandle
 
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
-            throw new MicrosoftAuthenticationException("该 Microsoft 账号尚未购买 Minecraft（Java 版），无法启动游戏。");
+            // 登录成功且已验证过所有权，但尚无档案（例如从未创建角色）；用许可证端点区分未购买与未创建档案。
+            throw await DiagnoseMissingMinecraftProfileAsync(minecraftToken, cancellationToken).ConfigureAwait(false);
         }
 
         if (!response.IsSuccessStatusCode)
@@ -1043,6 +1050,83 @@ public class MinecraftTokenHandle
         }
 
         return profile;
+    }
+
+    private async Task VerifyMinecraftOwnershipAsync(string minecraftToken, CancellationToken cancellationToken)
+    {
+        HttpStatusCode statusCode;
+        try
+        {
+            (statusCode, _) = await GetWithBearerAsync(
+                MinecraftEntitlementsUrl, minecraftToken, cancellationToken, retryTransient: true).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new MicrosoftAuthenticationException(
+                "Minecraft 所有权验证超时：连接 Microsoft 服务超时，请检查网络后重试。", string.Empty, error);
+        }
+        catch (HttpRequestException error)
+        {
+            throw new MicrosoftAuthenticationException(
+                "无法验证 Minecraft 所有权：连接 Microsoft 服务失败，请检查网络后重试。", string.Empty, error);
+        }
+
+        // 权限失败不是“未购买”，必须保留独立提示，避免用户误以为账号没有游戏。
+        if (statusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            throw new MicrosoftAuthenticationException(
+                $"Minecraft 所有权验证失败（HTTP {(int)statusCode}）：Minecraft 访问令牌无效或已过期，请重新登录。", string.Empty);
+        }
+
+        if (statusCode != HttpStatusCode.OK)
+        {
+            throw new MicrosoftAuthenticationException($"Minecraft 所有权验证失败（HTTP {(int)statusCode}）。", string.Empty);
+        }
+    }
+
+    private async Task<MicrosoftAuthenticationException> DiagnoseMissingMinecraftProfileAsync(
+        string minecraftToken,
+        CancellationToken cancellationToken)
+    {
+        HttpStatusCode statusCode;
+        string body;
+        try
+        {
+            (statusCode, body) = await GetWithBearerAsync(
+                MinecraftLicenseUrl, minecraftToken, cancellationToken, retryTransient: false).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new MicrosoftAuthenticationException(
+                "无法确认 Minecraft 所有权：查询许可证超时，请检查网络后重试。", string.Empty, error);
+        }
+        catch (Exception error) when (error is HttpRequestException or IOException)
+        {
+            return new MicrosoftAuthenticationException(
+                "无法确认 Minecraft 所有权：连接 Microsoft 服务失败，请检查网络后重试。", string.Empty, error);
+        }
+
+        if ((int)statusCode is < 200 or >= 300)
+        {
+            return new MicrosoftAuthenticationException($"无法确认 Minecraft 所有权（HTTP {(int)statusCode}）。", string.Empty);
+        }
+
+        MinecraftLicensePayload? license = TryDeserialize<MinecraftLicensePayload>(body);
+        if (license is null)
+        {
+            return new MicrosoftAuthenticationException(
+                "无法确认 Minecraft 所有权：Minecraft 许可证响应格式不正确。", string.Empty);
+        }
+
+        bool ownsJavaEdition = license.Items?.Any(item =>
+            string.Equals(item.Name, "game_minecraft", StringComparison.Ordinal)) == true;
+        if (ownsJavaEdition)
+        {
+            return new MicrosoftAuthenticationException(
+                "该 Microsoft 账号已拥有 Minecraft（Java 版），但尚未创建游戏档案；请先创建角色后再登录。", string.Empty);
+        }
+
+        return new MicrosoftAuthenticationException("该 Microsoft 账号尚未购买 Minecraft（Java 版），无法启动游戏。", string.Empty);
     }
 
     public async Task UploadSkinAsync(
@@ -1155,15 +1239,73 @@ public class MinecraftTokenHandle
     private async Task<(HttpStatusCode StatusCode, string Body)> PostFormAsync(
         string endpoint,
         Dictionary<string, string> form,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool retryTransient = false)
     {
-        using HttpRequestMessage request = new(HttpMethod.Post, endpoint)
+        int maxAttempts = retryTransient ? XboxTransientAttemptLimit : 1;
+        for (int attempt = 1; ; attempt++)
         {
-            Content = new FormUrlEncodedContent(form),
-        };
-        using HttpResponseMessage response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        return (response.StatusCode, body);
+            // 每次重试使用新的请求与表单内容，避免复用已发送的 HttpContent。
+            using HttpRequestMessage request = new(HttpMethod.Post, endpoint)
+            {
+                Content = new FormUrlEncodedContent(form),
+            };
+            try
+            {
+                using HttpResponseMessage response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+                string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                if (attempt < maxAttempts && IsTransientXboxStatus(response.StatusCode))
+                {
+                    await Task.Delay(GetXboxRetryDelay(response, attempt), cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                return (response.StatusCode, body);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && attempt < maxAttempts)
+            {
+                await Task.Delay(GetXboxRetryDelay(null, attempt), cancellationToken).ConfigureAwait(false);
+            }
+            catch (HttpRequestException) when (attempt < maxAttempts)
+            {
+                await Task.Delay(GetXboxRetryDelay(null, attempt), cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task<(HttpStatusCode StatusCode, string Body)> GetWithBearerAsync(
+        string endpoint,
+        string bearerToken,
+        CancellationToken cancellationToken,
+        bool retryTransient)
+    {
+        int maxAttempts = retryTransient ? XboxTransientAttemptLimit : 1;
+        for (int attempt = 1; ; attempt++)
+        {
+            using HttpRequestMessage request = new(HttpMethod.Get, endpoint);
+            request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + bearerToken);
+            request.Headers.TryAddWithoutValidation("Accept", "application/json");
+            try
+            {
+                using HttpResponseMessage response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+                string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                if (attempt < maxAttempts && IsTransientXboxStatus(response.StatusCode))
+                {
+                    await Task.Delay(GetXboxRetryDelay(response, attempt), cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                return (response.StatusCode, body);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && attempt < maxAttempts)
+            {
+                await Task.Delay(GetXboxRetryDelay(null, attempt), cancellationToken).ConfigureAwait(false);
+            }
+            catch (HttpRequestException) when (attempt < maxAttempts)
+            {
+                await Task.Delay(GetXboxRetryDelay(null, attempt), cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 
     private async Task<(HttpStatusCode StatusCode, string Body)> PostJsonAsync(
@@ -1312,6 +1454,16 @@ public class MinecraftTokenHandle
     {
         [JsonPropertyName("id")] public string Id { get; set; } = string.Empty;
         [JsonPropertyName("name")] public string Name { get; set; } = string.Empty;
+    }
+
+    private sealed class MinecraftLicensePayload
+    {
+        [JsonPropertyName("items")] public List<MinecraftLicenseItem>? Items { get; set; }
+    }
+
+    private sealed class MinecraftLicenseItem
+    {
+        [JsonPropertyName("name")] public string? Name { get; set; }
     }
 
 }
