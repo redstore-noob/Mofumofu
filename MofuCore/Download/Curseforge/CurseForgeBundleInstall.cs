@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Net;
 using System.Net.Http;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
@@ -974,6 +975,15 @@ public static class CurseForgeBundleInstall
         return target;
     }
 
+    /// <summary>CurseForge 元数据请求最终失败（瞬时错误耗尽重试或不可恢复的 HTTP 错误）。</summary>
+    private sealed class CurseForgeApiException : Exception
+    {
+        public CurseForgeApiException(string message, Exception? innerException = null)
+            : base(message, innerException)
+        {
+        }
+    }
+
     private sealed class CurseForgeClient
     {
         private readonly string _apiKey;
@@ -1138,37 +1148,112 @@ public static class CurseForgeBundleInstall
             return ModrinthApiClient.IsAllowedDownloadUrl(downloadUrl) ? downloadUrl : null;
         }
 
+        private const int MaxApiAttempts = 3;
+        private static readonly TimeSpan BaseRetryDelay = TimeSpan.FromMilliseconds(250);
+        private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(5);
+
+        /// <summary>
+        /// CurseForge 元数据请求。404/410 表示接口明确没有数据（例如作者关闭第三方分发或未分类资源），
+        /// 由调用方决定告警或回退；限流、服务端错误、超时和损坏响应会有限重试，最终仍失败则抛出，
+        /// 由整合包安装将其计入错误并回滚，绝不能把“暂时查不到”当成“无需安装”。
+        /// </summary>
         private async Task<JsonDocument?> GetJsonAsync(string relativePath, CancellationToken cancellationToken)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, _apiRoot + relativePath);
-
-            request.Headers.TryAddWithoutValidation("x-api-key", _apiKey);
-            request.Headers.TryAddWithoutValidation("Accept", "application/json");
-
-            try
+            for (int attempt = 1; ; attempt++)
             {
-                using HttpResponseMessage response = await _http
-                    .SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken)
-                    .ConfigureAwait(false);
+                try
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Get, _apiRoot + relativePath);
+                    request.Headers.TryAddWithoutValidation("x-api-key", _apiKey);
+                    request.Headers.TryAddWithoutValidation("Accept", "application/json");
 
-                if (!response.IsSuccessStatusCode) return null;
+                    using HttpResponseMessage response = await _http
+                        .SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken)
+                        .ConfigureAwait(false);
 
-                await using Stream stream = await response.Content
-                    .ReadAsStreamAsync(cancellationToken)
-                    .ConfigureAwait(false);
+                    if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone) return null;
 
-                return await JsonDocument
-                    .ParseAsync(stream, cancellationToken: cancellationToken)
-                    .ConfigureAwait(false);
+                    if (IsRetryableStatus(response.StatusCode))
+                    {
+                        if (attempt >= MaxApiAttempts)
+                        {
+                            throw new CurseForgeApiException(
+                                $"CurseForge API {relativePath} 请求失败：HTTP {(int)response.StatusCode} {response.ReasonPhrase}（共尝试 {MaxApiAttempts} 次）");
+                        }
+
+                        await Task.Delay(GetRetryDelay(response, attempt), cancellationToken).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        throw new CurseForgeApiException(
+                            $"CurseForge API {relativePath} 请求失败：HTTP {(int)response.StatusCode} {response.ReasonPhrase}");
+                    }
+
+                    await using Stream stream = await response.Content
+                        .ReadAsStreamAsync(cancellationToken)
+                        .ConfigureAwait(false);
+
+                    return await JsonDocument
+                        .ParseAsync(stream, cancellationToken: cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested)
+                {
+                    if (attempt >= MaxApiAttempts)
+                    {
+                        throw new CurseForgeApiException(
+                            $"CurseForge API {relativePath} 请求超时（共尝试 {MaxApiAttempts} 次）", error);
+                    }
+
+                    await Task.Delay(GetBackoff(attempt), cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (CurseForgeApiException)
+                {
+                    throw;
+                }
+                catch (Exception error) when (IsRetryableError(error))
+                {
+                    if (attempt >= MaxApiAttempts)
+                    {
+                        throw new CurseForgeApiException(
+                            $"CurseForge API {relativePath} 请求失败：{error.Message}（共尝试 {MaxApiAttempts} 次）", error);
+                    }
+
+                    await Task.Delay(GetBackoff(attempt), cancellationToken).ConfigureAwait(false);
+                }
             }
-            catch (OperationCanceledException)
+        }
+
+        private static bool IsRetryableStatus(HttpStatusCode statusCode)
+            => statusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests
+                || (int)statusCode >= 500;
+
+        private static bool IsRetryableError(Exception error)
+            => error is HttpRequestException or IOException or TimeoutException or JsonException;
+
+        private static TimeSpan GetBackoff(int attempt)
+            => TimeSpan.FromMilliseconds(BaseRetryDelay.TotalMilliseconds * (1 << (attempt - 1)));
+
+        private static TimeSpan GetRetryDelay(HttpResponseMessage response, int attempt)
+        {
+            TimeSpan? requested = response.Headers.RetryAfter?.Delta;
+            if (requested is null && response.Headers.RetryAfter?.Date is { } date)
             {
-                throw;
+                requested = date - DateTimeOffset.UtcNow;
             }
-            catch
+
+            if (requested is { } wait && wait > TimeSpan.Zero)
             {
-                return null;
+                return wait < MaxRetryDelay ? wait : MaxRetryDelay;
             }
+
+            return GetBackoff(attempt);
         }
 
         private static string? ReadString(JsonElement element, string propertyName)

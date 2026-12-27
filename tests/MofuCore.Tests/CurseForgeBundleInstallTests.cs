@@ -405,6 +405,187 @@ public sealed class CurseForgeBundleInstallTests : IDisposable
         Assert.False(File.Exists(Path.Combine(gameDirectory, "manifest.json")));
     }
 
+    [Fact]
+    public async Task Install_retries_rate_limited_and_transient_metadata_failures()
+    {
+        var modBytes = Encoding.UTF8.GetBytes("mod payload behind transient API failures");
+        var files = new[] { new CurseForgeStubFile(100, 1001, 6, "recovered-mod.jar", modBytes) };
+        ConfigureApi(files);
+        var original = _handler.Responder!;
+        int fileInfoCalls = 0;
+        int classCalls = 0;
+        _handler.Responder = request =>
+        {
+            string path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/files/1001", StringComparison.Ordinal))
+            {
+                int call = Interlocked.Increment(ref fileInfoCalls);
+                if (call == 1) return Json(HttpStatusCode.TooManyRequests, new { });
+                if (call == 2) return Json(HttpStatusCode.ServiceUnavailable, new { });
+            }
+            else if (path == "/v1/mods/100")
+            {
+                if (Interlocked.Increment(ref classCalls) == 1)
+                    return Json(HttpStatusCode.BadGateway, new { });
+            }
+
+            return original(request);
+        };
+        string gameDirectory = Path.Combine(_root, "game-retry-success");
+
+        ModpackInstallResult result = await CurseForgeBundleInstall.InstallForTestsAsync(
+            CreatePackage(files), gameDirectory, ApiKey, _http, ApiRoot);
+
+        Assert.Empty(result.Errors);
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("无法获取可用的下载地址", StringComparison.Ordinal));
+        Assert.Equal(1, result.DownloadedFiles);
+        Assert.Equal(3, fileInfoCalls);
+        Assert.Equal(2, classCalls);
+        Assert.Equal(modBytes, await File.ReadAllBytesAsync(Path.Combine(gameDirectory, "mods", "recovered-mod.jar")));
+        Assert.Equal(3, _handler.Requests.Count(request =>
+            request.Uri.AbsolutePath.EndsWith("/files/1001", StringComparison.Ordinal)));
+        Assert.All(_handler.Requests.Where(request =>
+                request.Uri.AbsoluteUri.StartsWith(ApiRoot, StringComparison.Ordinal)),
+            request => Assert.Equal(ApiKey, request.ApiKey));
+    }
+
+    [Fact]
+    public async Task Install_retries_corrupt_metadata_json_before_downloading()
+    {
+        var modBytes = Encoding.UTF8.GetBytes("mod payload behind corrupt JSON");
+        var files = new[] { new CurseForgeStubFile(100, 1001, 6, "json-recovered.jar", modBytes) };
+        ConfigureApi(files);
+        var original = _handler.Responder!;
+        int fileInfoCalls = 0;
+        _handler.Responder = request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/files/1001", StringComparison.Ordinal) &&
+                Interlocked.Increment(ref fileInfoCalls) == 1)
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"data\": [truncated", Encoding.UTF8, "application/json"),
+                };
+            }
+
+            return original(request);
+        };
+        string gameDirectory = Path.Combine(_root, "game-retry-json");
+
+        ModpackInstallResult result = await CurseForgeBundleInstall.InstallForTestsAsync(
+            CreatePackage(files), gameDirectory, ApiKey, _http, ApiRoot);
+
+        Assert.Empty(result.Errors);
+        Assert.Equal(2, fileInfoCalls);
+        Assert.Equal(modBytes, await File.ReadAllBytesAsync(Path.Combine(gameDirectory, "mods", "json-recovered.jar")));
+        Assert.True(File.Exists(Path.Combine(gameDirectory, "manifest.json")));
+    }
+
+    [Fact]
+    public async Task Install_rolls_back_when_transient_metadata_failure_persists()
+    {
+        var modBytes = Encoding.UTF8.GetBytes("mod payload that must not commit");
+        var files = new[] { new CurseForgeStubFile(100, 1001, 6, "example-mod.jar", modBytes) };
+        ConfigureApi(files);
+        var original = _handler.Responder!;
+        int fileInfoCalls = 0;
+        _handler.Responder = request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/files/1001", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref fileInfoCalls);
+                return Json(HttpStatusCode.ServiceUnavailable, new { });
+            }
+
+            return original(request);
+        };
+        string gameDirectory = Path.Combine(_root, "game-retry-exhausted");
+        string packagePath = CreatePackage(files, new Dictionary<string, byte[]>
+        {
+            ["config/example.cfg"] = Encoding.UTF8.GetBytes("enabled=true"),
+        });
+
+        ModpackInstallResult result = await CurseForgeBundleInstall.InstallForTestsAsync(
+            packagePath, gameDirectory, ApiKey, _http, ApiRoot);
+
+        string error = Assert.Single(result.Errors);
+        Assert.Contains("503", error);
+        Assert.Contains("共尝试 3 次", error);
+        Assert.Equal(3, fileInfoCalls);
+        Assert.Equal(0, result.DownloadedFiles);
+        Assert.DoesNotContain(_handler.Requests, request =>
+            request.Uri.AbsoluteUri.StartsWith(FileHost, StringComparison.Ordinal));
+        Assert.False(File.Exists(Path.Combine(gameDirectory, "mods", "example-mod.jar")));
+        Assert.False(File.Exists(Path.Combine(gameDirectory, "config", "example.cfg")));
+        Assert.False(File.Exists(Path.Combine(gameDirectory, "manifest.json")));
+    }
+
+    [Fact]
+    public async Task Install_rolls_back_when_metadata_requests_keep_timing_out()
+    {
+        var modBytes = Encoding.UTF8.GetBytes("mod payload behind timeouts");
+        var files = new[] { new CurseForgeStubFile(100, 1001, 6, "example-mod.jar", modBytes) };
+        ConfigureApi(files);
+        var original = _handler.Responder!;
+        int fileInfoCalls = 0;
+        _handler.Responder = request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/files/1001", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref fileInfoCalls);
+                throw new TaskCanceledException("simulated HTTP client timeout");
+            }
+
+            return original(request);
+        };
+        string gameDirectory = Path.Combine(_root, "game-retry-timeout");
+
+        ModpackInstallResult result = await CurseForgeBundleInstall.InstallForTestsAsync(
+            CreatePackage(files), gameDirectory, ApiKey, _http, ApiRoot);
+
+        string error = Assert.Single(result.Errors);
+        Assert.Contains("请求超时", error);
+        Assert.Contains("共尝试 3 次", error);
+        Assert.Equal(3, fileInfoCalls);
+        Assert.Equal(0, result.DownloadedFiles);
+        Assert.DoesNotContain(_handler.Requests, request =>
+            request.Uri.AbsoluteUri.StartsWith(FileHost, StringComparison.Ordinal));
+        Assert.False(File.Exists(Path.Combine(gameDirectory, "mods", "example-mod.jar")));
+        Assert.False(File.Exists(Path.Combine(gameDirectory, "manifest.json")));
+    }
+
+    [Fact]
+    public async Task Install_fails_without_retrying_when_metadata_access_is_forbidden()
+    {
+        var modBytes = Encoding.UTF8.GetBytes("mod payload behind forbidden API");
+        var files = new[] { new CurseForgeStubFile(100, 1001, 6, "example-mod.jar", modBytes) };
+        ConfigureApi(files);
+        var original = _handler.Responder!;
+        int fileInfoCalls = 0;
+        _handler.Responder = request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/files/1001", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref fileInfoCalls);
+                return Json(HttpStatusCode.Forbidden, new { });
+            }
+
+            return original(request);
+        };
+        string gameDirectory = Path.Combine(_root, "game-api-forbidden");
+
+        ModpackInstallResult result = await CurseForgeBundleInstall.InstallForTestsAsync(
+            CreatePackage(files), gameDirectory, ApiKey, _http, ApiRoot);
+
+        string error = Assert.Single(result.Errors);
+        Assert.Contains("403", error);
+        Assert.DoesNotContain("共尝试", error);
+        Assert.Equal(1, fileInfoCalls);
+        Assert.Equal(0, result.DownloadedFiles);
+        Assert.False(File.Exists(Path.Combine(gameDirectory, "mods", "example-mod.jar")));
+        Assert.False(File.Exists(Path.Combine(gameDirectory, "manifest.json")));
+    }
+
     // ---- helpers ----
 
     private sealed record CurseForgeStubFile(int ModId, int FileId, int? ClassId, string FileName, byte[] Content)
