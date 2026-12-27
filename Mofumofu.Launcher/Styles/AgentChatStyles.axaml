@@ -183,6 +183,36 @@
         <Setter Property="Margin" Value="0,8" />
     </Style>
 
+    <!-- 原生 HTML 文档（MofuHtmlDocument.Render）：沿用上面的文档排版，仅补齐链接、图注与内嵌图片 -->
+    <Style Selector="Button.md-html-link">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+    </Style>
+    <Style Selector="Button.md-html-link:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="TextBlock.md-doc-caption">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="LineHeight" Value="19" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+    </Style>
+    <Style Selector="Border.md-html-image">
+        <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
+        <Setter Property="Padding" Value="8" />
+    </Style>
+    <Style Selector="TextBlock.md-html-image-alt">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="LineHeight" Value="19" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
+    </Style>
+
     <!-- MofuAgent 聊天界面：面板走 NekoCard，这里只留消息气泡 / 工具卡 / 会话行等轻量表面 -->
     <Style Selector="Border.ag-bubble">
         <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />

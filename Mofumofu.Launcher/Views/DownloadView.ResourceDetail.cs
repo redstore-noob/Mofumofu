@@ -600,7 +600,9 @@ public partial class DownloadView
         DetailSummaryText.Text = info.Summary ?? string.Empty;
         if (!string.IsNullOrWhiteSpace(info.Body))
         {
-            DetailBodyHost.Content = MofuMarkdown.Render(info.Body, document: true);
+            DetailBodyHost.Content = info.BodyIsHtml
+                ? MofuHtmlDocument.Render(info.Body)
+                : MofuMarkdown.Render(info.Body, document: true);
             DetailBodyHost.IsVisible = true;
             DetailBodyEmptyText.IsVisible = false;
         }
@@ -722,6 +724,7 @@ public partial class DownloadView
                         ? L.T("Download.Detail.Changelog.Current", "当前版本")
                         : info.ChangelogVersion!,
                     Changelog = info.Changelog!,
+                    IsHtml = info.ChangelogIsHtml,
                 });
             }
             if (IsCurseForgeDetail && info.HasChangelog && !string.IsNullOrWhiteSpace(info.ChangelogFileKey))
@@ -763,7 +766,7 @@ public partial class DownloadView
             : L.T("Download.Detail.Changelog.Count", "共 {0} 个版本", _changelogEntries.Count);
         ToolTip.SetTip(DetailChangelogVersionText, L.T("Download.Detail.Changelog.CountHint", "汇总该项目所有提供更新日志的版本，与当前选中的下载版本无关"));
         string renderKey = string.Join("\u001f", _changelogEntries.Take(visible).Select(entry =>
-            entry.VersionId + "\u001e" + entry.Title + "\u001e" + entry.Changelog));
+            entry.VersionId + "\u001e" + entry.Title + "\u001e" + (entry.IsHtml ? "html" : "md") + "\u001e" + entry.Changelog));
         if (!string.Equals(_changelogRenderKey, renderKey, StringComparison.Ordinal) || DetailChangelogHost.Content is null)
         {
             DetailChangelogHost.Content = BuildChangelogContent(visible);
@@ -818,7 +821,9 @@ public partial class DownloadView
                 });
             }
             block.Children.Add(heading);
-            block.Children.Add(MofuMarkdown.Render(entry.Changelog, document: true));
+            block.Children.Add(entry.IsHtml
+                ? MofuHtmlDocument.Render(entry.Changelog)
+                : MofuMarkdown.Render(entry.Changelog, document: true));
             root.Children.Add(block);
         }
         return root;

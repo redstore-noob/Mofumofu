@@ -148,7 +148,7 @@ public partial class DownloadView
 
     /// <summary>
     /// CurseForge 的更新日志按文件提供，这里按项目汇总：信息快照已带出主文件日志，文件列表就绪后每次再懒加载
-    /// 一页（<see cref="ChangelogPageSize"/> 个最新文件）并转成纯文本追加到项目级列表；空日志与失败的文件会被跳过，
+    /// 一页（<see cref="ChangelogPageSize"/> 个最新文件）并以 HTML 富文本追加到项目级列表；空日志与失败的文件会被跳过，
     /// 若整页都没有新日志则自动继续下一页，直到拿到新条目或所有文件都尝试过。切换下载版本不会影响已加载的条目。
     /// </summary>
     private async Task EnsureCurseForgeChangelogAsync()
@@ -214,6 +214,7 @@ public partial class DownloadView
                     Date = string.IsNullOrWhiteSpace(date) ? null : date,
                     VersionType = file.ReleaseTypeDisplay,
                     Changelog = text,
+                    IsHtml = true,
                 });
                 changed = true;
             }

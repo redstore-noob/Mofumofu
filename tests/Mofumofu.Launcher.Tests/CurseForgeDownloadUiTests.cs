@@ -16,6 +16,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MofuCore.Config;
@@ -566,7 +567,11 @@ public sealed class CurseForgeDownloadUiTests
             if (visual is not TextBlock text) continue;
             if (text.Inlines is { Count: > 0 } inlines)
             {
-                foreach (Inline inline in inlines) CollectInlines(inline, parts);
+                // 富文本的一句话由多个 Run 组成，段内直接拼接、段间才换行；行内链接是独立控件，不重复计入文本。
+                var runParts = new List<string>();
+                foreach (Inline inline in inlines) CollectInlines(inline, runParts);
+                string value = string.Concat(runParts);
+                if (value.Length > 0) parts.Add(value);
             }
             else if (!string.IsNullOrEmpty(text.Text))
             {
@@ -891,7 +896,7 @@ public sealed class CurseForgeDownloadUiTests
         });
     }
 
-    // ── ③ CF 详情：三标签 / 图库 / 纯文本描述 / 折叠日志 / 星图说明 / 重试 ──────────
+    // ── ③ CF 详情：三标签 / 图库 / 原生富文本描述 / 折叠日志 / 星图说明 / 重试 ──────────
 
     [Fact]
     public void Curseforge_detail_populates_tabs_gallery_description_changelog_and_starmap_notice()
@@ -941,7 +946,7 @@ public sealed class CurseForgeDownloadUiTests
             Assert.NotNull(view.FindControl<ComboBox>("DetailTargetCombo")!.SelectedItem);
             Assert.True(view.FindControl<Button>("DetailInstallButton")!.IsEnabled);
 
-            // Mod信息：图库、纯文本描述（HTML 被剥离）、元数据、链接、折叠的更新日志。
+            // Mod信息：图库、原生渲染的 HTML 描述（脚本被忽略）、元数据、链接、折叠的更新日志。
             view.SelectDetailTabForTests("info");
             env.Relayout();
             Assert.True(WaitFor(() => view.FindControl<ItemsControl>("DetailGalleryList")!.ItemCount == 2), "CF 截图画廊应映射到图库");
@@ -974,8 +979,19 @@ public sealed class CurseForgeDownloadUiTests
             Assert.DoesNotContain("<b>", bodyText);
             Assert.DoesNotContain("&amp;", bodyText);
             Assert.DoesNotContain("<", bodyText);
+            // 富文本不是被剥成纯文本：标题有独立层级、段落保留粗体 Run、列表保留项目符号，危险脚本整体被忽略。
+            List<TextBlock> bodyBlocks = bodyHost.GetVisualDescendants().OfType<TextBlock>().ToList();
+            TextBlock heading = Assert.Single(bodyBlocks, block => block.Classes.Contains("md-doc-h2"));
+            Assert.Equal("关于 JEI", string.Concat(heading.Inlines!.OfType<Run>().Select(run => run.Text ?? string.Empty)));
+            Assert.Contains(bodyHost.GetVisualDescendants().OfType<Border>(), border => border.Classes.Contains("md-doc-h2-wrap"));
+            Assert.Equal(2, bodyBlocks.Count(block => block.Classes.Contains("md-doc-marker")));
+            Run boldTool = bodyBlocks.Where(block => block.Inlines is not null).SelectMany(block => block.Inlines!).OfType<Run>().Single(run => run.Text?.Trim() == "工具");
+            Assert.Equal(FontWeight.SemiBold, boldTool.FontWeight);
+            Assert.DoesNotContain(bodyBlocks, block => (block.Text ?? string.Empty).Contains("alert", StringComparison.Ordinal) || (block.Text ?? string.Empty).Contains("xss", StringComparison.Ordinal));
+            var bodyRuns = bodyBlocks.Where(block => block.Inlines is not null).SelectMany(block => block.Inlines!).OfType<Run>().ToList();
+            Assert.DoesNotContain(bodyRuns, run => (run.Text ?? string.Empty).Contains("alert", StringComparison.Ordinal) || (run.Text ?? string.Empty).Contains("xss", StringComparison.Ordinal));
 
-            // 更新日志是项目级的：默认折叠，主文件（9002）的日志随详情返回，其余文件的日志懒加载汇总；展开后是纯文本。
+            // 更新日志是项目级的：默认折叠，主文件（9002）的日志随详情返回，其余文件的日志懒加载汇总；展开后按富文本呈现。
             NekoExpander expander = view.FindControl<NekoExpander>("DetailChangelogExpander")!;
             TextBlock changelogVersion = view.FindControl<TextBlock>("DetailChangelogVersionText")!;
             ContentControl changelogHost = view.FindControl<ContentControl>("DetailChangelogHost")!;
@@ -989,6 +1005,9 @@ public sealed class CurseForgeDownloadUiTests
             Assert.Contains("JEI 15.3.0 for 1.21.4", changelogText);
             Assert.Contains("JEI 15.2.0 for 1.21.4", changelogText);
             Assert.DoesNotContain("<b>", changelogText);
+            Run[] boldChangelog = changelogHost.GetVisualDescendants().OfType<TextBlock>().Where(block => block.Inlines is not null).SelectMany(block => block.Inlines!).OfType<Run>().Where(run => run.FontWeight == FontWeight.SemiBold).ToArray();
+            Assert.Contains(boldChangelog, run => run.Text?.Trim() == "修复了配方查询");
+            Assert.Contains(boldChangelog, run => run.Text?.Trim() == "支持 1.21.1");
             Assert.True(CfRequests(env, "/files/9001/changelog").Count >= 1, "旧文件的更新日志应被懒加载");
 
             // 切到旧文件：下载选择/安装目标切到旧文件，但更新日志仍是整个项目的两条，既不变内容也不重新折叠。

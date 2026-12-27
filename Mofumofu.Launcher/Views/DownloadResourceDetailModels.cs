@@ -129,6 +129,8 @@ internal sealed record ResourceChangelogEntry
     public string? Date { get; init; }
     public string? VersionType { get; init; }
     public string Changelog { get; init; } = string.Empty;
+    /// <summary>日志是站点返回的 HTML 富文本（CurseForge），而不是 Markdown。</summary>
+    public bool IsHtml { get; init; }
 }
 
 /// <summary>「Mod信息」标签页的数据：简介、图库、更新日志、分类、加载器、版本、许可证、链接、日期与统计。</summary>
@@ -140,10 +142,14 @@ internal sealed class ResourceInfoSnapshot
     public string? Subtitle { get; init; }
     public string Summary { get; init; } = string.Empty;
     public string? Body { get; init; }
+    /// <summary>正文是原始 HTML（CurseForge）；false 表示按 Markdown 文档渲染。</summary>
+    public bool BodyIsHtml { get; init; }
     /// <summary>项目级更新日志（按发布时间从新到旧）。Modrinth 在详情快照里一次性给出所有声明了日志的版本；CurseForge 由界面按需补充。</summary>
     public IReadOnlyList<ResourceChangelogEntry> ChangelogEntries { get; init; } = [];
     /// <summary>旧快照的单个日志字段，仅在 <see cref="ChangelogEntries"/> 为空时作为兜底展示。</summary>
     public string? Changelog { get; init; }
+    /// <summary>旧快照的单个日志是原始 HTML，需要走原生 HTML 渲染器。</summary>
+    public bool ChangelogIsHtml { get; init; }
     public string? ChangelogVersion { get; init; }
     /// <summary>旧快照里的更新日志属于哪个版本（CurseForge 文件 id 字符串）；Modrinth 快照为 null，表示日志不绑定具体版本。</summary>
     public string? ChangelogFileKey { get; init; }

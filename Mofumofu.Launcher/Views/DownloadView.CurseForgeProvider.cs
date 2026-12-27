@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Net;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using MofuCore.Download.CurseForge;
@@ -30,49 +28,22 @@ internal static class CurseForgeWebLinks
 }
 
 /// <summary>
-/// 把 CurseForge 返回的描述 / 更新日志 HTML 转成可读纯文本：
-/// 去掉 script/style 与全部标签、块级标签换成换行、列表项换成「- 」，再解码 HTML 实体。
-/// 渲染层只拿到纯文本（Markdown 渲染器会自行转义），绝不把未净化的 HTML 直接交给界面。
+/// CurseForge 的描述与更新日志本来就是 HTML。这里仅判定是否含有可渲染内容并原样保留标记，
+/// 由 <see cref="Controls.MofuHtmlDocument"/> 原生解析白名单标签；脚本、样式与未知标签在解析阶段忽略，
+/// 不交给 WebView，也不执行事件属性。
 /// </summary>
 internal static class CurseForgeHtml
 {
-    private static readonly Regex ScriptStyle = new("<(script|style)\\b[^>]*>.*?</\\1\\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
-    private static readonly Regex BlockClose = new("<\\s*(br|/p|/div|/li|/h[1-6]|/tr|/blockquote|/pre)\\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex ListItemOpen = new("<\\s*li\\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex CellClose = new("<\\s*/t[dh]\\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex AnyTag = new("<[^>]*>", RegexOptions.Singleline | RegexOptions.Compiled);
-    private static readonly Regex ManyNewlines = new("\\n{3,}", RegexOptions.Compiled);
-
-    public static string ToReadableText(string? html)
+    public static string? ToDocumentHtml(string? html)
     {
-        if (string.IsNullOrWhiteSpace(html)) return string.Empty;
-        string text = html.Replace("\r\n", "\n").Replace('\r', '\n');
-        text = ScriptStyle.Replace(text, " ");
-        text = BlockClose.Replace(text, "\n");
-        text = ListItemOpen.Replace(text, "\n- ");
-        text = CellClose.Replace(text, "  ");
-        text = AnyTag.Replace(text, string.Empty);
-        text = WebUtility.HtmlDecode(text);
-        text = text.Replace('\u00A0', ' ');
-
-        var lines = new List<string>();
-        foreach (string raw in text.Split('\n'))
-        {
-            string line = raw.Trim();
-            if (line.Length == 0)
-            {
-                if (lines.Count > 0 && lines[^1].Length > 0) lines.Add(string.Empty);
-                continue;
-            }
-            lines.Add(line);
-        }
-        text = ManyNewlines.Replace(string.Join("\n", lines), "\n\n");
-        return text.Trim();
+        if (string.IsNullOrWhiteSpace(html)) return null;
+        string raw = html.Trim();
+        return Controls.MofuHtmlDocument.HasVisibleContent(raw) ? raw : null;
     }
 }
 
 /// <summary>
-/// CurseForge 详情数据来源：项目 + 描述 HTML（转纯文本）+ 画廊 + 文件列表 + 更新日志（转纯文本）。
+/// CurseForge 详情数据来源：项目 + 描述 HTML + 画廊 + 文件列表 + 更新日志 HTML（由界面用原生 HTML 渲染器展示）。
 /// 星图接口 CurseForge 不提供，<see cref="LoadGraphAsync"/> 返回空图，界面层给出诚实的不支持提示。
 /// </summary>
 internal sealed class CurseForgeResourceDetailProvider : IResourceDetailProvider
@@ -106,15 +77,14 @@ internal sealed class CurseForgeResourceDetailProvider : IResourceDetailProvider
         return files ?? [];
     }
 
-    /// <summary>读取单个文件的更新日志并转成纯文本；文件不存在（404）或无日志时返回 null。</summary>
+    /// <summary>读取单个文件的更新日志 HTML；文件不存在（404）或无可见日志内容时返回 null。</summary>
     public async Task<string?> LoadChangelogTextAsync(int modId, int fileId, CancellationToken cancellationToken)
     {
         try
         {
             CurseForgeFileChangelog? changelog = await _catalogFactory().GetFileChangelogAsync(modId, fileId, cancellationToken);
             if (changelog is null) return null;
-            string text = CurseForgeHtml.ToReadableText(changelog.Html);
-            return text.Length == 0 ? null : text;
+            return CurseForgeHtml.ToDocumentHtml(changelog.Html);
         }
         catch (OperationCanceledException)
         {
@@ -185,7 +155,7 @@ internal sealed class CurseForgeResourceDetailProvider : IResourceDetailProvider
             }
         }
 
-        string body = CurseForgeHtml.ToReadableText(details.DescriptionHtml);
+        string? body = CurseForgeHtml.ToDocumentHtml(details.DescriptionHtml);
 
         // 更新日志默认跟随主文件（通常是最近更新）；用户切换版本后由界面层按所选文件懒加载。
         string? changelog = null;
@@ -229,8 +199,10 @@ internal sealed class CurseForgeResourceDetailProvider : IResourceDetailProvider
             Title = string.IsNullOrWhiteSpace(project.Title) ? request.DisplayTitle : project.Title,
             Subtitle = string.IsNullOrWhiteSpace(project.Slug) ? request.Slug : project.Slug,
             Summary = project.Summary ?? string.Empty,
-            Body = body.Length == 0 ? null : body,
+            Body = body,
+            BodyIsHtml = true,
             Changelog = changelog,
+            ChangelogIsHtml = true,
             ChangelogVersion = changelogVersion,
             ChangelogFileKey = changelogFileKey,
             License = null,
