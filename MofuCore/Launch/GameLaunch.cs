@@ -155,6 +155,11 @@ public class GameLaunch
             // 必须在下载器补全与 LibraryResolver 之前完成，后续按规范化后的库清单解析 classpath。
             profile = LaunchManifestNormalizer.RepairForLaunch(profile, features);
 
+            // Forge + OptiFine 的 transformer discovery service 与 HMCL 一样内置；规范化清单已包含库坐标，
+            // 必须在 LibraryResolver 校验 classpath 前写到 libraries，否则新装环境会报缺少该依赖。
+            await LaunchTransformerDiscoveryService.EnsureExtractedAsync(profile, options.LogCallback, cancellationToken)
+                .ConfigureAwait(false);
+
             if (launchDownload is not null)
             {
                 int repaired = await launchDownload.RepairMissingLaunchFilesAsync(

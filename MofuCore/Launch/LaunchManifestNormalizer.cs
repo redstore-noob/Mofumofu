@@ -447,9 +447,9 @@ public static class LaunchManifestNormalizer
 
     /// <summary>
     /// Forge + OptiFine 运行在 ModLauncher 上：追加 transformer candidate 与 discovery service。
-    /// 与 HMCL 的偏差：Mofu 的下载器不认识 HMCL 的 maven 仓库，只有 libraries 里已存在
-    /// transformer-discovery-service jar 时才注入库条目，避免启动时被依赖补全判为缺库；
-    /// <c>-Dhmcl.transformer.candidates</c> 始终追加（缺少 service 时只是无效属性）。
+    /// 与 HMCL 一致，无论 libraries 中是否已有 jar，都加入 discovery service 库坐标；
+    /// 启动前由 <see cref="LaunchTransformerDiscoveryService"/> 从内嵌资源写出，供 LibraryResolver 加入 classpath。
+    /// <c>-Dhmcl.transformer.candidates</c> 始终追加。
     /// </summary>
     private static LaunchProfile RepairModLauncher(LaunchProfile profile, ComponentAnalysis analyzer)
     {
@@ -479,14 +479,6 @@ public static class LaunchManifestNormalizer
         string candidateArgument = "-Dhmcl.transformer.candidates=${library_directory}/" + optiFinePath;
         bool serviceExists = profile.Libraries.Any(library =>
             ReferenceIs(library, TransformerDiscoveryGroup, TransformerDiscoveryArtifact));
-        bool serviceAvailableOnDisk = false;
-        if (!serviceExists && !string.IsNullOrWhiteSpace(profile.MinecraftDirectory))
-        {
-            string jar = Path.Combine(profile.MinecraftDirectory, "libraries", "org", "jackhuang", "hmcl",
-                TransformerDiscoveryArtifact, TransformerDiscoveryVersion, TransformerDiscoveryVersion + ".jar");
-            serviceAvailableOnDisk = File.Exists(jar);
-        }
-
         List<JsonElement> jvm = profile.JvmArguments.ToList();
         bool hasArgument = jvm.Any(element =>
             element.ValueKind == JsonValueKind.String &&
@@ -499,7 +491,7 @@ public static class LaunchManifestNormalizer
         }
 
         List<JsonElement> libraries = profile.Libraries.ToList();
-        if (!serviceExists && serviceAvailableOnDisk)
+        if (!serviceExists)
         {
             libraries.Add(JsonSerializer.SerializeToElement(new Dictionary<string, object>
             {

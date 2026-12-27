@@ -17,6 +17,11 @@
     <EmbeddedResource Include="Resources/Launch/log4j2-1.7.xml;Resources/Launch/log4j2-1.12.xml">
       <LogicalName>MofuCore.Resources.Launch.%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
+    <!-- Forge + OptiFine 在 ModLauncher 上所需的 transformer discovery service。
+         与 HMCL 一致随核心库内嵌，启动前写入 libraries，不依赖额外的 Maven 仓库。 -->
+    <EmbeddedResource Include="Resources/Launch/HMCLTransformerDiscoveryService-1.0.jar">
+      <LogicalName>MofuCore.Resources.Launch.HMCLTransformerDiscoveryService-1.0.jar</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 
   <ItemGroup>

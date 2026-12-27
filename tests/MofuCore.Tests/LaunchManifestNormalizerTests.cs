@@ -368,32 +368,106 @@ public sealed class LaunchManifestNormalizerTests : IDisposable
         Assert.Contains(
             "-Dhmcl.transformer.candidates=${library_directory}/optifine/OptiFine/1.16.5_HD_U_G8/OptiFine-1.16.5_HD_U_G8.jar",
             jvm);
-        Assert.Equal(2, result.Libraries.Count);
+        Assert.Equal(3, result.Libraries.Count);
+        Assert.Contains(LaunchTransformerDiscoveryService.Coordinate, Names(result));
 
         // 幂等：再跑一次不会重复追加。
         LaunchProfile again = LaunchManifestNormalizer.RepairForLaunch(result);
         Assert.Equal(jvm.Length, again.JvmArguments.Count);
-        Assert.Equal(2, again.Libraries.Count);
+        Assert.Equal(3, again.Libraries.Count);
     }
 
     [Fact]
-    public void Transformer_discovery_service_is_added_only_when_its_jar_exists()
+    public void Transformer_discovery_service_is_added_even_when_jar_is_not_installed_yet()
     {
         LaunchProfile missingJar = NewProfile(
             [Lib("net.minecraftforge:forge:1.16.5-36.2.39"), Lib("optifine:OptiFine:1.16.5_HD_U_G8")],
             mainClass: LaunchManifestNormalizer.ModLauncherMain,
             minecraftDirectory: _root);
-        LaunchProfile withoutService = LaunchManifestNormalizer.RepairForLaunch(missingJar);
-        Assert.Equal(2, withoutService.Libraries.Count);
+        LaunchProfile repaired = LaunchManifestNormalizer.RepairForLaunch(missingJar);
+        Assert.Equal(3, repaired.Libraries.Count);
+        Assert.Contains(LaunchTransformerDiscoveryService.Coordinate, Names(repaired));
+        Assert.False(File.Exists(Path.Combine(_root, "libraries", LaunchTransformerDiscoveryService.RelativePath)));
 
-        string jarDirectory = Path.Combine(_root, "libraries", "org", "jackhuang", "hmcl",
-            "transformer-discovery-service", "1.0");
-        Directory.CreateDirectory(jarDirectory);
-        File.WriteAllBytes(Path.Combine(jarDirectory, "1.0.jar"), [0x50, 0x4B]);
+        // 已显式带 service 的清单不重复追加。
+        LaunchProfile explicitService = LaunchManifestNormalizer.RepairForLaunch(
+            NewProfile(
+                [
+                    Lib("net.minecraftforge:forge:1.16.5-36.2.39"),
+                    Lib("optifine:OptiFine:1.16.5_HD_U_G8"),
+                    Lib(LaunchTransformerDiscoveryService.Coordinate),
+                ],
+                mainClass: LaunchManifestNormalizer.ModLauncherMain,
+                minecraftDirectory: _root));
+        Assert.Equal(1, explicitService.Libraries.Count(library => NameOf(library) == LaunchTransformerDiscoveryService.Coordinate));
+        Assert.Equal(3, explicitService.Libraries.Count);
+    }
 
-        LaunchProfile withService = LaunchManifestNormalizer.RepairForLaunch(missingJar);
-        Assert.Equal(3, withService.Libraries.Count);
-        Assert.Contains("org.jackhuang.hmcl:transformer-discovery-service:1.0", Names(withService));
+    [Fact]
+    public async Task Embedded_transformer_discovery_service_is_extracted_idempotently_and_resolved_on_classpath()
+    {
+        LaunchProfile repaired = LaunchManifestNormalizer.RepairForLaunch(
+            NewProfile(
+                [Lib("net.minecraftforge:forge:1.16.5-36.2.39"), Lib("optifine:OptiFine:1.16.5_HD_U_G8")],
+                mainClass: LaunchManifestNormalizer.ModLauncherMain,
+                minecraftDirectory: _root));
+
+        string? target = await LaunchTransformerDiscoveryService.EnsureExtractedAsync(repaired);
+        string expectedPath = Path.Combine(_root, "libraries", LaunchTransformerDiscoveryService.RelativePath);
+        Assert.Equal(expectedPath, target);
+        byte[] written = await File.ReadAllBytesAsync(expectedPath);
+
+        await using Stream? expectedStream = typeof(LaunchTransformerDiscoveryService).Assembly
+            .GetManifestResourceStream(LaunchTransformerDiscoveryService.ResourceName);
+        Assert.NotNull(expectedStream);
+        using MemoryStream expected = new();
+        await expectedStream.CopyToAsync(expected);
+        Assert.Equal(expected.ToArray(), written);
+
+        // 内嵌 jar 必须是 ModLauncher 可发现的 Java 8 服务提供者，而不是占位文件。
+        using (System.IO.Compression.ZipArchive archive = System.IO.Compression.ZipFile.OpenRead(expectedPath))
+        {
+            Assert.Contains(archive.Entries, entry => entry.FullName ==
+                "META-INF/services/cpw.mods.modlauncher.serviceapi.ITransformerDiscoveryService");
+            Assert.Contains(archive.Entries, entry => entry.FullName ==
+                "org/jackhuang/hmcl/HMCLTransformerDiscoveryService.class");
+        }
+
+        // 文件内容已经一致时不重写（保留时间戳）。
+        DateTime marker = new(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(expectedPath, marker);
+        Assert.Equal(expectedPath, await LaunchTransformerDiscoveryService.EnsureExtractedAsync(repaired));
+        Assert.Equal(marker, File.GetLastWriteTimeUtc(expectedPath));
+
+        // 被截断或篡改的 jar 会被内嵌副本原子修复，不留下临时文件。
+        await File.WriteAllBytesAsync(expectedPath, [0x50, 0x4B]);
+        Assert.Equal(expectedPath, await LaunchTransformerDiscoveryService.EnsureExtractedAsync(repaired));
+        Assert.Equal(written, await File.ReadAllBytesAsync(expectedPath));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(expectedPath)!, "*.tmp-*"));
+
+        // 模拟新装的 Forge + OptiFine：没有旧 jar 时也能通过启动前 classpath 解析。
+        string libraries = Path.Combine(_root, "libraries");
+        foreach (string relative in new[]
+        {
+            "net/minecraftforge/forge/1.16.5-36.2.39/forge-1.16.5-36.2.39.jar",
+            "optifine/OptiFine/1.16.5_HD_U_G8/OptiFine-1.16.5_HD_U_G8.jar",
+        })
+        {
+            string path = Path.Combine(libraries, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllBytesAsync(path, [0x50, 0x4B]);
+        }
+        string clientDirectory = Path.Combine(_root, "versions", repaired.ClientJarVersionId);
+        Directory.CreateDirectory(clientDirectory);
+        await File.WriteAllBytesAsync(Path.Combine(clientDirectory, repaired.ClientJarVersionId + ".jar"), [0x50, 0x4B]);
+
+        MofuCore.Download.Minecraft.ResolvedLibraries resolved = await new MofuCore.Download.Minecraft.LibraryResolver()
+            .ResolveAsync(repaired, _root, MinecraftRuleEvaluator.CreateDefaultFeatures(false));
+        Assert.Contains(expectedPath, resolved.Classpath);
+
+        // 非 Forge + OptiFine 档案不写任何文件。
+        LaunchProfile vanilla = LaunchManifestNormalizer.RepairForLaunch(NewProfile([Lib("g:a:1.0")], minecraftDirectory: _root));
+        Assert.Null(await LaunchTransformerDiscoveryService.EnsureExtractedAsync(vanilla));
     }
 
     [Fact]
