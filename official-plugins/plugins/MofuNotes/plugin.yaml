@@ -1,0 +1,8 @@
+id: MofuNotes
+name: 随手便签与待办
+version: 1.0.0
+author: Mofumofu
+description: 桌面待办清单 + 随手备忘录小组件，自动保存在插件沙箱里，重启不丢。
+apiVersion: 1.0.0
+permissions: widget, storage, notify
+tags: 便签, 待办, 效率, 小组件

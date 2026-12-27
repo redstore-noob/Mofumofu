@@ -73,6 +73,23 @@
     <Copy SourceFiles="@(FixtureFiles)" DestinationFolder="$(OutDir)TestPlugins" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(SamplePluginFiles)" DestinationFolder="$(OutDir)TestPlugins/MofuPulse" SkipUnchangedFiles="true" />
   </Target>
+  <!-- 候选收录插件（official-plugins/）：在测试编译完成后统一构建，并连同清单/简介/图标一起拷到 TestPlugins/Official/<id>/ -->
+  <Target Name="BuildAndCopyOfficialCandidatePlugins" AfterTargets="Build" DependsOnTargets="ResolvePluginArtifactOutputs">
+    <ItemGroup>
+      <_CandidateCsproj Include="$(MSBuildProjectDirectory)/../../official-plugins/plugins/*/*.csproj" />
+    </ItemGroup>
+    <MSBuild Projects="@(_CandidateCsproj)"
+             Targets="Build"
+             Properties="Configuration=$(Configuration);ExtensionApiPath=$(TargetDir)Mofumofu.ExtensionAPI.dll" />
+    <ItemGroup>
+      <_MofuNotesDll Include="$(MSBuildProjectDirectory)/../../official-plugins/plugins/MofuNotes/bin/$(Configuration)/net10.0/MofuNotes.dll" />
+      <_ModQuickToggleDll Include="$(MSBuildProjectDirectory)/../../official-plugins/plugins/ModQuickToggle/bin/$(Configuration)/net10.0/ModQuickToggle.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_MofuNotesDll)" DestinationFolder="$(OutDir)TestPlugins/Official/MofuNotes" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)/../../official-plugins/plugins/MofuNotes/plugin.yaml;$(MSBuildProjectDirectory)/../../official-plugins/plugins/MofuNotes/description.md;$(MSBuildProjectDirectory)/../../official-plugins/plugins/MofuNotes/icon.png" DestinationFolder="$(OutDir)TestPlugins/Official/MofuNotes" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_ModQuickToggleDll)" DestinationFolder="$(OutDir)TestPlugins/Official/ModQuickToggle" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)/../../official-plugins/plugins/ModQuickToggle/plugin.yaml;$(MSBuildProjectDirectory)/../../official-plugins/plugins/ModQuickToggle/description.md;$(MSBuildProjectDirectory)/../../official-plugins/plugins/ModQuickToggle/icon.png" DestinationFolder="$(OutDir)TestPlugins/Official/ModQuickToggle" SkipUnchangedFiles="true" />
+  </Target>
   <!-- 只用 WebView2 的 Core API，去掉传递进来的 WPF/WinForms 程序集，避免 WindowsBase 5.0 与 .NET 10 的引用冲突。 -->
   <Target Name="RemoveUnusedWebView2DesktopReferences" BeforeTargets="ResolveAssemblyReferences">
     <ItemGroup>

@@ -1,0 +1,8 @@
+id: ModQuickToggle
+name: Mod 快速开关面板
+version: 1.0.0
+author: Mofumofu
+description: 在桌面小组件里直接开关实例 mods/ 目录里的模组，支持按文件名搜索筛选与多实例切换。
+apiVersion: 1.0.0
+permissions: widget, storage, readonly, instanceWrite, notify
+tags: Mod, 模组管理, 实例, 小组件

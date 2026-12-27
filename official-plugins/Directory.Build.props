@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <!-- 优先级：命令行 -p:ExtensionApiPath=... > .extapi/ > 主仓库 Mofumofu.ExtensionAPI 编译产物 -->
+    <ExtensionApiPath Condition="'$(ExtensionApiPath)' == '' and Exists('$(MSBuildThisFileDirectory).extapi/Mofumofu.ExtensionAPI.dll')">$(MSBuildThisFileDirectory).extapi/Mofumofu.ExtensionAPI.dll</ExtensionApiPath>
+    <ExtensionApiPath Condition="'$(ExtensionApiPath)' == '' and Exists('$(MSBuildThisFileDirectory)../Mofumofu.ExtensionAPI/bin/Release/net10.0/Mofumofu.ExtensionAPI.dll')">$(MSBuildThisFileDirectory)../Mofumofu.ExtensionAPI/bin/Release/net10.0/Mofumofu.ExtensionAPI.dll</ExtensionApiPath>
+    <ExtensionApiPath Condition="'$(ExtensionApiPath)' == '' and Exists('$(MSBuildThisFileDirectory)../Mofumofu.ExtensionAPI/bin/Debug/net10.0/Mofumofu.ExtensionAPI.dll')">$(MSBuildThisFileDirectory)../Mofumofu.ExtensionAPI/bin/Debug/net10.0/Mofumofu.ExtensionAPI.dll</ExtensionApiPath>
+    <ExtensionApiPath Condition="'$(ExtensionApiPath)' == ''">$(MSBuildThisFileDirectory).extapi/Mofumofu.ExtensionAPI.dll</ExtensionApiPath>
+  </PropertyGroup>
+</Project>
