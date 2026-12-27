@@ -254,7 +254,7 @@ public partial class DownloadView
         DetailStarMapHintText.Text = string.Empty;
     }
 
-    /// <summary>CF 详情页安装入口：模组走冲突检查（映射 CF 依赖）与确认浮层；光影 / 资源包直接安装；整合包走现有 CF 捆绑安装器。</summary>
+    /// <summary>CF 详情页安装入口：模组走冲突检查（映射 CF 依赖）；仅缺必需前置时直接自动补齐，有警告 / 硬冲突时走确认浮层；光影 / 资源包直接安装；整合包走现有 CF 捆绑安装器。</summary>
     private async Task BeginCurseForgeDetailInstallAsync()
     {
         ResourceDetailRequest? currentRequest = _detailRequest;
@@ -337,10 +337,16 @@ public partial class DownloadView
             return;
         }
 
-        report = AdaptCurseForgeConflictReport(report);
         bool autoFix = IsAutoFixable(report);
         bool blocking = IsBlocking(report, autoFix);
         bool needsOverlay = report.HasErrors || report.HasWarnings || report.HasMissingDependencies;
+        if (autoFix && !report.HasWarnings)
+        {
+            // 只缺必需前置：点击安装即自动下载兼容的 CurseForge 前置并递归补齐它们的前置，再安装主文件。
+            DetailStatusText.Text = L.T("Download.Detail.AutoInstallingWithDeps", "正在自动安装「{0}」并补齐必需前置…", plan.DisplayName);
+            await ExecuteInstallPlanAsync(WithAutoDependencies(plan, report));
+            return;
+        }
         if (!needsOverlay)
         {
             await ExecuteInstallPlanAsync(plan);

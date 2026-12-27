@@ -1766,7 +1766,7 @@ public sealed class DownloadResourceDetailTests
     }
 
     [Fact]
-    public void Missing_required_dependencies_offer_auto_install_and_pass_extra_dependencies_to_plan()
+    public void Missing_required_dependencies_install_automatically_without_extra_confirmation()
     {
         HeadlessUi.Run(() =>
         {
@@ -1780,15 +1780,54 @@ public sealed class DownloadResourceDetailTests
             env.Relayout();
 
             Border overlay = env.View.FindControl<Border>("InstallConflictOverlay")!;
-            Assert.True(overlay.IsVisible);
-            Assert.Equal("需要先安装前置模组", env.View.FindControl<TextBlock>("ConflictTitleText")!.Text);
+            Assert.False(overlay.IsVisible, "仅缺必需前置时应由安装按钮直接触发自动补齐，不再弹确认浮层");
+            Assert.Equal(1, checker.Calls);
+            Assert.Single(env.Installs);
+            ResourceInstallPlan plan = env.Installs[0];
+            Assert.True(plan.IncludeDependencies);
+            MissingDependencyItem extra = Assert.Single(plan.ExtraDependencies);
+            Assert.Equal("P7dR8mSH", extra.ProjectId);
+            Assert.Equal("Fabric API", extra.Title);
+            Assert.Equal(">=0.90.0", extra.VersionRange);
+            Assert.Contains("正在自动安装", env.View.FindControl<TextBlock>("DetailStatusText")!.Text);
+        });
+    }
+
+    [Fact]
+    public void Warnings_with_missing_dependencies_still_require_confirmation_and_keep_auto_install_checked()
+    {
+        HeadlessUi.Run(() =>
+        {
+            Localization.Localization.Initialize();
+            Localization.Localization.SetLanguage("zh-CN");
+            using var env = new DetailHarness();
+            FakeConflictChecker checker = env.Checker;
+            checker.Handler = _ =>
+            {
+                InstallConflictReport missing = ReportWithMissingDeps();
+                InstallConflictReport warning = ReportWithWarning();
+                return new InstallConflictReport
+                {
+                    Items = missing.Items.Concat(warning.Items).ToList(),
+                    MissingDependencies = missing.MissingDependencies,
+                };
+            };
+            OpenModForInstall(env, checker);
+            Click(env.View.FindControl<Button>("DetailInstallButton")!);
+            env.Relayout();
+
+            Border overlay = env.View.FindControl<Border>("InstallConflictOverlay")!;
+            Assert.True(overlay.IsVisible, "同时存在警告时仍需用户明确确认");
+            Assert.Empty(env.Installs);
+            Assert.Equal("安装前确认", env.View.FindControl<TextBlock>("ConflictTitleText")!.Text);
             Button confirm = env.View.FindControl<Button>("ConflictConfirmButton")!;
             CheckBox autoDeps = env.View.FindControl<CheckBox>("ConflictInstallDepsCheck")!;
             Assert.True(autoDeps.IsVisible);
             Assert.True(autoDeps.IsChecked);
             Assert.True(confirm.IsEnabled);
-            Assert.Equal("安装并补齐前置", confirm.Content);
+            Assert.Equal("仍然安装并补齐前置", confirm.Content);
             string overlayText = TextOf(env.View.FindControl<StackPanel>("ConflictListHost")!);
+            Assert.Contains("重复安装", overlayText);
             Assert.Contains("Fabric API", overlayText);
             Assert.Contains("自动安装", overlayText);
             Assert.Contains("被 Sodium Extra 需要", overlayText);
@@ -1802,7 +1841,7 @@ public sealed class DownloadResourceDetailTests
             autoDeps.IsChecked = true;
             env.Relayout();
             Assert.True(confirm.IsEnabled);
-            Assert.Equal("安装并补齐前置", confirm.Content);
+            Assert.Equal("仍然安装并补齐前置", confirm.Content);
 
             Click(confirm);
             env.Relayout();

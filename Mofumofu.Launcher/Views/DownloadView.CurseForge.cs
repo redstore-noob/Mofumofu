@@ -260,32 +260,6 @@ public partial class DownloadView
         }
     }
 
-    /// <summary>
-    /// 把 CurseForge 文件依赖（required / optional / incompatible）映射进冲突检查后，适配界面报告：
-    /// CF 依赖只给出项目编号（modId），既不能自动解析下载，也无法与已安装 jar 的 mod id 对应；
-    /// 因此缺失必需前置不阻断安装，而是降级为「需要确认的必需前置」提醒，让用户确认后继续。
-    /// </summary>
-    private static InstallConflictReport AdaptCurseForgeConflictReport(InstallConflictReport report)
-    {
-        if (report.CheckUnavailable || !report.HasMissingDependencies) return report;
-        List<InstallConflictItem> items = report.Items
-            .Where(item => !string.Equals(item.Kind, nameof(MofuCore.Mods.ModConflictCode.MissingRequiredDependency), StringComparison.Ordinal))
-            .ToList();
-        List<string> missing = report.MissingDependencies
-            .Select(dependency => string.IsNullOrWhiteSpace(dependency.ProjectId) ? dependency.DisplayTitle : dependency.ProjectId)
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Select(value => value.StartsWith("#", StringComparison.Ordinal) ? value : "#" + value)
-            .ToList();
-        items.Add(new InstallConflictItem
-        {
-            Severity = InstallConflictSeverity.Warning,
-            Kind = "CurseForgeRequiredDependency",
-            Title = L.T("Download.Conflict.CurseForgeDeps.Title", "需要确认的必需前置"),
-            Detail = L.T("Download.Conflict.CurseForgeDeps.Detail", "所选 CurseForge 文件声明了必需前置（{0}）。CurseForge 依赖只提供项目编号，无法自动解析下载，也无法核对已安装模组；请确认目标实例中已安装对应前置后继续。", string.Join("、", missing)),
-        });
-        return new InstallConflictReport { Items = items, MissingDependencies = [] };
-    }
-
     /// <summary>CF 详情页安装的真实执行路径：解析下载地址 → 不可用则报错不下载 → 启动下载任务 → 按类型落盘。</summary>
     private async Task InstallCurseForgeResourceAsync(ResourceInstallPlan plan)
     {
@@ -308,11 +282,12 @@ public partial class DownloadView
         }
 
         // 先解析下载地址：403 / 404 / 作者禁止分发等不可用情况直接给出可读错误，不创建任务也不发起下载。
+        CurseForgeCatalog catalog = GetCurseForgeCatalog();
         CurseForgeDownloadResult resolved;
         try
         {
             DetailStatusText.Text = L.T("Download.Resource.CurseForge.Resolving", "正在解析 CurseForge 下载地址…");
-            resolved = await GetCurseForgeCatalog().ResolveDownloadAsync(modId, file.Id, _detailCts?.Token ?? CancellationToken.None).ConfigureAwait(true);
+            resolved = await catalog.ResolveDownloadAsync(modId, file.Id, _detailCts?.Token ?? CancellationToken.None).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -367,14 +342,26 @@ public partial class DownloadView
                     _ => "mods",
                 });
                 Directory.CreateDirectory(targetDirectory);
+                // 模组先递归安装声明的必需前置，全部成功后再落主文件；进度按前置数量分给每个文件。
+                int prerequisiteCount = await InstallCurseForgeDependenciesAsync(catalog, file, plan, targetDirectory, task).ConfigureAwait(true);
                 string targetPath = Path.Combine(targetDirectory, SanitizeCurseForgeFileName(file.FileName));
                 if (!File.Exists(targetPath)) task.RegisterCleanup(targetPath);
                 long expectedSize = file.FileLength > 0 ? file.FileLength : 0;
                 string sha1 = file.Sha1;
                 task.Report(2, detail: L.T("Download.Resource.CurseForge.Downloading", "正在下载 {0}…", file.FileName));
+                double rootBase = prerequisiteCount > 0 ? prerequisiteCount * 100.0 / (prerequisiteCount + 1) : 0;
                 var fileProgress = new Progress<long>(received =>
                 {
-                    double percent = expectedSize > 0 ? Math.Clamp(received * 98.0 / expectedSize, 2, 99) : 50;
+                    double percent;
+                    if (prerequisiteCount > 0)
+                    {
+                        double share = expectedSize > 0 ? Math.Clamp(received * 1.0 / expectedSize, 0, 1) : 0.5;
+                        percent = rootBase + share * (99 - rootBase);
+                    }
+                    else
+                    {
+                        percent = expectedSize > 0 ? Math.Clamp(received * 98.0 / expectedSize, 2, 99) : 50;
+                    }
                     task.Report(percent, detail: file.FileName);
                 });
                 await DownloadCurseForgeFileAtomicAsync(url, targetDirectory, file.FileName, expectedSize, sha1, fileProgress, task.Token).ConfigureAwait(true);
@@ -400,6 +387,61 @@ public partial class DownloadView
             if (ReferenceEquals(_detailRequest, request)) DetailStatusText.Text = message;
             Shell.Toast(message);
         }
+    }
+
+    /// <summary>
+    /// 自动补齐 CurseForge 模组的必需前置：按依赖关系递归查找兼容文件（最新正式版优先），逐个解析地址、
+    /// 校验哈希并原子写入目标目录，返回已安装的前置数量。任一必需前置无法解析时抛出可读错误，不静默跳过。
+    /// </summary>
+    private async Task<int> InstallCurseForgeDependenciesAsync(
+        CurseForgeCatalog catalog, CurseForgeFile root, ResourceInstallPlan plan, string targetDirectory, DownloadTaskHandle task)
+    {
+        if (!plan.IncludeDependencies || !string.Equals(plan.Type, "mod", StringComparison.OrdinalIgnoreCase)) return 0;
+
+        CurseForgeDependencyPlan dependencyPlan = await CurseForgeDependencyResolver
+            .ResolveRequiredAsync(catalog, root, plan.GameVersion, plan.Loader, task.Token)
+            .ConfigureAwait(true);
+        if (dependencyPlan.UnresolvedModIds.Count > 0)
+        {
+            string ids = string.Join("、", dependencyPlan.UnresolvedModIds.Select(id => "#" + id.ToString(CultureInfo.InvariantCulture)));
+            throw new InvalidOperationException(L.T(
+                "Download.Resource.CurseForge.DependencyUnresolved",
+                "无法自动安装必需前置：CurseForge 项目 {0} 没有适配 {1} / {2} 的文件。请先手动安装该前置，或更换目标实例的游戏版本 / 加载器后重试。",
+                ids, plan.GameVersion ?? "任意版本", plan.Loader ?? "任意加载器"));
+        }
+
+        int total = dependencyPlan.Prerequisites.Count;
+        for (int index = 0; index < total; index++)
+        {
+            task.Token.ThrowIfCancellationRequested();
+            CurseForgeFile dependency = dependencyPlan.Prerequisites[index];
+            task.Report(index * 100.0 / (total + 1), detail: L.T("Download.Resource.InstallingDependency", "正在安装前置 {0}…", dependency.DisplayTitle));
+            CurseForgeDownloadResult dependencyResolved = await catalog
+                .ResolveDownloadAsync(dependency.ModId, dependency.Id, task.Token)
+                .ConfigureAwait(true);
+            if (!dependencyResolved.IsAvailable || string.IsNullOrWhiteSpace(dependencyResolved.Url))
+            {
+                string reason = string.IsNullOrWhiteSpace(dependencyResolved.Reason)
+                    ? L.T("Download.Resource.CurseForge.UnavailableGeneric", "CurseForge 未返回可用下载地址（作者可能未允许第三方分发，或文件已不可用）。")
+                    : dependencyResolved.Reason!;
+                throw new InvalidOperationException(L.T("Download.Resource.DependencyUnavailable", "无法自动安装前置「{0}」：{1}", dependency.DisplayTitle, reason));
+            }
+
+            CurseForgeFile actual = dependencyResolved.File ?? dependency;
+            long expectedSize = actual.FileLength > 0 ? actual.FileLength : 0;
+            string targetPath = Path.Combine(targetDirectory, SanitizeCurseForgeFileName(actual.FileName));
+            if (!File.Exists(targetPath)) task.RegisterCleanup(targetPath);
+            double start = index * 100.0 / (total + 1);
+            double width = 100.0 / (total + 1);
+            var dependencyProgress = new Progress<long>(received =>
+            {
+                double share = expectedSize > 0 ? Math.Clamp(received * 1.0 / expectedSize, 0, 1) : 0.5;
+                task.Report(start + share * width, detail: actual.FileName);
+            });
+            await DownloadCurseForgeFileAtomicAsync(
+                dependencyResolved.Url!, targetDirectory, actual.FileName, expectedSize, actual.Sha1, dependencyProgress, task.Token).ConfigureAwait(true);
+        }
+        return total;
     }
 
     /// <summary>CurseForge 整合包在线安装：解析出的 zip 下载到 downloads/（临时文件 + SHA-1 校验），再交给现有 CurseForgeBundleInstall 安装到新实例目录。</summary>

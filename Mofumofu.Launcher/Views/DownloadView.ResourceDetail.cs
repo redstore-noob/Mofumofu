@@ -1280,6 +1280,14 @@ public partial class DownloadView
         bool autoFix = IsAutoFixable(report);
         bool blocking = IsBlocking(report, autoFix);
         bool needsOverlay = report.HasErrors || report.HasWarnings || report.HasMissingDependencies;
+        if (autoFix && !report.HasWarnings)
+        {
+            // 只缺必需前置时不再让用户二次确认：点击安装后直接连同前置一起安装。
+            // 仍有警告 / 硬冲突时保留确认浮层，由用户明确决定是否继续。
+            DetailStatusText.Text = L.T("Download.Detail.AutoInstallingWithDeps", "正在自动安装「{0}」并补齐必需前置…", plan.DisplayName);
+            await ExecuteInstallPlanAsync(WithAutoDependencies(plan, report));
+            return;
+        }
         if (!needsOverlay)
         {
             await ExecuteInstallPlanAsync(plan);
@@ -1287,6 +1295,13 @@ public partial class DownloadView
         }
         ShowConflictOverlay(plan, report, autoFix, blocking, targetName);
     }
+
+    /// <summary>把仅缺必需前置的报告合并进安装计划：递归下载由各来源的安装器按 IncludeDependencies 处理。</summary>
+    private static ResourceInstallPlan WithAutoDependencies(ResourceInstallPlan plan, InstallConflictReport report) => plan with
+    {
+        IncludeDependencies = true,
+        ExtraDependencies = report.MissingDependencies.Where(dependency => dependency.AutoInstallable).ToList(),
+    };
 
     private static bool IsAutoFixable(InstallConflictReport report) =>
         report.HasMissingDependencies &&

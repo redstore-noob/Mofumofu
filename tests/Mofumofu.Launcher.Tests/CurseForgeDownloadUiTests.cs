@@ -47,10 +47,14 @@ public sealed class CurseForgeDownloadUiTests
     private const string ModOldBytes = "curseforge-mod-old-content";
     private const string ShaderBytes = "curseforge-shader-payload";
     private const string ResourcePackBytes = "curseforge-resourcepack-payload";
+    private const string FabricCoreBytes = "curseforge-fabric-core-dependency";
+    private const string FabricApiBytes = "curseforge-fabric-api-dependency";
     private static readonly string ModNewSha1 = Sha1Hex(ModNewBytes);
     private static readonly string ModOldSha1 = Sha1Hex(ModOldBytes);
     private static readonly string ShaderSha1 = Sha1Hex(ShaderBytes);
     private static readonly string ResourcePackSha1 = Sha1Hex(ResourcePackBytes);
+    private static readonly string FabricCoreSha1 = Sha1Hex(FabricCoreBytes);
+    private static readonly string FabricApiSha1 = Sha1Hex(FabricApiBytes);
 
     private const string DescriptionHtml = "<h2>关于 JEI</h2><p>物品管理器 &amp; 配方查询 <b>工具</b>。</p><script>alert('xss')</script><ul><li>第一项</li><li>第二项</li></ul>";
     private const string NewChangelogHtml = "<p>新版更新：<b>修复了配方查询</b></p>";
@@ -106,6 +110,10 @@ public sealed class CurseForgeDownloadUiTests
                 "/v1/mods/238222/files/9001/changelog" => Json(new { data = OldChangelogHtml }),
                 "/v1/mods/238222/files/9002/download-url" => Json(new { data = "https://cdn.test/jei-1.21.4-15.3.0.jar" }),
                 "/v1/mods/238222/files/9001/download-url" => Status(HttpStatusCode.Forbidden),
+                "/v1/mods/306612/files" => Json(new { data = FabricApiFiles() }),
+                "/v1/mods/306612/files/7002" => Json(new { data = FabricApiFile() }),
+                "/v1/mods/112233/files" => Json(new { data = new[] { FabricCoreFile() } }),
+                "/v1/mods/112233/files/8001" => Json(new { data = FabricCoreFile() }),
                 "/v1/mods/4001" => Json(new { data = ShaderProject() }),
                 "/v1/mods/4001/description" => Json(new { data = "<p>唯美光影</p>" }),
                 "/v1/mods/4001/files" => Json(new { data = new[] { ShaderFile() } }),
@@ -229,6 +237,89 @@ public sealed class CurseForgeDownloadUiTests
         };
 
         private object[] JeiFiles() => [JeiFileNew(), JeiFileOld()];
+
+        // 306612（Fabric API）作为 238222 声明的必需前置：列表里同时放不兼容游戏版本、较新的测试版和正式版，
+        // 自动安装应过滤掉不兼容文件并优先选正式版；它还间接依赖 112233，用来验证多层递归。
+        private object[] FabricApiFiles() => [FabricApiWrongGameFile(), FabricApiBetaFile(), FabricApiFile()];
+
+        public static object FabricApiWrongGameFile() => new
+        {
+            id = 7001,
+            gameId = 432,
+            modId = 306612,
+            isAvailable = true,
+            displayName = "Fabric API 0.93.0 for 1.20.1",
+            fileName = "fabric-api-0.93.0+1.20.1.jar",
+            releaseType = 1,
+            fileStatus = 4,
+            fileDate = "2026-02-01T10:00:00Z",
+            fileLength = 2048,
+            downloadUrl = "https://cdn.test/fabric-api-0.93.0+1.20.1.jar",
+            hashes = new[] { new { value = Sha1Hex("wrong-game"), algo = 1 } },
+            gameVersions = new[] { "1.20.1", "Fabric" },
+            dependencies = Array.Empty<object>(),
+        };
+
+        private static object FabricApiBetaFile() => new
+        {
+            id = 7003,
+            gameId = 432,
+            modId = 306612,
+            isAvailable = true,
+            displayName = "Fabric API 0.93.0-beta for 1.21.4",
+            fileName = "fabric-api-0.93.0-beta+1.21.4.jar",
+            releaseType = 2,
+            fileStatus = 4,
+            fileDate = "2026-01-20T10:00:00Z",
+            fileLength = 2048,
+            downloadUrl = "https://cdn.test/fabric-api-0.93.0-beta+1.21.4.jar",
+            hashes = new[] { new { value = Sha1Hex("newer-beta"), algo = 1 } },
+            gameVersions = new[] { "1.21.4", "Fabric" },
+            dependencies = Array.Empty<object>(),
+        };
+
+        private static object FabricApiFile() => new
+        {
+            id = 7002,
+            gameId = 432,
+            modId = 306612,
+            isAvailable = true,
+            displayName = "Fabric API 0.92.0 for 1.21.4",
+            fileName = "fabric-api-0.92.0+1.21.4.jar",
+            releaseType = 1,
+            fileStatus = 4,
+            fileDate = "2026-01-05T10:00:00Z",
+            fileLength = Encoding.UTF8.GetByteCount(FabricApiBytes),
+            downloadCount = 4000,
+            downloadUrl = "https://cdn.test/fabric-api-0.92.0+1.21.4.jar",
+            hashes = new[] { new { value = FabricApiSha1, algo = 1 } },
+            gameVersions = new[] { "1.21.4", "Fabric" },
+            dependencies = new[]
+            {
+                new { modId = 112233, relationType = 3 },
+                new { modId = 12345, relationType = 2 },
+                new { modId = 55555, relationType = 5 },
+            },
+        };
+
+        private static object FabricCoreFile() => new
+        {
+            id = 8001,
+            gameId = 432,
+            modId = 112233,
+            isAvailable = true,
+            displayName = "Fabric Core Library 1.0.0",
+            fileName = "fabric-core-1.0.0.jar",
+            releaseType = 1,
+            fileStatus = 4,
+            fileDate = "2025-12-20T10:00:00Z",
+            fileLength = Encoding.UTF8.GetByteCount(FabricCoreBytes),
+            downloadCount = 1200,
+            downloadUrl = "https://cdn.test/fabric-core-1.0.0.jar",
+            hashes = new[] { new { value = FabricCoreSha1, algo = 1 } },
+            gameVersions = new[] { "1.21.4", "Fabric" },
+            dependencies = Array.Empty<object>(),
+        };
 
         private static object ShaderProject() => new
         {
@@ -1151,7 +1242,7 @@ public sealed class CurseForgeDownloadUiTests
     }
 
     [Fact]
-    public void Curseforge_mod_with_required_dependency_shows_confirmation_overlay_and_installs_after_confirm()
+    public void Curseforge_mod_missing_required_dependencies_installs_prerequisite_chain_automatically()
     {
         HeadlessUi.Run(() =>
         {
@@ -1160,32 +1251,80 @@ public sealed class CurseForgeDownloadUiTests
             DownloadView view = env.View;
             env.Fetcher = async (url, tempPath, size, sha1, progress, token) =>
             {
-                await File.WriteAllBytesAsync(tempPath, Encoding.UTF8.GetBytes(ModNewBytes), token);
+                string payload = url.Contains("fabric-core", StringComparison.Ordinal) ? FabricCoreBytes
+                    : url.Contains("fabric-api", StringComparison.Ordinal) ? FabricApiBytes
+                    : ModNewBytes;
+                byte[] bytes = Encoding.UTF8.GetBytes(payload);
+                await File.WriteAllBytesAsync(tempPath, bytes, token);
+                progress?.Report(bytes.Length);
             };
             OpenDetail(env, CfDetail("238222", "jei", "Just Enough Items", "mod", "物品管理器与配方查询工具"));
             Assert.True(WaitFor(() => view.FindControl<ItemsControl>("DetailVersionList")!.ItemCount == 2));
             env.Relayout();
 
             Click(view.FindControl<Button>("DetailInstallButton")!);
-            Border overlay = view.FindControl<Border>("InstallConflictOverlay")!;
-            Assert.True(WaitFor(() => overlay.IsVisible), "CF 必需前置应走现有安装前确认浮层");
             env.Relayout();
-            string overlayText = TextOf(overlay);
-            Assert.Contains("需要确认的必需前置", overlayText);
-            Assert.Contains("#306612", overlayText);
-            Assert.Contains("请确认目标实例中已安装对应前置后继续", overlayText);
-            Assert.Equal("安装前确认", view.FindControl<TextBlock>("ConflictTitleText")!.Text);
-            Button confirm = view.FindControl<Button>("ConflictConfirmButton")!;
-            Assert.True(confirm.IsEnabled, "CF 必需前置只作确认提醒，不应硬阻断安装");
-            Assert.Contains("仍然安装", confirm.Content?.ToString() ?? string.Empty);
-            Assert.Empty(env.FetcherCalls);
-            string expected = Path.Combine(env.TempGameDir, "versions", env.InstanceId, "mods", "jei-1.21.4-15.3.0.jar");
-            Assert.False(File.Exists(expected));
+            Border overlay = view.FindControl<Border>("InstallConflictOverlay")!;
+            string mods = Path.Combine(env.TempGameDir, "versions", env.InstanceId, "mods");
+            string expectedRoot = Path.Combine(mods, "jei-1.21.4-15.3.0.jar");
+            string expectedFabricCore = Path.Combine(mods, "fabric-core-1.0.0.jar");
+            string expectedFabricApi = Path.Combine(mods, "fabric-api-0.92.0+1.21.4.jar");
+            TextBlock status = view.FindControl<TextBlock>("DetailStatusText")!;
+            bool installed = WaitFor(() => File.Exists(expectedRoot) && File.Exists(expectedFabricCore) && File.Exists(expectedFabricApi) && status.Text?.Contains("已安装") == true);
+            env.Relayout();
+            Assert.True(installed,
+                "点击安装后应自动补齐直接与间接必需前置并安装主文件，实际状态：" + status.Text + "，已下载：" + string.Join(" | ", env.FetcherCalls)
+                + "，浮层可见=" + overlay.IsVisible + "，浮层内容=" + TextOf(overlay));
+            Assert.False(overlay.IsVisible, "仅缺必需前置时应直接自动安装，不再要求二次确认");
 
-            Click(confirm);
-            Assert.True(WaitFor(() => overlay.IsVisible == false && File.Exists(expected)), "确认后应继续下载并安装 CF 模组");
-            Assert.Equal(ModNewBytes, File.ReadAllText(expected));
-            Assert.Equal(1, env.FetcherCalls.Count);
+            // 递归顺序：更深的前置先装（112233），再装直接前置（306612），最后落主文件。
+            Assert.Equal(
+                new[]
+                {
+                    "https://cdn.test/fabric-core-1.0.0.jar",
+                    "https://cdn.test/fabric-api-0.92.0+1.21.4.jar",
+                    "https://cdn.test/jei-1.21.4-15.3.0.jar",
+                },
+                env.FetcherCalls.ToArray());
+            Assert.Equal(FabricCoreBytes, File.ReadAllText(expectedFabricCore));
+            Assert.Equal(FabricApiBytes, File.ReadAllText(expectedFabricApi));
+            Assert.Equal(ModNewBytes, File.ReadAllText(expectedRoot));
+            // 不兼容的游戏版本、较新的测试版、可选 / 不兼容关系都不应被自动安装。
+            Assert.Equal(
+                new[] { "fabric-api-0.92.0+1.21.4.jar", "fabric-core-1.0.0.jar", "jei-1.21.4-15.3.0.jar" },
+                Directory.EnumerateFiles(mods, "*.jar").Select(Path.GetFileName).OrderBy(name => name, StringComparer.Ordinal).ToArray());
+            Assert.False(Directory.EnumerateFiles(mods, "*.mofu-cf-*").Any(), "原子写入不应残留临时文件");
+        });
+    }
+
+    [Fact]
+    public void Curseforge_unresolvable_required_dependency_reports_error_and_installs_nothing()
+    {
+        HeadlessUi.Run(() =>
+        {
+            Init();
+            using var env = new CfHarness(tempGame: true);
+            DownloadView view = env.View;
+            env.Fetcher = async (url, tempPath, size, sha1, progress, token) =>
+            {
+                await File.WriteAllTextAsync(tempPath, ModNewBytes, token);
+            };
+            OpenDetail(env, CfDetail("238222", "jei", "Just Enough Items", "mod", "物品管理器与配方查询工具"));
+            Assert.True(WaitFor(() => view.FindControl<ItemsControl>("DetailVersionList")!.ItemCount == 2));
+            env.Relayout();
+            // 306612 只返回 1.20.1 的版本：目标实例是 1.21.4 / Fabric，不能静默跳过或乱装不兼容前置。
+            env.Handler.Override = request => request.RequestUri!.AbsolutePath == "/v1/mods/306612/files"
+                ? FakeCfServer.Json(new { data = new[] { FakeCfServer.FabricApiWrongGameFile() } })
+                : null;
+
+            Click(view.FindControl<Button>("DetailInstallButton")!);
+            TextBlock status = view.FindControl<TextBlock>("DetailStatusText")!;
+            Assert.True(WaitFor(() => status.Text?.Contains("无法自动安装必需前置") == true), "应给出无法解析必需前置的可读错误，实际：" + status.Text);
+            Assert.Contains("#306612", status.Text);
+            Assert.Contains("失败", status.Text);
+            Assert.Empty(env.FetcherCalls);
+            string mods = Path.Combine(env.TempGameDir, "versions", env.InstanceId, "mods");
+            Assert.False(Directory.Exists(mods) && Directory.EnumerateFiles(mods).Any(), "前置无法解析时不得安装主文件或任何依赖");
         });
     }
 
