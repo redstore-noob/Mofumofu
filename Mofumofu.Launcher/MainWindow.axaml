@@ -25,95 +25,33 @@
             <Setter Property="IsHitTestVisible" Value="False" />
         </Style>
 
-        <!-- taskbar 项目：开启的页面有底色与底部状态条，固定但未开启的项保持轻量；图标 + 文字统一排布。 -->
-        <Style Selector="Button.taskbar-item">
-            <Setter Property="Background" Value="Transparent" />
+        <!-- 开始菜单行：只保留悬停底色，不要左侧指示条、不要任何描边 -->
+        <Style Selector="Grid#StartMenuOverlay Button.neko-row">
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+            <Setter Property="FocusAdorner" Value="{x:Null}" />
         </Style>
-        <Style Selector="Button.taskbar-item.open">
-            <Setter Property="Background" Value="{DynamicResource NekoButtonBrush}" />
+        <Style Selector="Grid#StartMenuOverlay Button.neko-row /template/ Border#PART_HoverBar">
+            <Setter Property="Opacity" Value="0" />
         </Style>
-        <Style Selector="Button.taskbar-item:pointerover">
-            <Setter Property="Background" Value="{DynamicResource NekoButtonHoverBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        <Style Selector="Grid#StartMenuOverlay Button.neko-row:pointerover /template/ Border#PART_HoverBar">
+            <Setter Property="Opacity" Value="0" />
         </Style>
-        <Style Selector="Button.taskbar-item.open:pointerover">
-            <Setter Property="Background" Value="{DynamicResource NekoButtonHoverBrush}" />
-        </Style>
-        <Style Selector="Button.taskbar-item.active, Button.taskbar-item.active:pointerover">
-            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
-        </Style>
-        <Style Selector="Button.taskbar-item:pressed, Button.taskbar-item.active:pressed">
-            <Setter Property="Background" Value="{DynamicResource NekoControlPressedBrush}" />
-            <Setter Property="Opacity" Value="1" />
-        </Style>
-
-        <!-- Win10 风格平铺磁贴：图标 + 文字固定在格子里，不使用垂直菜单行或二级下拉。 -->
-        <Style Selector="Button.start-tile">
-            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
-            <Setter Property="Padding" Value="10,10,10,8" />
-            <Setter Property="Width" Value="128" />
-            <Setter Property="Height" Value="98" />
-            <Setter Property="Margin" Value="4" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="Cursor" Value="Hand" />
-        </Style>
-        <Style Selector="Button.start-tile /template/ ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="VerticalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
-        <Style Selector="Button.start-tile:pointerover">
-            <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
-            <Setter Property="RenderTransform" Value="none" />
-        </Style>
-        <Style Selector="Button.start-tile:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
-        </Style>
-        <Style Selector="Button.start-tile:pressed">
-            <Setter Property="Background" Value="{DynamicResource NekoControlPressedBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
-            <Setter Property="Opacity" Value="1" />
-        </Style>
-        <Style Selector="Button.start-tile:pressed /template/ ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
-        </Style>
-        <Style Selector="Button.menu-chip">
-            <Setter Property="Height" Value="30" />
-            <Setter Property="MinHeight" Value="0" />
-            <Setter Property="Padding" Value="12,0" />
-            <Setter Property="FontSize" Value="12" />
-        </Style>
-        <Style Selector="Button.menu-chip.active">
-            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
-        </Style>
-        <Style Selector="Button.nav.start-button">
-            <Setter Property="Background" Value="Transparent" />
+        <Style Selector="Grid#StartMenuOverlay Button.neko-row /template/ Border#PART_RootBorder">
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
         </Style>
-        <Style Selector="Button.nav.start-button:pointerover">
-            <Setter Property="Background" Value="{DynamicResource NekoButtonHoverBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        <Style Selector="Grid#StartMenuOverlay Button.neko-row:pointerover /template/ Border#PART_RootBorder">
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
         </Style>
-        <Style Selector="Button.nav.start-button.active">
-            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        <Style Selector="Grid#StartMenuOverlay Button.neko-row /template/ ContentPresenter">
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Grid#StartMenuOverlay Button.neko-row:pointerover /template/ ContentPresenter">
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
         </Style>
 
         <!-- 开始栏底色走样式而不是 XAML 属性：二合一会把栏搬进标题栏，重新挂进视觉树时
@@ -153,27 +91,14 @@
                             <StackPanel x:Name="StartBarPrimary" Grid.Row="1" Grid.Column="0"
                                         Orientation="Horizontal" Spacing="3"
                                         HorizontalAlignment="Left" VerticalAlignment="Center">
-                                <Button x:Name="StartButton" Classes="nav start-button" ToolTip.Tip="{DynamicResource L.Shell.StartBar.Start}"
+                                <Button x:Name="StartButton" Classes="nav" ToolTip.Tip="{DynamicResource L.Shell.StartBar.Start}"
                                         Click="OnStartButtonClick">
-                                    <StackPanel x:Name="StartButtonContent" Orientation="Horizontal" Spacing="7"
-                                                VerticalAlignment="Center" HorizontalAlignment="Center">
-                                        <neko:IconParkIcon Kind="IconGrid" Width="17" Height="17"
-                                                           VerticalAlignment="Center" />
-                                        <TextBlock x:Name="StartButtonText" Text="{DynamicResource L.Shell.StartBar.Start}"
-                                                   FontSize="12.5" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource NekoTextBrush}"
-                                                   VerticalAlignment="Center" />
-                                    </StackPanel>
+                                    <neko:IconParkIcon Kind="IconGrid" Width="18" Height="18" />
                                 </Button>
                                 <Border x:Name="StartBarSeparator" Width="1" Height="24" Margin="8,0"
                                         Background="{StaticResource NekoBorderBrush}" />
-                                <ScrollViewer x:Name="TaskbarNavScroll"
-                                              HorizontalScrollBarVisibility="Hidden"
-                                              VerticalScrollBarVisibility="Disabled"
-                                              VerticalAlignment="Center">
-                                    <StackPanel x:Name="TaskbarNavPanel" Orientation="Horizontal"
-                                                Spacing="4" VerticalAlignment="Center" />
-                                </ScrollViewer>
+                                <StackPanel x:Name="TaskbarNavPanel" Orientation="Horizontal"
+                                            Spacing="3" VerticalAlignment="Center" />
                             </StackPanel>
 
                             <StackPanel x:Name="StartBarSecondary" Grid.Row="1" Grid.Column="2"
@@ -278,8 +203,9 @@
                     <!-- 开场遮罩：压暗背景，让菜单从桌面上"浮"起来 -->
                     <Border x:Name="StartMenuScrim" IsHitTestVisible="False" Opacity="0"
                             Background="#46000000" />
-                    <Border x:Name="StartMenuAura" IsVisible="False" IsHitTestVisible="False" Opacity="0"
-                            Width="600"
+                    <!-- 强调色辉光：弹出时先亮一下再回落，尺寸跟随菜单卡片 -->
+                    <Border x:Name="StartMenuAura" IsHitTestVisible="False" Opacity="0"
+                            Width="380"
                             Height="{Binding #StartMenuCard.Bounds.Height}"
                             HorizontalAlignment="Left"
                             VerticalAlignment="Bottom"
@@ -287,83 +213,70 @@
                             CornerRadius="{DynamicResource ShapePanel}"
                             Background="Transparent" />
                     <Border x:Name="StartMenuCard"
-                            Width="600"
-                            MaxHeight="640"
+                            Width="380"
+                            MaxHeight="680"
                             HorizontalAlignment="Left"
                             VerticalAlignment="Bottom"
                             Margin="16,0,0,70"
                             RenderTransformOrigin="0,1"
-                            Background="{DynamicResource NekoDialogSolidBrush}"
-                            BorderBrush="{DynamicResource NekoBorderBrush}"
+                            Background="{DynamicResource NekoDialogBrush}"
+                            BorderBrush="{StaticResource NekoBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="{DynamicResource ShapePanel}"
                             BoxShadow="0 14 38 0 #59000000">
-                        <Grid RowDefinitions="Auto,Auto,*" Margin="14,14,14,12">
-                            <TextBox x:Name="StartMenuSearch" Grid.Row="0" Classes="search" Height="36"
-                                     FontSize="12.5" VerticalContentAlignment="Center"
-                                     PlaceholderText="{DynamicResource L.Shell.Launchpad.Search}"
-                                     KeyDown="OnMenuSearchKeyDown"
-                                     TextChanged="OnStartMenuSearchChanged">
-                                <TextBox.InnerLeftContent>
-                                    <neko:IconParkIcon Kind="IconSearch" Width="14" Height="14"
-                                                       Margin="10,0,2,0" VerticalAlignment="Center"
-                                                       Foreground="{DynamicResource NekoMutedBrush}" />
-                                </TextBox.InnerLeftContent>
-                            </TextBox>
-                            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="2,10,0,8">
-                                <Button x:Name="StartMenuFilterAll" Classes="ghost menu-chip active"
-                                        Tag="all" Content="{DynamicResource L.Shell.StartMenu.All}"
-                                        Click="OnStartMenuFilterClick" />
-                                <Button x:Name="StartMenuFilterPages" Classes="ghost menu-chip"
-                                        Tag="page" Content="{DynamicResource L.Shell.StartMenu.Pages}"
-                                        Click="OnStartMenuFilterClick" />
-                                <Button x:Name="StartMenuFilterTools" Classes="ghost menu-chip"
-                                        Tag="tool" Content="{DynamicResource L.Shell.Page.Creator}"
-                                        Click="OnStartMenuFilterClick" />
-                            </StackPanel>
-                            <Grid Grid.Row="2">
-                                <ScrollViewer VerticalScrollBarVisibility="Auto"
-                                              HorizontalScrollBarVisibility="Disabled">
-                                    <WrapPanel x:Name="StartMenuPanel" Orientation="Horizontal" />
-                                </ScrollViewer>
-                                <TextBlock x:Name="StartMenuEmpty" IsVisible="False"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                                           FontSize="12.5" Foreground="{DynamicResource NekoMutedBrush}"
-                                           Text="{DynamicResource L.Shell.Launchpad.Empty}" />
-                            </Grid>
-                        </Grid>
+                        <ScrollViewer Margin="12,14,12,12"
+                                      VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="StartMenuPanel" Spacing="3" />
+                        </ScrollViewer>
                     </Border>
                 </Grid>
 
-                <!-- 全屏开始菜单：Win10 全屏平铺网格 + 顶部搜索，页面与工具全部一级直达，无文件夹二级层级。 -->
+                <!-- 全屏开始菜单：macOS 启动台风格，铺满内容区（标题栏保留）。图标网格 + 顶部搜索框。 -->
                 <Grid x:Name="LaunchpadOverlay" IsVisible="False" Background="Transparent"
                       PointerPressed="OnLaunchpadOverlayPointerPressed">
+                    <!-- 背景遮罩（默认开启）：启动台打开时页面内容整体隐去，背景层（壁纸 / 渐变底）仍原样透出，
+                         遮罩只盖在背景之上、图标与搜索框之下。毛玻璃可用时铺带模糊的玻璃底；
+                         不可用时铺深色（黑）/ 浅色（白）半透明遮罩（按当前深浅主题取色，罩住一部分背景）。
+                         底色、模糊与显隐由 StartMenuBackdrop 在打开时按当前设置求解，Opacity 留给淡入淡出动画。 -->
                     <Border x:Name="LaunchpadBackdrop" IsHitTestVisible="False" IsVisible="False" Opacity="0" />
-                    <Grid x:Name="LaunchpadContent" RowDefinitions="Auto,*" Margin="24,26,24,24">
+                    <Grid x:Name="LaunchpadContent" RowDefinitions="Auto,Auto,*" Margin="24,26,24,24">
                         <Border x:Name="LaunchpadSearchHost" Grid.Row="0" Classes="picker-search-host"
-                                Width="340" Height="40" HorizontalAlignment="Center"
-                                CornerRadius="{DynamicResource ShapeTextField}" Background="{DynamicResource NekoDialogSolidBrush}"
-                                BorderBrush="{DynamicResource NekoBorderStrongBrush}" BorderThickness="1" Padding="14,0">
+                                Width="300" Height="38" HorizontalAlignment="Center"
+                                CornerRadius="{DynamicResource ShapeTextField}" Background="{DynamicResource NekoFieldSoftBrush}"
+                                BorderBrush="Transparent" BorderThickness="1" Padding="14,0">
                             <Grid ColumnDefinitions="Auto,*">
                                 <neko:IconParkIcon Kind="IconSearch" Width="15" Height="15" Margin="0,0,8,0"
-                                                   VerticalAlignment="Center" Foreground="{DynamicResource NekoMutedBrush}" />
+                                                   VerticalAlignment="Center" />
                                 <TextBox x:Name="LaunchpadSearch" Grid.Column="1" Classes="picker-search"
                                          MinHeight="0" Padding="0" Background="Transparent"
                                          BorderThickness="0" FontSize="13"
                                          VerticalContentAlignment="Center"
                                          PlaceholderText="{DynamicResource L.Shell.Launchpad.Search}"
-                                         KeyDown="OnMenuSearchKeyDown"
                                          TextChanged="OnLaunchpadSearchChanged" />
                             </Grid>
                         </Border>
-                        <ScrollViewer Grid.Row="1" Margin="0,24,0,0"
+                        <!-- 工具文件夹标题栏：进入文件夹后出现，返回启动台根目录。 -->
+                        <Grid x:Name="LaunchpadFolderHeader" Grid.Row="1" IsVisible="False"
+                              ColumnDefinitions="Auto,Auto" HorizontalAlignment="Center"
+                              Margin="0,18,0,0">
+                            <Button x:Name="LaunchpadFolderBack" Classes="ghost icon" Width="34" Height="34"
+                                    Click="OnLaunchpadFolderBackClick">
+                                <neko:IconParkIcon Kind="IconArrowLeft" Width="16" Height="16" />
+                            </Button>
+                            <TextBlock x:Name="LaunchpadFolderTitle" Grid.Column="1" Margin="8,0,8,0"
+                                       FontSize="16" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource NekoTextBrush}"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                        <ScrollViewer Grid.Row="2" Margin="0,22,0,0"
                                       VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled">
                             <Grid x:Name="LaunchpadHost" HorizontalAlignment="Center" />
                         </ScrollViewer>
-                        <TextBlock x:Name="LaunchpadEmpty" Grid.Row="1" IsVisible="False"
+                        <TextBlock x:Name="LaunchpadEmpty" Grid.Row="2" IsVisible="False"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   FontSize="13" Foreground="{DynamicResource NekoTextBrush}"
+                                   FontSize="13" Foreground="{DynamicResource NekoMutedBrush}"
                                    Text="{DynamicResource L.Shell.Launchpad.Empty}" />
                     </Grid>
                 </Grid>

@@ -123,7 +123,7 @@
   "Settings.Appearance.StartBar.IslandFill": "Fill the edge",
   "Settings.Appearance.StartBar.IslandFillHint": "On: the island panel spans the edge, keeping its inset and rounded corners. Off: sized to its content",
   "Settings.Appearance.StartBar.StartMenuFullscreen": "Full-screen start menu",
-  "Settings.Appearance.StartBar.StartMenuFullscreenHint": "A full-content icon tile grid with search",
+  "Settings.Appearance.StartBar.StartMenuFullscreenHint": "The start button fills the window content area with a Launchpad-style icon grid (with search)",
   "Settings.Appearance.StartBar.StartMenuFullscreenMask": "Full-screen start menu backdrop mask",
   "Settings.Appearance.StartBar.StartMenuFullscreenMaskHint": "On: a frosted-glass layer covers the backdrop; without glass, a dark or light translucent mask is used. Off: the backdrop shows through directly",
   "Settings.Network.Download.Title": "Downloads",

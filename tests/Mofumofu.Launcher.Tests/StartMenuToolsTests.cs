@@ -23,15 +23,16 @@ using Xunit;
 namespace Mofumofu.Launcher.Tests;
 
 /// <summary>
-/// 开始菜单平铺网格回归：普通开始菜单是全宽磁贴 WrapPanel（无工具下拉、无垂直行列表），
-/// 全屏开始菜单同样平铺所有工具（无工具文件夹），点击具体工具磁贴直接打开对应工具页。
+/// 工具页入口重写的真实窗口回归：
+/// 普通开始菜单里「工具」是可展开 / 收起的下拉框，全屏开始菜单（启动台）里「工具」是一个文件夹，
+/// 两种入口点击具体工具后都直接打开工具页并选中对应工具。
 /// </summary>
 [Trait("Category", "UI")]
 public sealed class StartMenuToolsTests
 {
     [Trait("Gate", "Smoke")]
     [Fact]
-    public void NonFullscreenStartMenuUsesFlatTileGridAndOpensSelectedTool()
+    public void NonFullscreenStartMenuUsesToolsDropdownAndOpensSelectedTool()
     {
         HeadlessUi.Run(() =>
         {
@@ -47,21 +48,37 @@ public sealed class StartMenuToolsTests
             Assert.True(startOverlay.IsVisible);
             Assert.False(launchpadOverlay.IsVisible);
 
-            var menu = Assert.IsType<WrapPanel>(window.FindControl<WrapPanel>("StartMenuPanel"));
-            // 所有子项都是一级磁贴按钮，没有 StackPanel 下拉容器或垂直菜单行。
-            Assert.All(menu.Children, child => Assert.IsType<Button>(child));
+            var panel = Assert.IsType<StackPanel>(RawField<object>(window, "_toolsDropdownPanel"));
+            var tools = CreatorToolCatalog.Tools;
+            Assert.False(RawField<bool>(window, "_toolsDropdownExpanded"));
+            Assert.False(panel.IsVisible);
+            // 下拉框里是全部工具，不再有单独的「工具列表页」入口。
+            Assert.Equal(tools.Count, panel.Children.Count);
 
-            string toolPageId = ToolPages.PageId(CreatorToolCatalog.Tools[0].Id);
-            var toolTile = Assert.IsAssignableFrom<Button>(menu.Children
-                .OfType<Button>().First(b => Equals(b.Tag, toolPageId)));
-            Assert.True(toolTile.Bounds.Width > 0 && toolTile.Bounds.Height > 0);
+            var menu = window.FindControl<StackPanel>("StartMenuPanel")!;
+            int index = menu.Children.IndexOf(panel);
+            Assert.True(index > 0, "工具下拉面板应紧跟在它的标题行之后");
+            var header = Assert.IsType<Button>(menu.Children[index - 1]);
+
+            // 点标题行展开下拉框。
+            header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(RawField<bool>(window, "_toolsDropdownExpanded"));
+            Assert.True(panel.IsVisible);
             SaveFrame(window, "oreui-startmenu-tools.png");
 
-            toolTile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            // 点第一个工具：下拉收起、开始菜单关闭、直接进入工具页对应工具。
+            var firstTool = tools[0];
+            var toolRow = Assert.IsType<Button>(panel.Children[0]);
+            toolRow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
 
+            Assert.False(RawField<bool>(window, "_toolsDropdownExpanded"));
+            Assert.False(panel.IsVisible);
             Assert.False(startOverlay.IsVisible);
             Assert.DoesNotContain("active", startButton.Classes);
+
+            string toolPageId = ToolPages.PageId(firstTool.Id);
             Assert.Equal(toolPageId, RawField<string>(window, "_currentPage"));
             var pages = RawField<Dictionary<string, Control>>(window, "_pageCache");
             Assert.True(pages.TryGetValue(toolPageId, out Control? page));
@@ -86,10 +103,14 @@ public sealed class StartMenuToolsTests
             {
                 startButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
-                var menu = window.FindControl<WrapPanel>("StartMenuPanel")!;
-                var toolTile = menu.Children.OfType<Button>()
-                    .First(b => Equals(b.Tag, toolPageId));
-                toolTile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var panel = Assert.IsType<StackPanel>(RawField<object>(window, "_toolsDropdownPanel"));
+                var menu = window.FindControl<StackPanel>("StartMenuPanel")!;
+                int index = menu.Children.IndexOf(panel);
+                var header = Assert.IsType<Button>(menu.Children[index - 1]);
+                header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                var toolRow = Assert.IsType<Button>(panel.Children[0]);
+                toolRow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
             }
 
@@ -109,7 +130,7 @@ public sealed class StartMenuToolsTests
 
     [Trait("Gate", "Smoke")]
     [Fact]
-    public void FullscreenLaunchpadShowsFlatTilesWithoutFolderAndOpensSelectedTool()
+    public void FullscreenLaunchpadShowsToolsAsFolderAndOpensSelectedTool()
     {
         HeadlessUi.Run(() =>
         {
@@ -123,39 +144,67 @@ public sealed class StartMenuToolsTests
             var startOverlay = window.FindControl<Grid>("StartMenuOverlay")!;
             var launchpadOverlay = window.FindControl<Grid>("LaunchpadOverlay")!;
             var host = window.FindControl<Grid>("LaunchpadHost")!;
+            var folderHeader = window.FindControl<Grid>("LaunchpadFolderHeader")!;
             Assert.True(launchpadOverlay.IsVisible);
             Assert.False(startOverlay.IsVisible);
-            Assert.Null(window.FindControl<Grid>("LaunchpadFolderHeader"));
+            Assert.False(folderHeader.IsVisible);
 
             var entries = RawField<IEnumerable>(window, "_launchpadEntries").Cast<object>().ToList();
-            Assert.DoesNotContain(entries, entry => EntryKind(entry) == "ToolFolder");
-            Assert.Contains(entries, entry => EntryKind(entry) == "Tool");
+            int folderIndex = entries.FindIndex(entry => EntryKind(entry) == "ToolFolder");
+            Assert.True(folderIndex >= 0, "启动台顶层应该有一个工具文件夹入口");
+            // 顶级入口里工具只以文件夹形式出现，不会直接把工具摊平在顶层。
+            Assert.DoesNotContain(entries, entry => EntryKind(entry) == "Tool");
             Assert.Equal(entries.Count, host.Children.Count);
 
+            // 点击文件夹图标 → 进入工具文件夹。
+            Control folderTile = host.Children[folderIndex];
+            Assert.True(folderTile.Bounds.Width > 0 && folderTile.Bounds.Height > 0);
+            Click(window, folderTile);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(folderHeader.IsVisible);
+            Assert.Equal("creator", RawField<string?>(window, "_launchpadOpenFolderId"));
             var tools = CreatorToolCatalog.Tools;
-            string toolPageId = ToolPages.PageId(tools[0].Id);
-            var toolTile = host.Children.OfType<Button>().First(b => Equals(b.Tag, toolPageId));
+            Assert.Equal(tools.Count, host.Children.Count);
+            SaveFrame(window, "oreui-launchpad-folder.png");
+
+            // 点文件夹里的第一个工具 → 关闭启动台并直接打开工具页对应工具。
+            Control toolTile = host.Children[0];
             Assert.True(toolTile.Bounds.Width > 0 && toolTile.Bounds.Height > 0);
-            SaveFrame(window, "oreui-launchpad-flat.png");
             Click(window, toolTile);
             Dispatcher.UIThread.RunJobs();
 
             Assert.False(launchpadOverlay.IsVisible);
+            Assert.False(folderHeader.IsVisible);
+            Assert.Null(RawField<string?>(window, "_launchpadOpenFolderId"));
             Assert.DoesNotContain("active", startButton.Classes);
+
+            string toolPageId = ToolPages.PageId(tools[0].Id);
             Assert.Equal(toolPageId, RawField<string>(window, "_currentPage"));
             var pages = RawField<Dictionary<string, Control>>(window, "_pageCache");
             Assert.True(pages.TryGetValue(toolPageId, out Control? page));
             Assert.NotNull(page);
             Assert.False(pages.ContainsKey("creator"));
 
-            // 再次打开仍是同一个一级网格，搜索直接过滤所有工具与页面。
+            // 再打开启动台并进入工具文件夹：标题栏只有返回根目录按钮，不再有「打开工具页」入口。
             startButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal(entries.Count, host.Children.Count);
-            window.FindControl<TextBox>("LaunchpadSearch")!.Text = "command";
+            entries = RawField<IEnumerable>(window, "_launchpadEntries").Cast<object>().ToList();
+            folderIndex = entries.FindIndex(entry => EntryKind(entry) == "ToolFolder");
+            Assert.True(folderIndex >= 0);
+            Click(window, host.Children[folderIndex]);
             Dispatcher.UIThread.RunJobs();
-            Assert.True(host.Children.Count > 0);
-            Assert.True(host.Children.Count < entries.Count);
+
+            Assert.True(folderHeader.IsVisible);
+            Assert.Null(window.FindControl<Button>("LaunchpadFolderOpenPage"));
+            var folderBack = window.FindControl<Button>("LaunchpadFolderBack");
+            Assert.NotNull(folderBack);
+            folderBack!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(launchpadOverlay.IsVisible);
+            Assert.Null(RawField<string?>(window, "_launchpadOpenFolderId"));
+            Assert.False(folderHeader.IsVisible);
         });
     }
 
@@ -274,10 +323,13 @@ public sealed class StartMenuToolsTests
             var startButton = window.FindControl<Button>("StartButton")!;
             startButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
-            string firstToolPageId = ToolPages.PageId(CreatorToolCatalog.Tools[0].Id);
-            var menu = window.FindControl<WrapPanel>("StartMenuPanel")!;
-            var toolRow = menu.Children.OfType<Button>()
-                .First(b => Equals(b.Tag, firstToolPageId));
+            var panel = Assert.IsType<StackPanel>(RawField<object>(window, "_toolsDropdownPanel"));
+            var menu = window.FindControl<StackPanel>("StartMenuPanel")!;
+            int index = menu.Children.IndexOf(panel);
+            var header = Assert.IsType<Button>(menu.Children[index - 1]);
+            header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            var toolRow = Assert.IsType<Button>(panel.Children[0]);
             toolRow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
 
