@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Media;
+using Avalonia.Reactive;
 using Avalonia.VisualTree;
 using NekoUI.Services;
 using ThemeTokens = NekoUI.Services.NekoTokens;
@@ -13,6 +15,16 @@ public sealed class IconParkIcon : Control
 {
     public static readonly StyledProperty<string?> KindProperty =
         AvaloniaProperty.Register<IconParkIcon, string?>(nameof(Kind));
+
+    /// <summary>
+    /// 显式图标颜色；未显式指定但位于按钮内时自动跟随按钮的 Foreground，
+    /// 保证按钮里的图标和文字同色（尤其是强调色底 + 强调色字或多彩图标配色下不会隐形）。
+    /// </summary>
+    public static readonly StyledProperty<IBrush?> ForegroundProperty =
+        TemplatedControl.ForegroundProperty.AddOwner<IconParkIcon>();
+
+    private static readonly Dictionary<Color, IBrush?[]> ForegroundBrushCache = new();
+    private readonly List<IDisposable> _buttonForegroundSubscriptions = new();
 
     private static readonly Color[] Palette =
     [
@@ -84,9 +96,15 @@ public sealed class IconParkIcon : Control
         set => SetValue(KindProperty, value);
     }
 
+    public IBrush? Foreground
+    {
+        get => GetValue(ForegroundProperty);
+        set => SetValue(ForegroundProperty, value);
+    }
+
     static IconParkIcon()
     {
-        AffectsRender<IconParkIcon>(KindProperty);
+        AffectsRender<IconParkIcon>(KindProperty, ForegroundProperty);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -96,11 +114,22 @@ public sealed class IconParkIcon : Control
         {
             LiveIcons.Add(new WeakReference<IconParkIcon>(this));
         }
+
+        foreach (Visual? ancestor in this.GetVisualAncestors())
+        {
+            if (ancestor is Button or ToggleButton)
+            {
+                _buttonForegroundSubscriptions.Add(ancestor.GetObservable(TemplatedControl.ForegroundProperty)
+                    .Subscribe(new AnonymousObserver<IBrush?>(_ => InvalidateVisual())));
+            }
+        }
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        foreach (IDisposable subscription in _buttonForegroundSubscriptions) subscription.Dispose();
+        _buttonForegroundSubscriptions.Clear();
         lock (LiveIcons)
         {
             LiveIcons.RemoveAll(reference => !reference.TryGetTarget(out var icon) || icon == this);
@@ -165,8 +194,18 @@ public sealed class IconParkIcon : Control
         }
     }
 
-    private static IBrush?[] BrushesFor(string key)
+    private IBrush?[] BrushesFor(string key)
     {
+        if (IsSet(ForegroundProperty) && Foreground is { } explicitForeground)
+        {
+            return ForegroundBrushes(explicitForeground);
+        }
+
+        if (FindButtonForeground() is { } buttonForeground)
+        {
+            return ForegroundBrushes(buttonForeground);
+        }
+
         string mode = EffectivePaletteMode;
         if (string.Equals(mode, "mono", StringComparison.OrdinalIgnoreCase))
         {
@@ -227,6 +266,42 @@ public sealed class IconParkIcon : Control
         }
 
         return brushes;
+    }
+
+    private IBrush? FindButtonForeground()
+    {
+        foreach (Visual? ancestor in this.GetVisualAncestors())
+        {
+            if (ancestor is Button button && button.Foreground is { } buttonBrush) return buttonBrush;
+            if (ancestor is ToggleButton toggle && toggle.Foreground is { } toggleBrush) return toggleBrush;
+        }
+        return null;
+    }
+
+    private static IBrush?[] ForegroundBrushes(IBrush foreground)
+    {
+        if (foreground is not SolidColorBrush solid)
+        {
+            return [null, foreground, foreground, foreground, foreground];
+        }
+
+        lock (ForegroundBrushCache)
+        {
+            if (ForegroundBrushCache.TryGetValue(solid.Color, out var cached)) return cached;
+            if (ForegroundBrushCache.Count > 128) ForegroundBrushCache.Clear();
+
+            IBrush main = new SolidColorBrush(solid.Color);
+            var brushes = new IBrush?[]
+            {
+                null,
+                main,
+                new SolidColorBrush(WithAlpha(solid.Color, 0x24)),
+                main,
+                new SolidColorBrush(WithAlpha(solid.Color, 0x14)),
+            };
+            ForegroundBrushCache[solid.Color] = brushes;
+            return brushes;
+        }
     }
 
     private static Color WithAlpha(Color color, byte alpha) =>

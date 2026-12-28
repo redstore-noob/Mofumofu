@@ -724,7 +724,7 @@ public class OreUiThemeTests
     }
 
     [Fact]
-    public void OreUiGhostAndIconButtonsAreReadableWhileNekoKeepsTransparentDesign()
+    public void OreUiGhostAndIconButtonsAreReadableWhileNekoUsesReadableSurfaces()
     {
         HeadlessUi.Run(() =>
         {
@@ -766,15 +766,17 @@ public class OreUiThemeTests
                     Assert.Equal(oreInk.Color, Assert.IsType<SolidColorBrush>(button.Foreground).Color);
                 }
 
-                // 切回 NekoUI：ghost / icon 保持原本的透明设计，不被 Ore 覆盖样式污染。
+                // 切回 NekoUI：ghost / icon 都有可发现的底色与描边，不被 Ore 的 2px 硬边污染。
                 settings.UiStyle = "neko";
                 ThemeManager.Apply("dark", "klein");
                 Dispatcher.UIThread.RunJobs();
 
-                Assert.True(ghost.Background is null or ISolidColorBrush { Color.A: 0 });
+                var nekoButtonBg = Assert.IsType<SolidColorBrush>(Application.Current!.FindResource("NekoButtonBrush"));
+                var nekoFieldBg = Assert.IsType<SolidColorBrush>(Application.Current!.FindResource("NekoFieldBrush"));
+                Assert.Equal(nekoButtonBg.Color, Assert.IsType<SolidColorBrush>(ghost.Background).Color);
                 Assert.Equal(new Thickness(1), ghost.BorderThickness);
-                Assert.True(icon.Background is null or ISolidColorBrush { Color.A: 0 });
-                Assert.Equal(new Thickness(0), icon.BorderThickness);
+                Assert.Equal(nekoFieldBg.Color, Assert.IsType<SolidColorBrush>(icon.Background).Color);
+                Assert.Equal(new Thickness(1), icon.BorderThickness);
 
                 window.Close();
             }

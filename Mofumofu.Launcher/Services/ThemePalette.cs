@@ -94,11 +94,33 @@ public sealed class ThemePalette
         return ThemeAccents.Hex(ThemeAccents.Blend(accentColor, surface, ratio));
     }
 
-    /// <summary>铺在强调色上的文字色：亮底用深字，暗底用白字。</summary>
-    private static string OnAccent(string accent)
+    /// <summary>铺在强调色上的文字色：按 WCAG 对比度选深字或白字中更清楚的一种。</summary>
+    internal static string OnAccent(string accent)
     {
         var color = Color.Parse(accent);
-        return color.R * 0.299 + color.G * 0.587 + color.B * 0.114 > 140 ? "#06121A" : "#FFFFFF";
+        string dark = "#06121A";
+        string light = "#FFFFFF";
+        return ContrastRatio(color, Color.Parse(dark)) >= ContrastRatio(color, Color.Parse(light))
+            ? dark
+            : light;
+    }
+
+    internal static double ContrastRatio(Color a, Color b)
+    {
+        double la = RelativeLuminance(a);
+        double lb = RelativeLuminance(b);
+        return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+    }
+
+    private static double RelativeLuminance(Color color)
+    {
+        static double Channel(byte value)
+        {
+            double v = value / 255.0;
+            return v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+        }
+
+        return 0.2126 * Channel(color.R) + 0.7152 * Channel(color.G) + 0.0722 * Channel(color.B);
     }
 
     private static Dictionary<string, string[]> LightSurfaces(string accent)
@@ -123,6 +145,13 @@ public sealed class ThemePalette
             ["NekoFieldBrush"] = ["#E7EEF5"],
             ["NekoFieldSoftBrush"] = ["#EEF3F8"],
             ["NekoFieldHoverBrush"] = ["#DCE7F0"],
+            ["NekoButtonBrush"] = ["#FFFFFF"],
+            ["NekoButtonHoverBrush"] = ["#E4EDF5"],
+            ["NekoButtonBorderBrush"] = ["#450B1119"],
+            ["NekoSuccessTextBrush"] = ["#167248"],
+            ["NekoDangerTextBrush"] = ["#B4232A"],
+            ["NekoWarningTextBrush"] = ["#8A5200"],
+            ["NekoInfoTextBrush"] = ["#1D5E96"],
             ["NekoPressBrush"] = ["#D6E3EE"],
             ["NekoControlHoverBrush"] = ["#DCE7F0"],
             ["NekoControlPressedBrush"] = ["#CDDCE8"],
@@ -174,6 +203,13 @@ public sealed class ThemePalette
             ["NekoFieldBrush"] = ["#1E1713"],
             ["NekoFieldSoftBrush"] = ["#17120F"],
             ["NekoFieldHoverBrush"] = ["#271E19"],
+            ["NekoButtonBrush"] = ["#382C23"],
+            ["NekoButtonHoverBrush"] = ["#47382D"],
+            ["NekoButtonBorderBrush"] = ["#40FFFFFF"],
+            ["NekoSuccessTextBrush"] = ["#6FD8A5"],
+            ["NekoDangerTextBrush"] = ["#FF858A"],
+            ["NekoWarningTextBrush"] = ["#F5C266"],
+            ["NekoInfoTextBrush"] = ["#7CC4FA"],
             ["NekoPressBrush"] = ["#2D231D"],
             ["NekoControlHoverBrush"] = ["#33271F"],
             ["NekoControlPressedBrush"] = ["#3D2F26"],

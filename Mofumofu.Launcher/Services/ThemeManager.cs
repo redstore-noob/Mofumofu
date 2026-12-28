@@ -327,9 +327,7 @@ public static class ThemeManager
         app.Resources["SystemControlHighlightAccentBrush"] = new SolidColorBrush(accent);
         app.Resources["SystemControlForegroundAccentBrush"] = new SolidColorBrush(accent);
 
-        var onAccent = accent.R * 0.299 + accent.G * 0.587 + accent.B * 0.114 > 140
-            ? Color.Parse("#06121A")
-            : Colors.White;
+        var onAccent = Color.Parse(ThemePalette.OnAccent(colors.Primary));
         var mid = new SolidColorBrush(accent);
         var light = new SolidColorBrush(Color.Parse(colors.Hover));
         var dark = new SolidColorBrush(Color.Parse(colors.Pressed));

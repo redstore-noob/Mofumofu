@@ -40,6 +40,13 @@
     <SolidColorBrush x:Key="NekoFieldBrush" Color="#1E1713" />
     <SolidColorBrush x:Key="NekoFieldSoftBrush" Color="#17120F" />
     <SolidColorBrush x:Key="NekoFieldHoverBrush" Color="#271E19" />
+    <SolidColorBrush x:Key="NekoButtonBrush" Color="#382C23" />
+    <SolidColorBrush x:Key="NekoButtonHoverBrush" Color="#47382D" />
+    <SolidColorBrush x:Key="NekoButtonBorderBrush" Color="#40FFFFFF" />
+    <SolidColorBrush x:Key="NekoSuccessTextBrush" Color="#6FD8A5" />
+    <SolidColorBrush x:Key="NekoDangerTextBrush" Color="#FF858A" />
+    <SolidColorBrush x:Key="NekoWarningTextBrush" Color="#F5C266" />
+    <SolidColorBrush x:Key="NekoInfoTextBrush" Color="#7CC4FA" />
     <SolidColorBrush x:Key="NekoPressBrush" Color="#2D231D" />
     <SolidColorBrush x:Key="NekoControlHoverBrush" Color="#33271F" />
     <SolidColorBrush x:Key="NekoControlPressedBrush" Color="#3D2F26" />
