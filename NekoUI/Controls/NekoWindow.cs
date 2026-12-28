@@ -80,10 +80,17 @@ public class NekoWindow : Window
         set => SetValue(TitleBarHeightProperty, value);
     }
 
+    /// <summary>
+    /// 当前平台是否支持窗口自绘动画。Linux（尤其 KDE / KWin）下窗口入场缩放、最大化果冻与延迟关窗动画
+    /// 会干扰窗口管理器的几何与最大化状态同步（窗口尺寸异常、位置漂移、缩放/任务栏判断失真），统一关闭。
+    /// 不影响控件级 UI 动效（<c>UiAnimations</c>）。
+    /// </summary>
+    public static bool WindowAnimationsSupported => !OperatingSystem.IsLinux();
+
     public static readonly StyledProperty<bool> AnimationsEnabledProperty =
         AvaloniaProperty.Register<NekoWindow, bool>(nameof(AnimationsEnabled), true);
 
-    /// <summary>关掉后窗口直接出现 / 关闭，标题栏按钮不再缩放；供宿主接"减少动态效果"一类的设置。</summary>
+    /// <summary>关掉后窗口直接出现 / 关闭，标题栏按钮不再缩放；供宿主接"减少动态效果"一类的设置。Linux 下始终为 false。</summary>
     public bool AnimationsEnabled
     {
         get => GetValue(AnimationsEnabledProperty);
@@ -118,7 +125,7 @@ public class NekoWindow : Window
         {
             if (_globalAnimationsEnabled == value) return;
             _globalAnimationsEnabled = value;
-            Broadcast(window => window.AnimationsEnabled = value);
+            Broadcast(window => window.AnimationsEnabled = value && WindowAnimationsSupported);
         }
     }
 
@@ -166,7 +173,7 @@ public class NekoWindow : Window
 
     public NekoWindow()
     {
-        AnimationsEnabled = _globalAnimationsEnabled;
+        AnimationsEnabled = _globalAnimationsEnabled && WindowAnimationsSupported;
         CustomChrome = _globalCustomChrome;
         ApplyChrome();
         lock (Instances)
@@ -292,6 +299,31 @@ public class NekoWindow : Window
         base.OnPropertyChanged(change);
         if (change.Property == CustomChromeProperty)
             ApplyChrome();
+        else if (change.Property == AnimationsEnabledProperty)
+        {
+            // Linux 下即便 XAML 或代码显式写入 true，也立即压回 false。
+            if (!WindowAnimationsSupported && AnimationsEnabled)
+            {
+                SetCurrentValue(AnimationsEnabledProperty, false);
+                return;
+            }
+
+            if (!AnimationsEnabled)
+                ResetMotionState();
+        }
+    }
+
+    /// <summary>动画关闭时立即收干净根节点变换与进行中的动画计时，不留半路缩放或透明状态。</summary>
+    private void ResetMotionState()
+    {
+        ++_motionGeneration;
+        StopSettle();
+        if (_root is not { } root) return;
+
+        root.Transitions = null;
+        root.IsHitTestVisible = true;
+        root.Opacity = 1;
+        root.RenderTransform = null;
     }
 
     protected override async void OnClosing(WindowClosingEventArgs e)

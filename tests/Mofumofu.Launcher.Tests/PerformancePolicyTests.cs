@@ -406,7 +406,7 @@ public sealed class PerformancePolicyUiTests
                 {
                     Assert.True(UiAnimations.Enabled);
                     Assert.True(NekoWindow.GlobalAnimationsEnabled);
-                    Assert.True(probe.AnimationsEnabled);
+                    Assert.Equal(NekoWindow.WindowAnimationsSupported, probe.AnimationsEnabled);
                     Assert.Equal(16, UiAnimations.DecorativeFrameMilliseconds);
 
                     PerformancePolicy.SetProfile(PerformanceProfile.Off, persist: false);
@@ -432,7 +432,7 @@ public sealed class PerformancePolicyUiTests
 
                     PerformancePolicy.SetProfile(PerformanceProfile.Beautiful, persist: false);
                     Assert.True(UiAnimations.Enabled);
-                    Assert.True(probe.AnimationsEnabled);
+                    Assert.Equal(NekoWindow.WindowAnimationsSupported, probe.AnimationsEnabled);
                     Assert.Equal(16, UiAnimations.DecorativeFrameMilliseconds);
                     Assert.Equal(2, animationsChanged);
                     Assert.Equal(2, policyChanged);
