@@ -300,12 +300,12 @@ public partial class DownloadView
         }
     }
 
-    private void ShowResourceLoadingState(string type, ResourceTab tab)
+    private void ShowResourceLoadingState(string type, ResourceTab tab, bool forceSkeleton = false)
     {
         tab.EmptyState.IsVisible = false;
         tab.OfflineState.IsVisible = false;
         tab.Hint.IsVisible = true;
-        if (tab.List.ItemsSource is null)
+        if (forceSkeleton || tab.List.ItemsSource is null)
         {
             tab.LoadingStateText.Text = L.T("Download.Resource.Loading", "正在加载列表…");
             tab.LoadingState.IsVisible = true;
@@ -318,7 +318,8 @@ public partial class DownloadView
         }
     }
 
-    private async Task RunResourceSearchAsync(string type, string? query, CancellationToken token, bool debounce, int page)
+    private async Task RunResourceSearchAsync(string type, string? query, CancellationToken token, bool debounce, int page,
+        bool forceSkeleton = false)
     {
         ResourceTab tab = _resourceTabs[type];
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -330,10 +331,12 @@ public partial class DownloadView
         string sort = tab.SortIndex;
         try
         {
+            // 手动刷新在点击瞬间立即铺骨架（不等防抖结束）；自动搜索走防抖后再显示加载态。
+            if (forceSkeleton) ShowResourceLoadingState(type, tab, forceSkeleton: true);
             // 输入法连续输入时合并请求。
             if (debounce) await Task.Delay(350, timeout.Token);
             if (token.IsCancellationRequested) return;
-            ShowResourceLoadingState(type, tab);
+            ShowResourceLoadingState(type, tab, forceSkeleton);
             if (IsCurseForgeSource(source))
             {
                 // CurseForge 第二来源：独立目录映射 / 错误提示，结果仍走同一套列表 / 分页 / 空态 / 离线态。
@@ -405,7 +408,6 @@ public partial class DownloadView
             tab.EmptyStateText.Text = L.T("Download.Resource.Empty.Title", "没有找到匹配的资源");
             tab.EmptyStateHint.Text = hasFilters
                 ? L.T("Download.Resource.Empty.HintFilters", "试试更换关键词，或放宽游戏版本、加载器筛选。")
-                : L.T("Download.Resource.Empty.Hint", "这里暂时没有可展示的资源，稍后再来看看。");
             tab.EmptyResetButton.IsVisible = hasFilters;
         }
         tab.ResetButton.IsVisible = hasFilters;
@@ -443,8 +445,6 @@ public partial class DownloadView
             tab.Pager.SetPageCount(1, 0);
         }
         tab.ResetButton.IsVisible = HasActiveResourceFilters(tab);
-        Shell.Toast(IsCurseForgeSource(tab.Source)
-            ? L.T("Download.Resource.SearchFailedCurseForge", "CurseForge 搜索失败：{0}", message)
-            : L.T("Download.Resource.SearchFailed", "Modrinth 搜索失败：{0}", message));
+        // 失败原因已直接显示在列表上方的提示条 / 离线卡片里，不再弹左下角 Toast。
     }
 }

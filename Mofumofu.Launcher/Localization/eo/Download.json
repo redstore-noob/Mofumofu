@@ -1,5 +1,4 @@
 {
-
   "Loader.Notice.NeoForgeBlocked": "近期 NeoForge 被中国大陆防火墙禁用，可能安装不成功",
   "Download.Log.Restored": "Ne finita dum la lasta eliro. Klaku «Daŭrigi» por pluigi de la interrompo.",
   "Download.Log.RestoredLine": "Restarigita de la lasta interrompo",
@@ -136,7 +135,6 @@
   "Download.Resource.OfflineModpack": "Ne eblis akiri la liston de modpaketoj (eksterrete aŭ reta eraro); bonvolu reprovi poste",
   "Download.Resource.OfflineResourcePack": "Ne eblis akiri la liston de risurcpakoj (eksterrete aŭ reta eraro); bonvolu reprovi poste",
   "Download.Resource.OfflineShader": "Ne eblis akiri la liston de ombroshaderoj (eksterrete aŭ reta eraro); bonvolu reprovi poste",
-  "Download.Resource.SearchFailed": "Modrinth-serĉo malsukcesis: {0}",
   "Download.Resource.Timeout": "La peto eltempiĝis; bonvolu reprovi poste",
   "Download.Tab.Extension": "Kromprogramoj",
   "Download.Tab.Java": "Java",
@@ -167,7 +165,6 @@
   "Download.Task.Status.Paused": "En paŭzo",
   "Download.Task.ToggleDone": "Finitaj",
   "Download.Tasks.ClearFinished": "Purigi la finitajn",
-  "Download.Toast.Refreshing": "Ĝisdatigado de la elŝutofontoj kaj versiolistoj…",
   "Download.Version.CancelDone": "Nuligis la elŝuton de Minecraft {0}",
   "Download.Version.Count": "Entute {0} versioj",
   "Download.Version.Download": "Elŝuti",

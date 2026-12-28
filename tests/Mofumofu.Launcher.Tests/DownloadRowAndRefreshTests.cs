@@ -1,0 +1,108 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using MofuCore.Config;
+using MofuCore.Download.Minecraft;
+using Mofumofu.Launcher.Models;
+using Mofumofu.Launcher.Services;
+using Mofumofu.Launcher.Views;
+using NekoUI.Controls;
+using Xunit;
+using L = Mofumofu.Launcher.Localization.Localization;
+using static Mofumofu.Launcher.Tests.DownloadCatalogTestOps;
+
+namespace Mofumofu.Launcher.Tests;
+
+/// <summary>
+/// 下载页单按钮行整行可点击、刷新按钮位置、真实图标旋转与骨架呼吸动画、无刷新 Toast 回归。
+/// </summary>
+[Trait("Category", "UI")]
+public sealed class DownloadRowAndRefreshTests
+{
+    [Fact]
+    public void VersionRowWholeRowIsSingleButtonAndRefreshUsesButtonAnimationSkeletonAndNoToast()
+    {
+        RunWithDownload((view, window, harness) =>
+        {
+            // 行模板整行就是一个 Button，内部不再嵌套子按钮。
+            view.FindControl<TextBox>("VersionSearchBox")!.Text = "1.21.4";
+            Relayout(window);
+            var row = Assert.IsType<Button>(view.FindControl<ItemsControl>("VersionList")!
+                .GetVisualDescendants().OfType<Button>().FirstOrDefault(b => Equals(b.Tag, "1.21.4")));
+            Assert.Contains("download-row", row.Classes);
+            Assert.Empty(row.GetVisualDescendants().OfType<Button>());
+
+            row.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PumpJobs();
+            Assert.True(view.FindControl<Control>("MinecraftInstallPanel")!.IsVisible);
+            InvokePrivate(view, "OnCloseMinecraftInstallClick", null, new RoutedEventArgs());
+            PumpJobs();
+
+            // 刷新按钮位于搜索框右侧紧邻列，且为图标 + 文字形式。
+            var search = view.FindControl<TextBox>("VersionSearchBox")!;
+            var refresh = view.FindControl<Button>("VersionRefreshButton")!;
+            Assert.Same(search.Parent, refresh.Parent);
+            Assert.Equal(Grid.GetColumn(search) + 1, Grid.GetColumn(refresh));
+            Assert.Equal(Grid.GetRow(search), Grid.GetRow(refresh));
+            Assert.NotNull(refresh.GetLogicalDescendants().OfType<IconParkIcon>().FirstOrDefault());
+            Assert.NotEmpty(refresh.GetLogicalDescendants().OfType<TextBlock>());
+
+            Assert.False(L.Has("Download.Toast.Refreshing"));
+            var toasts = new List<string>();
+            Action<string> onToast = msg => toasts.Add(msg);
+            Shell.ToastRequested += onToast;
+            try
+            {
+                harness.BlockNextRefresh();
+                refresh.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                PumpJobs();
+
+                var loadingOverlay = view.FindControl<Border>("VersionLoadingOverlay")!;
+                var skeleton = view.FindControl<StackPanel>("VersionSkeletonPanel")!;
+                Assert.True(loadingOverlay.IsVisible, "手动刷新应立即显示骨架页面覆盖层");
+                Assert.Equal(7, skeleton.Children.Count);
+                Assert.Contains("refreshing", refresh.Classes);
+
+                // 推进真实动画 tick：图标 RotateTransform 角度前进，骨架行错峰呼吸。
+                var icon = refresh.GetLogicalDescendants().OfType<IconParkIcon>().First();
+                SetField(view, "_refreshLastTick", Environment.TickCount64 - 60);
+                InvokePrivate(view, "TickRefreshAnimation");
+                double angle1 = Assert.IsType<RotateTransform>(icon.RenderTransform).Angle;
+                SetField(view, "_refreshLastTick", Environment.TickCount64 - 60);
+                InvokePrivate(view, "TickRefreshAnimation");
+                double angle2 = Assert.IsType<RotateTransform>(icon.RenderTransform).Angle;
+                Assert.True(angle1 > 0 && angle2 > angle1, $"刷新图标应持续旋转，实际 {angle1} -> {angle2}");
+
+                var rowOpacities = skeleton.Children.OfType<Control>().Take(3).Select(c => c.Opacity).ToList();
+                Assert.True(rowOpacities.Distinct().Count() > 1, "骨架行应按相位呼吸而不是静止色块");
+                Assert.Empty(toasts);
+
+                harness.ReleaseRefresh();
+                PumpUntil(() => !refresh.Classes.Contains("refreshing") && !loadingOverlay.IsVisible, 15000);
+                Assert.Equal(0d, Assert.IsType<RotateTransform>(icon.RenderTransform).Angle);
+                Assert.NotEmpty(PageItems(view));
+                Assert.True(harness.ManifestHits >= 2, $"手动刷新必须真的重新请求版本清单，实际请求 {harness.ManifestHits} 次");
+                Assert.Empty(toasts);
+            }
+            finally
+            {
+                Shell.ToastRequested -= onToast;
+                harness.ReleaseRefresh();
+            }
+        });
+    }
+}

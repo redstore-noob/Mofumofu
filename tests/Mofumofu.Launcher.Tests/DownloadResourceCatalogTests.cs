@@ -231,7 +231,9 @@ public sealed class DownloadResourceCatalogTests
             Assert.Contains("Fabric", rowTexts);
             Assert.Contains("1.2M 下载", rowTexts);
             Assert.Contains("4.6K ⭐", rowTexts);
-            Assert.True(list.GetVisualDescendants().OfType<Button>().Any(b => b.Classes.Contains("ghost") && (b.Content?.ToString() ?? string.Empty).Length > 0));
+            // 整行都是可点击 Button（不再只有行尾 ghost 按钮可点）。
+            Assert.Contains(list.GetVisualDescendants().OfType<Button>(),
+                b => b.Classes.Contains("download-row") && b.Tag is not null);
 
             // 游戏版本筛选：facets 带上 versions:<选中的版本>，并回到第 1 页。
             gameVersion.SelectedIndex = 1;

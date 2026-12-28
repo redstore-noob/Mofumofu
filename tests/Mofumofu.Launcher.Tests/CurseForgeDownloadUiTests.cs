@@ -806,7 +806,7 @@ public sealed class CurseForgeDownloadUiTests
             Assert.Equal(3, pager.PageCount);
 
             // 从列表打开 CF 详情 → 同一详情页；返回键回到下载首页，列表状态保留。
-            Button details = list.GetVisualDescendants().OfType<Button>().First(button => button.Tag is ResourceItem && button.Classes.Contains("ghost"));
+            Button details = list.GetVisualDescendants().OfType<Button>().First(button => button.Tag is ResourceItem && button.Classes.Contains("download-row"));
             Click(details);
             env.Relayout();
             Assert.True(WaitFor(() => env.View.FindControl<TextBlock>("DetailTitleText")!.Text == "JEI 物品管理器"),

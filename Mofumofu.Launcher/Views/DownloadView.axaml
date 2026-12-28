@@ -14,8 +14,12 @@
         <views:DownloadIconConverter x:Key="DownloadIcon" />
         <views:VersionBadgeBrushConverter x:Key="VersionBadge" />
 
+        <!-- 单按钮的列表行整行就是一个 Button：悬停/按下特效与真实点击范围完全一致，不再嵌套按钮。 -->
         <DataTemplate x:Key="VersionRowTemplate">
-            <ripple:RippleEffect Classes="row" RaiseOnPointerOver="True" RippleDuration="0.3" FadeOutDuration="0.05" RippleFill="{DynamicResource NekoControlHoverBrush}" RippleOpacity="0.5" Padding="10,7" Margin="0,1">
+            <Button Classes="download-row" Tag="{Binding Id}" Click="OnDownloadVersionClick"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                    VerticalContentAlignment="Center" Padding="10,7" Margin="0,1"
+                    Cursor="Hand">
                 <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,2">
                     <Border Width="38" Height="38" CornerRadius="{DynamicResource ShapeIconContainer}" Background="{DynamicResource NekoFieldBrush}">
                         <Image Width="27" Height="27"
@@ -24,7 +28,7 @@
                     <StackPanel Grid.Column="1" Margin="12,0,10,0" Spacing="2"
                                 VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Text="{Binding Id}" FontSize="14" FontWeight="SemiBold"
+                            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"
                                        Foreground="{DynamicResource NekoTextBrush}" />
                             <Border CornerRadius="{DynamicResource ShapeChip}" Padding="6,1"
                                     Background="{Binding TypeKey, Converter={StaticResource VersionBadge}, ConverterParameter=bg}"
@@ -37,26 +41,37 @@
                                     VerticalAlignment="Center"
                                     IsVisible="{Binding Installed}">
                                 <TextBlock Text="{DynamicResource L.Download.Version.Installed}" FontSize="10"
-                                           Foreground="{DynamicResource NekoSuccessBrush}" />
+                                           Foreground="{DynamicResource NekoSuccessTextBrush}" />
                             </Border>
                         </StackPanel>
-                        <TextBlock Text="{Binding ReleaseDate}" Classes="caption"
+                        <TextBlock Text="{Binding Subtitle}" Classes="caption"
                                    Foreground="{DynamicResource NekoDimBrush}" />
                     </StackPanel>
-                    <Button Grid.Column="2" Classes="ghost" Height="32" Padding="12,0"
-                            VerticalAlignment="Center" Content="{DynamicResource L.Download.Version.Download}"
-                            Tag="{Binding Id}" Click="OnDownloadVersionClick" />
+                    <Border Grid.Column="2" Height="32" Padding="12,0" VerticalAlignment="Center"
+                            CornerRadius="{DynamicResource ShapeButton}"
+                            Background="{DynamicResource NekoAccentBrush}" IsHitTestVisible="False">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <neko:IconParkIcon Kind="IconFluentDownload" Width="13" Height="13"
+                                               Foreground="{DynamicResource NekoAccentOnBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.Download.Version.Download}" FontSize="12" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource NekoAccentOnBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
                 </Grid>
-            </ripple:RippleEffect>
+            </Button>
         </DataTemplate>
 
         <DataTemplate x:Key="ResourceRowTemplate">
-            <ripple:RippleEffect Classes="row" RaiseOnPointerOver="True" RippleDuration="0.3" FadeOutDuration="0.05" RippleFill="{DynamicResource NekoControlHoverBrush}" RippleOpacity="0.5" Padding="10,8" Margin="0,1">
+            <Button Classes="download-row" Tag="{Binding}" Click="OnOpenResourceDetailClick"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                    VerticalContentAlignment="Center" Padding="10,8" Margin="0,1"
+                    Cursor="Hand">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,2">
                     <Border Width="46" Height="46" CornerRadius="{DynamicResource ShapeIconContainer}" Background="{DynamicResource NekoFieldBrush}" VerticalAlignment="Center">
                         <Grid>
                             <neko:IconParkIcon Kind="{Binding IconKey}" Width="19" Height="19"
-                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      Foreground="{DynamicResource NekoMutedBrush}" />
                             <Image Tag="{Binding}" Loaded="OnResourceIconLoaded"
                                    Width="46" Height="46" Stretch="UniformToFill" />
                         </Grid>
@@ -69,7 +84,7 @@
                                        Margin="0,0,7,0" VerticalAlignment="Center" />
                             <Border Classes="resource-type-chip" VerticalAlignment="Center" Margin="0,0,7,0">
                                 <TextBlock Text="{Binding Category}" FontSize="9.5" VerticalAlignment="Center"
-                                           Foreground="{DynamicResource NekoAccentBrush}" />
+                                           Foreground="{DynamicResource NekoTextBrush}" />
                             </Border>
                             <TextBlock Text="{Binding Author}" Classes="caption"
                                        Margin="0,0,7,0" VerticalAlignment="Center" />
@@ -88,7 +103,7 @@
                                                        IsVisible="{Binding Icon, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                                        Source="{Binding Icon, Converter={StaticResource DownloadIcon}}" />
                                                 <TextBlock Text="{Binding Label}" FontSize="9.5" VerticalAlignment="Center"
-                                                           Foreground="{DynamicResource NekoAccentBrush}" />
+                                                           Foreground="{DynamicResource NekoTextBrush}" />
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
@@ -102,30 +117,44 @@
                                 VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="4"
                                     HorizontalAlignment="Right">
-                            <neko:IconParkIcon Kind="IconFluentDownload" Width="12" Height="12" />
+                            <neko:IconParkIcon Kind="IconFluentDownload" Width="12" Height="12"
+                                               Foreground="{DynamicResource NekoMutedBrush}" />
                             <TextBlock Text="{Binding Downloads}" FontSize="12" FontWeight="SemiBold"
                                        Foreground="{DynamicResource NekoTextBrush}" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="4"
                                     HorizontalAlignment="Right">
-                            <neko:IconParkIcon Kind="IconFluentHeart" Width="12" Height="12" />
+                            <neko:IconParkIcon Kind="IconFluentHeart" Width="12" Height="12"
+                                               Foreground="{DynamicResource NekoMutedBrush}" />
                             <TextBlock Text="{Binding Likes}" FontSize="11"
                                        Foreground="{DynamicResource NekoMutedBrush}" />
                         </StackPanel>
                     </StackPanel>
-                    <Button Grid.Column="3" Classes="ghost" Height="32" Padding="12,0"
-                            VerticalAlignment="Center" Content="{DynamicResource L.Download.Resource.Details}"
-                            Tag="{Binding}" Click="OnOpenResourceDetailClick" />
+                    <Border Grid.Column="3" Height="32" Padding="12,0" VerticalAlignment="Center"
+                            CornerRadius="{DynamicResource ShapeButton}"
+                            Background="{DynamicResource NekoButtonBrush}"
+                            BorderBrush="{DynamicResource NekoButtonBorderBrush}" BorderThickness="1"
+                            IsHitTestVisible="False">
+                        <TextBlock Text="{DynamicResource L.Download.Resource.Details}" FontSize="12"
+                                   Foreground="{DynamicResource NekoTextBrush}" VerticalAlignment="Center" />
+                    </Border>
                 </Grid>
-            </ripple:RippleEffect>
+            </Button>
         </DataTemplate>
 
         <ControlTemplate x:Key="ResourcePanelTemplate" TargetType="UserControl">
             <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
-                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,10">
                     <TextBox x:Name="Search" Classes="search" Height="40" FontSize="12.5"
-                             Margin="0,0,14,0" />
-                    <TextBlock x:Name="Count" Grid.Column="1" Classes="caption" VerticalAlignment="Center" />
+                             Margin="0,0,8,0" MinWidth="120" />
+                    <Button x:Name="ResourceRefreshButton" Grid.Column="1" Classes="ghost refresh-button"
+                            Height="40" Padding="12,0" Margin="0,0,14,0" Click="OnRefreshClick">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <neko:IconParkIcon Kind="IconRefresh" Width="14" Height="14" VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.Download.Action.Refresh}" FontSize="12" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock x:Name="Count" Grid.Column="2" Classes="caption" VerticalAlignment="Center" MinWidth="44" TextAlignment="Right" />
                 </Grid>
                 <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -162,11 +191,11 @@
                             <ItemsControl x:Name="ResourceList" Margin="0,0,10,0"
                                           ItemTemplate="{StaticResource ResourceRowTemplate}" />
                         </ScrollViewer>
-                        <Border x:Name="LoadingState" IsVisible="False" Background="{DynamicResource NekoSurfaceBrush}"
-                                Opacity="0.86" CornerRadius="{DynamicResource ShapeCard}">
-                            <StackPanel Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <controls:GradientSpinner Width="30" Height="30" HorizontalAlignment="Center" />
-                                <TextBlock x:Name="LoadingStateText" Classes="caption" HorizontalAlignment="Center" />
+                        <Border x:Name="LoadingState" IsVisible="False" Background="{DynamicResource NekoCardSolidBrush}"
+                                Opacity="1" CornerRadius="{DynamicResource ShapeCard}" Padding="8,6">
+                            <StackPanel>
+                                <StackPanel x:Name="ResourceSkeletonPanel" Spacing="2" />
+                                <TextBlock x:Name="LoadingStateText" IsVisible="False" Classes="caption" />
                             </StackPanel>
                         </Border>
                         <StackPanel x:Name="EmptyState" IsVisible="False" Spacing="8" MaxWidth="360"
@@ -200,13 +229,17 @@
         </ControlTemplate>
 
         <DataTemplate x:Key="JavaRowTemplate">
-            <ripple:RippleEffect Classes="row" RaiseOnPointerOver="True" RippleDuration="0.3" FadeOutDuration="0.05" RippleFill="{DynamicResource NekoControlHoverBrush}" RippleOpacity="0.5" Padding="10,8" Margin="0,1">
+            <Button Classes="download-row" Tag="{Binding}" Click="OnDownloadJavaCandidateClick"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                    VerticalContentAlignment="Center" Padding="10,8" Margin="0,1"
+                    Cursor="Hand">
                 <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,2">
                     <Border Width="40" Height="40" CornerRadius="{DynamicResource ShapeIconContainer}"
                             Background="{DynamicResource NekoFieldBrush}">
                         <neko:IconParkIcon Kind="IconFluentCoffee" Width="18" Height="18"
                                                HorizontalAlignment="Center"
-                                               VerticalAlignment="Center" />
+                                               VerticalAlignment="Center"
+                                               Foreground="{DynamicResource NekoMutedBrush}" />
                     </Border>
                     <StackPanel Grid.Column="1" Margin="12,0,10,0" Spacing="2"
                                 VerticalAlignment="Center">
@@ -216,12 +249,18 @@
                         <TextBlock Text="{Binding DetailText}" Classes="caption"
                                    TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-                    <Button Grid.Column="2" Classes="ghost" Height="32" Padding="12,0"
-                            VerticalAlignment="Center"
-                            Content="{DynamicResource L.Download.Version.Download}"
-                            Tag="{Binding}" Click="OnDownloadJavaCandidateClick" />
+                    <Border Grid.Column="2" Height="32" Padding="12,0" VerticalAlignment="Center"
+                            CornerRadius="{DynamicResource ShapeButton}"
+                            Background="{DynamicResource NekoAccentBrush}" IsHitTestVisible="False">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <neko:IconParkIcon Kind="IconFluentDownload" Width="13" Height="13"
+                                               Foreground="{DynamicResource NekoAccentOnBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.Download.Version.Download}" FontSize="12" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource NekoAccentOnBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
                 </Grid>
-            </ripple:RippleEffect>
+            </Button>
         </DataTemplate>
 
         <DataTemplate x:Key="DetailVersionRowTemplate">
@@ -301,19 +340,52 @@
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
         </Style>
-        <Style Selector="ripple|RippleEffect.row">
-            <Setter Property="CornerRadius" Value="{DynamicResource ShapeListItem}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="BorderBrush" Value="Transparent" />
+        <!-- 整行可点击下载行：行本身承载悬停 / 按下反馈与禁用样式，图标与文字保持正文色，不被全局 pointerover 染成低对比强调色。 -->
+        <Style Selector="Button.download-row">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Transitions">
-                <Transitions>
-                    <BrushTransition Property="BorderBrush" Duration="0:0:0.16" />
-                </Transitions>
-            </Setter>
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ShapeListItem}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="RenderTransform" Value="none" />
+            <Setter Property="Opacity" Value="1" />
         </Style>
-        <Style Selector="ripple|RippleEffect.row:pointerover">
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+        <Style Selector="Button.download-row /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.download-row:pointerover">
+            <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderStrongBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+            <Setter Property="RenderTransform" Value="none" />
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.download-row:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.download-row:pressed">
+            <Setter Property="Background" Value="{DynamicResource NekoPressBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderStrongBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+            <Setter Property="RenderTransform" Value="none" />
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="Button.download-row:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.download-row:disabled">
+            <Setter Property="Opacity" Value="0.55" />
+        </Style>
+        <Style Selector="Button.refresh-button.refreshing">
+            <Setter Property="Opacity" Value="1" />
         </Style>
         <Style Selector="Button.pill /template/ ContentPresenter">
             <Setter Property="Transitions">
@@ -440,18 +512,8 @@
     </UserControl.Styles>
 
     <Grid>
-        <Grid x:Name="DownloadHome" RowDefinitions="Auto,*">
-        <controls:PageHeader Grid.Row="0">
-            <controls:PageHeader.Actions>
-                <Button Classes="ghost" Height="36" Padding="14,0" Click="OnRefreshClick">
-                    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                        <neko:IconParkIcon Kind="IconRefresh" Width="14" Height="14" />
-                        <TextBlock Text="{DynamicResource L.Download.Action.Refresh}" FontSize="12" />
-                    </StackPanel>
-                </Button>
-            </controls:PageHeader.Actions>
-        </controls:PageHeader>
-        <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="0,6,0,0">
+        <Grid x:Name="DownloadHome" RowDefinitions="*">
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*" Margin="0,2,0,0">
             <!-- 侧栏 + 内容区都由 NekoSideView 自己承载：面板挂在导航项的 Content 上，切换走统一的推页动画 -->
             <neko:NekoSideView x:Name="SideTabs" Grid.Column="0" Grid.ColumnSpan="2" SelectedIndex="0"
                                CollapseHint="{DynamicResource L.Shell.SideView.Collapse}"
@@ -484,12 +546,25 @@
                 <!-- 面板在 XAML 里集中声明，构造时由代码挂到对应导航项的 Content 上 -->
                 <Grid x:Name="PanelHost">
                     <Grid x:Name="MinecraftPanel" RowDefinitions="Auto,Auto,*,Auto">
-                        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+                        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,10">
                             <TextBox x:Name="VersionSearchBox" Classes="search" Height="40"
-                                     FontSize="12.5"
+                                     FontSize="12.5" MinWidth="140"
                                      PlaceholderText="{DynamicResource L.Download.Version.Search}"
-                                     Margin="0,0,14,0" TextChanged="OnVersionSearchChanged" />
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14"
+                                     Margin="0,0,8,0" TextChanged="OnVersionSearchChanged">
+                                <TextBox.InnerLeftContent>
+                                    <neko:IconParkIcon Kind="IconSearch" Width="14" Height="14"
+                                                       Margin="10,0,2,0" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource NekoMutedBrush}" />
+                                </TextBox.InnerLeftContent>
+                            </TextBox>
+                            <Button x:Name="VersionRefreshButton" Grid.Column="1" Classes="ghost refresh-button"
+                                    Height="40" Padding="12,0" Margin="0,0,14,0" Click="OnRefreshClick">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <neko:IconParkIcon Kind="IconRefresh" Width="14" Height="14" VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource L.Download.Action.Refresh}" FontSize="12" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10"
                                         VerticalAlignment="Center">
                                 <CheckBox x:Name="ShowReleaseCheck" IsChecked="True" FontSize="12"
                                           Content="{DynamicResource L.Download.Version.Type.Release}"
@@ -521,13 +596,11 @@
                                                   ItemTemplate="{StaticResource VersionRowTemplate}" />
                                 </ScrollViewer>
                                 <Border x:Name="VersionLoadingOverlay" IsVisible="False"
-                                        Background="{DynamicResource NekoSurfaceBrush}"
-                                        Opacity="0.82">
-                                    <StackPanel Spacing="12" HorizontalAlignment="Center"
-                                                VerticalAlignment="Center">
-                                        <controls:GradientSpinner Width="34" Height="34"
-                                                                 HorizontalAlignment="Center" />
-                                        <TextBlock x:Name="VersionLoadingText" Classes="caption"
+                                        Background="{DynamicResource NekoCardSolidBrush}"
+                                        Opacity="1" CornerRadius="{DynamicResource ShapeCard}" Padding="8,6">
+                                    <StackPanel>
+                                        <StackPanel x:Name="VersionSkeletonPanel" Spacing="2" />
+                                        <TextBlock x:Name="VersionLoadingText" IsVisible="False" Classes="caption"
                                                    Text="{DynamicResource L.Download.Version.Loading}" />
                                     </StackPanel>
                                 </Border>
@@ -565,9 +638,13 @@
                                         VerticalAlignment="Center">
                                 <TextBlock x:Name="JavaPlatformText" Text="—" Classes="caption"
                                            VerticalAlignment="Center" />
-                                <Button Classes="ghost" Height="32" Padding="12,0"
-                                        Content="{DynamicResource L.Download.Action.Refresh}"
-                                        Click="OnRefreshJavaCandidatesClick" />
+                                <Button x:Name="JavaRefreshButton" Classes="ghost refresh-button" Height="32" Padding="12,0"
+                                        Click="OnRefreshJavaCandidatesClick">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <neko:IconParkIcon Kind="IconRefresh" Width="14" Height="14" VerticalAlignment="Center" />
+                                        <TextBlock Text="{DynamicResource L.Download.Action.Refresh}" FontSize="12" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                         </Grid>
 
@@ -580,13 +657,11 @@
                                                   ItemTemplate="{StaticResource JavaRowTemplate}" />
                                 </ScrollViewer>
                                 <Border x:Name="JavaLoadingOverlay" IsVisible="False"
-                                        Background="{DynamicResource NekoSurfaceBrush}"
-                                        Opacity="0.82">
-                                    <StackPanel Spacing="12" HorizontalAlignment="Center"
-                                                VerticalAlignment="Center">
-                                        <controls:GradientSpinner Width="34" Height="34"
-                                                                 HorizontalAlignment="Center" />
-                                        <TextBlock Classes="caption"
+                                        Background="{DynamicResource NekoCardSolidBrush}"
+                                        Opacity="1" CornerRadius="{DynamicResource ShapeCard}" Padding="8,6">
+                                    <StackPanel>
+                                        <StackPanel x:Name="JavaSkeletonPanel" Spacing="2" />
+                                        <TextBlock IsVisible="False" Classes="caption"
                                                    Text="{DynamicResource L.Download.Java.CandidatesLoading}" />
                                     </StackPanel>
                                 </Border>
@@ -623,13 +698,20 @@
                             <!-- 标签页一：安装（与 Mod / 资源包一致的搜索栏 + 筛选 + 行列表） -->
                             <Grid x:Name="ExtensionInstallView">
                                 <StackPanel Spacing="10">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
                                         <TextBox x:Name="ExtensionSearchBox" Classes="search" Height="40" FontSize="12.5"
                                                  TextChanged="OnExtensionSearchTextChanged" />
-                                        <TextBlock x:Name="ExtensionCountText" Grid.Column="1" Classes="caption"
-                                                   VerticalAlignment="Center" />
+                                        <Button x:Name="ExtensionRefreshButton" Grid.Column="1" Classes="ghost refresh-button" Height="40"
+                                                Padding="12,0" Click="OnExtensionRefreshClick">
+                                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <neko:IconParkIcon Kind="IconRefresh" Width="14" Height="14" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="ExtensionRefreshButtonText" FontSize="12" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <TextBlock x:Name="ExtensionCountText" Grid.Column="2" Classes="caption"
+                                                   VerticalAlignment="Center" MinWidth="40" TextAlignment="Right" />
                                     </Grid>
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                    <Grid>
                                         <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,12,4" VerticalAlignment="Center">
                                                 <TextBlock x:Name="ExtensionSourceFilterLabel" FontSize="11.5"
@@ -640,13 +722,6 @@
                                             <CheckBox x:Name="ExtensionOnlyUpdatesBox" FontSize="12" VerticalAlignment="Center"
                                                       Margin="0,0,12,4" IsCheckedChanged="OnExtensionOnlyUpdatesChanged" />
                                         </WrapPanel>
-                                        <Button x:Name="ExtensionRefreshButton" Grid.Column="1" Classes="ghost" Height="32"
-                                                Padding="12,0" Margin="0,0,0,4" Click="OnExtensionRefreshClick">
-                                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                                <neko:IconParkIcon Kind="IconRefresh" Width="13" Height="13" VerticalAlignment="Center" />
-                                                <TextBlock x:Name="ExtensionRefreshButtonText" FontSize="12" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </Button>
                                     </Grid>
                                     <Border Classes="card" Padding="8,4">
                                         <StackPanel x:Name="ExtensionEntryList" Spacing="2" />

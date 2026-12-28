@@ -1,5 +1,4 @@
 {
-
   "Loader.Notice.NeoForgeBlocked": "近期 NeoForge 被中国大陆防火墙禁用，可能安装不成功",
   "Download.Log.Restored": "Interrupted when the launcher closed. Click Resume to continue from where it stopped.",
   "Download.Log.RestoredLine": "Restored from the last interruption",
@@ -28,7 +27,6 @@
   "Download.Extension.RepoFailed": "Failed to load {0}: {1}",
   "Download.Extension.RepoPlaceholder": "Repo URL (github.com / gitee.com / gitcode.com) or index JSON URL",
   "Download.Extension.HeaderTitle": "Plugin Store · Sources",
-  "Download.Extension.HeaderSubtitle": "A repository is a plugin source: add a repo URL (or index JSON URL) to search and install any of its plugins. Supports index files and legacy release repos.",
   "Download.Extension.HelpLink": "Source & CI guide",
   "Download.Extension.SourcesLabel": "Plugin sources",
   "Download.Extension.SourceSummary": "{0} sources · {1} plugins",
@@ -48,7 +46,6 @@
   "Download.Extension.TabInstall": "Install",
   "Download.Extension.TabSources": "Plugin mirrors",
   "Download.Extension.SourceSettingsTitle": "Plugin mirror settings",
-  "Download.Extension.SourceSettingsSubtitle": "A repository is a plugin source: add a repo URL (or index JSON URL) to search and install multiple plugins. Each source can have its own display image and description.",
   "Download.Extension.RefreshSources": "Refresh sources",
   "Download.Extension.SourceFilterLabel": "Source:",
   "Download.Extension.EditSource": "Edit",
@@ -185,7 +182,6 @@
   "Download.Resource.OfflineModpack": "Could not load modpacks (offline or network error). Try again later.",
   "Download.Resource.OfflineResourcePack": "Could not load resource packs (offline or network error). Try again later.",
   "Download.Resource.OfflineShader": "Could not load shaders (offline or network error). Try again later.",
-  "Download.Resource.SearchFailed": "Modrinth search failed: {0}",
   "Download.Resource.Timeout": "The request timed out; try again later",
   "Download.Tab.Extension": "Plugins",
   "Download.Tab.Java": "Java",
@@ -216,7 +212,6 @@
   "Download.Task.Status.Paused": "Paused",
   "Download.Task.ToggleDone": "Completed",
   "Download.Tasks.ClearFinished": "Clear finished",
-  "Download.Toast.Refreshing": "Refreshing sources and the version list…",
   "Download.Version.CancelDone": "Cancelled download of Minecraft {0}",
   "Download.Version.Count": "{0} versions",
   "Download.Version.Download": "Download",
@@ -236,5 +231,7 @@
   "Download.Modpack.Drop.CurseForgeNoKey": "CurseForge packs need an API key — add one in Settings → Download",
   "Download.Modpack.Drop.CurseForgePartial": "Installed {0}, but {1} files were skipped (author may block third-party downloads)",
   "Download.Modpack.Drop.PartialFailed": "Installing {0} did not complete: {1} file(s) failed ({2})",
-  "Download.Modpack.Drop.InstalledWithWarnings": "Installed {0} with {1} note(s) (for example: {2})"
+  "Download.Modpack.Drop.InstalledWithWarnings": "Installed {0} with {1} note(s) (for example: {2})",
+  "Download.Extension.HeaderSubtitle": "A repository is a plugin source: add a repo URL (or index JSON URL) to search and install any of its plugins. Supports index files and legacy release repos.",
+  "Download.Extension.SourceSettingsSubtitle": "A repository is a plugin source: add a repo URL (or index JSON URL) to search and install multiple plugins. Each source can have its own display image and description."
 }

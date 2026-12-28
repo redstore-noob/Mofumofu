@@ -1,5 +1,4 @@
 {
-
   "Loader.Notice.NeoForgeBlocked": "近期 NeoForge 被中国大陆防火墙禁用，可能安装不成功",
   "Download.Log.Restored": "前回の終了時に未完了でした。「続行」で中断地点から再開します",
   "Download.Log.RestoredLine": "前回の中断地点から復元",
@@ -136,7 +135,6 @@
   "Download.Resource.OfflineModpack": "Modpack 一覧を取得できません（オフラインまたはネットワークエラー）。しばらくしてから再試行してください",
   "Download.Resource.OfflineResourcePack": "リソースパック一覧を取得できません（オフラインまたはネットワークエラー）。しばらくしてから再試行してください",
   "Download.Resource.OfflineShader": "シェーダーパック一覧を取得できません（オフラインまたはネットワークエラー）。しばらくしてから再試行してください",
-  "Download.Resource.SearchFailed": "Modrinth 検索に失敗しました：{0}",
   "Download.Resource.Timeout": "リクエストがタイムアウトしました。しばらくしてから再試行してください",
   "Download.Tab.Extension": "プラグイン",
   "Download.Tab.Java": "Java",
@@ -167,7 +165,6 @@
   "Download.Task.Status.Paused": "一時停止中",
   "Download.Task.ToggleDone": "完了",
   "Download.Tasks.ClearFinished": "完了タスクをクリーンアップ",
-  "Download.Toast.Refreshing": "ダウンロードソースとバージョン一覧を更新中…",
   "Download.Version.CancelDone": "Minecraft {0} のダウンロードをキャンセルしました",
   "Download.Version.Count": "全 {0} 件のバージョン",
   "Download.Version.Download": "ダウンロード",

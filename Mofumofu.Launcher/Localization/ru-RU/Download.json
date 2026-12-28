@@ -1,5 +1,4 @@
 {
-
   "Loader.Notice.NeoForgeBlocked": "近期 NeoForge 被中国大陆防火墙禁用，可能安装不成功",
   "Download.Log.Restored": "Не завершено при прошлом выходе. Нажмите «Продолжить», чтобы возобновить с места остановки.",
   "Download.Log.RestoredLine": "Восстановлено с места последнего прерывания",
@@ -136,7 +135,6 @@
   "Download.Resource.OfflineModpack": "Не удалось получить список сборок (офлайн или ошибка сети) — попробуйте позже",
   "Download.Resource.OfflineResourcePack": "Не удалось получить список ресурспаков (офлайн или ошибка сети) — попробуйте позже",
   "Download.Resource.OfflineShader": "Не удалось получить список шейдеров (офлайн или ошибка сети) — попробуйте позже",
-  "Download.Resource.SearchFailed": "Ошибка поиска Modrinth: {0}",
   "Download.Resource.Timeout": "Истекло время ожидания запроса — попробуйте позже",
   "Download.Tab.Extension": "Плагины",
   "Download.Tab.Java": "Java",
@@ -167,7 +165,6 @@
   "Download.Task.Status.Paused": "Пауза",
   "Download.Task.ToggleDone": "Завершено",
   "Download.Tasks.ClearFinished": "Очистить завершённые",
-  "Download.Toast.Refreshing": "Обновление источников загрузки и списка версий…",
   "Download.Version.CancelDone": "Загрузка Minecraft {0} отменена",
   "Download.Version.Count": "Всего версий: {0}",
   "Download.Version.Download": "Скачать",

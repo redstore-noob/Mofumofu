@@ -1,5 +1,4 @@
 {
-
   "Loader.Notice.NeoForgeBlocked": "近期 NeoForge 被中国大陆防火墙禁用，可能安装不成功",
   "Download.Log.Restored": "Beim letzten Beenden unvollständig. Mit „Fortsetzen“ an der Unterbrechungsstelle weitermachen.",
   "Download.Log.RestoredLine": "An der letzten Unterbrechungsstelle wiederhergestellt",
@@ -136,7 +135,6 @@
   "Download.Resource.OfflineModpack": "Modpack-Liste nicht abrufbar (offline oder Netzwerkfehler) – bitte später erneut versuchen",
   "Download.Resource.OfflineResourcePack": "Ressourcenpaket-Liste nicht abrufbar (offline oder Netzwerkfehler) – bitte später erneut versuchen",
   "Download.Resource.OfflineShader": "Shader-Paket-Liste nicht abrufbar (offline oder Netzwerkfehler) – bitte später erneut versuchen",
-  "Download.Resource.SearchFailed": "Modrinth-Suche fehlgeschlagen: {0}",
   "Download.Resource.Timeout": "Zeitüberschreitung bei der Anfrage – bitte später erneut versuchen",
   "Download.Tab.Extension": "Plugins",
   "Download.Tab.Java": "Java",
@@ -167,7 +165,6 @@
   "Download.Task.Status.Paused": "Pausiert",
   "Download.Task.ToggleDone": "Abgeschlossen",
   "Download.Tasks.ClearFinished": "Abgeschlossene aufräumen",
-  "Download.Toast.Refreshing": "Download-Quellen und Versionsliste werden aktualisiert…",
   "Download.Version.CancelDone": "Download von Minecraft {0} abgebrochen",
   "Download.Version.Count": "{0} Versionen",
   "Download.Version.Download": "Herunterladen",

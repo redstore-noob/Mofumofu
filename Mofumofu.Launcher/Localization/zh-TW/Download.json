@@ -1,5 +1,4 @@
 {
-
   "Loader.Notice.NeoForgeBlocked": "近期 NeoForge 被中国大陆防火墙禁用，可能安装不成功",
   "Download.Log.Restored": "上次退出時未完成，點擊「繼續」從斷點恢復",
   "Download.Log.RestoredLine": "從上次中斷處恢復",
@@ -136,7 +135,6 @@
   "Download.Resource.OfflineModpack": "無法获取整合包列表（離線或網路錯誤），請稍後重試",
   "Download.Resource.OfflineResourcePack": "無法获取材质包列表（離線或網路錯誤），請稍後重試",
   "Download.Resource.OfflineShader": "無法获取光影包列表（離線或網路錯誤），請稍後重試",
-  "Download.Resource.SearchFailed": "Modrinth 搜尋失败：{0}",
   "Download.Resource.Timeout": "請求超時，請稍後重試",
   "Download.Tab.Extension": "外掛",
   "Download.Tab.Java": "Java",
@@ -167,7 +165,6 @@
   "Download.Task.Status.Paused": "暂停中",
   "Download.Task.ToggleDone": "已完成",
   "Download.Tasks.ClearFinished": "清理已完成",
-  "Download.Toast.Refreshing": "正在重新整理下載源與版本列表…",
   "Download.Version.CancelDone": "已取消下載 Minecraft {0}",
   "Download.Version.Count": "共 {0} 個版本",
   "Download.Version.Download": "下載",

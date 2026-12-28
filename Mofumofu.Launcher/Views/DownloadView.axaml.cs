@@ -18,6 +18,7 @@ using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Media.Transformation;
@@ -47,9 +48,9 @@ public sealed class VersionBadgeBrushConverter : IValueConverter
         bool background = parameter as string == "bg";
         return (value as string) switch
         {
-            "snapshot" => ThemeTokens.Brush(background ? "NekoDangerSoftBrush" : "NekoDangerBrush"),
-            "old_beta" or "old_alpha" => ThemeTokens.Brush(background ? "NekoTextBrush" : "NekoSurfaceBrush"),
-            _ => ThemeTokens.Brush(background ? "NekoSuccessSoftBrush" : "NekoSuccessBrush"),
+            "snapshot" => ThemeTokens.Brush(background ? "NekoDangerSoftBrush" : "NekoDangerTextBrush"),
+            "old_beta" or "old_alpha" => ThemeTokens.Brush(background ? "NekoFieldHoverBrush" : "NekoTextBrush"),
+            _ => ThemeTokens.Brush(background ? "NekoSuccessSoftBrush" : "NekoSuccessTextBrush"),
         };
     }
 
@@ -164,13 +165,24 @@ public partial class DownloadView : UserControl, IRetainedPage
     private CancellationTokenSource? _minecraftLoaderCts;
     private bool _minecraftInstallReady;
     private CancellationTokenSource? _versionCts;
+    private readonly Dictionary<Button, RotateTransform> _refreshSpinIcons = new();
+    private DispatcherTimer? _refreshAnimTimer;
+    private long _refreshLastTick;
+    private double _refreshAngle;
+    private double _skeletonPhase;
+    private readonly SolidColorBrush _skeletonBarBrush = new();
     private readonly Dictionary<string, ResourceTab> _resourceTabs = new();
     private CancellationTokenSource? _detailCts;
 
-    private static string CacheDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Mofumofu.Launcher",
-        "cache");
+    /// <summary>测试隔离用的版本缓存目录覆盖；生产环境为 null，走系统 LocalApplicationData。</summary>
+    internal static string? CacheDirectoryOverride;
+
+    private static string CacheDirectory => !string.IsNullOrWhiteSpace(CacheDirectoryOverride)
+        ? CacheDirectoryOverride!
+        : Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Mofumofu.Launcher",
+            "cache");
 
     private static string VersionsCachePath => Path.Combine(CacheDirectory, "versions.json");
 
@@ -181,6 +193,9 @@ public partial class DownloadView : UserControl, IRetainedPage
 
         _gameDirectory = EnsureGameDirectory();
         VersionLoadingOverlay.IsVisible = true;
+        ApplySkeletonBrushes();
+        PopulateSkeletonPanel(VersionSkeletonPanel, 7);
+        PopulateSkeletonPanel(JavaSkeletonPanel, 7);
 
         _tabButtons.AddRange(new[]
         {
@@ -321,7 +336,7 @@ public partial class DownloadView : UserControl, IRetainedPage
     {
         VersionRetryButton.IsVisible = false;
         VersionOfflineHint.IsVisible = false;
-        _ = LoadVersionsAsync();
+        _ = LoadVersionsAsync(forceRefresh: true, showSkeleton: true);
     }
 
     private void ShowVersionError(string message)
@@ -379,6 +394,7 @@ public partial class DownloadView : UserControl, IRetainedPage
         foreach (var tab in _resourceTabs.Values) CancelCts(ref tab.Request);
         CancelCts(ref _detailCts);
         CancelResourceDetailFeatureRequests();
+        StopAllRefreshVisuals();
     }
 
     // 只停用 UI 订阅，不取消由服务持有的下载。重返任务页时用快照补全期间的增删和进度。
@@ -426,6 +442,7 @@ public partial class DownloadView : UserControl, IRetainedPage
     private void OnThemeChanged()
     {
         ApplyStarMapTheme();
+        ApplySkeletonBrushes();
         foreach (var card in _taskCards.Values)
         {
             ApplyTaskStatus(card);
@@ -839,11 +856,27 @@ public partial class DownloadView : UserControl, IRetainedPage
 
     private async void OnRefreshClick(object? sender, RoutedEventArgs e)
     {
-        Shell.Toast(L.T("Download.Toast.Refreshing", "正在刷新下载源与版本列表…"));
-        var loads = new List<Task> { LoadVersionsAsync() };
-        foreach (string type in new[] { "mod", "modpack", "shader", "resourcepack" })
-            if (_resourceTabs.ContainsKey(type)) loads.Add(SearchResourcesAsync(type, false));
-        await Task.WhenAll(loads);
+        if (_activeTabIndex < 0 || _activeTabIndex >= _tabButtons.Count) return;
+        string tab = (string)_tabButtons[_activeTabIndex].Tag!;
+        switch (tab)
+        {
+            case "minecraft":
+                await LoadVersionsAsync(forceRefresh: true, showSkeleton: true);
+                break;
+            case "mod" or "modpack" or "shader" or "resourcepack":
+                EnsureResourceTab(tab);
+                await SearchResourcesAsync(tab, false, 0, showSkeleton: true);
+                break;
+            case "java":
+                await LoadJavaCandidatesAsync();
+                break;
+            case "extension":
+                await RefreshExtensionEntriesAsync(forceRefresh: true);
+                break;
+            default:
+                AnimateListRefresh(DownloadTaskList);
+                break;
+        }
     }
 
     private void OnSideTabSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -910,35 +943,39 @@ public partial class DownloadView : UserControl, IRetainedPage
         LocalSettings.Save();
     }
 
-    private async Task LoadVersionsAsync(bool readCache = false)
+    private async Task LoadVersionsAsync(bool readCache = false, bool forceRefresh = false, bool showSkeleton = false)
     {
         CancelCts(ref _versionCts);
         _versionsReady = false;
         _versionCts = new CancellationTokenSource();
         var token = _versionCts.Token;
-        VersionLoadingOverlay.IsVisible = _allVersions.Count == 0;
+        VersionLoadingOverlay.IsVisible = showSkeleton || _allVersions.Count == 0;
+        VersionOfflineHint.IsVisible = false;
+        VersionRetryButton.IsVisible = false;
+        SetRefreshButtonBusy(VersionRefreshButton, true);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(45));
         try
         {
-            if (readCache && _allVersions.Count == 0)
+            if (readCache && !forceRefresh && _allVersions.Count == 0)
             {
                 var cache = await Task.Run(ReadVersionCache, token);
                 if (token.IsCancellationRequested) return;
                 if (cache?.Versions is { Count: > 0 } && cache.Versions.All(v => v?.TypeKey is not null))
                 {
-                    _allVersions = cache.Versions.Select(entry =>
-                    {
-                        string typeKey = VersionTypeKey(entry.TypeKey.Length > 0 ? entry.TypeKey : entry.Type);
-                        return new GameVersion(entry.Id, entry.Type, entry.ReleaseDate, entry.Installed,
-                            VersionIcon(typeKey), typeKey);
-                    }).ToList();
+                    _allVersions = cache.Versions.Select(entry => CreateGameVersion(
+                        entry.Id,
+                        entry.TypeKey.Length > 0 ? entry.TypeKey : entry.Type,
+                        entry.ReleaseDate,
+                        entry.Installed)).ToList();
                     RefreshVersions();
-                    VersionLoadingOverlay.IsVisible = false;
+                    if (!showSkeleton) VersionLoadingOverlay.IsVisible = false;
                 }
             }
 
-            var versions = await MinecraftDownload.GetVersionsAsync(timeout.Token);
+            var versions = forceRefresh
+                ? await MinecraftDownload.RefreshVersionsAsync(timeout.Token)
+                : await MinecraftDownload.GetVersionsAsync(timeout.Token);
             if (token.IsCancellationRequested) return;
             // 本地文件系统检查不占用 UI 线程；本地化及图标解析仍在 UI 上做。
             var installed = await Task.Run(() =>
@@ -963,8 +1000,6 @@ public partial class DownloadView : UserControl, IRetainedPage
             }
             VersionOfflineHint.IsVisible = false;
             VersionRetryButton.IsVisible = false;
-            VersionLoadingOverlay.IsVisible = false;
-            RefreshVersions();
             _versionsReady = true;
             RefreshResourceFilterOptions();
             if (list.Count > 0) WriteVersionCache(list);
@@ -975,17 +1010,25 @@ public partial class DownloadView : UserControl, IRetainedPage
         {
             if (!token.IsCancellationRequested) ShowVersionError(ex.Message);
         }
+        finally
+        {
+            if (!token.IsCancellationRequested)
+            {
+                VersionLoadingOverlay.IsVisible = false;
+                SetRefreshButtonBusy(VersionRefreshButton, false);
+                RefreshVersions();
+            }
+        }
     }
 
-    private static GameVersion ToGameVersion(MinecraftVersion version, bool installed)
+    private static GameVersion ToGameVersion(MinecraftVersion version, bool installed) =>
+        CreateGameVersion(version.Id, version.Type, version.ReleaseTime.LocalDateTime.ToString("yyyy-MM-dd"), installed);
+
+    private static GameVersion CreateGameVersion(string id, string rawTypeOrKey, string releaseDate, bool installed)
     {
-        return new GameVersion(
-            version.Id,
-            LocalizedVersionType(version.Type),
-            version.ReleaseTime.LocalDateTime.ToString("yyyy-MM-dd"),
-            installed,
-            VersionIcon(version.Type),
-            version.Type);
+        string typeKey = VersionTypeKey(rawTypeOrKey);
+        string label = LocalizedVersionType(typeKey);
+        return new GameVersion(id, label, releaseDate, installed, VersionIcon(typeKey), typeKey);
     }
 
     private static string VersionTypeKey(string value) => value switch
@@ -997,41 +1040,32 @@ public partial class DownloadView : UserControl, IRetainedPage
         _ => "release",
     };
 
-    private static string LocalizedVersionType(string type) => type switch
+    private static string LocalizedVersionType(string typeKey) => typeKey switch
     {
-        "release" => L.T("Download.Version.Type.Release", "正式版"),
         "snapshot" => L.T("Download.Version.Type.Snapshot", "快照"),
         "old_beta" or "old_alpha" => L.T("Download.Version.Type.Old", "远古"),
-        _ => type,
+        _ => L.T("Download.Version.Type.Release", "正式版"),
     };
 
     private void RefreshVersions()
     {
         var query = VersionSearchBox.Text?.Trim() ?? string.Empty;
-
-        IEnumerable<GameVersion> items = _allVersions;
-        if (query.Length > 0)
-        {
-            items = items.Where(v => v.Id.Contains(query, StringComparison.OrdinalIgnoreCase));
-        }
-
-        string release = L.T("Download.Version.Type.Release", "正式版");
-        string snapshot = L.T("Download.Version.Type.Snapshot", "快照");
-        string old = L.T("Download.Version.Type.Old", "远古");
         bool showRelease = ShowReleaseCheck.IsChecked == true;
         bool showSnapshot = ShowSnapshotCheck.IsChecked == true;
         bool showOld = ShowOldCheck.IsChecked == true;
-
-        items = items.Where(v =>
-            v.Type switch
+        var filtered = _allVersions.Where(v =>
+        {
+            string key = VersionTypeKey(v.TypeKey);
+            bool typeMatch = key switch
             {
-                _ when string.Equals(v.Type, release, StringComparison.Ordinal) => showRelease,
-                _ when string.Equals(v.Type, snapshot, StringComparison.Ordinal) => showSnapshot,
-                _ when string.Equals(v.Type, old, StringComparison.Ordinal) => showOld,
+                "release" => showRelease,
+                "snapshot" => showSnapshot,
+                "old_beta" or "old_alpha" => showOld,
                 _ => true,
-            });
+            };
+            return typeMatch && (query.Length == 0 || v.Id.Contains(query, StringComparison.OrdinalIgnoreCase));
+        }).ToList();
 
-        var filtered = items.ToList();
         int pageCount = Math.Max(1, (filtered.Count + VersionPageSize - 1) / VersionPageSize);
         _versionPage = Math.Clamp(_versionPage, 0, pageCount - 1);
         var pageItems = filtered
@@ -1532,6 +1566,8 @@ public partial class DownloadView : UserControl, IRetainedPage
         public ComboBox SortFilter { get; } = root.FindControl<ComboBox>("SortFilter")!;
         public StackPanel SourceFilterGroup { get; } = root.FindControl<StackPanel>("SourceFilterGroup")!;
         public StackPanel LoaderFilterGroup { get; } = root.FindControl<StackPanel>("LoaderFilterGroup")!;
+        public Button RefreshButton { get; } = root.FindControl<Button>("ResourceRefreshButton")!;
+        public StackPanel SkeletonPanel { get; } = root.FindControl<StackPanel>("ResourceSkeletonPanel")!;
         public Button ResetButton { get; } = root.FindControl<Button>("ResetFiltersButton")!;
         public Button EmptyResetButton { get; } = root.FindControl<Button>("EmptyResetButton")!;
         public Button RetryButton { get; } = root.FindControl<Button>("RetryButton")!;
@@ -1560,13 +1596,34 @@ public partial class DownloadView : UserControl, IRetainedPage
 
     private void EnsureResourceTab(string type) => EnsureResourceTabCore(type);
 
-    private Task SearchResourcesAsync(string type, bool debounce, int page = 0)
+    private Task SearchResourcesAsync(string type, bool debounce, int page = 0, bool showSkeleton = false)
     {
         var tab = _resourceTabs[type];
         CancelCts(ref tab.Request);
         tab.PendingPage = page;
-        tab.Request = new CancellationTokenSource();
-        return SearchResourcesCoreAsync(type, tab.Search.Text, tab.Request.Token, debounce, page);
+        var cts = new CancellationTokenSource();
+        tab.Request = cts;
+        return RunResourceSearchWithIndicatorAsync(type, tab, cts, debounce, page, showSkeleton);
+    }
+
+    private async Task RunResourceSearchWithIndicatorAsync(
+        string type, ResourceTab tab, CancellationTokenSource cts, bool debounce, int page, bool showSkeleton)
+    {
+        CancellationToken token = cts.Token;
+        SetRefreshButtonBusy(tab.RefreshButton, true);
+        try
+        {
+            await RunResourceSearchAsync(type, tab.Search.Text, token, debounce, page, showSkeleton);
+        }
+        finally
+        {
+            // 被新请求或离开页面取消的旧请求不抢停新一轮刷新动画。
+            if (!token.IsCancellationRequested && ReferenceEquals(tab.Request, cts))
+            {
+                tab.LoadingState.IsVisible = false;
+                SetRefreshButtonBusy(tab.RefreshButton, false);
+            }
+        }
     }
 
     private Task SearchResourcesCoreAsync(string type, string? query, CancellationToken token, bool debounce, int page) =>
@@ -2433,6 +2490,7 @@ public partial class DownloadView : UserControl, IRetainedPage
         JavaCandidateList.ItemsSource = null;
         JavaEmptyOverlay.IsVisible = false;
         JavaLoadingOverlay.IsVisible = true;
+        SetRefreshButtonBusy(JavaRefreshButton, true);
 
         try
         {
@@ -2456,7 +2514,11 @@ public partial class DownloadView : UserControl, IRetainedPage
         }
         finally
         {
-            if (!token.IsCancellationRequested) JavaLoadingOverlay.IsVisible = false;
+            if (!token.IsCancellationRequested)
+            {
+                JavaLoadingOverlay.IsVisible = false;
+                SetRefreshButtonBusy(JavaRefreshButton, false);
+            }
         }
     }
 
@@ -2559,6 +2621,148 @@ public partial class DownloadView : UserControl, IRetainedPage
         {
             return string.Empty;
         }
+    }
+
+    private void ApplySkeletonBrushes()
+    {
+        Color text = ThemeTokens.Color("NekoTextBrush");
+        _skeletonBarBrush.Color = Color.FromArgb(0x2A, text.R, text.G, text.B);
+    }
+
+    private Border SkeletonBlock(double width, double height, CornerRadius radius, bool alignRight = false) =>
+        new()
+        {
+            Width = width,
+            Height = height,
+            CornerRadius = radius,
+            Background = _skeletonBarBrush,
+            HorizontalAlignment = alignRight ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+        };
+
+    private void PopulateSkeletonPanel(Panel panel, int count, string? rowTag = null)
+    {
+        if (panel is null) return;
+        panel.Children.Clear();
+        for (int i = 0; i < count; i++)
+        {
+            var textBars = new StackPanel
+            {
+                Spacing = 8,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(12, 0, 12, 0),
+            };
+            textBars.Children.Add(SkeletonBlock(150 + (i % 3) * 34, 12, new CornerRadius(6)));
+            textBars.Children.Add(SkeletonBlock(90 + (i % 2) * 24, 10, new CornerRadius(5)));
+
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+            var iconBlock = SkeletonBlock(38, 38, UiShapes.IconContainer);
+            var actionBlock = SkeletonBlock(76, 30, UiShapes.Button, alignRight: true);
+            Grid.SetColumn(textBars, 1);
+            Grid.SetColumn(actionBlock, 2);
+            grid.Children.Add(iconBlock);
+            grid.Children.Add(textBars);
+            grid.Children.Add(actionBlock);
+
+            var row = new Border
+            {
+                MinHeight = 54,
+                Padding = new Thickness(8, 7),
+                Margin = new Thickness(0, 1),
+                Child = grid,
+                Opacity = 0.85,
+                Tag = rowTag,
+            };
+            panel.Children.Add(row);
+        }
+    }
+
+    private DispatcherTimer EnsureRefreshTimer()
+    {
+        if (_refreshAnimTimer is not null) return _refreshAnimTimer;
+        _refreshAnimTimer = AmbientTimers.Create(TimeSpan.FromMilliseconds(16));
+        _refreshAnimTimer.Tick += (_, _) => TickRefreshAnimation();
+        return _refreshAnimTimer;
+    }
+
+    /// <summary>刷新图标按真实时间连续旋转（360°/秒），骨架行按相位错峰呼吸。</summary>
+    private void TickRefreshAnimation()
+    {
+        long now = Environment.TickCount64;
+        double dt = _refreshLastTick == 0 ? 16 : Math.Clamp(now - _refreshLastTick, 1, 100);
+        _refreshLastTick = now;
+        _refreshAngle = (_refreshAngle + dt * 0.36) % 360;
+        _skeletonPhase = (_skeletonPhase + dt * 0.004) % (Math.PI * 2);
+
+        foreach (RotateTransform rotate in _refreshSpinIcons.Values) rotate.Angle = _refreshAngle;
+
+        if (VersionLoadingOverlay.IsVisible) PulseSkeletonChildren(VersionSkeletonPanel.Children);
+        if (JavaLoadingOverlay.IsVisible) PulseSkeletonChildren(JavaSkeletonPanel.Children);
+        foreach (ResourceTab tab in _resourceTabs.Values)
+        {
+            if (tab.LoadingState.IsVisible) PulseSkeletonChildren(tab.SkeletonPanel.Children);
+        }
+
+        if (_extensionLoading)
+        {
+            PulseSkeletonChildren(ExtensionEntryList.Children
+                .Where(child => child is Control { Tag: "skeleton" })
+                .Cast<Control>());
+        }
+    }
+
+    private void PulseSkeletonChildren(IEnumerable<Control> rows)
+    {
+        int index = 0;
+        foreach (Control row in rows)
+        {
+            row.Opacity = 0.45 + 0.5 * (0.5 + 0.5 * Math.Sin(_skeletonPhase - index * 0.55));
+            index++;
+        }
+    }
+
+    private void SetRefreshButtonBusy(Button? button, bool busy)
+    {
+        if (button is null) return;
+        if (!busy)
+        {
+            button.Classes.Set("refreshing", false);
+            if (_refreshSpinIcons.Remove(button, out RotateTransform? transform)) transform.Angle = 0;
+            if (_refreshSpinIcons.Count == 0)
+            {
+                _refreshAnimTimer?.Stop();
+                _refreshLastTick = 0;
+            }
+            return;
+        }
+
+        button.Classes.Set("refreshing", true);
+        if (_refreshSpinIcons.ContainsKey(button)) return;
+        IconParkIcon? icon = button.GetLogicalDescendants().OfType<IconParkIcon>().FirstOrDefault();
+        if (icon is null) return;
+
+        var rotate = new RotateTransform { Angle = _refreshAngle };
+        icon.RenderTransformOrigin = RelativePoint.Center;
+        icon.RenderTransform = rotate;
+        _refreshSpinIcons[button] = rotate;
+
+        DispatcherTimer timer = EnsureRefreshTimer();
+        _refreshLastTick = Environment.TickCount64;
+        if (!timer.IsEnabled) timer.Start();
+    }
+
+    private void StopAllRefreshVisuals()
+    {
+        foreach (Button button in _refreshSpinIcons.Keys.ToList()) SetRefreshButtonBusy(button, false);
+        _refreshSpinIcons.Clear();
+        _refreshAnimTimer?.Stop();
+        _refreshLastTick = 0;
+
+        VersionLoadingOverlay.IsVisible = false;
+        JavaLoadingOverlay.IsVisible = false;
+        foreach (ResourceTab tab in _resourceTabs.Values) tab.LoadingState.IsVisible = false;
+        if (VersionList.ItemsSource is not null) VersionEmptyState.IsVisible = false;
     }
 
     private static readonly TimeSpan ListRefreshDuration = TimeSpan.FromMilliseconds(180);

@@ -1050,6 +1050,12 @@ public sealed class MinecraftDownload
         return GetManifest().GetVersionsAsync(cancellationToken);
     }
 
+    /// <summary>手动刷新版本目录：绕过内存与磁盘新鲜期发条件请求，失败仍由元数据缓存离线回退。</summary>
+    public static Task<IReadOnlyList<MinecraftVersion>> RefreshVersionsAsync(CancellationToken cancellationToken = default)
+    {
+        return GetManifest().GetVersionsAsync(cancellationToken, forceRefresh: true);
+    }
+
     private static MinecraftManifest GetManifest()
     {
         string url = DownloadSourceProvider.Active.LauncherMeta;

@@ -40,9 +40,10 @@ public class MinecraftManifest
     /// <summary>最近一次成功获取清单的缓存状态（Fresh / Revalidated / Network / StaleOffline），便于 UI 提示离线回退。</summary>
     public MetadataFetchResult? LastMetadata { get; private set; }
 
-    public async Task<IReadOnlyList<MinecraftVersion>> GetVersionsAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<MinecraftVersion>> GetVersionsAsync(
+        CancellationToken cancellationToken = default, bool forceRefresh = false)
     {
-        if (TryGetCached(out var cached))
+        if (!forceRefresh && TryGetCached(out var cached))
         {
             return cached!;
         }
@@ -50,12 +51,12 @@ public class MinecraftManifest
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (TryGetCached(out cached))
+            if (!forceRefresh && TryGetCached(out cached))
             {
                 return cached!;
             }
 
-            MetadataFetchResult fetched = await FetchManifestAsync(cancellationToken).ConfigureAwait(false);
+            MetadataFetchResult fetched = await FetchManifestAsync(cancellationToken, forceRefresh).ConfigureAwait(false);
             LastMetadata = fetched;
 
             VersionManifest manifest;
@@ -116,7 +117,7 @@ public class MinecraftManifest
         return false;
     }
 
-    private async Task<MetadataFetchResult> FetchManifestAsync(CancellationToken cancellationToken)
+    private async Task<MetadataFetchResult> FetchManifestAsync(CancellationToken cancellationToken, bool forceRefresh = false)
     {
         List<string> candidates = BuildFetchCandidates();
         if (candidates.Count == 0)
@@ -130,7 +131,9 @@ public class MinecraftManifest
                 candidates,
                 new MetadataCacheOptions
                 {
-                    FreshFor = CacheTtl,
+                    // 手动刷新时把 FreshFor 设为 0：跳过新鲜缓存直接发 ETag 条件请求，
+                    // 失败仍按 MaxStale / OfflineFallback 回退旧缓存，不丢离线兜底。
+                    FreshFor = forceRefresh ? TimeSpan.Zero : CacheTtl,
                     AttemptTimeout = TimeSpan.FromSeconds(ManifestAttemptTimeoutSeconds),
                     MaxStale = OfflineStaleLimit,
                     OfflineFallback = true,

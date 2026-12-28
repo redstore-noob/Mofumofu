@@ -562,59 +562,65 @@ public partial class DownloadView
         CancelCts(ref _extensionCts);
         _extensionCts = new CancellationTokenSource();
         var token = _extensionCts.Token;
+        SetRefreshButtonBusy(ExtensionRefreshButton, true);
 
-        var repos = LocalSettings.Current.PluginRepos.ToList();
-        RenderExtensionRepos();
-        if (repos.Count == 0)
+        try
         {
+            var repos = LocalSettings.Current.PluginRepos.ToList();
+            RenderExtensionRepos();
+            if (repos.Count == 0)
+            {
+                _extensionSources.Clear();
+                _extensionSourceErrors.Clear();
+                _extensionLoading = false;
+                RebuildExtensionFilterItems();
+                RenderExtensionEntries();
+                return;
+            }
+
+            _extensionLoading = true;
+            if (forceRefresh || _extensionSources.Count == 0)
+            {
+                PopulateSkeletonPanel(ExtensionEntryList, 6, "skeleton");
+            }
+
+            var results = await Task.WhenAll(repos.Select(async repo =>
+            {
+                try
+                {
+                    PluginSourceResult result = await PluginStore.FetchSourceAsync(repo, forceRefresh, token);
+                    return (Repo: repo, Result: result, Error: (string?)null);
+                }
+                catch (Exception error)
+                {
+                    return (Repo: repo, Result: (PluginSourceResult?)null, Error: error.Message);
+                }
+            }));
+
+            if (token.IsCancellationRequested) return;
+
+            _extensionLoading = false;
             _extensionSources.Clear();
             _extensionSourceErrors.Clear();
-            _extensionLoading = false;
+            foreach (string repo in repos)
+            {
+                var match = results.FirstOrDefault(r => string.Equals(r.Repo, repo, StringComparison.Ordinal));
+                if (match.Result is not null) _extensionSources.Add(match.Result);
+                else if (match.Error is not null) _extensionSourceErrors[repo] = match.Error;
+            }
+
             RebuildExtensionFilterItems();
+            RenderExtensionRepos();
             RenderExtensionEntries();
-            return;
         }
-
-        _extensionLoading = true;
-        if (_extensionSources.Count == 0)
+        finally
         {
-            ExtensionEntryList.Children.Clear();
-            ExtensionEntryList.Children.Add(new TextBlock
+            if (!token.IsCancellationRequested)
             {
-                Text = L.T("Download.Extension.Loading", "正在读取插件源索引…"),
-                Classes = { "caption" },
-                Margin = new Thickness(12, 16),
-            });
-        }
-
-        var results = await Task.WhenAll(repos.Select(async repo =>
-        {
-            try
-            {
-                PluginSourceResult result = await PluginStore.FetchSourceAsync(repo, forceRefresh, token);
-                return (Repo: repo, Result: result, Error: (string?)null);
+                _extensionLoading = false;
+                SetRefreshButtonBusy(ExtensionRefreshButton, false);
             }
-            catch (Exception error)
-            {
-                return (Repo: repo, Result: (PluginSourceResult?)null, Error: error.Message);
-            }
-        }));
-
-        if (token.IsCancellationRequested) return;
-
-        _extensionLoading = false;
-        _extensionSources.Clear();
-        _extensionSourceErrors.Clear();
-        foreach (string repo in repos)
-        {
-            var match = results.FirstOrDefault(r => string.Equals(r.Repo, repo, StringComparison.Ordinal));
-            if (match.Result is not null) _extensionSources.Add(match.Result);
-            else if (match.Error is not null) _extensionSourceErrors[repo] = match.Error;
         }
-
-        RebuildExtensionFilterItems();
-        RenderExtensionRepos();
-        RenderExtensionEntries();
     }
 
     // ── 安装标签页：与资源下载一致的行列表（每个项展示来源）────────────────

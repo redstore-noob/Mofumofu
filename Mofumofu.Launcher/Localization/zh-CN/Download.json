@@ -1,5 +1,4 @@
 {
-
   "Loader.Notice.NeoForgeBlocked": "近期 NeoForge 被中国大陆防火墙禁用，可能安装不成功",
   "Download.Log.Restored": "上次退出时未完成，点击「继续」从断点恢复",
   "Download.Log.RestoredLine": "从上次中断处恢复",
@@ -28,7 +27,6 @@
   "Download.Extension.RepoFailed": "读取 {0} 失败：{1}",
   "Download.Extension.RepoPlaceholder": "仓库链接（github.com / gitee.com / gitcode.com）或索引 JSON 直链",
   "Download.Extension.HeaderTitle": "插件商店 · 插件源",
-  "Download.Extension.HeaderSubtitle": "一个仓库就是一个插件源：添加仓库地址（或索引 JSON 直链）后即可搜索并安装其中的多个插件。支持索引文件，也兼容旧单插件 Release 仓库。",
   "Download.Extension.HelpLink": "建源 / CI 模板说明",
   "Download.Extension.SourcesLabel": "已添加的插件源",
   "Download.Extension.SourceSummary": "{0} 个源 · 共 {1} 个插件",
@@ -48,7 +46,6 @@
   "Download.Extension.TabInstall": "安装",
   "Download.Extension.TabSources": "插件镜像源",
   "Download.Extension.SourceSettingsTitle": "插件镜像源设置",
-  "Download.Extension.SourceSettingsSubtitle": "一个仓库就是一个插件源：添加仓库地址（或索引 JSON 直链）后即可搜索并安装其中的多个插件。每个源都可以单独设置展示图片与简介。",
   "Download.Extension.RefreshSources": "刷新源",
   "Download.Extension.SourceFilterLabel": "插件源：",
   "Download.Extension.EditSource": "编辑",
@@ -185,7 +182,6 @@
   "Download.Resource.OfflineModpack": "无法获取整合包列表（离线或网络错误），请稍后重试",
   "Download.Resource.OfflineResourcePack": "无法获取材质包列表（离线或网络错误），请稍后重试",
   "Download.Resource.OfflineShader": "无法获取光影包列表（离线或网络错误），请稍后重试",
-  "Download.Resource.SearchFailed": "Modrinth 搜索失败：{0}",
   "Download.Resource.Timeout": "请求超时，请稍后重试",
   "Download.Tab.Extension": "插件",
   "Download.Tab.Java": "Java",
@@ -216,7 +212,6 @@
   "Download.Task.Status.Paused": "暂停中",
   "Download.Task.ToggleDone": "已完成",
   "Download.Tasks.ClearFinished": "清理已完成",
-  "Download.Toast.Refreshing": "正在刷新下载源与版本列表…",
   "Download.Version.CancelDone": "已取消下载 Minecraft {0}",
   "Download.Version.Count": "共 {0} 个版本",
   "Download.Version.Download": "下载",
@@ -236,5 +231,7 @@
   "Download.Modpack.Drop.CurseForgeNoKey": "CurseForge 整合包需要 API Key，请先到「设置 → 下载」填写",
   "Download.Modpack.Drop.CurseForgePartial": "已安装「{0}」，但有 {1} 个文件未装上（作者可能关闭了第三方下载）",
   "Download.Modpack.Drop.PartialFailed": "安装「{0}」未完成：{1} 个文件失败（{2}）",
-  "Download.Modpack.Drop.InstalledWithWarnings": "已安装「{0}」，有 {1} 条提示（例如：{2}）"
+  "Download.Modpack.Drop.InstalledWithWarnings": "已安装「{0}」，有 {1} 条提示（例如：{2}）",
+  "Download.Extension.HeaderSubtitle": "一个仓库就是一个插件源：添加仓库地址（或索引 JSON 直链）后即可搜索并安装其中的多个插件。支持索引文件，也兼容旧单插件 Release 仓库。",
+  "Download.Extension.SourceSettingsSubtitle": "一个仓库就是一个插件源：添加仓库地址（或索引 JSON 直链）后即可搜索并安装其中的多个插件。每个源都可以单独设置展示图片与简介。"
 }
