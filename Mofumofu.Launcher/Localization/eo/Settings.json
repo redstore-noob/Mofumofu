@@ -55,7 +55,6 @@
   "Settings.General.Language.Select": "Interfaca lingvo",
   "Settings.General.Language.Changed": "Interfaca lingvo ŝanĝita",
   "Settings.General.Language.System": "Laŭ sistemo",
-  "Settings.General.Language.GlobeHint": "Trenu la globon aŭ alklaku flagon",
   "Settings.Appearance.Theme.Title": "Temo",
   "Settings.Appearance.Theme.Ui": "UI-temo",
   "Settings.Appearance.IconPalette": "Ikona koloraro",
@@ -122,7 +121,7 @@
   "Settings.Appearance.StartBar.IslandFill": "Plenigi la randon",
   "Settings.Appearance.StartBar.IslandFillHint": "Ŝaltita: la insula panelo plenigas la randon, interspaco kaj rondaj anguloj restas. Malŝaltita: grandeco laŭ enhavo",
   "Settings.Appearance.StartBar.StartMenuFullscreen": "Plenekrana startmenuo",
-  "Settings.Appearance.StartBar.StartMenuFullscreenHint": "La startbutono plenigas la enhavan areon per piktogramkrado en Launchpad-stilo (kun serĉo)",
+  "Settings.Appearance.StartBar.StartMenuFullscreenHint": "Kadro de piktogramaj kaheloj kun serĉo en plena enhavo",
   "Settings.Appearance.StartBar.StartMenuFullscreenMask": "Fona masko de plenekrana startmenuo",
   "Settings.Appearance.StartBar.StartMenuFullscreenMaskHint": "Ŝaltita: maldia travidebla tavolo kovras la fonon; sen vitro, malhela aŭ hela duontravidebla masko. Malŝaltita: la fono rekte videblas",
   "Settings.Network.Download.Title": "Elŝuto",
@@ -250,5 +249,6 @@
   "Settings.About.UpdateDownloadingHint": "Elŝutante {0}: {1:0}% (vi povas nuligi iam ajn)",
   "Settings.About.UpdateReadyHint2": "Versio {0} elŝutita. Klaku «Restartigi kaj instali» por fini.",
   "Settings.About.Update.InstallShort": "Restartigi kaj instali",
-  "Settings.About.UpdateAvailableManualHint": "Versio {0} estas havebla. Bonvolu elŝuti la taŭgan pakaĵon de la eldona paĝo."
+  "Settings.About.UpdateAvailableManualHint": "Versio {0} estas havebla. Bonvolu elŝuti la taŭgan pakaĵon de la eldona paĝo.",
+  "Settings.General.Language.GlobeHint": "Trenu la globon aŭ alklaku flagon"
 }

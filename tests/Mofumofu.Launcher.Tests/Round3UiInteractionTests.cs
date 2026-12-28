@@ -168,23 +168,16 @@ public sealed class Round3UiInteractionTests
 
     private static IReadOnlyList<Button> ToolRowsInStartMenu(MainWindow window)
     {
-        var panel = Assert.IsType<StackPanel>(Field<object>(window, "_toolsDropdownPanel"));
-        return panel.Children.OfType<Button>().ToList();
+        var menu = window.FindControl<WrapPanel>("StartMenuPanel")!;
+        return menu.Children.OfType<Button>()
+            .Where(button => button.Tag is string id && id.StartsWith("tool:", StringComparison.Ordinal))
+            .ToList();
     }
 
-    private static Button ToolsHeaderInStartMenu(MainWindow window)
-    {
-        var menu = window.FindControl<StackPanel>("StartMenuPanel")!;
-        var panel = Assert.IsType<StackPanel>(Field<object>(window, "_toolsDropdownPanel"));
-        int index = menu.Children.IndexOf(panel);
-        Assert.True(index > 0);
-        return Assert.IsType<Button>(menu.Children[index - 1]);
-    }
-
-    // ── 1. 英文界面：开始菜单工具下拉框与启动台工具文件夹应显示本地化标题 ─────────────
+    // ── 1. 英文界面：卡片与全屏开始菜单平铺工具磁贴显示本地化标题 ────────────────────
 
     [Fact]
-    public void EnglishUi_StartMenuToolsDropdown_UsesLocalizedToolTitlesAndDescriptions()
+    public void EnglishUi_StartMenuToolTiles_UseLocalizedToolTitlesAndDescriptions()
     {
         HeadlessUi.Run(() =>
         {
@@ -197,13 +190,8 @@ public sealed class Round3UiInteractionTests
 
             var overlay = window.FindControl<Grid>("StartMenuOverlay")!;
             Assert.True(overlay.IsVisible, "点击开始按钮后普通开始菜单应展开");
-            Assert.False(Field<bool>(window, "_toolsDropdownExpanded"));
 
-            Button header = ToolsHeaderInStartMenu(window);
-            Click(window, header);
-            env.Pump();
-            Assert.True(Field<bool>(window, "_toolsDropdownExpanded"));
-
+            // 工具磁贴直接平铺在开始菜单里，无需再展开任何下拉。
             var rows = ToolRowsInStartMenu(window);
             Assert.NotEmpty(rows);
             var labels = rows.Select(row => UiText.Of(row)).ToList();
@@ -222,7 +210,7 @@ public sealed class Round3UiInteractionTests
     }
 
     [Fact]
-    public void EnglishUi_LaunchpadToolFolder_UsesLocalizedToolTitles()
+    public void EnglishUi_LaunchpadFlatTiles_UseLocalizedToolTitles()
     {
         HeadlessUi.Run(() =>
         {
@@ -235,20 +223,13 @@ public sealed class Round3UiInteractionTests
             Assert.True(launchpad.IsVisible);
 
             var entries = Field<IEnumerable>(window, "_launchpadEntries").Cast<object>().ToList();
-            int folderIndex = entries.FindIndex(entry => entry.GetType().GetProperty("Kind")!.GetValue(entry)!.ToString() == "ToolFolder");
-            Assert.True(folderIndex >= 0);
+            Assert.DoesNotContain(entries, entry => entry.GetType().GetProperty("Kind")!.GetValue(entry)!.ToString() == "ToolFolder");
             var host = window.FindControl<Grid>("LaunchpadHost")!;
-            Click(window, host.Children[folderIndex]);
-            env.Pump();
-
-            var folderTitle = window.FindControl<TextBlock>("LaunchpadFolderTitle")!;
-            Assert.Equal("Tools", folderTitle.Text);
             string text = UiText.Of(host);
             Assert.Contains("Command generator", text);
             Assert.Contains("Mod version editor", text);
             Assert.DoesNotContain("命令生成器", text);
 
-            // 搜索框按英文名也能命中：旧实现用中文标题做匹配，输入 command 只能靠 id 巧合命中。
             var search = window.FindControl<TextBox>("LaunchpadSearch")!;
             search.Text = "mod version";
             env.Pump();
@@ -268,35 +249,28 @@ public sealed class Round3UiInteractionTests
 
             Click(window, window.FindControl<Button>("StartButton")!);
             env.Pump();
-            Click(window, ToolsHeaderInStartMenu(window));
-            env.Pump();
             Assert.Contains("命令生成器", string.Join("\n", ToolRowsInStartMenu(window).Select(UiText.Of)));
             Click(window, window.FindControl<Button>("StartButton")!);
             PumpUntil(env, () => !window.FindControl<Grid>("StartMenuOverlay")!.IsVisible);
 
             L.SetLanguage("en-US");
-            // 菜单此时是收起的：未参与布局的行按钮还没有实例化视觉子级，用逻辑树读文案。
-            // 语言重载是分帧异步的：BuildStartMenu 之后还会 Navigate 重建当前页并把旧浮层收起，
-            // 必须等整轮重载结束（_currentHost 已重新挂上）再操作菜单，否则会被收尾的 Navigate 关掉。
             PumpUntil(env, () =>
             {
-                var panel = window.FindControl<StackPanel>("StartMenuPanel")!;
+                var panel = window.FindControl<WrapPanel>("StartMenuPanel")!;
                 bool toolsReady = panel.Children
                     .OfType<Button>()
-                    .Any(row => row.GetLogicalDescendants().OfType<TextBlock>().Any(block => block.Text == "Tools"));
-                return toolsReady && Field<object?>(window, "_currentHost") is not null;
+                    .Any(row => row.GetLogicalDescendants().OfType<TextBlock>()
+                        .Any(block => block.Text == "Command generator"));
+                bool transitionIdle = !window.FindControl<Control>("LanguageTransition")!.IsVisible;
+                return toolsReady && transitionIdle
+                    && !Field<bool>(window, "_startMenuClosing")
+                    && Field<object?>(window, "_currentHost") is not null;
             });
             Assert.Equal("en-US", L.CurrentLanguage);
 
-            Click(window, window.FindControl<Button>("StartButton")!);
-            env.Pump();
-            Assert.True(window.FindControl<Grid>("StartMenuOverlay")!.IsVisible, "重载后点击开始按钮应展开菜单");
-            // 重载会换掉菜单项：等新卡片完成布局、标题行拿到非零尺寸后再按坐标点击。
-            Button toolsHeader = ToolsHeaderInStartMenu(window);
-            PumpUntil(env, () => toolsHeader.Bounds.Width > 0 && toolsHeader.Bounds.Height > 0);
-            Click(window, toolsHeader);
-            env.Pump();
-            Assert.True(Field<bool>(window, "_toolsDropdownExpanded"), "点击工具标题后下拉应展开");
+            window.FindControl<Button>("StartButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            PumpUntil(env, () => window.FindControl<Grid>("StartMenuOverlay")!.IsVisible, diagnose: () =>
+                $"overlay={window.FindControl<Grid>("StartMenuOverlay")!.IsVisible}, closing={Field<bool>(window, "_startMenuClosing")}, page={Field<string>(window, "_currentPage")}");
             var labels = ToolRowsInStartMenu(window).Select(UiText.Of).ToList();
             Assert.Contains("Command generator", labels);
             Assert.DoesNotContain(labels, label => label.Contains("命令生成器"));

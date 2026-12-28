@@ -55,7 +55,6 @@
   "Settings.General.Language.Select": "Язык интерфейса",
   "Settings.General.Language.Changed": "Язык интерфейса переключён",
   "Settings.General.Language.System": "Как в системе",
-  "Settings.General.Language.GlobeHint": "Крутите глобус или нажмите на флаг",
   "Settings.Appearance.Theme.Title": "Тема",
   "Settings.Appearance.Theme.Ui": "Тема интерфейса",
   "Settings.Appearance.IconPalette": "Палитра значков",
@@ -122,7 +121,7 @@
   "Settings.Appearance.StartBar.IslandFill": "Заполнять край",
   "Settings.Appearance.StartBar.IslandFillHint": "Вкл: панель-островок растягивается вдоль края, отступ и скругления сохраняются. Выкл: размер по содержимому",
   "Settings.Appearance.StartBar.StartMenuFullscreen": "Полноэкранное меню «Пуск»",
-  "Settings.Appearance.StartBar.StartMenuFullscreenHint": "Кнопка «Пуск» заполняет область окна сеткой значков в стиле Launchpad (с поиском)",
+  "Settings.Appearance.StartBar.StartMenuFullscreenHint": "Плиточная сетка значков с поиском на весь экран",
   "Settings.Appearance.StartBar.StartMenuFullscreenMask": "Маска фона полноэкранного меню «Пуск»",
   "Settings.Appearance.StartBar.StartMenuFullscreenMaskHint": "Вкл: позади полноэкранного меню «Пуск» — матовое стекло; без него используется тёмная или светлая полупрозрачная маска. Выкл: фон виден напрямую",
   "Settings.Network.Download.Title": "Загрузка",
@@ -250,5 +249,6 @@
   "Settings.About.UpdateDownloadingHint": "Загрузка {0}: {1:0}% (можно отменить в любой момент)",
   "Settings.About.UpdateReadyHint2": "Версия {0} загружена. Нажмите «Перезапустить и установить», чтобы завершить.",
   "Settings.About.Update.InstallShort": "Перезапустить и установить",
-  "Settings.About.UpdateAvailableManualHint": "Доступна версия {0}. Скачайте пакет для вашей платформы на странице релиза."
+  "Settings.About.UpdateAvailableManualHint": "Доступна версия {0}. Скачайте пакет для вашей платформы на странице релиза.",
+  "Settings.General.Language.GlobeHint": "Крутите глобус или нажмите на флаг"
 }

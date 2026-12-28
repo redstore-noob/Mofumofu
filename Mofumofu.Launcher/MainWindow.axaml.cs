@@ -49,33 +49,25 @@ public partial class MainWindow : NekoWindow
     private const int StartMenuAnimationMs = 180;
     private const int LaunchpadAnimationMs = 200;
 
-    /// <summary>全屏启动台入口类型：普通页面、工具文件夹、文件夹里的单个工具。</summary>
+    /// <summary>功能菜单入口类型：普通页面或独立工具页面；全部平铺，不建文件夹或二级菜单。</summary>
     private enum LaunchpadEntryKind
     {
         Page,
-        ToolFolder,
         Tool,
     }
 
-    /// <summary>全屏启动台的一个入口：页面 id、显示名、图标；工具文件夹额外带子项。</summary>
     private sealed record LaunchpadEntry(
         string Id,
         string Label,
         string IconKey,
         LaunchpadEntryKind Kind = LaunchpadEntryKind.Page,
-        IReadOnlyList<LaunchpadEntry>? Children = null,
         string? ToolId = null);
 
     private IReadOnlyList<LaunchpadEntry> _launchpadEntries = Array.Empty<LaunchpadEntry>();
-    private string? _launchpadOpenFolderId;
     private bool _launchpadClosing;
     private bool _launchpadWebSuspended;
     private int _launchpadColumns;
-
-    /// <summary>非全屏开始菜单里「工具」下拉框的展开状态与控件引用（菜单重建时保留展开状态）。</summary>
-    private bool _toolsDropdownExpanded;
-    private StackPanel? _toolsDropdownPanel;
-    private IconParkIcon? _toolsDropdownChevron;
+    private string _startMenuFilter = "all";
 
     private static readonly (string Id, string Label, string IconKey, string Hint)[] PageRegistry =
     {
@@ -111,6 +103,14 @@ public partial class MainWindow : NekoWindow
     private readonly PageCacheLru _pageLru = new();
 
     private readonly Dictionary<string, Button> _navButtons = new();
+    private readonly Dictionary<Button, Border> _taskbarIndicators = new();
+    private readonly Dictionary<Button, TextBlock> _taskbarLabels = new();
+    private readonly List<string> _openPages = new() { "home" };
+
+    private string? _taskbarPressId;
+    private Point _taskbarPressStart;
+    private bool _taskbarDragging;
+    private bool _suppressTaskbarClick;
 
     /// <summary>下载环提示文案的上一次取值：-1 保证首次刷新一定写一遍 ToolTip。</summary>
     private int _lastRingCount = -1;
@@ -236,6 +236,8 @@ public partial class MainWindow : NekoWindow
         AddHandler(InputElement.KeyDownEvent, (_, _) => TouchIdleReclaim(), RoutingStrategies.Tunnel, true);
         AddHandler(InputElement.PointerPressedEvent, (_, _) => TouchIdleReclaim(), RoutingStrategies.Tunnel, true);
         AddHandler(InputElement.PointerWheelChangedEvent, (_, _) => TouchIdleReclaim(), RoutingStrategies.Tunnel, true);
+        AddHandler(PointerMovedEvent, OnTaskbarDragPointerMoved, RoutingStrategies.Bubble, true);
+        AddHandler(PointerReleasedEvent, OnTaskbarDragPointerReleased, RoutingStrategies.Bubble, true);
 
         // 最小化 / 收进托盘时挂起装饰动画：窗口不可见时没必要每 16ms 转一次加载圈。
         PropertyChanged += (_, e) =>
@@ -749,14 +751,11 @@ public partial class MainWindow : NekoWindow
 
         StartMenuOverlay.IsVisible = false;
         StartButton.Classes.Set("active", false);
-        ResetToolsDropdown();
-        // 全屏启动台同理：点图标即导航，浮层立刻收起。
+        // 全屏开始菜单同理：点图标即导航，浮层立刻收起。
         HideLaunchpadImmediately();
 
-        foreach (var (id, button) in _navButtons)
-        {
-            button.Classes.Set("active", id == pageId);
-        }
+        if (MarkPageOpened(pageId)) RebuildTaskbar();
+        else UpdateTaskbarButtonStates();
 
         // 正常切页不写日志：只有卡到明显能感知的程度（半秒以上）才留一条，便于定位是哪个页面。
         double elapsedMs = System.Diagnostics.Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
@@ -1261,6 +1260,7 @@ public partial class MainWindow : NekoWindow
             await YieldFrame();
 
             BuildStartMenu();
+            RebuildTaskbar();
             await YieldFrame();
 
             Navigate(_currentPage);
@@ -1288,6 +1288,7 @@ public partial class MainWindow : NekoWindow
         }
 
         BuildStartMenu();
+        UpdateTaskbarButtonStates();
         ApplyStartMenuChrome();
         SyncLaunchState();
         ApplyStartBarPlacement();
@@ -1441,37 +1442,18 @@ public partial class MainWindow : NekoWindow
         }
     }
 
-    /// <summary>解锁调试页后刷新开始菜单入口。</summary>
-    public void RefreshStartMenu() => BuildStartMenu();
+    /// <summary>解锁调试页后同步刷新开始菜单与任务栏入口。</summary>
+    public void RefreshStartMenu()
+    {
+        BuildStartMenu();
+        RebuildTaskbar();
+    }
 
     private void BuildStartMenu()
     {
-        StartMenuPanel.Children.Clear();
+        BuildStartMenuTiles();
 
-        AddMenuHeader();
-        AddDesktopRow();
-
-        AddSectionCaption(L.T("Shell.StartMenu.Pages", "页面"));
-        foreach (var entry in PageRegistry)
-        {
-            if (entry.Id == "debug" && !DebugPageAvailable) continue;
-            AddMenuRow(entry.Id, PageLabel(entry.Id, entry.Label), entry.IconKey);
-        }
-
-        // 工具都作为独立页面：开始菜单里收成一个可展开的下拉框，展开后直接列出全部工具。
-        AddToolsMenuRow(L.T("Shell.Page.Creator", "工具"), "IconCreator");
-
-        foreach (var (pluginPageId, pluginPage) in PluginPages)
-        {
-            AddPluginMenuRow(pluginPageId, pluginPage.Label, pluginPage.Icon);
-        }
-
-        if (LaunchpadFolderBack is not null)
-        {
-            ToolTip.SetTip(LaunchpadFolderBack, L.T("Shell.Launchpad.FolderBack", "返回"));
-        }
-
-        // 全屏启动台开着时同步重建：主题 / 语言 / 插件页面变化都要反映到图标网格里。
+        // 全屏开始菜单开着时同步重建：主题 / 语言 / 插件页面变化都要反映到图标网格里。
         if (LaunchpadOverlay.IsVisible)
         {
             _launchpadEntries = BuildLaunchpadEntries();
@@ -1479,225 +1461,114 @@ public partial class MainWindow : NekoWindow
         }
     }
 
-    /// <summary>菜单顶部标识：应用图标 + 名称 + 版本号。</summary>
-    private void AddMenuHeader()
+    /// <summary>卡片开始菜单与全屏开始菜单共用同一份平铺入口：桌面 + 页面 + 工具 + 插件页面，不塞二级层级。</summary>
+    private static List<LaunchpadEntry> BuildMenuEntries()
     {
-        var iconTile = new Border
+        var entries = new List<LaunchpadEntry>
         {
-            Width = 34,
-            Height = 34,
-            CornerRadius = UiShapes.IconContainer,
-            Background = (IBrush)FindRes("NekoAccentSoftBrush")!,
-            Child = new IconParkIcon
-            {
-                Kind = "IconCube",
-                Width = 18,
-                Height = 18,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
+            new("home", L.T("Shell.StartMenu.Desktop", "桌面"), "IconHome"),
         };
 
-        var version = typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
-        var titles = new StackPanel
+        foreach (var entry in PageRegistry)
         {
-            Spacing = 1,
-            Margin = new Thickness(10, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            Children =
-            {
-                new TextBlock
-                {
-                    Text = L.T("Shell.AppTitle", "Mofumofu Launcher"),
-                    FontSize = 13.5,
-                    FontWeight = FontWeight.SemiBold,
-                    Foreground = (IBrush)FindRes("NekoTextBrush")!,
-                },
-                new TextBlock
-                {
-                    Text = "v" + version,
-                    FontSize = 10.5,
-                    Foreground = (IBrush)FindRes("NekoDimBrush")!,
-                },
-            },
-        };
-
-        var header = new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
-            Margin = new Thickness(4, 0, 4, 8),
-        };
-        header.Children.Add(iconTile);
-        Grid.SetColumn(titles, 1);
-        header.Children.Add(titles);
-        StartMenuPanel.Children.Add(header);
-    }
-
-    private void AddSectionCaption(string text)
-    {
-        StartMenuPanel.Children.Add(new TextBlock
-        {
-            Text = text,
-            FontSize = 10.5,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = (IBrush)FindRes("NekoDimBrush")!,
-            Margin = new Thickness(8, 4, 0, 2),
-        });
-    }
-
-    private void AddDesktopRow()
-    {
-        var muted = ThemeTokens.Brush("NekoMutedBrush");
-        var accent = ThemeTokens.Brush("NekoAccentBrush");
-
-        Border Bar(double width, IBrush brush) => new()
-        {
-            Width = width,
-            Height = 3,
-            CornerRadius = UiShapes.Indicator,
-            Background = brush,
-            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
-        };
-
-        var thumb = new Border
-        {
-            Width = 34,
-            Height = 26,
-            CornerRadius = UiShapes.IconContainer,
-            Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
-            BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(4, 3),
-            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            Child = new StackPanel
-            {
-                Spacing = 3,
-                Children =
-                {
-                    new StackPanel
-                    {
-                        Orientation = Avalonia.Layout.Orientation.Horizontal,
-                        Spacing = 2,
-                        Children = { Bar(14, muted), Bar(8, accent) },
-                    },
-                    new StackPanel
-                    {
-                        Orientation = Avalonia.Layout.Orientation.Horizontal,
-                        Spacing = 2,
-                        Children = { Bar(9, muted), Bar(9, muted) },
-                    },
-                },
-            },
-        };
-
-        var content = new StackPanel
-        {
-            Orientation = Avalonia.Layout.Orientation.Horizontal,
-            Spacing = 10,
-            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            Children =
-            {
-                thumb,
-                new StackPanel
-                {
-                    Spacing = 1,
-                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                    Children =
-                    {
-                        new TextBlock
-                        {
-                            Text = L.T("Shell.StartMenu.Desktop", "桌面"),
-                            FontSize = 13,
-                            FontWeight = FontWeight.SemiBold,
-                            Foreground = (IBrush)FindRes("NekoTextBrush")!,
-                        },
-                    },
-                },
-            },
-        };
-
-        var button = new Button { Classes = { "neko-row", "featured" }, Content = content };
-        button.Click += (_, _) => Navigate("home");
-        AttachTaskbarToggleMenu(button, "home");
-        StartMenuPanel.Children.Add(button);
-    }
-
-    /// <summary>
-    /// 普通开始菜单里的「工具」下拉框：点击主行展开 / 收起工具列表，
-    /// 每个工具都是一个独立页面，可直接打开，也可从右键菜单挂到 / 移出任务栏。
-    /// 工具由插件动态注册时由 <see cref="OnCreatorToolCatalogChanged"/> 重建。
-    /// </summary>
-    private void AddToolsMenuRow(string label, string iconKey)
-    {
-        var rowContent = BuildMenuRowContent(label, iconKey);
-        var chevron = new IconParkIcon
-        {
-            Kind = "IconChevronDown",
-            Width = 12,
-            Height = 12,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Center,
-            RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
-            RenderTransform = new RotateTransform(_toolsDropdownExpanded ? 180 : 0),
-        };
-        var rowGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        rowGrid.Children.Add(rowContent);
-        Grid.SetColumn(chevron, 1);
-        rowGrid.Children.Add(chevron);
-
-        var header = new Button { Classes = { "neko-row" }, Content = rowGrid };
-
-        var panel = new StackPanel
-        {
-            Margin = new Thickness(36, 2, 0, 2),
-            Spacing = 2,
-            IsVisible = _toolsDropdownExpanded,
-        };
-
-        foreach (Mofumofu.Launcher.Models.CreatorTool tool in CreatorToolCatalog.Tools)
-        {
-            string toolId = tool.Id;
-            string toolPageId = ToolPages.PageId(toolId);
-            var toolRow = new Button
-            {
-                Classes = { "neko-row" },
-                Content = BuildMenuRowContent(ToolTitle(tool), new IconParkIcon { Kind = tool.IconKey }),
-            };
-            ToolTip.SetTip(toolRow, ToolDescription(tool));
-            AttachTaskbarToggleMenu(toolRow, toolPageId);
-            toolRow.Click += (_, _) =>
-            {
-                ResetToolsDropdown();
-                Navigate(toolPageId);
-            };
-            panel.Children.Add(toolRow);
+            if (entry.Id == "debug" && !DebugPageAvailable) continue;
+            entries.Add(new LaunchpadEntry(entry.Id, PageLabel(entry.Id, entry.Label), entry.IconKey));
         }
 
-        _toolsDropdownPanel = panel;
-        _toolsDropdownChevron = chevron;
-        header.Click += (_, _) =>
+        foreach (var tool in CreatorToolCatalog.Tools)
         {
-            _toolsDropdownExpanded = !_toolsDropdownExpanded;
-            ApplyToolsDropdownState();
-        };
+            entries.Add(new LaunchpadEntry(
+                ToolPages.PageId(tool.Id), ToolTitle(tool), tool.IconKey,
+                LaunchpadEntryKind.Tool, tool.Id));
+        }
 
-        StartMenuPanel.Children.Add(header);
-        StartMenuPanel.Children.Add(panel);
+        foreach (var (pluginPageId, pluginPage) in PluginPages)
+        {
+            entries.Add(new LaunchpadEntry(
+                pluginPageId, pluginPage.Label, "IconPlugin",
+                pluginPage.IsTool ? LaunchpadEntryKind.Tool : LaunchpadEntryKind.Page,
+                pluginPage.IsTool ? pluginPageId : null));
+        }
+
+        return entries;
     }
 
-    private void ApplyToolsDropdownState()
+    private static bool MatchesMenuEntry(LaunchpadEntry entry, string query)
     {
-        if (_toolsDropdownPanel is not null) _toolsDropdownPanel.IsVisible = _toolsDropdownExpanded;
-        if (_toolsDropdownChevron?.RenderTransform is RotateTransform rotate)
-            rotate.Angle = _toolsDropdownExpanded ? 180 : 0;
+        if (query.Length == 0) return true;
+        if (entry.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || entry.Id.Contains(query, StringComparison.OrdinalIgnoreCase)) return true;
+        return entry.ToolId is { Length: > 0 } toolId
+               && CreatorToolCatalog.Find(toolId) is { } tool
+               && ToolDescription(tool).Contains(query, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void ResetToolsDropdown()
+    private void BuildStartMenuTiles()
     {
-        if (!_toolsDropdownExpanded) return;
-        _toolsDropdownExpanded = false;
-        ApplyToolsDropdownState();
+        if (StartMenuPanel is null) return;
+        string query = StartMenuSearch?.Text?.Trim() ?? string.Empty;
+        var visible = BuildMenuEntries()
+            .Where(entry => _startMenuFilter switch
+            {
+                "page" => entry.Kind == LaunchpadEntryKind.Page,
+                "tool" => entry.Kind == LaunchpadEntryKind.Tool,
+                _ => true,
+            })
+            .Where(entry => MatchesMenuEntry(entry, query))
+            .ToList();
+
+        StartMenuPanel.Children.Clear();
+        foreach (var entry in visible)
+        {
+            StartMenuPanel.Children.Add(BuildStartTile(entry, 135, 100, 28, 12));
+        }
+
+        StartMenuFilterAll?.Classes.Set("active", _startMenuFilter == "all");
+        StartMenuFilterPages?.Classes.Set("active", _startMenuFilter == "page");
+        StartMenuFilterTools?.Classes.Set("active", _startMenuFilter == "tool");
+        if (StartMenuEmpty is not null) StartMenuEmpty.IsVisible = visible.Count == 0;
     }
+
+    private void OnStartMenuSearchChanged(object? sender, TextChangedEventArgs e) => BuildStartMenuTiles();
+
+    private void OnStartMenuFilterClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tag }) return;
+        _startMenuFilter = tag is "page" or "tool" ? tag : "all";
+        BuildStartMenuTiles();
+        if (UiAnimations.Enabled) UiAnimations.Stagger(StartMenuPanel.Children, 12, 200, 8);
+    }
+
+    private void OnMenuSearchKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            if (LaunchpadOverlay.IsVisible) _ = CloseLaunchpadAsync();
+            else if (StartMenuOverlay.IsVisible) _ = CloseStartMenuAsync();
+            else return;
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key != Key.Enter) return;
+        string query = (sender as TextBox)?.Text?.Trim() ?? string.Empty;
+        bool launchpad = ReferenceEquals(sender, LaunchpadSearch);
+        string category = launchpad ? "all" : _startMenuFilter;
+        var first = BuildMenuEntries()
+            .Where(entry => category switch
+            {
+                "page" => entry.Kind == LaunchpadEntryKind.Page,
+                "tool" => entry.Kind == LaunchpadEntryKind.Tool,
+                _ => true,
+            })
+            .FirstOrDefault(entry => MatchesMenuEntry(entry, query));
+        if (first is null) return;
+
+        e.Handled = true;
+        Navigate(first.Id);
+    }
+
+
 
     private void OnCreatorToolCatalogChanged()
     {
@@ -1715,64 +1586,98 @@ public partial class MainWindow : NekoWindow
         {
             if (staleIds.Any(id => string.Equals(id, _currentPage, StringComparison.Ordinal)))
                 Navigate("home");
-            foreach (string staleId in staleIds) ReleasePage(staleId);
+            foreach (string staleId in staleIds)
+            {
+                _openPages.Remove(staleId);
+                ReleasePage(staleId);
+            }
         }
 
         if (StartMenuOverlay.IsVisible || LaunchpadOverlay.IsVisible) BuildStartMenu();
         RebuildTaskbar();
     }
 
-    private void AddMenuRow(string id, string label, string iconKey)
+    private Button BuildStartTile(LaunchpadEntry entry, double width, double height, double iconSize, double fontSize)
     {
-        var button = new Button
+        var label = new TextBlock
         {
-            Classes = { "neko-row" },
-            Content = BuildMenuRowContent(label, iconKey),
+            Text = entry.Label,
+            FontSize = fontSize,
+            MaxWidth = width - 16,
+            TextAlignment = TextAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
         };
-
-        button.Click += (_, _) => Navigate(id);
-
-        AttachTaskbarToggleMenu(button, id);
-        StartMenuPanel.Children.Add(button);
-    }
-
-    private Control BuildMenuRowContent(string label, string iconKey) =>
-        BuildMenuRowContent(label, new IconParkIcon { Kind = iconKey });
-
-    /// <summary>菜单行内容：图标放在小圆角底托里，文字跟随主题色。</summary>
-    private Control BuildMenuRowContent(string label, Control icon)
-    {
-        icon.Width = 14;
-        icon.Height = 14;
-        icon.HorizontalAlignment = HorizontalAlignment.Center;
-        icon.VerticalAlignment = VerticalAlignment.Center;
-
-        var tile = new Border
+        var content = new StackPanel
         {
-            Width = 26,
-            Height = 26,
-            CornerRadius = UiShapes.IconContainer,
-            Background = (IBrush)FindRes("NekoFieldSoftBrush")!,
-            Child = icon,
-        };
-
-        return new StackPanel
-        {
-            Orientation = Avalonia.Layout.Orientation.Horizontal,
-            Spacing = 10,
-            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            Spacing = 8,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
             Children =
             {
-                tile,
-                new TextBlock
+                new IconParkIcon
                 {
-                    Text = label,
-                    FontSize = 13,
-                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                    Foreground = (IBrush)FindRes("NekoTextBrush")!,
+                    Kind = entry.IconKey,
+                    Width = iconSize,
+                    Height = iconSize,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
                 },
+                label,
             },
         };
+
+        var tile = new Button
+        {
+            Classes = { "start-tile" },
+            Tag = entry.Id,
+            Width = width,
+            Height = height,
+            Margin = new Thickness(4),
+            Content = content,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        ToolTip.SetTip(tile, entry.Kind == LaunchpadEntryKind.Tool
+            && entry.ToolId is { } toolId
+            && CreatorToolCatalog.Find(toolId) is { } tool
+                ? ToolDescription(tool)
+                : entry.Label);
+        AttachTaskbarToggleMenu(tile, entry.Id);
+        tile.Click += (_, _) => Navigate(entry.Id);
+        return tile;
+    }
+
+    private bool MarkPageOpened(string id)
+    {
+        if (TaskbarIconKey(id) is null || _openPages.Contains(id)) return false;
+        _openPages.Add(id);
+        return true;
+    }
+
+    private List<string> ComputeTaskbarOrder()
+    {
+        var pinned = (LocalSettings.Current.TaskbarPages ?? new List<string>())
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.Ordinal)
+            .Where(id => TaskbarIconKey(id) is not null)
+            .ToList();
+        var desired = new HashSet<string>(pinned.Concat(_openPages), StringComparer.Ordinal);
+        desired.RemoveWhere(id => TaskbarIconKey(id) is null);
+
+        var result = new List<string>();
+        var added = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string id in LocalSettings.Current.TaskbarOrder ?? new List<string>())
+        {
+            if (desired.Contains(id) && added.Add(id)) result.Add(id);
+        }
+
+        foreach (string id in pinned.Concat(_openPages))
+        {
+            if (desired.Contains(id) && added.Add(id)) result.Add(id);
+        }
+
+        return result;
     }
 
     private void RebuildTaskbar()
@@ -1781,40 +1686,260 @@ public partial class MainWindow : NekoWindow
 
         TaskbarNavPanel.Children.Clear();
         _navButtons.Clear();
+        _taskbarIndicators.Clear();
+        _taskbarLabels.Clear();
 
-        foreach (var id in LocalSettings.Current.TaskbarPages.ToList())
+        foreach (string id in ComputeTaskbarOrder())
         {
-            if (id == "debug" && !DebugPageAvailable) continue;
-            var iconKey = TaskbarIconKey(id);
-            if (iconKey is null) continue;
+            string iconKey = TaskbarIconKey(id)!;
+            // 不单独写死 label.Foreground：TextBlock 沿视觉树继承 Button.Foreground（DynamicResource），
+            // 与按钮内图标同色，并在切换深 / 浅主题时自动更新。
+            var label = new TextBlock
+            {
+                Text = TaskbarLabel(id),
+                FontSize = 12,
+                MaxWidth = 96,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            var content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 7,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Children =
+                {
+                    new IconParkIcon
+                    {
+                        Kind = iconKey,
+                        Width = 16,
+                        Height = 16,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    },
+                    label,
+                },
+            };
+            var indicator = new Border
+            {
+                Height = 3,
+                Width = 8,
+                CornerRadius = new CornerRadius(1.5),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 3, 0, 0),
+            };
+            var grid = new Grid
+            {
+                RowDefinitions = new RowDefinitions("*,Auto"),
+                Margin = new Thickness(0, 1, 0, 2),
+                Children = { content, indicator },
+            };
+            Grid.SetRow(indicator, 1);
 
             var button = new Button
             {
-                Classes = { "nav" },
-                Content = new IconParkIcon
-                {
-                    Kind = iconKey,
-                    Width = 18,
-                    Height = 18,
-                },
+                Classes = { "nav", "taskbar-item" },
+                Tag = id,
+                Content = grid,
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
             };
-            ToolTip.SetTip(button, TaskbarLabel(id));
-            button.Click += (_, _) => Navigate(id);
+            string capturedId = id;
+            button.Click += (_, _) =>
+            {
+                if (_suppressTaskbarClick) return;
+                Navigate(capturedId);
+            };
+            button.AddHandler(PointerPressedEvent, (_, e) => OnTaskbarItemPointerPressed(capturedId, e),
+                RoutingStrategies.Tunnel, true);
             button.ContextMenu = BuildTaskbarMenu(id);
 
             TaskbarNavPanel.Children.Add(button);
             _navButtons[id] = button;
+            _taskbarIndicators[button] = indicator;
+            _taskbarLabels[button] = label;
         }
 
+        UpdateTaskbarButtonStates();
+        ApplyTaskbarDensity();
+    }
+
+    private void UpdateTaskbarButtonStates()
+    {
         foreach (var (id, button) in _navButtons)
         {
-            button.Classes.Set("active", id == _currentPage);
+            bool open = _openPages.Contains(id);
+            bool active = id == _currentPage;
+            bool pinned = LocalSettings.Current.TaskbarPages.Contains(id);
+            button.Classes.Set("active", active);
+            button.Classes.Set("open", open);
+            button.Classes.Set("pinned", pinned);
+
+            if (_taskbarIndicators.TryGetValue(button, out var indicator))
+            {
+                indicator.IsVisible = open;
+                indicator.Width = active ? 22 : 8;
+                indicator.Background = ThemeTokens.Brush(active ? "NekoAccentBrush" : "NekoMutedBrush");
+            }
+            if (_taskbarLabels.TryGetValue(button, out var label))
+            {
+                label.FontWeight = active ? FontWeight.SemiBold : FontWeight.Normal;
+            }
+        }
+    }
+
+    private void ApplyTaskbarDensity()
+    {
+        bool compact = _startBarIconsOnly;
+        foreach (var (id, button) in _navButtons)
+        {
+            button.MinWidth = compact ? 44 : 64;
+            button.Width = compact ? 44 : double.NaN;
+            button.Height = 44;
+            button.Padding = compact ? new Thickness(0) : new Thickness(10, 0);
+            if (_taskbarLabels.TryGetValue(button, out var label)) label.IsVisible = !compact;
+            ToolTip.SetTip(button, compact ? TaskbarLabel(id) : null);
         }
 
+        if (StartButtonText is not null)
+        {
+            StartButtonText.IsVisible = !compact;
+            StartButton.MinWidth = 44;
+            StartButton.Width = compact ? 44 : 88;
+            StartButton.Padding = compact ? new Thickness(0) : new Thickness(10, 0);
+        }
+    }
+
+    private void OnTaskbarItemPointerPressed(string id, PointerPressedEventArgs e)
+    {
+        PointerUpdateKind kind = e.GetCurrentPoint(this).Properties.PointerUpdateKind;
+        if (kind == PointerUpdateKind.MiddleButtonPressed)
+        {
+            e.Handled = true;
+            CloseTaskbarPage(id);
+            return;
+        }
+
+        if (kind != PointerUpdateKind.LeftButtonPressed) return;
+        _taskbarPressId = id;
+        _taskbarPressStart = e.GetPosition(TaskbarNavPanel);
+        _taskbarDragging = false;
+    }
+
+    private void OnTaskbarDragPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_taskbarPressId is null) return;
+        Point position = e.GetPosition(TaskbarNavPanel);
+        if (!_taskbarDragging)
+        {
+            if (Math.Abs(position.X - _taskbarPressStart.X) < 7
+                && Math.Abs(position.Y - _taskbarPressStart.Y) < 7) return;
+            _taskbarDragging = true;
+        }
+
+        bool vertical = TaskbarNavPanel.Orientation == Orientation.Vertical;
+        foreach (Button target in TaskbarNavPanel.Children.OfType<Button>().ToList())
+        {
+            if (target.Tag is not string targetId || targetId == _taskbarPressId) continue;
+            if (target.TranslatePoint(new Point(0, 0), TaskbarNavPanel) is not { } origin) continue;
+            var rect = new Rect(origin, target.Bounds.Size);
+            if (!rect.Contains(position)) continue;
+
+            bool after = vertical
+                ? position.Y > origin.Y + target.Bounds.Height / 2
+                : position.X > origin.X + target.Bounds.Width / 2;
+            ReorderTaskbarItemLive(_taskbarPressId, target, after);
+            break;
+        }
+    }
+
+    private void OnTaskbarDragPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_taskbarPressId is null) return;
+        if (_taskbarDragging)
+        {
+            _suppressTaskbarClick = true;
+            Dispatcher.UIThread.Post(() => _suppressTaskbarClick = false, DispatcherPriority.Input);
+        }
+        _taskbarPressId = null;
+        _taskbarDragging = false;
+    }
+
+    private void ReorderTaskbarItemLive(string sourceId, Button targetButton, bool afterTarget)
+    {
+        var order = ComputeTaskbarOrder();
+        int sourceIndex = order.IndexOf(sourceId);
+        if (sourceIndex < 0 || string.Equals(sourceId, targetButton.Tag as string, StringComparison.Ordinal)) return;
+
+        order.RemoveAt(sourceIndex);
+        int targetIndex = order.IndexOf((string)targetButton.Tag!);
+        if (targetIndex < 0) return;
+        int insertIndex = Math.Clamp(targetIndex + (afterTarget ? 1 : 0), 0, order.Count);
+        order.Insert(insertIndex, sourceId);
+        CommitTaskbarOrder(order);
+
+        if (_navButtons.TryGetValue(sourceId, out Button? sourceButton) &&
+            TaskbarNavPanel.Children.Contains(sourceButton))
+        {
+            TaskbarNavPanel.Children.Remove(sourceButton);
+            TaskbarNavPanel.Children.Insert(Math.Min(insertIndex, TaskbarNavPanel.Children.Count), sourceButton);
+        }
+    }
+
+    internal void MoveTaskbarPage(string id, int delta)
+    {
+        var order = ComputeTaskbarOrder();
+        int oldIndex = order.IndexOf(id);
+        if (oldIndex < 0) return;
+        int newIndex = Math.Clamp(oldIndex + delta, 0, order.Count - 1);
+        if (newIndex == oldIndex) return;
+
+        order.RemoveAt(oldIndex);
+        order.Insert(newIndex, id);
+        CommitTaskbarOrder(order);
+        RebuildTaskbar();
+    }
+
+    private void CommitTaskbarOrder(List<string> order)
+    {
+        LocalSettings settings = LocalSettings.Current;
+        settings.TaskbarOrder ??= new List<string>();
+        settings.TaskbarOrder.Clear();
+        settings.TaskbarOrder.AddRange(order);
+
+        // 同步固定列表自身的相对顺序；尚未注册完成的插件固定项保留在末尾，不提前丢弃。
+        var oldPinned = settings.TaskbarPages ?? new List<string>();
+        var pinnedSet = new HashSet<string>(oldPinned, StringComparer.Ordinal);
+        var pinnedOrdered = order.Where(pinnedSet.Contains).ToList();
+        foreach (string id in oldPinned)
+        {
+            if (!pinnedOrdered.Contains(id)) pinnedOrdered.Add(id);
+        }
+        settings.TaskbarPages = pinnedOrdered;
+        LocalSettings.Save();
+    }
+
+    internal void CloseTaskbarPage(string id)
+    {
+        // 桌面相当于 Windows 桌面本身：常驻开启，不允许关到无页面状态。
+        if (id == "home") return;
+
+        _openPages.RemoveAll(page => page == id);
+        LocalSettings.Current.TaskbarOrder?.RemoveAll(page => page == id);
+        bool wasCurrent = string.Equals(_currentPage, id, StringComparison.Ordinal);
+        ReleasePage(id);
+        if (wasCurrent)
+        {
+            string next = _openPages.LastOrDefault(page => page != id) ?? "home";
+            Navigate(next);
+        }
+        RebuildTaskbar();
+        LocalSettings.Save();
     }
 
     private static string? TaskbarIconKey(string id)
     {
+        if (id == "debug" && !DebugPageAvailable) return null;
         if (id == "home") return "IconHome";
         if (ToolPages.ToolIdOf(id) is { } toolId) return CreatorToolCatalog.Find(toolId)?.IconKey;
         if (PluginPages.ContainsKey(id)) return "IconPlugin";
@@ -1956,7 +2081,11 @@ public partial class MainWindow : NekoWindow
             // 正在显示被撤销的插件页时先离开它，再释放缓存与视觉树，避免停在空宿主上。
             if (staleIds.Any(id => string.Equals(id, _currentPage, StringComparison.Ordinal)))
                 Navigate("home");
-            foreach (string staleId in staleIds) ReleasePage(staleId);
+            foreach (string staleId in staleIds)
+            {
+                _openPages.Remove(staleId);
+                ReleasePage(staleId);
+            }
         }
 
         BuildStartMenu();
@@ -1990,21 +2119,34 @@ public partial class MainWindow : NekoWindow
         Services.Wallpaper.WallpaperService.Instance.Refresh();
     }
 
-    private void AddPluginMenuRow(string id, string label, Control icon)
-    {
-        var button = new Button { Classes = { "neko-row" }, Content = BuildMenuRowContent(label, icon) };
-        button.Click += (_, _) => Navigate(id);
-        AttachTaskbarToggleMenu(button, id);
-        StartMenuPanel.Children.Add(button);
-    }
-
     private ContextMenu BuildTaskbarMenu(string id)
     {
-        var item = new MenuItem { Header = L.T("Shell.Taskbar.Remove", "从任务栏移除") };
-        item.Click += (_, _) => SetTaskbarPage(id, false);
+        var closeItem = new MenuItem { Header = L.T("Shell.Taskbar.Close", "关闭页面") };
+        closeItem.Click += (_, _) => CloseTaskbarPage(id);
 
-        var menu = new ContextMenu();
-        menu.Items.Add(item);
+        var pinItem = new MenuItem();
+        pinItem.Click += (_, _) =>
+            SetTaskbarPage(id, !LocalSettings.Current.TaskbarPages.Contains(id));
+
+        var earlier = new MenuItem { Header = L.T("Shell.Taskbar.MoveEarlier", "前移") };
+        earlier.Click += (_, _) => MoveTaskbarPage(id, -1);
+        var later = new MenuItem { Header = L.T("Shell.Taskbar.MoveLater", "后移") };
+        later.Click += (_, _) => MoveTaskbarPage(id, 1);
+
+        var menu = new ContextMenu { ItemsSource = new object[] { closeItem, pinItem, earlier, later } };
+        menu.Opening += (_, _) =>
+        {
+            bool pinned = LocalSettings.Current.TaskbarPages.Contains(id);
+            pinItem.Header = pinned
+                ? L.T("Shell.Taskbar.Remove", "从任务栏取消固定")
+                : L.T("Shell.Taskbar.Add", "固定到任务栏");
+            closeItem.IsVisible = id != "home" && _openPages.Contains(id);
+
+            var order = ComputeTaskbarOrder();
+            int index = order.IndexOf(id);
+            earlier.IsEnabled = index > 0;
+            later.IsEnabled = index >= 0 && index < order.Count - 1;
+        };
         return menu;
     }
 
@@ -2017,8 +2159,8 @@ public partial class MainWindow : NekoWindow
         menu.Opening += (_, _) =>
         {
             toggle.Header = LocalSettings.Current.TaskbarPages.Contains(id)
-                ? L.T("Shell.Taskbar.Remove", "从任务栏移除")
-                : L.T("Shell.Taskbar.Add", "添加到任务栏");
+                ? L.T("Shell.Taskbar.Remove", "从任务栏取消固定")
+                : L.T("Shell.Taskbar.Add", "固定到任务栏");
         };
         toggle.Click += (_, _) =>
             SetTaskbarPage(id, !LocalSettings.Current.TaskbarPages.Contains(id));
@@ -2028,25 +2170,15 @@ public partial class MainWindow : NekoWindow
 
     private void SetTaskbarPage(string id, bool visible)
     {
-        var pages = LocalSettings.Current.TaskbarPages;
-
-        if (visible)
+        var pages = LocalSettings.Current.TaskbarPages ??= new List<string>();
+        for (int i = pages.Count - 1; i >= 0; i--)
         {
-            if (!pages.Contains(id)) pages.Add(id);
+            if (string.Equals(pages[i], id, StringComparison.Ordinal)) pages.RemoveAt(i);
         }
-        else
-        {
-            pages.RemoveAll(page => page == id);
-        }
+        if (visible) pages.Add(id);
 
-        LocalSettings.Save();
+        CommitTaskbarOrder(ComputeTaskbarOrder());
         RebuildTaskbar();
-        if (StartMenuOverlay.IsVisible) BuildStartMenu();
-
-        var label = TaskbarLabel(id);
-        Shell.Toast(visible
-            ? L.T("Shell.Taskbar.Added", "已添加「{0}」到任务栏", label)
-            : L.T("Shell.Taskbar.Removed", "已从任务栏移除「{0}」", label));
     }
 
     /// <summary>Shell.ToolRequested：打开对应工具的独立页面。</summary>
@@ -2718,6 +2850,13 @@ public partial class MainWindow : NekoWindow
         StartBarPrimary.Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
         StartBarSecondary.Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
         TaskbarNavPanel.Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
+        if (TaskbarNavScroll is not null)
+        {
+            TaskbarNavScroll.HorizontalScrollBarVisibility = vertical
+                ? ScrollBarVisibility.Disabled
+                : ScrollBarVisibility.Hidden;
+            TaskbarNavScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+        }
         StartBarSeparator.Width = vertical ? 24 : 1;
         StartBarSeparator.Height = vertical ? 1 : 24;
         StartBarSeparator.Margin = vertical ? new Thickness(0, 8) : new Thickness(8, 0);
@@ -2793,6 +2932,15 @@ public partial class MainWindow : NekoWindow
     private void SyncStartBarViewportHeight()
     {
         if (StartBarLayout is null || StartBarScroll is null) return;
+        if (TaskbarNavScroll is not null && StartBarSecondary is not null && TaskbarNavPanel is not null)
+        {
+            bool verticalNav = TaskbarNavPanel.Orientation == Orientation.Vertical;
+            double barWidth = StartBar.Bounds.Width > 1 ? StartBar.Bounds.Width : StartBarScroll.Bounds.Width;
+            TaskbarNavScroll.MaxWidth = verticalNav || barWidth <= 1
+                ? double.PositiveInfinity
+                : Math.Max(160, barWidth - StartBarSecondary.DesiredSize.Width - 200);
+        }
+
         // 岛式的面板高度随内容，不撑满槽位。
         StartBarLayout.MinHeight = _startBarCompact && !_startBarIsland
             ? Math.Max(0, StartBarScroll.Viewport.Height)
@@ -2834,6 +2982,7 @@ public partial class MainWindow : NekoWindow
         LaunchText.IsVisible = !icons;
         LaunchCancelHint.IsVisible = !icons && LaunchController.Shared.State == LaunchUiState.Launching;
         ToolTip.SetTip(LaunchButton, icons ? LaunchText.Text : null);
+        ApplyTaskbarDensity();
     }
 
     /// <summary>
@@ -2971,7 +3120,7 @@ public partial class MainWindow : NekoWindow
         const double edge = 8;
         const double topGap = 10;
 
-        double cardWidth = StartMenuCard.Width > 0 ? StartMenuCard.Width : 380;
+        double cardWidth = StartMenuCard.Width > 0 ? StartMenuCard.Width : 600;
         // 浮层平时是隐藏的、没有布局尺寸：用内容根 RootPanel 量，它和浮层同一坐标系且始终已布局。
         double availableWidth = RootPanel.Bounds.Width;
         double left = StartButton.TranslatePoint(new Point(0, 0), RootPanel)?.X ?? edge;
@@ -3010,7 +3159,7 @@ public partial class MainWindow : NekoWindow
         const double edge = 8;
         const double gap = 10;
 
-        double cardWidth = StartMenuCard.Width > 0 ? StartMenuCard.Width : 380;
+        double cardWidth = StartMenuCard.Width > 0 ? StartMenuCard.Width : 600;
         double rootWidth = RootPanel.Bounds.Width;
         double rootHeight = RootPanel.Bounds.Height;
 
@@ -3033,10 +3182,10 @@ public partial class MainWindow : NekoWindow
                     new Thickness(Clamp(button.X, edge, rootWidth - cardWidth - edge), bar.Y + barHeight + gap, 0, 0),
                     new RelativePoint(0, 0, RelativeUnit.Relative)),
                 "left" => (HorizontalAlignment.Left, VerticalAlignment.Top,
-                    new Thickness(bar.X + barWidth + gap, Clamp(button.Y, edge, rootHeight - 260), 0, 0),
+                    new Thickness(bar.X + barWidth + gap, Clamp(button.Y, edge, Math.Max(edge, rootHeight - 560)), 0, 0),
                     new RelativePoint(0, 0, RelativeUnit.Relative)),
                 "right" => (HorizontalAlignment.Right, VerticalAlignment.Top,
-                    new Thickness(0, Clamp(button.Y, edge, rootHeight - 260), rootWidth - bar.X + gap, 0),
+                    new Thickness(0, Clamp(button.Y, edge, Math.Max(edge, rootHeight - 560)), rootWidth - bar.X + gap, 0),
                     new RelativePoint(1, 0, RelativeUnit.Relative)),
                 _ => (HorizontalAlignment.Left, VerticalAlignment.Bottom,
                     new Thickness(Clamp(button.X, edge, rootWidth - cardWidth - edge), 0, 0, rootHeight - bar.Y + gap),
@@ -3704,6 +3853,8 @@ public partial class MainWindow : NekoWindow
         UiAnimations.Reset(StartMenuCard);
         UiAnimations.Reset(StartMenuScrim);
         UiAnimations.Reset(StartMenuAura);
+        if (StartMenuSearch.Text?.Length > 0) StartMenuSearch.Text = string.Empty;
+        BuildStartMenuTiles();
         StartMenuOverlay.IsVisible = true;
         // 展开前按当前布局再算一次锚点：二合一与岛式的菜单都跟着按钮走。
         ReanchorStartMenu();
@@ -3713,12 +3864,10 @@ public partial class MainWindow : NekoWindow
         ApplyStartMenuAura();
         StartButton.Classes.Set("active", true);
 
-        // 卡片：弹簧过冲从左下角弹起；遮罩同步淡入；辉光先亮后落；
-        // 菜单项从左往右错峰滑入，整体像"展开"而不是"出现"。
-        UiAnimations.PopInSpring(StartMenuCard, 0.78, 30, 460);
-        UiAnimations.FadeIn(StartMenuScrim, 220);
-        UiAnimations.GlowIn(StartMenuAura, 0.42, 640);
-        UiAnimations.StaggerFromLeft(StartMenuPanel.Children, 28, 320, -26);
+        // 卡片平铺网格直接铺开：不再走垂直列表的左右滑入。
+        UiAnimations.PopInSpring(StartMenuCard, 0.88, 22, 360);
+        UiAnimations.FadeIn(StartMenuScrim, 200);
+        UiAnimations.Stagger(StartMenuPanel.Children, 12, 240, 10);
         UpdateStartBarVisibility();
     }
 
@@ -3760,7 +3909,6 @@ public partial class MainWindow : NekoWindow
 
         StartMenuOverlay.IsVisible = false;
         StartButton.Classes.Set("active", false);
-        ResetToolsDropdown();
         UiAnimations.Reset(StartMenuCard);
         UiAnimations.Reset(StartMenuScrim);
         UiAnimations.Reset(StartMenuAura);
@@ -3797,10 +3945,7 @@ public partial class MainWindow : NekoWindow
     // ---------- 全屏开始菜单（Launchpad） ----------
 
     /// <summary>图标格子的宽度：决定一行能放下几个入口。</summary>
-    private const double LaunchpadCellWidth = 132;
-
-    /// <summary>图标底托边长：比卡片菜单的行图标大一倍，接近启动台的观感。</summary>
-    private const double LaunchpadIconBox = 76;
+    private const double LaunchpadCellWidth = 144;
 
     private void OpenLaunchpad()
     {
@@ -3808,8 +3953,6 @@ public partial class MainWindow : NekoWindow
 
         _launchpadEntries = BuildLaunchpadEntries();
         _launchpadColumns = 0;
-        _launchpadOpenFolderId = null;
-        if (LaunchpadFolderHeader is not null) LaunchpadFolderHeader.IsVisible = false;
         LaunchpadSearch.Text = string.Empty;
         LayoutLaunchpad();
 
@@ -3837,8 +3980,6 @@ public partial class MainWindow : NekoWindow
 
         LaunchpadOverlay.IsVisible = false;
         StartButton.Classes.Set("active", false);
-        _launchpadOpenFolderId = null;
-        if (LaunchpadFolderHeader is not null) LaunchpadFolderHeader.IsVisible = false;
         SetLaunchpadBackdrop(false);
         HideLaunchpadBackdrop();
         UiAnimations.Reset(LaunchpadContent);
@@ -3855,8 +3996,6 @@ public partial class MainWindow : NekoWindow
         if (!LaunchpadOverlay.IsVisible) return;
 
         LaunchpadOverlay.IsVisible = false;
-        _launchpadOpenFolderId = null;
-        if (LaunchpadFolderHeader is not null) LaunchpadFolderHeader.IsVisible = false;
         SetLaunchpadBackdrop(false);
         HideLaunchpadBackdrop();
         UiAnimations.Reset(LaunchpadContent);
@@ -3951,47 +4090,8 @@ public partial class MainWindow : NekoWindow
         LayoutLaunchpad();
     }
 
-    /// <summary>
-    /// 启动台入口与卡片菜单保持一致：桌面 + 各页面 + 插件页面；
-    /// 「工具」页在启动台里表现为一个工具文件夹，里面放着全部可用工具。
-    /// </summary>
-    private static List<LaunchpadEntry> BuildLaunchpadEntries()
-    {
-        var entries = new List<LaunchpadEntry>
-        {
-            new("home", L.T("Shell.StartMenu.Desktop", "桌面"), "IconHome"),
-        };
-
-        foreach (var entry in PageRegistry)
-        {
-            if (entry.Id == "debug" && !DebugPageAvailable) continue;
-            entries.Add(new LaunchpadEntry(entry.Id, PageLabel(entry.Id, entry.Label), entry.IconKey));
-        }
-
-        entries.Add(BuildToolsFolderEntry(L.T("Shell.Page.Creator", "工具"), "IconCreator"));
-
-        // 插件页面只有一份图标控件实例，卡片菜单与启动台不能共用：这里统一用插件图标。
-        foreach (var (pluginPageId, pluginPage) in PluginPages)
-        {
-            entries.Add(new LaunchpadEntry(pluginPageId, pluginPage.Label, "IconPlugin"));
-        }
-
-        return entries;
-    }
-
-    private static LaunchpadEntry BuildToolsFolderEntry(string label, string iconKey)
-    {
-        var children = CreatorToolCatalog.Tools
-            .Select(tool => new LaunchpadEntry(
-                "tool:" + tool.Id,
-                ToolTitle(tool),
-                tool.IconKey,
-                LaunchpadEntryKind.Tool,
-                null,
-                tool.Id))
-            .ToList();
-        return new LaunchpadEntry("creator", label, iconKey, LaunchpadEntryKind.ToolFolder, children);
-    }
+    /// <summary>全屏开始菜单与卡片开始菜单完全同源：所有页面与工具平铺展示，不设工具文件夹。</summary>
+    private static List<LaunchpadEntry> BuildLaunchpadEntries() => BuildMenuEntries();
 
     /// <summary>工具标题：目录里写的是中文兜底，界面按当前语言读取 Creator.Tool.&lt;id&gt;.Title。</summary>
     private static string ToolTitle(Mofumofu.Launcher.Models.CreatorTool tool) =>
@@ -4002,9 +4102,7 @@ public partial class MainWindow : NekoWindow
         L.T($"Creator.Tool.{tool.Id}.Desc", tool.Description);
 
     private static bool MatchesLaunchpad(LaunchpadEntry entry, string query) =>
-        query.Length == 0
-        || entry.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
-        || entry.Id.Contains(query, StringComparison.OrdinalIgnoreCase);
+        MatchesMenuEntry(entry, query);
 
     private int ResolveLaunchpadColumns()
     {
@@ -4017,53 +4115,16 @@ public partial class MainWindow : NekoWindow
         return Math.Clamp((int)Math.Floor((width - 48) / LaunchpadCellWidth), 3, 9);
     }
 
-    /// <summary>按当前窗口宽度、搜索词与已打开的工具文件夹重排图标网格。</summary>
+    /// <summary>按当前窗口宽度与搜索词平铺图标网格；页面与工具都在一级网格直接打开。</summary>
     private void LayoutLaunchpad(bool animate = false)
     {
         if (LaunchpadHost is null) return;
+        if (_launchpadEntries.Count == 0) _launchpadEntries = BuildLaunchpadEntries();
 
         string query = LaunchpadSearch?.Text?.Trim() ?? string.Empty;
-
-        LaunchpadEntry? openFolder = _launchpadOpenFolderId is null
-            ? null
-            : _launchpadEntries.FirstOrDefault(entry =>
-                entry.Kind == LaunchpadEntryKind.ToolFolder &&
-                string.Equals(entry.Id, _launchpadOpenFolderId, StringComparison.Ordinal));
-        if (openFolder is null) _launchpadOpenFolderId = null;
-
-        var visible = new List<LaunchpadEntry>();
-        if (openFolder is not null)
-        {
-            if (LaunchpadFolderHeader is not null) LaunchpadFolderHeader.IsVisible = true;
-            if (LaunchpadFolderTitle is not null) LaunchpadFolderTitle.Text = openFolder.Label;
-            if (openFolder.Children is not null)
-            {
-                visible.AddRange(openFolder.Children.Where(child => MatchesLaunchpad(child, query)));
-            }
-        }
-        else
-        {
-            if (LaunchpadFolderHeader is not null) LaunchpadFolderHeader.IsVisible = false;
-            foreach (LaunchpadEntry entry in _launchpadEntries)
-            {
-                if (entry.Kind != LaunchpadEntryKind.ToolFolder)
-                {
-                    if (MatchesLaunchpad(entry, query)) visible.Add(entry);
-                    continue;
-                }
-
-                // 根目录：空搜索显示文件夹；搜索命中文件夹名就显示文件夹，否则把命中的工具摊平列出。
-                if (query.Length == 0 || MatchesLaunchpad(entry, query))
-                {
-                    visible.Add(entry);
-                }
-                else if (entry.Children is not null)
-                {
-                    visible.AddRange(entry.Children.Where(child =>
-                        child.Kind == LaunchpadEntryKind.Tool && MatchesLaunchpad(child, query)));
-                }
-            }
-        }
+        var visible = _launchpadEntries
+            .Where(entry => MatchesLaunchpad(entry, query))
+            .ToList();
 
         LaunchpadHost.Children.Clear();
         LaunchpadHost.ColumnDefinitions.Clear();
@@ -4094,166 +4155,11 @@ public partial class MainWindow : NekoWindow
         if (animate) UiAnimations.Stagger(LaunchpadHost.Children, 18, 280, 14);
     }
 
-    private void OpenLaunchpadFolder(string folderId)
-    {
-        _launchpadOpenFolderId = folderId;
-        if (LaunchpadSearch is { Text.Length: > 0 }) LaunchpadSearch.Text = string.Empty;
-        LayoutLaunchpad(animate: true);
-        LaunchpadSearch?.Focus();
-    }
-
-    private void OnLaunchpadFolderBackClick(object? sender, RoutedEventArgs e)
-    {
-        _launchpadOpenFolderId = null;
-        if (LaunchpadSearch is { Text.Length: > 0 }) LaunchpadSearch.Text = string.Empty;
-        LayoutLaunchpad(animate: true);
-        LaunchpadSearch?.Focus();
-    }
-
-    /// <summary>
-    /// 一个启动台图标：底托 + 图标，下方跟一行居中的名称。
-    /// 工具文件夹用 2×2 的小图标预览内部工具；点击进入文件夹、工具项点击直接打开对应工具页。
-    /// </summary>
     private Control BuildLaunchpadTile(LaunchpadEntry entry)
     {
-        IBrush boxBrush = ThemeTokens.Brush("NekoFieldSoftBrush");
-        IBrush hoverBrush = ThemeTokens.Brush("NekoFieldHoverBrush");
-        bool isFolder = entry.Kind == LaunchpadEntryKind.ToolFolder;
-
-        Control glyph;
-        if (isFolder)
-        {
-            var mini = new Grid
-            {
-                RowDefinitions = new RowDefinitions("*,*"),
-                ColumnDefinitions = new ColumnDefinitions("*,*"),
-                RowSpacing = 4,
-                ColumnSpacing = 4,
-                Margin = new Thickness(17),
-            };
-            var folderTools = entry.Children?
-                .Where(child => child.Kind == LaunchpadEntryKind.Tool)
-                .Take(4)
-                .ToList() ?? [];
-            for (int i = 0; i < folderTools.Count; i++)
-            {
-                var icon = new IconParkIcon
-                {
-                    Kind = folderTools[i].IconKey,
-                    Width = 17,
-                    Height = 17,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                };
-                Grid.SetRow(icon, i / 2);
-                Grid.SetColumn(icon, i % 2);
-                mini.Children.Add(icon);
-            }
-            glyph = mini;
-        }
-        else
-        {
-            glyph = new IconParkIcon
-            {
-                Kind = entry.IconKey,
-                Width = 34,
-                Height = 34,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-        }
-
-        var box = new Border
-        {
-            Width = LaunchpadIconBox,
-            Height = LaunchpadIconBox,
-            CornerRadius = UiShapes.IconContainer,
-            Background = boxBrush,
-            BorderBrush = ThemeTokens.Brush("NekoBorderBrush"),
-            BorderThickness = new Thickness(1),
-            Child = glyph,
-        };
-
-        var label = new TextBlock
-        {
-            Text = entry.Label,
-            FontSize = 12.5,
-            MaxWidth = LaunchpadCellWidth - 20,
-            Margin = new Thickness(0, 9, 0, 0),
-            TextAlignment = TextAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxLines = 1,
-            Foreground = ThemeTokens.Brush("NekoTextBrush"),
-        };
-
-        var stack = new StackPanel
-        {
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Children = { box, label },
-        };
-
-        var scale = new ScaleTransform(1, 1);
-        if (UiAnimations.Enabled)
-        {
-            scale.Transitions = new Transitions
-            {
-                new DoubleTransition
-                {
-                    Property = ScaleTransform.ScaleXProperty,
-                    Duration = TimeSpan.FromMilliseconds(140),
-                    Easing = new CubicEaseOut(),
-                },
-                new DoubleTransition
-                {
-                    Property = ScaleTransform.ScaleYProperty,
-                    Duration = TimeSpan.FromMilliseconds(140),
-                    Easing = new CubicEaseOut(),
-                },
-            };
-        }
-
-        var tile = new Border
-        {
-            Width = LaunchpadCellWidth,
-            Margin = new Thickness(0, 0, 0, 28),
-            Background = Brushes.Transparent,
-            Cursor = new Cursor(StandardCursorType.Hand),
-            Child = stack,
-            RenderTransform = scale,
-            RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
-        };
-
-        tile.PointerEntered += (_, _) =>
-        {
-            scale.ScaleX = 1.06;
-            scale.ScaleY = 1.06;
-            box.Background = hoverBrush;
-        };
-        tile.PointerExited += (_, _) =>
-        {
-            scale.ScaleX = 1;
-            scale.ScaleY = 1;
-            box.Background = boxBrush;
-        };
-        tile.PointerPressed += (_, e) =>
-        {
-            if (!e.GetCurrentPoint(tile).Properties.IsLeftButtonPressed) return;
-
-            e.Handled = true;
-            if (isFolder)
-            {
-                OpenLaunchpadFolder(entry.Id);
-                return;
-            }
-            if (entry.Kind == LaunchpadEntryKind.Tool && entry.ToolId is { } toolId)
-            {
-                Navigate(ToolPages.PageId(toolId));
-                return;
-            }
-            // 导航会把启动台收起（见 Navigate），这里不再叠一层淡出。
-            Navigate(entry.Id);
-        };
-
+        var tile = BuildStartTile(entry, 120, 110, 32, 12.5);
+        tile.Margin = new Thickness(0, 0, 0, 20);
+        tile.HorizontalAlignment = HorizontalAlignment.Center;
         return tile;
     }
 

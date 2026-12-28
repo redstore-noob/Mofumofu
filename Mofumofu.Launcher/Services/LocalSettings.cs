@@ -148,6 +148,9 @@ public sealed class LocalSettings
 
     public List<string> TaskbarPages { get; set; } = new() { "home", "download", "instances", "settings" };
 
+    /// <summary>任务栏自定义顺序（包含固定项与用户拖动/移动过的项顺序；空列表表示沿用默认顺序）。</summary>
+    public List<string> TaskbarOrder { get; set; } = new();
+
     public string IconPalette { get; set; } = "colorful";
 
     public string CloseAction { get; set; } = "exit";
@@ -404,6 +407,7 @@ public sealed class LocalSettings
                     parsed.QuickServers ??= new();
                     parsed.RecentAccentColors ??= new();
                     parsed.TaskbarPages ??= new() { "home", "download", "instances", "settings" };
+                    parsed.TaskbarOrder ??= new();
                     parsed.IconPalette ??= "colorful";
                     parsed.UpdateChannel ??= "stable";
                     parsed.UpdateSource ??= "proxy";
@@ -456,6 +460,8 @@ public sealed class LocalSettings
             LastMusicPositionSeconds = 0;
         }
 
+        TaskbarPages ??= new() { "home", "download", "instances", "settings" };
+        TaskbarOrder ??= new();
         PluginsSelectedId ??= string.Empty;
         ServersSourceTab = LauncherUiState.NormalizeServerSource(ServersSourceTab);
         ServersDetailTab = LauncherUiState.NormalizeServerDetailTab(ServersDetailTab);

@@ -55,7 +55,6 @@
   "Settings.General.Language.Select": "表示言語",
   "Settings.General.Language.Changed": "表示言語を切り替えました",
   "Settings.General.Language.System": "システムに従う",
-  "Settings.General.Language.GlobeHint": "地球をドラッグ、または国旗をクリック",
   "Settings.Appearance.Theme.Title": "テーマ",
   "Settings.Appearance.Theme.Ui": "UI テーマ",
   "Settings.Appearance.IconPalette": "アイコンの配色",
@@ -122,7 +121,7 @@
   "Settings.Appearance.StartBar.IslandFill": "端まで広げる",
   "Settings.Appearance.StartBar.IslandFillHint": "オン：アイランドパネルを端まで広げる（余白と角丸は維持）。オフ：幅は内容に連動",
   "Settings.Appearance.StartBar.StartMenuFullscreen": "全画面のスタートメニュー",
-  "Settings.Appearance.StartBar.StartMenuFullscreenHint": "スタートボタンを押すとウィンドウ内容領域いっぱいに、Launchpad 風のアイコングリッド（検索付き）を表示",
+  "Settings.Appearance.StartBar.StartMenuFullscreenHint": "コンテンツ領域を埋めるタイルグリッドと検索",
   "Settings.Appearance.StartBar.StartMenuFullscreenMask": "全画面スタートメニューの背景マスク",
   "Settings.Appearance.StartBar.StartMenuFullscreenMaskHint": "オン：全画面スタートメニュー背面にすりガラスを敷き、すりガラスが使えない場合は暗色／明色の半透明マスクに切り替えます。オフ：背景をそのまま表示",
   "Settings.Network.Download.Title": "ダウンロード",
@@ -250,5 +249,6 @@
   "Settings.About.UpdateDownloadingHint": "{0} をダウンロード中：{1:0}%（いつでもキャンセルできます）",
   "Settings.About.UpdateReadyHint2": "バージョン {0} をダウンロードしました。「再起動してインストール」で更新を完了します。",
   "Settings.About.Update.InstallShort": "再起動してインストール",
-  "Settings.About.UpdateAvailableManualHint": "新しいバージョン {0} があります。このプラットフォームではリリースページから対応するインストーラーをダウンロードしてください。"
+  "Settings.About.UpdateAvailableManualHint": "新しいバージョン {0} があります。このプラットフォームではリリースページから対応するインストーラーをダウンロードしてください。",
+  "Settings.General.Language.GlobeHint": "地球をドラッグ、または国旗をクリック"
 }

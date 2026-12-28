@@ -55,7 +55,6 @@
   "Settings.General.Language.Select": "Sprache der Oberfläche",
   "Settings.General.Language.Changed": "Sprache der Oberfläche geändert",
   "Settings.General.Language.System": "Systemsprache",
-  "Settings.General.Language.GlobeHint": "Globus ziehen oder Flagge anklicken",
   "Settings.Appearance.Theme.Title": "Design",
   "Settings.Appearance.Theme.Ui": "UI-Design",
   "Settings.Appearance.IconPalette": "Symbolfarben",
@@ -122,7 +121,7 @@
   "Settings.Appearance.StartBar.IslandFill": "Rand füllen",
   "Settings.Appearance.StartBar.IslandFillHint": "An: das Insel-Panel füllt den Rand aus, Abstand und runde Ecken bleiben. Aus: Größe nach Inhalt",
   "Settings.Appearance.StartBar.StartMenuFullscreen": "Startmenü im Vollbild",
-  "Settings.Appearance.StartBar.StartMenuFullscreenHint": "Die Start-Schaltfläche füllt den Inhaltsbereich mit einem Icon-Raster im Launchpad-Stil (mit Suche)",
+  "Settings.Appearance.StartBar.StartMenuFullscreenHint": "Gekacheltes Symbolraster mit Suche im Inhaltsbereich",
   "Settings.Appearance.StartBar.StartMenuFullscreenMask": "Hintergrundmaske für das Vollbild-Startmenü",
   "Settings.Appearance.StartBar.StartMenuFullscreenMaskHint": "Ein: Hinter dem Vollbild-Startmenü liegt Milchglas; ohne Milchglas eine dunkle bzw. helle halbtransparente Maske. Aus: Der Hintergrund bleibt direkt sichtbar",
   "Settings.Network.Download.Title": "Download",
@@ -250,5 +249,6 @@
   "Settings.About.UpdateDownloadingHint": "{0} wird heruntergeladen: {1:0}% (jederzeit abbrechbar)",
   "Settings.About.UpdateReadyHint2": "Version {0} wurde heruntergeladen. Klicke auf „Neu starten und installieren“, um abzuschließen.",
   "Settings.About.Update.InstallShort": "Neu starten und installieren",
-  "Settings.About.UpdateAvailableManualHint": "Version {0} ist verfügbar. Bitte lade das passende Paket von der Release-Seite herunter."
+  "Settings.About.UpdateAvailableManualHint": "Version {0} ist verfügbar. Bitte lade das passende Paket von der Release-Seite herunter.",
+  "Settings.General.Language.GlobeHint": "Globus ziehen oder Flagge anklicken"
 }
