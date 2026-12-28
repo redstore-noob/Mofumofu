@@ -570,9 +570,15 @@ public sealed class PageFeatureAuditCoreTests
             Assert.Contains(LocalSettings.Current.DesktopWidgetPages[0].Widgets, p => p.Id == "clock");
             Assert.True(LocalSettings.Current.DesktopLayoutVersion > 0);
 
-            // 打开组件盒 → 计数显示已放置 / 总数。
+            // 组件盒只在编辑模式可打开：普通模式下点 + 不会弹出，进入编辑模式后才打开并显示计数。
             Click(view.FindControl<Button>("WidgetLibraryButton")!, env.Window);
             Border drawer = view.FindControl<Border>("WidgetDrawer")!;
+            Assert.False(drawer.IsVisible);
+
+            Click(view.FindControl<Button>("WidgetEditButton")!, env.Window);
+            Relayout(env.Window);
+            Assert.True(view.IsEditMode);
+            Click(view.FindControl<Button>("WidgetLibraryButton")!, env.Window);
             Assert.True(drawer.IsVisible);
             TextBlock count = view.FindControl<TextBlock>("WidgetDrawerCountText")!;
             Assert.StartsWith("4 / ", count.Text);

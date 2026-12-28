@@ -20,14 +20,14 @@ using L = Mofumofu.Launcher.Localization.Localization;
 namespace Mofumofu.Launcher.Tests;
 
 /// <summary>
-/// 桌面小组件编辑模式回归：固定像素网格不随窗口缩放、长按进编辑模式（不直接拖走、无描边圆圈动画）、
-/// 空白处点击退出、左上角点阵手柄、直接拖动与移除角标、显式「编辑 / 完成」按钮。
+/// 桌面小组件编辑模式回归：编辑模式不改变网格行列数与原版格子尺寸逻辑、组件盒只在编辑模式弹出、
+/// 长按进编辑模式（不直接拖走、无描边圆圈动画）、空白处点击退出、左上角点阵手柄、直接拖动与移除角标。
 /// </summary>
 [Trait("Category", "UI")]
 public sealed class HomeWidgetEditModeTests
 {
     [Fact]
-    public void WidgetGridPixelSizesDoNotScaleWithWindowSize()
+    public void EditModeDoesNotChangeGridColumnRowCountsOrOriginalSizing()
     {
         RunWithHome(
             [Placement("clock", 1, 1, 4, 2), Placement("luck", 10, 1, 4, 3)],
@@ -35,23 +35,83 @@ public sealed class HomeWidgetEditModeTests
             {
                 Grid clock = findHost("clock");
                 Relayout(view, window, 1400, 900);
-                Assert.Equal(228d, clock.Bounds.Width);
-                Assert.Equal(136d, clock.Bounds.Height);
-                double leftBefore = Canvas.GetLeft(clock);
-                double topBefore = Canvas.GetTop(clock);
+                double cellWBefore = Field<double>(view, "_cellWidth");
+                double rowHBefore = Field<double>(view, "_rowHeight");
+                double clockWBefore = clock.Bounds.Width;
+                double clockHBefore = clock.Bounds.Height;
 
-                Relayout(view, window, 1000, 680);
-                Assert.Equal(228d, clock.Bounds.Width);
-                Assert.Equal(136d, clock.Bounds.Height);
-                Assert.Equal(leftBefore, Canvas.GetLeft(clock));
-                Assert.Equal(topBefore, Canvas.GetTop(clock));
-
-                Relayout(view, window, 1700, 1050);
-                Assert.Equal(228d, clock.Bounds.Width);
-                Assert.Equal(136d, clock.Bounds.Height);
-                Assert.Equal(leftBefore, Canvas.GetLeft(clock));
+                view.FindControl<Button>("WidgetEditButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                PumpJobs();
+                Assert.True(view.IsEditMode);
                 Assert.Equal(20, Field<int>(view, "_cols"));
                 Assert.Equal(9, Field<int>(view, "_rows"));
+                Assert.Equal(cellWBefore, Field<double>(view, "_cellWidth"), 3);
+                Assert.Equal(rowHBefore, Field<double>(view, "_rowHeight"), 3);
+                Assert.Equal(clockWBefore, clock.Bounds.Width, 1);
+                Assert.Equal(clockHBefore, clock.Bounds.Height, 1);
+
+                // 原版固定模式下画布与视口同高，不因打开网格线撑出额外滚动区域改变行列观感。
+                var scroll = view.FindControl<ScrollViewer>("BoardScroll")!;
+                Assert.Equal(scroll.Viewport.Height, view.FindControl<Canvas>("WidgetBoard")!.Height, 2);
+                Assert.True(view.FindControl<Avalonia.Controls.Shapes.Path>("GridLines")!.IsVisible);
+
+                // 窗口尺寸变化回到原版「行列数取设置、单格像素按视口铺满」逻辑，行列数本身不变。
+                Relayout(view, window, 1100, 720);
+                Assert.Equal(20, Field<int>(view, "_cols"));
+                Assert.Equal(9, Field<int>(view, "_rows"));
+                Assert.True(Math.Abs(Field<double>(view, "_cellWidth") - cellWBefore) > 1);
+
+                view.FindControl<Button>("WidgetEditButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                PumpJobs();
+                Assert.False(view.IsEditMode);
+                Assert.Equal(20, Field<int>(view, "_cols"));
+                Assert.Equal(9, Field<int>(view, "_rows"));
+            });
+    }
+
+    [Fact]
+    public void WidgetLibraryOnlyOpensInEditMode()
+    {
+        RunWithHome(
+            [Placement("clock", 1, 1, 4, 2)],
+            (view, window, _) =>
+            {
+                var libraryBtn = view.FindControl<Button>("WidgetLibraryButton")!;
+                var drawer = view.FindControl<Border>("WidgetDrawer")!;
+                Assert.False(view.IsEditMode);
+                Assert.False(libraryBtn.IsVisible);
+                Assert.False(drawer.IsVisible);
+
+                // 非编辑模式下：即使直接触发按钮或打开方法也不会弹出组件盒。
+                libraryBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                InvokePrivate(view, "OpenWidgetDrawer");
+                PumpJobs();
+                Assert.False(drawer.IsVisible);
+
+                MenuItem LibraryMenuItem()
+                {
+                    var items = view.FindControl<Canvas>("WidgetBoard")!.ContextMenu!.ItemsSource as IEnumerable<MenuItem>;
+                    return items!.First(m => Equals(m.Header, L.T("Home.Menu.OpenLibrary", "打开组件盒")));
+                }
+                Assert.False(LibraryMenuItem().IsVisible);
+
+                // 进入编辑模式后可打开组件盒；退出编辑模式抽屉立即关闭。
+                var editBtn = view.FindControl<Button>("WidgetEditButton")!;
+                editBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                PumpJobs();
+                Assert.True(view.IsEditMode);
+                Assert.True(libraryBtn.IsVisible);
+                Assert.True(LibraryMenuItem().IsVisible);
+
+                libraryBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                PumpJobs();
+                Assert.True(drawer.IsVisible);
+
+                editBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                PumpJobs();
+                Assert.False(view.IsEditMode);
+                Assert.False(drawer.IsVisible);
+                Assert.False(libraryBtn.IsVisible);
             });
     }
 
@@ -119,7 +179,8 @@ public sealed class HomeWidgetEditModeTests
 
                 Grid clock = findHost("clock");
                 Point start = FindNonInteractivePointOnHost(clock, window, view);
-                Point moved = start + new Vector(120, 0); // 正好两格（48 + 12）× 2
+                double stepX = Field<double>(view, "_cellWidth") + 12;
+                Point moved = start + new Vector(2 * stepX, 0); // 正好向右两格
 
                 window.MouseDown(start, MouseButton.Left);
                 window.MouseMove(moved);

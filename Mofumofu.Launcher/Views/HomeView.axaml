@@ -88,8 +88,8 @@
     </UserControl.Styles>
     <Grid>
         <ScrollViewer x:Name="BoardScroll"
-                      HorizontalScrollBarVisibility="Auto"
-                      VerticalScrollBarVisibility="Auto">
+                      HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Disabled">
             <Canvas x:Name="WidgetBoard" Height="1000" ClipToBounds="True">
                 <Canvas x:Name="WidgetLayer" />
 
@@ -165,6 +165,7 @@
                     </StackPanel>
                 </Button>
                 <Button x:Name="WidgetLibraryButton"
+                        IsVisible="False"
                         Width="44" Height="44" MinWidth="44" MinHeight="44"
                         Padding="0" CornerRadius="{DynamicResource ShapeIconButton}"
                         VerticalAlignment="Center"

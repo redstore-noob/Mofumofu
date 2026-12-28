@@ -1,4 +1,4 @@
-﻿using Mofumofu.Launcher.Controls;
+using Mofumofu.Launcher.Controls;
 using NekoUI.Controls;
 using System;
 using System.Collections.Generic;
@@ -41,9 +41,7 @@ public partial class HomeView : UserControl, IRetainedPage
     private const double HoldTolerance = 10;
     private const double DragThreshold = 5;
 
-    // 固定像素格子：窗口变大或变小都不拉伸小组件，视口放不下时由 ScrollViewer 滚动。
-    private const double FixedCellWidth = 48;
-    private const double FixedRowHeight = 62;
+    private const double RowMinHeight = 36;
 
     private const int LayoutVersion = 5;
 
@@ -96,8 +94,8 @@ public partial class HomeView : UserControl, IRetainedPage
     private bool _pressing;
     private bool _dragging;
     private bool _resizing;
-    private readonly double _cellWidth = FixedCellWidth;
-    private readonly double _rowHeight = FixedRowHeight;
+    private double _cellWidth = 48;
+    private double _rowHeight = 66;
     private int _cols = DefaultGridColumns;
     private int _rows = DefaultGridRows;
     private bool _freeScroll;
@@ -145,6 +143,7 @@ public partial class HomeView : UserControl, IRetainedPage
             _boardReady = true;
             LoadLayout();
             LayoutBoard();
+            RefreshEditModeChrome();
             RefreshDrawer();
         };
 
@@ -539,8 +538,12 @@ public partial class HomeView : UserControl, IRetainedPage
         var arrange = new MenuItem { Header = L.T("Home.Menu.Arrange", "整理桌面") };
         arrange.Click += (_, _) => ArrangeDesktop();
 
-        var library = new MenuItem { Header = L.T("Home.Menu.OpenLibrary", "打开组件盒") };
-        library.Click += (_, _) => OpenWidgetDrawer();
+        var library = new MenuItem
+        {
+            Header = L.T("Home.Menu.OpenLibrary", "打开组件盒"),
+            IsVisible = _editMode,
+        };
+        library.Click += (_, _) => { if (_editMode) OpenWidgetDrawer(); };
 
         return new ContextMenu { ItemsSource = new[] { edit, wallpaper, arrange, library } };
     }
@@ -865,36 +868,23 @@ public partial class HomeView : UserControl, IRetainedPage
 
     private void LayoutBoard()
     {
-        var viewportWidth = BoardScroll.Viewport.Width;
-        if (viewportWidth <= 1) viewportWidth = BoardScroll.Bounds.Width;
-        if (viewportWidth <= 1) return;
+        var width = BoardScroll.Viewport.Width;
+        if (width <= 1) width = BoardScroll.Bounds.Width;
+        if (width <= 1) return;
+
+        width = Math.Max(360, width);
+        WidgetBoard.Width = width;
+        WidgetLayer.Width = width;
+        _cellWidth = Math.Max(16, (width - (_cols - 1) * Gap) / _cols);
 
         var viewportHeight = BoardScroll.Viewport.Height;
         if (viewportHeight <= 1) viewportHeight = BoardScroll.Bounds.Height;
-
-        // 网格行列数仍来自设置（默认 20×9），单格像素尺寸固定，不随窗口拉伸或压缩。
-        double gridWidth = _cols * _cellWidth + (_cols - 1) * Gap;
-        double gridHeight = _rows * _rowHeight + (_rows - 1) * Gap;
-
-        int usedRows = _placements.Count == 0
-            ? _rows
-            : Math.Max(_rows, _placements.Values.Max(p => p.Y + p.H));
-        int boardRows = _freeScroll ? usedRows + FreeExtraRows : _rows;
-        double contentHeight = boardRows * _rowHeight + (boardRows - 1) * Gap + 24;
-
-        double boardWidth = Math.Max(viewportWidth, gridWidth);
-        double boardHeight = Math.Max(Math.Max(1, viewportHeight), contentHeight);
-        WidgetBoard.Width = boardWidth;
-        WidgetLayer.Width = boardWidth;
-        WidgetBoard.Height = boardHeight;
-        WidgetLayer.Height = boardHeight;
-
-        BoardScroll.HorizontalScrollBarVisibility = gridWidth > viewportWidth + 1
-            ? ScrollBarVisibility.Auto
-            : ScrollBarVisibility.Disabled;
-        BoardScroll.VerticalScrollBarVisibility = _freeScroll || gridHeight > viewportHeight + 1
-            ? ScrollBarVisibility.Auto
-            : ScrollBarVisibility.Disabled;
+        if (viewportHeight > 1)
+        {
+            // 固定模式把用户设置的行数铺满一屏；自由滚动模式沿用同一行高，只让画布向下增长。
+            double available = Math.Max(120, viewportHeight - 24 - (_rows - 1) * Gap);
+            _rowHeight = Math.Max(RowMinHeight, available / _rows);
+        }
 
         foreach (var widget in _widgets)
         {
@@ -905,8 +895,9 @@ public partial class HomeView : UserControl, IRetainedPage
                 continue;
             }
 
-            // 尺寸只由占用的网格行列数决定；窗口缩放不会改变断点，也不会重建组件内容。
+            // 尺寸变了就按新断点重建内容（跨断点时才重建）。
             ApplyWidgetSize(widget, placement.W, placement.H);
+            ApplyWidgetEditVisuals(widget, visible: true);
 
             var left = placement.X * (_cellWidth + Gap);
             var top = placement.Y * (_rowHeight + Gap);
@@ -916,18 +907,25 @@ public partial class HomeView : UserControl, IRetainedPage
             widget.Host.IsVisible = true;
             Canvas.SetLeft(widget.Host, left);
             Canvas.SetTop(widget.Host, top);
+            // 严格按格子尺寸摆放：不要再用 180×120 的最小像素撑开，
+            // 否则列/行调密之后卡片会越出自己的格子压到邻居上。
             widget.Host.Width = Math.Max(1, widgetWidth);
             widget.Host.Height = Math.Max(1, widgetHeight);
-            ApplyWidgetEditVisuals(widget, visible: true);
         }
+
+        int usedRows = _placements.Count == 0
+            ? _rows
+            : Math.Max(_rows, _placements.Values.Max(p => p.Y + p.H));
+        int boardRows = _freeScroll ? usedRows + FreeExtraRows : _rows;
+        double height = boardRows * _rowHeight + (boardRows - 1) * Gap + 24;
+
+        // 固定模式画布与视口同高，ScrollViewer 没有可滚动区间；内容已被 NormalizePlacements 夹进网格。
+        if (!_freeScroll && viewportHeight > 1) height = viewportHeight;
+
+        WidgetBoard.Height = height;
+        WidgetLayer.Height = height;
 
         BuildGridLines();
-        if (_editMode && !_dragging)
-        {
-            GridLines.IsVisible = true;
-            GridLines.Opacity = 0.35;
-        }
-
         EmptyBoardHint.IsVisible = !_widgets.Any(widget => _placements.ContainsKey(widget.Definition.Id));
         UpdateDrawerHint();
     }
@@ -942,31 +940,21 @@ public partial class HomeView : UserControl, IRetainedPage
         using (var context = geometry.Open())
         {
             var stepX = _cellWidth + Gap;
-            double gridRight = _cols * _cellWidth + (_cols - 1) * Gap;
-            for (var index = 0; index < _cols; index++)
+            for (var index = 0; index <= _cols; index++)
             {
-                var x = index * stepX;
+                var x = Math.Min(width, index * stepX);
                 context.BeginFigure(new Point(x, 0), false);
                 context.LineTo(new Point(x, height));
             }
-            context.BeginFigure(new Point(gridRight, 0), false);
-            context.LineTo(new Point(gridRight, height));
 
             var stepY = _rowHeight + Gap;
-            var rowCount = _freeScroll
-                ? Math.Max(_rows, (int)Math.Ceiling(Math.Max(1, height - 24) / stepY))
-                : _rows;
-            double gridBottom = _freeScroll
-                ? Math.Min(height, rowCount * stepY - Gap)
-                : Math.Min(height, _rows * _rowHeight + (_rows - 1) * Gap);
-            for (var index = 0; index < rowCount; index++)
+            var rowCount = Math.Max(1, (int)Math.Ceiling(height / stepY));
+            for (var index = 0; index <= rowCount; index++)
             {
-                var y = index * stepY;
+                var y = Math.Min(height, index * stepY);
                 context.BeginFigure(new Point(0, y), false);
                 context.LineTo(new Point(width, y));
             }
-            context.BeginFigure(new Point(0, gridBottom), false);
-            context.LineTo(new Point(width, gridBottom));
         }
 
         GridLines.Data = geometry;
@@ -1351,6 +1339,7 @@ public partial class HomeView : UserControl, IRetainedPage
         {
             CancelActiveGesture();
             _editMode = false;
+            HideWidgetDrawerImmediate();
         }
         else
         {
@@ -1366,6 +1355,7 @@ public partial class HomeView : UserControl, IRetainedPage
     private void RefreshEditModeChrome()
     {
         WidgetEditButton.Classes.Set("active", _editMode);
+        if (WidgetLibraryButton is not null) WidgetLibraryButton.IsVisible = _editMode;
         WidgetEditButtonText.Text = _editMode
             ? L.T("Home.Edit.Done", "完成")
             : L.T("Home.Edit.Enter", "编辑");
@@ -2052,6 +2042,7 @@ public partial class HomeView : UserControl, IRetainedPage
 
     private void OpenWidgetDrawer()
     {
+        if (!_editMode) return;
         RefreshDrawer();
         WidgetDrawer.IsVisible = true;
         GlassEffects.ApplyToCardSurface(WidgetDrawer);
@@ -2066,6 +2057,13 @@ public partial class HomeView : UserControl, IRetainedPage
 
     private async void OnCloseWidgetDrawerClick(object? sender, RoutedEventArgs e) =>
         await CloseWidgetDrawerAsync();
+
+    private void HideWidgetDrawerImmediate()
+    {
+        if (!WidgetDrawer.IsVisible) return;
+        WidgetDrawer.IsVisible = false;
+        UiAnimations.Reset(WidgetDrawer);
+    }
 
     private async System.Threading.Tasks.Task CloseWidgetDrawerAsync()
     {
