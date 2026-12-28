@@ -1,4 +1,4 @@
-﻿{
+{
   "Creator.Tool.instancehealth.Title": "Instanz-Gesundheitscheck",
   "Creator.Tool.instancehealth.Desc": "Prüft offline Mod-Abhängigkeiten, Versionsbereiche und Loader-Kompatibilität – Probleme finden ohne Internet.",
   "Instances.Health.Action": "Gesundheitscheck",
@@ -21,8 +21,8 @@
   "Creator.InstanceHealth.Action.CopyReport": "Bericht kopieren",
   "Creator.InstanceHealth.Action.OpenInstance": "Instanzordner öffnen",
   "Creator.InstanceHealth.Action.OpenMods": "mods-Ordner öffnen",
-  "Creator.InstanceHealth.Status.NotRun": "Instanz wählen und dann „Check starten“ drücken.",
-  "Creator.InstanceHealth.Status.NoInstances": "Keine Instanzen gefunden. Erstelle oder importiere zuerst eine auf der Seite „Instanzen“.",
+  "Creator.InstanceHealth.Status.NotRun": "Nicht gestartet",
+  "Creator.InstanceHealth.Status.NoInstances": "Keine Instanzen verfügbar",
   "Creator.InstanceHealth.Status.Done": "Check fertig: {0} Fehler, {1} Warnungen, {2} Hinweise.",
   "Creator.InstanceHealth.Status.Clean": "Check fertig: keine Fehler oder Warnungen.",
   "Creator.InstanceHealth.Status.Failed": "Check fehlgeschlagen: {0}",
@@ -36,7 +36,7 @@
   "Creator.InstanceHealth.Severity.Error": "Fehler",
   "Creator.InstanceHealth.Severity.Warning": "Warnung",
   "Creator.InstanceHealth.Severity.Info": "Hinweis",
-  "Creator.InstanceHealth.Empty.NotRun": "Es wurde noch kein Check ausgeführt.",
+  "Creator.InstanceHealth.Empty.NotRun": "Keine Prüfergebnisse",
   "Creator.InstanceHealth.Empty.None": "Keine Abhängigkeits- oder Loader-Probleme gefunden.",
   "Creator.InstanceHealth.Info.Loader": "Loader: {0}",
   "Creator.InstanceHealth.Info.McVersion": "Minecraft: {0}",

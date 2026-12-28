@@ -406,8 +406,8 @@ public partial class DownloadView
         if (empty)
         {
             tab.EmptyStateText.Text = L.T("Download.Resource.Empty.Title", "没有找到匹配的资源");
-            tab.EmptyStateHint.Text = hasFilters
-                ? L.T("Download.Resource.Empty.HintFilters", "试试更换关键词，或放宽游戏版本、加载器筛选。")
+            tab.EmptyStateHint.Text = string.Empty;
+            tab.EmptyStateHint.IsVisible = false;
             tab.EmptyResetButton.IsVisible = hasFilters;
         }
         tab.ResetButton.IsVisible = hasFilters;

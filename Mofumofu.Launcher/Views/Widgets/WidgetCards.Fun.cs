@@ -38,7 +38,7 @@ internal static partial class WidgetCards
     {
         var service = MusicService.Instance;
 
-        var emptyHint = WidgetChrome.Empty(L.T("Home.Music.EmptyHint", "还没有在播放音乐，去音乐页挑一首吧"));
+        var emptyHint = WidgetChrome.Empty(L.T("Home.Music.EmptyHint", "暂无播放中的歌曲"));
 
         var titleText = WidgetChrome.Text("—", WidgetChrome.BodySize, "NekoTextBrush", FontWeight.SemiBold);
         titleText.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -233,7 +233,7 @@ internal static partial class WidgetCards
         sourceText.MaxLines = 1;
 
         // 拉取失败时才出现：内容只来自接口，失败就直说，不拿内置句子顶。
-        var offlineText = WidgetChrome.Caption(L.T("Home.Hitokoto.Offline", "一言接口连不上，点右上角重试"));
+        var offlineText = WidgetChrome.Caption(L.T("Home.Hitokoto.Offline", "一言接口暂不可用"));
         offlineText.IsVisible = false;
 
         var body = new StackPanel { Spacing = 6, Children = { quoteText, sourceText, offlineText } };
@@ -558,7 +558,7 @@ internal static partial class WidgetCards
         };
 
         var empty = WidgetChrome.Empty(
-            L.T("Home.Screenshots.EmptyHint", "在游戏里按 F2 截图后，最近的照片会出现在这里"));
+            L.T("Home.Screenshots.EmptyHint", "暂无截图"));
         empty.IsVisible = false;
 
         var body = new Grid();

@@ -1,6 +1,7 @@
 {
+
   "Loader.Notice.NeoForgeBlocked": "近期 NeoForge 被中国大陆防火墙禁用，可能安装不成功",
-  "Download.Log.Restored": "上次退出時未完成，點擊「繼續」從斷點恢復",
+  "Download.Log.Restored": "上次退出時未完成",
   "Download.Log.RestoredLine": "從上次中斷處恢復",
   "Download.Action.Refresh": "重新整理",
   "Download.Detail.Count": "共 {0} 個可用版本",
@@ -8,7 +9,7 @@
   "Download.Detail.Install": "安裝",
   "Download.Detail.LoadFailed": "版本列表加載失败：{0}",
   "Download.Detail.Loader": "加載器",
-  "Download.Detail.NoVersion": "没有匹配的版本，换個遊戲版本或加載器試試。",
+  "Download.Detail.NoVersion": "沒有符合的版本",
   "Download.Detail.ReleaseOnly": "僅显示正式版",
   "Download.Detail.RootTarget": "遊戲根目錄",
   "Download.Detail.Selected": "已選擇 {0}",
@@ -21,7 +22,7 @@
   "Download.Extension.Loading": "正在讀取仓库 Release…",
   "Download.Extension.NoAsset": "無安裝包",
   "Download.Extension.NoAssetHint": "最新 Release 没有 .nekoex 资产",
-  "Download.Extension.NoRepos": "先添加一個外掛仓库（GitHub / Gitee / GitCode 仓库地址）。",
+  "Download.Extension.NoRepos": "暫無插件源",
   "Download.Extension.Refresh": "重新整理",
   "Download.Extension.Remove": "移除",
   "Download.Extension.RepoFailed": "讀取 {0} 失败：{1}",
@@ -189,5 +190,7 @@
   "Download.Modpack.Drop.CurseForgeNoKey": "CurseForge 整合包需要 API Key，請先到「設定 → 下載」填寫",
   "Download.Modpack.Drop.CurseForgePartial": "已安裝「{0}」，但有 {1} 個檔案未裝上（作者可能關閉了第三方下載）",
   "Download.Modpack.Drop.PartialFailed": "安裝「{0}」未完成：{1} 個檔案失敗（{2}）",
-  "Download.Modpack.Drop.InstalledWithWarnings": "已安裝「{0}」，有 {1} 條提示（例如：{2}）"
+  "Download.Modpack.Drop.InstalledWithWarnings": "已安裝「{0}」，有 {1} 條提示（例如：{2}）",
+  "Download.Detail.StarMap.Hint": "彙總全部版本",
+  "Download.Detail.StarMap.TruncatedHint": "彙總全部版本，僅顯示前 {0} 個依賴"
 }

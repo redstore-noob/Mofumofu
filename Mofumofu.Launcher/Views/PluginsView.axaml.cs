@@ -76,7 +76,7 @@ public partial class PluginsView : UserControl
         PluginCountText.Text = L.T("Pages.Plugins.Count", "{0} 个插件", filtered.Count);
         EmptyText.IsVisible = filtered.Count == 0;
         EmptyText.Text = PluginManager.All.Count == 0
-            ? L.T("Pages.Plugins.Empty", "插件目录里还没有插件。")
+            ? L.T("Pages.Plugins.Empty", "暂无插件")
             : L.T("Pages.Plugins.EmptySearch", "没有匹配的插件。");
 
         var rows = new List<Control>();
@@ -619,7 +619,7 @@ public partial class PluginsView : UserControl
             return;
         }
 
-        Shell.Toast(L.T("Pages.Plugins.Update.NoRepo", "没有找到托管该插件的插件源，先在 下载 → 插件 添加它的仓库。"));
+        Shell.Toast(L.T("Pages.Plugins.Update.NoRepo", "没有找到托管该插件的仓库"));
     }
 
     private void OnUninstallClick(object? sender, RoutedEventArgs e)

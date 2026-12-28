@@ -1,4 +1,4 @@
-﻿{
+{
   "Creator.Tool.instancehealth.Title": "Ekzemplera sanokontrolo",
   "Creator.Tool.instancehealth.Desc": "Senreta kontrolo de mod-dependecoj, versiaj intervaloj kaj ŝargila kongruo — trovu problemojn sen interreto.",
   "Instances.Health.Action": "Sanokontrolo",
@@ -21,8 +21,8 @@
   "Creator.InstanceHealth.Action.CopyReport": "Kopii raporton",
   "Creator.InstanceHealth.Action.OpenInstance": "Malfermi ekzempleran dosierujon",
   "Creator.InstanceHealth.Action.OpenMods": "Malfermi mods dosierujon",
-  "Creator.InstanceHealth.Status.NotRun": "Elektu ekzempleron, poste premu «Komenci kontrolon».",
-  "Creator.InstanceHealth.Status.NoInstances": "Neniu ekzemplero trovita. Unue kreu aŭ importu ekzempleron en la paĝo «Ekzempleroj».",
+  "Creator.InstanceHealth.Status.NotRun": "Ne komencita",
+  "Creator.InstanceHealth.Status.NoInstances": "Neniuj haveblaj instancoj",
   "Creator.InstanceHealth.Status.Done": "Kontrolo finita: {0} eraroj, {1} avertoj, {2} notoj.",
   "Creator.InstanceHealth.Status.Clean": "Kontrolo finita: neniuj eraroj aŭ avertoj.",
   "Creator.InstanceHealth.Status.Failed": "Kontrolo malsukcesis: {0}",
@@ -36,7 +36,7 @@
   "Creator.InstanceHealth.Severity.Error": "Eraro",
   "Creator.InstanceHealth.Severity.Warning": "Averto",
   "Creator.InstanceHealth.Severity.Info": "Noto",
-  "Creator.InstanceHealth.Empty.NotRun": "Kontrolo ankoraŭ ne okazis.",
+  "Creator.InstanceHealth.Empty.NotRun": "Neniuj kontrolaj rezultoj",
   "Creator.InstanceHealth.Empty.None": "Neniuj dependecaj aŭ ŝargilaj problemoj trovitaj.",
   "Creator.InstanceHealth.Info.Loader": "Ŝargilo: {0}",
   "Creator.InstanceHealth.Info.McVersion": "Minecraft: {0}",

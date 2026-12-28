@@ -619,7 +619,7 @@ public partial class SettingsView : UserControl, IRetainedPage
         {
             _searchSummary.Text = anyVisible
                 ? L.T("Settings.Search.Summary", "在全部设置中找到 {0} 项与「{1}」相关的选项", matchCount, query)
-                : L.T("Settings.Search.Empty", "没有找到与「{0}」相关的设置项，换个关键词试试。", query);
+                : L.T("Settings.Search.Empty", "没有找到与「{0}」相关的设置项", query);
 
             if (!headerWasVisible || (DateTime.UtcNow - _lastSearchReveal).TotalMilliseconds > 200)
             {
@@ -1311,7 +1311,7 @@ public partial class SettingsView : UserControl, IRetainedPage
                 new TextBlock
                 {
                     Text = L.T("Settings.Appearance.Accent.PickerHint",
-                        "拖动色相环、圆盘与明度条，或直接输入 HEX / RGB。"),
+                        "自定义强调色（HEX / RGB）"),
                     Classes = { "caption" },
                     TextWrapping = TextWrapping.Wrap,
                 },

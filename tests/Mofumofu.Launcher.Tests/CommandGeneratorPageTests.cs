@@ -287,7 +287,7 @@ public sealed class CommandGeneratorPageTests
             Window window = Host(page);
             try
             {
-                Assert.Contains(L.T("Creator.Command.NoParams", "这个命令没有额外参数，直接在右侧复制即可。"), UiText.Of(page));
+                Assert.Contains(L.T("Creator.Command.NoParams", "无额外参数"), UiText.Of(page));
                 Assert.StartsWith("/kill", OutputText(page));
                 Assert.Contains("/kill", UiText.Of(Named<Border>(page, "CommandWorkspaceCard")));
                 Shot(window, "kill-1400x900");

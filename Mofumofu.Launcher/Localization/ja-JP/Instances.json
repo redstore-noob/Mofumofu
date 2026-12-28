@@ -1,4 +1,4 @@
-﻿{
+{
   "Instances.Action.AddFolderDirectory": "＋ フォルダディレクトリを追加",
   "Instances.Action.ImportInstances": "インスタンスをインポート",
   "Instances.Action.Rescan": "再スキャン",
@@ -271,5 +271,7 @@
   "Instances.Worlds.Rewind": "Rewind タイムライン",
   "Instances.Playtime.LessThanMinute": "1 分未満",
   "Instances.Playtime.Minutes": "{0} 分",
-  "Instances.Playtime.HoursMinutes": "{0} 時間 {1} 分"
+  "Instances.Playtime.HoursMinutes": "{0} 時間 {1} 分",
+  "Instances.Content.NoWorlds": "ワールドなし",
+  "Instances.Worlds.Empty": "ワールドなし"
 }

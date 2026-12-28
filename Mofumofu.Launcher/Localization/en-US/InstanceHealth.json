@@ -1,4 +1,4 @@
-﻿{
+{
   "Creator.Tool.instancehealth.Title": "Instance Health",
   "Creator.Tool.instancehealth.Desc": "Offline checks for mod dependencies, version ranges and loader compatibility—spot problems without an internet connection.",
   "Instances.Health.Action": "Health check",
@@ -21,8 +21,8 @@
   "Creator.InstanceHealth.Action.CopyReport": "Copy report",
   "Creator.InstanceHealth.Action.OpenInstance": "Open instance folder",
   "Creator.InstanceHealth.Action.OpenMods": "Open mods folder",
-  "Creator.InstanceHealth.Status.NotRun": "Pick an instance, then press “Run check”.",
-  "Creator.InstanceHealth.Status.NoInstances": "No instances found. Create or import one on the Instances page first, then come back.",
+  "Creator.InstanceHealth.Status.NotRun": "Not started",
+  "Creator.InstanceHealth.Status.NoInstances": "No instances available",
   "Creator.InstanceHealth.Status.Done": "Check complete: {0} errors, {1} warnings, {2} info items.",
   "Creator.InstanceHealth.Status.Clean": "Check complete: no errors or warnings.",
   "Creator.InstanceHealth.Status.Failed": "Check failed: {0}",
@@ -36,7 +36,7 @@
   "Creator.InstanceHealth.Severity.Error": "Error",
   "Creator.InstanceHealth.Severity.Warning": "Warning",
   "Creator.InstanceHealth.Severity.Info": "Info",
-  "Creator.InstanceHealth.Empty.NotRun": "No check has been run yet.",
+  "Creator.InstanceHealth.Empty.NotRun": "No inspection results",
   "Creator.InstanceHealth.Empty.None": "No dependency or loader problems were found.",
   "Creator.InstanceHealth.Info.Loader": "Loader: {0}",
   "Creator.InstanceHealth.Info.McVersion": "Minecraft: {0}",

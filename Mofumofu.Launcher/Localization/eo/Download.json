@@ -1,6 +1,7 @@
 {
+
   "Loader.Notice.NeoForgeBlocked": "近期 NeoForge 被中国大陆防火墙禁用，可能安装不成功",
-  "Download.Log.Restored": "Ne finita dum la lasta eliro. Klaku «Daŭrigi» por pluigi de la interrompo.",
+  "Download.Log.Restored": "Interrompita ĉe lasta eliro",
   "Download.Log.RestoredLine": "Restarigita de la lasta interrompo",
   "Download.Action.Refresh": "Ĝisdatigi",
   "Download.Detail.Count": "Entute {0} disponeblaj versioj",
@@ -8,7 +9,7 @@
   "Download.Detail.Install": "Instali",
   "Download.Detail.LoadFailed": "Ŝargado de la versiolisto malsukcesis: {0}",
   "Download.Detail.Loader": "Ŝargilo",
-  "Download.Detail.NoVersion": "Neniu kongrua versio; provu alian ludversion aŭ ŝargilon.",
+  "Download.Detail.NoVersion": "Neniuj kongruaj versioj",
   "Download.Detail.ReleaseOnly": "Montri nur stabilajn versiojn",
   "Download.Detail.RootTarget": "Luda radika dosierujo",
   "Download.Detail.Selected": "Elektis {0}",
@@ -21,7 +22,7 @@
   "Download.Extension.Loading": "Legado de la deponeja Release…",
   "Download.Extension.NoAsset": "Neniu instalaĵo",
   "Download.Extension.NoAssetHint": "La lasta Release ne enhavas .nekoex-eron",
-  "Download.Extension.NoRepos": "Unue aldonu kromprograman deponejon (adreso de GitHub / Gitee / GitCode).",
+  "Download.Extension.NoRepos": "Neniuj kromprogramaj fontoj",
   "Download.Extension.Refresh": "Ĝisdatigi",
   "Download.Extension.Remove": "Forpreni",
   "Download.Extension.RepoFailed": "Malsukcesis legi {0}: {1}",
@@ -189,5 +190,7 @@
   "Download.Modpack.Drop.CurseForgeNoKey": "CurseForge-pakaĵoj bezonas API-ŝlosilon — enigu ĝin en Agordoj → Elŝutoj",
   "Download.Modpack.Drop.CurseForgePartial": "Instalita {0}, sed {1} dosieroj ne haveblas (aŭtoro eble malpermesis eksteran elŝuton)",
   "Download.Modpack.Drop.PartialFailed": "Instalado de {0} ne finiĝis: {1} dosiero(j) malsukcesis ({2})",
-  "Download.Modpack.Drop.InstalledWithWarnings": "Instalita {0}, kun {1} rimarko(j) (ekzemple: {2})"
+  "Download.Modpack.Drop.InstalledWithWarnings": "Instalita {0}, kun {1} rimarko(j) (ekzemple: {2})",
+  "Download.Detail.StarMap.Hint": "Ĉiuj versioj kunigitaj",
+  "Download.Detail.StarMap.TruncatedHint": "Ĉiuj versioj kunigitaj; unuaj {0} dependencoj"
 }

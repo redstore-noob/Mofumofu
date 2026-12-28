@@ -1,4 +1,4 @@
-﻿{
+{
   "Instances.Action.AddFolderDirectory": "＋ Add folder directory",
   "Instances.Action.ImportInstances": "Import instances",
   "Instances.Action.Rescan": "Rescan",
@@ -276,5 +276,7 @@
   "Instances.Content.NoModsReadable": "Could not read the mod files — check permissions",
   "Instances.Playtime.LessThanMinute": "Under 1 minute",
   "Instances.Playtime.Minutes": "{0} min",
-  "Instances.Playtime.HoursMinutes": "{0} h {1} min"
+  "Instances.Playtime.HoursMinutes": "{0} h {1} min",
+  "Instances.Content.NoWorlds": "No worlds",
+  "Instances.Worlds.Empty": "No worlds"
 }

@@ -216,21 +216,13 @@ public partial class ServersView : UserControl
         ServerList.ItemsSource = _visibleServers;
         CountText.Text = $"{filtered.Count} / {sourceServers.Count}";
         ListEmptyHint.IsVisible = filtered.Count == 0;
-        if (sourceServers.Count == 0)
-        {
-            ListEmptyTitle.Text = _showRemoteServers
-                ? L.T("Servers.Empty.RemoteTitle", "还没有连接远程服务器")
-                : L.T("Servers.Empty.Title", "还没有服务器");
-            // 本机空列表只需标题与下方「新建服务器」按钮，不再放一句客套话。
-            ListEmptyText.Text = _showRemoteServers
-                ? L.T("Servers.Empty.RemoteHint", "在 VPS 上部署 Mofumofu Agent 后，粘贴配对链接即可连接。")
-                : string.Empty;
-        }
-        else
-        {
-            ListEmptyTitle.Text = L.T("Servers.List.Empty", "没有找到匹配的服务器");
-            ListEmptyText.Text = L.T("Servers.List.NoMatchHint", "换个关键词试试吧");
-        }
+        ListEmptyTitle.Text = sourceServers.Count == 0
+            ? (_showRemoteServers
+                ? L.T("Servers.Empty.RemoteTitle", "暂无远程服务器")
+                : L.T("Servers.Empty.Title", "暂无服务器"))
+            : L.T("Servers.List.Empty", "没有找到匹配的服务器");
+        ListEmptyText.Text = string.Empty;
+        ListEmptyText.IsVisible = false;
 
         var index = selectedId is not null
             ? filtered.FindIndex(s => s.ServerId == selectedId)
@@ -843,7 +835,7 @@ public partial class ServersView : UserControl
         {
             BackupPanel.Children.Add(new TextBlock
             {
-                Text = L.T("Servers.Backup.Empty", "暂无备份，点下方「备份世界」创建"),
+                Text = L.T("Servers.Backup.Empty", "暂无备份"),
                 FontSize = 11,
                 Foreground = ThemeTokens.Brush("NekoMutedBrush"),
                 Margin = new Thickness(2, 2, 0, 0),
@@ -1490,7 +1482,7 @@ public partial class ServersView : UserControl
         if (ServerList.SelectedItem is not ServerRow row || _openFileRelativePath is null ||
             !HasAccess(row, ServerCapability.Files, ServerScope.Files))
         {
-            FileEditorStatus.Text = L.T("Servers.Files.NoFile", "先双击打开一个文本文件");
+            FileEditorStatus.Text = L.T("Servers.Files.NoFile", "未选择文件");
             return false;
         }
 
@@ -2011,7 +2003,7 @@ public partial class ServersView : UserControl
             {
                 RewindPanel.Children.Add(new TextBlock
                 {
-                    Text = L.T("Servers.Rewind.Empty", "还没有快照，点「创建快照」手动备份一次。"),
+                    Text = L.T("Servers.Rewind.Empty", "暂无快照"),
                     Classes = { "caption" },
                 });
                 return;

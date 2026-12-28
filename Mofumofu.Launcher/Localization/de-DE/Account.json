@@ -1,4 +1,4 @@
-﻿{
+{
   "Account.Skin.Animation.Title": "Animation",
   "Account.Skin.Animation.None": "Stillstehen",
   "Account.Skin.Animation.Idle": "Leerlauf",
@@ -32,8 +32,7 @@
   "Account.Dock.Local": "Lokal",
   "Account.Dock.Refresh": "Aktualisieren",
   "Account.Dock.Upload": "Hochladen",
-  "Account.Empty.Hint": "Füge ein Konto hinzu, um Skins hier anzuzeigen und zu wechseln",
-  "Account.Empty.Title": "Noch keine Konten",
+  "Account.Empty.Title": "Keine Konten",
   "Account.Library.DialogTitle": "Skin-Bibliothek",
   "Account.Library.Hint": "Wähle eine mitgelieferte Skin für die lokale Vorschau (aus den Client-Ressourcen gelesen).",
   "Account.Library.Title": "Offline-Skin-Bibliothek",

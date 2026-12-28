@@ -127,7 +127,7 @@ public partial class DownloadView
         DetailInfoRetryButton.Content = L.T("Download.Detail.Retry", "重试");
         DetailStarMapLoadingText.Text = L.T("Download.Detail.StarMap.Loading", "正在分析依赖关系…");
         DetailStarMapRetryButton.Content = L.T("Download.Detail.Retry", "重试");
-        DetailStarMapHintText.Text = L.T("Download.Detail.StarMap.Hint", "滚轮缩放 · 拖拽平移 · 点击节点打开对应项目");
+        DetailStarMapHintText.Text = L.T("Download.Detail.StarMap.Hint", "汇总全部版本");
         DetailStarMapEmptyHint.Text = L.T("Download.Detail.StarMap.EmptyHint", "可能是网络不可用，或该项目暂时没有可分析的依赖数据。");
         ToolTip.SetTip(DetailStarMapZoomInButton, L.T("Download.Detail.StarMap.ZoomIn", "放大"));
         ToolTip.SetTip(DetailStarMapZoomOutButton, L.T("Download.Detail.StarMap.ZoomOut", "缩小"));
@@ -223,7 +223,7 @@ public partial class DownloadView
         DetailStarMapLoading.IsVisible = false;
         DetailStarMapEmpty.IsVisible = false;
         DetailStarMapCountText.Text = string.Empty;
-        DetailStarMapHintText.Text = L.T("Download.Detail.StarMap.Hint", "滚轮缩放 · 拖拽平移 · 点击节点打开对应项目");
+        DetailStarMapHintText.Text = L.T("Download.Detail.StarMap.Hint", "汇总全部版本");
 
         SelectDetailTab("download", raiseEvents: false);
 
@@ -1123,8 +1123,8 @@ public partial class DownloadView
             : nodeCount == 0
                 ? L.T("Download.Detail.StarMap.None", "汇总全部版本后未发现任何依赖；星图只包含当前项目本身。")
                 : truncated
-                    ? L.T("Download.Detail.StarMap.TruncatedHint", "汇总全部版本，仅展示前 {0} 个依赖 · 滚轮缩放 · 拖拽平移 · 点击节点打开对应项目", nodeCount)
-                    : L.T("Download.Detail.StarMap.Hint", "汇总全部版本 · 滚轮缩放 · 拖拽平移 · 点击节点打开对应项目");
+                    ? L.T("Download.Detail.StarMap.TruncatedHint", "汇总全部版本，仅展示前 {0} 个依赖", nodeCount)
+                    : L.T("Download.Detail.StarMap.Hint", "汇总全部版本");
     }
 
     private void OnStarMapNodeActivated(object? sender, StarMapNode node)
@@ -1201,7 +1201,7 @@ public partial class DownloadView
     {
         if (_detailRequest is null || _detailProject is null || _detailSelectedVersion is null)
         {
-            DetailStatusText.Text = L.T("Download.Detail.NoVersion", "没有匹配的版本，换个游戏版本或加载器试试。");
+            DetailStatusText.Text = L.T("Download.Detail.NoVersion", "没有匹配的版本");
             return;
         }
         if (_detailInstallBusy) return;

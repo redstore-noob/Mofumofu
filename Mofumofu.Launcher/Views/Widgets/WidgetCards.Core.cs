@@ -54,7 +54,7 @@ internal static partial class WidgetCards
 
                 if (worlds.Count == 0)
                 {
-                    rowsHost.Children.Add(WidgetChrome.Empty(L.T("Home.Worlds.EmptyHint", "在游戏里创建世界后，这里会显示最近存档")));
+                    rowsHost.Children.Add(WidgetChrome.Empty(L.T("Home.Worlds.EmptyHint", "暂无世界存档")));
                     rowsHost.Children.Add(WidgetChrome.LinkButton(L.T("Home.Worlds.OpenFolder", "打开游戏目录"), OpenGameFolder));
                     return;
                 }
@@ -93,7 +93,7 @@ internal static partial class WidgetCards
             {
                 valueText.Text = L.T("Home.Worlds.Count", "{0} 个世界", 0);
                 rowsHost.Children.Clear();
-                rowsHost.Children.Add(WidgetChrome.Empty(L.T("Home.Worlds.EmptyHint", "在游戏里创建世界后，这里会显示最近存档")));
+                rowsHost.Children.Add(WidgetChrome.Empty(L.T("Home.Worlds.EmptyHint", "暂无世界存档")));
             }
             finally
             {
@@ -155,7 +155,7 @@ internal static partial class WidgetCards
 
                 if (servers.Count == 0)
                 {
-                    rowsHost.Children.Add(WidgetChrome.Empty(L.T("Home.Hosted.EmptyHint", "还没有本机托管服务器；到服务器页创建后这里会显示")));
+                    rowsHost.Children.Add(WidgetChrome.Empty(L.T("Home.Hosted.EmptyHint", "暂无托管服务器")));
                     rowsHost.Children.Add(WidgetChrome.LinkButton(L.T("Home.Hosted.Open", "前往服务器页"),
                         () => Shell.Go("servers"), "IconFluentServer"));
                     return;
@@ -173,7 +173,7 @@ internal static partial class WidgetCards
             {
                 valueText.Text = L.T("Home.Hosted.Count", "{0} 台托管", 0);
                 rowsHost.Children.Clear();
-                rowsHost.Children.Add(WidgetChrome.Empty(L.T("Home.Hosted.EmptyHint", "还没有本机托管服务器；到服务器页创建后这里会显示")));
+                rowsHost.Children.Add(WidgetChrome.Empty(L.T("Home.Hosted.EmptyHint", "暂无托管服务器")));
             }
             finally
             {
@@ -446,7 +446,7 @@ internal static partial class WidgetCards
 
                 if (instances.Count == 0)
                 {
-                    rowsHost.Children.Add(WidgetChrome.Empty(L.T("Home.Favorites.Empty", "还没有安装实例；到下载页安装后这里会显示")));
+                    rowsHost.Children.Add(WidgetChrome.Empty(L.T("Home.Favorites.Empty", "暂无实例")));
                     rowsHost.Children.Add(WidgetChrome.LinkButton(L.T("Home.Favorites.Open", "前往下载页"), () => Shell.Go("download"), "IconDownload"));
                     return;
                 }
@@ -481,7 +481,7 @@ internal static partial class WidgetCards
             {
                 valueText.Text = L.T("Home.Favorites.Count", "{0} 个实例", 0);
                 rowsHost.Children.Clear();
-                rowsHost.Children.Add(WidgetChrome.Empty(L.T("Home.Favorites.Empty", "还没有安装实例；到下载页安装后这里会显示")));
+                rowsHost.Children.Add(WidgetChrome.Empty(L.T("Home.Favorites.Empty", "暂无实例")));
             }
             finally
             {
@@ -627,7 +627,7 @@ internal static partial class WidgetCards
             else Dispatcher.UIThread.Post(Update);
         }
 
-        Apply(Array.Empty<RewindPoint>(), 0, 0, L.T("Home.Rewind.EmptyHint", "在实例页的 Rewind 弹窗里新建快照"));
+        Apply(Array.Empty<RewindPoint>(), 0, 0, string.Empty);
         _ = LoadRewindAsync(Apply);
 
         return card;
@@ -811,8 +811,7 @@ internal static partial class WidgetCards
         {
         }
 
-        apply(Array.Empty<RewindPoint>(), 0, 0,
-            L.T("Home.Rewind.EmptyHint", "在实例页的 Rewind 弹窗里新建快照"));
+        apply(Array.Empty<RewindPoint>(), 0, 0, string.Empty);
     }
 
     private static string? FindRewindTarget()
@@ -869,7 +868,7 @@ internal static partial class WidgetCards
             if (tasks.Count == 0)
             {
                 rowsHost.Children.Add(WidgetChrome.Empty(
-                    L.T("Home.DownloadWidget.EmptyHint", "还没有下载任务；安装游戏或资源后会显示在这里")));
+                    L.T("Home.DownloadWidget.EmptyHint", "暂无下载任务")));
                 rowsHost.Children.Add(WidgetChrome.LinkButton(
                     L.T("Home.Download.Open", "打开下载页"), () => Shell.Go("download"), "IconFluentDownload"));
                 return;

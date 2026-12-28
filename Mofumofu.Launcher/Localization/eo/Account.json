@@ -1,4 +1,4 @@
-﻿{
+{
   "Account.Skin.Animation.Title": "Animacio",
   "Account.Skin.Animation.None": "Senmova",
   "Account.Skin.Animation.Idle": "Ripozado",
@@ -32,8 +32,7 @@
   "Account.Dock.Local": "Loka haŭto",
   "Account.Dock.Refresh": "Aktualigi",
   "Account.Dock.Upload": "Alŝuti",
-  "Account.Empty.Hint": "Aldonu konton por antaŭvidi kaj ŝanĝi haŭtojn ĉi tie",
-  "Account.Empty.Title": "Ankoraŭ neniuj kontoj",
+  "Account.Empty.Title": "Neniuj kontoj",
   "Account.Library.DialogTitle": "Haŭtobiblioteko",
   "Account.Library.Hint": "Elektu enmetitan haŭton por loka antaŭvido (legata el la klientaj rimedoj).",
   "Account.Library.Title": "Eksterreta haŭtobiblioteko",

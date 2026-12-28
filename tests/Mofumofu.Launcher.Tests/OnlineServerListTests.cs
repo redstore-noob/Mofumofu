@@ -874,7 +874,7 @@ public sealed class OnlineServerListTests
             Assert.True(emptyText.IsVisible);
             Assert.False(list.IsVisible);
             Assert.False(errorPanel.IsVisible);
-            Assert.Contains("还没有保存的服务器", emptyText.Text);
+            Assert.Contains("暂无保存的服务器", emptyText.Text);
             Assert.True(form.IsEnabled);
             Assert.True(submit.IsEnabled);
 

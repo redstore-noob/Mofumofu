@@ -268,7 +268,7 @@ public partial class DownloadView
         string displayName = string.IsNullOrWhiteSpace(plan.DisplayName) ? plan.ProjectTitle : plan.DisplayName;
         if (file is null)
         {
-            DetailStatusText.Text = L.T("Download.Detail.NoVersion", "没有匹配的版本，换个游戏版本或加载器试试。");
+            DetailStatusText.Text = L.T("Download.Detail.NoVersion", "没有匹配的版本");
             return;
         }
         int modId = file.ModId > 0

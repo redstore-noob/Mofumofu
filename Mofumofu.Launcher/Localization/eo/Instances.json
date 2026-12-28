@@ -1,4 +1,4 @@
-﻿{
+{
   "Instances.Action.AddFolderDirectory": "＋ Aldoni dosierfolion-dosierujon",
   "Instances.Action.ImportInstances": "Importi instancojn",
   "Instances.Action.Rescan": "Reskani",
@@ -271,5 +271,7 @@
   "Instances.Worlds.Rewind": "Rewind-tempolinio",
   "Instances.Playtime.LessThanMinute": "Malpli ol 1 minuto",
   "Instances.Playtime.Minutes": "{0} min",
-  "Instances.Playtime.HoursMinutes": "{0} h {1} min"
+  "Instances.Playtime.HoursMinutes": "{0} h {1} min",
+  "Instances.Content.NoWorlds": "Neniuj mondoj",
+  "Instances.Worlds.Empty": "Neniuj mondoj"
 }

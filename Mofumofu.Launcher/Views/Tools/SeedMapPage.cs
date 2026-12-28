@@ -132,24 +132,6 @@ public sealed class SeedMapPage : UserControl
         var mapLayer = new Grid { ClipToBounds = true };
         mapLayer.Children.Add(_canvas);
 
-        var hint = new Border
-        {
-            Background = ThemeTokens.WithAlpha("NekoCardBrush", 0.86),
-            CornerRadius = UiShapes.Small,
-            Padding = new Thickness(10, 6),
-            Margin = new Thickness(10),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            IsHitTestVisible = false,
-            Child = new TextBlock
-            {
-                Text = L.T("Creator.SeedMap.Map.Hint", "拖动平移 · 滚轮缩放 · 点击结构查看坐标"),
-                FontSize = 11,
-                Foreground = ThemeTokens.Brush("NekoMutedBrush"),
-            },
-        };
-        mapLayer.Children.Add(hint);
-
         var mapBorder = new Border
         {
             CornerRadius = UiShapes.Card,

@@ -993,7 +993,7 @@ internal sealed partial class ResourcePackStudioPage
 
         _unpackStatus = new TextBlock
         {
-            Text = L.T("Creator.ResourcePackStudio.Unpack.Ready", "选择要解包的内容后点击「解包到当前资源包」。"),
+            Text = L.T("Creator.ResourcePackStudio.Unpack.Ready", "就绪"),
             FontSize = 11.5,
             Foreground = ThemeTokens.Brush("NekoDimBrush"),
             TextWrapping = TextWrapping.Wrap,

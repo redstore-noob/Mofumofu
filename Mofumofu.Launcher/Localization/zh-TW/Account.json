@@ -1,4 +1,4 @@
-﻿{
+{
   "Account.Skin.Animation.Title": "動作",
   "Account.Skin.Animation.None": "靜止",
   "Account.Skin.Animation.Idle": "待機",
@@ -32,8 +32,7 @@
   "Account.Dock.Local": "本機皮膚",
   "Account.Dock.Refresh": "重新整理",
   "Account.Dock.Upload": "上傳",
-  "Account.Empty.Hint": "新增一個帳號，在這裡預覽和更換皮膚",
-  "Account.Empty.Title": "還沒有帳號",
+  "Account.Empty.Title": "暫無帳號",
   "Account.Library.DialogTitle": "皮膚库",
   "Account.Library.Hint": "選擇一件內置皮膚用於本地預覽（從客户端资源中讀取）。",
   "Account.Library.Title": "離線皮膚库",

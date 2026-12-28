@@ -574,8 +574,6 @@
                         <TextBlock Text="{DynamicResource L.Servers.Detail.EmptyTitle}"
                                    FontSize="16" FontWeight="SemiBold"
                                    HorizontalAlignment="Center" />
-                        <TextBlock Text="{DynamicResource L.Servers.Detail.EmptyHint}"
-                                   Classes="caption" TextAlignment="Center" TextWrapping="Wrap" />
                         <Button x:Name="DetailEmptyActionButton" Classes="primary" Height="34" Padding="16,0" Margin="0,6,0,0"
                                 HorizontalAlignment="Center"
                                 Content="{DynamicResource L.Servers.Action.NewServer}"

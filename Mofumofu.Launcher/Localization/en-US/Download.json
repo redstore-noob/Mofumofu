@@ -1,6 +1,7 @@
 {
+
   "Loader.Notice.NeoForgeBlocked": "近期 NeoForge 被中国大陆防火墙禁用，可能安装不成功",
-  "Download.Log.Restored": "Interrupted when the launcher closed. Click Resume to continue from where it stopped.",
+  "Download.Log.Restored": "Interrupted on last exit",
   "Download.Log.RestoredLine": "Restored from the last interruption",
   "Download.Action.Refresh": "Refresh",
   "Download.Detail.Count": "{0} versions available",
@@ -8,7 +9,7 @@
   "Download.Detail.Install": "Install",
   "Download.Detail.LoadFailed": "Could not load versions: {0}",
   "Download.Detail.Loader": "Loader",
-  "Download.Detail.NoVersion": "No matching versions. Try another game version or loader.",
+  "Download.Detail.NoVersion": "No matching versions",
   "Download.Detail.ReleaseOnly": "Releases only",
   "Download.Detail.RootTarget": "Game folder",
   "Download.Detail.Selected": "Selected {0}",
@@ -21,7 +22,7 @@
   "Download.Extension.Loading": "Loading plugin source index…",
   "Download.Extension.NoAsset": "No package",
   "Download.Extension.NoAssetHint": "This entry has no downloadable .nekoex package",
-  "Download.Extension.NoRepos": "Add a plugin source first (GitHub / Gitee / GitCode repo URL or index JSON URL).",
+  "Download.Extension.NoRepos": "No plugin sources",
   "Download.Extension.Refresh": "Refresh",
   "Download.Extension.Remove": "Remove",
   "Download.Extension.RepoFailed": "Failed to load {0}: {1}",
@@ -237,6 +238,6 @@
   "Download.Modpack.Drop.CurseForgePartial": "Installed {0}, but {1} files were skipped (author may block third-party downloads)",
   "Download.Modpack.Drop.PartialFailed": "Installing {0} did not complete: {1} file(s) failed ({2})",
   "Download.Modpack.Drop.InstalledWithWarnings": "Installed {0} with {1} note(s) (for example: {2})",
-  "Download.Extension.HeaderSubtitle": "A repository is a plugin source: add a repo URL (or index JSON URL) to search and install any of its plugins. Supports index files and legacy release repos.",
-  "Download.Extension.SourceSettingsSubtitle": "A repository is a plugin source: add a repo URL (or index JSON URL) to search and install multiple plugins. Each source can have its own display image and description."
+  "Download.Detail.StarMap.Hint": "All versions aggregated",
+  "Download.Detail.StarMap.TruncatedHint": "All versions aggregated; first {0} dependencies"
 }

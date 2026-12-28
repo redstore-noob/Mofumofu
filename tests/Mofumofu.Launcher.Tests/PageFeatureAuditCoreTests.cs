@@ -962,7 +962,7 @@ public sealed class PageFeatureAuditCoreTests
             view.FindControl<NekoTabControl>("ExtensionSubTabs")!.SelectedIndex = 1;
             Relayout(env.Window);
             Assert.True(view.FindControl<Grid>("ExtensionSourcesView")!.IsVisible);
-            WaitFor(() => UiText.Of(entries).Contains("先添加一个插件仓库"), env.Window);
+            WaitFor(() => UiText.Of(entries).Contains("暂无插件源"), env.Window);
 
             box.Text = "not a repo";
             Click(ButtonByText(view, "添加仓库"), env.Window);
@@ -985,7 +985,7 @@ public sealed class PageFeatureAuditCoreTests
             Click(ButtonByText(repoList, "移除"), env.Window);
             WaitFor(() => LocalSettings.Current.PluginRepos.Count == 0, env.Window);
             Assert.Empty(repoList.Children);
-            WaitFor(() => UiText.Of(entries).Contains("先添加一个插件仓库"), env.Window);
+            WaitFor(() => UiText.Of(entries).Contains("暂无插件源"), env.Window);
         });
     }
 
@@ -1306,7 +1306,7 @@ public sealed class PageFeatureAuditCoreTests
                 var emptyHint = view.FindControl<StackPanel>("ListEmptyHint")!;
                 WaitFor(() => emptyHint.IsVisible, env.Window, 8000);
                 Assert.Equal("0 / 0", view.FindControl<TextBlock>("CountText")!.Text);
-                Assert.Equal("还没有服务器", view.FindControl<TextBlock>("ListEmptyTitle")!.Text);
+                Assert.Equal("暂无服务器", view.FindControl<TextBlock>("ListEmptyTitle")!.Text);
                 // 空态只留标题与新建入口：不再重复一句「新建一台服务器，和好友一起开玩吧」。
                 Assert.Equal(string.Empty, view.FindControl<TextBlock>("ListEmptyText")!.Text);
                 Button emptyAction = view.FindControl<Button>("ListEmptyActionButton")!;
@@ -1354,14 +1354,14 @@ public sealed class PageFeatureAuditCoreTests
             var count = view.FindControl<TextBlock>("PluginCountText")!;
             var emptyText = view.FindControl<TextBlock>("EmptyText")!;
             WaitFor(() => count.Text == "0 个插件" && emptyText.IsVisible, env.Window, 3000);
-            Assert.Equal("插件目录里还没有插件。", emptyText.Text);
+            Assert.Equal("暂无插件", emptyText.Text);
             Assert.True(view.FindControl<TextBlock>("InfoEmpty")!.IsVisible);
             Assert.False(view.FindControl<NekoTabControl>("InfoDetail")!.IsVisible);
 
             view.FindControl<TextBox>("PluginSearch")!.Text = "abc";
             Relayout(env.Window);
             Assert.Equal("0 个插件", count.Text);
-            Assert.Equal("插件目录里还没有插件。", emptyText.Text);
+            Assert.Equal("暂无插件", emptyText.Text);
             view.FindControl<TextBox>("PluginSearch")!.Text = string.Empty;
             Relayout(env.Window);
 

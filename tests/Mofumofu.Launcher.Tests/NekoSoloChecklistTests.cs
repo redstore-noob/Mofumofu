@@ -92,7 +92,7 @@ public class NekoSoloChecklistTests
                 // 游戏根目录没有 libraries/assets/共享 mods/config/saves，清单不再虚报这些行。
                 Assert.Equal("查看打包内容清单（6 项）", checklistButton.Content as string);
                 TextBlock hint = Named<TextBlock>(page, "SoloChecklistHint");
-                Assert.Equal("按当前实例与设置生成；点击查看将写入 NekoSolo 包的条目。", hint.Text);
+                Assert.Equal("将写入 NekoSolo 包的条目", hint.Text);
 
                 // 旧的内联清单行不再出现在页面里（整段 manifest 文本还会提到这些名字，不能直接查全文）。
                 List<TextBlock> pageTexts = page.GetVisualDescendants().OfType<TextBlock>().ToList();

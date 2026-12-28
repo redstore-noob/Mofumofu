@@ -319,9 +319,6 @@
                                    FontSize="16" FontWeight="SemiBold"
                                    Foreground="{DynamicResource NekoTextBrush}"
                                    HorizontalAlignment="Center" />
-                        <TextBlock Text="{DynamicResource L.Account.Empty.Hint}"
-                                   Classes="caption" TextWrapping="Wrap"
-                                   TextAlignment="Center" HorizontalAlignment="Center" />
                         <Button Classes="primary" Height="38" CornerRadius="{DynamicResource ShapeButton}" Padding="16,0"
                                 Margin="0,4,0,0" HorizontalAlignment="Center"
                                 Click="OnAddAccountClick">

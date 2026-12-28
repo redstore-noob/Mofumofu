@@ -1,6 +1,7 @@
 {
+
   "Loader.Notice.NeoForgeBlocked": "近期 NeoForge 被中国大陆防火墙禁用，可能安装不成功",
-  "Download.Log.Restored": "上次退出时未完成，点击「继续」从断点恢复",
+  "Download.Log.Restored": "上次退出时未完成",
   "Download.Log.RestoredLine": "从上次中断处恢复",
   "Download.Action.Refresh": "刷新",
   "Download.Detail.Count": "共 {0} 个可用版本",
@@ -8,7 +9,7 @@
   "Download.Detail.Install": "安装",
   "Download.Detail.LoadFailed": "版本列表加载失败：{0}",
   "Download.Detail.Loader": "加载器",
-  "Download.Detail.NoVersion": "没有匹配的版本，换个游戏版本或加载器试试。",
+  "Download.Detail.NoVersion": "没有匹配的版本",
   "Download.Detail.ReleaseOnly": "仅显示正式版",
   "Download.Detail.RootTarget": "游戏根目录",
   "Download.Detail.Selected": "已选择 {0}",
@@ -21,7 +22,7 @@
   "Download.Extension.Loading": "正在读取插件源索引…",
   "Download.Extension.NoAsset": "无安装包",
   "Download.Extension.NoAssetHint": "该条目没有可下载的 .nekoex 包",
-  "Download.Extension.NoRepos": "先添加一个插件仓库（GitHub / Gitee / GitCode 仓库地址或索引 JSON 链接）。",
+  "Download.Extension.NoRepos": "暂无插件源",
   "Download.Extension.Refresh": "刷新",
   "Download.Extension.Remove": "移除",
   "Download.Extension.RepoFailed": "读取 {0} 失败：{1}",
@@ -237,6 +238,6 @@
   "Download.Modpack.Drop.CurseForgePartial": "已安装「{0}」，但有 {1} 个文件未装上（作者可能关闭了第三方下载）",
   "Download.Modpack.Drop.PartialFailed": "安装「{0}」未完成：{1} 个文件失败（{2}）",
   "Download.Modpack.Drop.InstalledWithWarnings": "已安装「{0}」，有 {1} 条提示（例如：{2}）",
-  "Download.Extension.HeaderSubtitle": "一个仓库就是一个插件源：添加仓库地址（或索引 JSON 直链）后即可搜索并安装其中的多个插件。支持索引文件，也兼容旧单插件 Release 仓库。",
-  "Download.Extension.SourceSettingsSubtitle": "一个仓库就是一个插件源：添加仓库地址（或索引 JSON 直链）后即可搜索并安装其中的多个插件。每个源都可以单独设置展示图片与简介。"
+  "Download.Detail.StarMap.Hint": "汇总全部版本",
+  "Download.Detail.StarMap.TruncatedHint": "汇总全部版本，仅展示前 {0} 个依赖"
 }

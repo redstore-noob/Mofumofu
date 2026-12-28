@@ -611,10 +611,8 @@ public partial class OnlineView : UserControl
         SavedServersList.IsVisible = hasRows;
         SavedServersEmptyText.IsVisible = !hasRows && !hasError;
         SavedServersEmptyText.Text = noInstance
-            ? L.T("Online.Servers.InstanceUnavailable",
-                "未选择实例。请先在底栏或实例页选择一个实例，再管理它的 servers.dat 服务器列表。")
-            : L.T("Online.Servers.Empty",
-                "这个实例还没有保存的服务器；在下面填写名称和地址添加第一个。");
+            ? L.T("Online.Servers.InstanceUnavailable", "未选择实例")
+            : L.T("Online.Servers.Empty", "暂无保存的服务器");
 
         if (_selectedServerIndex < 0 || _selectedServerIndex >= rows.Count)
         {

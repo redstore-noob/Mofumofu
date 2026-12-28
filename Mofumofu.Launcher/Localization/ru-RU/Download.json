@@ -1,6 +1,7 @@
 {
+
   "Loader.Notice.NeoForgeBlocked": "近期 NeoForge 被中国大陆防火墙禁用，可能安装不成功",
-  "Download.Log.Restored": "Не завершено при прошлом выходе. Нажмите «Продолжить», чтобы возобновить с места остановки.",
+  "Download.Log.Restored": "Прервано при выходе",
   "Download.Log.RestoredLine": "Восстановлено с места последнего прерывания",
   "Download.Action.Refresh": "Обновить",
   "Download.Detail.Count": "Доступно версий: {0}",
@@ -8,7 +9,7 @@
   "Download.Detail.Install": "Установить",
   "Download.Detail.LoadFailed": "Не удалось загрузить список версий: {0}",
   "Download.Detail.Loader": "Загрузчик",
-  "Download.Detail.NoVersion": "Подходящих версий нет — попробуйте другую версию игры или загрузчик.",
+  "Download.Detail.NoVersion": "Нет подходящих версий",
   "Download.Detail.ReleaseOnly": "Только стабильные",
   "Download.Detail.RootTarget": "Корневая папка игры",
   "Download.Detail.Selected": "Выбрано: {0}",
@@ -21,7 +22,7 @@
   "Download.Extension.Loading": "Чтение Release репозитория…",
   "Download.Extension.NoAsset": "Нет пакета",
   "Download.Extension.NoAssetHint": "В последнем Release нет файла .nekoex",
-  "Download.Extension.NoRepos": "Сначала добавьте репозиторий плагинов (адрес репозитория GitHub / Gitee / GitCode).",
+  "Download.Extension.NoRepos": "Нет источников плагинов",
   "Download.Extension.Refresh": "Обновить",
   "Download.Extension.Remove": "Убрать",
   "Download.Extension.RepoFailed": "Не удалось прочитать {0}: {1}",
@@ -189,5 +190,7 @@
   "Download.Modpack.Drop.CurseForgeNoKey": "Для сборок CurseForge нужен API-ключ — укажите его в «Настройки → Загрузки»",
   "Download.Modpack.Drop.CurseForgePartial": "«{0}» установлена, но {1} файлов не загружено (возможно, автор запретил сторонние загрузки)",
   "Download.Modpack.Drop.PartialFailed": "Установка «{0}» не завершена: не удалось обработать файлов: {1} ({2})",
-  "Download.Modpack.Drop.InstalledWithWarnings": "«{0}» установлена, замечаний: {1} (например: {2})"
+  "Download.Modpack.Drop.InstalledWithWarnings": "«{0}» установлена, замечаний: {1} (например: {2})",
+  "Download.Detail.StarMap.Hint": "Все версии объединены",
+  "Download.Detail.StarMap.TruncatedHint": "Все версии объединены; первые {0} зависимостей"
 }

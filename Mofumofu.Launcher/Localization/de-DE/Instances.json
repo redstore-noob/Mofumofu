@@ -1,4 +1,4 @@
-﻿{
+{
   "Instances.Action.AddFolderDirectory": "＋ Ordnerverzeichnis hinzufügen",
   "Instances.Action.ImportInstances": "Instanzen importieren",
   "Instances.Action.Rescan": "Neu scannen",
@@ -271,5 +271,7 @@
   "Instances.Worlds.Rewind": "Rewind-Zeitleiste",
   "Instances.Playtime.LessThanMinute": "Unter 1 Minute",
   "Instances.Playtime.Minutes": "{0} Min.",
-  "Instances.Playtime.HoursMinutes": "{0} Std. {1} Min."
+  "Instances.Playtime.HoursMinutes": "{0} Std. {1} Min.",
+  "Instances.Content.NoWorlds": "Keine Welten",
+  "Instances.Worlds.Empty": "Keine Welten"
 }

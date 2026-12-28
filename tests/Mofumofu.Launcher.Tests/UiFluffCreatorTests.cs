@@ -152,13 +152,13 @@ public class UiFluffCreatorTests
             Assert.Contains("检查范围与局限", text);
             Assert.Contains("完全离线；只读 jar 元数据，不启动游戏、不改文件。", text);
             Assert.Contains("局限：不执行模组代码", text);
-            Assert.Contains("还没有开始体检。", text);
+            Assert.Contains("暂无体检结果", text);
             Assert.Contains(page.GetVisualDescendants().OfType<Button>(), b => (b.Content as string)?.Contains("体检") == true);
         });
     }
 
     [Fact]
-    public void SeedMap_DropsSectionDescriptions_KeepsMapInteractionHintAndControls()
+    public void SeedMap_DropsSectionDescriptionsAndGestureHint_KeepsControls()
     {
         HeadlessUi.Run(() =>
         {
@@ -170,8 +170,8 @@ public class UiFluffCreatorTests
             Assert.DoesNotContain("勾选要在地图上显示的结构标记", text);
             Assert.DoesNotContain("跳转视野、寻找最近结构、复制传送指令", text);
 
-            // 地图上的操作手势提示仍保留，三组标题与生成按钮仍在。
-            Assert.Contains("拖动平移 · 滚轮缩放 · 点击结构查看坐标", text);
+            // 不再展示鼠标手势教学浮层；标题与生成按钮保留。
+            Assert.DoesNotContain("拖动平移", text);
             Assert.Contains("种子地图", text);
             Assert.Contains("图层", text);
             Assert.Contains("坐标工具", text);

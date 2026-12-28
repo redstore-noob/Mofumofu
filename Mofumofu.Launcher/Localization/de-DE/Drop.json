@@ -36,7 +36,6 @@
   "Drop.Kind.Directory": "Ordner",
   "Drop.Kind.Unknown": "Unbekannte Datei",
   "Drop.Kind.UnknownZip": "Unbekanntes Archiv",
-  "Drop.ContentHint": "Tipp: .jar-Mods, Ressourcenpakete, Shaderpakete oder Welt-Archive hier ablegen und nach Bestätigung in die aktuelle Instanz installieren.",
   "Drop.Overlay.Title": "Loslassen zum Importieren",
   "Drop.Overlay.Default": "Dateityp wird automatisch erkannt…"
 }

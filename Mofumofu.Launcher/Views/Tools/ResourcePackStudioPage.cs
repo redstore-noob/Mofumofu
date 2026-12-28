@@ -474,7 +474,7 @@ internal sealed partial class ResourcePackStudioPage : UserControl
 
         panel.Children.Add(new TextBlock
         {
-            Text = L.T("Creator.ResourcePackStudio.Inspector.Hint", "把导出的 .zip 放进 .minecraft/resourcepacks，在游戏「资源包」里启用即可。"),
+            Text = L.T("Creator.ResourcePackStudio.Inspector.Hint", "目标目录：.minecraft/resourcepacks"),
             FontSize = 11,
             Foreground = ThemeTokens.Brush("NekoDimBrush"),
             TextWrapping = TextWrapping.Wrap,

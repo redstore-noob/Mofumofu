@@ -506,21 +506,12 @@ public sealed class InstancePickerPopover : Border
         });
         panel.Children.Add(new TextBlock
         {
-            Text = L.T("Shell.Picker.Empty", "还没有任何实例"),
+            Text = L.T("Shell.Picker.Empty", "暂无实例"),
             FontSize = 13.5,
             FontWeight = FontWeight.SemiBold,
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 6, 0, 0),
             Foreground = ThemeTokens.Brush("NekoTextBrush"),
-        });
-        panel.Children.Add(new TextBlock
-        {
-            Text = L.T("Shell.Picker.EmptyHint", "先去下载页安装一个游戏版本"),
-            FontSize = 11.5,
-            TextWrapping = TextWrapping.Wrap,
-            TextAlignment = TextAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Foreground = ThemeTokens.Brush("NekoMutedBrush"),
         });
 
         var go = new Button

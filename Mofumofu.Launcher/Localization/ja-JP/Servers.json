@@ -1,6 +1,5 @@
-﻿{
-  "Servers.Empty.RemoteTitle": "リモートサーバーは未接続です",
-  "Servers.Empty.RemoteHint": "VPS に Mofumofu Agent を導入し、ペアリングリンクを貼り付けて接続してください。",
+{
+  "Servers.Empty.RemoteTitle": "リモートサーバーなし",
   "Servers.Source.Local": "ローカルサーバー",
   "Servers.Source.Remote": "VPS / リモート",
   "Servers.Page.NoLocal": "ローカルサーバーが見つかりません",
@@ -37,7 +36,7 @@
   "Servers.Console.Level.Error": "ERROR",
   "Servers.Console.Level.Debug": "DEBUG",
   "Servers.Backup.Title": "バックアップ",
-  "Servers.Backup.Empty": "バックアップはありません。下の「ワールドをバックアップ」から作成してください",
+  "Servers.Backup.Empty": "バックアップなし",
   "Servers.Backup.Restore": "復元",
   "Servers.Backup.Delete": "削除",
   "Servers.Status.Running": "実行中",
@@ -118,7 +117,7 @@
   "Servers.Files.ListFailed": "フォルダの読み取りに失敗しました：{0}",
   "Servers.Files.Opened": "{0} を開きました",
   "Servers.Files.OpenFailed": "開けませんでした：{0}",
-  "Servers.Files.NoFile": "先にテキストファイルをダブルクリックで開いてください",
+  "Servers.Files.NoFile": "ファイル未選択",
   "Servers.Files.Saved": "{0} を保存しました",
   "Servers.Files.SavedToast": "{0} を保存しました",
   "Servers.Files.SaveFailed": "保存に失敗しました：{0}",
@@ -126,7 +125,7 @@
   "Servers.Rewind.Refresh": "更新",
   "Servers.Rewind.LocalOnly": "Rewind バックアップはローカルサーバーのみ対応しています",
   "Servers.Rewind.Hint": "スナップショットは Mofumofu/rewind に保存され、ワールドフォルダのみを記録します。復元・削除の前にサーバーを停止してください。",
-  "Servers.Rewind.Empty": "スナップショットはまだありません。「スナップショットを作成」で手動バックアップしましょう。",
+  "Servers.Rewind.Empty": "スナップショットなし",
   "Servers.Rewind.DefaultLabel": "サーバーワールドスナップショット",
   "Servers.Rewind.Restore": "復元",
   "Servers.Rewind.Delete": "削除",
@@ -205,5 +204,7 @@
   "Servers.Remote.UnpairTitle": "リモートサーバーのペアリング解除",
   "Servers.Remote.UnpairConfirm": "「{0}」のペアリングを解除しますか？この端末に保存されたトークンのみ削除され、サーバー側には影響しません。",
   "Servers.Remote.Unpaired": "「{0}」のペアリングを解除しました",
-  "Servers.Remote.UnpairFailed": "ペアリングを解除できませんでした：{0}"
+  "Servers.Remote.UnpairFailed": "ペアリングを解除できませんでした：{0}",
+  "Servers.Empty.Title": "サーバーなし",
+  "Servers.Detail.EmptyTitle": "サーバー未選択"
 }

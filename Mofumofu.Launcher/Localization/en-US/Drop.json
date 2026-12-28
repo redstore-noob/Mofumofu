@@ -36,7 +36,6 @@
   "Drop.Kind.Directory": "Folder",
   "Drop.Kind.Unknown": "Unrecognized file",
   "Drop.Kind.UnknownZip": "Unrecognized archive",
-  "Drop.ContentHint": "Tip: drop .jar mods, resource packs, shader packs or world archives here and confirm to install them into the current instance.",
   "Drop.Overlay.Title": "Release to import",
   "Drop.Overlay.Default": "Detecting file type…"
 }

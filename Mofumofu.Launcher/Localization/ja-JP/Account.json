@@ -1,4 +1,4 @@
-﻿{
+{
   "Account.Skin.Animation.Title": "動作",
   "Account.Skin.Animation.None": "静止",
   "Account.Skin.Animation.Idle": "待機",
@@ -32,8 +32,7 @@
   "Account.Dock.Local": "ローカル",
   "Account.Dock.Refresh": "更新",
   "Account.Dock.Upload": "アップロード",
-  "Account.Empty.Hint": "アカウントを追加すると、ここでスキンをプレビュー・変更できます",
-  "Account.Empty.Title": "アカウントがまだありません",
+  "Account.Empty.Title": "アカウントなし",
   "Account.Library.DialogTitle": "スキンライブラリ",
   "Account.Library.Hint": "ローカルプレビュー用の内蔵スキンを選択します（クライアントリソースから読み込み）。",
   "Account.Library.Title": "オフラインスキンライブラリ",

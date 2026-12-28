@@ -393,21 +393,12 @@ public sealed class AccountPickerPopover : Border
         });
         panel.Children.Add(new TextBlock
         {
-            Text = L.T("Shell.AccountPicker.Empty", "还没有登录任何账号"),
+            Text = L.T("Shell.AccountPicker.Empty", "未登录账号"),
             FontSize = 13.5,
             FontWeight = FontWeight.SemiBold,
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 6, 0, 0),
             Foreground = ThemeTokens.Brush("NekoTextBrush"),
-        });
-        panel.Children.Add(new TextBlock
-        {
-            Text = L.T("Shell.AccountPicker.EmptyHint", "去账号页登录正版或添加离线账号"),
-            FontSize = 11.5,
-            TextWrapping = TextWrapping.Wrap,
-            TextAlignment = TextAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Foreground = ThemeTokens.Brush("NekoMutedBrush"),
         });
 
         var add = BuildAddButton(onAdd);

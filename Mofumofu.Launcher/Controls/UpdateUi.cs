@@ -174,7 +174,7 @@ public static class UpdateUi
                 case UpdateStage.Ready:
                     headline.Text = L.T("Settings.About.Update.ReadyTitle", "新版本 {0} 已准备好安装", tag);
                     status.Text = L.T("Settings.About.Update.ReadyHint",
-                        "更新包已下载并通过校验。重启启动器即可完成安装，选择「稍后」下次打开仍可直接安装。");
+                        "更新包已下载并通过校验");
                     actions.Children.Add(MofuDialog.Secondary(L.T("Settings.About.Update.Later", "稍后"), () =>
                         MofuDialog.Close(content), DialogIcon.Clock));
                     actions.Children.Add(MofuDialog.Primary(L.T("Settings.About.Update.InstallNow", "重启并安装"), () =>

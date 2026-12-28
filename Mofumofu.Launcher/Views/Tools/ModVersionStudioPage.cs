@@ -872,7 +872,7 @@ public sealed class ModVersionStudioPage : UserControl
         }
         else if (canGenerate)
         {
-            _statusLeft.Text = L.T(KeyPrefix + "StatusReady", "就绪：确认右侧预览后即可生成。");
+            _statusLeft.Text = L.T(KeyPrefix + "StatusReady", "就绪");
             _statusLeft.Foreground = ThemeTokens.Brush("NekoSuccessBrush");
         }
         else

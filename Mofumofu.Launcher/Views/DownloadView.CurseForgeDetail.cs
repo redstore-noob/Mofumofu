@@ -262,7 +262,7 @@ public partial class DownloadView
         CurseForgeFile? selectedFile = ResolveCurseForgeFile(selected?.Id);
         if (currentRequest is null || selected is null || selectedFile is null)
         {
-            DetailStatusText.Text = L.T("Download.Detail.NoVersion", "没有匹配的版本，换个游戏版本或加载器试试。");
+            DetailStatusText.Text = L.T("Download.Detail.NoVersion", "没有匹配的版本");
             return;
         }
         if (_detailInstallBusy) return;

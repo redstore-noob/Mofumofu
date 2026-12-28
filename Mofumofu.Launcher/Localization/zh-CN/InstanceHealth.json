@@ -1,4 +1,4 @@
-﻿{
+{
   "Creator.Tool.instancehealth.Title": "实例体检",
   "Creator.Tool.instancehealth.Desc": "离线检查模组依赖、版本区间与加载器匹配，不联网也能发现问题。",
   "Instances.Health.Action": "实例体检",
@@ -21,8 +21,8 @@
   "Creator.InstanceHealth.Action.CopyReport": "复制报告",
   "Creator.InstanceHealth.Action.OpenInstance": "打开实例目录",
   "Creator.InstanceHealth.Action.OpenMods": "打开 mods 目录",
-  "Creator.InstanceHealth.Status.NotRun": "选好实例后点击「开始体检」。",
-  "Creator.InstanceHealth.Status.NoInstances": "没有找到实例。先在「实例」页创建或导入一个实例，再回来体检。",
+  "Creator.InstanceHealth.Status.NotRun": "未开始体检",
+  "Creator.InstanceHealth.Status.NoInstances": "没有可用实例",
   "Creator.InstanceHealth.Status.Done": "体检完成：{0} 个错误，{1} 个警告，{2} 条提示。",
   "Creator.InstanceHealth.Status.Clean": "体检完成：没有发现错误或警告。",
   "Creator.InstanceHealth.Status.Failed": "体检失败：{0}",
@@ -36,7 +36,7 @@
   "Creator.InstanceHealth.Severity.Error": "错误",
   "Creator.InstanceHealth.Severity.Warning": "警告",
   "Creator.InstanceHealth.Severity.Info": "提示",
-  "Creator.InstanceHealth.Empty.NotRun": "还没有开始体检。",
+  "Creator.InstanceHealth.Empty.NotRun": "暂无体检结果",
   "Creator.InstanceHealth.Empty.None": "没有发现依赖或加载器问题。",
   "Creator.InstanceHealth.Info.Loader": "加载器：{0}",
   "Creator.InstanceHealth.Info.McVersion": "Minecraft：{0}",

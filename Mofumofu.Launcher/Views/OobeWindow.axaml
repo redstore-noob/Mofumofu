@@ -224,8 +224,6 @@
                                     <TextBlock Text="{DynamicResource L.Oobe.Language}" Classes="oobe-label" />
                                     <controls:LanguageGlobe x:Name="LanguageGlobeControl"
                                                             HorizontalAlignment="Left" />
-                                    <TextBlock Text="{DynamicResource L.Settings.General.Language.GlobeHint}"
-                                               Classes="oobe-hint" />
                                 </StackPanel>
 
                                 <!-- 1 外观：只保留界面风格、深浅色、主题色与毛玻璃 -->

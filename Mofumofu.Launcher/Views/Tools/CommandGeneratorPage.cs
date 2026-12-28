@@ -720,7 +720,7 @@ public sealed class CommandGeneratorPage : UserControl
         {
             _formHost.Children.Add(new TextBlock
             {
-                Text = L.T("Creator.Command.NoParams", "这个命令没有额外参数，直接在右侧复制即可。"),
+                Text = L.T("Creator.Command.NoParams", "无额外参数"),
                 Classes = { "muted" },
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 4, 0, 0),
@@ -1653,8 +1653,8 @@ public sealed class CommandGeneratorPage : UserControl
             _historyHost.Children.Add(new TextBlock
             {
                 Text = _historyTabFavorites
-                    ? L.T("Creator.Command.Fav.Empty", "点输出卡片的「收藏」保存常用命令。")
-                    : L.T("Creator.Command.Hist.Empty", "复制过的命令会出现在这里，点击即可再次复制。"),
+                    ? L.T("Creator.Command.Fav.Empty", "暂无收藏")
+                    : L.T("Creator.Command.Hist.Empty", "暂无历史命令"),
                 Classes = { "muted" },
                 TextWrapping = TextWrapping.Wrap,
                 FontSize = 11.5,

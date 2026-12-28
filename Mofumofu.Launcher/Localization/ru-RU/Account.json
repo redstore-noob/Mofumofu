@@ -1,4 +1,4 @@
-﻿{
+{
   "Account.Skin.Animation.Title": "Анимация",
   "Account.Skin.Animation.None": "Без движения",
   "Account.Skin.Animation.Idle": "Ожидание",
@@ -32,8 +32,7 @@
   "Account.Dock.Local": "Локальный скин",
   "Account.Dock.Refresh": "Обновить",
   "Account.Dock.Upload": "Загрузить",
-  "Account.Empty.Hint": "Добавьте аккаунт, чтобы просматривать и менять скины здесь",
-  "Account.Empty.Title": "Аккаунтов пока нет",
+  "Account.Empty.Title": "Нет аккаунтов",
   "Account.Library.DialogTitle": "Библиотека скинов",
   "Account.Library.Hint": "Выберите встроенный скин для локального превью (читается из ресурсов клиента).",
   "Account.Library.Title": "Офлайн-библиотека скинов",

@@ -1,6 +1,5 @@
-﻿{
-  "Servers.Empty.RemoteTitle": "Neniuj foraj serviloj konektitaj",
-  "Servers.Empty.RemoteHint": "Instalu Mofumofu Agent sur via VPS kaj algluu la parigan ligilon.",
+{
+  "Servers.Empty.RemoteTitle": "Neniuj foraj serviloj",
   "Servers.Source.Local": "Lokaj serviloj",
   "Servers.Source.Remote": "VPS / Foraj",
   "Servers.Page.NoLocal": "Neniu loka servilo trovita",
@@ -37,7 +36,7 @@
   "Servers.Console.Level.Error": "ERROR",
   "Servers.Console.Level.Debug": "DEBUG",
   "Servers.Backup.Title": "Sekurkopioj",
-  "Servers.Backup.Empty": "Neniuj sekurkopioj; klaku „Sekurkopii la mondon“ sube por krei",
+  "Servers.Backup.Empty": "Neniuj sekurkopioj",
   "Servers.Backup.Restore": "Restaŭri",
   "Servers.Backup.Delete": "Forigi",
   "Servers.Status.Running": "Ruliĝanta",
@@ -118,7 +117,7 @@
   "Servers.Files.ListFailed": "Malsukcesis legi la dosierujon: {0}",
   "Servers.Files.Opened": "Malfermis {0}",
   "Servers.Files.OpenFailed": "Malfermo malsukcesis: {0}",
-  "Servers.Files.NoFile": "Unue duoble klaku por malfermi tekstdosieron",
+  "Servers.Files.NoFile": "Neniu dosiero elektita",
   "Servers.Files.Saved": "Konservis {0}",
   "Servers.Files.SavedToast": "Konservis {0}",
   "Servers.Files.SaveFailed": "Konservo malsukcesis: {0}",
@@ -126,7 +125,7 @@
   "Servers.Rewind.Refresh": "Ĝisdatigi",
   "Servers.Rewind.LocalOnly": "Rewind-sekurkopioj nur por lokaj serviloj",
   "Servers.Rewind.Hint": "La momentokopioj konserviĝas en Mofumofu/rewind kaj registras nur la mondo-dosierujon; haltigu la servilon antaŭ ol restaŭri aŭ forigi.",
-  "Servers.Rewind.Empty": "Ankoraŭ neniu momentokopio; klaku „Krei momentokopion“ por permana sekurkopio.",
+  "Servers.Rewind.Empty": "Neniuj momentkopioj",
   "Servers.Rewind.DefaultLabel": "Momentokopio de la servila mondo",
   "Servers.Rewind.Restore": "Restaŭri",
   "Servers.Rewind.Delete": "Forigi",
@@ -205,5 +204,7 @@
   "Servers.Remote.UnpairTitle": "Malligi malproksiman servilon",
   "Servers.Remote.UnpairConfirm": "Ĉu malligi «{0}»? Nur la ĵetonoj konservitaj en ĉi tiu aparato estos forigitaj; la servilo ne ŝanĝiĝos.",
   "Servers.Remote.Unpaired": "«{0}» malligita",
-  "Servers.Remote.UnpairFailed": "Malligo malsukcesis: {0}"
+  "Servers.Remote.UnpairFailed": "Malligo malsukcesis: {0}",
+  "Servers.Empty.Title": "Neniuj serviloj",
+  "Servers.Detail.EmptyTitle": "Neniu servilo elektita"
 }

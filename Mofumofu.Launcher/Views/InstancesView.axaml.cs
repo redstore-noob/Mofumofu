@@ -1913,7 +1913,7 @@ public partial class InstancesView : UserControl, IRetainedPage
     private void ApplyStaticText()
     {
         // 概览
-        WorldsEmptyHint.Text = L.T("Instances.Worlds.Empty", "还没有世界存档，启动游戏创建一个新世界吧。");
+        WorldsEmptyHint.Text = L.T("Instances.Worlds.Empty", "暂无世界存档");
         WorldsManageButtonText.Text = L.T("Instances.Worlds.ManageAll", "管理全部存档");
 
         // 启动设置
@@ -1925,7 +1925,7 @@ public partial class InstancesView : UserControl, IRetainedPage
         ModsEmptyHint.Text = L.T("Instances.Content.NoMods", "这个实例还没有安装模组");
         PacksEmptyHint.Text = L.T("Instances.Content.NoPacks", "这个实例还没有资源包");
         ShadersEmptyHint.Text = L.T("Instances.Content.NoShaders", "这个实例还没有光影包");
-        WorldsContentEmptyHint.Text = L.T("Instances.Content.NoWorlds", "还没有找到存档，启动游戏创建一个世界吧。");
+        WorldsContentEmptyHint.Text = L.T("Instances.Content.NoWorlds", "暂无世界存档");
 
         // 游戏设置
         GameIntroTitle.Text = L.T("Instances.Game.PanelTitle", "游戏内设置");
@@ -2180,7 +2180,7 @@ public partial class InstancesView : UserControl, IRetainedPage
                 InstalledJavaList.ItemsSource = entries;
                 JavaListStatus.Text = entries.Count == 0
                     ? L.T("Instances.Java.NoRuntimes", "未检测到本机 Java 运行时，请先安装或手动添加。")
-                    : L.T("Instances.Java.Detected", "已检测到 {0} 个 Java 运行时（默认 Java 会用于启动所有实例）", entries.Count);
+                    : L.T("Instances.Java.Detected", "已检测到 {0} 个 Java 运行时", entries.Count);
             });
         }
         catch (OperationCanceledException)
@@ -3092,7 +3092,7 @@ public partial class InstancesView : UserControl, IRetainedPage
                     statusText.Text = loaderVersions.Count == 0
                         ? L.T("Instances.Update.NoLoader", "没有找到兼容的 {0} 版本，请换一个 Minecraft 版本",
                             ModLoaderInstaller.DisplayName(loaderKind))
-                        : L.T("Instances.Update.Ready", "已就绪，默认选择最新稳定加载器；开始更新前会再次确认运行状态");
+                        : L.T("Instances.Update.Ready", "已就绪，默认选择最新稳定加载器");
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {

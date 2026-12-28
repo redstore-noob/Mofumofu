@@ -96,7 +96,7 @@ public static class UpdatePresentation
                 }
 
                 return new UpdateStatusView(
-                    L.T("Settings.About.UpdateAvailableHint", "发现新版本 {0}，点「立即更新」即可下载安装。", tag),
+                    L.T("Settings.About.UpdateAvailableHint", "发现新版本 {0}", tag),
                     L.T("Settings.About.Update.DownloadNow", "立即更新"),
                     true,
                     false);

@@ -1,6 +1,5 @@
-﻿{
-  "Servers.Empty.RemoteTitle": "Keine Remote-Server verbunden",
-  "Servers.Empty.RemoteHint": "Installiere Mofumofu Agent auf deinem VPS und füge dann den Pairing-Link ein.",
+{
+  "Servers.Empty.RemoteTitle": "Keine Remote-Server",
   "Servers.Source.Local": "Lokale Server",
   "Servers.Source.Remote": "VPS / Remote",
   "Servers.Page.NoLocal": "Keine lokalen Server gefunden",
@@ -37,7 +36,7 @@
   "Servers.Console.Level.Error": "ERROR",
   "Servers.Console.Level.Debug": "DEBUG",
   "Servers.Backup.Title": "Backups",
-  "Servers.Backup.Empty": "Noch keine Backups – klicke unten auf „Welt sichern“, um eines zu erstellen",
+  "Servers.Backup.Empty": "Keine Backups",
   "Servers.Backup.Restore": "Wiederherstellen",
   "Servers.Backup.Delete": "Löschen",
   "Servers.Status.Running": "Läuft",
@@ -118,7 +117,7 @@
   "Servers.Files.ListFailed": "Verzeichnis konnte nicht gelesen werden: {0}",
   "Servers.Files.Opened": "{0} geöffnet",
   "Servers.Files.OpenFailed": "Öffnen fehlgeschlagen: {0}",
-  "Servers.Files.NoFile": "Doppelklicke zuerst auf eine Textdatei",
+  "Servers.Files.NoFile": "Keine Datei ausgewählt",
   "Servers.Files.Saved": "{0} gespeichert",
   "Servers.Files.SavedToast": "{0} gespeichert",
   "Servers.Files.SaveFailed": "Speichern fehlgeschlagen: {0}",
@@ -126,7 +125,7 @@
   "Servers.Rewind.Refresh": "Aktualisieren",
   "Servers.Rewind.LocalOnly": "Rewind-Backups nur für lokale Server",
   "Servers.Rewind.Hint": "Snapshots liegen unter Mofumofu/rewind und erfassen nur das Weltverzeichnis. Stoppe den Server, bevor du wiederherstellst oder löschst.",
-  "Servers.Rewind.Empty": "Noch keine Snapshots – klicke auf „Snapshot erstellen“ für ein manuelles Backup.",
+  "Servers.Rewind.Empty": "Keine Snapshots",
   "Servers.Rewind.DefaultLabel": "Server-Welt-Snapshot",
   "Servers.Rewind.Restore": "Wiederherstellen",
   "Servers.Rewind.Delete": "Löschen",
@@ -205,5 +204,7 @@
   "Servers.Remote.UnpairTitle": "Remote-Server entkoppeln",
   "Servers.Remote.UnpairConfirm": "„{0}“ entkoppeln? Nur die auf diesem Gerät gespeicherten Tokens werden gelöscht; der Server bleibt unverändert.",
   "Servers.Remote.Unpaired": "„{0}“ entkoppelt",
-  "Servers.Remote.UnpairFailed": "Entkoppeln fehlgeschlagen: {0}"
+  "Servers.Remote.UnpairFailed": "Entkoppeln fehlgeschlagen: {0}",
+  "Servers.Empty.Title": "Keine Server",
+  "Servers.Detail.EmptyTitle": "Kein Server ausgewählt"
 }

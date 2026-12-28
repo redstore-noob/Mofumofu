@@ -544,7 +544,7 @@ internal sealed class DownloadTaskCore
                 {
                     Id = "task-" + Interlocked.Increment(ref _sequence),
                     Title = item.Title,
-                    Detail = L.T("Download.Log.Restored", "上次退出时未完成，点击「继续」从断点恢复"),
+                    Detail = L.T("Download.Log.Restored", "上次退出时未完成"),
                     Percent = item.Percent,
                     SpeedText = "—",
                     SizeText = item.SizeText,

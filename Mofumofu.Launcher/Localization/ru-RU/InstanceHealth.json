@@ -1,4 +1,4 @@
-﻿{
+{
   "Creator.Tool.instancehealth.Title": "Проверка экземпляра",
   "Creator.Tool.instancehealth.Desc": "Офлайн-проверка зависимостей модов, диапазонов версий и совместимости загрузчика — находит проблемы без интернета.",
   "Instances.Health.Action": "Проверка экземпляра",
@@ -21,8 +21,8 @@
   "Creator.InstanceHealth.Action.CopyReport": "Копировать отчёт",
   "Creator.InstanceHealth.Action.OpenInstance": "Открыть папку экземпляра",
   "Creator.InstanceHealth.Action.OpenMods": "Открыть папку mods",
-  "Creator.InstanceHealth.Status.NotRun": "Выберите экземпляр и нажмите «Запустить проверку».",
-  "Creator.InstanceHealth.Status.NoInstances": "Экземпляры не найдены. Сначала создайте или импортируйте экземпляр на странице «Экземпляры».",
+  "Creator.InstanceHealth.Status.NotRun": "Не начато",
+  "Creator.InstanceHealth.Status.NoInstances": "Нет доступных экземпляров",
   "Creator.InstanceHealth.Status.Done": "Проверка завершена: ошибок — {0}, предупреждений — {1}, заметок — {2}.",
   "Creator.InstanceHealth.Status.Clean": "Проверка завершена: ошибок и предупреждений нет.",
   "Creator.InstanceHealth.Status.Failed": "Не удалось выполнить проверку: {0}",
@@ -36,7 +36,7 @@
   "Creator.InstanceHealth.Severity.Error": "Ошибка",
   "Creator.InstanceHealth.Severity.Warning": "Предупреждение",
   "Creator.InstanceHealth.Severity.Info": "Заметка",
-  "Creator.InstanceHealth.Empty.NotRun": "Проверка ещё не запускалась.",
+  "Creator.InstanceHealth.Empty.NotRun": "Нет результатов проверки",
   "Creator.InstanceHealth.Empty.None": "Проблем с зависимостями или загрузчиком не найдено.",
   "Creator.InstanceHealth.Info.Loader": "Загрузчик: {0}",
   "Creator.InstanceHealth.Info.McVersion": "Minecraft: {0}",

@@ -1,6 +1,7 @@
 {
+
   "Loader.Notice.NeoForgeBlocked": "近期 NeoForge 被中国大陆防火墙禁用，可能安装不成功",
-  "Download.Log.Restored": "Beim letzten Beenden unvollständig. Mit „Fortsetzen“ an der Unterbrechungsstelle weitermachen.",
+  "Download.Log.Restored": "Beim letzten Beenden unterbrochen",
   "Download.Log.RestoredLine": "An der letzten Unterbrechungsstelle wiederhergestellt",
   "Download.Action.Refresh": "Aktualisieren",
   "Download.Detail.Count": "{0} verfügbare Versionen",
@@ -8,7 +9,7 @@
   "Download.Detail.Install": "Installieren",
   "Download.Detail.LoadFailed": "Versionsliste konnte nicht geladen werden: {0}",
   "Download.Detail.Loader": "Loader",
-  "Download.Detail.NoVersion": "Keine passenden Versionen – versuche eine andere Spielversion oder einen anderen Loader.",
+  "Download.Detail.NoVersion": "Keine passenden Versionen",
   "Download.Detail.ReleaseOnly": "Nur stabile Versionen zeigen",
   "Download.Detail.RootTarget": "Spielstammverzeichnis",
   "Download.Detail.Selected": "{0} ausgewählt",
@@ -21,7 +22,7 @@
   "Download.Extension.Loading": "Releases des Repositories werden gelesen…",
   "Download.Extension.NoAsset": "Kein Installationspaket",
   "Download.Extension.NoAssetHint": "Das neueste Release enthält kein .nekoex-Asset",
-  "Download.Extension.NoRepos": "Füge zuerst ein Plugin-Repository hinzu (GitHub / Gitee / GitCode-Adresse).",
+  "Download.Extension.NoRepos": "Keine Plugin-Quellen",
   "Download.Extension.Refresh": "Aktualisieren",
   "Download.Extension.Remove": "Entfernen",
   "Download.Extension.RepoFailed": "{0} konnte nicht gelesen werden: {1}",
@@ -189,5 +190,7 @@
   "Download.Modpack.Drop.CurseForgeNoKey": "CurseForge-Pakete brauchen einen API-Key — bitte unter Einstellungen → Download eintragen",
   "Download.Modpack.Drop.CurseForgePartial": "{0} installiert, aber {1} Dateien fehlen (Drittanbieter-Download evtl. gesperrt)",
   "Download.Modpack.Drop.PartialFailed": "„{0}“ wurde nicht vollständig installiert: {1} Datei(en) fehlgeschlagen ({2})",
-  "Download.Modpack.Drop.InstalledWithWarnings": "„{0}“ installiert, mit {1} Hinweis(en) (z. B. {2})"
+  "Download.Modpack.Drop.InstalledWithWarnings": "„{0}“ installiert, mit {1} Hinweis(en) (z. B. {2})",
+  "Download.Detail.StarMap.Hint": "Alle Versionen zusammengefasst",
+  "Download.Detail.StarMap.TruncatedHint": "Alle Versionen zusammengefasst; erste {0} Abhängigkeiten"
 }

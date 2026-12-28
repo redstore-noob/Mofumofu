@@ -1,6 +1,5 @@
-﻿{
-  "Servers.Empty.RemoteTitle": "Удалённые серверы не подключены",
-  "Servers.Empty.RemoteHint": "Установите Mofumofu Agent на VPS и вставьте ссылку сопряжения.",
+{
+  "Servers.Empty.RemoteTitle": "Нет удалённых серверов",
   "Servers.Source.Local": "Локальные серверы",
   "Servers.Source.Remote": "VPS / Удалённые",
   "Servers.Page.NoLocal": "Локальные серверы не найдены",
@@ -37,7 +36,7 @@
   "Servers.Console.Level.Error": "ERROR",
   "Servers.Console.Level.Debug": "DEBUG",
   "Servers.Backup.Title": "Резервные копии",
-  "Servers.Backup.Empty": "Копий пока нет — нажмите «Резервная копия мира» ниже, чтобы создать",
+  "Servers.Backup.Empty": "Нет резервных копий",
   "Servers.Backup.Restore": "Восстановить",
   "Servers.Backup.Delete": "Удалить",
   "Servers.Status.Running": "Работает",
@@ -118,7 +117,7 @@
   "Servers.Files.ListFailed": "Не удалось прочитать папку: {0}",
   "Servers.Files.Opened": "Открыто: {0}",
   "Servers.Files.OpenFailed": "Не удалось открыть: {0}",
-  "Servers.Files.NoFile": "Сначала откройте текстовый файл двойным щелчком",
+  "Servers.Files.NoFile": "Файл не выбран",
   "Servers.Files.Saved": "Сохранено: {0}",
   "Servers.Files.SavedToast": "Сохранено: {0}",
   "Servers.Files.SaveFailed": "Не удалось сохранить: {0}",
@@ -126,7 +125,7 @@
   "Servers.Rewind.Refresh": "Обновить",
   "Servers.Rewind.LocalOnly": "Снимки Rewind доступны только для локальных серверов",
   "Servers.Rewind.Hint": "Снимки хранятся в Mofumofu/rewind и включают только папки миров; перед восстановлением и удалением остановите сервер.",
-  "Servers.Rewind.Empty": "Снимков пока нет — нажмите «Создать снимок», чтобы сделать резервную копию вручную.",
+  "Servers.Rewind.Empty": "Нет снимков",
   "Servers.Rewind.DefaultLabel": "Снимок мира сервера",
   "Servers.Rewind.Restore": "Восстановить",
   "Servers.Rewind.Delete": "Удалить",
@@ -205,5 +204,7 @@
   "Servers.Remote.UnpairTitle": "Отвязать удалённый сервер",
   "Servers.Remote.UnpairConfirm": "Отвязать «{0}»? Будут удалены только токены, сохранённые на этом устройстве; сервер не затрагивается.",
   "Servers.Remote.Unpaired": "«{0}» отвязан",
-  "Servers.Remote.UnpairFailed": "Не удалось отвязать: {0}"
+  "Servers.Remote.UnpairFailed": "Не удалось отвязать: {0}",
+  "Servers.Empty.Title": "Нет серверов",
+  "Servers.Detail.EmptyTitle": "Сервер не выбран"
 }

@@ -104,7 +104,7 @@ internal static partial class WidgetCards
             {
                 list.Children.Add(WidgetChrome.Empty(failed
                     ? L.T("Home.Servers.VersionsFailed", "读取版本列表失败")
-                    : L.T("Home.Servers.NoVersions", "还没有安装任何游戏版本")));
+                    : L.T("Home.Servers.NoVersions", "暂无游戏版本")));
 
                 if (!failed)
                 {
@@ -163,7 +163,7 @@ internal static partial class WidgetCards
                 if (servers.Count == 0)
                 {
                     valueText.Text = L.T("Home.Servers.Count", "{0} 台服务器", 0);
-                    rowsHost.Children.Add(WidgetChrome.Empty(L.T("Home.Servers.EmptyHint", "还没有收藏服务器；点右上角 + 添加（支持 host:port）")));
+                    rowsHost.Children.Add(WidgetChrome.Empty(L.T("Home.Servers.EmptyHint", "暂无收藏服务器")));
                     return;
                 }
 
@@ -181,7 +181,7 @@ internal static partial class WidgetCards
             {
                 valueText.Text = L.T("Home.Servers.Count", "{0} 台服务器", 0);
                 rowsHost.Children.Clear();
-                rowsHost.Children.Add(WidgetChrome.Empty(L.T("Home.Servers.EmptyHint", "还没有收藏服务器；点右上角 + 添加（支持 host:port）")));
+                rowsHost.Children.Add(WidgetChrome.Empty(L.T("Home.Servers.EmptyHint", "暂无收藏服务器")));
             }
             finally
             {

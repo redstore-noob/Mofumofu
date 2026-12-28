@@ -2,7 +2,7 @@
   "Settings.Search.Placeholder": "搜尋設定…",
   "Settings.Search.Results": "搜尋結果",
   "Settings.Search.Summary": "在全部設定中找到 {0} 項與「{1}」相關的選項",
-  "Settings.Search.Empty": "没有找到與「{0}」相關的設定項，换個關键詞試試。",
+  "Settings.Search.Empty": "找不到與「{0}」相關的設定項",
   "Settings.Nav.Game": "遊戲 & Java",
   "Settings.Nav.General": "通用",
   "Settings.Nav.Appearance": "介面",
@@ -77,7 +77,7 @@
   "Settings.Appearance.Accent.Custom": "自定義",
   "Settings.Appearance.Accent.CustomCurrent": "當前自定義色：{0}",
   "Settings.Appearance.Accent.PickerTitle": "自定義主題色",
-  "Settings.Appearance.Accent.PickerHint": "拖動色相环、圆盤與明度條，或直接輸入 HEX / RGB。",
+  "Settings.Appearance.Accent.PickerHint": "自訂強調色（HEX / RGB）",
   "Settings.Appearance.Accent.Recent": "最近使用",
   "Settings.Appearance.Accent.Presets": "預設色闆",
   "Settings.Appearance.Accent.NoRecent": "还没有用过自定義顏色",
@@ -237,7 +237,7 @@
   "Settings.About.Update.DownloadInBackground": "背景下載",
   "Settings.About.Update.CancelDownload": "取消下載",
   "Settings.About.Update.ReadyTitle": "新版本 {0} 已準備好安裝",
-  "Settings.About.Update.ReadyHint": "更新包已下載並通過校驗。重新啟動啟動器即可完成安裝，選擇「稍後」下次開啟仍可直接安裝。",
+  "Settings.About.Update.ReadyHint": "更新包已下載並通過校驗",
   "Settings.About.Update.FailedTitle": "更新沒有完成",
   "Settings.About.Update.Retry": "重試",
   "Settings.About.Update.Installing": "正在校驗更新包並重新啟動安裝…",
@@ -245,7 +245,7 @@
   "Settings.About.UpdateIdleWithTime": "目前版本 {0} · 上次檢查 {1:MM-dd HH:mm}",
   "Settings.About.UpdateHintIdle": "目前版本 {0}，點「檢查更新」看看有沒有新版。",
   "Settings.About.CheckingShort": "檢查中…",
-  "Settings.About.UpdateAvailableHint": "發現新版本 {0}，點「立即更新」即可下載安裝。",
+  "Settings.About.UpdateAvailableHint": "發現新版本 {0}",
   "Settings.About.UpdateDownloadingHint": "正在下載 {0}：{1:0}%（可隨時取消）",
   "Settings.About.UpdateReadyHint2": "新版本 {0} 已下載，點「重啟並安裝」完成更新。",
   "Settings.About.Update.InstallShort": "重啟並安裝",
@@ -253,6 +253,5 @@
   "Settings.Game.TrustVersionJvm.Desc": "預設只放行白名單內的引數；整合包確實需要 -javaagent 之類的引數時再開啟，存在執行外部程式碼的風險。",
   "Settings.About.NukeSuperTitle": "熱核戰爭",
   "Settings.About.NukeSuperContinue": "別了",
-  "Settings.About.UpdateAvailableManualHint": "發現新版本 {0}，當前平臺請到釋出頁下載對應安裝包。",
-  "Settings.General.Language.GlobeHint": "拖一拖地球，或直接點國旗"
+  "Settings.About.UpdateAvailableManualHint": "發現新版本 {0}，當前平臺請到釋出頁下載對應安裝包。"
 }

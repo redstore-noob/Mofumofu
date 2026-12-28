@@ -2476,7 +2476,7 @@ public partial class DownloadView : UserControl, IRetainedPage
         if (rows.Count == 0)
         {
             DetailStatusText.Text = L.T("Download.Detail.NoVersion",
-                "没有匹配的版本，换个游戏版本或加载器试试。");
+                "没有匹配的版本");
             _detailSelectedVersion = null;
         }
         else

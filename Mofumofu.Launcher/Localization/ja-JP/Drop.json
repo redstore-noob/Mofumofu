@@ -36,7 +36,6 @@
   "Drop.Kind.Directory": "フォルダ",
   "Drop.Kind.Unknown": "未識別ファイル",
   "Drop.Kind.UnknownZip": "未識別アーカイブ",
-  "Drop.ContentHint": "ヒント：.jar の Mod やリソースパック、シェーダーパック、ワールドのアーカイブをこのページにドロップし、確認すると現在のインスタンスにインストールされます。",
   "Drop.Overlay.Title": "離してインポート",
   "Drop.Overlay.Default": "ファイル種別を自動判定…"
 }

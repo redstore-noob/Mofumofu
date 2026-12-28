@@ -1,4 +1,4 @@
-﻿{
+{
   "Instances.Action.AddFolderDirectory": "＋ 新增文件夹目录",
   "Instances.Action.ImportInstances": "导入实例",
   "Instances.Action.Rescan": "重新扫描",
@@ -276,5 +276,7 @@
   "Instances.Content.NoModsReadable": "模组文件读不出来，检查一下文件权限",
   "Instances.Playtime.LessThanMinute": "不足 1 分钟",
   "Instances.Playtime.Minutes": "{0} 分钟",
-  "Instances.Playtime.HoursMinutes": "{0} 小时 {1} 分"
+  "Instances.Playtime.HoursMinutes": "{0} 小时 {1} 分",
+  "Instances.Content.NoWorlds": "暂无世界存档",
+  "Instances.Worlds.Empty": "暂无世界存档"
 }

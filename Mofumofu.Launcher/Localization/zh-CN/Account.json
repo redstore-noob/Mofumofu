@@ -1,4 +1,4 @@
-﻿{
+{
   "Account.Skin.Animation.Title": "动作",
   "Account.Skin.Animation.None": "静止",
   "Account.Skin.Animation.Idle": "待机",
@@ -32,8 +32,7 @@
   "Account.Dock.Local": "本地皮肤",
   "Account.Dock.Refresh": "刷新",
   "Account.Dock.Upload": "上传",
-  "Account.Empty.Hint": "添加一个账号，在这里预览和更换皮肤",
-  "Account.Empty.Title": "还没有账号",
+  "Account.Empty.Title": "暂无账号",
   "Account.Library.DialogTitle": "皮肤库",
   "Account.Library.Hint": "选择一件内置皮肤用于本地预览（从客户端资源中读取）。",
   "Account.Library.Title": "离线皮肤库",

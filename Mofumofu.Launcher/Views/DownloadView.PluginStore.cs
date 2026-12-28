@@ -50,8 +50,6 @@ public partial class DownloadView
         ExtensionInstallTabItem.Header = L.T("Download.Extension.TabInstall", "安装");
         ExtensionSourceSettingsTabItem.Header = L.T("Download.Extension.TabSources", "插件镜像源");
         ExtensionHeaderTitle.Text = L.T("Download.Extension.SourceSettingsTitle", "插件镜像源设置");
-        ExtensionHeaderSubtitle.Text = L.T("Download.Extension.SourceSettingsSubtitle",
-            "一个仓库就是一个插件源：添加仓库地址（或索引 JSON 直链）后即可搜索并安装其中的多个插件。每个源都可以单独设置展示图片与简介。");
         ExtensionHelpButtonText.Text = L.T("Download.Extension.HelpLink", "建源 / CI 说明");
         ExtensionExportTemplateText.Text = L.T("Download.Extension.ExportTemplate", "导出仓库模板");
         ExtensionRefreshButtonText.Text = L.T("Download.Extension.RefreshSources", "刷新源");
@@ -645,7 +643,7 @@ public partial class DownloadView
             ExtensionCountText.Text = string.Empty;
             ExtensionEntryList.Children.Add(new TextBlock
             {
-                Text = L.T("Download.Extension.NoRepos", "先添加一个插件仓库（GitHub 仓库地址）。"),
+                Text = L.T("Download.Extension.NoRepos", "暂无插件源"),
                 Classes = { "caption" },
                 Margin = new Thickness(12, 16),
             });

@@ -36,7 +36,6 @@
   "Drop.Kind.Directory": "Dosierujo",
   "Drop.Kind.Unknown": "Nerekonita dosiero",
   "Drop.Kind.UnknownZip": "Nerekonita arkivo",
-  "Drop.ContentHint": "Konsilo: ĵetu .jar-modojn, rimedpakojn, ombrigpakojn aŭ mondajn arkivojn ĉi tien kaj konfirmu por instali en la nunan instancon.",
   "Drop.Overlay.Title": "Lasu por importi",
   "Drop.Overlay.Default": "Aŭtomata rekono de dosiertipo…"
 }

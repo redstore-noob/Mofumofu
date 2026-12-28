@@ -479,7 +479,7 @@ public partial class MusicView : UserControl, IRetainedPage
         {
             MusicSource.Cloud => string.IsNullOrWhiteSpace(keyword)
                 ? L.T("Pages.Music.Empty.Cloud", "输入关键词搜索网易云音乐。")
-                : L.T("Pages.Music.Empty.Search", "没有匹配的歌曲，换个关键词试试。"),
+                : L.T("Pages.Music.Empty.Search", "没有匹配的歌曲"),
             MusicSource.Favorites => _client.IsLoggedIn && !_cloudLikedLoaded
                 ? L.T("Pages.Music.Empty.FavoritesSyncing", "正在同步网易云「我喜欢」…")
                 : L.T("Pages.Music.Empty.Favorites", "还没有收藏的歌曲。"),
@@ -489,7 +489,7 @@ public partial class MusicView : UserControl, IRetainedPage
                 : L.T("Pages.Music.Playlists.EmptyTracks", "这个歌单还没有歌曲。"),
             _ => _local.Count == 0
                 ? L.T("Pages.Music.Empty.Local", "还没有本地歌曲。")
-                : L.T("Pages.Music.Empty.Search", "没有匹配的歌曲，换个关键词试试。"),
+                : L.T("Pages.Music.Empty.Search", "没有匹配的歌曲"),
         };
         EmptyHint.IsVisible = _view.Count == 0;
         EmptyHint.Text = empty;

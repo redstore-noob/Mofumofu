@@ -36,7 +36,6 @@ internal sealed class SkinPreviewCard : Grid
     private readonly StackPanel _emptyOverlay;
     private readonly TextBlock _emptyTitle;
     private readonly TextBlock _emptyHint;
-    private readonly StackPanel _interactionHint;
     private readonly List<IDisposable> _visibilitySubscriptions = new();
 
     private CancellationTokenSource? _loadCts;
@@ -237,37 +236,17 @@ internal sealed class SkinPreviewCard : Grid
         Grid.SetRow(_stage, 1);
         Children.Add(_stage);
 
-        // 底部：交互提示 + 回到账户页更换皮肤 / 模型的入口。
+        // 底部：回到账户页更换皮肤 / 模型的入口。
         var footer = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
             Margin = new Thickness(0, 8, 0, 0),
         };
-        _interactionHint = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 5,
-            VerticalAlignment = VerticalAlignment.Center,
-            IsVisible = false,
-        };
-        _interactionHint.Children.Add(new Ellipse
-        {
-            Width = 4,
-            Height = 4,
-            Fill = accent,
-            Opacity = 0.8,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        _interactionHint.Children.Add(WidgetChrome.Caption(
-            L.T("Home.Skin.Controls", "拖动旋转 · 滚轮缩放")));
-        footer.Children.Add(_interactionHint);
 
         var accountLink = WidgetChrome.LinkButton(
             L.T("Home.Skin.Account", "账户页"), () => Shell.Go("account"), "IconAccount");
         accountLink.HorizontalAlignment = HorizontalAlignment.Right;
         accountLink.VerticalAlignment = VerticalAlignment.Center;
         accountLink.Padding = new Thickness(8, 3, 8, 3);
-        Grid.SetColumn(accountLink, 1);
         footer.Children.Add(accountLink);
         Grid.SetRow(footer, 2);
         Children.Add(footer);
@@ -416,8 +395,7 @@ internal sealed class SkinPreviewCard : Grid
             if (!GameState.HasSelectedAccount)
             {
                 ShowEmpty(string.Empty,
-                    L.T("Home.Skin.NoAccountTitle", "还没有选择账号"),
-                    L.T("Home.Skin.NoAccountHint", "前往账户页添加或选择一个账号"));
+                    L.T("Home.Skin.NoAccountTitle", "还没有选择账号"), string.Empty);
                 return;
             }
 
@@ -458,7 +436,7 @@ internal sealed class SkinPreviewCard : Grid
                 if (generation != _generation || token.IsCancellationRequested) return;
                 ShowEmpty(selectedName,
                     L.T("Home.Skin.ErrorTitle", "皮肤加载失败"),
-                    L.T("Home.Skin.ErrorHint", "账户数据暂时不可用，请稍后重试"));
+                    L.T("Home.Skin.ErrorHint", "账户数据暂时不可用"));
                 return;
             }
 
@@ -468,8 +446,7 @@ internal sealed class SkinPreviewCard : Grid
             if (row is null)
             {
                 ShowEmpty(selectedName,
-                    L.T("Home.Skin.MissingTitle", "找不到这个账号"),
-                    L.T("Home.Skin.MissingHint", "账号可能已被删除，请到账户页重新选择"));
+                    L.T("Home.Skin.MissingTitle", "找不到这个账号"), string.Empty);
                 return;
             }
 
@@ -520,8 +497,7 @@ internal sealed class SkinPreviewCard : Grid
             if (texture is null || SkinTextureService.TryDecodeDataUrl(texture.SkinDataUrl) is not { Length: > 0 })
             {
                 ShowEmpty(row.Name,
-                    L.T("Home.Skin.UnreadableTitle", "暂时无法显示皮肤"),
-                    L.T("Home.Skin.UnreadableHint", "请到账户页重新选择皮肤后再试"));
+                    L.T("Home.Skin.UnreadableTitle", "暂时无法显示皮肤"), string.Empty);
                 return;
             }
 
@@ -600,7 +576,7 @@ internal sealed class SkinPreviewCard : Grid
             _viewer.IsVisible = true;
             _loadingOverlay.IsVisible = false;
             _emptyOverlay.IsVisible = false;
-            _interactionHint.IsVisible = true;
+
             _modelText.Text = slim
                 ? L.T("Home.Skin.ModelSlim", "纤细模型")
                 : L.T("Home.Skin.ModelClassic", "经典模型");
@@ -611,8 +587,7 @@ internal sealed class SkinPreviewCard : Grid
         {
             Log($"apply failed for {accountName}: {error}");
             ShowEmpty(accountName,
-                L.T("Home.Skin.UnreadableTitle", "暂时无法显示皮肤"),
-                L.T("Home.Skin.UnreadableHint", "请到账户页重新选择皮肤后再试"));
+                L.T("Home.Skin.UnreadableTitle", "暂时无法显示皮肤"), string.Empty);
         }
     }
 
@@ -627,7 +602,6 @@ internal sealed class SkinPreviewCard : Grid
         _viewer.IsVisible = false;
         _modelPill.IsVisible = false;
         _emptyOverlay.IsVisible = false;
-        _interactionHint.IsVisible = false;
         _loadingOverlay.IsVisible = true;
     }
 
@@ -642,9 +616,9 @@ internal sealed class SkinPreviewCard : Grid
         _viewer.IsVisible = false;
         _modelPill.IsVisible = false;
         _loadingOverlay.IsVisible = false;
-        _interactionHint.IsVisible = false;
         _emptyTitle.Text = title;
         _emptyHint.Text = hint;
+        _emptyHint.IsVisible = !string.IsNullOrWhiteSpace(hint);
         _emptyOverlay.IsVisible = true;
     }
 

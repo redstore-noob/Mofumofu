@@ -1,4 +1,4 @@
-﻿{
+{
   "Instances.Action.AddFolderDirectory": "＋ 新增資料夾目錄",
   "Instances.Action.ImportInstances": "匯入實例",
   "Instances.Action.Rescan": "重新掃描",
@@ -276,5 +276,7 @@
   "Instances.Launch.JvmTuning.Default": "預設",
   "Instances.Launch.JvmTuning.Off": "關閉",
   "Instances.Launch.JvmTuning.Aggressive": "激進",
-  "Instances.Toast.JvmArgsInvalid": "JVM 引數無法解析：{0}"
+  "Instances.Toast.JvmArgsInvalid": "JVM 引數無法解析：{0}",
+  "Instances.Content.NoWorlds": "暫無世界存檔",
+  "Instances.Worlds.Empty": "暫無世界存檔"
 }

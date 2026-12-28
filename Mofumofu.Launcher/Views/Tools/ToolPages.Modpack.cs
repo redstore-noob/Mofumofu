@@ -783,7 +783,7 @@ internal static partial class ToolPages
             {
                 soloChecklistButton.IsEnabled = true;
                 soloChecklistButton.Content = L.T("Creator.Solo.Checklist.OpenCount", "查看打包内容清单（{0} 项）", payloadRows);
-                soloChecklistHint.Text = L.T("Creator.Solo.Checklist.Hint", "按当前实例与设置生成；点击查看将写入 NekoSolo 包的条目。");
+                soloChecklistHint.Text = L.T("Creator.Solo.Checklist.Hint", "将写入 NekoSolo 包的条目");
             }
         }
 

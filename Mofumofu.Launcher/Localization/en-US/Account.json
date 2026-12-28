@@ -1,4 +1,4 @@
-﻿{
+{
   "Account.Skin.Animation.Title": "Animation",
   "Account.Skin.Animation.None": "Still",
   "Account.Skin.Animation.Idle": "Idle",
@@ -32,8 +32,7 @@
   "Account.Dock.Local": "Local skin",
   "Account.Dock.Refresh": "Refresh",
   "Account.Dock.Upload": "Upload",
-  "Account.Empty.Hint": "Add an account to preview and change skins here",
-  "Account.Empty.Title": "No accounts yet",
+  "Account.Empty.Title": "No accounts",
   "Account.Library.DialogTitle": "Skin library",
   "Account.Library.Hint": "Pick a built-in skin for local preview (read from the game client's resources).",
   "Account.Library.Title": "Offline skin library",

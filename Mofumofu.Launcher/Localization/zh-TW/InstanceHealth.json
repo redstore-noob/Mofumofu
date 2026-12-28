@@ -1,4 +1,4 @@
-﻿{
+{
   "Creator.Tool.instancehealth.Title": "實例健檢",
   "Creator.Tool.instancehealth.Desc": "離線檢查模組相依、版本區間與載入器是否相符，不連網也能發現問題。",
   "Instances.Health.Action": "實例健檢",
@@ -21,8 +21,8 @@
   "Creator.InstanceHealth.Action.CopyReport": "複製報告",
   "Creator.InstanceHealth.Action.OpenInstance": "開啟實例目錄",
   "Creator.InstanceHealth.Action.OpenMods": "開啟 mods 目錄",
-  "Creator.InstanceHealth.Status.NotRun": "選好實例後點擊「開始健檢」。",
-  "Creator.InstanceHealth.Status.NoInstances": "找不到實例。先在「實例」頁建立或匯入一個實例，再回來健檢。",
+  "Creator.InstanceHealth.Status.NotRun": "未開始體檢",
+  "Creator.InstanceHealth.Status.NoInstances": "沒有可用實例",
   "Creator.InstanceHealth.Status.Done": "健檢完成：{0} 個錯誤，{1} 個警告，{2} 條提示。",
   "Creator.InstanceHealth.Status.Clean": "健檢完成：沒有發現錯誤或警告。",
   "Creator.InstanceHealth.Status.Failed": "健檢失敗：{0}",
@@ -36,7 +36,7 @@
   "Creator.InstanceHealth.Severity.Error": "錯誤",
   "Creator.InstanceHealth.Severity.Warning": "警告",
   "Creator.InstanceHealth.Severity.Info": "提示",
-  "Creator.InstanceHealth.Empty.NotRun": "還沒有開始健檢。",
+  "Creator.InstanceHealth.Empty.NotRun": "暫無健檢結果",
   "Creator.InstanceHealth.Empty.None": "沒有發現相依或載入器問題。",
   "Creator.InstanceHealth.Info.Loader": "載入器：{0}",
   "Creator.InstanceHealth.Info.McVersion": "Minecraft：{0}",

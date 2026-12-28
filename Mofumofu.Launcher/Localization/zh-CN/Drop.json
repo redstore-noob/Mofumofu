@@ -36,7 +36,6 @@
   "Drop.Kind.Directory": "文件夹",
   "Drop.Kind.Unknown": "未识别文件",
   "Drop.Kind.UnknownZip": "未识别压缩包",
-  "Drop.ContentHint": "提示：可直接把 .jar 模组、资源包 / 光影包 / 存档压缩包拖到本页，确认后安装到当前实例。",
   "Drop.Overlay.Title": "松开以导入",
   "Drop.Overlay.Default": "自动识别文件类型"
 }

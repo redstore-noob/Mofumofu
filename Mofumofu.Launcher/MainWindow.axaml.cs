@@ -4206,7 +4206,7 @@ public partial class MainWindow : NekoWindow
         if (count > 0)
         {
             string tip = L.T("Shell.Download.RingTip",
-                "共 {0} 个下载任务，总进度 {1:0}%（点击查看）", count, percent);
+                "共 {0} 个下载任务，总进度 {1:0}%", count, percent);
             ToolTip.SetTip(DownloadRing, tip);
         }
         else

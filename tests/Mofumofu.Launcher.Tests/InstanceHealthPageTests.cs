@@ -51,7 +51,7 @@ public class InstanceHealthPageTests
                 Assert.Null(page.Report);
                 Assert.False(Named<Button>(window, "InstanceHealthCopyButton").IsEnabled);
                 Assert.True(Named<Button>(window, "InstanceHealthInspectButton").IsEnabled);
-                Assert.Contains("还没有开始体检。", UiText.Of(window));
+                Assert.Contains("暂无体检结果", UiText.Of(window));
                 Assert.False(page.SelectInstance("no-such-instance"));
 
                 Assert.True(page.SelectInstance("healthy"));
@@ -202,15 +202,15 @@ public class InstanceHealthPageTests
                 Assert.False(Named<Button>(window, "InstanceHealthInspectButton").IsEnabled);
                 Assert.False(Named<Button>(window, "InstanceHealthCopyButton").IsEnabled);
                 Assert.False(Named<Button>(window, "InstanceHealthOpenModsButton").IsEnabled);
-                Assert.Contains("没有找到实例", UiText.Of(window));
-                Assert.Contains("还没有开始体检。", UiText.Of(window));
+                Assert.Contains("没有可用实例", UiText.Of(window));
+                Assert.Contains("暂无体检结果", UiText.Of(window));
 
                 Await(page.InspectSelected());
                 Assert.Null(page.Report);
                 page.RefreshInstances();
                 Assert.Equal(0, page.InstanceCount);
                 Assert.False(page.SelectInstance("anything"));
-                Assert.Contains("没有找到实例", UiText.Of(window));
+                Assert.Contains("没有可用实例", UiText.Of(window));
             }
             finally
             {
@@ -240,7 +240,7 @@ public class InstanceHealthPageTests
 
                 Assert.Null(page.Report);
                 Assert.True(Named<Button>(window, "InstanceHealthInspectButton").IsEnabled);
-                Assert.Contains("还没有开始体检", UiText.Of(window));
+                Assert.Contains("暂无体检结果", UiText.Of(window));
 
                 Await(page.InspectSelected());
                 Assert.Equal("second", page.Report!.Request.InstanceId);
@@ -276,7 +276,7 @@ public class InstanceHealthPageTests
                 Assert.False(Named<Button>(window, "InstanceHealthCopyButton").IsEnabled);
                 Assert.True(Named<Button>(window, "InstanceHealthInspectButton").IsEnabled);
                 Assert.Contains("体检失败：boom", Named<TextBlock>(window, "InstanceHealthStatusText").Text ?? "");
-                Assert.Contains("还没有开始体检", UiText.Of(window));
+                Assert.Contains("暂无体检结果", UiText.Of(window));
             }
             finally
             {

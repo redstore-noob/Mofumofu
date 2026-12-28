@@ -1,6 +1,7 @@
 {
+
   "Loader.Notice.NeoForgeBlocked": "近期 NeoForge 被中国大陆防火墙禁用，可能安装不成功",
-  "Download.Log.Restored": "前回の終了時に未完了でした。「続行」で中断地点から再開します",
+  "Download.Log.Restored": "前回終了時に中断",
   "Download.Log.RestoredLine": "前回の中断地点から復元",
   "Download.Action.Refresh": "更新",
   "Download.Detail.Count": "利用可能なバージョンは全 {0} 件",
@@ -8,7 +9,7 @@
   "Download.Detail.Install": "インストール",
   "Download.Detail.LoadFailed": "バージョン一覧の読み込みに失敗しました：{0}",
   "Download.Detail.Loader": "ローダー",
-  "Download.Detail.NoVersion": "一致するバージョンがありません。ゲームバージョンかローダーを変えてみてください。",
+  "Download.Detail.NoVersion": "一致するバージョンなし",
   "Download.Detail.ReleaseOnly": "リリース版のみ表示",
   "Download.Detail.RootTarget": "ゲームルートフォルダ",
   "Download.Detail.Selected": "{0} を選択中",
@@ -21,7 +22,7 @@
   "Download.Extension.Loading": "リポジトリの Release を読み込み中…",
   "Download.Extension.NoAsset": "インストールパッケージなし",
   "Download.Extension.NoAssetHint": "最新 Release に .nekoex アセットがありません",
-  "Download.Extension.NoRepos": "先にプラグインリポジトリを追加してください（GitHub / Gitee / GitCode のリポジトリアドレス）。",
+  "Download.Extension.NoRepos": "プラグインソースなし",
   "Download.Extension.Refresh": "更新",
   "Download.Extension.Remove": "削除",
   "Download.Extension.RepoFailed": "{0} の読み込みに失敗しました：{1}",
@@ -189,5 +190,7 @@
   "Download.Modpack.Drop.CurseForgeNoKey": "CurseForge 整合包には API キーが必要です。「設定 → ダウンロード」で入力してください",
   "Download.Modpack.Drop.CurseForgePartial": "「{0}」をインストールしましたが、{1} 個のファイルを取得できませんでした（第三者配布が無効の可能性）",
   "Download.Modpack.Drop.PartialFailed": "「{0}」のインストールは完了しませんでした：{1} 個のファイルが失敗（{2}）",
-  "Download.Modpack.Drop.InstalledWithWarnings": "「{0}」をインストールしました（{1} 件の注意：例：{2}）"
+  "Download.Modpack.Drop.InstalledWithWarnings": "「{0}」をインストールしました（{1} 件の注意：例：{2}）",
+  "Download.Detail.StarMap.Hint": "全バージョン集計",
+  "Download.Detail.StarMap.TruncatedHint": "全バージョン集計（上位 {0} 件を表示）"
 }

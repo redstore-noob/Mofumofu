@@ -1,4 +1,4 @@
-﻿{
+{
   "Instances.Action.AddFolderDirectory": "＋ Добавить каталог папок",
   "Instances.Action.ImportInstances": "Импортировать сборки",
   "Instances.Action.Rescan": "Пересканировать",
@@ -271,5 +271,7 @@
   "Instances.Worlds.Rewind": "Лента Rewind",
   "Instances.Playtime.LessThanMinute": "Меньше 1 минуты",
   "Instances.Playtime.Minutes": "{0} мин",
-  "Instances.Playtime.HoursMinutes": "{0} ч {1} мин"
+  "Instances.Playtime.HoursMinutes": "{0} ч {1} мин",
+  "Instances.Content.NoWorlds": "Нет миров",
+  "Instances.Worlds.Empty": "Нет миров"
 }

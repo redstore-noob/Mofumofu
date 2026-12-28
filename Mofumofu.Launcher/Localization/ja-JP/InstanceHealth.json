@@ -1,4 +1,4 @@
-﻿{
+{
   "Creator.Tool.instancehealth.Title": "インスタンス診断",
   "Creator.Tool.instancehealth.Desc": "MOD の依存関係・バージョン範囲・ローダーの一致をオフラインで確認。ネットなしでも問題を見つけられます。",
   "Instances.Health.Action": "インスタンス診断",
@@ -21,8 +21,8 @@
   "Creator.InstanceHealth.Action.CopyReport": "レポートをコピー",
   "Creator.InstanceHealth.Action.OpenInstance": "インスタンスフォルダーを開く",
   "Creator.InstanceHealth.Action.OpenMods": "mods フォルダーを開く",
-  "Creator.InstanceHealth.Status.NotRun": "インスタンスを選んで「診断を開始」を押してください。",
-  "Creator.InstanceHealth.Status.NoInstances": "インスタンスが見つかりません。先に「インスタンス」ページで作成またはインポートしてください。",
+  "Creator.InstanceHealth.Status.NotRun": "未実行",
+  "Creator.InstanceHealth.Status.NoInstances": "利用可能なインスタンスなし",
   "Creator.InstanceHealth.Status.Done": "診断完了：エラー {0} 件、警告 {1} 件、ヒント {2} 件。",
   "Creator.InstanceHealth.Status.Clean": "診断完了：エラーや警告はありません。",
   "Creator.InstanceHealth.Status.Failed": "診断に失敗しました：{0}",
@@ -36,7 +36,7 @@
   "Creator.InstanceHealth.Severity.Error": "エラー",
   "Creator.InstanceHealth.Severity.Warning": "警告",
   "Creator.InstanceHealth.Severity.Info": "ヒント",
-  "Creator.InstanceHealth.Empty.NotRun": "まだ診断していません。",
+  "Creator.InstanceHealth.Empty.NotRun": "診断結果なし",
   "Creator.InstanceHealth.Empty.None": "依存関係やローダーの問題は見つかりませんでした。",
   "Creator.InstanceHealth.Info.Loader": "ローダー：{0}",
   "Creator.InstanceHealth.Info.McVersion": "Minecraft：{0}",

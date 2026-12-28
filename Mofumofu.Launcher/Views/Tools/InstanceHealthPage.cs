@@ -249,7 +249,7 @@ public sealed class InstanceHealthPage : UserControl
         if (option is null)
         {
             _report = null;
-            _statusText.Text = L.T("Creator.InstanceHealth.Status.NoInstances", "没有找到实例。先在「实例」页创建或导入一个实例，再回来体检。");
+            _statusText.Text = L.T("Creator.InstanceHealth.Status.NoInstances", "没有可用实例");
             UpdateActionState();
             return;
         }
@@ -326,10 +326,10 @@ public sealed class InstanceHealthPage : UserControl
         _report = null;
         _summaryHost.Children.Clear();
         _findingsHost.Children.Clear();
-        _summaryHost.Children.Add(InstanceHealthRendering.PlaceholderCard(L.T("Creator.InstanceHealth.Empty.NotRun", "还没有开始体检。")));
+        _summaryHost.Children.Add(InstanceHealthRendering.PlaceholderCard(L.T("Creator.InstanceHealth.Empty.NotRun", "暂无体检结果")));
         _statusText.Text = _options.Count == 0
-            ? L.T("Creator.InstanceHealth.Status.NoInstances", "没有找到实例。先在「实例」页创建或导入一个实例，再回来体检。")
-            : L.T("Creator.InstanceHealth.Status.NotRun", "选好实例后点击「开始体检」。");
+            ? L.T("Creator.InstanceHealth.Status.NoInstances", "没有可用实例")
+            : L.T("Creator.InstanceHealth.Status.NotRun", "未开始体检");
     }
 
     private void UpdateInstanceInfo()
