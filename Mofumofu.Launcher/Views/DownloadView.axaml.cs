@@ -48,6 +48,8 @@ public sealed class VersionBadgeBrushConverter : IValueConverter
         bool background = parameter as string == "bg";
         return (value as string) switch
         {
+            "april_fools" => ThemeTokens.Brush(background ? "NekoWarningSoftBrush" : "NekoWarningTextBrush"),
+            "combat_test" or "pending" => ThemeTokens.Brush(background ? "NekoInfoSoftBrush" : "NekoInfoTextBrush"),
             "snapshot" => ThemeTokens.Brush(background ? "NekoDangerSoftBrush" : "NekoDangerTextBrush"),
             "old_beta" or "old_alpha" => ThemeTokens.Brush(background ? "NekoFieldHoverBrush" : "NekoTextBrush"),
             _ => ThemeTokens.Brush(background ? "NekoSuccessSoftBrush" : "NekoSuccessTextBrush"),
@@ -314,7 +316,8 @@ public partial class DownloadView : UserControl, IRetainedPage
 
     private static string VersionIcon(string type) => DownloadIconConverter.AssetPath(type switch
     {
-        "snapshot" => "snapshot_version",
+        "combat_test" or "pending" => "command_block",
+        "april_fools" or "snapshot" => "snapshot_version",
         "old_alpha" or "old_beta" => "old_version",
         _ => "vanilla",
     });
@@ -879,6 +882,18 @@ public partial class DownloadView : UserControl, IRetainedPage
         }
     }
 
+    private void OnVersionResetFiltersClick(object? sender, RoutedEventArgs e)
+    {
+        ShowReleaseCheck.IsChecked = true;
+        ShowSnapshotCheck.IsChecked = false;
+        ShowOldCheck.IsChecked = false;
+        ShowAprilFoolsCheck.IsChecked = true;
+        ShowCombatTestCheck.IsChecked = true;
+        if (VersionSearchBox.Text?.Length > 0) VersionSearchBox.Text = string.Empty;
+        _versionPage = 0;
+        RefreshVersions();
+    }
+
     private void OnSideTabSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (sender is NekoSideView { SelectedItem: NekoSideViewItem { Tag: string tab } })
@@ -950,6 +965,7 @@ public partial class DownloadView : UserControl, IRetainedPage
         _versionCts = new CancellationTokenSource();
         var token = _versionCts.Token;
         VersionLoadingOverlay.IsVisible = showSkeleton || _allVersions.Count == 0;
+        VersionEmptyState.IsVisible = false;
         VersionOfflineHint.IsVisible = false;
         VersionRetryButton.IsVisible = false;
         SetRefreshButtonBusy(VersionRefreshButton, true);
@@ -1026,22 +1042,47 @@ public partial class DownloadView : UserControl, IRetainedPage
 
     private static GameVersion CreateGameVersion(string id, string rawTypeOrKey, string releaseDate, bool installed)
     {
-        string typeKey = VersionTypeKey(rawTypeOrKey);
-        string label = LocalizedVersionType(typeKey);
-        return new GameVersion(id, label, releaseDate, installed, VersionIcon(typeKey), typeKey);
+        // 特殊分类按版本 ID 识别：即使读的是旧磁盘缓存（TypeKey 仍是 snapshot）也能立即归入愚人节。
+        string category = MinecraftSpecialVersions.IsAprilFools(id) ? "april_fools"
+            : MinecraftSpecialVersions.IsCombatTest(id) ? "combat_test"
+            : VersionTypeKey(rawTypeOrKey);
+        string label = category switch
+        {
+            "april_fools" => L.T("Download.Version.Type.AprilFools", "愚人节"),
+            "combat_test" => L.T("Download.Version.Type.CombatTest", "战斗更新测试"),
+            "snapshot" => L.T("Download.Version.Type.Snapshot", "快照"),
+            "old_beta" or "old_alpha" => L.T("Download.Version.Type.Old", "远古"),
+            _ => L.T("Download.Version.Type.Release", "正式版"),
+        };
+        string keywords = category switch
+        {
+            "april_fools" => "愚人节 愚人节版本 april fools joke",
+            "combat_test" => "战斗更新测试 战斗测试 combat test combat",
+            _ => string.Empty,
+        };
+        return new GameVersion(id, label, releaseDate, installed, VersionIcon(category), category)
+        {
+            FriendlyName = MinecraftSpecialVersions.CombatDisplayName(id),
+            SearchKeywords = keywords,
+        };
     }
 
     private static string VersionTypeKey(string value) => value switch
     {
-        "release" or "snapshot" or "old_beta" or "old_alpha" => value,
+        "release" or "snapshot" or "old_beta" or "old_alpha" or "april_fools" or "combat_test" => value,
+        "pending" => "combat_test",
+        _ when value == L.T("Download.Version.Type.AprilFools", "愚人节") => "april_fools",
+        _ when value == L.T("Download.Version.Type.CombatTest", "战斗更新测试") => "combat_test",
         _ when value == L.T("Download.Version.Type.Release", "正式版") => "release",
         _ when value == L.T("Download.Version.Type.Snapshot", "快照") => "snapshot",
         _ when value == L.T("Download.Version.Type.Old", "远古") => "old_alpha",
         _ => "release",
     };
 
-    private static string LocalizedVersionType(string typeKey) => typeKey switch
+    private static string LocalizedVersionType(string type) => VersionTypeKey(type) switch
     {
+        "april_fools" => L.T("Download.Version.Type.AprilFools", "愚人节"),
+        "combat_test" => L.T("Download.Version.Type.CombatTest", "战斗更新测试"),
         "snapshot" => L.T("Download.Version.Type.Snapshot", "快照"),
         "old_beta" or "old_alpha" => L.T("Download.Version.Type.Old", "远古"),
         _ => L.T("Download.Version.Type.Release", "正式版"),
@@ -1050,21 +1091,21 @@ public partial class DownloadView : UserControl, IRetainedPage
     private void RefreshVersions()
     {
         var query = VersionSearchBox.Text?.Trim() ?? string.Empty;
-        bool showRelease = ShowReleaseCheck.IsChecked == true;
-        bool showSnapshot = ShowSnapshotCheck.IsChecked == true;
-        bool showOld = ShowOldCheck.IsChecked == true;
+        bool hasQuery = query.Length > 0;
+
+        // 搜索时跨类型匹配（输入“愚人节”或“Combat Test”不受未勾选的类型框拦截）；
+        // 平时严格按五个分类勾选框过滤。
         var filtered = _allVersions.Where(v =>
-        {
-            string key = VersionTypeKey(v.TypeKey);
-            bool typeMatch = key switch
+            MatchesVersionQuery(v, query) &&
+            (hasQuery || VersionTypeKey(v.TypeKey) switch
             {
-                "release" => showRelease,
-                "snapshot" => showSnapshot,
-                "old_beta" or "old_alpha" => showOld,
+                "release" => ShowReleaseCheck.IsChecked == true,
+                "snapshot" => ShowSnapshotCheck.IsChecked == true,
+                "old_beta" or "old_alpha" => ShowOldCheck.IsChecked == true,
+                "april_fools" => ShowAprilFoolsCheck.IsChecked == true,
+                "combat_test" => ShowCombatTestCheck.IsChecked == true,
                 _ => true,
-            };
-            return typeMatch && (query.Length == 0 || v.Id.Contains(query, StringComparison.OrdinalIgnoreCase));
-        }).ToList();
+            })).ToList();
 
         int pageCount = Math.Max(1, (filtered.Count + VersionPageSize - 1) / VersionPageSize);
         _versionPage = Math.Clamp(_versionPage, 0, pageCount - 1);
@@ -1077,8 +1118,16 @@ public partial class DownloadView : UserControl, IRetainedPage
         VersionCountText.Text = L.T("Download.Version.Count", "共 {0} 个版本", filtered.Count);
         VersionPager.SetPageCount(pageCount, _versionPage);
         VersionListScroll.Offset = new Vector(0, 0);
+        if (VersionEmptyState is not null)
+            VersionEmptyState.IsVisible = filtered.Count == 0 && !VersionLoadingOverlay.IsVisible;
         AnimateListRefresh(VersionList);
     }
+
+    private static bool MatchesVersionQuery(GameVersion version, string query) =>
+        query.Length == 0
+        || version.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
+        || version.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
+        || version.SearchKeywords.Contains(query, StringComparison.OrdinalIgnoreCase);
 
     private void OnVersionSearchChanged(object? sender, TextChangedEventArgs e)
     {
@@ -1318,11 +1367,16 @@ public partial class DownloadView : UserControl, IRetainedPage
 
     /// <summary>当前 Minecraft 版本是否可用该安装方式（原版始终可用；仅旧版专用加载器受支持范围限制）。</summary>
     private static bool IsMinecraftLoaderAvailable(ModLoaderKind kind, string minecraftVersion)
-        => kind == ModLoaderKind.Vanilla || LoaderCompatibility.IsMinecraftVersionSupported(kind, minecraftVersion);
+        => kind == ModLoaderKind.Vanilla
+           || (!MinecraftSpecialVersions.IsCombatTest(minecraftVersion)
+               && LoaderCompatibility.IsMinecraftVersionSupported(kind, minecraftVersion));
 
     /// <summary>加载器不适用于当前 Minecraft 版本时，给禁用项 ToolTip 与安装拦截共用的说明文案。</summary>
     private static string MinecraftLoaderUnavailableMessage(ModLoaderKind kind, string minecraftVersion)
     {
+        if (MinecraftSpecialVersions.IsCombatTest(minecraftVersion))
+            return L.T("Download.Minecraft.Loader.Unsupported.CombatTest", "战斗更新测试版本仅支持原版");
+
         return kind switch
         {
             ModLoaderKind.Cleanroom => L.T("Download.Minecraft.Loader.Unsupported.Cleanroom",
@@ -1347,10 +1401,6 @@ public partial class DownloadView : UserControl, IRetainedPage
         foreach (NekoSideViewItem item in MinecraftLoaderSide.Items.OfType<NekoSideViewItem>())
         {
             if (item.Tag is not string tag || !Enum.TryParse(tag, out ModLoaderKind kind)) continue;
-            if (kind is not (ModLoaderKind.LiteLoader or ModLoaderKind.Cleanroom or ModLoaderKind.LegacyFabric))
-            {
-                continue;
-            }
 
             bool available = IsMinecraftLoaderAvailable(kind, versionId);
             // 让禁用项也能弹出提示，而不是因为 IsEnabled=false 被 ToolTip 忽略。

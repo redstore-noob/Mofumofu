@@ -207,6 +207,23 @@ public static class DownloadSourceProvider
             candidates.Add(trimmed);
         }
 
+        // launcher.mojang.com 是旧对象域：客户端 jar / 日志对象统一映射到 piston-data.mojang.com/v1/objects/，
+        // 同时保留原 launcher.mojang.com 地址作官方回退（战斗测试对象在 BMCL 上可能 404，但官方 piston-data 均有）。
+        const string legacyObjectRoot = "https://launcher.mojang.com/v1/objects/";
+        if (officialUrl.StartsWith(legacyObjectRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            string pistonUrl = "https://piston-data.mojang.com/v1/objects/" + officialUrl[legacyObjectRoot.Length..];
+            Add(Resolve(pistonUrl));
+            if (!FallbackDisabled)
+            {
+                Add(ResolveFallback(pistonUrl));
+                Add(pistonUrl);
+                Add(ReplaceBaseUrl(pistonUrl, DownloadSources.Bmcl));
+                Add(officialUrl);
+            }
+            return candidates;
+        }
+
         Add(Resolve(officialUrl));
         if (TryGetMavenCentralEquivalent(officialUrl, null, out string centralUrl))
         {
@@ -487,6 +504,7 @@ public static class DownloadSourceProvider
 
         AddEndpoint(ApiEndpoints.MojangManifest);
         AddEndpoint(ApiEndpoints.MojangLauncherMeta);
+        AddEndpoint("https://launcher.mojang.com");
         AddEndpoint(ApiEndpoints.MojangLibraries);
         AddEndpoint(ApiEndpoints.FabricMeta);
         AddEndpoint(ApiEndpoints.FabricMaven);
@@ -567,6 +585,15 @@ public static class DownloadSourceProvider
         if (lower.Contains("piston-meta.mojang.com", StringComparison.Ordinal))
         {
             return rawUrl.Replace("https://piston-meta.mojang.com", target.Meta, StringComparison.Ordinal);
+        }
+        if (lower.StartsWith("https://launcher.mojang.com/v1/objects/", StringComparison.Ordinal))
+        {
+            const string legacyObjects = "https://launcher.mojang.com/v1/objects/";
+            return target.DataBase.TrimEnd('/') + "/v1/objects/" + rawUrl[legacyObjects.Length..];
+        }
+        if (lower.Contains("launcher.mojang.com", StringComparison.Ordinal))
+        {
+            return rawUrl.Replace("https://launcher.mojang.com", target.Meta, StringComparison.Ordinal);
         }
         if (lower.Contains("piston-data.mojang.com", StringComparison.Ordinal))
         {
@@ -1045,15 +1072,31 @@ public sealed class MinecraftDownload
         return fullPath;
     }
 
-    public static Task<IReadOnlyList<MinecraftVersion>> GetVersionsAsync(CancellationToken cancellationToken = default)
+    public static async Task<IReadOnlyList<MinecraftVersion>> GetVersionsAsync(CancellationToken cancellationToken = default)
     {
-        return GetManifest().GetVersionsAsync(cancellationToken);
+        var official = await GetManifest().GetVersionsAsync(cancellationToken).ConfigureAwait(false);
+        return MergeSpecialVersions(official);
     }
 
     /// <summary>手动刷新版本目录：绕过内存与磁盘新鲜期发条件请求，失败仍由元数据缓存离线回退。</summary>
-    public static Task<IReadOnlyList<MinecraftVersion>> RefreshVersionsAsync(CancellationToken cancellationToken = default)
+    public static async Task<IReadOnlyList<MinecraftVersion>> RefreshVersionsAsync(CancellationToken cancellationToken = default)
     {
-        return GetManifest().GetVersionsAsync(cancellationToken, forceRefresh: true);
+        var official = await GetManifest().GetVersionsAsync(cancellationToken, forceRefresh: true).ConfigureAwait(false);
+        return MergeSpecialVersions(official);
+    }
+
+    private static IReadOnlyList<MinecraftVersion> MergeSpecialVersions(IReadOnlyList<MinecraftVersion> official)
+    {
+        var seen = new HashSet<string>(
+            official.Select(version => MinecraftSpecialVersions.NormalizeId(version.Id)),
+            StringComparer.OrdinalIgnoreCase);
+        var merged = new List<MinecraftVersion>(official.Count + MinecraftSpecialVersions.CombatVersions.Count);
+        merged.AddRange(official);
+        foreach (MinecraftVersion extra in MinecraftSpecialVersions.CombatVersions)
+        {
+            if (seen.Add(MinecraftSpecialVersions.NormalizeId(extra.Id))) merged.Add(extra);
+        }
+        return merged.OrderByDescending(version => version.ReleaseTime).ToList();
     }
 
     private static MinecraftManifest GetManifest()
@@ -1083,9 +1126,11 @@ public sealed class MinecraftDownload
     public static async Task<string?> FindVersionMetadataUrlAsync(string versionId, CancellationToken cancellationToken = default)
     {
         IReadOnlyList<MinecraftVersion> versions = await GetVersionsAsync(cancellationToken).ConfigureAwait(false);
+        string normalizedRequest = MinecraftSpecialVersions.NormalizeId(versionId);
         foreach (MinecraftVersion version in versions)
         {
-            if (string.Equals(version.Id, versionId, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(version.Url))
+            if (string.Equals(MinecraftSpecialVersions.NormalizeId(version.Id), normalizedRequest, StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(version.Url))
             {
                 return version.Url;
             }

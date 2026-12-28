@@ -17,7 +17,7 @@ public static class JavaCompatibility
 
     // 旧式版本号：1.13、1.20.5、1.12.2-forge-...。负向后顾避免把 "21.1.72" 里的 "1.72" 当游戏版本。
     private static readonly Regex LegacyGameVersionPattern = new(
-        @"(?<![\d.])1\.(\d{1,2})(?:\.(\d{1,2}))?",
+        @"(?<![\d._])1[._](\d{1,2})(?:\.(\d{1,2}))?",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     // 2026 起的新式版本号：26.1、26.2-snapshot-1。只接受 26–29 的年份段，避免把 Forge 36.x/47.x 误判为游戏版本。

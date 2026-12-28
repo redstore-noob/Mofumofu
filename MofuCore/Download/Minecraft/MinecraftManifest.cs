@@ -238,10 +238,99 @@ public class MinecraftVersion
     {
         "release" => "正式版",
         "snapshot" => "快照版",
+        "pending" => "实验版",
         "old_beta" => "经典 Beta",
         "old_alpha" => "经典 Alpha",
         _ => Type,
     };
 
     public string DisplayName => $"Minecraft {Id}";
+}
+
+/// <summary>
+/// 官方启动器收录的愚人节快照与未进官方清单的战斗更新测试目录。
+/// 愚人节 8 个版本都在官方 manifest 里（仅快照勾选框与关键字影响展示）；战斗更新测试官方只发 ZIP，
+/// 这里给出其公开原始 JSON 镜像地址（内部客户端 jar / 日志 / 资源索引地址仍是 Mojang 官方域）。
+/// </summary>
+public static class MinecraftSpecialVersions
+{
+    private static readonly HashSet<string> AprilFoolsIds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "15w14a", "1.RV-Pre1", "3D Shareware v1.34", "20w14infinite",
+        "22w13oneblockatatime", "23w13a_or_b", "24w14potato", "25w14craftmine",
+    };
+
+    private const string CombatFileRoot =
+        "https://zkitefly.github.io/unlisted-versions-of-minecraft/files/";
+
+    private static readonly (string Id, string ReleaseTimeIso)[] CombatEntries =
+    [
+        ("1_14_combat-212796", "2019-06-20T13:23:44+00:00"),
+        ("1_14_combat-0", "2019-08-13T07:33:42+00:00"),
+        ("1_14_combat-3", "2019-10-31T14:31:38+00:00"),
+        ("1_15_combat-1", "2019-11-29T15:41:39+00:00"),
+        ("1_15_combat-6", "2020-01-15T09:46:35+00:00"),
+        ("1_16_combat-0", "2020-08-07T10:44:47+00:00"),
+        ("1_16_combat-1", "2020-08-12T14:07:25+00:00"),
+        ("1_16_combat-2", "2020-08-13T11:56:30+00:00"),
+        ("1_16_combat-3", "2020-08-14T09:02:15+00:00"),
+        ("1_16_combat-4", "2020-08-19T11:14:58+00:00"),
+        ("1_16_combat-5", "2020-08-21T09:23:13+00:00"),
+        ("1_16_combat-6", "2020-08-26T06:24:28+00:00"),
+    ];
+
+    private static readonly IReadOnlyDictionary<string, string> CombatFriendlyNames =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["1_14_combat-212796"] = "1.14.3 - Combat Test",
+            ["1_14_combat-0"] = "Combat Test 2",
+            ["1_14_combat-3"] = "Combat Test 3",
+            ["1_15_combat-1"] = "Combat Test 4",
+            ["1_15_combat-6"] = "Combat Test 5",
+            ["1_16_combat-0"] = "Combat Test 6",
+            ["1_16_combat-1"] = "Combat Test 7",
+            ["1_16_combat-2"] = "Combat Test 7b",
+            ["1_16_combat-3"] = "Combat Test 7c",
+            ["1_16_combat-4"] = "Combat Test 8",
+            ["1_16_combat-5"] = "Combat Test 8b",
+            ["1_16_combat-6"] = "Combat Test 8c",
+        };
+
+    private static readonly IReadOnlyList<MinecraftVersion> CombatList = CombatEntries
+        .Select(entry =>
+        {
+            DateTimeOffset time = DateTimeOffset.Parse(entry.ReleaseTimeIso);
+            return new MinecraftVersion
+            {
+                Id = entry.Id,
+                Type = "pending",
+                Url = CombatFileRoot + entry.Id + "/" + entry.Id + ".json",
+                Time = time,
+                ReleaseTime = time,
+            };
+        })
+        .ToList();
+
+    public static IReadOnlyList<MinecraftVersion> CombatVersions => CombatList;
+
+    public static bool IsAprilFools(string? id) =>
+        id is not null && AprilFoolsIds.Contains(id.Trim());
+
+    public static bool IsCombatTest(string? id) =>
+        id is not null && CombatFriendlyNames.ContainsKey(NormalizeId(id));
+
+    public static string? CombatDisplayName(string? id) =>
+        id is not null && CombatFriendlyNames.TryGetValue(NormalizeId(id), out string? name) ? name : null;
+
+    /// <summary>把 1.14_combat-…（JSON 内 id 的点号写法）归一为目录 / 文件夹的 1_14_combat-… 写法。</summary>
+    public static string NormalizeId(string id)
+    {
+        string value = id.Trim();
+        int marker = value.IndexOf("_combat-", StringComparison.OrdinalIgnoreCase);
+        if (marker <= 0) return value;
+        string prefix = value[..marker];
+        int dot = prefix.IndexOf('.');
+        if (dot <= 0) return value;
+        return prefix[..dot] + "_" + prefix[(dot + 1)..] + value[marker..];
+    }
 }

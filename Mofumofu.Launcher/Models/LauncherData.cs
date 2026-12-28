@@ -33,7 +33,20 @@ public sealed record GameVersion(
     string ReleaseDate,
     bool Installed,
     string Icon,
-    string TypeKey = "release");
+    string TypeKey = "release")
+{
+    /// <summary>展示名：战斗测试等显示官方友好名（如 Combat Test 2），普通版本直接用版本号。</summary>
+    public string? FriendlyName { get; init; }
+
+    public string Title => string.IsNullOrWhiteSpace(FriendlyName) ? Id : FriendlyName;
+
+    public string Subtitle => !string.Equals(Title, Id, StringComparison.Ordinal)
+        ? $"{Id} · {ReleaseDate}"
+        : ReleaseDate;
+
+    /// <summary>搜索别名（如“愚人节”“战斗更新测试”“Combat Test”），不影响真实安装版本号 Id。</summary>
+    public string SearchKeywords { get; init; } = string.Empty;
+}
 
 public sealed record ResourceItem(
     string Name,
