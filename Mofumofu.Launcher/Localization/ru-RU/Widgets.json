@@ -78,7 +78,7 @@
   "Widgets.save-gallery.Desc": "Миниатюры недавно открытых миров; клик сразу запускает выбранный мир",
   "Home.SaveGallery.Loading": "Сканирование…",
   "Home.SaveGallery.Count": "Миров: {0}",
-  "Home.SaveGallery.EmptyHint": "Миров пока нет — создайте мир в игре, и его миниатюра появится здесь",
+  "Home.SaveGallery.EmptyHint": "Нет скриншотов миров",
   "Home.SaveGallery.RefreshTip": "Пересканировать миры",
   "Home.SaveGallery.PlayTip": "Запустить и войти в «{0}»",
   "Home.SaveGallery.Entering": "Вход в «{0}»",

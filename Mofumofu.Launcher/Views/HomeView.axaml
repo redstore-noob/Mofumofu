@@ -46,11 +46,50 @@
             <Setter Property="Background" Value="{DynamicResource NekoAccentPressedBrush}" />
             <Setter Property="BorderThickness" Value="0" />
         </Style>
+        <Style Selector="Button.edit-toggle">
+            <Setter Property="Background" Value="{DynamicResource NekoButtonBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderStrongBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.edit-toggle:pointerover">
+            <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderStrongBrush}" />
+        </Style>
+        <Style Selector="Button.edit-toggle.active">
+            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        </Style>
+        <Style Selector="Button.edit-toggle.active:pointerover">
+            <Setter Property="Background" Value="{DynamicResource NekoAccentSoftHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
+        </Style>
+        <Style Selector="Button.widget-remove">
+            <Setter Property="Background" Value="{DynamicResource NekoDangerBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoDangerOnBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoDangerBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="RenderTransform" Value="none" />
+        </Style>
+        <Style Selector="Button.widget-remove:pointerover">
+            <Setter Property="Background" Value="{DynamicResource NekoDangerHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoDangerOnBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoDangerHoverBrush}" />
+            <Setter Property="RenderTransform" Value="none" />
+        </Style>
+        <Style Selector="Button.widget-remove:pressed">
+            <Setter Property="Background" Value="{DynamicResource NekoDangerPressedBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NekoDangerOnBrush}" />
+            <Setter Property="RenderTransform" Value="none" />
+        </Style>
     </UserControl.Styles>
     <Grid>
         <ScrollViewer x:Name="BoardScroll"
-                      HorizontalScrollBarVisibility="Disabled"
-                      VerticalScrollBarVisibility="Disabled">
+                      HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Auto">
             <Canvas x:Name="WidgetBoard" Height="1000" ClipToBounds="True">
                 <Canvas x:Name="WidgetLayer" />
 
@@ -83,12 +122,8 @@
                 Background="{DynamicResource NekoOverlayBrush}"
                 BorderBrush="{DynamicResource NekoBorderBrush}"
                 BorderThickness="1">
-            <StackPanel Spacing="6" HorizontalAlignment="Center">
-                <TextBlock Text="{DynamicResource L.Home.Empty.Title}" FontSize="14" FontWeight="SemiBold"
-                           HorizontalAlignment="Center" />
-                <TextBlock Text="{DynamicResource L.Home.Empty.Hint}" Classes="caption"
-                           HorizontalAlignment="Center" />
-            </StackPanel>
+            <TextBlock Text="{DynamicResource L.Home.Empty.Title}" FontSize="14" FontWeight="SemiBold"
+                       HorizontalAlignment="Center" />
         </Border>
 
         <StackPanel HorizontalAlignment="Right" VerticalAlignment="Bottom"
@@ -113,17 +148,34 @@
                     </Button>
                 </StackPanel>
             </Border>
-            <Button x:Name="WidgetLibraryButton"
-                    Width="44" Height="44" MinWidth="44" MinHeight="44"
-                    Padding="0" CornerRadius="{DynamicResource ShapeIconButton}"
-                    HorizontalAlignment="Right"
-                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                    Classes="primary"
-                    ToolTip.Tip="{DynamicResource L.Home.Page.AddWidget}"
-                    Click="OnWidgetLibraryClick">
-                <neko:IconParkIcon Kind="IconPlus" Width="18" Height="18"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Button>
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button x:Name="WidgetEditButton" Classes="edit-toggle"
+                        Height="44" MinHeight="44" Padding="14,0"
+                        CornerRadius="{DynamicResource ShapeButton}"
+                        VerticalAlignment="Center"
+                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                        Click="OnWidgetEditClick">
+                    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                        <neko:IconParkIcon Kind="IconCreator" Width="15" Height="15"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <TextBlock x:Name="WidgetEditButtonText" Text="{DynamicResource L.Home.Edit.Enter}"
+                                   FontSize="12.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource NekoTextBrush}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="WidgetLibraryButton"
+                        Width="44" Height="44" MinWidth="44" MinHeight="44"
+                        Padding="0" CornerRadius="{DynamicResource ShapeIconButton}"
+                        VerticalAlignment="Center"
+                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                        Classes="primary"
+                        ToolTip.Tip="{DynamicResource L.Home.Page.AddWidget}"
+                        Click="OnWidgetLibraryClick">
+                    <neko:IconParkIcon Kind="IconPlus" Width="18" Height="18"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Button>
+            </StackPanel>
         </StackPanel>
 
         <Border x:Name="WidgetDrawer"
@@ -183,7 +235,7 @@
         <Canvas x:Name="DragOverlay" IsVisible="False" IsHitTestVisible="False">
             <Border x:Name="DragGhost" CornerRadius="{DynamicResource ShapeCard}" Padding="10,8"
                     Opacity="0"
-                    Background="{DynamicResource NekoDialogBrush}"
+                    Background="{DynamicResource NekoDialogSolidBrush}"
                     BorderBrush="{DynamicResource NekoAccentBrush}"
                     BorderThickness="1">
                 <Border.Transitions>
@@ -191,37 +243,19 @@
                         <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
                     </Transitions>
                 </Border.Transitions>
-                <StackPanel Orientation="Horizontal" Spacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <Border Width="26" Height="26" CornerRadius="{DynamicResource ShapeIconContainer}"
                             Background="{DynamicResource NekoAccentSoftBrush}">
                         <neko:IconParkIcon x:Name="DragGhostIcon" Kind="IconFluentPlay"
                                   Width="13" Height="13"
                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <StackPanel Spacing="1" VerticalAlignment="Center">
-                        <TextBlock x:Name="DragGhostText" Text="{DynamicResource L.Home.Drag.Widget}" FontSize="12" FontWeight="SemiBold" />
-                        <TextBlock x:Name="DragGhostHint" Text="{DynamicResource L.Home.Drag.Hint}"
-                                   Classes="caption" />
-                    </StackPanel>
+                    <TextBlock x:Name="DragGhostText" Text="{DynamicResource L.Home.Drag.Widget}"
+                               FontSize="12" FontWeight="SemiBold"
+                               Foreground="{DynamicResource NekoTextBrush}"
+                               VerticalAlignment="Center" />
                 </StackPanel>
             </Border>
-        </Canvas>
-
-        <Border x:Name="DeleteHint" IsVisible="False"
-                HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                Margin="0,0,0,92" Padding="16,9" CornerRadius="{DynamicResource ShapeSnackbar}"
-                RenderTransformOrigin="0.5,0.5"
-                Background="{DynamicResource NekoDangerSoftBrush}"
-                BorderBrush="{DynamicResource NekoDangerBrush}" BorderThickness="1">
-            <TextBlock x:Name="DeleteHintText" Text="{DynamicResource L.Home.Drag.ReleaseToRemove}" FontSize="12"
-                       Foreground="{DynamicResource NekoDangerBrush}" />
-        </Border>
-
-        <!-- 长按进度：沿卡片自身的圆角边框走一圈描边，不加浮层；按满后整圈淡出 -->
-        <Canvas x:Name="HoldOverlay" IsHitTestVisible="False">
-            <controls:HoldBorderProgress x:Name="HoldRing" IsVisible="False"
-                                         StrokeBrush="{DynamicResource NekoAccentBrush}"
-                                         TrackBrush="{DynamicResource NekoBorderBrush}" />
         </Canvas>
     </Grid>
 </UserControl>

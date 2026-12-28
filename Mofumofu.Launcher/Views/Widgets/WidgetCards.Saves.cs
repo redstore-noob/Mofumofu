@@ -42,7 +42,7 @@ internal static partial class WidgetCards
         galleryHost.Children.Add(gridHost);
         galleryHost.Children.Add(listHost);
 
-        var empty = WidgetChrome.Empty(L.T("Home.SaveGallery.EmptyHint", "还没有存档；在游戏里创建世界后，这里会显示缩略图"));
+        var empty = WidgetChrome.Empty(L.T("Home.SaveGallery.EmptyHint", "暂无存档截图"));
         empty.IsVisible = false;
 
         var body = new StackPanel { Spacing = 8 };
@@ -212,7 +212,9 @@ internal static partial class WidgetCards
         ToolTip.SetTip(tile, L.T("Home.SaveGallery.PlayTip", "启动并进入「{0}」", item.World.Name));
         tile.PointerPressed += (_, e) =>
         {
-            if (e.GetCurrentPoint(tile).Properties.IsLeftButtonPressed) LaunchSave(item);
+            if (!e.GetCurrentPoint(tile).Properties.IsLeftButtonPressed) return;
+            e.Handled = true;
+            LaunchSave(item);
         };
 
         return tile;

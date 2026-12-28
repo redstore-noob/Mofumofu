@@ -78,7 +78,7 @@
   "Widgets.save-gallery.Desc": "最近プレイしたワールドのサムネイル。クリックでそのままワールドへ",
   "Home.SaveGallery.Loading": "スキャン中…",
   "Home.SaveGallery.Count": "セーブ {0} 件",
-  "Home.SaveGallery.EmptyHint": "まだセーブがありません。ゲームでワールドを作成するとサムネイルが表示されます",
+  "Home.SaveGallery.EmptyHint": "ワールドのスクリーンショットなし",
   "Home.SaveGallery.RefreshTip": "セーブを再スキャン",
   "Home.SaveGallery.PlayTip": "起動して「{0}」へ",
   "Home.SaveGallery.Entering": "「{0}」へ移動中",

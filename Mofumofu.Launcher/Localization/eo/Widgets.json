@@ -78,7 +78,7 @@
   "Widgets.save-gallery.Desc": "Antaŭprevoj de lastaj ludaj mondoj; alklaku por eniri la mondon",
   "Home.SaveGallery.Loading": "Skanado…",
   "Home.SaveGallery.Count": "{0} konservajĵoj",
-  "Home.SaveGallery.EmptyHint": "Ankoraŭ neniu konservajo — kreu mondon en la ludo kaj ĝia antaŭprevo aperos ĉi tie",
+  "Home.SaveGallery.EmptyHint": "Neniuj mondfotografaĵoj",
   "Home.SaveGallery.RefreshTip": "Reskani konservajĵojn",
   "Home.SaveGallery.PlayTip": "Lanĉi kaj eniri „{0}“",
   "Home.SaveGallery.Entering": "Enirante „{0}“",

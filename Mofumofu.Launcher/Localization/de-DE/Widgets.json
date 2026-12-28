@@ -78,7 +78,7 @@
   "Widgets.save-gallery.Desc": "Vorschaubilder zuletzt gespielter Welten; ein Klick startet direkt die Welt",
   "Home.SaveGallery.Loading": "Wird gesucht…",
   "Home.SaveGallery.Count": "{0} Speicherstände",
-  "Home.SaveGallery.EmptyHint": "Noch keine Welten — erstelle im Spiel eine Welt, dann erscheint hier das Vorschaubild",
+  "Home.SaveGallery.EmptyHint": "Keine Welt-Screenshots",
   "Home.SaveGallery.RefreshTip": "Speicherstände neu suchen",
   "Home.SaveGallery.PlayTip": "Starten und „{0}“ öffnen",
   "Home.SaveGallery.Entering": "„{0}“ wird geöffnet",

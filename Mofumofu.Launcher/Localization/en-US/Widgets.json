@@ -78,7 +78,7 @@
   "Widgets.save-gallery.Desc": "Thumbnails of recently played saves; click one to jump straight into that world",
   "Home.SaveGallery.Loading": "Scanning…",
   "Home.SaveGallery.Count": "{0} saves",
-  "Home.SaveGallery.EmptyHint": "No saves yet — create a world in game and its thumbnail shows up here",
+  "Home.SaveGallery.EmptyHint": "No world screenshots",
   "Home.SaveGallery.RefreshTip": "Rescan saves",
   "Home.SaveGallery.PlayTip": "Launch and enter \"{0}\"",
   "Home.SaveGallery.Entering": "Entering \"{0}\"",

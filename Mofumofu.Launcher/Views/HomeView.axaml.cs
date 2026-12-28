@@ -27,7 +27,6 @@ namespace Mofumofu.Launcher.Views;
 
 public partial class HomeView : UserControl, IRetainedPage
 {
-    private const int HintPulseDelayMs = 110;
     private const int GridLinesHideDelayMs = 240;
     private const int WidgetDrawerCloseDelayMs = 240;
 
@@ -37,10 +36,14 @@ public partial class HomeView : UserControl, IRetainedPage
     private const int FreeExtraRows = 8;
 
     private const double Gap = 12;
-    private const double HoldMilliseconds = 1000;
+    // 类手机交互：短按进入编辑模式，移动超过容差即取消长按；编辑模式下移动几像素就直接拖动。
+    private const double EditHoldMilliseconds = 480;
     private const double HoldTolerance = 10;
+    private const double DragThreshold = 5;
 
-    private const double RowMinHeight = 36;
+    // 固定像素格子：窗口变大或变小都不拉伸小组件，视口放不下时由 ScrollViewer 滚动。
+    private const double FixedCellWidth = 48;
+    private const double FixedRowHeight = 62;
 
     private const int LayoutVersion = 5;
 
@@ -62,6 +65,10 @@ public partial class HomeView : UserControl, IRetainedPage
 
         /// <summary>当前生效的尺寸上下文（网格列 / 行数）。</summary>
         public WidgetSizeContext Size { get; set; }
+
+        public Border? EditFrame { get; set; }
+        public Border? DragHandle { get; set; }
+        public Button? RemoveButton { get; set; }
     }
 
     private readonly List<WidgetHost> _widgets = new();
@@ -69,10 +76,9 @@ public partial class HomeView : UserControl, IRetainedPage
     private List<DesktopWidgetPage> _widgetPages = new();
     private int _activeWidgetPage;
 
-    private DispatcherTimer? _holdProgressTimer;
-    private long _holdStartedAt;
-    /// <summary>长按进度动画代次：新一轮按下时 +1，让上一轮还在淡出的描边收尾逻辑不再隐藏新描边。</summary>
-    private int _holdGeneration;
+    private DispatcherTimer? _editHoldTimer;
+    private bool _cancelingCapture;
+    private bool _editMode;
     private WidgetHost? _pressHost;
     private WidgetHost? _dragHost;
     private WidgetHost? _resizeHost;
@@ -86,12 +92,12 @@ public partial class HomeView : UserControl, IRetainedPage
     private Point _grabOffsetBoard;
     private int _targetX;
     private int _targetY;
+    private bool _dropValid;
     private bool _pressing;
     private bool _dragging;
     private bool _resizing;
-    private bool _overDelete;
-    private double _cellWidth = 48;
-    private double _rowHeight = 66;
+    private readonly double _cellWidth = FixedCellWidth;
+    private readonly double _rowHeight = FixedRowHeight;
     private int _cols = DefaultGridColumns;
     private int _rows = DefaultGridRows;
     private bool _freeScroll;
@@ -113,6 +119,8 @@ public partial class HomeView : UserControl, IRetainedPage
     /// <summary>当前模式允许的最大行数：固定模式只到网格行数，自由滚动给到很深的放置范围。</summary>
     private int RowLimit => _freeScroll ? FreeRowLimit : _rows;
 
+    public bool IsEditMode => _editMode;
+
     public HomeView()
     {
         InitializeComponent();
@@ -127,6 +135,9 @@ public partial class HomeView : UserControl, IRetainedPage
 
         AddHandler(PointerMovedEvent, OnRootPointerMoved, RoutingStrategies.Bubble, true);
         AddHandler(PointerReleasedEvent, OnRootPointerReleased, RoutingStrategies.Bubble, true);
+        AddHandler(PointerCaptureLostEvent, OnRootPointerCaptureLost, RoutingStrategies.Bubble, true);
+        AddHandler(KeyDownEvent, OnHomeKeyDown, RoutingStrategies.Bubble, true);
+        WidgetBoard.AddHandler(PointerPressedEvent, OnBoardPointerPressed, RoutingStrategies.Bubble, false);
 
         BoardScroll.SizeChanged += (_, _) => LayoutBoard();
         Loaded += (_, _) =>
@@ -166,6 +177,8 @@ public partial class HomeView : UserControl, IRetainedPage
     void IRetainedPage.DeactivatePage()
     {
         ThemeManager.ThemeChanged -= OnThemeChanged;
+        ExitEditMode();
+        CancelActiveGesture();
     }
 
     private int _themeVersion = -1;
@@ -195,6 +208,18 @@ public partial class HomeView : UserControl, IRetainedPage
             var card = BuildCard(definition, size);
             host.Children.Add(card);
 
+            var editFrame = new Border
+            {
+                Name = "WidgetEditFrame",
+                BorderBrush = ThemeTokens.Brush("NekoAccentBrush"),
+                BorderThickness = new Thickness(1.5),
+                CornerRadius = UiShapes.Card,
+                Background = Brushes.Transparent,
+                IsHitTestVisible = false,
+                IsVisible = false,
+            };
+            host.Children.Add(editFrame);
+
             var marker = new Border
             {
                 Width = 10,
@@ -215,17 +240,108 @@ public partial class HomeView : UserControl, IRetainedPage
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Bottom,
                 Opacity = 0,
+                IsVisible = false,
+                IsHitTestVisible = false,
                 Cursor = new Cursor(StandardCursorType.BottomRightCorner),
                 Child = marker,
             };
             host.Children.Add(resizeHandle);
 
+            var dragHandle = BuildDragHandle();
+            host.Children.Add(dragHandle);
+
+            var removeButton = BuildRemoveButton();
+            host.Children.Add(removeButton);
+
             WidgetLayer.Children.Add(host);
-            var widget = new WidgetHost(definition, host, resizeHandle) { Card = card, Size = size };
+            var widget = new WidgetHost(definition, host, resizeHandle)
+            {
+                Card = card,
+                Size = size,
+                EditFrame = editFrame,
+                DragHandle = dragHandle,
+                RemoveButton = removeButton,
+            };
             _widgets.Add(widget);
             // 拖拽 / 缩放 / 右键移除菜单统一在创建宿主时挂载，插件后注册或内容编辑重建的组件也能正常移动和删除。
             AttachWidgetInteractions(widget);
         }
+    }
+
+    private static Border BuildDragHandle()
+    {
+        var dots = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,Auto"),
+            RowDefinitions = new RowDefinitions("Auto,Auto,Auto"),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        for (int row = 0; row < 3; row++)
+        {
+            for (int col = 0; col < 2; col++)
+            {
+                var dot = new Avalonia.Controls.Shapes.Ellipse
+                {
+                    Width = 2.6,
+                    Height = 2.6,
+                    Margin = new Thickness(1.5),
+                    Fill = ThemeTokens.Brush("NekoMutedBrush"),
+                };
+                Grid.SetRow(dot, row);
+                Grid.SetColumn(dot, col);
+                dots.Children.Add(dot);
+            }
+        }
+
+        return new Border
+        {
+            Name = "WidgetDragHandle",
+            Width = 26,
+            Height = 28,
+            Margin = new Thickness(8, 8, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Background = ThemeTokens.Brush("NekoDialogSolidBrush"),
+            BorderBrush = ThemeTokens.Brush("NekoBorderStrongBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = UiShapes.Chip,
+            Cursor = new Cursor(StandardCursorType.SizeAll),
+            IsVisible = false,
+            ZIndex = 3,
+            Child = dots,
+        };
+    }
+
+    private static Button BuildRemoveButton()
+    {
+        var button = new Button
+        {
+            Name = "WidgetRemoveButton",
+            Width = 24,
+            Height = 24,
+            MinWidth = 24,
+            MinHeight = 24,
+            Margin = new Thickness(0, 8, 8, 0),
+            Padding = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            CornerRadius = UiShapes.Full,
+            IsVisible = false,
+            ZIndex = 4,
+            Content = new IconParkIcon
+            {
+                Kind = "IconClose",
+                Width = 11,
+                Height = 11,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        button.Classes.Add("widget-remove");
+        return button;
     }
 
     private void OnDynamicWidgetsChanged()
@@ -381,14 +497,26 @@ public partial class HomeView : UserControl, IRetainedPage
     private void AttachWidgetInteractions(WidgetHost captured)
     {
         captured.Host.PointerPressed += (_, e) => OnWidgetPointerPressed(captured, e);
-        captured.Host.PointerEntered += (_, _) => captured.ResizeHandle.Opacity = 1;
+        captured.Host.PointerEntered += (_, _) =>
+        {
+            if (_editMode) captured.ResizeHandle.Opacity = 1;
+        };
         captured.Host.PointerExited += (_, _) =>
         {
-            if (!_resizing) captured.ResizeHandle.Opacity = 0;
+            if (!_resizing && !_editMode) captured.ResizeHandle.Opacity = 0;
         };
         captured.ResizeHandle.PointerPressed += (_, e) => OnResizeHandlePressed(captured, e);
         captured.ResizeHandle.PointerReleased += (_, _) => EndResize();
         captured.ResizeHandle.DoubleTapped += (_, _) => ResetWidgetSize(captured);
+
+        if (captured.RemoveButton is { } removeButton)
+        {
+            removeButton.Click += (_, e) =>
+            {
+                e.Handled = true;
+                RemoveWidget(captured);
+            };
+        }
 
         var removeItem = new MenuItem { Header = L.T("Home.Menu.RemoveWidget", "移除组件") };
         removeItem.Click += (_, _) => RemoveWidget(captured);
@@ -399,6 +527,12 @@ public partial class HomeView : UserControl, IRetainedPage
 
     private ContextMenu BuildDesktopMenu()
     {
+        var edit = new MenuItem
+        {
+            Header = _editMode ? L.T("Home.Edit.Done", "完成") : L.T("Home.Edit.Enter", "编辑"),
+        };
+        edit.Click += (_, _) => SetEditMode(!_editMode);
+
         var wallpaper = new MenuItem { Header = L.T("Home.Menu.Wallpaper", "更换壁纸") };
         wallpaper.Click += (_, _) => Shell.Go("settings");
 
@@ -408,7 +542,7 @@ public partial class HomeView : UserControl, IRetainedPage
         var library = new MenuItem { Header = L.T("Home.Menu.OpenLibrary", "打开组件盒") };
         library.Click += (_, _) => OpenWidgetDrawer();
 
-        return new ContextMenu { ItemsSource = new[] { wallpaper, arrange, library } };
+        return new ContextMenu { ItemsSource = new[] { edit, wallpaper, arrange, library } };
     }
 
     private void OnThemeChanged()
@@ -420,10 +554,14 @@ public partial class HomeView : UserControl, IRetainedPage
             var card = BuildCard(widget.Definition, widget.Size);
             widget.Card = card;
             widget.Host.Children.Add(card);
+            if (widget.EditFrame is not null) widget.Host.Children.Add(widget.EditFrame);
             widget.Host.Children.Add(widget.ResizeHandle);
+            if (widget.DragHandle is not null) widget.Host.Children.Add(widget.DragHandle);
+            if (widget.RemoveButton is not null) widget.Host.Children.Add(widget.RemoveButton);
         }
 
-        ApplyDragVisualBrushes(false);
+        RefreshEditModeChrome();
+        DragGhost.BorderBrush = ThemeTokens.Brush("NekoAccentBrush");
         RefreshDrawer();
     }
 
@@ -505,57 +643,6 @@ public partial class HomeView : UserControl, IRetainedPage
             : Transform(dx, dy, 0.985);
 
         PlayMotion(host, from, Transform(0, 0, 1), LandMs, new CubicEaseOut(), toOpacity: 1);
-    }
-
-    private Point? DeleteZoneCenterInBoard()
-    {
-        if (DeleteHint.IsVisible && DeleteHint.Bounds.Width > 0
-            && DeleteHint.TranslatePoint(
-                new Point(DeleteHint.Bounds.Width / 2, DeleteHint.Bounds.Height / 2), WidgetBoard) is { } hint)
-        {
-            return hint;
-        }
-
-        return this.TranslatePoint(
-            new Point(BoardScroll.Bounds.Width / 2, Math.Max(0, BoardScroll.Bounds.Height - 46)), WidgetBoard);
-    }
-
-    private (double Dx, double Dy) DeleteZonePull(WidgetHost widget)
-    {
-        var host = widget.Host;
-        var width = host.Width > 0 ? host.Width : host.Bounds.Width;
-        var height = host.Height > 0 ? host.Height : host.Bounds.Height;
-        var center = new Point(Canvas.GetLeft(host) + width / 2, Canvas.GetTop(host) + height / 2);
-
-        if (DeleteZoneCenterInBoard() is not { } target) return (0, 34);
-
-        return ((target.X - center.X) * 0.72, (target.Y - center.Y) * 0.72);
-    }
-
-    private async void PulseDeleteZone()
-    {
-        if (!UiAnimations.Enabled || !DeleteHint.IsVisible) return;
-
-        DeleteHint.RenderTransformOrigin = RelativePoint.Center;
-        PlayMotion(DeleteHint, Transform(0, 0, 1.04), Transform(0, 0, 1.16), 110, new CubicEaseOut());
-        await Task.Delay(HintPulseDelayMs);
-        PlayMotion(DeleteHint, Transform(0, 0, 1.16), Transform(0, 0, 1), 180, new CubicEaseOut());
-    }
-
-    private void SetDeleteZoneHover(bool over)
-    {
-        DeleteHint.RenderTransformOrigin = RelativePoint.Center;
-        DragGhost.RenderTransformOrigin = RelativePoint.Center;
-
-        PlayMotion(DeleteHint,
-            Transform(0, 0, over ? 1 : 1.08),
-            Transform(0, 0, over ? 1.08 : 1),
-            150, new CubicEaseOut());
-
-        PlayMotion(DragGhost,
-            Transform(0, 0, over ? 1 : 0.9),
-            Transform(0, 0, over ? 0.9 : 1),
-            150, new CubicEaseOut());
     }
 
     /// <summary>
@@ -778,33 +865,47 @@ public partial class HomeView : UserControl, IRetainedPage
 
     private void LayoutBoard()
     {
-        var width = BoardScroll.Viewport.Width;
-        if (width <= 1) width = BoardScroll.Bounds.Width;
-        if (width <= 1) return;
-
-        width = Math.Max(360, width);
-        WidgetBoard.Width = width;
-        WidgetLayer.Width = width;
-        _cellWidth = Math.Max(16, (width - (_cols - 1) * Gap) / _cols);
+        var viewportWidth = BoardScroll.Viewport.Width;
+        if (viewportWidth <= 1) viewportWidth = BoardScroll.Bounds.Width;
+        if (viewportWidth <= 1) return;
 
         var viewportHeight = BoardScroll.Viewport.Height;
         if (viewportHeight <= 1) viewportHeight = BoardScroll.Bounds.Height;
-        if (viewportHeight > 1)
-        {
-            // 固定模式把用户设置的行数铺满一屏；自由滚动模式沿用同一行高，只让画布向下增长。
-            double available = Math.Max(120, viewportHeight - 24 - (_rows - 1) * Gap);
-            _rowHeight = Math.Max(RowMinHeight, available / _rows);
-        }
+
+        // 网格行列数仍来自设置（默认 20×9），单格像素尺寸固定，不随窗口拉伸或压缩。
+        double gridWidth = _cols * _cellWidth + (_cols - 1) * Gap;
+        double gridHeight = _rows * _rowHeight + (_rows - 1) * Gap;
+
+        int usedRows = _placements.Count == 0
+            ? _rows
+            : Math.Max(_rows, _placements.Values.Max(p => p.Y + p.H));
+        int boardRows = _freeScroll ? usedRows + FreeExtraRows : _rows;
+        double contentHeight = boardRows * _rowHeight + (boardRows - 1) * Gap + 24;
+
+        double boardWidth = Math.Max(viewportWidth, gridWidth);
+        double boardHeight = Math.Max(Math.Max(1, viewportHeight), contentHeight);
+        WidgetBoard.Width = boardWidth;
+        WidgetLayer.Width = boardWidth;
+        WidgetBoard.Height = boardHeight;
+        WidgetLayer.Height = boardHeight;
+
+        BoardScroll.HorizontalScrollBarVisibility = gridWidth > viewportWidth + 1
+            ? ScrollBarVisibility.Auto
+            : ScrollBarVisibility.Disabled;
+        BoardScroll.VerticalScrollBarVisibility = _freeScroll || gridHeight > viewportHeight + 1
+            ? ScrollBarVisibility.Auto
+            : ScrollBarVisibility.Disabled;
 
         foreach (var widget in _widgets)
         {
             if (!_placements.TryGetValue(widget.Definition.Id, out var placement))
             {
                 widget.Host.IsVisible = false;
+                ApplyWidgetEditVisuals(widget, visible: false);
                 continue;
             }
 
-            // 尺寸变了就按新断点重建内容（跨断点时才重建）。
+            // 尺寸只由占用的网格行列数决定；窗口缩放不会改变断点，也不会重建组件内容。
             ApplyWidgetSize(widget, placement.W, placement.H);
 
             var left = placement.X * (_cellWidth + Gap);
@@ -815,25 +916,18 @@ public partial class HomeView : UserControl, IRetainedPage
             widget.Host.IsVisible = true;
             Canvas.SetLeft(widget.Host, left);
             Canvas.SetTop(widget.Host, top);
-            // 严格按格子尺寸摆放：不要再用 180×120 的最小像素撑开，
-            // 否则列/行调密之后卡片会越出自己的格子压到邻居上。
             widget.Host.Width = Math.Max(1, widgetWidth);
             widget.Host.Height = Math.Max(1, widgetHeight);
+            ApplyWidgetEditVisuals(widget, visible: true);
         }
 
-        int usedRows = _placements.Count == 0
-            ? _rows
-            : Math.Max(_rows, _placements.Values.Max(p => p.Y + p.H));
-        int boardRows = _freeScroll ? usedRows + FreeExtraRows : _rows;
-        double height = boardRows * _rowHeight + (boardRows - 1) * Gap + 24;
-
-        // 固定模式画布与视口同高，ScrollViewer 没有可滚动区间；内容已被 NormalizePlacements 夹进网格。
-        if (!_freeScroll && viewportHeight > 1) height = viewportHeight;
-
-        WidgetBoard.Height = height;
-        WidgetLayer.Height = height;
-
         BuildGridLines();
+        if (_editMode && !_dragging)
+        {
+            GridLines.IsVisible = true;
+            GridLines.Opacity = 0.35;
+        }
+
         EmptyBoardHint.IsVisible = !_widgets.Any(widget => _placements.ContainsKey(widget.Definition.Id));
         UpdateDrawerHint();
     }
@@ -848,21 +942,31 @@ public partial class HomeView : UserControl, IRetainedPage
         using (var context = geometry.Open())
         {
             var stepX = _cellWidth + Gap;
-            for (var index = 0; index <= _cols; index++)
+            double gridRight = _cols * _cellWidth + (_cols - 1) * Gap;
+            for (var index = 0; index < _cols; index++)
             {
-                var x = Math.Min(width, index * stepX);
+                var x = index * stepX;
                 context.BeginFigure(new Point(x, 0), false);
                 context.LineTo(new Point(x, height));
             }
+            context.BeginFigure(new Point(gridRight, 0), false);
+            context.LineTo(new Point(gridRight, height));
 
             var stepY = _rowHeight + Gap;
-            var rowCount = Math.Max(1, (int)Math.Ceiling(height / stepY));
-            for (var index = 0; index <= rowCount; index++)
+            var rowCount = _freeScroll
+                ? Math.Max(_rows, (int)Math.Ceiling(Math.Max(1, height - 24) / stepY))
+                : _rows;
+            double gridBottom = _freeScroll
+                ? Math.Min(height, rowCount * stepY - Gap)
+                : Math.Min(height, _rows * _rowHeight + (_rows - 1) * Gap);
+            for (var index = 0; index < rowCount; index++)
             {
-                var y = Math.Min(height, index * stepY);
+                var y = index * stepY;
                 context.BeginFigure(new Point(0, y), false);
                 context.LineTo(new Point(width, y));
             }
+            context.BeginFigure(new Point(0, gridBottom), false);
+            context.LineTo(new Point(width, gridBottom));
         }
 
         GridLines.Data = geometry;
@@ -903,9 +1007,61 @@ public partial class HomeView : UserControl, IRetainedPage
         _pressPoint = e.GetPosition(this);
         _lastPointer = _pressPoint;
         _pressPointer = e.Pointer;
+        _pressPointer.Capture(this);
 
-        // 长按计时与进度动画共用同一个计时器：爪印按满的瞬间就进入拖拽，不会两者错拍。
-        StartHoldProgress(widget);
+        // 鼠标端也能直接点右下角「编辑」或右键菜单进入编辑模式；长按图标只是手机式的快捷入口。
+        // 长按时只进入编辑模式，不再按住一秒后直接拖走卡片，也不再画进度描边。
+        if (!_editMode) StartEditHoldTimer();
+    }
+
+    private void OnBoardPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!_editMode) return;
+        if (e.GetCurrentPoint(this).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed) return;
+        if (IsInsidePlacedWidget(e.Source)) return;
+
+        e.Handled = true;
+        ExitEditMode();
+    }
+
+    private bool IsInsidePlacedWidget(object? source)
+    {
+        if (source is not Visual visual) return false;
+        for (Visual? node = visual; node is not null; node = node.GetVisualParent())
+        {
+            foreach (var widget in _widgets)
+            {
+                if (ReferenceEquals(node, widget.Host)) return true;
+            }
+        }
+        return false;
+    }
+
+    private void OnHomeKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || !_editMode) return;
+        e.Handled = true;
+        ExitEditMode();
+    }
+
+    private void OnRootPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        if (_cancelingCapture || _pressPointer is null || !ReferenceEquals(e.Pointer, _pressPointer)) return;
+        _pressPointer = null;
+        if (_dragging)
+        {
+            if (_dragHost is not null) ResetDragVisuals(_dragHost, resetHost: true);
+        }
+        else
+        {
+            if (_resizing)
+            {
+                _resizing = false;
+                _resizeHost = null;
+                LayoutBoard();
+            }
+            CancelPress();
+        }
     }
 
     private void OnRootPointerMoved(object? sender, PointerEventArgs e)
@@ -926,7 +1082,7 @@ public partial class HomeView : UserControl, IRetainedPage
 
         if (_libraryCandidate is not null)
         {
-            if (Distance(_lastPointer, _libraryPressPoint) > 5)
+            if (Distance(_lastPointer, _libraryPressPoint) > DragThreshold)
             {
                 BeginLibraryDrag(_libraryCandidate);
             }
@@ -934,8 +1090,13 @@ public partial class HomeView : UserControl, IRetainedPage
             return;
         }
 
-        if (!_pressing) return;
-        if (Distance(_lastPointer, _pressPoint) > HoldTolerance)
+        if (!_pressing || _pressHost is null) return;
+        double distance = Distance(_lastPointer, _pressPoint);
+        if (_editMode)
+        {
+            if (distance > DragThreshold) BeginDrag(_pressHost);
+        }
+        else if (distance > HoldTolerance)
         {
             CancelPress();
         }
@@ -943,9 +1104,12 @@ public partial class HomeView : UserControl, IRetainedPage
 
     private void OnRootPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
+        _lastPointer = e.GetPosition(this);
+
         if (_resizing)
         {
             EndResize();
+            ReleasePressCapture();
             return;
         }
 
@@ -958,8 +1122,7 @@ public partial class HomeView : UserControl, IRetainedPage
         if (_libraryCandidate is not null)
         {
             var widget = _libraryCandidate;
-            _libraryCandidate = null;
-            _pressPointer = null;
+            CancelPress();
             AddWidget(widget);
             return;
         }
@@ -970,11 +1133,13 @@ public partial class HomeView : UserControl, IRetainedPage
     private void BeginLibraryDrag(WidgetHost widget)
     {
         _libraryCandidate = null;
+        StopEditHoldTimer();
         _pressing = false;
         _pressHost = null;
         _dragging = true;
         _dragHost = widget;
         _dragFromLibrary = true;
+        _dropValid = true;
         _grabOffsetBoard = new Point(
             (widget.Definition.DefaultW * _cellWidth + (widget.Definition.DefaultW - 1) * Gap) / 2,
             (widget.Definition.DefaultH * _rowHeight + (widget.Definition.DefaultH - 1) * Gap) / 2);
@@ -983,11 +1148,10 @@ public partial class HomeView : UserControl, IRetainedPage
 
         DragGhostIcon.Kind = widget.Definition.IconKey;
         DragGhostText.Text = widget.Definition.Title;
-        DragGhostHint.Text = L.T("Home.Drag.DropAnywhere", "拖到桌面任意位置放置");
+        DragGhost.BorderBrush = ThemeTokens.Brush("NekoAccentBrush");
         DragGhost.RenderTransformOrigin = RelativePoint.Center;
         PlayMotion(DragGhost, Transform(0, -4, 0.92), Transform(0, 0, 1), 160, new CubicEaseOut(), 0, 1);
         DragOverlay.IsVisible = true;
-        DeleteHint.IsVisible = false;
 
         BuildGridLines();
         GridLines.IsVisible = true;
@@ -1007,45 +1171,49 @@ public partial class HomeView : UserControl, IRetainedPage
         _libraryPressPoint = e.GetPosition(this);
         _lastPointer = _libraryPressPoint;
         _pressPointer = e.Pointer;
+        _pressPointer.Capture(this);
     }
 
     private void BeginDrag(WidgetHost widget)
     {
-        if (!_placements.TryGetValue(widget.Definition.Id, out var placement)) return;
+        if (!_placements.TryGetValue(widget.Definition.Id, out var placement))
+        {
+            CancelPress();
+            return;
+        }
 
-        StopHoldProgress(completed: true);
+        StopEditHoldTimer();
         _pressing = false;
         _pressHost = null;
         _dragging = true;
         _dragHost = widget;
         _dragFromLibrary = false;
+        _dropValid = true;
         _grabOffsetBoard = new Point(0, 0);
 
+        BuildGridLines();
         GridLines.IsVisible = true;
         GridLines.Opacity = 0.6;
 
-        if (this.TranslatePoint(_lastPointer, WidgetBoard) is { } boardPoint)
+        // 抓取偏移必须按「按下时」的 _pressPoint 计算：编辑模式下拖拽在第一次移动时已跨过阈值，
+        // 此时 _lastPointer 已经是移动后的坐标，用它会让位移量被抵消。
+        if (this.TranslatePoint(_pressPoint, WidgetBoard) is { } boardPoint)
         {
             _grabOffsetBoard = boardPoint - new Point(
                 Canvas.GetLeft(widget.Host),
                 Canvas.GetTop(widget.Host));
         }
 
-        widget.Host.Opacity = 0.35;
         SetWidgetTransitions(widget.Host, LiftMs, new CubicEaseOut());
-        widget.Host.RenderTransform = ParseTransform(Transform(0, 0, 0.965));
-        _pressPointer?.Capture(widget.Host);
+        widget.Host.Opacity = 0.4;
+        widget.Host.RenderTransform = ParseTransform(Transform(0, 0, 0.97));
+        _pressPointer?.Capture(this);
         DragGhostIcon.Kind = widget.Definition.IconKey;
         DragGhostText.Text = widget.Definition.Title;
-        DragGhostHint.Text = L.T("Home.Drag.Hint", "拖到格子放下 · 拖到开始栏移除");
+        DragGhost.BorderBrush = ThemeTokens.Brush("NekoAccentBrush");
         DragGhost.RenderTransformOrigin = RelativePoint.Center;
         PlayMotion(DragGhost, Transform(0, -4, 0.92), Transform(0, 0, 1), 160, new CubicEaseOut(), 0, 1);
         DragOverlay.IsVisible = true;
-        DeleteHint.IsVisible = true;
-        DeleteHint.RenderTransformOrigin = RelativePoint.Center;
-        PlayMotion(DeleteHint, Transform(0, 12, 0.92), Transform(0, 0, 1), 200, new CubicEaseOut(), 0, 1);
-        DeleteHintText.Text = L.T("Home.Drag.MoveHint", "拖到开始栏或组件盒可移除");
-        ApplyDragVisualBrushes(false);
 
         _targetX = placement.X;
         _targetY = placement.Y;
@@ -1069,65 +1237,53 @@ public partial class HomeView : UserControl, IRetainedPage
         Canvas.SetLeft(DragGhost, point.X + 16);
         Canvas.SetTop(DragGhost, point.Y + 14);
 
-        var wasOverDelete = _overDelete;
-        _overDelete = !_dragFromLibrary && ComputeOverDelete(point);
-        if (wasOverDelete != _overDelete) SetDeleteZoneHover(_overDelete);
-        if (!_dragFromLibrary)
-        {
-            _dragHost.Host.Opacity = _overDelete ? 0.12 : 0.35;
-        }
-
         var boardPoint = this.TranslatePoint(point, WidgetBoard);
-
-        if (boardPoint is { } local)
+        bool insideBoard = boardPoint is { } local
+            && local.X >= -Gap && local.X <= WidgetBoard.Width + Gap
+            && local.Y >= -Gap && local.Y <= WidgetBoard.Height + Gap;
+        if (!insideBoard)
         {
-            var stepX = _cellWidth + Gap;
-            var stepY = _rowHeight + Gap;
-            var targetX = (int)Math.Round((local.X - _grabOffsetBoard.X) / stepX);
-            var targetY = (int)Math.Round((local.Y - _grabOffsetBoard.Y) / stepY);
-
-            _targetX = Math.Clamp(targetX, 0, Math.Max(0, _cols - placement.W));
-            _targetY = Math.Clamp(targetY, 0, Math.Max(0, RowLimit - placement.H));
-        }
-
-        if (_overDelete || boardPoint is null)
-        {
+            _dropValid = false;
             DropPreview.Opacity = 0;
             DropPreview.IsVisible = false;
+            return;
+        }
+
+        var stepX = _cellWidth + Gap;
+        var stepY = _rowHeight + Gap;
+        var localPoint = boardPoint!.Value;
+        var targetX = (int)Math.Round((localPoint.X - _grabOffsetBoard.X) / stepX);
+        var targetY = (int)Math.Round((localPoint.Y - _grabOffsetBoard.Y) / stepY);
+        targetX = Math.Clamp(targetX, 0, Math.Max(0, _cols - placement.W));
+        targetY = Math.Clamp(targetY, 0, Math.Max(0, RowLimit - placement.H));
+
+        // 预览位置与实际落位一致：目标格被占用时预览最近空位，而不是画在重叠位置。
+        if (Fits(_dragHost.Definition.Id, targetX, targetY, placement.W, placement.H))
+        {
+            _targetX = targetX;
+            _targetY = targetY;
+            _dropValid = true;
+        }
+        else if (FindNearestFreeSpot(_dragHost.Definition.Id, placement.W, placement.H, targetX, targetY) is { } spot)
+        {
+            _targetX = spot.X;
+            _targetY = spot.Y;
+            _dropValid = true;
         }
         else
         {
-            var stepX = _cellWidth + Gap;
-            var stepY = _rowHeight + Gap;
-            DropPreview.IsVisible = true;
-            DropPreview.Opacity = 1;
-            Canvas.SetLeft(DropPreview, _targetX * stepX);
-            Canvas.SetTop(DropPreview, _targetY * stepY);
-            DropPreview.Width = placement.W * _cellWidth + (placement.W - 1) * Gap;
-            DropPreview.Height = placement.H * _rowHeight + (placement.H - 1) * Gap;
+            _dropValid = false;
+            DropPreview.Opacity = 0;
+            DropPreview.IsVisible = false;
+            return;
         }
 
-        DragGhostHint.Text = _dragFromLibrary
-            ? L.T("Home.Drag.DropAnywhere", "拖到桌面任意位置放置")
-            : _overDelete
-                ? L.T("Home.Drag.OverDelete", "松开以移除")
-                : L.T("Home.Drag.Hint", "拖到格子放下 · 拖到开始栏移除");
-        DeleteHint.IsVisible = !_dragFromLibrary;
-        DeleteHintText.Text = _overDelete
-            ? L.T("Home.Drag.ReleaseToRemove", "松开以移除该组件")
-            : L.T("Home.Drag.MoveHint", "拖到开始栏或组件盒可移除");
-        ApplyDragVisualBrushes(_overDelete);
-    }
-
-    private void ApplyDragVisualBrushes(bool overDelete)
-    {
-        DeleteHint.Background = overDelete
-            ? ThemeTokens.WithAlpha("NekoDanger", 0.32)
-            : ThemeTokens.Brush("NekoDangerSoftBrush");
-        DeleteHint.BorderBrush = ThemeTokens.Brush(overDelete ? "NekoDangerBrush" : "NekoBorderBrush");
-        DeleteHintText.Foreground = ThemeTokens.Brush(overDelete ? "NekoTextBrush" : "NekoDangerBrush");
-        DragGhost.BorderBrush = ThemeTokens.Brush(overDelete ? "NekoDangerBrush" : "NekoAccentBrush");
-        DragGhostHint.Foreground = ThemeTokens.Brush(overDelete ? "NekoDangerBrush" : "NekoDimBrush");
+        DropPreview.IsVisible = true;
+        DropPreview.Opacity = 1;
+        Canvas.SetLeft(DropPreview, _targetX * stepX);
+        Canvas.SetTop(DropPreview, _targetY * stepY);
+        DropPreview.Width = placement.W * _cellWidth + (placement.W - 1) * Gap;
+        DropPreview.Height = placement.H * _rowHeight + (placement.H - 1) * Gap;
     }
 
     private void CompleteDrag(Point point)
@@ -1135,28 +1291,17 @@ public partial class HomeView : UserControl, IRetainedPage
         if (_dragHost is null) return;
 
         var widget = _dragHost;
-        var wasOverDelete = _overDelete;
         var targetX = _targetX;
         var targetY = _targetY;
         var fromLibrary = _dragFromLibrary;
+        var canDrop = _dropValid;
 
-        var intoDeleteZone = wasOverDelete && !fromLibrary;
-        (double Dx, double Dy) pull = intoDeleteZone ? DeleteZonePull(widget) : default;
-        if (intoDeleteZone) PulseDeleteZone();
+        ResetDragVisuals(widget, resetHost: true);
 
-        // 删除要保留「抬起时」的缩小半透明，从那一帧直接被吸走；其他情况先恢复正常外观
-        ResetDragVisuals(widget, resetHost: !intoDeleteZone);
-
+        if (!canDrop) return;
         if (fromLibrary)
         {
-            if (wasOverDelete) return;
             AddWidgetAt(widget, targetX, targetY);
-            return;
-        }
-
-        if (intoDeleteZone)
-        {
-            _ = RemoveWidgetAsync(widget, pull, Transform(0, 0, 0.965), 0.7);
             return;
         }
 
@@ -1165,9 +1310,8 @@ public partial class HomeView : UserControl, IRetainedPage
 
     private void ResetDragVisuals(WidgetHost widget, bool resetHost = true)
     {
-        _pressPointer?.Capture(null);
-        _pressPointer = null;
-        if (resetHost && !_dragFromLibrary)
+        ReleasePressCapture();
+        if (resetHost)
         {
             SetWidgetTransitions(widget.Host, LiftMs, new CubicEaseOut());
             widget.Host.Opacity = 1;
@@ -1178,100 +1322,165 @@ public partial class HomeView : UserControl, IRetainedPage
         _dragHost = null;
         _dragFromLibrary = false;
         _libraryCandidate = null;
-        _overDelete = false;
+        _dropValid = false;
         DragGhost.Opacity = 0;
+        DragGhost.BorderBrush = ThemeTokens.Brush("NekoAccentBrush");
         DragOverlay.IsVisible = false;
         DropPreview.Opacity = 0;
         DropPreview.IsVisible = false;
-        DeleteHint.IsVisible = false;
-        ApplyDragVisualBrushes(false);
-        HideGridLinesAnimated();
+        if (_editMode)
+        {
+            BuildGridLines();
+            GridLines.IsVisible = true;
+            GridLines.Opacity = 0.35;
+        }
+        else
+        {
+            HideGridLinesAnimated();
+        }
     }
 
-    private bool ComputeOverDelete(Point point)
+    public void EnterEditMode() => SetEditMode(true);
+
+    public void ExitEditMode() => SetEditMode(false);
+
+    private void SetEditMode(bool enabled)
     {
-        if (WidgetDrawer.IsVisible
-            && this.TranslatePoint(point, WidgetDrawer) is { } drawerPoint
-            && drawerPoint.X >= 0 && drawerPoint.Y >= 0
-            && drawerPoint.X <= WidgetDrawer.Bounds.Width
-            && drawerPoint.Y <= WidgetDrawer.Bounds.Height)
+        if (_editMode == enabled) return;
+        if (!enabled)
         {
-            return true;
+            CancelActiveGesture();
+            _editMode = false;
+        }
+        else
+        {
+            CancelPress();
+            _editMode = true;
         }
 
-        var topLevel = TopLevel.GetTopLevel(this);
-        if (topLevel is not null
-            && this.TranslatePoint(point, topLevel) is { } topPoint
-            && topPoint.Y >= topLevel.ClientSize.Height - 78)
+        RefreshEditModeChrome();
+    }
+
+    private void OnWidgetEditClick(object? sender, RoutedEventArgs e) => SetEditMode(!_editMode);
+
+    private void RefreshEditModeChrome()
+    {
+        WidgetEditButton.Classes.Set("active", _editMode);
+        WidgetEditButtonText.Text = _editMode
+            ? L.T("Home.Edit.Done", "完成")
+            : L.T("Home.Edit.Enter", "编辑");
+        WidgetBoard.ContextMenu = BuildDesktopMenu();
+
+        foreach (var widget in _widgets)
         {
-            return true;
+            bool visible = widget.Host.IsVisible && _placements.ContainsKey(widget.Definition.Id);
+            ApplyWidgetEditVisuals(widget, visible);
+            if (widget.EditFrame is not null) widget.EditFrame.BorderBrush = ThemeTokens.Brush("NekoAccentBrush");
+            if (widget.DragHandle?.Child is Grid dots)
+            {
+                widget.DragHandle.Background = ThemeTokens.Brush("NekoDialogSolidBrush");
+                widget.DragHandle.BorderBrush = ThemeTokens.Brush("NekoBorderStrongBrush");
+                foreach (var dot in dots.Children.OfType<Avalonia.Controls.Shapes.Ellipse>())
+                    dot.Fill = ThemeTokens.Brush("NekoMutedBrush");
+            }
         }
 
-        return false;
+        if (_editMode && !_dragging)
+        {
+            BuildGridLines();
+            GridLines.IsVisible = true;
+            GridLines.Opacity = 0.35;
+        }
+        else if (!_editMode && !_dragging)
+        {
+            HideGridLinesAnimated();
+        }
+    }
+
+    private void ApplyWidgetEditVisuals(WidgetHost widget, bool visible)
+    {
+        bool edit = _editMode && visible;
+        if (widget.EditFrame is not null) widget.EditFrame.IsVisible = edit;
+        if (widget.DragHandle is not null)
+        {
+            widget.DragHandle.IsVisible = edit;
+            widget.DragHandle.IsHitTestVisible = edit;
+        }
+        if (widget.RemoveButton is not null) widget.RemoveButton.IsVisible = edit;
+        widget.ResizeHandle.IsVisible = edit;
+        widget.ResizeHandle.IsHitTestVisible = edit;
+        widget.ResizeHandle.Opacity = edit ? 1 : 0;
+    }
+
+    private void StartEditHoldTimer()
+    {
+        _editHoldTimer ??= CreateEditHoldTimer();
+        _editHoldTimer.Stop();
+        _editHoldTimer.Start();
+    }
+
+    private DispatcherTimer CreateEditHoldTimer()
+    {
+        var timer = AmbientTimers.Create(TimeSpan.FromMilliseconds(EditHoldMilliseconds));
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            CompleteEditHold();
+        };
+        return timer;
+    }
+
+    /// <summary>长按到时：只进入编辑模式，本次按压到此结束，松手后再点即可直接拖动。</summary>
+    private void CompleteEditHold()
+    {
+        if (!_pressing || _pressHost is null) return;
+        CancelPress();
+        EnterEditMode();
+    }
+
+    private void StopEditHoldTimer() => _editHoldTimer?.Stop();
+
+    private void ReleasePressCapture()
+    {
+        var pointer = _pressPointer;
+        _pressPointer = null;
+        if (pointer is null) return;
+        _cancelingCapture = true;
+        try { pointer.Capture(null); }
+        finally { _cancelingCapture = false; }
     }
 
     private void CancelPress()
     {
-        StopHoldProgress();
+        StopEditHoldTimer();
         _pressing = false;
         _pressHost = null;
-        _pressPointer = null;
+        ReleasePressCapture();
         _libraryCandidate = null;
-        HideGridLinesAnimated();
+        if (!_editMode && !_dragging) HideGridLinesAnimated();
     }
 
-    private void StartHoldProgress(WidgetHost widget)
+    private void CancelActiveGesture()
     {
-        BuildGridLines();
-        GridLines.IsVisible = true;
-        GridLines.Opacity = 0;
-
-        // 新一轮长按：作废上一轮描边的收尾计时器（它可能还在淡出）
-        _holdGeneration++;
-        PositionHoldRing(widget);
-        HoldRing.Progress = 0;
-        HoldRing.IsVisible = true;
-        PlayMotion(HoldRing, Transform(0, 0, 1), Transform(0, 0, 1), 120, new CubicEaseOut(), 0, 1);
-
-        _holdStartedAt = Environment.TickCount64;
-        _holdProgressTimer = AmbientTimers.Create(TimeSpan.FromMilliseconds(16));
-        _holdProgressTimer.Tick += (_, _) => TickHoldProgress();
-        _holdProgressTimer.Start();
-    }
-
-    /// <summary>把描边铺到被按的那张卡片上：与卡片同位置、同尺寸、同圆角，线才正好压在卡片边框上。</summary>
-    private void PositionHoldRing(WidgetHost widget)
-    {
-        Control target = (Control?)widget.Card ?? widget.Host;
-        if (target.TranslatePoint(new Point(0, 0), HoldOverlay) is not { } origin) return;
-
-        Canvas.SetLeft(HoldRing, origin.X);
-        Canvas.SetTop(HoldRing, origin.Y);
-        HoldRing.Width = target.Bounds.Width;
-        HoldRing.Height = target.Bounds.Height;
-        HoldRing.CornerRadius = target is Border card ? card.CornerRadius : UiShapes.Card;
-    }
-
-    private void TickHoldProgress()
-    {
-        // 按真实经过时间算进度，而不是按 tick 次数累加，掉帧时也准时按满
-        var progress = Math.Min(1, (Environment.TickCount64 - _holdStartedAt) / HoldMilliseconds);
-        HoldRing.Progress = progress;
-        GridLines.Opacity = 0.6 * progress;
-        if (progress < 1) return;
-
-        if (_pressing && _pressHost is not null)
+        CancelPress();
+        if (_resizing)
         {
-            BeginDrag(_pressHost);
+            _resizing = false;
+            _resizeHost = null;
         }
-
-        // BeginDrag 正常会自己收尾；万一它提前返回（例如布局里已没有该组件），这里兜底停掉计时器
-        StopHoldProgress();
+        if (_dragging && _dragHost is not null)
+        {
+            ResetDragVisuals(_dragHost, resetHost: true);
+        }
+        else
+        {
+            ReleasePressCapture();
+        }
     }
 
     private void HideGridLinesAnimated()
     {
-        if (!GridLines.IsVisible) return;
+        if (!GridLines.IsVisible || _editMode || _dragging) return;
         GridLines.Opacity = 0;
         _ = HideGridLinesLaterAsync();
     }
@@ -1279,37 +1488,10 @@ public partial class HomeView : UserControl, IRetainedPage
     private async System.Threading.Tasks.Task HideGridLinesLaterAsync()
     {
         await System.Threading.Tasks.Task.Delay(GridLinesHideDelayMs);
-        if (!_pressing && !_dragging)
+        if (!_pressing && !_dragging && !_editMode)
         {
             GridLines.IsVisible = false;
         }
-    }
-
-    /// <summary>
-    /// 结束长按进度。<paramref name="completed"/> 为 true 表示按满（描边走满一整圈后淡出），
-    /// 否则是中途松手 / 移出容差（描边直接淡出）。
-    /// </summary>
-    private void StopHoldProgress(bool completed = false)
-    {
-        var timer = _holdProgressTimer;
-        _holdProgressTimer = null;
-        _holdStartedAt = 0;
-        if (timer is null) return;
-
-        timer.Stop();
-        var generation = ++_holdGeneration;
-        if (completed) HoldRing.Progress = 1;
-
-        // 描边贴在卡片上，不做位移 / 缩放，只淡出
-        PlayMotion(HoldRing, Transform(0, 0, 1), Transform(0, 0, 1), completed ? 200 : 140,
-            new CubicEaseOut(), 1, 0);
-
-        DispatcherTimer.RunOnce(() =>
-        {
-            if (generation != _holdGeneration) return;
-            HoldRing.IsVisible = false;
-            HoldRing.Progress = 0;
-        }, TimeSpan.FromMilliseconds(completed ? 230 : 170));
     }
 
     private static double Distance(Point a, Point b) =>
@@ -1317,13 +1499,18 @@ public partial class HomeView : UserControl, IRetainedPage
 
     private static bool IsInteractiveSource(object? source, Control boundary)
     {
-        if (source is not Visual visual) return false;
+        if (source is not Visual visual || ReferenceEquals(visual, boundary)) return false;
+        if (visual is Button or TextBox or ComboBox or Slider or ToggleSwitch or ToggleButton
+            or ScrollBar or ScrollViewer or ListBox)
+        {
+            return true;
+        }
 
         foreach (var ancestor in visual.GetVisualAncestors())
         {
             if (ReferenceEquals(ancestor, boundary)) break;
             if (ancestor is Button or TextBox or ComboBox or Slider or ToggleSwitch or ToggleButton
-                or ScrollBar)
+                or ScrollBar or ScrollViewer or ListBox)
             {
                 return true;
             }
@@ -1343,7 +1530,7 @@ public partial class HomeView : UserControl, IRetainedPage
             var spot = FindNearestFreeSpot(id, placement.W, placement.H, x, y);
             if (spot is null)
             {
-                Shell.Toast(L.T("Home.Toast.NoRoom", "桌面摆不下了，先移掉几个组件"));
+                Shell.Toast(L.T("Home.Toast.NoRoom", "桌面空间不足"));
                 return;
             }
 
@@ -1425,7 +1612,7 @@ public partial class HomeView : UserControl, IRetainedPage
         var spot = FindFreeSpot(widget.Definition.DefaultW, widget.Definition.DefaultH);
         if (spot is null)
         {
-            Shell.Toast(L.T("Home.Toast.NoRoom", "桌面摆不下了，先移掉几个组件"));
+            Shell.Toast(L.T("Home.Toast.NoRoom", "桌面空间不足"));
             return;
         }
 
@@ -1444,7 +1631,7 @@ public partial class HomeView : UserControl, IRetainedPage
             var spot = FindNearestFreeSpot(widget.Definition.Id, width, height, x, y);
             if (spot is null)
             {
-                Shell.Toast(L.T("Home.Toast.NoRoom", "桌面摆不下了，先移掉几个组件"));
+                Shell.Toast(L.T("Home.Toast.NoRoom", "桌面空间不足"));
                 return;
             }
 

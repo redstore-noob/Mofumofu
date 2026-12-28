@@ -78,7 +78,7 @@
   "Widgets.save-gallery.Desc": "最近遊玩的存檔縮圖，點擊直接進入對應世界",
   "Home.SaveGallery.Loading": "掃描中…",
   "Home.SaveGallery.Count": "{0} 個存檔",
-  "Home.SaveGallery.EmptyHint": "還沒有存檔；在遊戲裡建立世界後，這裡會顯示縮圖",
+  "Home.SaveGallery.EmptyHint": "暫無存檔截圖",
   "Home.SaveGallery.RefreshTip": "重新掃描存檔",
   "Home.SaveGallery.PlayTip": "啟動並進入「{0}」",
   "Home.SaveGallery.Entering": "正在進入「{0}」",
