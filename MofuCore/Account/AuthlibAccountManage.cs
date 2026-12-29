@@ -670,12 +670,69 @@ public partial class AuthlibAccountManage
     /// refresh 必须确认令牌仍绑定到原角色，不能把响应里的其他角色令牌写进当前账号。
     /// 调用方应把返回值写回原凭据，且仅在账号仍存在时更新。
     /// </summary>
-    public async Task<AuthlibCredential> ValidateOrRefreshCredentialAsync(
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<
+        string, Lazy<Task<AuthlibCredential>>> ActiveAuthlibValidations = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// 单飞校验/刷新：启动前、后台保活与皮肤上传同时触发同一角色时共享同一轮 validate/refresh，
+    /// 避免服务端原子吊销旧 token 导致后到请求假失败或互相覆盖。完成即移除，不缓存跨请求结果。
+    /// </summary>
+    public Task<AuthlibCredential> ValidateOrRefreshCredentialAsync(
         AuthlibCredential credential,
         string clientToken,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(credential);
+        if (string.IsNullOrWhiteSpace(credential.ApiRoot) || string.IsNullOrWhiteSpace(credential.AccessToken))
+            throw new AuthlibAuthenticationException("皮肤站凭据缺少 ApiRoot 或 AccessToken。");
+
+        string identity = string.IsNullOrWhiteSpace(credential.ProfileUuid) ? credential.Username : credential.ProfileUuid;
+        string key = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_http) + "|" +
+                     credential.ApiRoot.Trim().TrimEnd('/').ToLowerInvariant() + "|" +
+                     identity.ToLowerInvariant();
+
+        var created = new Lazy<Task<AuthlibCredential>>(
+            () => ValidateOrRefreshCoreAsync(credential, clientToken, cancellationToken),
+            LazyThreadSafetyMode.ExecutionAndPublication);
+        Lazy<Task<AuthlibCredential>> selected = ActiveAuthlibValidations.GetOrAdd(key, created);
+        if (ReferenceEquals(selected, created))
+        {
+            Task<AuthlibCredential> shared = created.Value;
+            _ = shared.ContinueWith(
+                completed =>
+                {
+                    _ = completed.Exception;
+                    ((System.Collections.Generic.ICollection<KeyValuePair<string, Lazy<Task<AuthlibCredential>>>>)
+                        ActiveAuthlibValidations).Remove(
+                        new KeyValuePair<string, Lazy<Task<AuthlibCredential>>>(key, selected));
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+            return shared;
+        }
+
+        return JoinSharedAuthlibAsync(selected.Value, credential, clientToken, cancellationToken);
+    }
+
+    private async Task<AuthlibCredential> JoinSharedAuthlibAsync(
+        Task<AuthlibCredential> shared, AuthlibCredential credential, string clientToken, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await shared.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return await ValidateOrRefreshCredentialAsync(credential, clientToken, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<AuthlibCredential> ValidateOrRefreshCoreAsync(
+        AuthlibCredential credential,
+        string clientToken,
+        CancellationToken cancellationToken)
+    {
         if (string.IsNullOrWhiteSpace(credential.ApiRoot) || string.IsNullOrWhiteSpace(credential.AccessToken))
         {
             throw new AuthlibAuthenticationException("皮肤站凭据缺少 ApiRoot 或 AccessToken。");

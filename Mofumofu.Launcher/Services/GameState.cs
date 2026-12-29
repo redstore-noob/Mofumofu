@@ -126,15 +126,30 @@ public static class GameState
         }
     }
 
+    /// <summary>
+    /// 设置当前显式选中账号并触发 Changed。修复：调用方先写 LocalSettings 再调 SetAccount 时，
+    /// 不能因 SelectedAccount getter 读到刚写入的新值而误判相等提前 return（否则 _accountExplicitlySet 与
+    /// GameState.Changed 都不生效，开始栏仍显示旧账号但启动用新账号）。持久化由 UI 调用方显式写 LocalSettings。
+    /// </summary>
     public static void SetAccount(string account)
     {
+        string trimmed = (account ?? string.Empty).Trim();
+        if (trimmed.Length == 0) return;
+
+        bool changed;
         lock (_sync)
         {
-            if (string.IsNullOrWhiteSpace(account) || account == SelectedAccount) return;
-            _selectedAccount = account;
+            string previousEffective = _accountExplicitlySet
+                ? _selectedAccount
+                : (string.IsNullOrWhiteSpace(LocalSettings.Current.SelectedAccountName)
+                    ? _selectedAccount
+                    : LocalSettings.Current.SelectedAccountName);
+            changed = !_accountExplicitlySet || !string.Equals(trimmed, previousEffective, StringComparison.Ordinal);
+            _selectedAccount = trimmed;
             _accountExplicitlySet = true;
         }
-        RaiseChanged();
+
+        if (changed) RaiseChanged();
     }
 
     /// <summary>

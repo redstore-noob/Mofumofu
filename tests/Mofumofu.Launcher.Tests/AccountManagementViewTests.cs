@@ -864,7 +864,9 @@ public sealed class AccountManagementViewTests
             Assert.False(Find<Button>(view, "ContentUsernameApplyButton").IsEnabled);
             Assert.Contains("皮肤站账户", Text(view, "ContentCapeHintText"));
             Assert.Contains("仅支持本机披风预览", Text(view, "ContentCapeHintText"));
-            Assert.False(Find<Button>(view, "ContentSkinUploadButton").IsEnabled);
+            // 皮肤站账户允许上传皮肤到皮肤站（服务层已实现），但用户名与官方披风仍禁用
+            Assert.True(Find<Button>(view, "ContentSkinUploadButton").IsEnabled);
+            Assert.True(Find<ComboBox>(view, "ContentSkinModelCombo").IsEnabled);
             Assert.Equal("该账户没有 OptiFine 披风", Text(view, "ContentOptiFineStateText"));
             Assert.Empty(fake.CapeCalls);
             Assert.Empty(fake.UsernameCalls);

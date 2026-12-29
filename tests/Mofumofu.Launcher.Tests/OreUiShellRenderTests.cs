@@ -267,6 +267,10 @@ public sealed class OreUiShellRenderTests
 
             _root = Directory.CreateDirectory(Path.Combine(
                 AppContext.BaseDirectory, "test-data", "oreui-shell-" + Guid.NewGuid().ToString("N")));
+            // 同时隔离凭据库目录：只改 DataRoot 会让快照回读真实 %APPDATA%\Mofumofu 账号，
+            // 本机有残留账号时 MainWindow 会把测试设定的 SelectedAccountName 覆盖成真实库里的第一个账号。
+            MofuCore.Account.MinecraftTokenCrypto.SetDefaultStorageDirectoryForTests(
+                Path.Combine(_root.FullName, "vault"));
             YamlRead.DataRoot = _root.FullName;
             YamlRead.SetPrimaryGameDirectory(_root.CreateSubdirectory("game").FullName);
 
@@ -332,6 +336,7 @@ public sealed class OreUiShellRenderTests
             _settings.HomeGridColumns = _originalGridColumns;
             _settings.HomeGridRows = _originalGridRows;
             _settings.HomeFreeScroll = _originalFreeScroll;
+            MofuCore.Account.MinecraftTokenCrypto.SetDefaultStorageDirectoryForTests(null);
             _settings.SelectedAccountName = _originalSelectedAccount;
             _settings.DesktopWidgetPages = ClonePages(_originalPages);
             _settings.DesktopWidgets = ClonePlacements(_originalWidgets);

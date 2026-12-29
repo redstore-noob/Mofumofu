@@ -381,9 +381,11 @@ public partial class AccountView
     {
         var row = SelectedRow;
         if (row is null || !_contentOpen || IsContentBusy) return;
-        if (!row.IsMicrosoft || _contentSnapshot is { IsMicrosoft: false })
+        bool canUploadToServer = row.IsMicrosoft || row.IsAuthlib ||
+                                 _contentSnapshot is { IsMicrosoft: true } || _contentSnapshot is { Kind: ManagedAccountKind.Authlib };
+        if (!canUploadToServer || _contentSnapshot is { IsMicrosoft: false, Kind: not ManagedAccountKind.Authlib })
         {
-            SetContentSkinStatus(L.T("Account.Content.Skin.OfficialUnsupported", "仅正版（Microsoft）账户可以上传官方皮肤；可使用「本地皮肤」更换本机预览"), false);
+            SetContentSkinStatus(L.T("Account.Content.Skin.OfficialUnsupported", "离线账户请使用「本地皮肤」更换本机预览"), false);
             return;
         }
 
@@ -1040,11 +1042,15 @@ public partial class AccountView
     {
         bool any = IsContentBusy;
         bool microsoft = _contentSnapshot?.IsMicrosoft == true || (_contentSnapshot is null && SelectedRow?.IsMicrosoft == true);
+        bool canUploadSkin = microsoft || _contentSnapshot?.Kind == ManagedAccountKind.Authlib ||
+                             (_contentSnapshot is null && SelectedRow?.IsAuthlib == true);
         if (ContentSkinUploadButton is not null)
         {
-            ContentSkinUploadButton.IsEnabled = !any && microsoft;
+            // 官方皮肤上传支持 Microsoft 与 Authlib（皮肤站上传走同一套 ManagementService），
+            // 用户名修改与官方披风设置仍仅 Microsoft 可用。
+            ContentSkinUploadButton.IsEnabled = !any && canUploadSkin;
             ContentSkinLocalButton.IsEnabled = !any;
-            ContentSkinModelCombo.IsEnabled = !any && microsoft;
+            ContentSkinModelCombo.IsEnabled = !any && canUploadSkin;
             ContentUsernameBox.IsEnabled = !any && microsoft;
             ContentUsernameApplyButton.IsEnabled = !any && microsoft;
             ContentCapeRetryButton.IsEnabled = !any;

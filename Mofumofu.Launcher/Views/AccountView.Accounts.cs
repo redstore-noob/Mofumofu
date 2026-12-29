@@ -43,9 +43,17 @@ public partial class AccountView
         if (defaultRow is null && _accounts.Count > 0)
         {
             defaultRow = _accounts[0];
-            LocalSettings.Save();
         }
-        if (defaultRow is not null) defaultRow.IsDefault = true;
+
+        if (defaultRow is not null)
+        {
+            defaultRow.IsDefault = true;
+            // 回退到首行时也要把真实选中的名字写进 SelectedAccountName 与 GameState，
+            // 不能只改内存高亮而留着磁盘上的旧账号名（否则下次启动又选中已删除的账号）。
+            LocalSettings.Current.SelectedAccountName = defaultRow.Name;
+            LocalSettings.Save();
+            GameState.SetAccount(defaultRow.Name);
+        }
 
         Select(defaultRow);
         // 空账号库时 Select(null) 会因为 _selectedRow 本来就是 null 提前返回，必须补一次：
@@ -66,8 +74,13 @@ public partial class AccountView
     /// 皮肤站凭据保活：validate 失效则 refresh，刷新成功后把新 AccessToken 写回凭据存储，
     /// 供后续启动链路读取。皮肤站不可达时保持原凭据，不阻断界面。
     /// </summary>
+    private int _authlibKeepAliveRunning;
+
     private async Task RefreshAuthlibTokensAsync()
     {
+        // 防止每次 LoadAccounts（构造、重挂载、AccountsChanged）叠加并发保活循环。
+        if (Interlocked.CompareExchange(ref _authlibKeepAliveRunning, 1, 0) != 0) return;
+
         try
         {
             var handle = new MinecraftTokenHandle();
@@ -103,6 +116,10 @@ public partial class AccountView
         catch (Exception error)
         {
             SkinLog("authlib token refresh failed", error);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _authlibKeepAliveRunning, 0);
         }
     }
 
@@ -148,58 +165,58 @@ public partial class AccountView
         Shell.Toast(L.T("Account.Toast.SetDefault", "已把「{0}」设为默认账号", row.Name));
     }
 
-    /// <summary>删除账号：从凭据存储移除并清理本地皮肤数据；删的是当前账号时选中相邻的一个，没有账号则清空预览。</summary>
+    /// <summary>
+    /// 删除账号：只删除这一行对应的那一类那一条凭据（绝不把同名跨类型/跨皮肤站的账号一并删掉），
+    /// 删除失败时保留 UI 行与当前选择不动。删的是当前账号时选中相邻的一个，没有账号则清空预览。
+    /// </summary>
     private void DeleteAccount(AccountRow row)
     {
         var index = _accounts.IndexOf(row);
         bool wasSelected = ReferenceEquals(_selectedRow, row);
 
-        // 删除后从磁盘重新读一遍核对：没删掉就把原因直接提示出来，不能再假装成功
         string? deleteFailure = null;
-        var handle = new MinecraftTokenHandle();
-        string vaultDirectory = handle.Crypto.StorageDirectory;
+        string vaultDirectory = string.Empty;
 
         try
         {
-            foreach (MicrosoftAccount account in handle.LoadMicrosoftAccounts())
+            var handle = new MinecraftTokenHandle();
+            vaultDirectory = handle.Crypto.StorageDirectory;
+
+            bool stillThere;
+            if (row.IsMicrosoft)
             {
-                if (string.Equals(account.Username, row.Name, StringComparison.OrdinalIgnoreCase))
+                string targetUuid = row.Uuid;
+                foreach (MicrosoftAccount account in handle.LoadMicrosoftAccounts())
                 {
-                    handle.RemoveMicrosoftAccount(account.Uuid);
+                    bool match = targetUuid.Length > 0
+                        ? string.Equals((account.Uuid ?? string.Empty).Replace("-", string.Empty),
+                                        targetUuid.Replace("-", string.Empty), StringComparison.OrdinalIgnoreCase)
+                        : string.Equals(account.Username, row.Name, StringComparison.OrdinalIgnoreCase);
+                    if (match) handle.RemoveMicrosoftAccount(account.Uuid);
                 }
-            }
 
-            // 外置登录（authlib）账号：列表里显示的名字与加载时保持同一套取法
-            foreach (AuthlibCredential credential in handle.LoadAuthlibCredentials())
+                stillThere = handle.LoadMicrosoftAccounts().Any(account =>
+                    string.Equals(account.Username, row.Name, StringComparison.OrdinalIgnoreCase) &&
+                    (targetUuid.Length == 0 || string.Equals((account.Uuid ?? string.Empty).Replace("-", string.Empty),
+                        targetUuid.Replace("-", string.Empty), StringComparison.OrdinalIgnoreCase)));
+            }
+            else if (row.IsAuthlib)
             {
-                string name = string.IsNullOrWhiteSpace(credential.ProfileName)
-                    ? credential.Username
-                    : credential.ProfileName;
-                if (string.Equals(name, row.Name, StringComparison.OrdinalIgnoreCase))
+                var credentials = handle.LoadAuthlibCredentials();
+                AuthlibCredential? target = SkinTextureService.FindAuthlibCredential(credentials, row);
+                if (target is not null)
                 {
-                    handle.RemoveAuthlibCredential(credential.ProfileUuid, credential.ApiRoot);
+                    handle.RemoveAuthlibCredential(target.ProfileUuid, target.ApiRoot);
                 }
+
+                var after = handle.LoadAuthlibCredentials();
+                stillThere = SkinTextureService.FindAuthlibCredential(after, row) is not null;
             }
-
-            handle.RemoveOfflineAccount(row.Name);
-
-            bool stillThere = false;
-            foreach (MicrosoftAccount account in handle.LoadMicrosoftAccounts())
+            else
             {
-                stillThere |= string.Equals(account.Username, row.Name, StringComparison.OrdinalIgnoreCase);
-            }
-
-            foreach (AuthlibCredential credential in handle.LoadAuthlibCredentials())
-            {
-                string name = string.IsNullOrWhiteSpace(credential.ProfileName)
-                    ? credential.Username
-                    : credential.ProfileName;
-                stillThere |= string.Equals(name, row.Name, StringComparison.OrdinalIgnoreCase);
-            }
-
-            foreach (string name in handle.LoadOfflineAccounts())
-            {
-                stillThere |= string.Equals(name, row.Name, StringComparison.OrdinalIgnoreCase);
+                handle.RemoveOfflineAccount(row.Name);
+                stillThere = handle.LoadOfflineAccounts().Any(name =>
+                    string.Equals(name, row.Name, StringComparison.OrdinalIgnoreCase));
             }
 
             if (stillThere)
@@ -213,29 +230,35 @@ public partial class AccountView
             deleteFailure = error.GetType().Name + ": " + error.Message;
         }
 
-        // 凭据删干净后才清理该账号的本地数据：自定义皮肤 / 披风、Mojang 档案缓存、头像缓存。
-        // 不清的话，同名账号重新添加时会顶着上一位的皮肤，看起来就像「没删掉」。
-        if (deleteFailure is null)
+        if (deleteFailure is not null)
         {
-            try
-            {
-                SkinTextureService.DeleteCustomSkin(row.Name);
-                SkinTextureService.DeleteCape(row.Name);
-                MojangProfileService.DeleteCache(row.Name);
-                SkinHeadService.Invalidate(row.Name);
-            }
-            catch (Exception error)
-            {
-                SkinLog("clean account local data failed", error);
-            }
+            // 删除失败绝不能改 UI 列表或当前选中状态（否则界面以为删了，重启又冒出来且选择被偷换）。
+            Shell.Toast(L.T("Account.Toast.DeleteFailed",
+                "「{0}」没有从凭据库删掉：{1}（{2}）", row.Name, deleteFailure, vaultDirectory));
+            return;
         }
 
-        if (string.Equals(LocalSettings.Current.SelectedAccountName, row.Name, StringComparison.OrdinalIgnoreCase))
+        // 凭据删干净后才清理该账号的本地数据：自定义皮肤 / 披风、Mojang 档案缓存、头像缓存。
+        try
         {
-            LocalSettings.Current.SelectedAccountName = string.Empty;
+            SkinTextureService.DeleteCustomSkin(row.Name);
+            SkinTextureService.DeleteCape(row.Name);
+            MojangProfileService.DeleteCache(row.Name);
+            SkinHeadService.Invalidate(row.Name);
+        }
+        catch (Exception error)
+        {
+            SkinLog("clean account local data failed", error);
         }
 
         _accounts.Remove(row);
+        bool otherSameNameRemains = _accounts.Any(r =>
+            string.Equals(r.Name, row.Name, StringComparison.OrdinalIgnoreCase));
+        if (!otherSameNameRemains &&
+            string.Equals(LocalSettings.Current.SelectedAccountName, row.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            LocalSettings.Current.SelectedAccountName = string.Empty;
+        }
 
         // 只有删的是当前账号才改选择；删别的账号不该把用户正在看的账号换掉
         if (wasSelected)
@@ -244,8 +267,9 @@ public partial class AccountView
             {
                 var next = _accounts[Math.Clamp(index, 0, _accounts.Count - 1)];
                 foreach (var account in _accounts) account.IsDefault = ReferenceEquals(account, next);
-                Select(next);
                 LocalSettings.Current.SelectedAccountName = next.Name;
+                GameState.SetAccount(next.Name);
+                Select(next);
             }
             else
             {
@@ -255,25 +279,20 @@ public partial class AccountView
                 GameState.ClearAccount();
             }
         }
-        else if (GameState.HasSelectedAccount &&
+        else if (!otherSameNameRemains && GameState.HasSelectedAccount &&
                  string.Equals(GameState.SelectedAccount, row.Name, StringComparison.OrdinalIgnoreCase))
         {
-            // 游戏状态里残留着被删账号（例如之前在开始栏选过它）：指向现存账号或清空
-            if (_accounts.Count > 0) GameState.SetAccount(_accounts[0].Name);
+            if (_accounts.Count > 0)
+            {
+                LocalSettings.Current.SelectedAccountName = _accounts[0].Name;
+                GameState.SetAccount(_accounts[0].Name);
+            }
             else GameState.ClearAccount();
         }
 
         LocalSettings.Save();
         AccountsChanged.Notify();
-        if (deleteFailure is null)
-        {
-            Shell.Toast(L.T("Account.Toast.Deleted", "已删除账号「{0}」", row.Name));
-        }
-        else
-        {
-            Shell.Toast(L.T("Account.Toast.DeleteFailed",
-                "「{0}」没有从凭据库删掉：{1}（{2}）", row.Name, deleteFailure, vaultDirectory));
-        }
+        Shell.Toast(L.T("Account.Toast.Deleted", "已删除账号「{0}」", row.Name));
     }
 
     // ---------------- 添加账号（三种类型共用同一个标签面板） ----------------

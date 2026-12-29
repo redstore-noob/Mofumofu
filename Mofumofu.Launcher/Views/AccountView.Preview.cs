@@ -230,28 +230,7 @@ public partial class AccountView
         try
         {
             byte[] bytes = await File.ReadAllBytesAsync(path);
-            if (row.IsAuthlib)
-            {
-                await UploadAuthlibSkinBytesAsync(row, bytes, EffectiveSlim);
-                return;
-            }
-
-            var handle = new MinecraftTokenHandle();
-            MicrosoftAccount? account = handle.LoadMicrosoftAccounts()
-                .FirstOrDefault(candidate =>
-                    string.Equals(candidate.Username, row.Name, StringComparison.OrdinalIgnoreCase));
-            if (account is null)
-            {
-                Shell.Toast(L.T("Account.Toast.UploadNoToken",
-                    "找不到该账号的登录令牌，请重新登录 Microsoft 账号"));
-                return;
-            }
-
-            await handle.UploadSkinAsync(account, bytes, EffectiveSlim);
-            row.CustomSkinPath = null;
-            SkinHeadService.Invalidate(row.Name);
-            await ApplySkinPaletteAsync(row, forceRefresh: true);
-            Shell.Toast(L.T("Account.Toast.UploadDone", "已上传到 Mojang，稍等片刻即可生效"));
+            await UploadSkinBytesAsync(row, bytes, EffectiveSlim);
         }
         catch (Exception exception)
         {
@@ -260,68 +239,35 @@ public partial class AccountView
         }
     }
 
-    /// <summary>3D 皮肤编辑器：涂色结果写回本机自定义皮肤（正版账号同时上传）。</summary>
+    /// <summary>
+    /// 统一皮肤上传（舞台 Dock、皮肤编辑器回传、主面板）：
+    /// 走 AccountManagementService（自动刷新过期令牌、401 重试、超时与取消预算），
+    /// 成功后删除本机旧自定义皮肤文件并刷新预览，避免下次重载被旧本地皮肤重新盖住。
+    /// </summary>
     private async Task UploadSkinBytesAsync(AccountRow row, byte[] bytes, bool slim)
     {
         try
         {
-            if (row.IsAuthlib)
+            AccountManagementResult result = await ManagementService.UploadSkinAsync(
+                row, bytes, slim, CancellationToken.None).ConfigureAwait(true);
+            if (!result.Success)
             {
-                await UploadAuthlibSkinBytesAsync(row, bytes, slim);
+                Shell.Toast(result.Message);
                 return;
             }
 
-            var handle = new MinecraftTokenHandle();
-            MicrosoftAccount? account = handle.LoadMicrosoftAccounts()
-                .FirstOrDefault(candidate =>
-                    string.Equals(candidate.Username, row.Name, StringComparison.OrdinalIgnoreCase));
-            if (account is null)
-            {
-                Shell.Toast(L.T("Account.Toast.UploadNoToken",
-                    "找不到该账号的登录令牌，请重新登录 Microsoft 账号"));
-                return;
-            }
-
-            await handle.UploadSkinAsync(account, bytes, slim);
-            row.CustomSkinPath = null;
-            SkinHeadService.Invalidate(row.Name);
+            await ApplyUploadedSkinLocallyAsync(row, bytes, slim);
             await ApplySkinPaletteAsync(row, forceRefresh: true);
-            Shell.Toast(L.T("Account.Toast.UploadDone", "已上传到 Mojang，稍等片刻即可生效"));
+            Shell.Toast(result.Message);
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception exception)
         {
             SkinLog("upload skin failed", exception);
             Shell.Toast(L.T("Account.Toast.UploadFailed", "上传皮肤失败：{0}", exception.Message));
         }
-    }
-
-    /// <summary>皮肤站上传：先校验/刷新并保存同一角色的绑定令牌，再 PUT multipart 贴图，最后重新读取皮肤站档案。</summary>
-    private async Task UploadAuthlibSkinBytesAsync(AccountRow row, byte[] bytes, bool slim)
-    {
-        var handle = new MinecraftTokenHandle();
-        AuthlibCredential? credential = SkinTextureService.FindAuthlibCredential(handle.LoadAuthlibCredentials(), row);
-        if (credential is null)
-        {
-            Shell.Toast(L.T("Account.Toast.AuthlibUploadNoToken",
-                "找不到该账号的登录令牌，请重新登录皮肤站账号"));
-            return;
-        }
-
-        AuthlibCredential refreshed = await handle.Authlib.ValidateOrRefreshCredentialAsync(
-            credential, handle.GetOrCreateClientToken());
-        if (!string.Equals(refreshed.AccessToken, credential.AccessToken, StringComparison.Ordinal) ||
-            !string.Equals(refreshed.ClientToken, credential.ClientToken, StringComparison.Ordinal) ||
-            !string.Equals(refreshed.ProfileName, credential.ProfileName, StringComparison.Ordinal) ||
-            !string.Equals(refreshed.ProfileUuid, credential.ProfileUuid, StringComparison.Ordinal))
-        {
-            handle.UpdateAuthlibCredential(credential.ProfileUuid, credential.ApiRoot, refreshed);
-        }
-
-        await handle.Authlib.UploadSkinAsync(refreshed, bytes, slim);
-        row.CustomSkinPath = null;
-        SkinHeadService.Invalidate(row.Name);
-        await ApplySkinPaletteAsync(row, forceRefresh: true);
-        Shell.Toast(L.T("Account.Toast.AuthlibUploadDone", "已上传到皮肤站，稍等片刻即可生效"));
     }
 
     private async Task<string?> PickSkinFileAsync()

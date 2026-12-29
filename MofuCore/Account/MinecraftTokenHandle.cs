@@ -78,7 +78,7 @@ public class MinecraftTokenHandle
         _http = httpClient ?? SharedDefaultHttpClient;
         _crypto = crypto ?? new MinecraftTokenCrypto(storageDirectory);
         _store = new AccountStore(_crypto);
-        Authlib = new AuthlibAccountManage(_http, storageDirectory);
+        Authlib = new AuthlibAccountManage(_http, _crypto.StorageDirectory);
     }
 
     public string ClientId { get; }
@@ -774,13 +774,69 @@ public class MinecraftTokenHandle
         }
     }
 
-    public async Task<MicrosoftAccount> RefreshAsync(MicrosoftAccount account, CancellationToken cancellationToken = default)
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<
+        string, Lazy<Task<MicrosoftAccount>>> ActiveMicrosoftRefreshes = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// 跨实例单飞刷新：同一存储目录 + 同一 HTTP 传输 + 同一账号同时只跑一条刷新链。
+    /// 并发调用共享同一个在途任务（共享任务用 CancellationToken.None 跑完，单个调用方取消只取消自己的等待，
+    /// 不打断其他调用方共用的刷新）；完成后立即移除键，不做跨周期旧缓存。
+    /// </summary>
+    public Task<MicrosoftAccount> RefreshAsync(MicrosoftAccount account, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(account);
         if (string.IsNullOrWhiteSpace(account.RefreshToken))
         {
             throw new MicrosoftAuthenticationException("账号没有可用的刷新令牌，请重新登录。");
         }
+
+        string dirKey = OperatingSystem.IsWindows() ? _crypto.StorageDirectory.ToUpperInvariant() : _crypto.StorageDirectory;
+        string accountKey = string.IsNullOrWhiteSpace(account.Uuid) ? account.Username : account.Uuid;
+        string key = dirKey + "|" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_http) + "|" +
+                     accountKey.ToLowerInvariant();
+
+        // 发起者把自己的取消令牌交给任务本体：取消时 RefreshCoreAsync 完成 CAS 落盘新 RT 后再抛 OCE，
+        // 因此发起者直接 await 返回的任务即可拿到「落盘完成后」的 OCE；跟随者只取消自己的等待。
+        Lazy<Task<MicrosoftAccount>> created = new(
+            () => RefreshCoreAsync(account, cancellationToken),
+            LazyThreadSafetyMode.ExecutionAndPublication);
+        Lazy<Task<MicrosoftAccount>> selected = ActiveMicrosoftRefreshes.GetOrAdd(key, created);
+        if (ReferenceEquals(selected, created))
+        {
+            Task<MicrosoftAccount> shared = created.Value;
+            _ = shared.ContinueWith(
+                completed =>
+                {
+                    _ = completed.Exception;
+                    ((System.Collections.Generic.ICollection<KeyValuePair<string, Lazy<Task<MicrosoftAccount>>>>)
+                        ActiveMicrosoftRefreshes).Remove(
+                        new KeyValuePair<string, Lazy<Task<MicrosoftAccount>>>(key, selected));
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+            return shared;
+        }
+
+        return JoinSharedMicrosoftRefreshAsync(selected.Value, account, cancellationToken);
+    }
+
+    private async Task<MicrosoftAccount> JoinSharedMicrosoftRefreshAsync(
+        Task<MicrosoftAccount> shared, MicrosoftAccount account, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await shared.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // 发起者取消连带结束了共享任务，而跟随者并未取消：跟随者重新发起一轮独立刷新。
+            return await RefreshAsync(account, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<MicrosoftAccount> RefreshCoreAsync(MicrosoftAccount account, CancellationToken cancellationToken)
+    {
 
         string accessToken;
         string refreshToken;

@@ -2376,6 +2376,8 @@ public partial class MainWindow : NekoWindow
             {
                 GameState.SetAccount(desiredAccount.Name);
             }
+            LocalSettings.Current.SelectedAccountName = desiredAccount.Name;
+            LocalSettings.Save();
         }
         else if (GameState.HasSelectedAccount)
         {
