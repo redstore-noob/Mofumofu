@@ -1140,31 +1140,18 @@ public sealed class LaunchAccountResolverTests : IDisposable
     /// <summary>把默认凭据库目录与主密钥缓存临时切到隔离目录；Dispose 后还原，绝不碰真实 %APPDATA%\Mofumofu。</summary>
     private sealed class DefaultVaultScope : IDisposable
     {
-        private static readonly Type Crypto = typeof(MinecraftTokenCrypto);
-        private static readonly FieldInfo DirField = Crypto.GetField("_resolvedDefaultDirectory", BindingFlags.NonPublic | BindingFlags.Static)!;
-        private static readonly FieldInfo RootField = Crypto.GetField("_resolvedDefaultDataRoot", BindingFlags.NonPublic | BindingFlags.Static)!;
-        private static readonly FieldInfo KeyField = Crypto.GetField("_masterKey", BindingFlags.NonPublic | BindingFlags.Static)!;
-
-        private readonly object? _oldDirectory = DirField.GetValue(null);
-        private readonly object? _oldDataRoot = RootField.GetValue(null);
-        private readonly object? _oldKey = KeyField.GetValue(null);
-
         public DefaultVaultScope(string directory)
         {
             System.IO.Directory.CreateDirectory(directory);
             VaultDirectory = directory;
-            DirField.SetValue(null, directory);
-            RootField.SetValue(null, YamlRead.DataRoot);
-            KeyField.SetValue(null, null);
+            MinecraftTokenCrypto.SetDefaultStorageDirectoryForTests(directory);
         }
 
         public string VaultDirectory { get; }
 
         public void Dispose()
         {
-            DirField.SetValue(null, _oldDirectory);
-            RootField.SetValue(null, _oldDataRoot);
-            KeyField.SetValue(null, _oldKey);
+            MinecraftTokenCrypto.SetDefaultStorageDirectoryForTests(null);
         }
     }
 

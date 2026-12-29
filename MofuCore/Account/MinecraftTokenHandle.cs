@@ -1619,17 +1619,28 @@ public class MinecraftTokenCrypto
     ];
 
     private static readonly object KeyGate = new();
-    private static byte[]? _masterKey;
+
+    // 主密钥缓存必须按存储目录隔离：全局只存一把 _masterKey 会让第二个目录的实例错用第一个目录的钥匙。
+    private static readonly Dictionary<string, byte[]> _masterKeys = new(
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    private static string? _testDefaultStorageDirectory;
+
+    private static StringComparer PathComparer => OperatingSystem.IsWindows()
+        ? StringComparer.OrdinalIgnoreCase
+        : StringComparer.Ordinal;
 
     private readonly string _storageDirectory;
 
     public MinecraftTokenCrypto(string? storageDirectory = null)
     {
-        _storageDirectory = string.IsNullOrWhiteSpace(storageDirectory) ? ResolveDefaultStorageDirectory() : storageDirectory!;
+        _storageDirectory = string.IsNullOrWhiteSpace(storageDirectory)
+            ? ResolveDefaultStorageDirectory()
+            : Path.GetFullPath(storageDirectory);
     }
 
     public static string DefaultStorageDirectory =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Mofumofu");
+        _testDefaultStorageDirectory
+        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Mofumofu");
 
     private const string VaultFileName = "accounts.token";
 
@@ -1637,39 +1648,74 @@ public class MinecraftTokenCrypto
     private static string? _resolvedDefaultDataRoot;
 
     /// <summary>
-    /// 默认凭据库目录。%APPDATA%\Mofumofu 写不进去（受限运行环境、只读重定向等）时，
-    /// 退回启动器数据目录（<see cref="MofuCore.Config.YamlRead.DataRoot"/> 下的 Mofumofu），
-    /// 避免「账号读得出来、改了写不回去」。不做迁移：退回目录从空库开始。
+    /// 默认凭据库目录。主目录写不进去时退回启动器数据目录（<see cref="MofuCore.Config.YamlRead.DataRoot"/> 下）。
+    /// 选择策略：主目录已有凭据库则坚持主目录；主目录没有而退回目录已有凭据库则读退回目录的已有库；
+    /// 两边都没有库才选可写目录新建，避免来回切换形成两套分叉库。
     /// </summary>
     public static string ResolveDefaultStorageDirectory()
     {
-        string dataRoot = MofuCore.Config.YamlRead.DataRoot;
-        if (_resolvedDefaultDirectory is not null
-            && string.Equals(_resolvedDefaultDataRoot, dataRoot, StringComparison.OrdinalIgnoreCase))
+        lock (KeyGate)
         {
-            return _resolvedDefaultDirectory;
+            if (_testDefaultStorageDirectory is not null)
+            {
+                return _testDefaultStorageDirectory;
+            }
+
+            string dataRoot = MofuCore.Config.YamlRead.DataRoot;
+            if (_resolvedDefaultDirectory is not null
+                && _resolvedDefaultDataRoot is not null
+                && PathComparer.Equals(_resolvedDefaultDataRoot, dataRoot))
+            {
+                return _resolvedDefaultDirectory;
+            }
+
+            string primary = Path.GetFullPath(DefaultStorageDirectory);
+            string fallback = Path.GetFullPath(Path.Combine(dataRoot, MofuCore.Config.YamlRead.DataDirectoryName));
+            string resolved = primary;
+
+            if (!PathComparer.Equals(primary, fallback))
+            {
+                bool primaryHasVault = File.Exists(Path.Combine(primary, VaultFileName));
+                bool fallbackHasVault = File.Exists(Path.Combine(fallback, VaultFileName));
+                if (!primaryHasVault && fallbackHasVault)
+                {
+                    resolved = fallback;
+                }
+                else if (!primaryHasVault && !CanWriteTo(primary))
+                {
+                    resolved = fallback;
+                }
+            }
+
+            _resolvedDefaultDirectory = resolved;
+            _resolvedDefaultDataRoot = dataRoot;
+            return resolved;
         }
+    }
 
-        string primary = DefaultStorageDirectory;
-        string fallback = Path.Combine(dataRoot, MofuCore.Config.YamlRead.DataDirectoryName);
-        string resolved = primary;
-
-        if (!string.Equals(primary, fallback, StringComparison.OrdinalIgnoreCase))
+    /// <summary>清空进程内主密钥缓存（供测试模拟真实重启后从 key 文件/钥匙串重新加载）。</summary>
+    internal static void ResetKeyCacheForTests()
+    {
+        lock (KeyGate)
         {
-            // 退回目录里已经有凭据库：之前迁过，继续用它，两边不来回切
-            if (File.Exists(Path.Combine(fallback, VaultFileName)))
+            foreach (byte[] key in _masterKeys.Values)
             {
-                resolved = fallback;
+                CryptographicOperations.ZeroMemory(key);
             }
-            else if (!CanWriteTo(primary))
-            {
-                resolved = fallback;
-            }
+            _masterKeys.Clear();
         }
+    }
 
-        _resolvedDefaultDirectory = resolved;
-        _resolvedDefaultDataRoot = dataRoot;
-        return resolved;
+    internal static bool HasKeyringKeyForTests() => ReadKeyringKey().Key is not null;
+
+    internal static void SetDefaultStorageDirectoryForTests(string? directory)
+    {
+        lock (KeyGate)
+        {
+            _testDefaultStorageDirectory = string.IsNullOrWhiteSpace(directory) ? null : Path.GetFullPath(directory);
+            _resolvedDefaultDirectory = null;
+            _resolvedDefaultDataRoot = null;
+        }
     }
 
     private static bool CanWriteTo(string directory)
@@ -1716,7 +1762,7 @@ public class MinecraftTokenCrypto
 
             try
             {
-                _ = LoadOrCreateMasterKey(DefaultStorageDirectory);
+                _ = LoadOrCreateMasterKey(ResolveDefaultStorageDirectory());
                 return true;
             }
             catch
@@ -1939,14 +1985,16 @@ public class MinecraftTokenCrypto
         return output;
     }
 
-    private byte[]? UnprotectWithAes(byte[] raw)
+    private byte[]? UnprotectWithAes(byte[] raw) =>
+        UnprotectWithAes(raw, LoadOrCreateMasterKey(_storageDirectory));
+
+    private static byte[]? UnprotectWithAes(byte[] raw, byte[] key)
     {
         if (raw.Length < NonceLength + TagLength)
         {
             return null;
         }
 
-        byte[] key = LoadOrCreateMasterKey(_storageDirectory);
         ReadOnlySpan<byte> nonce = raw.AsSpan(0, NonceLength);
         ReadOnlySpan<byte> tag = raw.AsSpan(NonceLength, TagLength);
         ReadOnlySpan<byte> ciphertext = raw.AsSpan(NonceLength + TagLength);
@@ -1965,57 +2013,192 @@ public class MinecraftTokenCrypto
 
     private static byte[] LoadOrCreateMasterKey(string storageDirectory)
     {
+        string fullDirectory = Path.GetFullPath(storageDirectory);
         lock (KeyGate)
         {
-            if (_masterKey is not null)
+            if (_masterKeys.TryGetValue(fullDirectory, out byte[]? cached))
             {
-                return _masterKey;
+                return cached;
             }
 
-            byte[]? loaded = OperatingSystem.IsMacOS()
-                ? ReadKeyFromKeychain()
-                : ReadKeyFromSecretService(storageDirectory);
-            if (loaded is not null)
+            EnsurePrivateDirectoryPermissions(fullDirectory);
+
+            // 1) 只读收集所有现存候选密钥，绝不覆盖任何来源
+            (byte[]? keyringKey, bool keyringFailed) = ReadKeyringKey();
+            string keyFilePath = Path.Combine(fullDirectory, KeyFileName);
+            byte[]? fileKey = ReadKeyFileStrict(keyFilePath, out bool keyFileExists, out string keyFileError);
+
+            if (keyFileExists && fileKey is null)
             {
-                _masterKey = loaded;
-                return loaded;
+                // 密钥文件存在但损坏或读不出来：绝不能另起新密钥覆盖它，否则旧 accounts.token 永久打不开。
+                throw new CryptographicException(
+                    $"主密钥文件存在但无法读取或格式损坏，已中止以防覆盖凭据密钥（{keyFileError}）：{keyFilePath}");
             }
 
+            List<byte[]> candidates = [];
+            if (keyringKey is not null) candidates.Add(keyringKey);
+            if (fileKey is not null && (keyringKey is null || !keyringKey.AsSpan().SequenceEqual(fileKey)))
+            {
+                candidates.Add(fileKey);
+            }
+
+            if (candidates.Count > 0)
+            {
+                byte[] selected = SelectMatchingKey(fullDirectory, candidates);
+                _masterKeys[fullDirectory] = selected;
+                return selected;
+            }
+
+            // 2) 一个可用候选都没有：若磁盘上还有加密凭据库，说明只是钥匙串暂时未解锁/服务不可用或密钥文件丢失，
+            //    绝不能生成新密钥把旧库变成永远解不开的死数据（与 AgentSecretProtector fail-closed 原则一致）。
+            string vaultPath = Path.Combine(fullDirectory, VaultFileName);
+            if (HasExistingEncryptedVault(vaultPath))
+            {
+                string reason = keyringFailed
+                    ? "系统钥匙串暂时不可用或未解锁（secret-tool 读取失败/超时），且本地密钥文件不存在"
+                    : "本地密钥文件与钥匙串中均未找到主密钥";
+                throw new CryptographicException(
+                    $"检测到已有的加密账号库，但{reason}；已拒绝生成新密钥覆盖，请解锁钥匙串或恢复 {KeyFileName} 后重试。");
+            }
+
+            // 3) 确认是全新首次建库：生成一把密钥，同时写入 0600 密钥文件与钥匙串（同一把 K，后续钥匙串锁定也能回退到文件而不分叉）。
             byte[] generated = RandomNumberGenerator.GetBytes(KeyLength);
-            bool stored = OperatingSystem.IsMacOS()
+            bool fileStored = WriteKeyToFile(generated, fullDirectory);
+            bool keyringStored = OperatingSystem.IsMacOS()
                 ? WriteKeyToKeychain(generated)
                 : WriteKeyToSecretService(generated);
-            if (!stored && !OperatingSystem.IsMacOS())
+            if (!fileStored && !keyringStored)
             {
-                // Linux 等没有系统凭据库的环境退回仅当前用户可读（0600）的密钥文件；读取侧按 secret-tool → 密钥文件的顺序取键。
-                stored = WriteKeyToFile(generated, storageDirectory);
-            }
-            if (!stored)
-            {
-                // fail-closed：所有持久化途径都失败时，不使用未持久化的临时密钥
+                CryptographicOperations.ZeroMemory(generated);
                 throw new CryptographicException("无法持久化主密钥：系统凭据库与密钥文件均不可用。");
             }
 
-            _masterKey = generated;
+            _masterKeys[fullDirectory] = generated;
             return generated;
         }
     }
 
-    private static byte[]? ReadKeyFromSecretService(string storageDirectory)
+    private static byte[] SelectMatchingKey(string storageDirectory, List<byte[]> candidates)
     {
-        string secretTool = RunProcess("secret-tool", ["lookup", "service", KeychainService, "key", KeychainAccount]).Output;
-        if (TryDecodeKey(secretTool, out byte[] secret))
+        if (candidates.Count == 1) return candidates[0];
+
+        // 钥匙串与 key 文件里出现了两把不同的有效密钥（历史遗留/外部修改）：用现有密文试解，选真正能解开库的那把。
+        string vaultPath = Path.Combine(storageDirectory, VaultFileName);
+        string? stored = null;
+        try
         {
-            return secret;
+            if (File.Exists(vaultPath)) stored = File.ReadAllText(vaultPath, Encoding.UTF8);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
         }
 
-        return TryReadKeyFile(Path.Combine(storageDirectory, KeyFileName));
+        if (!string.IsNullOrWhiteSpace(stored) && stored.TrimStart().StartsWith(EncryptedPrefix, StringComparison.Ordinal))
+        {
+            string encoded = stored.Trim()[EncryptedPrefix.Length..];
+            try
+            {
+                byte[] raw = Convert.FromBase64String(encoded);
+                foreach (byte[] candidate in candidates)
+                {
+                    byte[]? plain = UnprotectWithAes(raw, candidate);
+                    if (plain is null) continue;
+                    CryptographicOperations.ZeroMemory(plain);
+                    return candidate;
+                }
+            }
+            catch (FormatException)
+            {
+            }
+        }
+
+        // 没有可参考的密文库时优先钥匙串候选（候选 0 即钥匙串密钥）。
+        return candidates[0];
+    }
+
+    private static bool HasExistingEncryptedVault(string vaultPath)
+    {
+        try
+        {
+            if (!File.Exists(vaultPath)) return false;
+            string content = File.ReadAllText(vaultPath, Encoding.UTF8).Trim();
+            if (content.Length == 0) return false;
+            // 明文 JSON 库（迁移前）可以由新密钥安全加密接管；密文 mofuenc1: 或任何非 JSON 内容一律视为需要原钥匙。
+            return content[0] != '{';
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return true; // 读不出来也不能冒然重置密钥
+        }
+    }
+
+    private static (byte[]? Key, bool Failed) ReadKeyringKey()
+    {
+        try
+        {
+            if (OperatingSystem.IsMacOS())
+            {
+                (int code, string output, string error) = RunProcess("security",
+                    ["find-generic-password", "-a", KeychainAccount, "-s", KeychainService, "-w"]);
+                if (code == 0 && TryDecodeKey(output, out byte[] key)) return (key, false);
+                // macOS errSecItemNotFound = 44；二进制不存在（-2）走文件回退；超时(-3)或其余非零视为钥匙串不可用
+                bool unavailable = code == -3 || (code != 44 && code != -2 && error.Length > 0) || (code != 0 && code != 44 && code != -2);
+                return (null, unavailable);
+            }
+
+            (int exitCode, string lookupOutput, string lookupError) = RunProcess(
+                "secret-tool", ["lookup", "service", KeychainService, "key", KeychainAccount]);
+            if (exitCode == 0 && TryDecodeKey(lookupOutput, out byte[] secret))
+            {
+                return (secret, false);
+            }
+
+            // secret-tool 不存在（exitCode=-2 启动失败）：按无系统钥匙串处理，走本地 key 文件；
+            // 工具在但超时(-3)或返回 D-Bus 解锁/连接错误：标记钥匙串故障，禁止新建覆盖已有凭据库。
+            bool toolMissing = exitCode == -2;
+            bool looksLikeServiceError = lookupError.Contains("dbus", StringComparison.OrdinalIgnoreCase) ||
+                lookupError.Contains("unlock", StringComparison.OrdinalIgnoreCase) ||
+                lookupError.Contains("lock", StringComparison.OrdinalIgnoreCase) ||
+                lookupError.Contains("cannot", StringComparison.OrdinalIgnoreCase) ||
+                lookupError.Contains("unable", StringComparison.OrdinalIgnoreCase) ||
+                lookupError.Contains("denied", StringComparison.OrdinalIgnoreCase);
+            return (null, !toolMissing && looksLikeServiceError);
+        }
+        catch
+        {
+            return (null, false);
+        }
+    }
+
+    private static byte[]? ReadKeyFileStrict(string path, out bool exists, out string error)
+    {
+        exists = false;
+        error = string.Empty;
+        try
+        {
+            if (!File.Exists(path)) return null;
+            exists = true;
+            EnsurePrivateFilePermissions(path);
+            string text = File.ReadAllText(path, Encoding.UTF8);
+            if (TryDecodeKey(text, out byte[] key)) return key;
+
+            error = "Base64 内容不是有效的 32 字节密钥";
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or CryptographicException)
+        {
+            error = e.GetType().Name + ": " + e.Message;
+            return null;
+        }
     }
 
     private static bool WriteKeyToSecretService(byte[] key)
     {
         string encoded = Convert.ToBase64String(key);
-        (int exitCode, _) = RunProcess("secret-tool",
+        (int exitCode, _, _) = RunProcess("secret-tool",
             ["store", "--label=MofuCore 账号令牌", "service", KeychainService, "key", KeychainAccount],
             encoded);
         return exitCode == 0;
@@ -2027,6 +2210,7 @@ public class MinecraftTokenCrypto
         try
         {
             Directory.CreateDirectory(storageDirectory);
+            EnsurePrivateDirectoryPermissions(storageDirectory);
             string path = Path.Combine(storageDirectory, KeyFileName);
             temporaryPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             // 创建时即限定 0600，避免密钥短暂以默认权限暴露
@@ -2047,6 +2231,7 @@ public class MinecraftTokenCrypto
             }
             File.Move(temporaryPath, path, true);
             temporaryPath = string.Empty;
+            EnsurePrivateFilePermissions(path);
             return true;
         }
         catch
@@ -2068,22 +2253,36 @@ public class MinecraftTokenCrypto
         }
     }
 
-    private static byte[]? ReadKeyFromKeychain()
+    internal static void EnsurePrivateDirectoryPermissions(string directory)
     {
-        (int exitCode, string output) = RunProcess("security",
-            ["find-generic-password", "-a", KeychainAccount, "-s", KeychainService, "-w"]);
-        if (exitCode != 0)
+        Directory.CreateDirectory(directory);
+        if (OperatingSystem.IsWindows()) return;
+        try
         {
-            return null;
+            File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            // 非 Unix 权限文件系统由 OS ACL 兜底
+        }
+    }
 
-        return TryDecodeKey(output, out byte[] key) ? key : null;
+    internal static void EnsurePrivateFilePermissions(string path)
+    {
+        if (OperatingSystem.IsWindows() || !File.Exists(path)) return;
+        try
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+        }
     }
 
     private static bool WriteKeyToKeychain(byte[] key)
     {
         // 主密钥经标准输入传给 security，避免 -w 明文出现在进程命令行（同机 ps 可读）
-        (int exitCode, _) = RunProcess("security",
+        (int exitCode, _, _) = RunProcess("security",
             ["add-generic-password", "-U", "-a", KeychainAccount, "-s", KeychainService,
                 "-l", "MofuCore 账号令牌"],
             Convert.ToBase64String(key));
@@ -2115,20 +2314,11 @@ public class MinecraftTokenCrypto
         }
     }
 
-    private static byte[]? TryReadKeyFile(string path)
-    {
-        try
-        {
-            return File.Exists(path) && TryDecodeKey(File.ReadAllText(path), out byte[] key) ? key : null;
-        }
-        catch
-        {
-            return null;
-        }
-    }
+    private const int KeychainProcessTimeoutMs = 5000;
 
-    private static (int ExitCode, string Output) RunProcess(string fileName, string[] arguments, string? stdin = null)
+    private static (int ExitCode, string Output, string Error) RunProcess(string fileName, string[] arguments, string? stdin = null)
     {
+        Process? process = null;
         try
         {
             ProcessStartInfo startInfo = new(fileName)
@@ -2144,24 +2334,52 @@ public class MinecraftTokenCrypto
                 startInfo.ArgumentList.Add(argument);
             }
 
-            using Process process = Process.Start(startInfo) ?? throw new InvalidOperationException("无法启动 " + fileName);
+            process = Process.Start(startInfo) ?? throw new InvalidOperationException("无法启动 " + fileName);
             if (stdin is not null)
             {
-                process.StandardInput.Write(stdin);
-                process.StandardInput.Close();
+                try
+                {
+                    process.StandardInput.Write(stdin);
+                    process.StandardInput.Close();
+                }
+                catch (IOException)
+                {
+                    // 子进程提前退出导致 broken pipe，由后续退出码判定失败
+                }
             }
 
-            // 在线程池线程并发排空 stderr、当前线程排空 stdout，避免子进程写满 stderr 管道时死锁；
-            // 两端都用同步 ReadToEnd，不引入 SynchronizationContext 下 .GetResult() 的死锁风险
-            Task<string> stderrTask = Task.Run(() => process.StandardError.ReadToEnd());
-            string output = process.StandardOutput.ReadToEnd();
-            _ = stderrTask.GetAwaiter().GetResult();
-            process.WaitForExit();
-            return (process.ExitCode, output);
+            // 并发排空 stdout/stderr，并设置总超时：secret-tool 在钥匙串锁定或 D-Bus 异常挂起时
+            // 不能无限期卡死 KeyGate 与 UI 线程。
+            Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync();
+            Task<string> stderrTask = process.StandardError.ReadToEndAsync();
+            Task all = Task.WhenAll(process.WaitForExitAsync(), stdoutTask, stderrTask);
+            if (!all.Wait(KeychainProcessTimeoutMs))
+            {
+                try
+                {
+                    if (!process.HasExited) process.Kill(entireProcessTree: true);
+                }
+                catch
+                {
+                }
+                return (-3, string.Empty, "keyring command timed out");
+            }
+
+            return (process.ExitCode, stdoutTask.Result, stderrTask.Result);
         }
-        catch
+        catch (AggregateException aggregate)
         {
-            return (-1, string.Empty);
+            string message = aggregate.InnerExceptions.Count > 0 ? aggregate.InnerExceptions[0].Message : aggregate.Message;
+            return (-2, string.Empty, message);
+        }
+        catch (Exception error)
+        {
+            // Process.Start 失败（如 secret-tool 未安装）也走这里；此时 process 尚未成功运行
+            return (process is null ? -2 : -1, string.Empty, error.Message);
+        }
+        finally
+        {
+            process?.Dispose();
         }
     }
 }

@@ -118,28 +118,15 @@ public sealed class PageFeatureAuditCoreTests
     /// <summary>把账号凭据库（accounts.token 与主密钥缓存）切到临时目录，绝不碰真实 %APPDATA% 里的账号。</summary>
     private sealed class AccountVaultScope : IDisposable
     {
-        private static readonly Type Crypto = typeof(MinecraftTokenCrypto);
-        private static readonly FieldInfo DirField = Crypto.GetField("_resolvedDefaultDirectory", BindingFlags.NonPublic | BindingFlags.Static)!;
-        private static readonly FieldInfo RootField = Crypto.GetField("_resolvedDefaultDataRoot", BindingFlags.NonPublic | BindingFlags.Static)!;
-        private static readonly FieldInfo KeyField = Crypto.GetField("_masterKey", BindingFlags.NonPublic | BindingFlags.Static)!;
-
-        private readonly object? _oldDirectory = DirField.GetValue(null);
-        private readonly object? _oldDataRoot = RootField.GetValue(null);
-        private readonly object? _oldKey = KeyField.GetValue(null);
-
         public AccountVaultScope(string directory)
         {
             Directory.CreateDirectory(directory);
-            DirField.SetValue(null, directory);
-            RootField.SetValue(null, YamlRead.DataRoot);
-            KeyField.SetValue(null, null);
+            MinecraftTokenCrypto.SetDefaultStorageDirectoryForTests(directory);
         }
 
         public void Dispose()
         {
-            DirField.SetValue(null, _oldDirectory);
-            RootField.SetValue(null, _oldDataRoot);
-            KeyField.SetValue(null, _oldKey);
+            MinecraftTokenCrypto.SetDefaultStorageDirectoryForTests(null);
         }
     }
 

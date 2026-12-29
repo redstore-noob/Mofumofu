@@ -144,6 +144,7 @@ public sealed class AccountStoreDeletionTests : IDisposable
         _store.RemoveOfflineAccount("Notch");
 
         // 换一个全新实例从磁盘重读：三个库都必须为空
+        MinecraftTokenCrypto.ResetKeyCacheForTests();
         var reopened = new AccountStore(new MinecraftTokenCrypto(_root));
         Assert.Empty(reopened.LoadMicrosoftAccounts());
         Assert.Empty(reopened.LoadAuthlibCredentials());

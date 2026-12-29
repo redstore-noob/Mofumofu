@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -27,7 +28,7 @@ public sealed class AccountStore
         lock (VaultGate)
         {
             Vault vault = LoadVault();
-            vault.Microsoft.RemoveAll(item => string.Equals(item.Uuid, account.Uuid, StringComparison.OrdinalIgnoreCase));
+            vault.Microsoft.RemoveAll(item => SameUuid(item.Uuid, account.Uuid));
             vault.Microsoft.Insert(0, account.Clone());
             SaveVault(vault);
         }
@@ -40,11 +41,11 @@ public sealed class AccountStore
 
     public bool RemoveMicrosoftAccount(string uuid)
     {
+        if (string.IsNullOrWhiteSpace(uuid)) return false;
         lock (VaultGate)
         {
             Vault vault = LoadVault();
-            int removed = vault.Microsoft.RemoveAll(item =>
-                string.Equals(item.Uuid, uuid, StringComparison.OrdinalIgnoreCase));
+            int removed = vault.Microsoft.RemoveAll(item => SameUuid(item.Uuid, uuid));
             if (removed > 0)
             {
                 SaveVault(vault);
@@ -64,14 +65,47 @@ public sealed class AccountStore
         lock (VaultGate)
         {
             Vault vault = LoadVault();
-            int index = vault.Microsoft.FindIndex(item =>
-                string.Equals(item.Uuid, account.Uuid, StringComparison.OrdinalIgnoreCase));
+            int index = vault.Microsoft.FindIndex(item => SameUuid(item.Uuid, account.Uuid));
             if (index < 0)
             {
                 return false;
             }
 
             vault.Microsoft[index] = account.Clone();
+            SaveVault(vault);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// CAS 更新：仅当库中当前 RefreshToken 仍等于 expectedRefreshToken 时才写回，防止并发刷新/改名把新轮换的 RT 覆盖回旧值。
+    /// </summary>
+    public bool UpdateMicrosoftAccountIfRefreshTokenMatches(string uuid, string? expectedRefreshToken, MicrosoftAccount account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        if (string.IsNullOrWhiteSpace(uuid)) return false;
+        lock (VaultGate)
+        {
+            Vault vault = LoadVault();
+            int index = vault.Microsoft.FindIndex(item => SameUuid(item.Uuid, uuid));
+            if (index < 0) return false;
+            if (!string.Equals(vault.Microsoft[index].RefreshToken, expectedRefreshToken, StringComparison.Ordinal)) return false;
+            vault.Microsoft[index] = account.Clone();
+            SaveVault(vault);
+            return true;
+        }
+    }
+
+    /// <summary>只改用户名，不动 AccessToken / RefreshToken，避免改名期间冲掉并发刷新的新令牌。</summary>
+    public bool UpdateMicrosoftUsername(string uuid, string newUsername)
+    {
+        if (string.IsNullOrWhiteSpace(uuid) || string.IsNullOrWhiteSpace(newUsername)) return false;
+        lock (VaultGate)
+        {
+            Vault vault = LoadVault();
+            int index = vault.Microsoft.FindIndex(item => SameUuid(item.Uuid, uuid));
+            if (index < 0) return false;
+            vault.Microsoft[index].Username = newUsername.Trim();
             SaveVault(vault);
             return true;
         }
@@ -84,8 +118,8 @@ public sealed class AccountStore
         {
             Vault vault = LoadVault();
             vault.Authlib.RemoveAll(item =>
-                string.Equals(item.ProfileUuid, credential.ProfileUuid, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(item.ApiRoot.TrimEnd('/'), credential.ApiRoot.TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
+                SameUuid(item.ProfileUuid, credential.ProfileUuid) &&
+                SameApiRoot(item.ApiRoot, credential.ApiRoot));
             vault.Authlib.Insert(0, credential.Clone());
             SaveVault(vault);
         }
@@ -99,8 +133,7 @@ public sealed class AccountStore
     public bool RemoveAuthlibCredential(string profileUuid, string apiRoot)
     {
         string uuid = (profileUuid ?? string.Empty).Trim();
-        string root = (apiRoot ?? string.Empty).Trim().TrimEnd('/');
-        if (uuid.Length == 0)
+        if (uuid.Length == 0 || string.IsNullOrWhiteSpace(apiRoot))
         {
             return false;
         }
@@ -109,8 +142,7 @@ public sealed class AccountStore
         {
             Vault vault = LoadVault();
             int removed = vault.Authlib.RemoveAll(item =>
-                string.Equals(item.ProfileUuid, uuid, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(item.ApiRoot.TrimEnd('/'), root, StringComparison.OrdinalIgnoreCase));
+                SameUuid(item.ProfileUuid, uuid) && SameApiRoot(item.ApiRoot, apiRoot));
             if (removed > 0)
             {
                 SaveVault(vault);
@@ -127,8 +159,7 @@ public sealed class AccountStore
     public bool UpdateAuthlibAccessToken(string profileUuid, string apiRoot, string accessToken)
     {
         string uuid = (profileUuid ?? string.Empty).Trim();
-        string root = (apiRoot ?? string.Empty).Trim().TrimEnd('/');
-        if (uuid.Length == 0)
+        if (uuid.Length == 0 || string.IsNullOrWhiteSpace(apiRoot) || string.IsNullOrWhiteSpace(accessToken))
         {
             return false;
         }
@@ -137,8 +168,7 @@ public sealed class AccountStore
         {
             Vault vault = LoadVault();
             int index = vault.Authlib.FindIndex(item =>
-                string.Equals(item.ProfileUuid, uuid, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(item.ApiRoot.TrimEnd('/'), root, StringComparison.OrdinalIgnoreCase));
+                SameUuid(item.ProfileUuid, uuid) && SameApiRoot(item.ApiRoot, apiRoot));
             if (index < 0)
             {
                 return false;
@@ -158,8 +188,7 @@ public sealed class AccountStore
     {
         ArgumentNullException.ThrowIfNull(refreshed);
         string uuid = (profileUuid ?? string.Empty).Trim();
-        string root = (apiRoot ?? string.Empty).Trim().TrimEnd('/');
-        if (uuid.Length == 0)
+        if (uuid.Length == 0 || string.IsNullOrWhiteSpace(apiRoot))
         {
             return false;
         }
@@ -168,15 +197,17 @@ public sealed class AccountStore
         {
             Vault vault = LoadVault();
             int index = vault.Authlib.FindIndex(item =>
-                string.Equals(item.ProfileUuid, uuid, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(item.ApiRoot.TrimEnd('/'), root, StringComparison.OrdinalIgnoreCase));
+                SameUuid(item.ProfileUuid, uuid) && SameApiRoot(item.ApiRoot, apiRoot));
             if (index < 0)
             {
                 return false;
             }
 
             AuthlibCredential existing = vault.Authlib[index];
-            existing.AccessToken = refreshed.AccessToken;
+            if (!string.IsNullOrWhiteSpace(refreshed.AccessToken))
+            {
+                existing.AccessToken = refreshed.AccessToken;
+            }
             if (!string.IsNullOrWhiteSpace(refreshed.ClientToken))
             {
                 existing.ClientToken = refreshed.ClientToken.Trim();
@@ -185,9 +216,46 @@ public sealed class AccountStore
             {
                 existing.ProfileName = refreshed.ProfileName.Trim();
             }
+            if (!string.IsNullOrWhiteSpace(refreshed.ServerName))
+            {
+                existing.ServerName = refreshed.ServerName.Trim();
+            }
+            if (!string.IsNullOrWhiteSpace(refreshed.YggdrasilMetadata))
+            {
+                existing.YggdrasilMetadata = refreshed.YggdrasilMetadata;
+            }
             SaveVault(vault);
             return true;
         }
+    }
+
+    private static string NormalizeUuid(string? uuid) =>
+        (uuid ?? string.Empty).Trim().Replace("-", string.Empty, StringComparison.Ordinal).ToLowerInvariant();
+
+    private static bool SameUuid(string? left, string? right)
+    {
+        string a = NormalizeUuid(left);
+        string b = NormalizeUuid(right);
+        return a.Length > 0 && b.Length > 0 && string.Equals(a, b, StringComparison.Ordinal);
+    }
+
+    private static bool SameApiRoot(string? left, string? right)
+    {
+        static string Key(string? value)
+        {
+            string text = (value ?? string.Empty).Trim().TrimEnd('/');
+            if (Uri.TryCreate(text, UriKind.Absolute, out Uri? uri))
+            {
+                // scheme 与 host 大小写不敏感，路径在 Linux Web 服务器上可能大小写敏感，必须 Ordinal 比较
+                return uri.Scheme.ToLowerInvariant() + "://" + uri.Authority.ToLowerInvariant() +
+                       uri.AbsolutePath.TrimEnd('/');
+            }
+            return text;
+        }
+
+        string a = Key(left);
+        string b = Key(right);
+        return a.Length > 0 && b.Length > 0 && string.Equals(a, b, StringComparison.Ordinal);
     }
 
     public void SaveOfflineAccount(string username)
@@ -273,7 +341,8 @@ public sealed class AccountStore
 
         if (string.IsNullOrWhiteSpace(stored))
         {
-            return new Vault();
+            // 已存在的凭据文件被截断成空白：绝不能当空库返回再被下一次 Save 覆盖，fail-closed 保留现场。
+            throw new MicrosoftAuthenticationException("账号令牌文件为空（可能被截断），已中止以避免覆盖。请从备份恢复或手动移走损坏文件后重新登录。");
         }
 
         if (_crypto.TryDecrypt(stored, out string json))
@@ -289,7 +358,12 @@ public sealed class AccountStore
     {
         try
         {
-            return JsonSerializer.Deserialize<Vault>(json, JsonOptions) ?? new Vault();
+            Vault vault = JsonSerializer.Deserialize<Vault>(json, JsonOptions) ?? new Vault();
+            vault.Microsoft ??= [];
+            vault.Authlib ??= [];
+            vault.Offline ??= [];
+            vault.ClientToken ??= string.Empty;
+            return vault;
         }
         catch (JsonException e)
         {
@@ -300,12 +374,14 @@ public sealed class AccountStore
     private void SaveVault(Vault vault)
     {
         string path = VaultPath();
+        string temporaryPath = string.Empty;
         try
         {
             string? directory = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(directory))
             {
                 Directory.CreateDirectory(directory);
+                MinecraftTokenCrypto.EnsurePrivateDirectoryPermissions(directory);
             }
 
             string json = JsonSerializer.Serialize(vault, JsonOptions);
@@ -316,19 +392,43 @@ public sealed class AccountStore
                 throw new MicrosoftAuthenticationException("账号令牌加密失败，已中止写入以避免明文泄露。");
             }
 
-            // 唯一临时名：避免多进程/多线程并发时固定 .tmp 互相覆盖
-            string temporaryPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            File.WriteAllText(temporaryPath, stored, new UTF8Encoding(false));
+            // 唯一临时名 + UnixCreateMode 0600 原子创建：避免「先写默认权限文件再 chmod」之间的权限窗口
+            temporaryPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            FileStreamOptions options = new()
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                Share = FileShare.None,
+            };
             if (!OperatingSystem.IsWindows())
             {
-                File.SetUnixFileMode(temporaryPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+
+            using (FileStream stream = new(temporaryPath, options))
+            {
+                byte[] bytes = Encoding.UTF8.GetBytes(stored);
+                stream.Write(bytes, 0, bytes.Length);
             }
 
             File.Move(temporaryPath, path, true);
+            temporaryPath = string.Empty;
+            MinecraftTokenCrypto.EnsurePrivateFilePermissions(path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            throw new MicrosoftAuthenticationException("账号令牌写入磁盘失败：" + e.Message);
+            throw new MicrosoftAuthenticationException("账号令牌写入磁盘失败：" + e.Message, string.Empty, e);
+        }
+        catch (CryptographicException e)
+        {
+            throw new MicrosoftAuthenticationException("账号令牌加密失败（主密钥不可用）：" + e.Message, string.Empty, e);
+        }
+        finally
+        {
+            if (temporaryPath.Length > 0 && File.Exists(temporaryPath))
+            {
+                try { File.Delete(temporaryPath); } catch { }
+            }
         }
     }
 

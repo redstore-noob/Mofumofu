@@ -84,7 +84,8 @@ public sealed class Round3E2eOfflineDataTests : IDisposable
         Assert.DoesNotContain("authlib-secret-token", onDisk);
         Assert.DoesNotContain("LocalPlayer", onDisk);
 
-        // 模拟重启：新建加密器与仓库对象，从同一目录读回。
+        // 模拟重启：清空进程内密钥缓存后新建加密器与仓库对象，真正从密钥文件重新加载。
+        MinecraftTokenCrypto.ResetKeyCacheForTests();
         var reopened = new AccountStore(new MinecraftTokenCrypto(vaultDirectory));
         MicrosoftAccount loadedMicrosoft = Assert.Single(reopened.LoadMicrosoftAccounts());
         Assert.Equal("Steve", loadedMicrosoft.Username);

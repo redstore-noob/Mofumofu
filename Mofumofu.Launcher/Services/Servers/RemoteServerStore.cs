@@ -34,40 +34,52 @@ public static class RemoteServerStore
     {
         lock (Gate)
         {
-            if (!File.Exists(StorePath)) return [];
             try
             {
-                var stored = JsonSerializer.Deserialize<List<StoredConnection>>(File.ReadAllText(StorePath)) ?? [];
-                return stored.Select(item => new RemoteServerConnection
-                {
-                    InstanceId = item.InstanceId,
-                    Name = item.Name,
-                    BaseUrl = item.BaseUrl,
-                    DailyToken = Unprotect(item.DailyToken),
-                    CommandToken = Unprotect(item.CommandToken),
-                    Capabilities = item.Capabilities ?? [],
-                    Scopes = item.Scopes ?? [],
-                    DeploymentMode = item.DeploymentMode,
-                    McVersion = item.McVersion,
-                    Motd = item.Motd,
-                    MaxPlayers = item.MaxPlayers,
-                    ImplementationVersion = item.ImplementationVersion,
-                }).Where(item => !string.IsNullOrWhiteSpace(item.InstanceId) &&
-                                 !string.IsNullOrWhiteSpace(item.BaseUrl)).ToList();
+                return ListStrict();
             }
             catch (Exception)
             {
-                // 存储文件损坏 / 被占用 / 无法读取：按空列表处理，别让服务器页、删除或配对保存整条链路崩掉。
+                // 只读展示降级为空列表，避免页面崩溃；Save/Delete 绝不走这条降级路径（否则会覆盖清空所有凭据）。
                 return [];
             }
         }
+    }
+
+    /// <summary>
+    /// 供写操作（Save / Delete 的读-改-写）使用的严格读取：
+    /// 文件存在但损坏、IO 失败或任意一条令牌解不开时直接抛异常，绝不当空列表继续覆写。
+    /// </summary>
+    private static List<RemoteServerConnection> ListStrict()
+    {
+        if (!File.Exists(StorePath)) return [];
+
+        string json = File.ReadAllText(StorePath);
+        var stored = JsonSerializer.Deserialize<List<StoredConnection>>(json)
+            ?? throw new InvalidDataException("remote-servers.json 内容为空或不是有效列表。");
+        return stored.Select(item => new RemoteServerConnection
+        {
+            InstanceId = item.InstanceId,
+            Name = item.Name,
+            BaseUrl = item.BaseUrl,
+            DailyToken = UnprotectStrict(item.DailyToken),
+            CommandToken = UnprotectStrict(item.CommandToken),
+            Capabilities = item.Capabilities ?? [],
+            Scopes = item.Scopes ?? [],
+            DeploymentMode = item.DeploymentMode,
+            McVersion = item.McVersion,
+            Motd = item.Motd,
+            MaxPlayers = item.MaxPlayers,
+            ImplementationVersion = item.ImplementationVersion,
+        }).Where(item => !string.IsNullOrWhiteSpace(item.InstanceId) &&
+                         !string.IsNullOrWhiteSpace(item.BaseUrl)).ToList();
     }
 
     public static void Save(RemoteServerConnection connection)
     {
         lock (Gate)
         {
-            List<RemoteServerConnection> connections = List().ToList();
+            List<RemoteServerConnection> connections = ListStrict();
             connections.RemoveAll(item => item.BackendKey == connection.BackendKey);
             connections.Add(connection);
             Write(connections);
@@ -78,9 +90,22 @@ public static class RemoteServerStore
     {
         lock (Gate)
         {
-            List<RemoteServerConnection> connections = List().ToList();
+            List<RemoteServerConnection> connections;
+            try
+            {
+                connections = ListStrict();
+            }
+            catch (Exception)
+            {
+                // 读不出/解不开时不抛给界面、也绝不写回：原文件原样保留，不把其它服务器令牌清成空串。
+                return;
+            }
+            int before = connections.Count;
             connections.RemoveAll(item => item.BackendKey == backendKey);
-            Write(connections);
+            if (connections.Count != before)
+            {
+                Write(connections);
+            }
         }
     }
 
@@ -103,13 +128,35 @@ public static class RemoteServerStore
             ImplementationVersion = item.ImplementationVersion,
         }).ToList();
         string temp = StorePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(stored, JsonOptions));
-        File.Move(temp, StorePath, true);
+        try
+        {
+            FileStreamOptions options = new()
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                Share = FileShare.None,
+            };
+            if (!OperatingSystem.IsWindows())
+            {
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+            using (FileStream stream = new(temp, options))
+            {
+                byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(stored, JsonOptions);
+                stream.Write(bytes, 0, bytes.Length);
+            }
+            File.Move(temp, StorePath, true);
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+        }
     }
 
-    private static string Unprotect(string value)
+    private static string UnprotectStrict(string? value)
     {
-        string plaintext = AgentSecretProtector.Unprotect(value);
-        return AgentSecretProtector.LooksEncrypted(plaintext) ? string.Empty : plaintext;
+        if (string.IsNullOrEmpty(value)) return string.Empty;
+        if (AgentSecretProtector.TryUnprotect(value, out string plaintext)) return plaintext;
+        throw new InvalidDataException("远程管服令牌无法解密（主密钥暂不可用或密文损坏），已拒绝覆盖现有凭据文件。");
     }
 }
