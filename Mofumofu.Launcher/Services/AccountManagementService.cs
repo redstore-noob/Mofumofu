@@ -159,22 +159,36 @@ internal sealed class TokenHandleAccountGateway : IAccountCredentialGateway
         {
             MicrosoftAccount refreshed = await _handle.RefreshAsync(account, cancellationToken).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(refreshed.Uuid)) refreshed.Uuid = account.Uuid;
-            _handle.UpdateMicrosoftAccount(refreshed);
+            if (!_handle.UpdateMicrosoftAccountIfRefreshTokenMatches(account.Uuid, account.RefreshToken, refreshed))
+            {
+                // 若库中已有别的并发刷新写入的新会话，采用库中最新令牌而不是把旧快照写回去；
+                // 若是账号已删除，只返回给当前在途调用使用，不再写库复活它。
+                MicrosoftAccount? stored = _handle.LoadMicrosoftAccounts().FirstOrDefault(item =>
+                    string.Equals((item.Uuid ?? string.Empty).Replace("-", string.Empty),
+                                  (account.Uuid ?? string.Empty).Replace("-", string.Empty),
+                                  StringComparison.OrdinalIgnoreCase));
+                if (stored is not null && !string.Equals(stored.RefreshToken, account.RefreshToken, StringComparison.Ordinal))
+                {
+                    return stored;
+                }
+            }
+
             return refreshed;
         }
         catch (RotatedCredentialsException rotated)
         {
-            // 令牌已轮换但后续交换失败：把新的刷新令牌落盘，下一次重试才不会再拿旧令牌。
+            // 令牌已轮换但后续交换失败：CAS 只写新 RT（库中 RT 仍是本次旧值时），不覆盖并发会话。
             MicrosoftAccount saved = account.Clone();
             saved.RefreshToken = rotated.RefreshedAccount.RefreshToken;
-            if (!string.IsNullOrWhiteSpace(rotated.RefreshedAccount.AccessToken))
-                saved.AccessToken = rotated.RefreshedAccount.AccessToken;
-            _handle.UpdateMicrosoftAccount(saved);
+            _handle.UpdateMicrosoftAccountIfRefreshTokenMatches(account.Uuid, account.RefreshToken, saved);
             throw;
         }
     }
 
     public bool UpdateMicrosoft(MicrosoftAccount account) => _handle.UpdateMicrosoftAccount(account);
+
+    /// <summary>只更新用户名，不动令牌字段（改名 PUT 成功后的本地写回）。</summary>
+    public bool UpdateUsernameOnly(string uuid, string username) => _handle.UpdateMicrosoftUsername(uuid, username);
 
     public AuthlibCredential? FindAuthlib(AccountRow account) =>
         SkinTextureService.FindAuthlibCredential(_handle.LoadAuthlibCredentials(), account)?.Clone();
@@ -523,7 +537,7 @@ internal sealed class AccountManagementService : IAccountManagementService
                     "找不到该账号的登录令牌，请重新登录该 Microsoft 账户", AccountErrorKind.Unauthorized);
             }
 
-            using var timeout = CreateTimeout(cancellationToken);
+            using var timeout = CreateTimeout(cancellationToken, TimeSpan.FromSeconds(60));
             var (_, response) = await SendAuthorizedAsync(
                 stored, () => CreateSkinUploadRequest(pngBytes, slim), timeout.Token).ConfigureAwait(false);
             using (response)
@@ -569,7 +583,7 @@ internal sealed class AccountManagementService : IAccountManagementService
                     "找不到该皮肤站账号的登录令牌，请重新登录该皮肤站账户", AccountErrorKind.Unauthorized);
             }
 
-            using var timeout = CreateTimeout(cancellationToken);
+            using var timeout = CreateTimeout(cancellationToken, TimeSpan.FromSeconds(60));
             try
             {
                 AuthlibCredential refreshed = await _gateway
@@ -579,7 +593,9 @@ internal sealed class AccountManagementService : IAccountManagementService
             }
             catch (AuthlibAuthenticationException error)
             {
-                AccountErrorKind kind = error.Message.Contains("重新登录", StringComparison.Ordinal) ||
+                AccountErrorKind kind = error.IsTransient
+                    ? AccountErrorKind.Network
+                    : error.Message.Contains("重新登录", StringComparison.Ordinal) ||
                     error.Message.Contains("访问令牌", StringComparison.Ordinal) ||
                     error.Message.Contains("HTTP 401", StringComparison.Ordinal) ||
                     error.Message.Contains("HTTP 403", StringComparison.Ordinal)
@@ -711,7 +727,10 @@ internal sealed class AccountManagementService : IAccountManagementService
 
             MicrosoftAccount updated = fresh.Clone();
             updated.Username = name;
-            if (!_gateway.UpdateMicrosoft(updated))
+            bool usernameWritten = _gateway is TokenHandleAccountGateway realGateway
+                ? realGateway.UpdateUsernameOnly(fresh.Uuid, name)
+                : _gateway.UpdateMicrosoft(updated);
+            if (!usernameWritten)
             {
                 return AccountManagementResult.Fail(
                     $"用户名已在 Mojang 修改为「{name}」，但本地凭据已不存在，请删除该账号后重新添加",
@@ -939,10 +958,10 @@ internal sealed class AccountManagementService : IAccountManagementService
         }
     }
 
-    private static CancellationTokenSource CreateTimeout(CancellationToken cancellationToken)
+    private static CancellationTokenSource CreateTimeout(CancellationToken cancellationToken, TimeSpan? budget = null)
     {
         var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(OperationTimeout);
+        timeout.CancelAfter(budget ?? OperationTimeout);
         return timeout;
     }
 
@@ -960,6 +979,11 @@ internal sealed class AccountManagementService : IAccountManagementService
         catch (OperationCanceledException)
         {
             return AccountManagementResult.Fail("连接 Mojang 超时，请检查网络后重试", AccountErrorKind.Network);
+        }
+        catch (MicrosoftAuthenticationException transient) when (transient.IsTransient)
+        {
+            return AccountManagementResult.Fail(
+                "认证服务暂时不可用或网络超时，请稍后重试（无需重新登录）", AccountErrorKind.Network);
         }
         catch (MicrosoftAuthenticationException)
         {

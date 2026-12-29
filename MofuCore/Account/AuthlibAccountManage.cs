@@ -21,8 +21,11 @@ public sealed class AuthlibCredential
     [JsonPropertyName("ApiRoot")] public string ApiRoot { get; set; } = string.Empty;
     [JsonPropertyName("ServerName")] public string ServerName { get; set; } = string.Empty;
 
-    /// <summary>登录时取得的原始 Yggdrasil 元数据，启动时提供给 authlib-injector 预取，避免客户端再次联网。</summary>
+    /// <summary>登录/预获取取得的原始 Yggdrasil 元数据，启动时提供给 authlib-injector 预取。</summary>
     [JsonPropertyName("YggdrasilMetadata")] public string YggdrasilMetadata { get; set; } = string.Empty;
+
+    /// <summary>上次成功联网获取元数据的时间（UTC）；default 表示旧版仅有静态缓存，下次启动时刷新一次。</summary>
+    [JsonPropertyName("MetadataFetchedAtUtc")] public DateTimeOffset MetadataFetchedAtUtc { get; set; }
 
     public AuthlibCredential Clone()
     {
@@ -40,6 +43,9 @@ public sealed class AuthlibAuthenticationException : Exception
 
     /// <summary>皮肤站开启了验证码（Blessing Skin 私有扩展），需引导用户到网页完成验证。</summary>
     public bool CaptchaRequired { get; }
+
+    /// <summary>网络超时、429/5xx 等瞬时故障；原令牌在服务端未必被吊销，不应提示用户删号重登。</summary>
+    public bool IsTransient { get; init; }
 }
 
 public sealed class AuthlibServerInfo
@@ -76,9 +82,20 @@ public partial class AuthlibAccountManage
     private readonly HttpClient _http;
     private readonly string? _storageDirectory;
 
+    // 认证 POST 的密码、accessToken 都在请求体里：关闭自动重定向，绝不跟随 307/308 把凭据体带到别的源。
+    // 共享默认 HttpClient 也避免每次 new MinecraftTokenHandle 泄漏未释放的连接池。
+    private static readonly HttpClient DefaultNoRedirectHttp = new(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+    })
+    {
+        Timeout = NetworkDefaults.HttpRequestTimeout,
+    };
+
     public AuthlibAccountManage(HttpClient? httpClient = null, string? storageDirectory = null)
     {
-        _http = httpClient ?? new HttpClient { Timeout = NetworkDefaults.HttpRequestTimeout };
+        _http = httpClient ?? DefaultNoRedirectHttp;
         _storageDirectory = storageDirectory;
     }
 
@@ -115,14 +132,14 @@ public partial class AuthlibAccountManage
         catch (HttpRequestException e)
         {
             throw new AuthlibAuthenticationException(
-                $"无法连接皮肤站：{HostOf(input)}（请检查地址与网络）", false, e);
+                $"无法连接皮肤站：{HostOf(input)}（请检查地址与网络）", false, e) { IsTransient = true };
         }
         catch (TaskCanceledException e) when (!cancellationToken.IsCancellationRequested)
         {
             // HttpClient.Timeout 抛的是 TaskCanceledException（不是 HttpRequestException），
             // 不包装会以原始异常冒出，界面只能看到「任务已取消」而不知道是连接皮肤站超时。
             throw new AuthlibAuthenticationException(
-                $"连接皮肤站超时：{HostOf(input)}（请检查地址与网络）", false, e);
+                $"连接皮肤站超时：{HostOf(input)}（请检查地址与网络）", false, e) { IsTransient = true };
         }
 
         using (response)
@@ -131,7 +148,8 @@ public partial class AuthlibAccountManage
             if (!response.IsSuccessStatusCode)
             {
                 throw new AuthlibAuthenticationException(
-                    $"皮肤站 {HostOf(input)} 响应异常（HTTP {(int)response.StatusCode}）。");
+                    $"皮肤站 {HostOf(input)} 响应异常（HTTP {(int)response.StatusCode}）。",
+                    false) { IsTransient = (int)response.StatusCode is 408 or 429 or >= 500 };
             }
 
             // 规范：任意页面可通过该头声明真正的 Yggdrasil API 根（相对或绝对地址）
@@ -151,7 +169,12 @@ public partial class AuthlibAccountManage
 
     private static string ResolveLocation(string baseUrl, Uri? finalUri, string location)
     {
-        Uri baseUri = finalUri ?? new Uri(baseUrl);
+        Uri originalUri = new(baseUrl);
+        Uri responseUri = finalUri ?? originalUri;
+        // 跨注册域跳转（如门户被 302 到无关域）不能把跳转目标当成信任基准：回到用户最初输入的域判断。
+        bool sameRegistrableDomain = string.Equals(
+            RegistrableDomain(responseUri.Host), RegistrableDomain(originalUri.Host), StringComparison.OrdinalIgnoreCase);
+        Uri baseUri = sameRegistrableDomain ? responseUri : originalUri;
 
         // 协议相对地址（//api.example.com/v1）按当前 HTTPS 协议解析为绝对地址，再走同一套主机校验。
         // 不能把它当成本站的根相对路径，否则会拼成 https://原站//api.example.com/v1。
@@ -171,10 +194,10 @@ public partial class AuthlibAccountManage
                 if (string.Equals(absolute.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) &&
                     string.IsNullOrEmpty(absolute.UserInfo) &&
                     !IsLocalOrPrivateHost(absolute.Host) &&
-                    string.Equals(RegistrableDomain(absolute.Host), RegistrableDomain(baseUri.Host),
+                    string.Equals(RegistrableDomain(absolute.Host), RegistrableDomain(originalUri.Host),
                         StringComparison.OrdinalIgnoreCase))
                 {
-                    return absolute.ToString().TrimEnd('/');
+                    return CleanApiRoot(absolute);
                 }
 
                 // 回退到原 host：忽略不可信的主机/协议/用户信息，仅保留其路径重建到请求来源
@@ -186,16 +209,16 @@ public partial class AuthlibAccountManage
                     UserName = string.Empty,
                     Password = string.Empty,
                 };
-                return fallback.Uri.ToString().TrimEnd('/');
+                return CleanApiRoot(fallback.Uri);
             }
 
-            return TrimToPath(HttpsAuthority(baseUri));
+            return CleanApiRoot(new Uri(HttpsAuthority(originalUri)));
         }
 
         // 相对地址同样固定到请求来源的 HTTPS authority，杜绝被降级到明文
         if (location.StartsWith('/'))
         {
-            return HttpsAuthority(baseUri) + location;
+            return CleanApiRoot(new Uri(HttpsAuthority(baseUri) + location));
         }
 
         string current = baseUri.GetLeftPart(UriPartial.Path);
@@ -210,8 +233,24 @@ public partial class AuthlibAccountManage
             current = current[..index];
         }
 
-        return current + "/" + location;
+        return CleanApiRoot(new Uri(current + "/" + location));
     }
+
+    /// <summary>ApiRoot 只保留规范化后的绝对路径，剥离 query / fragment / userinfo，避免端点拼进 query 里。</summary>
+    private static string CleanApiRoot(Uri uri)
+    {
+        string cleanAuthority = uri.GetLeftPart(UriPartial.Authority);
+        if (cleanAuthority.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+        {
+            cleanAuthority = "https://" + cleanAuthority["http://".Length..];
+        }
+
+        string path = uri.AbsolutePath.TrimEnd('/');
+        return cleanAuthority + path;
+    }
+
+    private static string JoinEndpoint(string apiRoot, string endpoint)
+        => CleanApiRoot(new Uri(apiRoot.TrimEnd('/') + "/")) + "/" + endpoint.TrimStart('/');
 
     private static string HttpsAuthority(Uri baseUri)
     {
@@ -338,8 +377,7 @@ public partial class AuthlibAccountManage
 
     private static string TrimToPath(string rawUrl)
     {
-        int index = rawUrl.IndexOfAny(['#', '?']);
-        return (index >= 0 ? rawUrl[..index] : rawUrl).TrimEnd('/');
+        return Uri.TryCreate(rawUrl, UriKind.Absolute, out Uri? uri) ? CleanApiRoot(uri) : rawUrl.TrimEnd('/');
     }
 
     private static string HostOf(string rawUrl)
@@ -369,25 +407,34 @@ public partial class AuthlibAccountManage
         catch (HttpRequestException e)
         {
             throw new AuthlibAuthenticationException(
-                $"读取皮肤站元数据失败：无法连接 {HostOf(apiRoot)}", false, e);
+                $"读取皮肤站元数据失败：无法连接 {HostOf(apiRoot)}", false, e) { IsTransient = true };
         }
         catch (TaskCanceledException e) when (!cancellationToken.IsCancellationRequested)
         {
             throw new AuthlibAuthenticationException(
-                $"读取皮肤站元数据超时：{HostOf(apiRoot)}", false, e);
+                $"读取皮肤站元数据超时：{HostOf(apiRoot)}", false, e) { IsTransient = true };
         }
 
         if ((int)statusCode is < 200 or >= 300)
         {
-            throw new AuthlibAuthenticationException($"读取皮肤站元数据失败（HTTP {(int)statusCode}）。");
+            throw new AuthlibAuthenticationException(
+                $"读取皮肤站元数据失败（HTTP {(int)statusCode}）。", false)
+            {
+                IsTransient = (int)statusCode is 408 or 429 or >= 500,
+            };
         }
 
         try
         {
             using JsonDocument document = JsonDocument.Parse(body);
             JsonElement root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                throw new JsonException("Metadata root is not an object");
+
             string serverName = root.TryGetProperty("meta", out JsonElement meta) &&
-                                meta.TryGetProperty("serverName", out JsonElement name)
+                                meta.ValueKind == JsonValueKind.Object &&
+                                meta.TryGetProperty("serverName", out JsonElement name) &&
+                                name.ValueKind == JsonValueKind.String
                 ? name.GetString() ?? string.Empty
                 : string.Empty;
             List<string> skinDomains = [];
@@ -395,7 +442,7 @@ public partial class AuthlibAccountManage
             {
                 foreach (JsonElement domain in domains.EnumerateArray())
                 {
-                    if (domain.GetString() is { Length: > 0 } value)
+                    if (domain.ValueKind == JsonValueKind.String && domain.GetString() is { Length: > 0 } value)
                     {
                         skinDomains.Add(value);
                     }
@@ -404,11 +451,18 @@ public partial class AuthlibAccountManage
 
             return new AuthlibServerInfo { ApiRoot = apiRoot, ServerName = serverName, SkinDomains = skinDomains, Metadata = body };
         }
-        catch (JsonException e)
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             throw new AuthlibAuthenticationException(
                 "该地址不是有效的 authlib-injector 皮肤站（元数据解析失败）。", false, e);
         }
+    }
+
+    /// <summary>直接按已知 ApiRoot 拉取最新元数据（供启动前配置预获取刷新，不做门户头发现）。</summary>
+    public async Task<AuthlibServerInfo> FetchServerMetadataAsync(string apiRoot, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(apiRoot)) throw new ArgumentException("apiRoot 不能为空。", nameof(apiRoot));
+        return await RequestMetadataAsync(TrimToPath(apiRoot.Trim()), cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<AuthlibLoginResult> AuthenticateAsync(
@@ -431,18 +485,19 @@ public partial class AuthlibAccountManage
 
         object payload = new
         {
-            agent = new { name = "MinecraftLauncher", version = 1 },
+            // Yggdrasil 规范要求 agent.name 为游戏标识 "Minecraft"（区分启动器用 User-Agent，不是 agent.name）
+            agent = new { name = "Minecraft", version = 1 },
             username = username.Trim(),
             password,
             clientToken,
             requestUser = true,
         };
-        string endpoint = apiRoot.TrimEnd('/') + "/authserver/authenticate";
+        string endpoint = JoinEndpoint(apiRoot, "authserver/authenticate");
         (HttpStatusCode statusCode, string body) = await PostJsonVerifiedAsync(endpoint, payload, "登录", cancellationToken)
             .ConfigureAwait(false);
         if ((int)statusCode is < 200 or >= 300)
         {
-            throw CreateLoginFailure((int)statusCode, body);
+            throw CreateLoginFailure((int)statusCode, body, password);
         }
 
         AuthlibAuthenticatePayload? parsed = TryDeserialize<AuthlibAuthenticatePayload>(body);
@@ -499,25 +554,40 @@ public partial class AuthlibAccountManage
         };
     }
 
-    private static AuthlibAuthenticationException CreateLoginFailure(int statusCode, string body)
+    private static AuthlibAuthenticationException CreateLoginFailure(int statusCode, string body, string? secretToRedact = null)
     {
         string errorCode = string.Empty;
         string errorMessage = string.Empty;
         try
         {
             using JsonDocument document = JsonDocument.Parse(body);
-            if (document.RootElement.TryGetProperty("error", out JsonElement error))
+            if (document.RootElement.ValueKind == JsonValueKind.Object)
             {
-                errorCode = error.GetString() ?? string.Empty;
-            }
+                if (document.RootElement.TryGetProperty("error", out JsonElement error) &&
+                    error.ValueKind == JsonValueKind.String)
+                {
+                    errorCode = error.GetString() ?? string.Empty;
+                }
 
-            if (document.RootElement.TryGetProperty("errorMessage", out JsonElement message))
-            {
-                errorMessage = message.GetString() ?? string.Empty;
+                if (document.RootElement.TryGetProperty("errorMessage", out JsonElement message) &&
+                    message.ValueKind == JsonValueKind.String)
+                {
+                    errorMessage = message.GetString() ?? string.Empty;
+                }
             }
         }
         catch (JsonException)
         {
+        }
+
+        errorMessage = SanitizeErrorText(errorMessage, secretToRedact);
+        if (statusCode is 408 or 429 or >= 500)
+        {
+            string detail = errorMessage.Length > 0 ? "：" + errorMessage : string.Empty;
+            return new AuthlibAuthenticationException($"皮肤站服务暂时不可用（HTTP {statusCode}），请稍后重试{detail}", false)
+            {
+                IsTransient = true,
+            };
         }
 
         // 皮肤站开了验证码（Blessing Skin 私有行为）：引导用户到网页完成验证
@@ -538,7 +608,50 @@ public partial class AuthlibAccountManage
 
         return string.IsNullOrWhiteSpace(errorMessage)
             ? new AuthlibAuthenticationException($"登录失败（HTTP {statusCode}）。")
-            : new AuthlibAuthenticationException($"登录失败：{errorMessage}");
+            : new AuthlibAuthenticationException($"登录失败（HTTP {statusCode}）：{errorMessage}");
+    }
+
+    private static string SanitizeErrorText(string? text, string? secretToRedact = null)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+        string safe = MofuCore.Log.LogWrite.SanitizeLogText(text).Trim();
+        if (!string.IsNullOrEmpty(secretToRedact) && secretToRedact.Length >= 2)
+        {
+            safe = safe.Replace(secretToRedact, "***", StringComparison.Ordinal);
+        }
+
+        return safe.Length <= 200 ? safe : safe[..200] + "…";
+    }
+
+    private static AuthlibAuthenticationException CreateRefreshFailure(HttpStatusCode statusCode, string body)
+    {
+        string detail = string.Empty;
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                doc.RootElement.TryGetProperty("errorMessage", out JsonElement msg) &&
+                msg.ValueKind == JsonValueKind.String)
+            {
+                detail = SanitizeErrorText(msg.GetString());
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        string suffix = detail.Length > 0 ? $"：{detail}" : string.Empty;
+        if ((int)statusCode is 408 or 429 or >= 500)
+        {
+            return new AuthlibAuthenticationException(
+                $"皮肤站刷新服务暂时不可用（HTTP {(int)statusCode}），请稍后重试{suffix}", false)
+            {
+                IsTransient = true,
+            };
+        }
+
+        return new AuthlibAuthenticationException(
+            $"皮肤站登录状态已失效，请重新登录该账号（HTTP {(int)statusCode}）{suffix}");
     }
 
     /// <summary>兼容旧调用：只取 validate / refresh 后的 AccessToken。需要写回 ClientToken 或角色改名时使用 <see cref="ValidateOrRefreshCredentialAsync"/>。</summary>
@@ -579,9 +692,9 @@ public partial class AuthlibAccountManage
 
         AuthlibCredential current = credential.Clone();
         current.ClientToken = effectiveClientToken;
-        string root = credential.ApiRoot.TrimEnd('/');
+        string root = TrimToPath(credential.ApiRoot.Trim());
         (HttpStatusCode statusCode, _) = await PostJsonVerifiedAsync(
-            root + "/authserver/validate",
+            JoinEndpoint(root, "authserver/validate"),
             new { accessToken = current.AccessToken, clientToken = effectiveClientToken },
             "校验皮肤站登录状态",
             cancellationToken).ConfigureAwait(false);
@@ -590,36 +703,47 @@ public partial class AuthlibAccountManage
             return current;
         }
 
+        // 限流 / 服务端故障不是凭据失效：直接报瞬时错误，不拿旧 token 盲刷（避免服务端抖动时把会话刷废）。
+        if ((int)statusCode is 408 or 429 or >= 500)
+        {
+            throw new AuthlibAuthenticationException(
+                $"校验皮肤站登录状态暂时失败（HTTP {(int)statusCode}），请稍后重试（未触发令牌轮换）。", false)
+            {
+                IsTransient = true,
+            };
+        }
+
         bool bindProfile = !string.IsNullOrWhiteSpace(current.ProfileUuid) && !string.IsNullOrWhiteSpace(current.ProfileName);
+        // Yggdrasil 规范：请求包含 selectedProfile 会被视为「选择角色」，要求原令牌尚未绑定角色。
+        // 已绑定角色的普通 refresh 必须省略 selectedProfile，由服务端沿用原绑定角色（换绑会被严格服务端拒绝）。
         Dictionary<string, object?> payload = new()
         {
             ["accessToken"] = current.AccessToken,
             ["clientToken"] = effectiveClientToken,
             ["requestUser"] = true,
         };
-        if (bindProfile)
-        {
-            payload["selectedProfile"] = new { id = NormalizeProfileId(current.ProfileUuid), name = current.ProfileName };
-        }
 
         (HttpStatusCode refreshStatusCode, string body) = await PostJsonVerifiedAsync(
-            root + "/authserver/refresh",
+            JoinEndpoint(root, "authserver/refresh"),
             payload,
             "刷新皮肤站登录状态",
             cancellationToken).ConfigureAwait(false);
         if ((int)refreshStatusCode is < 200 or >= 300)
         {
-            throw new AuthlibAuthenticationException("皮肤站登录状态已失效，请重新登录该账号。");
+            throw CreateRefreshFailure(refreshStatusCode, body);
         }
 
         AuthlibRefreshPayload? parsed = TryDeserialize<AuthlibRefreshPayload>(body);
         if (parsed is null || string.IsNullOrWhiteSpace(parsed.AccessToken))
         {
-            throw new AuthlibAuthenticationException("皮肤站登录状态已失效，请重新登录该账号。");
+            throw new AuthlibAuthenticationException(
+                "皮肤站刷新响应格式异常，请稍后重试。", false) { IsTransient = true };
         }
 
         if (!string.Equals(parsed.ClientToken, effectiveClientToken, StringComparison.Ordinal))
         {
+            // 服务端已原子签发新令牌并吊销旧令牌：抢救性把新令牌写回库中仍存在的账号再报错。
+            PersistRotatedAccessTokenSafely(root, current.ProfileUuid, current.AccessToken, parsed.AccessToken, effectiveClientToken);
             throw new AuthlibAuthenticationException("皮肤站刷新返回的客户端令牌不一致，请重新登录该账号。");
         }
 
@@ -633,11 +757,13 @@ public partial class AuthlibAccountManage
         {
             if (string.IsNullOrWhiteSpace(returned.Id) || string.IsNullOrWhiteSpace(returned.Name))
             {
+                PersistRotatedAccessTokenSafely(root, current.ProfileUuid, current.AccessToken, parsed.AccessToken, effectiveClientToken);
                 throw new AuthlibAuthenticationException("皮肤站刷新返回的角色信息不完整，请重新登录该账号。");
             }
 
             if (bindProfile && !ProfileIdsEqual(returned.Id, current.ProfileUuid))
             {
+                PersistRotatedAccessTokenSafely(root, current.ProfileUuid, current.AccessToken, parsed.AccessToken, effectiveClientToken);
                 throw new AuthlibAuthenticationException("皮肤站刷新返回的角色与当前账号不一致，请重新登录该账号。");
             }
 
@@ -652,6 +778,87 @@ public partial class AuthlibAccountManage
 
         current.AccessToken = parsed.AccessToken;
         return current;
+    }
+
+    private void PersistRotatedAccessTokenSafely(string apiRoot, string profileUuid, string oldAccessToken, string newAccessToken, string clientToken)
+    {
+        try
+        {
+            var store = new AccountStore(new MinecraftTokenCrypto(_storageDirectory));
+            foreach (AuthlibCredential existing in store.LoadAuthlibCredentials())
+            {
+                if (ProfileIdsEqual(existing.ProfileUuid, profileUuid) &&
+                    string.Equals(existing.AccessToken, oldAccessToken, StringComparison.Ordinal))
+                {
+                    store.UpdateAuthlibCredential(existing.ProfileUuid, existing.ApiRoot, new AuthlibCredential
+                    {
+                        AccessToken = newAccessToken,
+                        ClientToken = clientToken,
+                    });
+                    return;
+                }
+            }
+        }
+        catch
+        {
+            // 抢救落盘失败时仍向调用方报告原始校验异常
+        }
+    }
+
+    /// <summary>
+    /// 显式选择角色（用于登录后服务端返回 selectedProfile=null 的未绑定令牌）：
+    /// 调用 /authserver/refresh 并携带 selectedProfile，换取真正绑定到所选角色的新 accessToken。
+    /// </summary>
+    public async Task<AuthlibCredential> SelectProfileAsync(
+        string apiRoot,
+        string accessToken,
+        string clientToken,
+        AuthlibProfileInfo profile,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(apiRoot) || string.IsNullOrWhiteSpace(accessToken))
+            throw new AuthlibAuthenticationException("皮肤站地址或访问令牌为空，无法选择角色。");
+        if (profile is null || string.IsNullOrWhiteSpace(profile.Id) || string.IsNullOrWhiteSpace(profile.Name))
+            throw new AuthlibAuthenticationException("所选角色信息不完整。");
+
+        string root = TrimToPath(apiRoot.Trim());
+        string effectiveClientToken = string.IsNullOrWhiteSpace(clientToken)
+            ? Guid.NewGuid().ToString("D")
+            : clientToken.Trim();
+        object payload = new
+        {
+            accessToken,
+            clientToken = effectiveClientToken,
+            requestUser = true,
+            selectedProfile = new { id = NormalizeProfileId(profile.Id), name = profile.Name.Trim() },
+        };
+
+        (HttpStatusCode statusCode, string body) = await PostJsonVerifiedAsync(
+            JoinEndpoint(root, "authserver/refresh"), payload, "绑定皮肤站角色", cancellationToken).ConfigureAwait(false);
+        if ((int)statusCode is < 200 or >= 300)
+        {
+            throw CreateRefreshFailure(statusCode, body);
+        }
+
+        AuthlibRefreshPayload? parsed = TryDeserialize<AuthlibRefreshPayload>(body);
+        if (parsed is null || string.IsNullOrWhiteSpace(parsed.AccessToken))
+            throw new AuthlibAuthenticationException("皮肤站角色绑定未返回新的访问令牌。", false) { IsTransient = true };
+        if (!string.Equals(parsed.ClientToken, effectiveClientToken, StringComparison.Ordinal))
+            throw new AuthlibAuthenticationException("皮肤站角色绑定返回的客户端令牌不一致，请重试。");
+        if (parsed.SelectedProfile is null || string.IsNullOrWhiteSpace(parsed.SelectedProfile.Id) ||
+            string.IsNullOrWhiteSpace(parsed.SelectedProfile.Name))
+            throw new AuthlibAuthenticationException("皮肤站角色绑定未确认所选角色。");
+        if (!ProfileIdsEqual(parsed.SelectedProfile.Id, profile.Id))
+            throw new AuthlibAuthenticationException("皮肤站角色绑定返回的角色与所选角色不一致。");
+
+        return new AuthlibCredential
+        {
+            AccessToken = parsed.AccessToken,
+            ClientToken = effectiveClientToken,
+            ProfileUuid = parsed.SelectedProfile.Id.Trim(),
+            ProfileName = parsed.SelectedProfile.Name.Trim(),
+            ApiRoot = root,
+        };
     }
 
     private static string NormalizeProfileId(string? id) =>
@@ -681,12 +888,12 @@ public partial class AuthlibAccountManage
         catch (HttpRequestException e)
         {
             throw new AuthlibAuthenticationException(
-                $"{purpose}失败：无法连接皮肤站 {HostOf(url)}（请检查地址与网络）", false, e);
+                $"{purpose}失败：无法连接皮肤站 {HostOf(url)}（请检查地址与网络）", false, e) { IsTransient = true };
         }
         catch (TaskCanceledException e) when (!cancellationToken.IsCancellationRequested)
         {
             throw new AuthlibAuthenticationException(
-                $"{purpose}超时：皮肤站 {HostOf(url)} 没有响应（请检查网络后重试）", false, e);
+                $"{purpose}超时：皮肤站 {HostOf(url)} 没有响应（请检查网络后重试）", false, e) { IsTransient = true };
         }
     }
 
@@ -711,6 +918,21 @@ public partial class AuthlibAccountManage
                 "application/json"),
         };
         using HttpResponseMessage response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        // 防御性检查：即使注入的 HttpClient handler 开启了自动重定向，只要最终请求 URI 发生变化或收到 3xx，
+        // 也绝不把响应当作正常认证结果（重定向可能把密码 / token POST 体带到别的域）。
+        Uri requestedUri = new(url);
+        if (response.RequestMessage?.RequestUri is { } finalUri &&
+            (!string.Equals(finalUri.Scheme, requestedUri.Scheme, StringComparison.OrdinalIgnoreCase) ||
+             !string.Equals(finalUri.Authority, requestedUri.Authority, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new AuthlibAuthenticationException("皮肤站认证请求被重定向到其它主机，已拒绝转发凭据。");
+        }
+        if ((int)response.StatusCode is >= 300 and < 400)
+        {
+            throw new AuthlibAuthenticationException(
+                $"皮肤站认证接口返回了重定向（HTTP {(int)response.StatusCode}），已拒绝自动跟随携带凭据的请求。");
+        }
+
         string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return (response.StatusCode, body);
     }
@@ -991,17 +1213,10 @@ public static class AuthlibInjector
 
     private static async Task DownloadFileAsync(string url, string targetPath, AuthlibArtifact artifact, CancellationToken cancellationToken)
     {
-        string temporaryPath = targetPath + ".download";
+        // 唯一临时名：两个进程为不同实例并发拉注入器时互不删除/续写对方的半成品
+        string temporaryPath = targetPath + "." + Guid.NewGuid().ToString("N") + ".download";
         try
         {
-            // 旧临时文件可能来自已取消的下载，不再与本次目标一致；清掉，避免 Range 续写坏半成品。
-            if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
-            for (int part = 0; part < 8; part++)
-            {
-                string partPath = temporaryPath + ".part" + part;
-                if (File.Exists(partPath)) File.Delete(partPath);
-            }
-
             await FastDownloader.DownloadFileAsync(
                 new FastDownloadItem(
                     url,
@@ -1015,7 +1230,11 @@ public static class AuthlibInjector
         }
         finally
         {
-            if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+            try { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); } catch { }
+            for (int part = 0; part < 8; part++)
+            {
+                try { string p = temporaryPath + ".part" + part; if (File.Exists(p)) File.Delete(p); } catch { }
+            }
         }
     }
 

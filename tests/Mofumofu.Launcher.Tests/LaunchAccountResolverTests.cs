@@ -318,8 +318,9 @@ public sealed class LaunchAccountResolverTests : IDisposable
         (IMinecraftAccount? account, string reason) = await ResolveAsync("Steve", http);
 
         Assert.Null(account);
-        Assert.Contains("正版账号「Steve」的登录状态已失效", reason);
+        Assert.Contains("暂时无法刷新登录状态", reason);
         Assert.Contains("超时", reason);
+        Assert.DoesNotContain("登录状态已失效", reason);
         // 刷新请求遇到客户端超时属于可恢复瞬时故障，有限重试三次后才报告失败。
         Assert.Equal(3, handler.Requests.Count);
         Assert.All(handler.Requests, request => Assert.Equal(TokenUrl, request.Url));
@@ -537,8 +538,9 @@ public sealed class LaunchAccountResolverTests : IDisposable
         Assert.Equal("authlib-access-old", authlib.AccessToken);
         Assert.Equal(AuthlibRoot, authlib.ApiRoot);
 
-        // 只做一次 validate；clientToken 使用凭据库持久化的那个（与 AddAccountPanel 登录时一致）。
-        CapturedRequest validate = Assert.Single(handler.Requests);
+        // 认证只做一次 validate（其余至多是后台预获取元数据 GET）；clientToken 使用凭据库持久化的那个。
+        CapturedRequest validate = Assert.Single(handler.Requests, request => request.Url == AuthlibValidateUrl);
+        Assert.Single(handler.Requests, request => request.Method == "POST");
         Assert.Equal("POST", validate.Method);
         Assert.Equal(AuthlibValidateUrl, validate.Url);
         Dictionary<string, string> body = JsonBody(validate.Body);
@@ -588,8 +590,9 @@ public sealed class LaunchAccountResolverTests : IDisposable
         Assert.Equal("authlib-access-new", authlib.AccessToken);
         Assert.Equal(AuthlibRoot, authlib.ApiRoot);
 
-        // validate → refresh 两段；refresh 载荷带旧 accessToken、同一 clientToken 与 requestUser=true。
-        Assert.Equal(new[] { AuthlibValidateUrl, AuthlibRefreshUrl }, handler.Requests.Select(request => request.Url).ToArray());
+        // validate → refresh（外加一次启动前元数据预获取 GET，失败回退缓存）；refresh 不带 selectedProfile。
+        Assert.Equal(new[] { AuthlibValidateUrl, AuthlibRefreshUrl, AuthlibRoot },
+            handler.Requests.Select(request => request.Url).ToArray());
         Dictionary<string, string> validate = JsonBody(handler.Requests[0].Body);
         Assert.Equal("authlib-access-old", validate["accessToken"]);
         Assert.Equal(clientToken, validate["clientToken"]);
@@ -597,6 +600,7 @@ public sealed class LaunchAccountResolverTests : IDisposable
         Assert.Equal("authlib-access-old", refresh["accessToken"]);
         Assert.Equal(clientToken, refresh["clientToken"]);
         Assert.Equal("true", refresh["requestUser"]);
+        Assert.False(refresh.ContainsKey("selectedProfile"));
 
         // 新令牌必须写回凭据库（保活 / 下次启动才能继续用），其它字段不动。
         AuthlibCredential stored = Assert.Single(Vault.LoadAuthlibCredentials());
@@ -606,10 +610,6 @@ public sealed class LaunchAccountResolverTests : IDisposable
         Assert.Equal("alex@example.com", stored.Username);
         Assert.Equal("Alex", stored.ProfileName);
         Assert.Equal(clientToken, stored.ClientToken);
-        Dictionary<string, string> selectedPayload = JsonBody(handler.Requests[1].Body);
-        using JsonDocument selectedDocument = JsonDocument.Parse(selectedPayload["selectedProfile"]);
-        Assert.Equal(AuthlibUuidCompact, selectedDocument.RootElement.GetProperty("id").GetString());
-        Assert.Equal("Alex", selectedDocument.RootElement.GetProperty("name").GetString());
 
         IReadOnlyList<string> modern = BuildModernArgs(authlib);
         AssertPair(modern, "--accessToken", "authlib-access-new");
@@ -656,8 +656,9 @@ public sealed class LaunchAccountResolverTests : IDisposable
         (IMinecraftAccount? account, string reason) = await ResolveAsync("Alex", http);
 
         Assert.Null(account);
-        Assert.Contains("皮肤站账号「Alex」的登录状态已失效", reason);
+        Assert.Contains("无需重新登录", reason);
         Assert.Contains("超时", reason);
+        Assert.DoesNotContain("登录状态已失效", reason);
         CapturedRequest request = Assert.Single(handler.Requests);
         Assert.Equal(AuthlibValidateUrl, request.Url);
         Assert.Equal("authlib-access-old", Assert.Single(Vault.LoadAuthlibCredentials()).AccessToken);
@@ -735,7 +736,8 @@ public sealed class LaunchAccountResolverTests : IDisposable
         AuthlibLaunchAccount authlib = Assert.IsType<AuthlibLaunchAccount>(account);
         Assert.Equal("alex@example.com", authlib.Username);
         Assert.Equal(AuthlibUuid, authlib.ProfileUuid);
-        Assert.Single(handler.Requests);
+        Assert.Single(handler.Requests, request => request.Url == AuthlibValidateUrl);
+        Assert.Single(handler.Requests, request => request.Method == "POST");
     }
 
     // ── 离线账号 ──────────────────────────────────────────────────────────────
@@ -880,16 +882,19 @@ public sealed class LaunchAccountResolverTests : IDisposable
         Assert.Equal("authlib-token", authlib.AccessToken);
         CapturedRequest validate = Assert.Single(handler.Requests, request => request.Url == AuthlibValidateUrl);
         Assert.Equal("POST", validate.Method);
-        Assert.Equal(2, handler.Requests.Count);
+        Assert.Single(handler.Requests, request => request.Url == ProfileUrl);
+        Assert.Equal(handler.Requests.Count(request => request.Url == AuthlibRoot || request.Url == AuthlibValidateUrl) + 1,
+            handler.Requests.Count);
 
         // 3) 再去掉皮肤站账号，才落到离线账号。
+        int requestsBeforeOffline = handler.Requests.Count;
         Assert.True(Vault.RemoveAuthlibCredential(AuthlibUuid, AuthlibRoot));
         (IMinecraftAccount? third, string reason) = await ResolveAsync("Shared", http);
         OfflineAccount offline = Assert.IsType<OfflineAccount>(third);
         Assert.Equal("Shared", offline.Username);
         Assert.Equal(string.Empty, reason);
-        // 离线身份不发请求：仍只有先前的一次档案验证和一次皮肤站 validate。
-        Assert.Equal(2, handler.Requests.Count);
+        // 离线身份不发任何新请求
+        Assert.Equal(requestsBeforeOffline, handler.Requests.Count);
     }
 
     // ── 离线链路端到端（真实默认 vault 路径 + 真实 AccountStore + 真实参数装配） ──

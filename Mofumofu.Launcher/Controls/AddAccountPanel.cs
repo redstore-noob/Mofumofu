@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
@@ -39,8 +40,18 @@ public sealed class AddAccountPanel : UserControl
     private readonly Button _offlineButton;
 
     private CancellationTokenSource? _loginCts;
+    private CancellationTokenSource? _authlibLoginCts;
+    private TaskCompletionSource<AuthlibProfileInfo?>? _profilePickerTcs;
+    private readonly StackPanel _profilePickerPanel;
+    private readonly Button _openServerSiteButton;
+    private string? _lastAuthlibPortalUrl;
     private LoginBrowserWindow? _loginWindow;
+    private string? _browserOpenError;
+    private string? _lastLoginAuthorizeUrl;
     private bool _busy;
+
+    /// <summary>测试接缝：注入本地假 HttpClient，驱动真实的皮肤站登录与角色绑定请求。</summary>
+    internal Func<HttpClient>? HttpClientFactoryForTests { get; set; }
 
     public AddAccountPanel()
     {
@@ -68,9 +79,28 @@ public sealed class AddAccountPanel : UserControl
         _passwordBox = MofuDialog.Input(hint: L.T("Oobe.Account.AuthlibPassword", "密码"));
         _passwordBox.PasswordChar = '●';
 
+        MofuDialog.SubmitOnEnter(_passwordBox, () => _ = StartAuthlibLoginAsync());
+        MofuDialog.SubmitOnEnter(_usernameBox, () => _ = StartAuthlibLoginAsync());
+
         _authlibStatus = Hint();
         _authlibButton = ActionButton(L.T("Oobe.Account.AuthlibLogin", "登录外置账号"));
         _authlibButton.Click += (_, _) => _ = StartAuthlibLoginAsync();
+
+        _profilePickerPanel = new StackPanel
+        {
+            Spacing = 6,
+            IsVisible = false,
+        };
+
+        _openServerSiteButton = MofuDialog.Secondary(
+            L.T("Oobe.Account.OpenSkinSite", "在浏览器中打开皮肤站完成验证"),
+            () =>
+            {
+                if (!string.IsNullOrWhiteSpace(_lastAuthlibPortalUrl))
+                    OpenLinkBrowser.TryOpen(_lastAuthlibPortalUrl, out _);
+            });
+        _openServerSiteButton.IsVisible = false;
+        _openServerSiteButton.HorizontalAlignment = HorizontalAlignment.Left;
 
         var authlibTab = new StackPanel
         {
@@ -83,7 +113,9 @@ public sealed class AddAccountPanel : UserControl
                 _usernameBox,
                 _passwordBox,
                 _authlibButton,
+                _profilePickerPanel,
                 _authlibStatus,
+                _openServerSiteButton,
             },
         };
 
@@ -128,6 +160,17 @@ public sealed class AddAccountPanel : UserControl
 
         Content = tabs;
         UpdateOfflineHint();
+
+        // 对话框关闭 / 控件摘下可视树时取消未完成的登录，防止迟到回调在用户关闭弹窗后偷偷改选当前账号。
+        DetachedFromVisualTree += (_, _) => CancelPendingLogins();
+    }
+
+    internal void CancelPendingLogins()
+    {
+        try { _loginCts?.Cancel(); } catch (ObjectDisposedException) { }
+        try { _authlibLoginCts?.Cancel(); } catch (ObjectDisposedException) { }
+        _profilePickerTcs?.TrySetResult(null);
+        HideProfilePicker();
     }
 
     /// <summary>凭据已写入存储，参数是账号显示名（正版用户名 / 皮肤站角色名 / 离线名）。</summary>
@@ -157,7 +200,12 @@ public sealed class AddAccountPanel : UserControl
             MicrosoftAccount account = await MinecraftTokenHandle.StartBrowserLoginAsync(
                 url =>
                 {
-                    Dispatcher.UIThread.Post(() => OpenLoginPage(url, cts));
+                    _lastLoginAuthorizeUrl = url;
+                    if (cts.IsCancellationRequested)
+                        return Task.FromCanceled(cts.Token);
+                    // StartBrowserLoginAsync 在 UI 线程同步进入 openLoginPage：直接同步打开窗口，
+                    // 避免 Post 延后导致用户关窗后回调又弹出登录窗或去调系统浏览器。
+                    OpenLoginPage(url, cts);
                     return Task.CompletedTask;
                 },
                 cancellationToken: cts.Token);
@@ -179,7 +227,16 @@ public sealed class AddAccountPanel : UserControl
         }
         catch (OperationCanceledException)
         {
-            SetStatus(_microsoftStatus, L.T("Oobe.Account.LoginCancelled", "已取消登录"), "NekoMutedBrush");
+            if (!string.IsNullOrWhiteSpace(_browserOpenError))
+            {
+                SetStatus(_microsoftStatus, L.T("Oobe.Account.BrowserOpenFailed",
+                    "未能打开系统浏览器（{0}）。请将下方链接手动复制到浏览器完成登录：\n{1}",
+                    _browserOpenError, _lastLoginAuthorizeUrl ?? string.Empty), "NekoDangerBrush");
+            }
+            else
+            {
+                SetStatus(_microsoftStatus, L.T("Oobe.Account.LoginCancelled", "已取消登录"), "NekoMutedBrush");
+            }
         }
         catch (Exception error)
         {
@@ -200,6 +257,8 @@ public sealed class AddAccountPanel : UserControl
 
     private void OpenLoginPage(string url, CancellationTokenSource cts)
     {
+        if (cts.IsCancellationRequested) return;
+
         var window = LoginBrowserWindow.Show(url, cts.Cancel, () => OpenSystemLoginPage(url, cts));
         if (window is not null)
         {
@@ -210,10 +269,15 @@ public sealed class AddAccountPanel : UserControl
         OpenSystemLoginPage(url, cts);
     }
 
-    private static void OpenSystemLoginPage(string url, CancellationTokenSource cts)
+    private void OpenSystemLoginPage(string url, CancellationTokenSource cts)
     {
-        if (OpenLinkBrowser.TryOpenLogin(url, out _)) return;
+        if (OpenLinkBrowser.TryOpenLogin(url, out string openError))
+        {
+            _browserOpenError = null;
+            return;
+        }
 
+        _browserOpenError = openError;
         cts.Cancel();
     }
 
@@ -233,49 +297,98 @@ public sealed class AddAccountPanel : UserControl
             return;
         }
 
+        HideProfilePicker();
+        _openServerSiteButton.IsVisible = false;
+        _lastAuthlibPortalUrl = server;
+        var cts = new CancellationTokenSource();
+        _authlibLoginCts = cts;
+
         SetBusy(true);
         SetStatus(_authlibStatus, L.T("Oobe.Account.AuthlibLoggingIn", "正在登录皮肤站…"), "NekoMutedBrush");
 
         try
         {
-            var handle = new MinecraftTokenHandle();
+            var handle = new MinecraftTokenHandle(httpClient: HttpClientFactoryForTests?.Invoke());
             AuthlibAccountManage manager = handle.Authlib;
             // clientToken 与保活链路保持一致，避免 validate/refresh 因 clientToken 不一致被拒
             string clientToken = handle.GetOrCreateClientToken();
-            AuthlibServerInfo info = await manager.ResolveServerAsync(server);
+            AuthlibServerInfo info = await manager.ResolveServerAsync(server, cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+
             AuthlibLoginResult login = await manager.AuthenticateAsync(info.ApiRoot, username, password,
-                clientToken);
-            // 多角色账号必须使用皮肤站 selectedProfile 指定的角色，不能默认挑选列表第一项。
-            // 仅一个可用角色且服务器未标 selectedProfile 的兼容情形下才能安全地唯一确定身份。
-            AuthlibProfileInfo? profile = login.SelectedProfile ??
-                (login.Profiles.Count == 1 ? login.Profiles[0] : null);
-            if (profile is null)
+                clientToken, cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+
+            string accessToken = login.AccessToken;
+            string boundClientToken = login.ClientToken;
+            string profileUuid;
+            string profileName;
+
+            if (login.SelectedProfile is not null)
             {
-                string key = login.Profiles.Count > 1
-                    ? "Oobe.Account.AuthlibAmbiguousProfile"
-                    : "Oobe.Account.AuthlibNoProfile";
-                string fallback = login.Profiles.Count > 1
-                    ? "该账号有多个角色，但皮肤站没有返回选中角色；请先在皮肤站选择角色后重新登录"
-                    : "该账号没有可用角色";
-                SetStatus(_authlibStatus, L.T(key, fallback), "NekoDangerBrush");
+                // 服务端已在登录时绑定角色：直接保存令牌，不做多余二次刷新。
+                profileUuid = login.SelectedProfile.Id;
+                profileName = login.SelectedProfile.Name;
+            }
+            else if (login.Profiles.Count == 0)
+            {
+                SetStatus(_authlibStatus, L.T("Oobe.Account.AuthlibNoProfile", "该账号没有可用角色"), "NekoDangerBrush");
                 return;
             }
+            else
+            {
+                // selectedProfile 为 null 时令牌尚未绑定角色：规范要求用户选角后调用 refresh 携带 selectedProfile，
+                // 用返回的新令牌保存；单角色可直接唯一确定无需弹选择器。
+                AuthlibProfileInfo? chosen = login.Profiles.Count == 1
+                    ? login.Profiles[0]
+                    : await ShowInlineProfilePickerAsync(login.Profiles, cts.Token);
 
-            // 刚登录拿到的令牌直接绑定到皮肤站确认的 ClientToken 与角色；不再额外刷新导致角色/令牌二次轮换。
+                if (chosen is null || cts.IsCancellationRequested)
+                {
+                    SetStatus(_authlibStatus, L.T("Oobe.Account.LoginCancelled", "已取消登录"), "NekoMutedBrush");
+                    return;
+                }
+
+                SetStatus(_authlibStatus, L.T("Oobe.Account.AuthlibBindingProfile", "正在绑定所选角色…"), "NekoMutedBrush");
+                AuthlibCredential bound = await manager.SelectProfileAsync(
+                    info.ApiRoot, login.AccessToken, login.ClientToken, chosen, cts.Token);
+                cts.Token.ThrowIfCancellationRequested();
+                accessToken = bound.AccessToken;
+                boundClientToken = bound.ClientToken;
+                profileUuid = bound.ProfileUuid;
+                profileName = bound.ProfileName;
+            }
+
+            HideProfilePicker();
+            cts.Token.ThrowIfCancellationRequested();
+            if (cts.IsCancellationRequested) return;
+
             handle.SaveAuthlibCredential(new AuthlibCredential
             {
                 Username = username,
-                ProfileName = profile.Name,
-                ProfileUuid = profile.Id,
-                AccessToken = login.AccessToken,
-                ClientToken = login.ClientToken,
+                ProfileName = profileName,
+                ProfileUuid = profileUuid,
+                AccessToken = accessToken,
+                ClientToken = boundClientToken,
                 ApiRoot = info.ApiRoot,
                 ServerName = info.ServerName,
                 YggdrasilMetadata = info.Metadata,
+                MetadataFetchedAtUtc = DateTimeOffset.UtcNow,
             });
 
-            SkinHeadService.Invalidate(profile.Name);
-            Complete(profile.Name);
+            SkinHeadService.Invalidate(profileName);
+            Complete(profileName);
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            SetStatus(_authlibStatus, L.T("Oobe.Account.LoginCancelled", "已取消登录"), "NekoMutedBrush");
+        }
+        catch (AuthlibAuthenticationException error) when (error.CaptchaRequired)
+        {
+            SkinLog("authlib captcha required", error);
+            SetStatus(_authlibStatus, error.Message, "NekoDangerBrush");
+            _lastAuthlibPortalUrl = server.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? server : "https://" + server;
+            _openServerSiteButton.IsVisible = true;
         }
         catch (Exception error)
         {
@@ -285,7 +398,69 @@ public sealed class AddAccountPanel : UserControl
         }
         finally
         {
+            HideProfilePicker();
+            if (ReferenceEquals(_authlibLoginCts, cts)) _authlibLoginCts = null;
+            cts.Dispose();
             SetBusy(false);
+        }
+    }
+
+    private async Task<AuthlibProfileInfo?> ShowInlineProfilePickerAsync(
+        System.Collections.Generic.IReadOnlyList<AuthlibProfileInfo> profiles,
+        CancellationToken cancellationToken)
+    {
+        var tcs = new TaskCompletionSource<AuthlibProfileInfo?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _profilePickerTcs = tcs;
+        _profilePickerPanel.Children.Clear();
+        _profilePickerPanel.Children.Add(new TextBlock
+        {
+            Text = L.T("Oobe.Account.ChooseProfile", "该账号有多个角色，请选择要登录的角色："),
+            FontSize = 12,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = ThemeTokens.Brush("NekoTextBrush"),
+        });
+
+        foreach (AuthlibProfileInfo profile in profiles.Take(50))
+        {
+            AuthlibProfileInfo captured = profile;
+            string shortId = (captured.Id ?? string.Empty).Trim().Replace("-", string.Empty);
+            string label = shortId.Length >= 8 ? $"{captured.Name}（{shortId[..8]}…）" : captured.Name;
+            var button = MofuDialog.Secondary(label, () =>
+            {
+                HideProfilePicker();
+                tcs.TrySetResult(captured);
+            }, DialogIcon.Check);
+            _profilePickerPanel.Children.Add(button);
+        }
+
+        _profilePickerPanel.Children.Add(MofuDialog.Cancel(
+            L.T("Common.Cancel", "取消"), () =>
+            {
+                HideProfilePicker();
+                tcs.TrySetResult(null);
+            }));
+
+        _profilePickerPanel.IsVisible = true;
+        using (cancellationToken.Register(() => tcs.TrySetCanceled(cancellationToken)))
+        {
+            try
+            {
+                return await tcs.Task;
+            }
+            catch (OperationCanceledException)
+            {
+                return null;
+            }
+        }
+    }
+
+    private void HideProfilePicker()
+    {
+        _profilePickerTcs = null;
+        if (_profilePickerPanel is not null)
+        {
+            _profilePickerPanel.IsVisible = false;
+            _profilePickerPanel.Children.Clear();
         }
     }
 
@@ -346,10 +521,18 @@ public sealed class AddAccountPanel : UserControl
     /// <summary>账号已落库：选它为当前账号，通知所有订阅者重读存储，再把名字交给宿主。</summary>
     private void Complete(string name)
     {
+        // 面板已脱离可视树（用户关闭了弹窗/浮层）时，迟到的登录完成不再改选当前账号。
+        if (TopLevel.GetTopLevel(this) is null) return;
+
         LocalSettings.Current.SelectedAccountName = name;
-        LocalSettings.Save();
+        bool saved = LocalSettings.Save();
         GameState.SetAccount(name);
         AccountsChanged.Notify();
+        if (!saved)
+        {
+            Shell.Toast(L.T("Account.Toast.SelectionSaveFailed",
+                "账号已保存，但默认选中状态写入设置失败，请检查配置目录写入权限。"));
+        }
         AccountAdded?.Invoke(name);
     }
 

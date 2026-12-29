@@ -224,6 +224,10 @@ public sealed class AccountStore
             {
                 existing.YggdrasilMetadata = refreshed.YggdrasilMetadata;
             }
+            if (refreshed.MetadataFetchedAtUtc != default)
+            {
+                existing.MetadataFetchedAtUtc = refreshed.MetadataFetchedAtUtc;
+            }
             SaveVault(vault);
             return true;
         }

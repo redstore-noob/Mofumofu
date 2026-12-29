@@ -19,7 +19,7 @@ public static class LaunchAccountResolver
 {
     /// <summary>
     /// 正版访问令牌是否需要刷新。除 MofuCore 的过期判定外，额外把 <c>ExpiresAt == default</c>
-    /// 视为过期：<see cref="MicrosoftAccount.IsExpired"/> 对默认值会因 <c>MinValue.AddMinutes(-5)</c> 溢出抛异常。
+    /// 视为过期（从未记录过期时间的会话必须先走刷新交换）。
     /// </summary>
     internal static bool IsMicrosoftTokenExpired(MicrosoftAccount account)
     {
@@ -35,6 +35,16 @@ public static class LaunchAccountResolver
         !string.Equals(before.Username, after.Username, StringComparison.Ordinal) ||
         !string.Equals(before.XboxUserId, after.XboxUserId, StringComparison.Ordinal) ||
         !string.Equals(before.ClientId, after.ClientId, StringComparison.Ordinal);
+
+    private static MicrosoftAccount? FindMicrosoftByUuid(System.Collections.Generic.IEnumerable<MicrosoftAccount> accounts, string? uuid)
+    {
+        string compact = (uuid ?? string.Empty).Replace("-", string.Empty, StringComparison.Ordinal);
+        if (compact.Length == 0) return null;
+        return accounts.FirstOrDefault(candidate =>
+            string.Equals(
+                (candidate.Uuid ?? string.Empty).Replace("-", string.Empty, StringComparison.Ordinal),
+                compact, StringComparison.OrdinalIgnoreCase));
+    }
 
     public static Task<(IMinecraftAccount? Account, string Reason)> ResolveAsync(
         string? selectedName,
@@ -76,9 +86,6 @@ public static class LaunchAccountResolver
                 if (!string.Equals(account.Username, name, StringComparison.OrdinalIgnoreCase)) continue;
 
                 MicrosoftAccount current = account;
-                // 旧版本 / 手改凭据里 ExpiresAt 可能是 default(DateTimeOffset)：MofuCore 的
-                // MicrosoftAccount.IsExpired 直接对 MinValue.AddMinutes(-5)，会抛 ArgumentOutOfRangeException，
-                // 这里先判默认值，把「从未记录过期时间」当作已过期走刷新，而不是让启动报「读取凭据失败」。
                 try
                 {
                     if (IsMicrosoftTokenExpired(current))
@@ -99,36 +106,60 @@ public static class LaunchAccountResolver
                         }
                     }
 
-                    // 验证期间账号可能被删除，不能复活它；只有确实刷新过的凭据才写回，
-                    // 避免一次只读验证覆盖并发更新过的新令牌。
+                    // 验证期间账号可能被删除，不能复活它；只改用户名时绝不整行覆盖并发刷新的新令牌，
+                    // 令牌轮换时带 RT CAS 写入，若并发写已发生则采用库中更新后的会话。
                     bool credentialsChanged = HasCredentialChanges(account, current);
                     if (credentialsChanged)
                     {
-                        if (!handle.UpdateMicrosoftAccount(current))
+                        bool tokenChanged = !string.Equals(account.RefreshToken, current.RefreshToken, StringComparison.Ordinal) ||
+                                            !string.Equals(account.AccessToken, current.AccessToken, StringComparison.Ordinal) ||
+                                            current.ExpiresAt != account.ExpiresAt;
+                        bool written = tokenChanged
+                            ? handle.UpdateMicrosoftAccountIfRefreshTokenMatches(account.Uuid, account.RefreshToken, current)
+                            : handle.UpdateMicrosoftUsername(account.Uuid, current.Username);
+                        if (!written)
                         {
-                            return (null, L.T("Launch.Reason.AccountMissing",
-                                "找不到账号「{0}」，它可能已被删除；请到「账户」页重新登录或添加账号", name));
+                            MicrosoftAccount? latest = FindMicrosoftByUuid(handle.LoadMicrosoftAccounts(), account.Uuid);
+                            if (latest is null)
+                            {
+                                return (null, L.T("Launch.Reason.AccountMissing",
+                                    "找不到账号「{0}」，它可能已被删除；请到「账户」页重新登录或添加账号", name));
+                            }
+                            current = latest;
                         }
                     }
-                    else
+
+                    // 角色在官网改名后同步持久化选中名，避免下次列表刷新因旧名找不到而回退到第一个账号。
+                    if (!string.Equals(account.Username, current.Username, StringComparison.Ordinal) &&
+                        string.Equals(LocalSettings.Current.SelectedAccountName, account.Username, StringComparison.OrdinalIgnoreCase))
                     {
-                        MicrosoftAccount? stored = handle.LoadMicrosoftAccounts().FirstOrDefault(candidate =>
-                            string.Equals(candidate.Uuid, account.Uuid, StringComparison.OrdinalIgnoreCase));
+                        LocalSettings.Current.SelectedAccountName = current.Username;
+                        LocalSettings.Save();
+                    }
+                    else if (!credentialsChanged)
+                    {
+                        MicrosoftAccount? stored = FindMicrosoftByUuid(handle.LoadMicrosoftAccounts(), account.Uuid);
                         if (stored is null)
                         {
                             return (null, L.T("Launch.Reason.AccountMissing",
                                 "找不到账号「{0}」，它可能已被删除；请到「账户」页重新登录或添加账号", name));
                         }
-                        // 验证期间若有并发刷新，以凭据库里较新的会话为准，不用本次读到的旧副本。
                         current = stored;
                     }
                 }
                 catch (RotatedCredentialsException rotated)
                 {
-                    // 令牌已轮换但档案没拿到：先把新凭据落盘，再让用户重新登录
-                    handle.UpdateMicrosoftAccount(rotated.RefreshedAccount);
+                    // 令牌已轮换但档案没拿到：先把新凭据落盘，再让用户稍后重试
+                    handle.UpdateMicrosoftAccountIfRefreshTokenMatches(
+                        account.Uuid, account.RefreshToken, rotated.RefreshedAccount);
                     return (null, L.T("Launch.Reason.PremiumRefreshFailed",
                         "正版账号「{0}」的登录状态已失效，请到「账户」页重新登录（{1}）", name, rotated.Message));
+                }
+                catch (MicrosoftAuthenticationException transient) when (transient.IsTransient)
+                {
+                    // 网络超时 / 429 / 5xx 不是凭据吊销：如实提示稍后重试，不说“登录状态已失效请重登”。
+                    return (null, L.T("Launch.Reason.PremiumTemporarilyUnavailable",
+                        "正版账号「{0}」暂时无法刷新登录状态（网络超时或服务繁忙），请稍后重试（{1}）", name, transient.Message));
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
@@ -184,11 +215,58 @@ public static class LaunchAccountResolver
                     {
                         // 角色在皮肤站改名后，本次启动与后续列表都必须使用服务器确认的新名字。
                         display = refreshed.ProfileName;
+                        if (string.Equals(LocalSettings.Current.SelectedAccountName, name, StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(display, name, StringComparison.Ordinal))
+                        {
+                            LocalSettings.Current.SelectedAccountName = display;
+                            LocalSettings.Save();
+                        }
+                    }
+
+                    // authlib-injector 规范「配置预获取」：元数据超过 24h 未刷新（或旧版只有登录时缓存）时重新拉取，
+                    // 避免 skinDomains 公钥 / 聊天签名开关长期陈旧；拉取失败则回退已缓存元数据，离线仍能启动。
+                    bool metadataStale = string.IsNullOrWhiteSpace(credential.YggdrasilMetadata) ||
+                        credential.MetadataFetchedAtUtc == default ||
+                        DateTimeOffset.UtcNow - credential.MetadataFetchedAtUtc > TimeSpan.FromHours(24);
+                    if (metadataStale)
+                    {
+                        try
+                        {
+                            using var metaCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                            metaCts.CancelAfter(TimeSpan.FromSeconds(4));
+                            AuthlibServerInfo meta = await handle.Authlib
+                                .FetchServerMetadataAsync(credential.ApiRoot, metaCts.Token).ConfigureAwait(false);
+                            if (!string.IsNullOrWhiteSpace(meta.Metadata))
+                            {
+                                var metaUpdate = refreshed.Clone();
+                                metaUpdate.YggdrasilMetadata = meta.Metadata;
+                                metaUpdate.MetadataFetchedAtUtc = DateTimeOffset.UtcNow;
+                                if (!string.IsNullOrWhiteSpace(meta.ServerName)) metaUpdate.ServerName = meta.ServerName;
+                                if (handle.UpdateAuthlibCredential(credential.ProfileUuid, credential.ApiRoot, metaUpdate))
+                                {
+                                    refreshed.YggdrasilMetadata = metaUpdate.YggdrasilMetadata;
+                                    refreshed.MetadataFetchedAtUtc = metaUpdate.MetadataFetchedAtUtc;
+                                }
+                            }
+                        }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                        {
+                            throw;
+                        }
+                        catch
+                        {
+                            // 预获取失败保留缓存元数据
+                        }
                     }
                 }
                 catch (OperationCanceledException)
                 {
                     throw;
+                }
+                catch (AuthlibAuthenticationException transient) when (transient.IsTransient)
+                {
+                    return (null, L.T("Launch.Reason.AuthlibTemporarilyUnavailable",
+                        "皮肤站账号「{0}」暂时无法连接皮肤站或验证超时，请稍后重试（无需重新登录，{1}）", name, transient.Message));
                 }
                 catch (Exception error)
                 {
@@ -202,7 +280,9 @@ public static class LaunchAccountResolver
                     ProfileUuid = refreshed.ProfileUuid,
                     AccessToken = accessToken,
                     ApiRoot = credential.ApiRoot,
-                    YggdrasilMetadata = credential.YggdrasilMetadata,
+                    YggdrasilMetadata = string.IsNullOrWhiteSpace(refreshed.YggdrasilMetadata)
+                        ? credential.YggdrasilMetadata
+                        : refreshed.YggdrasilMetadata,
                 }, string.Empty);
             }
         }

@@ -53,6 +53,14 @@ public class MinecraftTokenHandle
     /// </summary>
     private static readonly JsonSerializerOptions RequestJsonOptions = new() { PropertyNamingPolicy = null };
 
+    private static readonly HttpClient SharedDefaultHttpClient = new(new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+    })
+    {
+        Timeout = NetworkDefaults.HttpRequestTimeout,
+    };
+
     private readonly HttpClient _http;
     private readonly MinecraftTokenCrypto _crypto;
     private readonly AccountStore _store;
@@ -67,7 +75,7 @@ public class MinecraftTokenHandle
         ClientId = string.IsNullOrWhiteSpace(clientId)
             ? (overrideClientId.Length > 0 ? overrideClientId : DefaultClientId)
             : clientId!.Trim();
-        _http = httpClient ?? new HttpClient { Timeout = NetworkDefaults.HttpRequestTimeout };
+        _http = httpClient ?? SharedDefaultHttpClient;
         _crypto = crypto ?? new MinecraftTokenCrypto(storageDirectory);
         _store = new AccountStore(_crypto);
         Authlib = new AuthlibAccountManage(_http, storageDirectory);
@@ -127,8 +135,11 @@ public class MinecraftTokenHandle
             (string accessToken, string refreshToken) = await PollForTokenAsync(deviceCode, cancellationToken)
                 .ConfigureAwait(false);
             onStep?.Invoke(LoginStep.MicrosoftToken);
-            return await ExchangeForMinecraftAccountAsync(accessToken, refreshToken, onStep, cancellationToken)
+            MicrosoftAccount account = await ExchangeForMinecraftAccountAsync(accessToken, refreshToken, onStep, cancellationToken)
                 .ConfigureAwait(false);
+            // 与浏览器登录一致：成功登录后自动加密落库，调用方无需再补一次保存。
+            SaveMicrosoftAccount(account);
+            return account;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -188,12 +199,22 @@ public class MinecraftTokenHandle
             }
             catch (HttpRequestException)
             {
-                // 网络抖动（超时/连接重置）不终止登录：用户还在浏览器里输入验证码
+                // 网络抖动（超时/连接重置）不终止登录：用户还在浏览器里输入验证码；连续失败达到上限才放弃。
                 cancellationToken.ThrowIfCancellationRequested();
+                if (++transientFailures > DeviceCodeTransientRetryLimit * 3)
+                {
+                    throw new MicrosoftAuthenticationException(
+                        "设备码登录失败：网络持续不可用，请检查网络后重试。", "network_error") { IsTransient = true };
+                }
                 continue;
             }
             catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
+                if (++transientFailures > DeviceCodeTransientRetryLimit * 3)
+                {
+                    throw new MicrosoftAuthenticationException(
+                        "设备码登录失败：连接令牌服务持续超时，请稍后重试。", "timeout_error") { IsTransient = true };
+                }
                 continue;
             }
 
@@ -216,8 +237,11 @@ public class MinecraftTokenHandle
             switch (token.Error)
             {
                 case "authorization_pending":
+                    // 收到正常的服务端 JSON 响应说明链路恢复：清零连续瞬时失败计数。
+                    transientFailures = 0;
                     continue;
                 case "slow_down":
+                    transientFailures = 0;
                     pollIntervalSeconds += 5;
                     continue;
                 case "server_error":
@@ -760,10 +784,11 @@ public class MinecraftTokenHandle
 
         string accessToken;
         string refreshToken;
+        string? refreshClientId = string.IsNullOrWhiteSpace(account.ClientId) ? ClientId : account.ClientId.Trim();
         try
         {
             (accessToken, refreshToken) = await RequestTokenByRefreshTokenAsync(
-                account.RefreshToken, account.RefreshToken, cancellationToken).ConfigureAwait(false);
+                account.RefreshToken, account.RefreshToken, cancellationToken, refreshClientId).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -778,27 +803,43 @@ public class MinecraftTokenHandle
             // HttpClient.Timeout 抛 TaskCanceledException（不是 HttpRequestException），
             // 不包装会以「任务已取消」直接冒到界面。
             throw new MicrosoftAuthenticationException(
-                "刷新令牌超时：连接 Microsoft 认证服务超时，请检查网络后重试。", string.Empty, e);
+                "刷新令牌超时：连接 Microsoft 认证服务超时，请检查网络后重试。", string.Empty, e)
+            { IsTransient = true };
         }
         catch (HttpRequestException e)
         {
             throw new MicrosoftAuthenticationException(
                 "刷新令牌失败：无法连接 Microsoft 认证服务（" + RedactSecrets(e.Message) + "），请检查网络后重试。",
-                string.Empty, e);
+                string.Empty, e) { IsTransient = true };
         }
 
         try
         {
-            return await ExchangeForMinecraftAccountAsync(accessToken, refreshToken, null, cancellationToken)
-                .ConfigureAwait(false);
+            return await ExchangeForMinecraftAccountAsync(
+                accessToken, refreshToken, null, cancellationToken, refreshClientId).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // 调用方主动取消：必须传播 OCE 契约（不能包成普通 Exception 让界面误报「登录失效请重新登录」），
+            // 同时尽力 CAS 保存已轮换的新 RT（只有库中 RT 仍是本次读到的旧值才写，绝不覆盖并发的新会话）。
+            try
+            {
+                MicrosoftAccount saved = account.Clone();
+                saved.RefreshToken = refreshToken;
+                saved.ClientId = refreshClientId;
+                _store.UpdateMicrosoftAccountIfRefreshTokenMatches(account.Uuid, account.RefreshToken, saved);
+            }
+            catch
+            {
+            }
+            throw;
         }
         catch (Exception e)
         {
-            // 令牌已成功轮换：即使后续交换失败（包括 HttpClient 超时抛出的 TaskCanceledException、
-            // 调用方取消等任何异常）也必须把新凭据交给调用方落盘，否则旧刷新令牌已被服务端作废，下次刷新必然失败。
-            // 这里故意不限定异常类型：只要走到了 Exchange 这一步，新 refresh token 就已是唯一有效凭据。
+            // 令牌已成功轮换：非取消故障保持 RotatedCredentialsException 契约，把新凭据快照交给调用方落盘。
             MicrosoftAccount refreshed = account.Clone();
             refreshed.RefreshToken = refreshToken;
+            refreshed.ClientId = refreshClientId;
             throw new RotatedCredentialsException(
                 $"凭据已刷新，但获取 Minecraft 档案失败：{RedactSecrets(e.Message)}", refreshed, e);
         }
@@ -819,9 +860,10 @@ public class MinecraftTokenHandle
         }
 
         HttpStatusCode statusCode;
+        string profileBody;
         try
         {
-            (statusCode, _) = await GetWithBearerAsync(
+            (statusCode, profileBody) = await GetWithBearerAsync(
                 MinecraftProfileUrl, account.AccessToken, cancellationToken, retryTransient: true).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -846,7 +888,18 @@ public class MinecraftTokenHandle
         }
 
         int status = (int)statusCode;
-        if (status is >= 200 and < 300) return account.Clone();
+        if (status is >= 200 and < 300)
+        {
+            // 已在拉 /minecraft/profile：顺手采用服务端最新档案名（用户在官网改名后本地 Username 同步更新）。
+            MinecraftProfilePayload? profile = TryDeserialize<MinecraftProfilePayload>(profileBody);
+            MicrosoftAccount copy = account.Clone();
+            if (profile is not null && !string.IsNullOrWhiteSpace(profile.Name))
+            {
+                copy.Username = profile.Name;
+                if (!string.IsNullOrWhiteSpace(profile.Id)) copy.Uuid = CompactUuid(profile.Id);
+            }
+            return copy;
+        }
         if (status is 408 or 429 || status >= 500)
         {
             throw new MicrosoftAuthenticationException($"验证 Minecraft 登录状态失败（HTTP {status}）。", string.Empty)
@@ -862,12 +915,13 @@ public class MinecraftTokenHandle
     private async Task<(string AccessToken, string RefreshToken)> RequestTokenByRefreshTokenAsync(
         string refreshToken,
         string fallbackRefreshToken,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? clientId = null)
     {
         Dictionary<string, string> form = new()
         {
             ["grant_type"] = "refresh_token",
-            ["client_id"] = ClientId,
+            ["client_id"] = string.IsNullOrWhiteSpace(clientId) ? ClientId : clientId.Trim(),
             ["refresh_token"] = refreshToken,
             ["scope"] = MicrosoftScope,
         };
@@ -882,12 +936,20 @@ public class MinecraftTokenHandle
                 ? (string.IsNullOrWhiteSpace(token.Error) ? "未知错误" : token.Error)
                 : token.ErrorDescription;
             string message = $"刷新令牌失败（HTTP {(int)statusCode}）：{Truncate(RedactSecrets(detail), 200)}";
+            bool transient = IsTransientXboxStatus(statusCode);
             if (string.Equals(token.Error?.Trim(), "invalid_grant", StringComparison.OrdinalIgnoreCase))
             {
                 message += "——该账号的登录凭据已失效，请删除该账号后重新登录。";
             }
+            else if (transient)
+            {
+                message += "——认证服务暂时繁忙或网络异常，请稍后重试。";
+            }
 
-            throw new MicrosoftAuthenticationException(message, token.Error ?? string.Empty);
+            throw new MicrosoftAuthenticationException(message, token.Error ?? string.Empty)
+            {
+                IsTransient = transient && !string.Equals(token.Error?.Trim(), "invalid_grant", StringComparison.OrdinalIgnoreCase),
+            };
         }
 
         string newRefreshToken = string.IsNullOrWhiteSpace(token.RefreshToken) ? fallbackRefreshToken : token.RefreshToken;
@@ -898,7 +960,8 @@ public class MinecraftTokenHandle
         string microsoftAccessToken,
         string refreshToken,
         Action<LoginStep>? onStep = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? clientId = null)
     {
         (string xblToken, string uhs) = await AuthenticateWithXboxLiveAsync(microsoftAccessToken, cancellationToken)
             .ConfigureAwait(false);
@@ -915,6 +978,7 @@ public class MinecraftTokenHandle
 
         (string minecraftToken, int expiresInSeconds) = await LoginWithMinecraftAsync(uhs, xstsToken, cancellationToken)
             .ConfigureAwait(false);
+        DateTimeOffset minecraftTokenIssuedAt = DateTimeOffset.UtcNow;
         onStep?.Invoke(LoginStep.Minecraft);
 
         // 与 HMCL 一致：Minecraft 登录成功不代表账号拥有游戏，先确认 mcstore 所有权再读取档案。
@@ -936,8 +1000,9 @@ public class MinecraftTokenHandle
             AccessToken = minecraftToken,
             RefreshToken = refreshToken,
             XboxUserId = xuid,
-            ClientId = ClientId,
-            ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(expiresInSeconds),
+            ClientId = string.IsNullOrWhiteSpace(clientId) ? ClientId : clientId.Trim(),
+            // 从 MC 令牌签发时刻起算寿命，不把后续 mcstore / profile 网络往返顺延进去
+            ExpiresAt = minecraftTokenIssuedAt.AddSeconds(Math.Max(1, expiresInSeconds)),
         };
         onStep?.Invoke(LoginStep.Done);
         return account;
@@ -1075,21 +1140,24 @@ public class MinecraftTokenHandle
         string minecraftToken,
         CancellationToken cancellationToken)
     {
-        using HttpRequestMessage request = new(HttpMethod.Get, MinecraftProfileUrl);
-        request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + minecraftToken);
-        using HttpResponseMessage response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        // 前序 Xbox/MC 登录与 mcstore 已有瞬时重试，最后一步 profile GET 也走同一套 408/429/5xx 重试，
+        // 避免一次偶发 503 让已经拿到的会话报废（404 非瞬时状态不会被重试）。
+        (HttpStatusCode statusCode, string body) = await GetWithBearerAsync(
+            MinecraftProfileUrl, minecraftToken, cancellationToken, retryTransient: true).ConfigureAwait(false);
 
-        if (response.StatusCode == HttpStatusCode.NotFound)
+        if (statusCode == HttpStatusCode.NotFound)
         {
             // 登录成功且已验证过所有权，但尚无档案（例如从未创建角色）；用许可证端点区分未购买与未创建档案。
             throw await DiagnoseMissingMinecraftProfileAsync(minecraftToken, cancellationToken).ConfigureAwait(false);
         }
 
-        if (!response.IsSuccessStatusCode)
+        if ((int)statusCode is < 200 or >= 300)
         {
             throw new MicrosoftAuthenticationException(
-                $"获取 Minecraft 档案失败（HTTP {(int)response.StatusCode}）。");
+                $"获取 Minecraft 档案失败（HTTP {(int)statusCode}）。", string.Empty)
+            {
+                IsTransient = IsTransientXboxStatus(statusCode),
+            };
         }
 
         MinecraftProfilePayload? profile = TryDeserialize<MinecraftProfilePayload>(body);
@@ -1261,6 +1329,11 @@ public class MinecraftTokenHandle
     /// <summary>只把刷新后的凭据写回仍存在的账号；账号已删除时返回 false，不会复活账号。</summary>
     public bool UpdateMicrosoftAccount(MicrosoftAccount account) => _store.UpdateMicrosoftAccount(account);
 
+    public bool UpdateMicrosoftAccountIfRefreshTokenMatches(string uuid, string? expectedRefreshToken, MicrosoftAccount account)
+        => _store.UpdateMicrosoftAccountIfRefreshTokenMatches(uuid, expectedRefreshToken, account);
+
+    public bool UpdateMicrosoftUsername(string uuid, string newUsername) => _store.UpdateMicrosoftUsername(uuid, newUsername);
+
     public void SaveAuthlibCredential(AuthlibCredential credential) => _store.SaveAuthlibCredential(credential);
 
     public IReadOnlyList<AuthlibCredential> LoadAuthlibCredentials() => _store.LoadAuthlibCredentials();
@@ -1421,8 +1494,15 @@ public class MinecraftTokenHandle
             retryAfter = retryDate - DateTimeOffset.UtcNow;
         }
 
-        TimeSpan delay = retryAfter is { } requested && requested > TimeSpan.Zero ? requested : fallback;
-        return delay > XboxTransientRetryMaxDelay ? XboxTransientRetryMaxDelay : delay;
+        // 服务端显式给出 Retry-After 时尊重它（上限放宽到 30s，避免 429 要求 30s 却只等 3s 连续撞限流）；
+        // 普通指数退避仍沿用短上限。
+        if (retryAfter is { } requested && requested > TimeSpan.Zero)
+        {
+            TimeSpan serverDelayCap = TimeSpan.FromSeconds(30);
+            return requested > serverDelayCap ? serverDelayCap : requested;
+        }
+
+        return fallback > XboxTransientRetryMaxDelay ? XboxTransientRetryMaxDelay : fallback;
     }
 
     private static T Deserialize<T>(string body) where T : class, new()
@@ -1450,7 +1530,7 @@ public class MinecraftTokenHandle
     // 统一脱敏：把可能混入响应/异常文本里的令牌字段与 Bearer 凭据替换为占位符，
     // 避免随 Exception.ToString() 写入 %TEMP% 明文日志。
     private static readonly Regex SensitiveValueRegex = new(
-        @"(?<prefix>""?(?:access_token|refresh_token|id_token|device_code|code_verifier|token)""?\s*[:=]\s*|Bearer\s+)(?<value>""[^""]*""|[^\s,;&]+)",
+        @"(?<prefix>(?<![A-Za-z0-9_])""?(?:access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?token|client[_-]?secret|device[_-]?code|code[_-]?verifier|password|authorization|token)""?\s*[""']?\s*[:=]\s*[""']?|Bearer\s+)(?<value>""[^""]*""|[^\s,;&]+)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static string RedactSecrets(string? value)
@@ -1525,7 +1605,22 @@ public sealed class DeviceCodeInfo
     public TimeSpan ExpiresIn { get; init; }
     public int PollIntervalSeconds { get; init; }
 
-    public string VerificationUriFull => VerificationUri + "?user_code=" + Uri.EscapeDataString(UserCode);
+    public string VerificationUriFull
+    {
+        get
+        {
+            if (!Uri.TryCreate(VerificationUri, UriKind.Absolute, out Uri? uri))
+            {
+                string separator = VerificationUri.Contains('?') ? "&" : "?";
+                return VerificationUri + separator + "user_code=" + Uri.EscapeDataString(UserCode);
+            }
+
+            var builder = new UriBuilder(uri);
+            string existingQuery = string.IsNullOrEmpty(uri.Query) ? string.Empty : uri.Query.TrimStart('?') + "&";
+            builder.Query = existingQuery + "user_code=" + Uri.EscapeDataString(UserCode);
+            return builder.Uri.AbsoluteUri;
+        }
+    }
 }
 
 public sealed class MicrosoftAccount

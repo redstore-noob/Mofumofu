@@ -942,7 +942,7 @@ public sealed class MicrosoftLaunchAccount : IMinecraftAccount
 
     public string Kind => "microsoft";
     public string UserType => "msa";
-    public bool IsExpired => ExpiresAt != default && DateTimeOffset.UtcNow > ExpiresAt.AddMinutes(-5);
+    public bool IsExpired => ExpiresAt == default || DateTimeOffset.UtcNow > ExpiresAt.AddMinutes(-5);
 
     public static MicrosoftLaunchAccount From(MicrosoftAccount account)
     {

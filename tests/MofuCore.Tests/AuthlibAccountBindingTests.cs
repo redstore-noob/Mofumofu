@@ -93,7 +93,7 @@ public sealed class AuthlibAccountBindingTests : IDisposable
         Assert.Equal("secret", body["password"].GetString());
         Assert.Equal("login-client", body["clientToken"].GetString());
         Assert.True(body["requestUser"].GetBoolean());
-        Assert.Equal("MinecraftLauncher", body["agent"].GetProperty("name").GetString());
+        Assert.Equal("Minecraft", body["agent"].GetProperty("name").GetString());
         Assert.Equal(1, body["agent"].GetProperty("version").GetInt32());
     }
 
@@ -144,8 +144,8 @@ public sealed class AuthlibAccountBindingTests : IDisposable
         Assert.Equal("stored-client", refresh["clientToken"].GetString());
         Assert.Equal("old-access", refresh["accessToken"].GetString());
         Assert.True(refresh["requestUser"].GetBoolean());
-        Assert.Equal(UuidCompact, refresh["selectedProfile"].GetProperty("id").GetString());
-        Assert.Equal("Alex", refresh["selectedProfile"].GetProperty("name").GetString());
+        // Yggdrasil 规范：已绑定角色的普通 refresh 不携带 selectedProfile（否则会被视为重新选角/换绑）
+        Assert.False(refresh.ContainsKey("selectedProfile"));
     }
 
     [Theory]
