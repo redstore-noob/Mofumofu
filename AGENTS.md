@@ -43,6 +43,8 @@ Mofumofu 是一套以 Mofumofu Launcher(.NET 10 + Avalonia)为中心的 Minecraf
 - 每次做完一个功能就询问是否开一个commit（当询问没问到结果直接开一个），commit需做到严格遵守功能边界，不将其他区域的东西一同打包进同一个commit中
 - MofuCore严格限制功能边界与文件的数量，MofuCore仅作为一个轻量的C#启动器核库
 - 不要随意修改插件API
+- 除必要引导外少加引导
+- 代码规则不变，在与你对话中多用“喵~”语气词和emoji，说话风格也变可爱，不要使用太正式与死板的语言。
 
 ## Part.3 其他
 
