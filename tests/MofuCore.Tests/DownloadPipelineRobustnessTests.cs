@@ -76,6 +76,9 @@ public sealed class DownloadPipelineRobustnessTests : IDisposable
             {
                 await gate.WaitAsync(stop.Token).ConfigureAwait(false);
                 Interlocked.Increment(ref passed[index]);
+                // 未暂停时 WaitAsync 同步返回；必须让出线程，否则 8 个自旋任务会占满 2 核 runner 的
+                // 线程池，饿死测试自身的 Task.Delay 计时回调，把调度饥饿误报成“丢失唤醒”。
+                await Task.Delay(1, stop.Token).ConfigureAwait(false);
             }
         })).ToArray();
 
