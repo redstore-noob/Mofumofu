@@ -94,9 +94,10 @@ public class LibraryResolver
         List<LibraryDownloadPlan> plans = [];
         if (libraries is null) return plans;
 
+        string osName = MofuCore.Launch.MinecraftRuleEvaluator.OperatingSystemName;
         foreach (MinecraftLibrary library in libraries)
         {
-            if (!MinecraftRuleEvaluator.IsAllowed(library.Rules, features)) continue;
+            if (!MofuCore.Launch.MinecraftRuleEvaluator.IsAllowed(library.Rules, features)) continue;
 
             bool planned = false;
             if (library.Downloads is not null)
@@ -109,7 +110,7 @@ public class LibraryResolver
                 }
 
                 if (library.Downloads.Classifiers is not null && library.Natives is not null &&
-                    library.Natives.TryGetValue(MinecraftRuleEvaluator.OsName, out string? rawClassifier) &&
+                    library.Natives.TryGetValue(osName, out string? rawClassifier) &&
                     library.Downloads.Classifiers.TryGetValue(ExpandArchPlaceholder(rawClassifier), out MinecraftDownloadInfo? native) &&
                     !string.IsNullOrWhiteSpace(native.Path))
                 {
@@ -123,7 +124,7 @@ public class LibraryResolver
             if (planned) continue;
 
             if (library.Natives is not null &&
-                library.Natives.TryGetValue(MinecraftRuleEvaluator.OsName, out string? classifier))
+                library.Natives.TryGetValue(osName, out string? classifier))
             {
                 string nativeRelative = CreateNativeMavenPath(library.Name, ExpandArchPlaceholder(classifier));
                 if (nativeRelative.Length > 0)

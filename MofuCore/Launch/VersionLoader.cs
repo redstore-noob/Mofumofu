@@ -445,6 +445,26 @@ public static class MinecraftRuleEvaluator
         => IsAllowed(item, features, Environment.OSVersion.Version.ToString());
 
     /// <summary>
+    /// 强类型库规则的统一入口：下载计划、安装自检与启动 classpath 必须走同一套规则语义，
+    /// 避免架构别名（amd64/x86_64）、os.version 正则与 features 缺键行为分裂。
+    /// </summary>
+    public static bool IsAllowed(
+        IReadOnlyList<MofuCore.Download.Minecraft.MinecraftRule>? rules,
+        IReadOnlyDictionary<string, bool> features)
+    {
+        if (rules is null || rules.Count == 0) return true;
+
+        JsonElement element = System.Text.Json.JsonSerializer.SerializeToElement(
+            new { rules = rules }, TypedRuleSerializerOptions);
+        return IsAllowed(element, features, Environment.OSVersion.Version.ToString());
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions TypedRuleSerializerOptions = new()
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    /// <summary>
     /// 测试接缝：允许传入自定义的系统版本号（默认是 <see cref="Environment.OSVersion"/> 的数字版本）。
     /// </summary>
     internal static bool IsAllowed(JsonElement item, IReadOnlyDictionary<string, bool> features, string? osVersion)

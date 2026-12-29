@@ -24,6 +24,29 @@ public class JavaPathSearch
 
     public static string JavaExecutableName => OperatingSystem.IsWindows() ? "java.exe" : "java";
 
+    private static StringComparer PathComparer => OperatingSystem.IsWindows()
+        ? StringComparer.OrdinalIgnoreCase
+        : StringComparer.Ordinal;
+
+    /// <summary>Unix 下必须带至少一个可执行位才算可作 Java 运行；权限查询失败时交由 Process.Start 判定。</summary>
+    internal static bool IsExecutableOnPlatform(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return false;
+        if (OperatingSystem.IsWindows()) return true;
+
+        try
+        {
+            UnixFileMode mode = File.GetUnixFileMode(path);
+            const UnixFileMode executeBits =
+                UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+            return (mode & executeBits) != 0;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return true;
+        }
+    }
+
     public static async Task<JavaRuntime?> DetectAsync(string javaExecutable, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(javaExecutable))
@@ -106,7 +129,7 @@ public class JavaPathSearch
         }
 
         List<ProbedCandidate> probed = [];
-        HashSet<string> visitedPaths = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> visitedPaths = new(PathComparer);
         for (int index = 0; index < candidates.Count; index++)
         {
             JavaCandidate candidate = candidates[index];
@@ -168,7 +191,7 @@ public class JavaPathSearch
         CancellationToken cancellationToken = default)
     {
         IReadOnlyList<JavaCandidate> candidates = BuildCandidates(configuredPath, runtimeDirectory);
-        HashSet<string> visitedPaths = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> visitedPaths = new(PathComparer);
         string? preferredExact = null;
 
         foreach (JavaCandidate candidate in candidates)
@@ -201,7 +224,7 @@ public class JavaPathSearch
     {
         IReadOnlyList<JavaCandidate> candidates = BuildCandidates(null, runtimeDirectory);
         List<JavaRuntime> result = [];
-        HashSet<string> visitedPaths = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> visitedPaths = new(PathComparer);
         using SemaphoreSlim gate = new(4, 4);
 
         List<Task<JavaRuntime?>> tasks = [];
@@ -387,6 +410,19 @@ public class JavaPathSearch
 
         foreach (string subdirectory in subdirectories)
         {
+            // 不跟随符号链接目录：Linux 的 /usr/lib/jvm、~/.sdkman 等常见 JDK 链接会指向父目录或相互链接。
+            try
+            {
+                if ((File.GetAttributes(subdirectory) & FileAttributes.ReparsePoint) != 0)
+                {
+                    continue;
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
             WalkForJava(subdirectory, result, depth + 1);
         }
     }
@@ -607,10 +643,15 @@ public class JavaPathSearch
             if (Directory.Exists(expanded))
             {
                 string insideDirectory = Path.Combine(expanded, "bin", JavaExecutableName);
-                return File.Exists(insideDirectory) ? Path.GetFullPath(insideDirectory) : null;
+                if (!File.Exists(insideDirectory) && OperatingSystem.IsMacOS())
+                {
+                    insideDirectory = Path.Combine(expanded, "Contents", "Home", "bin", JavaExecutableName);
+                }
+
+                return IsExecutableOnPlatform(insideDirectory) ? Path.GetFullPath(insideDirectory) : null;
             }
 
-            return File.Exists(expanded) ? Path.GetFullPath(expanded) : null;
+            return IsExecutableOnPlatform(expanded) ? Path.GetFullPath(expanded) : null;
         }
         catch (Exception)
         {

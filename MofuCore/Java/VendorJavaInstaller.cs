@@ -248,6 +248,77 @@ public sealed class VendorJavaInstaller
         return candidates;
     }
 
+    /// <summary>只查询指定主版本的单个供应商候选（不像全量列表一次发 5 个版本请求）。</summary>
+    public static async Task<VendorJavaCandidate?> QueryCandidateAsync(
+        VendorJavaKind vendor,
+        int majorVersion,
+        CancellationToken cancellationToken = default)
+        => await QueryCandidateAsync(vendor, majorVersion, offline: false, cancellationToken).ConfigureAwait(false);
+
+    public static async Task<VendorJavaCandidate?> QueryCandidateAsync(
+        VendorJavaKind vendor,
+        int majorVersion,
+        bool offline,
+        CancellationToken cancellationToken)
+    {
+        if (vendor == VendorJavaKind.Oracle)
+            throw new InvalidOperationException(OracleChecksumUnavailableMessage);
+
+        OSPlatform currentOs = OperatingSystem.IsWindows()
+            ? OSPlatform.Windows
+            : OperatingSystem.IsMacOS() ? OSPlatform.OSX : OSPlatform.Linux;
+        if (!TryGetVendorPlatform(currentOs, RuntimeInformation.ProcessArchitecture, out var os, out var arch))
+            return null;
+
+        return vendor == VendorJavaKind.Zulu
+            ? await QueryZuluCandidateAsync(majorVersion, os, arch, offline, cancellationToken).ConfigureAwait(false)
+            : await QueryTemurinCandidateAsync(majorVersion, os, arch, offline, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 当 Mojang 官方 JRE 清单在当前平台/架构（典型如 Linux ARM64）没有对应运行时，或官方源不可达时，
+    /// 依次尝试 Zulu、Temurin 的带 SHA-256 校验 JDK 包安装所需主版本；全部失败返回 null（不抛非取消异常）。
+    /// </summary>
+    public static async Task<VendorJavaRuntime?> TryInstallWithVendorFallbackAsync(
+        int majorVersion,
+        string gameDirectory,
+        IProgress<VendorJavaProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (majorVersion <= 0 || string.IsNullOrWhiteSpace(gameDirectory)) return null;
+
+        VendorJavaKind[] vendors = [VendorJavaKind.Zulu, VendorJavaKind.Temurin];
+        VendorJavaInstaller installer = new(gameDirectory);
+        foreach (VendorJavaKind vendor in vendors)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                VendorJavaCandidate? candidate = await QueryCandidateAsync(
+                    vendor, majorVersion, offline: false, cancellationToken).ConfigureAwait(false);
+                if (candidate is null) continue;
+
+                VendorJavaRuntime runtime = await installer.InstallCandidateAsync(
+                    candidate, progress, cancellationToken).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(runtime.JavaExecutablePath) &&
+                    File.Exists(runtime.JavaExecutablePath))
+                {
+                    return runtime;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                // 换下一个供应商候选；最终仍由调用方给出原始解析错误与回退失败上下文。
+            }
+        }
+
+        return null;
+    }
+
     private static async Task<VendorJavaCandidate?> QueryZuluCandidateAsync(
         int majorVersion,
         string os,
@@ -643,7 +714,7 @@ public sealed class VendorJavaInstaller
         }
     }
 
-    private static async Task ExtractArchiveAsync(
+    internal static async Task ExtractArchiveAsync(
         string archivePath,
         string destinationDirectory,
         CancellationToken cancellationToken)
@@ -681,6 +752,7 @@ public sealed class VendorJavaInstaller
                     if (!string.IsNullOrEmpty(parent))
                         Directory.CreateDirectory(parent);
                     entry.ExtractToFile(destination, false);
+                    EnsureUnixExecutableMode(destination, entry.FullName, unchecked((int)((uint)entry.ExternalAttributes >> 16)));
                 }
             }, cancellationToken).ConfigureAwait(false);
         }
@@ -712,6 +784,7 @@ public sealed class VendorJavaInstaller
                     if (!string.IsNullOrEmpty(parent))
                         Directory.CreateDirectory(parent);
                     entry.ExtractToFile(destination, false);
+                    EnsureUnixExecutableMode(destination, entry.Name, (int)entry.Mode);
                 }
             }, cancellationToken).ConfigureAwait(false);
         }
@@ -722,6 +795,49 @@ public sealed class VendorJavaInstaller
 
         // 解压后兜底：确认所有产物仍在目标目录内
         AssertExtractedContained(root, rootPrefix, comparison);
+    }
+
+    /// <summary>
+    /// Unix 下保证 JDK 的 bin 工具（java / javac / jar 等）与 lib/jspawnhelper 具备可执行位。
+    /// ZIP 条目 ExtractToFile 不恢复 Unix 权限位；tar 中少数打包器也可能漏掉脚本 +x，这里统一兜底。
+    /// 普通配置文件（如 java.security）不会被加上可执行位。
+    /// </summary>
+    internal static void EnsureUnixExecutableMode(string destination, string entryRelativePath, int archiveUnixMode = 0)
+    {
+        if (OperatingSystem.IsWindows() || string.IsNullOrEmpty(destination) || !File.Exists(destination))
+            return;
+
+        string[] segments = entryRelativePath.Replace('\\', '/')
+            .Split('/', StringSplitOptions.RemoveEmptyEntries);
+        bool isBinTool = segments.Length >= 2 &&
+                         segments[^2].Equals("bin", StringComparison.Ordinal);
+        bool isJspawnHelper = segments.Length >= 1 &&
+                              segments[^1].Equals("jspawnhelper", StringComparison.Ordinal);
+        bool archiveExec = (archiveUnixMode & 0x49) != 0; // 八进制 0111
+        if (!isBinTool && !isJspawnHelper && !archiveExec)
+            return;
+
+        try
+        {
+            const UnixFileMode nonExecBits =
+                UnixFileMode.UserRead | UnixFileMode.UserWrite |
+                UnixFileMode.GroupRead | UnixFileMode.GroupWrite |
+                UnixFileMode.OtherRead | UnixFileMode.OtherWrite;
+            UnixFileMode current = File.GetUnixFileMode(destination);
+            UnixFileMode next = current & nonExecBits;
+            next |= UnixFileMode.UserRead | UnixFileMode.UserExecute;
+            if ((current & UnixFileMode.GroupRead) != 0 || archiveExec)
+                next |= UnixFileMode.GroupRead | UnixFileMode.GroupExecute;
+            if ((current & UnixFileMode.OtherRead) != 0 || archiveExec)
+                next |= UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
+
+            if (next != current)
+                File.SetUnixFileMode(destination, next);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            // 文件系统不支持 Unix 权限位（如 vfat 默认挂载已带执行位）时交由后续 java 启动探测判定
+        }
     }
 
     private static string ResolveArchiveEntryPath(
@@ -782,14 +898,25 @@ public sealed class VendorJavaInstaller
         return root is null ? null : Directory.GetParent(root)?.Parent?.FullName;
     }
 
-    private static string? FindJavaExecutable(string directory)
+    internal static string? FindJavaExecutable(string directory)
     {
-        var executableName = OperatingSystem.IsWindows() ? "java.exe" : "java";
+        var executableName = JavaPathSearch.JavaExecutableName;
+        // 优先根目录的 bin/java：JDK 8 同时存在 <jdk>/bin/java 与 <jdk>/jre/bin/java，
+        // 若先碰到 jre/bin/java，FindJdkRoot 会把 JDK 根错认成 jre/ 并丢掉顶层 bin 等目录。
+        string direct = Path.Combine(directory, "bin", executableName);
+        if (JavaPathSearch.IsExecutableOnPlatform(direct))
+            return Path.GetFullPath(direct);
+
+        string macHomeDirect = Path.Combine(directory, "Contents", "Home", "bin", executableName);
+        if (JavaPathSearch.IsExecutableOnPlatform(macHomeDirect))
+            return Path.GetFullPath(macHomeDirect);
+
         foreach (var candidate in Directory.EnumerateFiles(
                      directory, executableName, SearchOption.AllDirectories))
         {
             var parent = Directory.GetParent(candidate)?.Name;
-            if (string.Equals(parent, "bin", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(parent, "bin", StringComparison.Ordinal) &&
+                JavaPathSearch.IsExecutableOnPlatform(candidate))
                 return candidate;
         }
         return null;

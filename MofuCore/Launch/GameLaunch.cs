@@ -328,6 +328,41 @@ public class GameLaunch
                     $"自动下载 Java {required} 失败（可能是网络无法连接下载源）：{error.Message}。");
             }
 
+            // Mojang 官方运行时没有覆盖当前平台/架构（典型如 Linux ARM64）或官方源不可达时，
+            // 回退到带 SHA-256 校验的 Zulu / Temurin 厂商 JDK；安装结果同样必须满足版本上下限。
+            try
+            {
+                options.LogCallback?.Invoke(
+                    $"正在尝试从 Zulu / Temurin 获取兼容的 Java {required} 运行时…");
+                var vendorProgress = new Progress<VendorJavaProgress>(value =>
+                    options.LogCallback?.Invoke("下载 Java：" + value.Phase));
+                VendorJavaRuntime? vendorRuntime = await VendorJavaInstaller
+                    .TryInstallWithVendorFallbackAsync(required, minecraftDirectory, vendorProgress, cancellationToken)
+                    .ConfigureAwait(false);
+                if (vendorRuntime is { JavaExecutablePath.Length: > 0 })
+                {
+                    string vendorJava = vendorRuntime.JavaExecutablePath;
+                    int? vendorMajor = await JavaRuntimeLocator
+                        .TryGetJavaMajorVersionAsync(vendorJava, cancellationToken).ConfigureAwait(false);
+                    if (JavaCompatibility.IsCompatible(vendorMajor ?? required, required, maximumMajorVersion))
+                    {
+                        options.LogCallback?.Invoke($"Java {vendorMajor ?? required} 已安装：{vendorJava}");
+                        return vendorJava;
+                    }
+
+                    options.LogCallback?.Invoke(
+                        $"厂商 JDK 版本（Java {vendorMajor?.ToString() ?? "?"}）不满足该版本上限（{JavaRuntimeLocator.DescribeRequirement(required, maximumMajorVersion)}）。");
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception vendorError)
+            {
+                options.LogCallback?.Invoke($"厂商 JDK 自动下载也失败：{vendorError.Message}");
+            }
+
             // 保留本机探测的详细错误（已列出检测到的 Java 版本与处理建议）。
             options.LogCallback?.Invoke(locatorError.Message);
             throw;
@@ -2130,7 +2165,10 @@ public sealed class JavaRuntimeLocator
         bool hasBounds = requiredMajorVersion is not null || maximumMajorVersion is not null;
         List<(string Path, bool Preferred)> candidates = BuildCandidates(configuredPath, runtimeDirectory);
         List<(string Path, int MajorVersion, int Index, bool Preferred)> probed = [];
-        HashSet<string> visitedPaths = new(StringComparer.OrdinalIgnoreCase);
+        StringComparer pathComparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        HashSet<string> visitedPaths = new(pathComparer);
 
         for (int index = 0; index < candidates.Count; index++)
         {
@@ -2141,13 +2179,13 @@ public sealed class JavaRuntimeLocator
                 continue;
             }
 
-            string expanded = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
-            if (expanded.Length == 0 || !visitedPaths.Add(expanded) || !File.Exists(expanded))
+            string? resolved = ResolveJavaCandidatePath(path);
+            if (resolved is null || !visitedPaths.Add(resolved))
             {
                 continue;
             }
 
-            string fullPath = Path.GetFullPath(expanded);
+            string fullPath = resolved;
             if (!hasBounds)
             {
                 return fullPath;
@@ -2160,10 +2198,11 @@ public sealed class JavaRuntimeLocator
             }
         }
 
+        string javaName = JavaPathSearch.JavaExecutableName;
         if (!hasBounds)
         {
             throw new MinecraftLaunchException(
-                "未找到可用的 Java 运行时。请打开启动器「设置 → Java 运行时」，点「自动检索」扫描本机，或「添加」选择 java.exe。" +
+                "未找到可用的 Java 运行时。请打开启动器「设置 → Java 运行时」，点「自动检索」扫描本机，或「添加」选择 " + javaName + "。" +
                 "（高级：也可配置 JAVA_HOME / MOFUCORE_JAVA 环境变量）");
         }
 
@@ -2182,7 +2221,7 @@ public sealed class JavaRuntimeLocator
         {
             throw new MinecraftLaunchException(
                 $"启动该版本需要兼容的 Java 运行时（{requirement}），但本机没有检测到任何 Java。" +
-                "请打开启动器「设置 → Java 运行时」，点「自动检索」或「添加」选择 java.exe；" +
+                $"请打开启动器「设置 → Java 运行时」，点「自动检索」或「添加」选择 {javaName}；" +
                 "保持联网时启动器也会在启动前自动下载所需运行时。（高级：也可配置 JAVA_HOME / MOFUCORE_JAVA）");
         }
 
@@ -2353,7 +2392,51 @@ public sealed class JavaRuntimeLocator
             }
         }
 
+        // 复用 JavaPathSearch 的补充来源：设置页登记的 javaPath 列表、MOFUMOFU_JAVA、JDK_HOME、
+        // Linux 的 /usr/lib/jvm、~/.jdks、~/.sdkman 等常见目录（原先启动侧只查 JAVA_HOME 与 PATH，
+        // 出现“设置页能扫到，启动时找不到”的割裂）。
+        candidates.AddRange(JavaPathSearch.CollectCandidates(configuredPath, runtimeDirectory)
+            .Select(candidate => (candidate, false)));
+
         return candidates;
+    }
+
+    private static string? ResolveJavaCandidatePath(string rawPath)
+    {
+        string expanded = Environment.ExpandEnvironmentVariables(rawPath.Trim().Trim('"'));
+        if (!OperatingSystem.IsWindows())
+        {
+            if (expanded == "~" || expanded.StartsWith("~/", StringComparison.Ordinal))
+            {
+                string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                if (home.Length > 0) expanded = home + expanded[1..];
+            }
+
+            expanded = Regex.Replace(expanded, @"\$(?:\{(?<b>\w+)\}|(?<p>\w+))", match =>
+                Environment.GetEnvironmentVariable(match.Groups["b"].Success
+                    ? match.Groups["b"].Value
+                    : match.Groups["p"].Value) ?? string.Empty);
+        }
+
+        if (expanded.Length == 0 || expanded.IndexOf('\0') >= 0) return null;
+        try
+        {
+            if (Directory.Exists(expanded))
+            {
+                string inBin = Path.Combine(expanded, "bin", JavaPathSearch.JavaExecutableName);
+                if (JavaPathSearch.IsExecutableOnPlatform(inBin)) return Path.GetFullPath(inBin);
+
+                string macHome = Path.Combine(expanded, "Contents", "Home", "bin", JavaPathSearch.JavaExecutableName);
+                if (JavaPathSearch.IsExecutableOnPlatform(macHome)) return Path.GetFullPath(macHome);
+                return null;
+            }
+
+            return JavaPathSearch.IsExecutableOnPlatform(expanded) ? Path.GetFullPath(expanded) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
     }
 }
 

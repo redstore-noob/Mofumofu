@@ -1838,19 +1838,70 @@ private const string LoaderTemporarySuffix = ".mofu-download";
 
         Report(progress, 58, "准备 Java", $"未找到 Java {requiredMajor}，正在自动下载…");
         await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
-        InstalledJavaRuntime? installed = await JavaDownload.InstallForMajorVersionAsync(
-            requiredMajor, gameDirectory, null, cancellationToken).ConfigureAwait(false);
-        if (installed is null && requiredMajor != 21)
+        string? lastDownloadError = null;
+        InstalledJavaRuntime? installed = null;
+        try
         {
             installed = await JavaDownload.InstallForMajorVersionAsync(
-                21, gameDirectory, null, cancellationToken).ConfigureAwait(false);
+                requiredMajor, gameDirectory, null, cancellationToken).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception e)
+        {
+            lastDownloadError = e.Message;
+        }
+
+        if ((installed is null || string.IsNullOrWhiteSpace(installed.JavaExecutablePath)))
+        {
+            // Mojang 官方运行时未覆盖当前平台（如 Linux ARM64）或官方源不可达时，优先安装所需主版本的厂商 JDK。
+            VendorJavaRuntime? vendor = await VendorJavaInstaller.TryInstallWithVendorFallbackAsync(
+                requiredMajor, gameDirectory, null, cancellationToken).ConfigureAwait(false);
+            if (vendor is not null && !string.IsNullOrWhiteSpace(vendor.JavaExecutablePath))
+            {
+                return vendor.JavaExecutablePath;
+            }
+        }
+
+        if (installed is null || string.IsNullOrWhiteSpace(installed.JavaExecutablePath))
+        {
+            if (requiredMajor != 21)
+            {
+                try
+                {
+                    installed = await JavaDownload.InstallForMajorVersionAsync(
+                        21, gameDirectory, null, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception e)
+                {
+                    lastDownloadError = e.Message;
+                }
+
+                if ((installed is null || string.IsNullOrWhiteSpace(installed.JavaExecutablePath)))
+                {
+                    VendorJavaRuntime? vendor21 = await VendorJavaInstaller.TryInstallWithVendorFallbackAsync(
+                        21, gameDirectory, null, cancellationToken).ConfigureAwait(false);
+                    if (vendor21 is not null && !string.IsNullOrWhiteSpace(vendor21.JavaExecutablePath))
+                    {
+                        return vendor21.JavaExecutablePath;
+                    }
+                }
+            }
+        }
+
         await WaitForPauseAsync(pauseGate, cancellationToken).ConfigureAwait(false);
 
         if (installed is null || string.IsNullOrWhiteSpace(installed.JavaExecutablePath))
         {
+            string detail = string.IsNullOrWhiteSpace(lastDownloadError) ? string.Empty : $"（{lastDownloadError}）";
             throw new InvalidOperationException(
-                $"{ModLoaderInstaller.DisplayName(kind)} 安装器需要 Java，但本机没有可用的运行时，自动下载也失败了。");
+                $"{ModLoaderInstaller.DisplayName(kind)} 安装器需要 Java，但本机没有可用的运行时，自动下载也失败了{detail}。");
         }
 
         return installed.JavaExecutablePath;

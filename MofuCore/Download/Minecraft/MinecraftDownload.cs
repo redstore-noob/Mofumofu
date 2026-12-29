@@ -842,13 +842,17 @@ public sealed class MinecraftVersionJson
     [JsonPropertyName("clientVersion")] public string? ClientVersion { get; set; }
 }
 
+/// <summary>
+/// 下载侧兼容门面：规则评估统一委托给 <see cref="MofuCore.Launch.MinecraftRuleEvaluator"/>。
+/// 历史上下载侧另写了一份规则比较，导致 amd64 别名、os.version 正则、features=false 缺键在
+/// 下载/自检与启动时判定不同（下载漏库、启动报缺依赖）。这里只保留单点实现。
+/// </summary>
 public static class MinecraftRuleEvaluator
 {
-    public static Dictionary<string, bool> DefaultFeatures() => new() { ["has_custom_resolution"] = true };
+    public static Dictionary<string, bool> DefaultFeatures() =>
+        MofuCore.Launch.MinecraftRuleEvaluator.CreateDefaultFeatures(true);
 
-    public static string OsName =>
-        OperatingSystem.IsWindows() ? "windows" :
-        OperatingSystem.IsMacOS() ? "osx" : "linux";
+    public static string OsName => MofuCore.Launch.MinecraftRuleEvaluator.OperatingSystemName;
 
     public static string OsVersionDescription()
     {
@@ -859,75 +863,8 @@ public static class MinecraftRuleEvaluator
         return Environment.OSVersion.VersionString;
     }
 
-    public static bool IsAllowed(IReadOnlyList<MinecraftRule>? rules, IReadOnlyDictionary<string, bool> features)
-    {
-        if (rules is null || rules.Count == 0) return true;
-
-        bool allowed = false;
-        foreach (MinecraftRule rule in rules)
-        {
-            if (rule.Features is not null)
-            {
-                bool match = true;
-                foreach ((string key, bool value) in rule.Features)
-                {
-                    if (!features.TryGetValue(key, out bool actual) || actual != value)
-                    {
-                        match = false;
-                        break;
-                    }
-                }
-                if (!match) continue;
-            }
-
-            if (rule.Os is not null)
-            {
-                if (!string.IsNullOrEmpty(rule.Os.Name) && !string.Equals(rule.Os.Name, OsName, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-                if (!string.IsNullOrEmpty(rule.Os.Arch))
-                {
-                    string wanted = rule.Os.Arch.Trim().ToLowerInvariant();
-                    string actual = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture switch
-                    {
-                        System.Runtime.InteropServices.Architecture.X86 => "x86",
-                        System.Runtime.InteropServices.Architecture.X64 => "x86_64",
-                        System.Runtime.InteropServices.Architecture.Arm => "arm",
-                        System.Runtime.InteropServices.Architecture.Arm64 => "aarch64",
-                        _ => System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant(),
-                    };
-                    if (!string.Equals(wanted, actual, StringComparison.Ordinal) &&
-                        !(wanted == "x64" && actual == "x86_64") &&
-                        !(wanted == "arm64" && actual == "aarch64"))
-                    {
-                        continue;
-                    }
-                }
-                if (!string.IsNullOrEmpty(rule.Os.Version))
-                {
-                    try
-                    {
-                        if (!System.Text.RegularExpressions.Regex.IsMatch(OsVersionDescription(), rule.Os.Version)) continue;
-                    }
-                    catch (ArgumentException)
-                    {
-                        continue;
-                    }
-                }
-            }
-
-            if (rule.Action == "allow")
-            {
-                allowed = true;
-            }
-            else if (rule.Action == "disallow")
-            {
-                allowed = false;
-            }
-        }
-        return allowed;
-    }
+    public static bool IsAllowed(IReadOnlyList<MinecraftRule>? rules, IReadOnlyDictionary<string, bool> features) =>
+        MofuCore.Launch.MinecraftRuleEvaluator.IsAllowed(rules, features);
 }
 
 public sealed record MinecraftInstallProgress(

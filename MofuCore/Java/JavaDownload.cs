@@ -33,7 +33,8 @@ public class JavaDownload
     private static DateTimeOffset __cachedAt;
 
     private static readonly object InstallGatesLock = new();
-    private static readonly Dictionary<string, SemaphoreSlim> InstallGates = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, SemaphoreSlim> InstallGates =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     public static string PlatformKey
     {
