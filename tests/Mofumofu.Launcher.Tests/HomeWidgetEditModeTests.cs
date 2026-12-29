@@ -175,7 +175,9 @@ public sealed class HomeWidgetEditModeTests
                 editButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 PumpJobs();
                 Assert.True(view.IsEditMode);
-                Assert.Equal(L.T("Home.Edit.Done", "完成"), view.FindControl<TextBlock>("WidgetEditButtonText")!.Text);
+                var editIcon = Assert.IsType<NekoUI.Controls.IconParkIcon>(editButton.Content);
+                Assert.Equal("IconCreator", editIcon.Kind);
+                Assert.Equal(L.T("Home.Edit.Done", "完成"), ToolTip.GetTip(editButton)?.ToString());
 
                 Grid clock = findHost("clock");
                 Point start = FindNonInteractivePointOnHost(clock, window, view);

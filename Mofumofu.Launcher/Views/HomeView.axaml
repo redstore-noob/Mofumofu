@@ -150,19 +150,14 @@
             </Border>
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                 <Button x:Name="WidgetEditButton" Classes="edit-toggle"
-                        Height="44" MinHeight="44" Padding="14,0"
-                        CornerRadius="{DynamicResource ShapeButton}"
+                        Width="44" Height="44" MinWidth="44" MinHeight="44" Padding="0"
+                        CornerRadius="{DynamicResource ShapeIconButton}"
                         VerticalAlignment="Center"
                         HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                        ToolTip.Tip="{DynamicResource L.Home.Edit.Enter}"
                         Click="OnWidgetEditClick">
-                    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                        <neko:IconParkIcon Kind="IconCreator" Width="15" Height="15"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        <TextBlock x:Name="WidgetEditButtonText" Text="{DynamicResource L.Home.Edit.Enter}"
-                                   FontSize="12.5" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource NekoTextBrush}"
-                                   VerticalAlignment="Center" />
-                    </StackPanel>
+                    <neko:IconParkIcon Kind="IconCreator" Width="18" Height="18"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Button>
                 <Button x:Name="WidgetLibraryButton"
                         IsVisible="False"

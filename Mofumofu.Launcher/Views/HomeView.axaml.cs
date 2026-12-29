@@ -1356,9 +1356,9 @@ public partial class HomeView : UserControl, IRetainedPage
     {
         WidgetEditButton.Classes.Set("active", _editMode);
         if (WidgetLibraryButton is not null) WidgetLibraryButton.IsVisible = _editMode;
-        WidgetEditButtonText.Text = _editMode
+        ToolTip.SetTip(WidgetEditButton, _editMode
             ? L.T("Home.Edit.Done", "完成")
-            : L.T("Home.Edit.Enter", "编辑");
+            : L.T("Home.Edit.Enter", "编辑"));
         WidgetBoard.ContextMenu = BuildDesktopMenu();
 
         foreach (var widget in _widgets)
