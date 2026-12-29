@@ -623,16 +623,5 @@ internal sealed class SkinPreviewCard : Grid
     }
 
     private static void Log(string message)
-    {
-        try
-        {
-            File.AppendAllText(
-                System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mofu-home-skin.log"),
-                $"{DateTime.Now:O} {message}{Environment.NewLine}");
-        }
-        catch
-        {
-            // 诊断日志失败不影响组件显示。
-        }
-    }
+        => MofuCore.Log.LogWrite.Write("INFO", "[HomeSkin] " + message);
 }

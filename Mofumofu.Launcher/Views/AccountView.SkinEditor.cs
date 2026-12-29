@@ -19,6 +19,14 @@ public partial class AccountView
 {
     private async void OnEditSkinClick(object? sender, RoutedEventArgs e)
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            // 皮肤编辑器使用 Win32 HWND + WebView2；在 Linux/macOS 不打开空白覆盖层、不调用 user32.dll。
+            Shell.Toast(L.T("Account.Skin.EditorPlatformUnsupported",
+                "内置 3D 皮肤编辑器当前仅支持 Windows；可使用「本地皮肤」更换本机预览，或直接上传到官方皮肤库。"));
+            return;
+        }
+
         var row = SelectedRow;
         if (row is null) return;
 

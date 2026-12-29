@@ -108,6 +108,14 @@ public sealed class WebRegionHost : IDisposable
 
     public async System.Threading.Tasks.Task AttachAsync()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            // 本宿主基于 Win32 HWND + WebView2；在非 Windows 直接失败返回，绝不进入 CreateWindowEx P/Invoke。
+            Log("WebRegionHost is only supported on Windows.");
+            _attached = false;
+            return;
+        }
+
         if (_attached) return;
         _attached = true;
 
@@ -396,14 +404,5 @@ public sealed class WebRegionHost : IDisposable
     private static extern nint GetModuleHandle(string? moduleName);
 
     private static void Log(string message)
-    {
-        try
-        {
-            File.AppendAllText(Path.Combine(Path.GetTempPath(), "mofu-webview.log"),
-                $"{DateTime.Now:O} [region] {message}{Environment.NewLine}");
-        }
-        catch
-        {
-        }
-    }
+        => MofuCore.Log.LogWrite.Write("INFO", "[WebRegion] " + message);
 }

@@ -10,7 +10,7 @@ public class LogWrite
 
     private static readonly object __writeLock = new();
     private static readonly string __fileName = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss-fff") + ".txt";
-    private static string __dataRoot = AppContext.BaseDirectory;
+    private static string __dataRoot = YamlRead.DataRoot;
 
     // 日志写入前统一脱敏：只编译一次，避免逐条重编译；设 MatchTimeout 防病态回溯卡死写日志
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(200);

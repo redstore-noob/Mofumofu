@@ -545,13 +545,14 @@ public sealed class LocalSettings
     /// <summary>性能探针模式下不写盘：避免测量进程改动真实用户配置。</summary>
     internal static bool SuppressPersistence { get; set; }
 
-    public static void Save()
+    /// <summary>保存设置到磁盘；返回是否真正写入成功（调用方可据此避免假装保存成功）。</summary>
+    public static bool Save()
     {
-        if (SuppressPersistence) return;
+        if (SuppressPersistence) return true;
 
         lock (Gate)
         {
-            SaveCore();
+            return SaveCore();
         }
     }
 
@@ -573,7 +574,7 @@ public sealed class LocalSettings
         lock (Gate) mutate(Current.PluginStates);
     }
 
-    private static void SaveCore()
+    private static bool SaveCore()
     {
         ApplyApplicationProxy(Current);
         // 先写临时文件再原子替换，避免写一半把原文件损坏。
@@ -583,10 +584,12 @@ public sealed class LocalSettings
             Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
             File.WriteAllText(temp, Serializer.Serialize(Current));
             File.Move(temp, SettingsPath, overwrite: true);
+            return true;
         }
         catch (Exception ex)
         {
             LogWrite.Write("ERROR", "[LocalSettings] 设置保存失败：" + ex.Message);
+            return false;
         }
         finally
         {

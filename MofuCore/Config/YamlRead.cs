@@ -67,22 +67,118 @@ public class YamlRead
         .IgnoreUnmatchedProperties()
         .Build();
 
-    private static string __dataRoot = AppContext.BaseDirectory;
+    private static string __dataRoot = ResolveDefaultDataRoot();
 
     public static string DataRoot
     {
         get => __dataRoot;
         set
         {
-            if (string.IsNullOrWhiteSpace(value) || string.Equals(value, __dataRoot, StringComparison.OrdinalIgnoreCase))
+            StringComparison pathComparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+            if (string.IsNullOrWhiteSpace(value) || string.Equals(value, __dataRoot, pathComparison))
             {
                 return;
             }
 
             lock (__syncRoot)
             {
-                __dataRoot = value.Trim();
+                string previous = __dataRoot;
+                __dataRoot = Path.GetFullPath(value.Trim());
                 __stores.Clear();
+                // 默认日志目录跟随数据根，避免日志也写进只读的程序安装目录（Solo 绑定目录时同样跟随）。
+                if (string.Equals(MofuCore.Log.LogWrite.DataRoot, previous, pathComparison))
+                {
+                    MofuCore.Log.LogWrite.DataRoot = __dataRoot;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 默认数据根：Windows 保持程序目录便携习惯；macOS 进 Application Support（.app 内不可写）；
+    /// Linux 在程序目录可写时保持便携原位，系统包安装到只读 /usr/lib 等目录时自动落到 XDG 用户数据目录。
+    /// 可通过环境变量 MOFUMOFU_DATA_ROOT 显式指定；solo.json 绑定安装优先保留在原目录。
+    /// </summary>
+    public static string ResolveDefaultDataRoot() => ResolveDefaultDataRoot(
+        AppContext.BaseDirectory,
+        OperatingSystem.IsWindows(),
+        OperatingSystem.IsMacOS(),
+        OperatingSystem.IsLinux(),
+        Environment.GetEnvironmentVariable("MOFUMOFU_DATA_ROOT"),
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        CanWriteDirectoryProbe);
+
+    internal static string ResolveDefaultDataRoot(
+        string baseDirectory,
+        bool isWindows,
+        bool isMacOS,
+        bool isLinux,
+        string? envDataRoot,
+        string? localApplicationData,
+        string? roamingApplicationData,
+        Func<string, bool> canWriteDirectory)
+    {
+        if (!string.IsNullOrWhiteSpace(envDataRoot))
+        {
+            return Path.GetFullPath(envDataRoot.Trim());
+        }
+
+        string baseFull = Path.GetFullPath(baseDirectory);
+        if (File.Exists(Path.Combine(baseFull, "solo.json")))
+        {
+            return baseFull;
+        }
+
+        if (isMacOS)
+        {
+            return Path.Combine(roamingApplicationData ?? string.Empty, DataDirectoryName);
+        }
+
+        if (isLinux)
+        {
+            if (canWriteDirectory(baseFull))
+            {
+                return baseFull;
+            }
+
+            string dataHome = localApplicationData ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(dataHome))
+            {
+                string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                dataHome = string.IsNullOrWhiteSpace(profile)
+                    ? Path.GetTempPath()
+                    : Path.Combine(profile, ".local", "share");
+            }
+
+            return Path.Combine(dataHome, DataDirectoryName);
+        }
+
+        return baseFull;
+    }
+
+    private static bool CanWriteDirectoryProbe(string directory)
+    {
+        string? probe = null;
+        try
+        {
+            Directory.CreateDirectory(directory);
+            probe = Path.Combine(directory, ".mofu-write-probe-" + Guid.NewGuid().ToString("N") + ".tmp");
+            using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
+            File.Delete(probe);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            return false;
+        }
+        finally
+        {
+            if (probe is not null)
+            {
+                try { if (File.Exists(probe)) File.Delete(probe); } catch { }
             }
         }
     }

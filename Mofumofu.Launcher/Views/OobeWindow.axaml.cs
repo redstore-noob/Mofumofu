@@ -855,12 +855,20 @@ public partial class OobeWindow : NekoWindow
             string directory = (GameDirectoryBox.Text ?? string.Empty).Trim();
             if (directory.Length == 0) directory = YamlRead.GameDirectory;
             Directory.CreateDirectory(directory);
-            YamlRead.SaveGameDirectory(directory);
-
-            if (JavaCombo.SelectedItem is OobeJavaItem java)
+            if (!YamlRead.SaveGameDirectory(directory))
             {
-                YamlRead.SaveJava(java.JavaPath,
-                    $"Java {java.MajorVersion?.ToString() ?? "runtime"}");
+                ShowFinishSaveError(L.T("Oobe.Finish.GameDirSaveFailed", "游戏目录配置写入磁盘失败，请检查配置目录写入权限后重试。"));
+                return;
+            }
+
+            if (JavaCombo.SelectedItem is OobeJavaItem java && !string.IsNullOrWhiteSpace(java.JavaPath))
+            {
+                if (!YamlRead.SaveJava(java.JavaPath,
+                        $"Java {java.MajorVersion?.ToString() ?? "runtime"}"))
+                {
+                    ShowFinishSaveError(L.T("Oobe.Finish.JavaSaveFailed", "Java 配置写入磁盘失败，请检查配置目录写入权限后重试。"));
+                    return;
+                }
             }
 
             // 账号已由添加面板写进凭据存储并设为当前账号，这里只需要记下选择
@@ -870,21 +878,36 @@ public partial class OobeWindow : NekoWindow
             }
 
             LocalSettings.Current.OobeCompleted = true;
-            LocalSettings.Save();
+            if (!LocalSettings.Save())
+            {
+                LocalSettings.Current.OobeCompleted = false;
+                ShowFinishSaveError(L.T("Oobe.Finish.SettingsSaveFailed", "设置文件保存失败，请检查配置目录写入权限（可执行 ls -ld 配置目录）后重试。"));
+                return;
+            }
             Completed?.Invoke();
             Close();
         }
         catch (Exception error)
         {
-            FinishErrorText.Text = error.Message;
-            FinishErrorText.IsVisible = true;
+            ShowFinishSaveError(error.Message);
         }
+    }
+
+    private void ShowFinishSaveError(string message)
+    {
+        FinishErrorText.Text = message;
+        FinishErrorText.IsVisible = true;
     }
 
     private void OnSkipClick(object? sender, RoutedEventArgs e)
     {
         LocalSettings.Current.OobeCompleted = true;
-        LocalSettings.Save();
+        if (!LocalSettings.Save())
+        {
+            LocalSettings.Current.OobeCompleted = false;
+            ShowFinishSaveError(L.T("Oobe.Finish.SettingsSaveFailed", "设置文件保存失败，请检查配置目录写入权限后重试。"));
+            return;
+        }
         Completed?.Invoke();
         Close();
     }

@@ -385,16 +385,5 @@ public sealed class AddAccountPanel : UserControl
     }
 
     private static void SkinLog(string message, Exception? error = null)
-    {
-        try
-        {
-            File.AppendAllText(
-                Path.Combine(Path.GetTempPath(), "mofu-account-skin.log"),
-                $"{DateTime.Now:O} {message}{(error is null ? string.Empty : ": " + error)}{Environment.NewLine}");
-        }
-        catch
-        {
-            // 日志失败不影响功能
-        }
-    }
+        => MofuCore.Log.LogWrite.Write("WARN", message + (error is null ? string.Empty : ": " + error));
 }

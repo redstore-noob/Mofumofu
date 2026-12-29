@@ -157,17 +157,7 @@ public partial class LoginBrowserWindow : NekoUI.Controls.NekoWindow
     }
 
     private void Log(string message)
-    {
-        try
-        {
-            File.AppendAllText(Path.Combine(Path.GetTempPath(), "mofu-login-browser.log"),
-                $"{DateTime.Now:O} {message}{Environment.NewLine}");
-        }
-        catch
-        {
-            // 日志失败不影响登录流程
-        }
-    }
+        => MofuCore.Log.LogWrite.Write("INFO", "[LoginBrowser] " + message);
 
     private void Fail()
     {

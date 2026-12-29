@@ -47,7 +47,8 @@ internal static class SoloInstallation
             // 解析/校验成功后才应用绑定安装目录的全局配置副作用，保持与旧行为一致。
             YamlRead.DataRoot = root;
             YamlRead.SaveGameDirectory(Path.Combine(root, ".minecraft"));
-            string java = Path.Combine(root, ".minecraft", "runtime", "jre", "bin", "java.exe");
+            string java = Path.Combine(root, ".minecraft", "runtime", "jre", "bin",
+                OperatingSystem.IsWindows() ? "java.exe" : "java");
             if (File.Exists(java)) YamlRead.SaveJava(java, "bundled");
             IsSoloPack = true;
             Silent = silent;

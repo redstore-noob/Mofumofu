@@ -12,9 +12,9 @@ import sys
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-DEB_DEPENDS = ["libwebkit2gtk-4.1-0", "libayatana-appindicator3-1", "libgbm1", "libgtk-3-0", "openssl", "bubblewrap"]
-RPM_DEPENDS = ["webkit2gtk4.1", "libayatana-appindicator-gtk3", "mesa-libgbm", "gtk3", "openssl-libs", "bubblewrap"]
-ARCH_DEPENDS = ["webkit2gtk-4.1", "libayatana-appindicator", "mesa", "gtk3", "openssl", "bubblewrap"]
+DEB_DEPENDS = ["libayatana-appindicator3-1", "libgbm1", "libgtk-3-0", "openssl", "bubblewrap", "libsecret-tools", "xdg-utils"]
+RPM_DEPENDS = ["libayatana-appindicator-gtk3", "mesa-libgbm", "gtk3", "openssl-libs", "bubblewrap", "libsecret", "xdg-utils"]
+ARCH_DEPENDS = ["libayatana-appindicator", "mesa", "gtk3", "openssl", "bubblewrap", "libsecret", "xdg-utils"]
 # 版本字段会拼进包文件名：只允许各包格式实际用到的版本字符，彻底排除路径分隔符与 ".."。
 VERSION_FIELD = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+~_-]*$")
 REQUIRED_FILES = [

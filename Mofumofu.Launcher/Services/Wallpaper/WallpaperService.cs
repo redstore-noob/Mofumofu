@@ -20,17 +20,7 @@ public sealed class WallpaperService
     private static readonly System.Diagnostics.Stopwatch StartupClock = System.Diagnostics.Stopwatch.StartNew();
 
     internal static void WallpaperStartupLog(string message)
-    {
-        try
-        {
-            System.IO.File.AppendAllText(
-                System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mofu-wallpaper-startup.log"),
-                $"{StartupClock.ElapsedMilliseconds,6} ms [svc] {message}\n");
-        }
-        catch
-        {
-        }
-    }
+        => MofuCore.Log.LogWrite.Write("INFO", $"[WallpaperStartup] {StartupClock.ElapsedMilliseconds} ms {message}");
 
     private Window? _main;
     private Bitmap? _preloadedImage;

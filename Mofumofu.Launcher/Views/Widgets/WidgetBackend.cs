@@ -496,15 +496,5 @@ internal static class WidgetBackend
         InstanceIcons.ForLoader(loader, version, type);
 
     private static void Log(string message)
-    {
-        try
-        {
-            File.AppendAllText(
-                Path.Combine(Path.GetTempPath(), "mofu-widget-backend.log"),
-                $"{DateTime.Now:O} {message}{Environment.NewLine}");
-        }
-        catch
-        {
-        }
-    }
+        => MofuCore.Log.LogWrite.Write("WARN", "[WidgetBackend] " + message);
 }

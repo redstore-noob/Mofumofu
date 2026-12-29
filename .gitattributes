@@ -3,3 +3,8 @@
 *.golden text eol=lf
 Mofumofu.SeedMap/native/build.sh text eol=lf
 Mofumofu.SeedMap/native/build.cmd text eol=lf
+
+# Unix shell / desktop 入口 / gradlew 必须保持 LF，防止 Windows checkout 的 CRLF 破坏 shebang 与脚本语法
+*.sh text eol=lf
+*.desktop text eol=lf
+gradlew text eol=lf

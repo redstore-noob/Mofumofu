@@ -13,9 +13,13 @@ import sys
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-DEB_DEPENDS = ["libwebkit2gtk-4.1-0", "libayatana-appindicator3-1", "libgbm1", "libgtk-3-0", "openssl", "bubblewrap"]
-RPM_DEPENDS = ["webkit2gtk4.1", "libayatana-appindicator-gtk3", "mesa-libgbm", "gtk3", "openssl-libs", "bubblewrap"]
-ARCH_DEPENDS = ["webkit2gtk-4.1", "libayatana-appindicator", "mesa", "gtk3", "openssl", "bubblewrap"]
+# 运行依赖：托盘（ayatana-appindicator）、OpenGL/GBM、GTK（文件对话框/X11）、TLS（openssl）、插件沙箱（bubblewrap）。
+# 密钥环读取工具与默认浏览器转发器分别对应 secret-tool 与 xdg-open：
+# Debian/Ubuntu 的 secret-tool 在 libsecret-tools，Fedora/RHEL/Arch 在 libsecret。
+# 移除 libwebkit2gtk：Linux 登录与皮肤编辑器均不内嵌 WebKitGTK，硬依赖只会让部分发行版装不上或白拉几百 MB 依赖。
+DEB_DEPENDS = ["libayatana-appindicator3-1", "libgbm1", "libgtk-3-0", "openssl", "bubblewrap", "libsecret-tools", "xdg-utils"]
+RPM_DEPENDS = ["libayatana-appindicator-gtk3", "mesa-libgbm", "gtk3", "openssl-libs", "bubblewrap", "libsecret", "xdg-utils"]
+ARCH_DEPENDS = ["libayatana-appindicator", "mesa", "gtk3", "openssl", "bubblewrap", "libsecret", "xdg-utils"]
 # 版本字段会被拼进文件名与 nfpm 配置：只允许各包格式实际用到的版本字符，排除路径分隔符与 ".."。
 VERSION_FIELD = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+~_-]*$")
 

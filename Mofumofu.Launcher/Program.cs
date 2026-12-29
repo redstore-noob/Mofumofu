@@ -124,15 +124,8 @@ class Program
 
     private static void LogCrash(string source, Exception? exception)
     {
-        try
-        {
-            var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mofu-crash.log");
-            System.IO.File.AppendAllText(path,
-                $"{DateTime.Now:O} [{source}] {exception}{Environment.NewLine}");
-        }
-        catch
-        {
-        }
+        // 统一走 LogWrite：写入可写数据根的日志目录（非 /tmp 固定文件名），并经过令牌/密码脱敏。
+        LogWrite.Write("CRASH", $"[{source}] {exception}");
     }
 
     // Avalonia configuration, don't remove; also used by visual designer.

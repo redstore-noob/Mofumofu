@@ -447,15 +447,8 @@ public partial class HomeView : UserControl, IRetainedPage
         }
         catch (Exception ex)
         {
-            try
-            {
-                System.IO.File.AppendAllText(
-                    System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mofu-widget-build.log"),
-                    $"{DateTime.Now:O} render failed: {definition.Id}: {ex.GetType().Name}: {ex.Message}{Environment.NewLine}");
-            }
-            catch
-            {
-            }
+            MofuCore.Log.LogWrite.Write("WARN",
+                $"widget render failed: {definition.Id}: {ex.GetType().Name}: {ex.Message}");
 
             return WidgetChrome.Notice(L.T("Home.Widget.RenderFailed", "「{0}」渲染失败：{1}", definition.Title, ex.Message));
         }

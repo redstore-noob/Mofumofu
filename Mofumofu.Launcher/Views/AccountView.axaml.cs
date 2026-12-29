@@ -308,18 +308,7 @@ public partial class AccountView : UserControl
         }
     }
 
-    /// <summary>账户页的皮肤链路诊断日志，追加写到临时目录的 mofu-account-skin.log；失败静默。</summary>
+    /// <summary>账户页的皮肤链路诊断日志：走统一脱敏日志与可写日志目录，不再写共享 /tmp 固定文件名。</summary>
     internal static void SkinLog(string message, Exception? error = null)
-    {
-        try
-        {
-            File.AppendAllText(
-                Path.Combine(Path.GetTempPath(), "mofu-account-skin.log"),
-                $"{DateTime.Now:O} {message}{(error is null ? string.Empty : ": " + error)}{Environment.NewLine}");
-        }
-        catch
-        {
-            // 日志失败不影响功能
-        }
-    }
+        => MofuCore.Log.LogWrite.Write("WARN", message + (error is null ? string.Empty : ": " + error));
 }
