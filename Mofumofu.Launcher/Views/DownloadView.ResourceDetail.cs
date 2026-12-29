@@ -816,7 +816,7 @@ public partial class DownloadView
                         Text = entry.VersionType,
                         FontSize = 10.5,
                         FontWeight = FontWeight.Medium,
-                        Foreground = (IBrush?)Application.Current?.FindResource("NekoAccentBrush"),
+                        Foreground = (IBrush?)Application.Current?.FindResource("NekoAccentTextBrush"),
                     },
                 });
             }

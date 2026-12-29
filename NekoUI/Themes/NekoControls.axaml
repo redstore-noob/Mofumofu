@@ -498,6 +498,7 @@
          悬停/按下只换背景色，不画边框；悬停时左侧显示小高亮竖条。 -->
     <Style Selector="Button.neko-row">
         <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="CornerRadius" Value="{DynamicResource ShapeListItem}" />
@@ -547,6 +548,7 @@
     </Style>
     <Style Selector="Button.neko-row:pointerover">
         <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
     </Style>
     <Style Selector="Button.neko-row:pointerover /template/ Border#PART_HoverBar">
         <Setter Property="Opacity" Value="1" />
@@ -554,8 +556,12 @@
     <Style Selector="Button.neko-row.danger:pointerover /template/ Border#PART_HoverBar">
         <Setter Property="Background" Value="{DynamicResource NekoDangerBrush}" />
     </Style>
+    <Style Selector="Button.neko-row.danger:pointerover">
+        <Setter Property="Foreground" Value="{DynamicResource NekoDangerTextBrush}" />
+    </Style>
     <Style Selector="Button.neko-row:pressed">
         <Setter Property="Background" Value="{DynamicResource NekoControlPressedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
     </Style>
     <!-- no-bar：底部操作一类的行不需要左侧悬浮竖条 -->
     <Style Selector="Button.neko-row.no-bar:pointerover /template/ Border#PART_HoverBar">
@@ -574,6 +580,7 @@
     <!-- neko-action：菜单底部的实体操作按钮（重启 / 退出），叠在 neko-row 模板上使用 -->
     <Style Selector="Button.neko-action">
         <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
@@ -583,17 +590,20 @@
     </Style>
     <Style Selector="Button.neko-action:pointerover">
         <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentLineBrush}" />
     </Style>
     <Style Selector="Button.neko-action:pressed">
         <Setter Property="Background" Value="{DynamicResource NekoControlPressedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
     </Style>
     <Style Selector="Button.neko-action.danger">
         <Setter Property="Background" Value="{DynamicResource NekoDangerSoftBrush}" />
         <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="Foreground" Value="{DynamicResource NekoDangerBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoDangerTextBrush}" />
     </Style>
     <Style Selector="Button.neko-action.danger:pointerover">
+        <Setter Property="Foreground" Value="{DynamicResource NekoDangerTextBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoDangerBrush}" />
     </Style>
 

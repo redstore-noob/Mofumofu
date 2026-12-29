@@ -362,7 +362,7 @@ public sealed class SeedMapPage : UserControl
     {
         if (!MinecraftSeed.TryParse(_seedInput.Text, out long seed))
         {
-            _seedStatus.Foreground = ThemeTokens.Brush("NekoDangerBrush");
+            _seedStatus.Foreground = ThemeTokens.Brush("NekoDangerTextBrush");
             _seedStatus.Text = L.T("Creator.SeedMap.Seed.Invalid", "种子无效：请输入整数或任意文字种子。");
             return;
         }
@@ -381,7 +381,7 @@ public sealed class SeedMapPage : UserControl
         }
         catch (Exception ex)
         {
-            _seedStatus.Foreground = ThemeTokens.Brush("NekoDangerBrush");
+            _seedStatus.Foreground = ThemeTokens.Brush("NekoDangerTextBrush");
             _seedStatus.Text = L.T("Creator.SeedMap.Seed.BackendError", "种子地图后端加载失败：{0}", ex.Message);
             return;
         }
@@ -399,12 +399,12 @@ public sealed class SeedMapPage : UserControl
     {
         if (_canvas.StructuresLoadFailed)
         {
-            _structureStatus.Foreground = ThemeTokens.Brush("NekoDangerBrush");
+            _structureStatus.Foreground = ThemeTokens.Brush("NekoDangerTextBrush");
             _structureStatus.Text = L.T("Creator.SeedMap.Structures.Failed", "结构查询失败，地图上可能缺少结构标记。");
         }
         else if (_canvas.StructureQueryLimited)
         {
-            _structureStatus.Foreground = ThemeTokens.Brush("NekoDangerBrush");
+            _structureStatus.Foreground = ThemeTokens.Brush("NekoDangerTextBrush");
             _structureStatus.Text = L.T("Creator.SeedMap.Structures.Limited", "当前视野过大，结构结果可能不完整，请放大查看。");
         }
         else

@@ -258,7 +258,7 @@ internal sealed partial class ResourcePackStudioPage : UserControl
         {
             Text = L.T("Creator.ResourcePackStudio.FileCount", "{0} 个文件", 0),
             FontSize = 11,
-            Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+            Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         };
         Grid.SetColumn(_fileCountChip, 1);

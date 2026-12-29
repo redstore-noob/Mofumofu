@@ -259,7 +259,7 @@ internal sealed partial class ResourcePackStudioPage
             Text = string.Empty,
             FontSize = 11,
             FontFamily = ThemeTokens.MonoFont,
-            Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+            Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
             TextWrapping = TextWrapping.Wrap,
         };
         previewPanel.Children.Add(_itemPreviewId);

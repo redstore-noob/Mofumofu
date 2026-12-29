@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -200,7 +200,7 @@ public partial class AgentChatPage : UserControl
                 FontSize = 8.5,
                 FontWeight = FontWeight.Bold,
                 LetterSpacing = 1.2,
-                Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+                Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
             },
         };
         UiShapes.BindCorner(badge, Border.CornerRadiusProperty, "ShapeChip");

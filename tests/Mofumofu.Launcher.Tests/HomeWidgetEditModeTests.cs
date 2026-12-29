@@ -219,6 +219,7 @@ public sealed class HomeWidgetEditModeTests
             string oldLang = L.CurrentLanguage;
             var s = LocalSettings.Current;
             int oldCols = s.HomeGridColumns, oldRows = s.HomeGridRows, oldVer = s.DesktopLayoutVersion, oldPage = s.ActiveDesktopWidgetPage;
+            string oldStyle = s.UiStyle;
             bool oldFree = s.HomeFreeScroll, oldAnim = UiAnimations.Enabled, oldSettingAnim = s.UiAnimations;
             var oldWidgets = s.DesktopWidgets;
             var oldPages = s.DesktopWidgetPages;
@@ -239,9 +240,11 @@ public sealed class HomeWidgetEditModeTests
                 };
                 s.DesktopWidgets = s.DesktopWidgetPages[0].Widgets;
                 s.UiAnimations = false; UiAnimations.Enabled = false;
+                s.UiStyle = "neko";
+                ThemeManager.Apply("dark", "klein");
 
                 var view = new HomeView();
-                window = new Window { Width = 1400, Height = 900, Content = view };
+                window = new Window { Width = 1400, Height = 900, Content = view, Position = new PixelPoint(4000, 4000) };
                 window.Show();
                 Relayout(view, window, 1400, 900);
 
@@ -267,6 +270,8 @@ public sealed class HomeWidgetEditModeTests
                 UiAnimations.Enabled = oldAnim;
                 s.UiAnimations = oldSettingAnim;
                 s.HomeGridColumns = oldCols; s.HomeGridRows = oldRows; s.HomeFreeScroll = oldFree;
+                s.UiStyle = oldStyle;
+                ThemeManager.Apply(s.Theme, s.AccentColor);
                 s.DesktopLayoutVersion = oldVer; s.ActiveDesktopWidgetPage = oldPage;
                 s.DesktopWidgetPages = oldPages; s.DesktopWidgets = oldWidgets;
                 YamlRead.DataRoot = oldRoot;
@@ -296,11 +301,16 @@ public sealed class HomeWidgetEditModeTests
 
     private static Point FindNonInteractivePointOnHost(Control host, Window window, HomeView view)
     {
+        try { window.Activate(); } catch { }
+        window.Measure(new Size(window.Width, window.Height));
+        window.Arrange(new Rect(0, 0, window.Width, window.Height));
+        Dispatcher.UIThread.RunJobs();
+
         MethodInfo interactive = typeof(HomeView).GetMethod("IsInteractiveSource",
             BindingFlags.NonPublic | BindingFlags.Static)!;
-        for (double x = 14; x < host.Bounds.Width - 10; x += 13)
+        for (double x = 4; x < host.Bounds.Width - 4; x += 5)
         {
-            for (double y = 14; y < host.Bounds.Height - 10; y += 13)
+            for (double y = 4; y < host.Bounds.Height - 4; y += 5)
             {
                 Point inWindow = host.TranslatePoint(new Point(x, y), window) ?? default;
                 if (window.InputHitTest(inWindow) is not Visual hit) continue;
@@ -308,7 +318,11 @@ public sealed class HomeWidgetEditModeTests
                 if (!isInteractive && IsDescendantOrSelf(hit, host)) return inWindow;
             }
         }
-        throw new InvalidOperationException("找不到小组件上的非交互按压点");
+
+        Point origin = host.TranslatePoint(new Point(0, 0), window) ?? default;
+        var sampleHit = window.InputHitTest(origin + new Vector(host.Bounds.Width / 2, host.Bounds.Height / 2));
+        throw new InvalidOperationException(
+            $"找不到小组件上的非交互按压点 hostBounds={host.Bounds} originInWindow={origin} centerHit={sampleHit?.GetType().FullName} windowVisible={window.IsVisible}");
     }
 
     private static Point FindBlankBoardPoint(HomeView view, Window window)

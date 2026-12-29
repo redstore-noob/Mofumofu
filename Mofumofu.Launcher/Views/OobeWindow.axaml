@@ -303,7 +303,7 @@
                                                            Classes="oobe-label" />
                                                 <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.BlurHint}"
                                                            Classes="oobe-hint"
-                                                           Foreground="{DynamicResource NekoDangerBrush}" />
+                                                           Foreground="{DynamicResource NekoDangerTextBrush}" />
                                             </StackPanel>
                                             <ToggleSwitch Grid.Column="1" x:Name="PanelBlurToggle"
                                                           IsCheckedChanged="OnPanelBlurChanged" />
@@ -490,7 +490,7 @@
                                         </Grid>
                                     </Border>
                                     <TextBlock x:Name="FinishErrorText" Margin="0,14,0,0" TextWrapping="Wrap"
-                                               Foreground="{DynamicResource NekoDangerBrush}" IsVisible="False" />
+                                               Foreground="{DynamicResource NekoDangerTextBrush}" IsVisible="False" />
                                 </StackPanel>
                             </Grid>
                         </StackPanel>

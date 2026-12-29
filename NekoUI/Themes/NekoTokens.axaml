@@ -4,10 +4,12 @@
     <!-- NekoUI 独立使用时的默认深色画板；接入主项目后由 AppStyles 的同名画刷接管 -->
     <SolidColorBrush x:Key="NekoAccentBrush" Color="#8296E6" />
     <SolidColorBrush x:Key="NekoAccentHoverBrush" Color="#8FA1E9" />
+    <SolidColorBrush x:Key="NekoAccentHoverOnBrush" Color="#06121A" />
     <SolidColorBrush x:Key="NekoAccentPressedBrush" Color="#7083C8" />
     <SolidColorBrush x:Key="NekoAccentSoftBrush" Color="#282834" />
     <SolidColorBrush x:Key="NekoAccentSoftHoverBrush" Color="#33364A" />
     <SolidColorBrush x:Key="NekoAccentOnBrush" Color="#06121A" />
+    <SolidColorBrush x:Key="NekoAccentTextBrush" Color="#AEBFFF" />
     <SolidColorBrush x:Key="NekoAccentLineBrush" Color="#505A84" />
 
     <SolidColorBrush x:Key="NekoTextBrush" Color="#F4EEE7" />

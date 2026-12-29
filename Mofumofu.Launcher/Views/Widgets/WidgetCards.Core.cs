@@ -688,7 +688,7 @@ internal static partial class WidgetCards
                     Text = L.T("Home.Rewind.Latest", "最新"),
                     FontSize = 9.5,
                     FontWeight = FontWeight.SemiBold,
-                    Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+                    Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
                     // 贴最右一列：右对齐，避免「最新」被卡片右边缘裁掉
                     HorizontalAlignment = HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Bottom,

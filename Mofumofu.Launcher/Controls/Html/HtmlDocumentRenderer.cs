@@ -352,7 +352,7 @@ internal sealed class HtmlDocumentRenderer
         if (style.Mono)
         {
             run.FontFamily = ThemeTokens.MonoFont;
-            run.Foreground = ThemeTokens.Brush("NekoAccentBrush");
+            run.Foreground = ThemeTokens.Brush("NekoAccentTextBrush");
         }
         else if (style.Muted)
         {
@@ -367,7 +367,7 @@ internal sealed class HtmlDocumentRenderer
         {
             Text = anchor.Label,
             TextWrapping = TextWrapping.Wrap,
-            Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+            Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
             TextDecorations = TextDecorations.Underline,
             FontWeight = FontWeight.SemiBold,
         };

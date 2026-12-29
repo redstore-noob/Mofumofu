@@ -166,6 +166,7 @@ public static class OrePalette
                 ["NekoAccentSoftBrush"] = [accentSoft],
                 ["NekoAccentSoftHoverBrush"] = [accentDeep],
                 ["NekoAccentOnBrush"] = ["#FFFFFF"],
+                ["NekoAccentTextBrush"] = ["#8CE07A"],
                 ["NekoAccentLineBrush"] = [accentDeep],
 
                 ["NekoTextBrush"] = [Ink],
@@ -248,10 +249,12 @@ public static class OrePalette
         {
             ["NekoAccentBrush"] = [accent],
             ["NekoAccentHoverBrush"] = [accentHover],
+            ["NekoAccentHoverOnBrush"] = ["#FFFFFF"],
             ["NekoAccentPressedBrush"] = [accentPressed],
             ["NekoAccentSoftBrush"] = [accentSoft],
             ["NekoAccentSoftHoverBrush"] = ["#CBE5BF"],
             ["NekoAccentOnBrush"] = ["#FFFFFF"],
+            ["NekoAccentTextBrush"] = ["#1D5C12"],
             ["NekoAccentLineBrush"] = [accent],
 
             ["NekoTextBrush"] = [LightInk],

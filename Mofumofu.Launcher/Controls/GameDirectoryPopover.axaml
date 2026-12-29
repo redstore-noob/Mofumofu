@@ -84,7 +84,7 @@
                                                             IsVisible="{Binding IsPrimary}">
                                                         <TextBlock Text="{DynamicResource L.Instances.Folders.Primary}"
                                                                    FontSize="10"
-                                                                   Foreground="{DynamicResource NekoAccentBrush}" />
+                                                                   Foreground="{DynamicResource NekoAccentTextBrush}" />
                                                     </Border>
                                                 </StackPanel>
                                             </StackPanel>

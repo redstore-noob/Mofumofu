@@ -653,7 +653,7 @@ public partial class AccountView
             {
                 Text = L.T("Account.Content.Cape.Active", "使用中"),
                 FontSize = 10,
-                Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+                Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
                 VerticalAlignment = VerticalAlignment.Center,
             });
         }

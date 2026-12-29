@@ -1,4 +1,4 @@
-﻿using NekoUI.Controls;
+using NekoUI.Controls;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -692,7 +692,7 @@ internal static partial class WidgetCards
                 ? L.T("Home.Pomodoro.Break", "休息")
                 : L.T("Home.Pomodoro.Focus", "专注");
             phasePill.Background = ThemeTokens.Brush(isBreak ? "NekoSuccessSoftBrush" : "NekoAccentSoftBrush");
-            phasePillText.Foreground = ThemeTokens.Brush(isBreak ? "NekoSuccessBrush" : "NekoAccentBrush");
+            phasePillText.Foreground = ThemeTokens.Brush(isBreak ? "NekoSuccessTextBrush" : "NekoAccentTextBrush");
 
             stateText.Text = running
                 ? L.T("Home.Pomodoro.Running", "计时中")

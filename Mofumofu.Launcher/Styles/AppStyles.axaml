@@ -51,6 +51,8 @@
         <SolidColorBrush x:Key="NekoButtonBrush" Color="#382C23" />
         <SolidColorBrush x:Key="NekoButtonHoverBrush" Color="#47382D" />
         <SolidColorBrush x:Key="NekoButtonBorderBrush" Color="#40FFFFFF" />
+        <SolidColorBrush x:Key="NekoAccentTextBrush" Color="#AEBFFF" />
+        <SolidColorBrush x:Key="NekoAccentHoverOnBrush" Color="#06121A" />
         <SolidColorBrush x:Key="NekoSuccessTextBrush" Color="#6FD8A5" />
         <SolidColorBrush x:Key="NekoDangerTextBrush" Color="#FF858A" />
         <SolidColorBrush x:Key="NekoWarningTextBrush" Color="#F5C266" />
@@ -140,7 +142,7 @@
             </Style>
             <Style Selector="^.active">
                 <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
-                <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource NekoAccentTextBrush}" />
             </Style>
             <Style Selector="^.active:pressed">
                 <Setter Property="Background" Value="{DynamicResource NekoAccentSoftHoverBrush}" />
@@ -180,6 +182,7 @@
     <Style Selector="Button:pressed">
         <Setter Property="Opacity" Value="0.86" />
         <Setter Property="RenderTransform" Value="scale(0.985)" />
+        <Setter Property="Background" Value="{DynamicResource NekoControlPressedBrush}" />
     </Style>
 <!-- 默认按钮按下：不要黑块，用轻微提亮的同色系 -->    
     <Style Selector="Button:pressed /template/ ContentPresenter">
@@ -189,11 +192,28 @@
          避免浅色 / 黄色等强调色在按钮悬停时把文字与图标染成低对比强调色。 -->
     <Style Selector="Button:pointerover">
         <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoAccentTextBrush}" />
     </Style>
     <Style Selector="Button:pointerover /template/ ContentPresenter">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <!-- 菜单行与操作行底色已改为浅字段底/淡强调底，前景统一正文色，避免全局 pointerover 染成低对比强调色。 -->
+    <Style Selector="Button.neko-row, Button.neko-action">
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="Button.neko-row:pointerover, Button.neko-action:pointerover">
+        <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="Button.neko-row:pressed, Button.neko-action:pressed">
+        <Setter Property="Background" Value="{DynamicResource NekoControlPressedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="Border.menu-icon-tile">
+        <Setter Property="Background" Value="{DynamicResource NekoFieldBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
     </Style>
 
     <Style Selector="TextBlock.page-title">
@@ -212,7 +232,7 @@
     </Style>
     <Style Selector="TextBlock.caption">
         <Setter Property="FontSize" Value="11" />
-        <Setter Property="Foreground" Value="{DynamicResource NekoDimBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
     </Style>
     <Style Selector="TextBlock.stat">
         <Setter Property="FontSize" Value="26" />
@@ -225,21 +245,21 @@
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
     </Style>
     <Style Selector="Border.card">
-        <Setter Property="Background" Value="{StaticResource NekoCardBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource NekoBorderBrush}" />
+        <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
         <Setter Property="Padding" Value="18" />
     </Style>
     <Style Selector="Border.card-soft">
-        <Setter Property="Background" Value="{StaticResource NekoCardSoftBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource NekoBorderBrush}" />
+        <Setter Property="Background" Value="{DynamicResource NekoCardSoftBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
         <Setter Property="Padding" Value="14" />
     </Style>
     <Style Selector="Border.divider">
-        <Setter Property="Background" Value="{StaticResource NekoBorderBrush}" />
+        <Setter Property="Background" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="Height" Value="1" />
     </Style>
 
@@ -303,9 +323,9 @@
         <Setter Property="Background" Value="{DynamicResource NekoAccentBrush}" />
         <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
     </Style>
-    <Style Selector="Button.primary:pointerover">
+    <Style Selector="Button.primary:pointerover, Button.primary.active:pointerover">
         <Setter Property="Background" Value="{DynamicResource NekoAccentHoverBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource NekoAccentOnBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoAccentHoverOnBrush}" />
     </Style>
     <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource NekoAccentHoverBrush}" />
@@ -389,7 +409,11 @@
     <Style Selector="Button.nav:pointerover">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
         <Setter Property="RenderTransform" Value="none" />
+    </Style>
+    <Style Selector="Button.nav.active:pointerover">
+        <Setter Property="Foreground" Value="{DynamicResource NekoAccentTextBrush}" />
     </Style>
     <Style Selector="Button.nav:pressed">
         <Setter Property="Opacity" Value="1" />
@@ -403,7 +427,7 @@
     </Style>
     <Style Selector="Button.nav.active">
         <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoAccentTextBrush}" />
     </Style>
     <Style Selector="Button.nav neko|IconParkIcon">
         <Setter Property="RenderTransformOrigin" Value="50%,50%" />
@@ -436,7 +460,9 @@
         <Setter Property="FontSize" Value="13.5" />
     </Style>
     <Style Selector="Button.side-nav:pointerover">
+        <Setter Property="Background" Value="{DynamicResource NekoButtonHoverBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
     </Style>
     <Style Selector="Button.side-nav:pointerover /template/ ContentPresenter">
         <Setter Property="Background" Value="Transparent" />
@@ -445,14 +471,16 @@
         <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="Button.side-nav.active">
-        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoAccentTextBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Button.side-nav.active:pointerover">
+        <Setter Property="Background" Value="{DynamicResource NekoAccentSoftHoverBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoAccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoAccentTextBrush}" />
     </Style>
     <Style Selector="Button.side-nav.active:pointerover /template/ ContentPresenter">
         <Setter Property="Background" Value="Transparent" />
@@ -492,9 +520,16 @@
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
     </Style>
     <Style Selector="Button.pill.active">
-        <Setter Property="Background" Value="{StaticResource NekoAccentSoftBrush}" />
-        <Setter Property="Foreground" Value="{StaticResource NekoAccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoAccentTextBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.pill.active:pointerover">
+        <Setter Property="Foreground" Value="{DynamicResource NekoAccentTextBrush}" />
+    </Style>
+    <Style Selector="Button.pill:not(.active):pointerover">
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
     </Style>
 
     <Style Selector="Button.round">
@@ -504,7 +539,7 @@
         <Setter Property="Width" Value="38" />
         <Setter Property="Height" Value="38" />
         <Setter Property="Padding" Value="0" />
-        <Setter Property="Foreground" Value="{StaticResource NekoTextBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
@@ -518,13 +553,17 @@
     </Style>
     <Style Selector="Button.tile">
         <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource NekoBorderBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
         <Setter Property="Padding" Value="12,10" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
         <!-- 底色是浅色字段底，前景色必须换成正文色：
              按钮默认前景是"强调色上的白字"，浅色主题下会看不见。 -->
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
+    <Style Selector="Button.tile:pointerover">
+        <Setter Property="Background" Value="{DynamicResource NekoFieldHoverBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
     </Style>
     <Style Selector="Button.tile:pointerover /template/ ContentPresenter">
@@ -551,7 +590,7 @@
         <Setter Property="Background" Value="{DynamicResource NekoPressBrush}" />
     </Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
-        <Setter Property="Background" Value="{StaticResource NekoAccentSoftBrush}" />
+        <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
     </Style>
     <Style Selector="ListBoxItem:selected:pressed /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
@@ -686,6 +725,10 @@
     <Style Selector="Button.nav.active:pressed /template/ ContentPresenter">
         <Setter Property="Background" Value="Transparent" />
     </Style>
+    <Style Selector="Button.pill:pressed, Button.side-nav:pressed, Button.nav:pressed">
+        <Setter Property="Background" Value="{DynamicResource NekoControlPressedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+    </Style>
     <Style Selector="Button.pill:pressed /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource NekoPressBrush}" />
     </Style>
@@ -709,15 +752,16 @@
     <Style Selector="PathIcon.tile-icon">
         <Setter Property="Width" Value="20" />
         <Setter Property="Height" Value="20" />
-        <Setter Property="Foreground" Value="{StaticResource NekoAccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
     </Style>
 
     <Style Selector="ToggleButton:pointerover /template/ ContentPresenter">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
-    <Style Selector="Button.primary:pointerover">
-        <Setter Property="Foreground" Value="{DynamicResource NekoAccentOnBrush}" />
+    <Style Selector="Button.primary:pointerover, Button.primary.active:pointerover">
+        <Setter Property="Background" Value="{DynamicResource NekoAccentHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoAccentHoverOnBrush}" />
     </Style>
     <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource NekoAccentHoverBrush}" />
@@ -726,16 +770,16 @@
         <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="Button.pill.active:pointerover /template/ ContentPresenter">
-        <Setter Property="Background" Value="{StaticResource NekoAccentSoftBrush}" />
+        <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
     </Style>
     <Style Selector="Button.pill.active:pressed /template/ ContentPresenter">
-        <Setter Property="Background" Value="{StaticResource NekoAccentSoftHoverBrush}" />
+        <Setter Property="Background" Value="{DynamicResource NekoAccentSoftHoverBrush}" />
     </Style>
     <Style Selector="Button.rail.active:pointerover /template/ ContentPresenter">
-        <Setter Property="Background" Value="{StaticResource NekoAccentSoftBrush}" />
+        <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
     </Style>
     <Style Selector="Button.rail.active:pressed /template/ ContentPresenter">
-        <Setter Property="Background" Value="{StaticResource NekoAccentSoftHoverBrush}" />
+        <Setter Property="Background" Value="{DynamicResource NekoAccentSoftHoverBrush}" />
     </Style>
     <Style Selector="Button.Danger:pointerover">
         <Setter Property="Foreground" Value="{DynamicResource NekoDangerOnBrush}" />

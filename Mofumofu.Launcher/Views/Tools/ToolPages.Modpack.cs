@@ -77,7 +77,7 @@ internal static partial class ToolPages
         {
             FontSize = 13.5,
             FontWeight = FontWeight.Bold,
-            Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+            Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         };
         var soloChecklistButton = ToolUi.GhostButton(L.T("Creator.Solo.Checklist.OpenCount", "查看打包内容清单（{0} 项）", 0));

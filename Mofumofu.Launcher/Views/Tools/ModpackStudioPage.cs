@@ -145,7 +145,7 @@ internal sealed class ModpackStudioPage : UserControl
         {
             FontSize = 13.5,
             FontWeight = FontWeight.Bold,
-            Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+            Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         };
         _statusLeft = new TextBlock
@@ -585,7 +585,7 @@ internal sealed class ModpackStudioPage : UserControl
             {
                 Text = L.T("Creator.ModpackStudio.GroupSelected", "已选 {0} / {1}", selected, groupAll.Count),
                 FontSize = 11,
-                Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+                Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
             },
         });
         Grid.SetColumn(left, 1);
@@ -1228,7 +1228,7 @@ internal sealed class ModpackStudioPage : UserControl
             VerticalAlignment = VerticalAlignment.Center,
         };
         button.Click += (_, _) => onClick();
-        button.PointerEntered += (_, _) => button.Foreground = ThemeTokens.Brush("NekoAccentBrush");
+        button.PointerEntered += (_, _) => button.Foreground = ThemeTokens.Brush("NekoAccentTextBrush");
         button.PointerExited += (_, _) => button.Foreground = ThemeTokens.Brush("NekoTextBrush");
         return button;
     }

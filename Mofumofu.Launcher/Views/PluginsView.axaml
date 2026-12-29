@@ -58,7 +58,7 @@
                 <neko:IconParkIcon Kind="IconWarning" Width="15" Height="15"
                                        VerticalAlignment="Center" />
                 <TextBlock Text="{DynamicResource L.Pages.Plugins.RiskBanner}" FontSize="12"
-                           Foreground="{DynamicResource NekoWarningBrush}"
+                           Foreground="{DynamicResource NekoWarningTextBrush}"
                            TextWrapping="Wrap" VerticalAlignment="Center" />
             </StackPanel>
         </Border>

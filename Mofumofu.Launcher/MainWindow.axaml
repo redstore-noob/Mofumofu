@@ -219,8 +219,8 @@
                             VerticalAlignment="Bottom"
                             Margin="16,0,0,70"
                             RenderTransformOrigin="0,1"
-                            Background="{DynamicResource NekoDialogBrush}"
-                            BorderBrush="{StaticResource NekoBorderBrush}"
+                            Background="{DynamicResource NekoDialogSolidBrush}"
+                            BorderBrush="{DynamicResource NekoBorderStrongBrush}"
                             BorderThickness="1"
                             CornerRadius="{DynamicResource ShapePanel}"
                             BoxShadow="0 14 38 0 #59000000">

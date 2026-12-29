@@ -99,7 +99,7 @@
                 <neko:IconParkIcon Kind="IconFluentInfo" Width="15" Height="15"
                                        VerticalAlignment="Center" />
                 <TextBlock Text="{DynamicResource L.Servers.Page.NoLocal}" FontSize="12"
-                           Foreground="{DynamicResource NekoWarningBrush}"
+                           Foreground="{DynamicResource NekoWarningTextBrush}"
                            VerticalAlignment="Center" />
             </StackPanel>
         </Border>
@@ -204,7 +204,7 @@
                                                 Background="{DynamicResource NekoAccentSoftBrush}"
                                                 VerticalAlignment="Center">
                                             <TextBlock x:Name="DetailStatus" Text="—" FontSize="10.5"
-                                                       Foreground="{DynamicResource NekoSuccessBrush}" />
+                                                       Foreground="{DynamicResource NekoSuccessTextBrush}" />
                                         </Border>
                                     </StackPanel>
                                     <TextBlock x:Name="DetailAddress" Text="—" Classes="caption" />
@@ -446,7 +446,7 @@
                                                 </Button>
                                                 <Button Classes="ghost" Height="32" Padding="12,0"
                                                         Margin="0,0,8,8" x:Name="UnpairButton"
-                                                        IsVisible="False" Foreground="{DynamicResource NekoDangerBrush}"
+                                                        IsVisible="False" Foreground="{DynamicResource NekoDangerTextBrush}"
                                                         Click="OnUnpairServerClick">
                                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                                         <neko:IconParkIcon Kind="IconClose" Width="13"
@@ -552,7 +552,7 @@
                                                     Content="{DynamicResource L.Servers.Actions.Export}"
                                                     Click="OnExportServerClick" />
                                             <Button Classes="ghost" Height="34" Padding="14,0"
-                                                    Foreground="{DynamicResource NekoDangerBrush}"
+                                                    Foreground="{DynamicResource NekoDangerTextBrush}"
                                                     Content="{DynamicResource L.Servers.Actions.Delete}"
                                                     Click="OnDeleteServerClick" />
                                         </StackPanel>
@@ -607,7 +607,7 @@
                                             VerticalAlignment="Center">
                                         <TextBlock Text="{DynamicResource L.Servers.Files.Dirty}"
                                                    FontSize="10"
-                                                   Foreground="{DynamicResource NekoWarningBrush}" />
+                                                   Foreground="{DynamicResource NekoWarningTextBrush}" />
                                     </Border>
                                 </StackPanel>
                                 <TextBlock x:Name="FileEditorSyntax" Classes="caption" />

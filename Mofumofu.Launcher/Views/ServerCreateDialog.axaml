@@ -205,7 +205,7 @@
                                                 IsVisible="{Binding IsLatest}">
                                             <TextBlock Text="{DynamicResource L.Servers.Create.Latest}"
                                                        FontSize="9.5"
-                                                       Foreground="{DynamicResource NekoAccentBrush}" />
+                                                       Foreground="{DynamicResource NekoAccentTextBrush}" />
                                         </Border>
                                     </Grid>
                                 </DataTemplate>

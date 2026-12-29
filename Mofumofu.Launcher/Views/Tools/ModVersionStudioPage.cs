@@ -303,7 +303,7 @@ public sealed class ModVersionStudioPage : UserControl
         _metaCurrentText.FontFamily = ThemeTokens.MonoFont;
         _metaCurrentText.FontSize = 13;
         _metaCurrentText.TextWrapping = TextWrapping.Wrap;
-        _metaCurrentText.Foreground = ThemeTokens.Brush("NekoAccentBrush");
+        _metaCurrentText.Foreground = ThemeTokens.Brush("NekoAccentTextBrush");
         _metaOthersLabel.FontSize = 10.5;
         _metaOthersLabel.Foreground = ThemeTokens.Brush("NekoMutedBrush");
         _metaOthersText.FontSize = 11.5;
@@ -684,7 +684,7 @@ public sealed class ModVersionStudioPage : UserControl
                 _metaDetails.IsVisible = true;
                 _metaPlaceholder.IsVisible = false;
                 _fileStateText.Text = L.T(KeyPrefix + "FileReady", "已读取 {0} 元数据", _info.Kind);
-                _fileStateText.Foreground = ThemeTokens.Brush("NekoSuccessBrush");
+                _fileStateText.Foreground = ThemeTokens.Brush("NekoSuccessTextBrush");
             }
             else
             {
@@ -748,22 +748,22 @@ public sealed class ModVersionStudioPage : UserControl
         {
             _validationText.Text = L.T(KeyPrefix + "ValidationNoDependency",
                 "这个模组没有声明 minecraft 依赖，无法只靠字符串修改新增依赖。");
-            _validationText.Foreground = ThemeTokens.Brush("NekoDangerBrush");
+            _validationText.Foreground = ThemeTokens.Brush("NekoDangerTextBrush");
         }
         else if (validation is not null)
         {
             _validationText.Text = validation;
-            _validationText.Foreground = ThemeTokens.Brush("NekoDangerBrush");
+            _validationText.Foreground = ThemeTokens.Brush("NekoDangerTextBrush");
         }
         else if (sameVersion)
         {
             _validationText.Text = L.T(KeyPrefix + "ValidationSame", "与当前范围相同，不需要改写。");
-            _validationText.Foreground = ThemeTokens.Brush("NekoWarningBrush");
+            _validationText.Foreground = ThemeTokens.Brush("NekoWarningTextBrush");
         }
         else
         {
             _validationText.Text = L.T(KeyPrefix + "ValidationOk", "写法可用，生成后按新范围写入元数据。");
-            _validationText.Foreground = ThemeTokens.Brush("NekoSuccessBrush");
+            _validationText.Foreground = ThemeTokens.Brush("NekoSuccessTextBrush");
         }
 
         string? outputWarning = null;
@@ -812,25 +812,25 @@ public sealed class ModVersionStudioPage : UserControl
             previewHint = L.T(KeyPrefix + "ValidationNoDependency",
                 "这个模组没有声明 minecraft 依赖，无法只靠字符串修改新增依赖。");
             previewBrush = ThemeTokens.Brush("NekoDangerBrush");
-            _previewNewText.Foreground = ThemeTokens.Brush("NekoDangerBrush");
+            _previewNewText.Foreground = ThemeTokens.Brush("NekoDangerTextBrush");
         }
         else if (validation is not null)
         {
             previewHint = validation;
             previewBrush = ThemeTokens.Brush("NekoDangerBrush");
-            _previewNewText.Foreground = ThemeTokens.Brush("NekoDangerBrush");
+            _previewNewText.Foreground = ThemeTokens.Brush("NekoDangerTextBrush");
         }
         else if (sameVersion)
         {
             previewHint = L.T(KeyPrefix + "PreviewUnchanged", "与当前值相同，不会发生改写。");
             previewBrush = ThemeTokens.Brush("NekoWarningBrush");
-            _previewNewText.Foreground = ThemeTokens.Brush("NekoWarningBrush");
+            _previewNewText.Foreground = ThemeTokens.Brush("NekoWarningTextBrush");
         }
         else
         {
             previewHint = L.T(KeyPrefix + "PreviewReady", "将按上面的新范围改写。");
             previewBrush = ThemeTokens.Brush("NekoSuccessBrush");
-            _previewNewText.Foreground = ThemeTokens.Brush("NekoAccentBrush");
+            _previewNewText.Foreground = ThemeTokens.Brush("NekoAccentTextBrush");
         }
 
         _previewHintText.Text = previewHint;
@@ -873,7 +873,7 @@ public sealed class ModVersionStudioPage : UserControl
         else if (canGenerate)
         {
             _statusLeft.Text = L.T(KeyPrefix + "StatusReady", "就绪");
-            _statusLeft.Foreground = ThemeTokens.Brush("NekoSuccessBrush");
+            _statusLeft.Foreground = ThemeTokens.Brush("NekoSuccessTextBrush");
         }
         else
         {
@@ -1114,7 +1114,7 @@ public sealed class ModVersionStudioPage : UserControl
                     FontFamily = ThemeTokens.MonoFont,
                     FontSize = 11.5,
                     FontWeight = FontWeight.SemiBold,
-                    Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+                    Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
                     VerticalAlignment = VerticalAlignment.Center,
                 },
                 new TextBlock
@@ -1170,7 +1170,7 @@ public sealed class ModVersionStudioPage : UserControl
                 Text = code,
                 FontFamily = ThemeTokens.MonoFont,
                 FontSize = 11.5,
-                Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+                Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
             },
         };
         var desc = new TextBlock
@@ -1206,7 +1206,7 @@ public sealed class ModVersionStudioPage : UserControl
                 Text = step.ToString(),
                 FontSize = 12,
                 FontWeight = FontWeight.Bold,
-                Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+                Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             },

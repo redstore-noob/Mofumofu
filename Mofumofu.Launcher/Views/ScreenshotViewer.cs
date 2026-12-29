@@ -106,7 +106,7 @@ internal static class ScreenshotViewer
         {
             FontSize = 11.5,
             FontWeight = FontWeight.SemiBold,
-            Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+            Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         };
 

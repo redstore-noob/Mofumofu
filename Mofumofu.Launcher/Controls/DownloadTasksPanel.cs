@@ -202,7 +202,7 @@ public sealed class DownloadTasksPanel : UserControl
         {
             FontSize = 12.5,
             FontWeight = FontWeight.SemiBold,
-            Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+            Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
             MinWidth = 42,
             TextAlignment = TextAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,

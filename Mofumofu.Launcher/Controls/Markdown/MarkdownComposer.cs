@@ -239,7 +239,7 @@ internal static class MarkdownComposer
                     inlines.Add(new Run(mono.Text)
                     {
                         FontFamily = ThemeTokens.MonoFont,
-                        Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+                        Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
                     });
                     break;
                 case MdBold bold:
@@ -254,7 +254,7 @@ internal static class MarkdownComposer
                 case MdAnchor anchor:
                     inlines.Add(new Run(anchor.Label)
                     {
-                        Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+                        Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
                         TextDecorations = TextDecorations.Underline,
                         FontWeight = document ? FontWeight.SemiBold : FontWeight.Normal,
                     });

@@ -779,7 +779,7 @@ public partial class OobeWindow : NekoWindow
         {
             _addedAccountName = name;
             AccountAddedText.Text = L.T("Oobe.Account.LoggedIn", "已登录：{0}", name);
-            AccountAddedText.Foreground = ThemeTokens.Brush("NekoSuccessBrush");
+            AccountAddedText.Foreground = ThemeTokens.Brush("NekoSuccessTextBrush");
         };
 
         AddAccountHost.Content = panel;

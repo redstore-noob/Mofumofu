@@ -277,7 +277,7 @@ internal static class WidgetChrome
             Text = text,
             FontSize = CaptionSize + 0.5,
             FontWeight = FontWeight.SemiBold,
-            Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+            Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
         });
 
         var button = new Button

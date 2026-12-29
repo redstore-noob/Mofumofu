@@ -255,7 +255,7 @@ public sealed class CommandGeneratorPage : UserControl
         _specHead.FontFamily = ThemeTokens.MonoFont;
         _specHead.FontSize = 20;
         _specHead.FontWeight = FontWeight.Bold;
-        _specHead.Foreground = ThemeTokens.Brush("NekoAccentBrush");
+        _specHead.Foreground = ThemeTokens.Brush("NekoAccentTextBrush");
 
         _specSubtitle.Classes.Add("caption");
 

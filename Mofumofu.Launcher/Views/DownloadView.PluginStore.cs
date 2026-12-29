@@ -781,7 +781,7 @@ public partial class DownloadView
             Text = GetEntrySourceDisplayTitle(entry),
             FontSize = 9.5,
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+            Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
         };
         var sourceChip = new Border
         {

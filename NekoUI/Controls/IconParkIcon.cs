@@ -121,6 +121,14 @@ public sealed class IconParkIcon : Control
             {
                 _buttonForegroundSubscriptions.Add(ancestor.GetObservable(TemplatedControl.ForegroundProperty)
                     .Subscribe(new AnonymousObserver<IBrush?>(_ => InvalidateVisual())));
+                _buttonForegroundSubscriptions.Add(ancestor.GetObservable(TemplatedControl.BackgroundProperty)
+                    .Subscribe(new AnonymousObserver<IBrush?>(_ => InvalidateVisual())));
+            }
+            else if (ancestor is Border)
+            {
+                // 图标底托 / 卡片边框背景变化（悬停、切换深浅色）也会影响图标可读底色，需要同步重绘。
+                _buttonForegroundSubscriptions.Add(ancestor.GetObservable(Border.BackgroundProperty)
+                    .Subscribe(new AnonymousObserver<IBrush?>(_ => InvalidateVisual())));
             }
         }
     }
@@ -201,9 +209,9 @@ public sealed class IconParkIcon : Control
             return ForegroundBrushes(explicitForeground);
         }
 
-        if (FindButtonForeground() is { } buttonForeground)
+        if (TryGetEnclosingButtonForeground(out IBrush? buttonForeground) && IsInsideButton())
         {
-            return ForegroundBrushes(buttonForeground);
+            return ResolveReadableButtonIconBrushes(buttonForeground);
         }
 
         string mode = EffectivePaletteMode;
@@ -268,14 +276,146 @@ public sealed class IconParkIcon : Control
         return brushes;
     }
 
-    private IBrush? FindButtonForeground()
+    private bool IsInsideButton()
+    {
+        foreach (Visual? ancestor in this.GetVisualAncestors())
+            if (ancestor is Button or ToggleButton) return true;
+        return false;
+    }
+
+    private bool TryGetEnclosingButtonForeground(out IBrush? brush)
     {
         foreach (Visual? ancestor in this.GetVisualAncestors())
         {
-            if (ancestor is Button button && button.Foreground is { } buttonBrush) return buttonBrush;
-            if (ancestor is ToggleButton toggle && toggle.Foreground is { } toggleBrush) return toggleBrush;
+            if (ancestor is Button button && button.Foreground is { } buttonBrush)
+            {
+                brush = buttonBrush;
+                return true;
+            }
+            if (ancestor is ToggleButton toggle && toggle.Foreground is { } toggleBrush)
+            {
+                brush = toggleBrush;
+                return true;
+            }
         }
-        return null;
+        brush = null;
+        return false;
+    }
+
+    /// <summary>
+    /// 按钮内默认图标颜色：以图标正下方「实际合成底色」（包含图标底托 Border 与按钮自身半透明底）为准。
+    /// 1) 若按钮 Foreground 在该底色上对比度 ≥4.5，沿用按钮前景，保持图标与按钮文字同色；
+    /// 2) 若按钮 Foreground 在该底色上看不清（如样式忘了覆盖默认白字前景、或图标另套了浅色底托），
+    ///    浅色底取「底色加深」、深色底取「底色提亮」，直到与底色对比度 ≥5.2（保底 ≥4.5）。
+    /// </summary>
+    private IBrush?[] ResolveReadableButtonIconBrushes(IBrush? buttonForeground)
+    {
+        Color bg = ResolveEffectiveBackgroundColor();
+        if (buttonForeground is ISolidColorBrush fgSolid)
+        {
+            Color fg = CompositeOver(fgSolid.Color, bg);
+            if (ContrastRatio(fg, bg) >= 4.5)
+            {
+                return ForegroundBrushes(new SolidColorBrush(fg));
+            }
+        }
+
+        bool lightBackground = RelativeLuminance(bg) >= 0.18;
+        Color target = lightBackground ? Avalonia.Media.Colors.Black : Avalonia.Media.Colors.White;
+        Color best = target;
+        double bestRatio = -1;
+
+        for (double t = 0.08; t <= 1.0001; t += 0.06)
+        {
+            Color candidate = BlendColors(bg, target, Math.Min(1.0, t));
+            double ratio = ContrastRatio(candidate, bg);
+            if (ratio > bestRatio)
+            {
+                bestRatio = ratio;
+                best = candidate;
+            }
+            if (ratio >= 5.2) break;
+        }
+
+        return ForegroundBrushes(new SolidColorBrush(best));
+    }
+
+    private Color ResolveEffectiveBackgroundColor()
+    {
+        // 先取最外层不透明底兜底，再从外向内按 alpha 合成所有半透明背景层，得到图标正下方的真实像素颜色。
+        var layers = new List<Color>();
+        foreach (Visual? ancestor in this.GetVisualAncestors())
+        {
+            if (TryGetBackgroundSolidColor(ancestor, out Color layerColor)) layers.Add(layerColor);
+        }
+
+        bool darkTextTheme = ThemeTokens.Brush("NekoTextBrush") is ISolidColorBrush textBrush && RelativeLuminance(textBrush.Color) > 0.5;
+        Color baseColor = ThemeTokens.Brush("NekoCardSolidBrush") is ISolidColorBrush cardBrush
+            ? cardBrush.Color
+            : (darkTextTheme ? Color.Parse("#1E1713") : Avalonia.Media.Colors.White);
+        Color result = Color.FromArgb(255, baseColor.R, baseColor.G, baseColor.B);
+        for (int i = layers.Count - 1; i >= 0; i--)
+        {
+            result = CompositeOver(layers[i], result);
+        }
+        return result;
+    }
+
+    private static bool TryGetBackgroundSolidColor(Visual visual, out Color color)
+    {
+        IBrush? brush = visual switch
+        {
+            Border border => border.Background,
+            Button button => button.Background,
+            Avalonia.Controls.Presenters.ContentPresenter presenter => presenter.Background,
+            ContentControl contentControl => contentControl.Background,
+            Panel panel => panel.Background,
+            _ => null,
+        };
+        if (brush is ISolidColorBrush solid && solid.Color.A > 0)
+        {
+            color = solid.Color;
+            return true;
+        }
+        color = default;
+        return false;
+    }
+
+    private static Color CompositeOver(Color layer, Color under)
+    {
+        if (layer.A == 255) return Color.FromArgb(255, layer.R, layer.G, layer.B);
+        double a = layer.A / 255.0;
+        double inv = 1.0 - a;
+        return Color.FromArgb(
+            255,
+            (byte)Math.Clamp(Math.Round(layer.R * a + under.R * inv), 0, 255),
+            (byte)Math.Clamp(Math.Round(layer.G * a + under.G * inv), 0, 255),
+            (byte)Math.Clamp(Math.Round(layer.B * a + under.B * inv), 0, 255));
+    }
+
+    private static Color BlendColors(Color a, Color b, double t) =>
+        Color.FromArgb(
+            255,
+            (byte)Math.Clamp(Math.Round(a.R + (b.R - a.R) * t), 0, 255),
+            (byte)Math.Clamp(Math.Round(a.G + (b.G - a.G) * t), 0, 255),
+            (byte)Math.Clamp(Math.Round(a.B + (b.B - a.B) * t), 0, 255));
+
+    private static double ContrastRatio(Color a, Color b)
+    {
+        double la = RelativeLuminance(a);
+        double lb = RelativeLuminance(b);
+        return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+    }
+
+    private static double RelativeLuminance(Color color)
+    {
+        static double Channel(byte value)
+        {
+            double v = value / 255.0;
+            return v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+        }
+
+        return 0.2126 * Channel(color.R) + 0.7152 * Channel(color.G) + 0.0722 * Channel(color.B);
     }
 
     private static IBrush?[] ForegroundBrushes(IBrush foreground)

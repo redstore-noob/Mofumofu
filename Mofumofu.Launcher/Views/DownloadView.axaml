@@ -183,7 +183,7 @@
                             FontSize="11.5" VerticalAlignment="Center" Click="OnResourceResetFiltersClick" />
                 </Grid>
                 <TextBlock x:Name="OfflineHint" Grid.Row="2" IsVisible="False" Classes="caption"
-                           Margin="2,0,0,8" Foreground="{DynamicResource NekoWarningBrush}" />
+                           Margin="2,0,0,8" Foreground="{DynamicResource NekoWarningTextBrush}" />
                 <Border Grid.Row="3" Classes="card" Padding="8,4">
                     <Grid>
                         <ScrollViewer x:Name="ListScroll" HorizontalScrollBarVisibility="Disabled"
@@ -320,7 +320,7 @@
         <DataTemplate x:Key="InfoAccentChipTemplate">
             <Border CornerRadius="{DynamicResource ShapeChip}" Padding="8,3" Margin="0,0,6,6"
                     Background="{DynamicResource NekoAccentSoftBrush}">
-                <TextBlock Text="{Binding}" FontSize="11" Foreground="{DynamicResource NekoAccentBrush}" />
+                <TextBlock Text="{Binding}" FontSize="11" Foreground="{DynamicResource NekoAccentTextBrush}" />
             </Border>
         </DataTemplate>
 
@@ -586,7 +586,7 @@
                         <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" Margin="2,0,0,8">
                             <TextBlock x:Name="VersionOfflineHint" IsVisible="False"
                                        Classes="caption" VerticalAlignment="Center"
-                                       Foreground="{DynamicResource NekoWarningBrush}" />
+                                       Foreground="{DynamicResource NekoWarningTextBrush}" />
                             <Button x:Name="VersionRetryButton" IsVisible="False" Classes="ghost"
                                     Height="28" Padding="12,0" FontSize="11.5"
                                     Content="{DynamicResource L.Download.Version.Retry}"
@@ -863,7 +863,7 @@
                                                VerticalAlignment="Center" />
                                     <Border Classes="resource-type-chip" VerticalAlignment="Center">
                                         <TextBlock x:Name="DetailTypeChipText" FontSize="9.5"
-                                                   Foreground="{DynamicResource NekoAccentBrush}" VerticalAlignment="Center" />
+                                                   Foreground="{DynamicResource NekoAccentTextBrush}" VerticalAlignment="Center" />
                                     </Border>
                                 </StackPanel>
                                 <TextBlock x:Name="DetailMetaText" Classes="caption" TextTrimming="CharacterEllipsis" />
@@ -1042,7 +1042,7 @@
                                                             <Border CornerRadius="{DynamicResource ShapeChip}" Padding="7,2"
                                                                     Background="{DynamicResource NekoAccentSoftBrush}" VerticalAlignment="Center">
                                                                 <TextBlock x:Name="DetailChangelogVersionText" FontSize="10"
-                                                                           Foreground="{DynamicResource NekoAccentBrush}" VerticalAlignment="Center" />
+                                                                           Foreground="{DynamicResource NekoAccentTextBrush}" VerticalAlignment="Center" />
                                                             </Border>
                                                         </StackPanel>
                                                     </neko:NekoExpander.Header>
@@ -1339,7 +1339,7 @@
                                     <StackPanel Grid.Row="2" Spacing="4">
                                         <TextBlock x:Name="MinecraftNeoForgeNotice"
                                                    FontSize="12" TextWrapping="Wrap"
-                                                   Foreground="{DynamicResource NekoDangerBrush}"
+                                                   Foreground="{DynamicResource NekoDangerTextBrush}"
                                                    IsVisible="False" />
                                         <TextBlock x:Name="MinecraftInstallStatus" Classes="caption"
                                                    TextWrapping="Wrap" />
@@ -1369,7 +1369,7 @@
                                                    Foreground="{DynamicResource NekoTextBrush}" VerticalAlignment="Center" />
                                         <Border Classes="resource-type-chip" VerticalAlignment="Center">
                                             <TextBlock x:Name="ExtensionDetailVersionChip" FontSize="10.5"
-                                                       Foreground="{DynamicResource NekoAccentBrush}" VerticalAlignment="Center" />
+                                                       Foreground="{DynamicResource NekoAccentTextBrush}" VerticalAlignment="Center" />
                                         </Border>
                                     </StackPanel>
                                     <TextBlock x:Name="ExtensionDetailMetaText" Classes="caption" TextWrapping="Wrap" />

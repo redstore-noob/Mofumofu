@@ -809,7 +809,7 @@ public sealed class GradientTextPage : UserControl
                 string hex = GradientTextEngine.NormalizeHex(hexBox.Text ?? string.Empty);
                 if (hex.Length == 0)
                 {
-                    hexBox.Foreground = ThemeTokens.Brush("NekoDangerBrush");
+                    hexBox.Foreground = ThemeTokens.Brush("NekoDangerTextBrush");
                     return;
                 }
 

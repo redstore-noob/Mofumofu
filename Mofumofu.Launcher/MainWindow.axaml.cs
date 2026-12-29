@@ -1509,19 +1509,8 @@ public partial class MainWindow : NekoWindow
             VerticalAlignment = VerticalAlignment.Center,
             Children =
             {
-                new TextBlock
-                {
-                    Text = L.T("Shell.AppTitle", "Mofumofu Launcher"),
-                    FontSize = 13.5,
-                    FontWeight = FontWeight.SemiBold,
-                    Foreground = (IBrush)FindRes("NekoTextBrush")!,
-                },
-                new TextBlock
-                {
-                    Text = "v" + version,
-                    FontSize = 10.5,
-                    Foreground = (IBrush)FindRes("NekoDimBrush")!,
-                },
+                MenuText(L.T("Shell.AppTitle", "Mofumofu Launcher"), 13.5, FontWeight.SemiBold),
+                MenuText("v" + version, 10.5, FontWeight.Normal, "NekoMutedBrush"),
             },
         };
 
@@ -1538,14 +1527,9 @@ public partial class MainWindow : NekoWindow
 
     private void AddSectionCaption(string text)
     {
-        StartMenuPanel.Children.Add(new TextBlock
-        {
-            Text = text,
-            FontSize = 10.5,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = (IBrush)FindRes("NekoDimBrush")!,
-            Margin = new Thickness(8, 4, 0, 2),
-        });
+        var caption = MenuText(text, 10.5, FontWeight.SemiBold, "NekoMutedBrush");
+        caption.Margin = new Thickness(8, 4, 0, 2);
+        StartMenuPanel.Children.Add(caption);
     }
 
     private void AddDesktopRow()
@@ -1607,13 +1591,7 @@ public partial class MainWindow : NekoWindow
                     VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
                     Children =
                     {
-                        new TextBlock
-                        {
-                            Text = L.T("Shell.StartMenu.Desktop", "桌面"),
-                            FontSize = 13,
-                            FontWeight = FontWeight.SemiBold,
-                            Foreground = (IBrush)FindRes("NekoTextBrush")!,
-                        },
+                        MenuText(L.T("Shell.StartMenu.Desktop", "桌面"), 13, FontWeight.SemiBold),
                     },
                 },
             },
@@ -1739,6 +1717,13 @@ public partial class MainWindow : NekoWindow
         StartMenuPanel.Children.Add(button);
     }
 
+    private static TextBlock MenuText(string text, double fontSize, FontWeight weight, string brushKey = "NekoTextBrush")
+    {
+        var block = new TextBlock { Text = text, FontSize = fontSize, FontWeight = weight };
+        UiShapes.BindResource(block, TextBlock.ForegroundProperty, brushKey);
+        return block;
+    }
+
     private Control BuildMenuRowContent(string label, string iconKey) =>
         BuildMenuRowContent(label, new IconParkIcon { Kind = iconKey });
 
@@ -1752,10 +1737,10 @@ public partial class MainWindow : NekoWindow
 
         var tile = new Border
         {
-            Width = 26,
-            Height = 26,
+            Width = 28,
+            Height = 28,
             CornerRadius = UiShapes.IconContainer,
-            Background = (IBrush)FindRes("NekoFieldSoftBrush")!,
+            Classes = { "menu-icon-tile" },
             Child = icon,
         };
 
@@ -1772,7 +1757,6 @@ public partial class MainWindow : NekoWindow
                     Text = label,
                     FontSize = 13,
                     VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                    Foreground = (IBrush)FindRes("NekoTextBrush")!,
                 },
             },
         };

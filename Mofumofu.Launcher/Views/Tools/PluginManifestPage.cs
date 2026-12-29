@@ -690,12 +690,12 @@ public sealed class PluginManifestPage : UserControl
         if (issues.Count == 0)
         {
             _validationText.Text = L.T("Creator.PluginStudio.ValidHint", "✓ 符合宿主 API {0} 校验；权限声明 {1} 项", PluginApi.VersionText, spec.Permissions.Count);
-            _validationText.Foreground = ThemeTokens.Brush("NekoSuccessBrush");
+            _validationText.Foreground = ThemeTokens.Brush("NekoSuccessTextBrush");
         }
         else
         {
             _validationText.Text = "• " + string.Join("\n• ", issues.Select(ValidationMessage));
-            _validationText.Foreground = ThemeTokens.Brush("NekoDangerBrush");
+            _validationText.Foreground = ThemeTokens.Brush("NekoDangerTextBrush");
         }
 
         bool valid = issues.Count == 0;
@@ -861,7 +861,7 @@ public sealed class PluginManifestPage : UserControl
             _buildLogBox.IsVisible = false;
             Refresh();
             _statusLeft.Text = L.T("Creator.PluginStudio.ScaffoldDone", "工程已生成：{0}（{1} 个文件），可直接编译 Release", result.ProjectDirectory, result.FileCount);
-            _statusLeft.Foreground = ThemeTokens.Brush("NekoSuccessBrush");
+            _statusLeft.Foreground = ThemeTokens.Brush("NekoSuccessTextBrush");
             Shell.Toast(L.T("Creator.Plugin.Toast.Created", "插件骨架已创建：{0}", result.ProjectDirectory));
             AddHistoryEntry("scaffold");
         }
@@ -869,13 +869,13 @@ public sealed class PluginManifestPage : UserControl
         {
             string message = LocalizeGeneratorError(error.Code);
             _statusLeft.Text = message;
-            _statusLeft.Foreground = ThemeTokens.Brush("NekoDangerBrush");
+            _statusLeft.Foreground = ThemeTokens.Brush("NekoDangerTextBrush");
             Shell.Toast(message);
         }
         catch (Exception error)
         {
             _statusLeft.Text = L.T("Creator.Plugin.Status.CreateFailed", "创建插件骨架失败：{0}", error.Message);
-            _statusLeft.Foreground = ThemeTokens.Brush("NekoDangerBrush");
+            _statusLeft.Foreground = ThemeTokens.Brush("NekoDangerTextBrush");
             Shell.Toast(_statusLeft.Text);
         }
         finally
@@ -908,7 +908,7 @@ public sealed class PluginManifestPage : UserControl
                 }
 
                 _statusLeft.Text = L.T("Creator.PluginStudio.Building", "正在执行 dotnet build -c Release（最长 180 秒）…");
-                _statusLeft.Foreground = ThemeTokens.Brush("NekoAccentBrush");
+                _statusLeft.Foreground = ThemeTokens.Brush("NekoAccentTextBrush");
                 (int exitCode, string output) = await RunDotnetBuildAsync(projectDir);
                 if (exitCode != 0)
                 {
@@ -916,7 +916,7 @@ public sealed class PluginManifestPage : UserControl
                     _buildLogBox.Text = tail;
                     _buildLogBox.IsVisible = true;
                     _statusLeft.Text = L.T("Creator.PluginStudio.BuildFailed", "编译失败（退出码 {0}），错误详情见下方日志", exitCode);
-                    _statusLeft.Foreground = ThemeTokens.Brush("NekoDangerBrush");
+                    _statusLeft.Foreground = ThemeTokens.Brush("NekoDangerTextBrush");
                     Shell.Toast(L.T("Creator.PluginStudio.BuildFailedShort", "Release 编译失败，请查看日志"));
                     return;
                 }
@@ -952,27 +952,27 @@ public sealed class PluginManifestPage : UserControl
             if (file is null) return;
 
             _statusLeft.Text = L.T("Creator.PluginStudio.Packaging", "正在写入 .nekoex…");
-            _statusLeft.Foreground = ThemeTokens.Brush("NekoAccentBrush");
+            _statusLeft.Foreground = ThemeTokens.Brush("NekoAccentTextBrush");
             string target = file.Path.LocalPath;
             PluginPackageResult result = await Task.Run(() =>
                 PluginManifestGenerator.PackageNekoex(target, spec, description, dllPath, iconPath, _defaultIconBytes));
 
             _statusLeft.Text = L.T("Creator.Plugin.Status.Packaged",
                 "已打包：{0}（{1} 个文件，{2}，{3} ms）", result.PackagePath, result.EntryCount, FormatSize(result.SizeBytes), stopwatch.ElapsedMilliseconds);
-            _statusLeft.Foreground = ThemeTokens.Brush("NekoSuccessBrush");
+            _statusLeft.Foreground = ThemeTokens.Brush("NekoSuccessTextBrush");
             Shell.Toast(L.T("Creator.Plugin.Toast.Packaged", "插件已打包：{0}", result.PackagePath));
         }
         catch (PluginGeneratorException error)
         {
             string message = LocalizeGeneratorError(error.Code);
             _statusLeft.Text = message;
-            _statusLeft.Foreground = ThemeTokens.Brush("NekoDangerBrush");
+            _statusLeft.Foreground = ThemeTokens.Brush("NekoDangerTextBrush");
             Shell.Toast(message);
         }
         catch (Exception error)
         {
             _statusLeft.Text = L.T("Creator.Plugin.Status.PackageFailed", "打包插件失败：{0}", error.Message);
-            _statusLeft.Foreground = ThemeTokens.Brush("NekoDangerBrush");
+            _statusLeft.Foreground = ThemeTokens.Brush("NekoDangerTextBrush");
             Shell.Toast(_statusLeft.Text);
         }
         finally

@@ -471,7 +471,7 @@
                                                        Width="10" Height="10" />
                                     <TextBlock Text="{DynamicResource L.Account.List.DefaultBadge}"
                                                FontSize="10.5"
-                                               Foreground="{DynamicResource NekoWarningBrush}" />
+                                               Foreground="{DynamicResource NekoWarningTextBrush}" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -678,7 +678,7 @@
                                            TextWrapping="Wrap" />
                                 <TextBlock x:Name="ContentCapeNoticeText" FontSize="11.5"
                                            TextWrapping="Wrap"
-                                           Foreground="{DynamicResource NekoWarningBrush}"
+                                           Foreground="{DynamicResource NekoWarningTextBrush}"
                                            IsVisible="False" />
                                 <WrapPanel x:Name="ContentCapeList" Orientation="Horizontal" />
                                 <StackPanel Orientation="Horizontal" Spacing="10">

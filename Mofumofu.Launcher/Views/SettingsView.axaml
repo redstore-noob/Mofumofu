@@ -965,7 +965,7 @@
                                                         IsVisible="False" VerticalAlignment="Center">
                                                     <TextBlock Text="{DynamicResource L.Settings.Game.Java.DefaultTag}"
                                                                Classes="tag-text"
-                                                               Foreground="{DynamicResource NekoAccentBrush}" />
+                                                               Foreground="{DynamicResource NekoAccentTextBrush}" />
                                                 </Border>
                                             </StackPanel>
                                             <TextBlock x:Name="JavaDefaultPathText" Text="—" Classes="row-hint"
@@ -1022,7 +1022,7 @@
                                                     <Border Grid.Column="2" Classes="tag accent" Margin="0,0,8,0"
                                                             IsVisible="{Binding IsDefault}">
                                                         <TextBlock Text="{DynamicResource L.Settings.Game.Java.DefaultTag}" Classes="tag-text"
-                                                                   Foreground="{DynamicResource NekoAccentBrush}" />
+                                                                   Foreground="{DynamicResource NekoAccentTextBrush}" />
                                                     </Border>
                                                     <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2"
                                                                 VerticalAlignment="Center">
@@ -1263,7 +1263,7 @@
                                             <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.Blur}" Classes="row-label" />
                                             <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.BlurHint}"
                                                        Classes="row-hint"
-                                                       Foreground="{DynamicResource NekoDangerBrush}" />
+                                                       Foreground="{DynamicResource NekoDangerTextBrush}" />
                                         </StackPanel>
                                         <ToggleSwitch Grid.Column="1" x:Name="PanelBlurToggle" IsChecked="True"
                                                       IsCheckedChanged="OnPanelBlurChanged" />
@@ -1700,7 +1700,7 @@
                                         </Grid>
                                     </Border>
                                     <TextBlock x:Name="GameProxyErrorText" Classes="caption" IsVisible="False"
-                                               Foreground="{DynamicResource NekoDangerBrush}" TextWrapping="Wrap" />
+                                               Foreground="{DynamicResource NekoDangerTextBrush}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </StackPanel>
                         </neko:NekoCard>
@@ -2166,7 +2166,7 @@
                                                         IsVisible="False" VerticalAlignment="Center">
                                                     <TextBlock Text="{DynamicResource L.Settings.Game.Java.DefaultTag}"
                                                                Classes="tag-text"
-                                                               Foreground="{DynamicResource NekoAccentBrush}" />
+                                                               Foreground="{DynamicResource NekoAccentTextBrush}" />
                                                 </Border>
                                             </StackPanel>
                                             <TextBlock x:Name="JavaDefaultPathText" Text="—" Classes="row-hint"
@@ -2223,7 +2223,7 @@
                                                     <Border Grid.Column="2" Classes="tag accent" Margin="0,0,8,0"
                                                             IsVisible="{Binding IsDefault}">
                                                         <TextBlock Text="{DynamicResource L.Settings.Game.Java.DefaultTag}" Classes="tag-text"
-                                                                   Foreground="{DynamicResource NekoAccentBrush}" />
+                                                                   Foreground="{DynamicResource NekoAccentTextBrush}" />
                                                     </Border>
                                                     <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2"
                                                                 VerticalAlignment="Center">
@@ -2465,7 +2465,7 @@
                                             <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.Blur}" Classes="row-label" />
                                             <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.BlurHint}"
                                                        Classes="row-hint"
-                                                       Foreground="{DynamicResource NekoDangerBrush}" />
+                                                       Foreground="{DynamicResource NekoDangerTextBrush}" />
                                         </StackPanel>
                                         <ToggleSwitch Grid.Column="1" x:Name="PanelBlurToggle" IsChecked="True"
                                                       IsCheckedChanged="OnPanelBlurChanged" />
@@ -2902,7 +2902,7 @@
                                         </Grid>
                                     </Border>
                                     <TextBlock x:Name="GameProxyErrorText" Classes="caption" IsVisible="False"
-                                               Foreground="{DynamicResource NekoDangerBrush}" TextWrapping="Wrap" />
+                                               Foreground="{DynamicResource NekoDangerTextBrush}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>

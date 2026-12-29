@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -40,7 +40,7 @@ internal static partial class WidgetCards
         (card, valueText) = WidgetChrome.CardWithValue("—", editButton, body);
         valueText.FontSize = 13;
         valueText.FontWeight = FontWeight.SemiBold;
-        valueText.Foreground = ThemeTokens.Brush("NekoAccentBrush");
+        valueText.Foreground = ThemeTokens.Brush("NekoAccentTextBrush");
         body.Children.Add(WidgetChrome.Line(valueText, editButton));
 
         void Render()

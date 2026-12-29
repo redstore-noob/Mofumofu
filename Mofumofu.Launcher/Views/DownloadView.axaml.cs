@@ -557,7 +557,7 @@ public partial class DownloadView : UserControl, IRetainedPage
         Text = $"#{snapshot.ShortId}  {snapshot.Title}",
         FontSize = 13,
         FontWeight = FontWeight.SemiBold,
-        Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+        Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
     },
     detailText,
 } });
@@ -613,7 +613,7 @@ public partial class DownloadView : UserControl, IRetainedPage
             Text = $"{snapshot.Percent:0}%",
             FontSize = 13,
             FontWeight = FontWeight.SemiBold,
-            Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+            Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
             MinWidth = 40,
             TextAlignment = TextAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,

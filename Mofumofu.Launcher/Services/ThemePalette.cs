@@ -52,11 +52,13 @@ public sealed class ThemePalette
         {
             ["NekoAccentBrush"] = [accent.Primary],
             ["NekoAccentHoverBrush"] = [accent.Hover],
+            ["NekoAccentHoverOnBrush"] = [OnAccent(accent.Hover)],
             ["NekoAccentPressedBrush"] = [accent.Pressed],
             ["NekoAccentSoftBrush"] = [Soft(accent.Primary, light, 0.82)],
             ["NekoAccentSoftHoverBrush"] = [Soft(accent.Primary, light, 0.72)],
             ["NekoAccentOnBrush"] = [OnAccent(accent.Primary)],
             ["NekoAccentLineBrush"] = [Soft(accent.Primary, light, 0.45)],
+            ["NekoAccentTextBrush"] = [AccentText(accent.Primary, light)],
         };
 
         foreach (var (key, colors) in light ? LightSurfaces(accent.Primary) : DarkSurfaces(accent.Primary))
@@ -103,6 +105,34 @@ public sealed class ThemePalette
         return ContrastRatio(color, Color.Parse(dark)) >= ContrastRatio(color, Color.Parse(light))
             ? dark
             : light;
+    }
+
+    /// <summary>
+    /// 强调色用于「浅色/深色表面或淡强调底上的文字与图标」时的可读色：
+    /// 浅强调色（如自定义黄色）直接当字色落在浅底上会看不清，这里向深/浅方向微调直到
+    /// 对卡片底与淡强调悬停底同时达到 ≥4.6 对比度；本来就是高对比的预设色保持原色不变。
+    /// </summary>
+    private static string AccentText(string accent, bool light)
+    {
+        Color accentColor = Color.Parse(accent);
+        // 取该模式下最「亮」的常规底（浅色白底 / 深色按钮浅棕底）与两档淡强调底一起校验，全部通过才采用。
+        Color mainSurface = Color.Parse(light ? "#FFFFFF" : "#382C23");
+        Color soft = Color.Parse(Soft(accent, light, 0.82));
+        Color softHover = Color.Parse(Soft(accent, light, 0.72));
+        Color target = light ? Colors.Black : Colors.White;
+
+        for (int step = 0; step <= 50; step++)
+        {
+            Color candidate = ThemeAccents.Blend(accentColor, target, step * 0.02);
+            if (ContrastRatio(candidate, mainSurface) >= 5.2 &&
+                ContrastRatio(candidate, soft) >= 5.2 &&
+                ContrastRatio(candidate, softHover) >= 5.2)
+            {
+                return ThemeAccents.HexRgb(candidate);
+            }
+        }
+
+        return ThemeAccents.HexRgb(light ? Color.Parse("#1B2430") : Color.Parse("#F4EEE7"));
     }
 
     internal static double ContrastRatio(Color a, Color b)
@@ -163,7 +193,7 @@ public sealed class ThemePalette
             ["NekoOverlayBrush"] = ["#330B1119"],
             ["NekoScrimBrush"] = ["#FFFFFFFF"],
             ["NekoBackdropDimBrush"] = ["#FFFFFFFF"],
-            ["NekoNavIdleBrush"] = ["#6A7A8E"],
+            ["NekoNavIdleBrush"] = ["#526176"],
             ["NekoBackgroundBrush"] = ["#F4F7FA", "#EEF4F9", "#F7FAFD"],
             ["NekoHeroGlowBrush"] = [ThemeAccents.Hex(accentColor, 0x1F), "#00EAF2F7", "#00F4F7FA"],
             ["NekoTerminalBrush"] = ["#F4F8FB"],

@@ -51,7 +51,7 @@ internal sealed partial class ResourcePackStudioPage
         {
             Text = string.Empty,
             FontSize = 11,
-            Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+            Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
             VerticalAlignment = VerticalAlignment.Center,
         };
         Grid.SetColumn(_textSyntaxLabel, 1);
@@ -62,7 +62,7 @@ internal sealed partial class ResourcePackStudioPage
             Text = L.T("Creator.ResourcePackStudio.Text.NoFile", "未选择文本文件"),
             FontSize = 11.5,
             FontFamily = ThemeTokens.MonoFont,
-            Foreground = ThemeTokens.Brush("NekoAccentBrush"),
+            Foreground = ThemeTokens.Brush("NekoAccentTextBrush"),
             TextWrapping = TextWrapping.Wrap,
         };
         header.Children.Add(_textPathLabel);

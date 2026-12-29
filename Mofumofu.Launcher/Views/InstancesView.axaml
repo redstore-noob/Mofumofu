@@ -153,7 +153,7 @@
                                     Background="{DynamicResource NekoAccentSoftBrush}"
                                     IsVisible="{Binding IsDefault}">
                                 <TextBlock Text="{DynamicResource L.Instances.Java.Default}" FontSize="10"
-                                           Foreground="{DynamicResource NekoAccentBrush}" />
+                                           Foreground="{DynamicResource NekoAccentTextBrush}" />
                             </Border>
                         </StackPanel>
                         <TextBlock Text="{Binding JavaPath}" Classes="caption"
@@ -437,7 +437,7 @@
                                             Background="{DynamicResource NekoAccentSoftBrush}"
                                             VerticalAlignment="Center" Margin="8,0,0,0">
                                         <TextBlock Text="{DynamicResource L.Instances.Detail.Current}" FontSize="10"
-                                                   Foreground="{DynamicResource NekoAccentBrush}" />
+                                                   Foreground="{DynamicResource NekoAccentTextBrush}" />
                                     </Border>
                                 </Grid>
                                 <TextBlock x:Name="DetailSub" Text="—"
@@ -1324,7 +1324,7 @@
                                         <Grid Grid.Column="1" ColumnDefinitions="*,Auto" Margin="14,12">
                                             <StackPanel Spacing="3" Margin="0,0,12,0" VerticalAlignment="Center">
                                                 <TextBlock Text="{DynamicResource L.Instances.Manage.Danger}" Classes="section-title"
-                                                           Foreground="{DynamicResource NekoDangerBrush}" />
+                                                           Foreground="{DynamicResource NekoDangerTextBrush}" />
                                                 <TextBlock Text="{DynamicResource L.Instances.Manage.DangerHint}"
                                                            Classes="caption" TextWrapping="Wrap" />
                                             </StackPanel>
