@@ -284,8 +284,11 @@ public sealed class Round3UiInteractionTests
                 bool toolsReady = panel.Children
                     .OfType<Button>()
                     .Any(row => row.GetLogicalDescendants().OfType<TextBlock>().Any(block => block.Text == "Tools"));
-                return toolsReady && Field<object?>(window, "_currentHost") is not null;
-            });
+                // Navigate 执行完时 LanguageTransition 还要淡出 ~0.3s 且全程拦截指针事件；
+                // 必须连过渡遮罩一起等隐藏，否则点击会被遮罩吞掉。
+                bool transitionHidden = !window.FindControl<Control>("LanguageTransition")!.IsVisible;
+                return toolsReady && transitionHidden && Field<object?>(window, "_currentHost") is not null;
+            }, timeoutMs: 8000);
             Assert.Equal("en-US", L.CurrentLanguage);
 
             Click(window, window.FindControl<Button>("StartButton")!);
@@ -300,6 +303,34 @@ public sealed class Round3UiInteractionTests
             var labels = ToolRowsInStartMenu(window).Select(UiText.Of).ToList();
             Assert.Contains("Command generator", labels);
             Assert.DoesNotContain(labels, label => label.Contains("命令生成器"));
+        });
+    }
+
+    [Fact]
+    public void TooltipShownNearButton_DoesNotInterceptButtonClick()
+    {
+        HeadlessUi.Run(() =>
+        {
+            using var env = new ShellEnv(language: "zh-CN", fullscreen: false);
+            MainWindow window = env.Window;
+            Button start = window.FindControl<Button>("StartButton")!;
+            PumpUntil(env, () => start.Bounds.Width > 0 && start.Bounds.Height > 0);
+            env.Pump(40);
+
+            // 鼠标停在按钮上不动直到悬停提示出现，随后直接点击按钮中心。
+            Point center = start.TranslatePoint(new Point(start.Bounds.Width / 2, start.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(center);
+            ToolTip? openTip = null;
+            PumpUntil(env, () =>
+            {
+                openTip = window.GetVisualDescendants().OfType<ToolTip>().FirstOrDefault(t => t.IsVisible);
+                return openTip is not null;
+            }, timeoutMs: 4000);
+            Assert.False(openTip!.IsHitTestVisible, "Tooltip 不能拦截鼠标点击");
+
+            Click(window, start);
+            env.Pump();
+            Assert.True(window.FindControl<Grid>("StartMenuOverlay")!.IsVisible, "Tooltip 显示期间点击按钮仍应打开开始菜单");
         });
     }
 

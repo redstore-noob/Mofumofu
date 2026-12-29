@@ -1131,4 +1131,10 @@
         <Setter Property="FontSize" Value="11.5" />
         <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
     </Style>
+
+    <!-- Tooltip 只负责展示：在屏幕边缘或指针附近弹出时可能盖在触发控件上，
+         绝不能拦截鼠标点击（两套主题与独立 PopupRoot 都走应用级 Style）。 -->
+    <Style Selector="ToolTip">
+        <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
 </Styles>

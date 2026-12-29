@@ -3,9 +3,12 @@
   <ControlTheme x:Key="NekoToolTip" TargetType="ToolTip">
     <!-- Neko mod：深色主题的气泡是浅灰底 + 深灰字（#eeeeee / #303030），
          和 Neko 深色板完全不搭，改走 Neko 画刷 -->
+    <!-- 气泡是纯提示：覆盖默认 ControlTheme 时必须显式关掉命中测试，否则在指针附近/压边弹出的
+         气泡会挡住下方按钮的点击。Margin 放在外层会把弹出锚点往下推并挤压模板内高度，改由内边距留白。 -->
+    <Setter Property="IsHitTestVisible" Value="False" />
     <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
     <Setter Property="Background" Value="{DynamicResource NekoCardSolidBrush}" />
-    <Setter Property="Margin" Value="0,8" />
+    <Setter Property="Margin" Value="0" />
     <Setter Property="Padding" Value="8" />
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -14,8 +17,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate>
-          <Border Background="{TemplateBinding Background}" CornerRadius="{DynamicResource ShapeTooltip}"
-                  Margin="{TemplateBinding Margin}">
+          <Border Background="{TemplateBinding Background}" CornerRadius="{DynamicResource ShapeTooltip}">
             <ContentPresenter Name="ContentPresenter"
                               Margin="{TemplateBinding Padding}"
                               Content="{TemplateBinding ContentControl.Content}"
