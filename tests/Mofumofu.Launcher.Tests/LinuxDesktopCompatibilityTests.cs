@@ -179,12 +179,15 @@ public sealed class LinuxDesktopCompatibilityTests : IDisposable
     {
         if (OperatingSystem.IsWindows()) return;
 
-        string panelHost = Path.Combine(_root, "anchor");
-        Directory.CreateDirectory(panelHost);
-        var anchor = new Avalonia.Controls.Border();
-        using var host = new Mofumofu.Launcher.Web.WebRegionHost(anchor, "skin/index.html", "test-linux");
-        await host.AttachAsync();
-        Assert.False(host.IsReady);
+        HeadlessUi.Run(() =>
+        {
+            var anchor = new Avalonia.Controls.Border();
+            using var host = new Mofumofu.Launcher.Web.WebRegionHost(anchor, "skin/index.html", "test-linux");
+            // 非 Windows 分支同步快速返回，不会进入 Win32 创建逻辑
+            host.AttachAsync().GetAwaiter().GetResult();
+            Assert.False(host.IsReady);
+        });
+        await System.Threading.Tasks.Task.CompletedTask;
     }
 
     [Fact]
