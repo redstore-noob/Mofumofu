@@ -167,9 +167,34 @@ public static class ArchivePathSafety
 
             string? parent = Path.GetDirectoryName(target);
             if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-            await using Stream source = entry.Open();
-            await using FileStream destination = new(target, FileMode.Create, FileAccess.Write, FileShare.None);
-            await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
+            await using (Stream source = entry.Open())
+            await using (FileStream destination = new(target, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
+            }
+
+            RestoreZipUnixPermissions(target, entry.ExternalAttributes);
+        }
+    }
+
+    /// <summary>
+    /// 整合包 overrides 中可能自带 Linux 启动脚本或内置 JRE 二进制（0755）。
+    /// ZipArchive 手写流不会恢复 Unix 权限位；条目带 Unix 权限模式时恢复到 0777 权限掩码，防止解压后脚本不可执行。
+    /// </summary>
+    internal static void RestoreZipUnixPermissions(string target, int externalAttributes)
+    {
+        if (OperatingSystem.IsWindows() || string.IsNullOrEmpty(target) || !File.Exists(target)) return;
+
+        int mode = unchecked((int)((uint)externalAttributes >> 16)) & 0x1FF; // 0777
+        if (mode == 0) return;
+
+        try
+        {
+            File.SetUnixFileMode(target, (UnixFileMode)mode);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            // 不支持 Unix 权限位的文件系统跳过
         }
     }
 

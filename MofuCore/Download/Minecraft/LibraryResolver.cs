@@ -20,7 +20,9 @@ public class LibraryResolver
         List<string> classpath = new(profile.Libraries.Count + 1);
         List<NativeLibrary> natives = [];
         List<string> missingFiles = [];
-        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> seen = new(OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal);
 
         foreach (JsonElement library in profile.Libraries)
         {
@@ -104,7 +106,7 @@ public class LibraryResolver
             {
                 if (library.Downloads.Artifact is { } artifact && !string.IsNullOrWhiteSpace(artifact.Path))
                 {
-                    plans.Add(new LibraryDownloadPlan(artifact.Path, artifact.Url, artifact.Sha1, artifact.Size,
+                    plans.Add(new LibraryDownloadPlan(NormalizeRelativeLibraryPath(artifact.Path), artifact.Url, artifact.Sha1, artifact.Size,
                         false, "依赖库"));
                     planned = true;
                 }
@@ -114,7 +116,7 @@ public class LibraryResolver
                     library.Downloads.Classifiers.TryGetValue(ExpandArchPlaceholder(rawClassifier), out MinecraftDownloadInfo? native) &&
                     !string.IsNullOrWhiteSpace(native.Path))
                 {
-                    plans.Add(new LibraryDownloadPlan(native.Path, native.Url, native.Sha1, native.Size,
+                    plans.Add(new LibraryDownloadPlan(NormalizeRelativeLibraryPath(native.Path), native.Url, native.Sha1, native.Size,
                         true, "原生依赖库"));
                     planned = true;
                 }
@@ -576,9 +578,25 @@ public class LibraryResolver
 
     private static string ToAbsoluteLibraryPath(string libraryRoot, string relativePath)
     {
-        string full = Path.GetFullPath(Path.Combine(libraryRoot, relativePath));
+        string rootFull = Path.GetFullPath(libraryRoot);
+        string full = Path.GetFullPath(Path.Combine(rootFull, NormalizeRelativeLibraryPath(relativePath)));
+        string prefix = rootFull.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        StringComparison comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        if (!full.StartsWith(prefix, comparison))
+        {
+            throw new MinecraftLaunchException("依赖库路径越出 libraries 目录：" + relativePath);
+        }
+
         return full;
     }
+
+    /// <summary>下载计划与运行时 classpath 共用同一分隔符归一化，避免 Linux 把反斜杠当成普通文件名字符。</summary>
+    internal static string NormalizeRelativeLibraryPath(string? relativePath) =>
+        (relativePath ?? string.Empty)
+        .Replace('\\', Path.DirectorySeparatorChar)
+        .Replace('/', Path.DirectorySeparatorChar);
 }
 
 public sealed class NativeLibrary

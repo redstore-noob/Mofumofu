@@ -1654,7 +1654,9 @@ public sealed class MinecraftDownload
 
     private List<MinecraftDownloadFile> CreateLibraryPlan(MinecraftVersionJson metadata)
     {
-        Dictionary<string, MinecraftDownloadFile> result = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, MinecraftDownloadFile> result = new(OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal);
         List<string> order = [];
         IReadOnlyDictionary<string, bool> features = MinecraftRuleEvaluator.DefaultFeatures();
 
@@ -2540,9 +2542,13 @@ public sealed class MinecraftDownload
     private static string ResolveRelativePath(string root, string relativePath)
     {
         string normalizedRoot = Path.GetFullPath(root);
-        string target = Path.GetFullPath(Path.Combine(normalizedRoot, relativePath));
-        if (!string.Equals(target, normalizedRoot, StringComparison.OrdinalIgnoreCase) &&
-            !target.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        string normalizedRelative = LibraryResolver.NormalizeRelativeLibraryPath(relativePath);
+        string target = Path.GetFullPath(Path.Combine(normalizedRoot, normalizedRelative));
+        StringComparison comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        if (!string.Equals(target, normalizedRoot, comparison) &&
+            !target.StartsWith(normalizedRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, comparison))
         {
             throw new InvalidOperationException($"下载路径超出 Minecraft 目录：{relativePath}");
         }
