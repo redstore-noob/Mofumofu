@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import xml.etree.ElementTree as ET
 import zlib
 
 PLUGIN_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -410,7 +411,16 @@ def find_project(plugin_dir: Path) -> Path:
 
 
 def find_main_dll(build_dir: Path, project: Path) -> Path:
-    expected = build_dir / f"{project.stem}.dll"
+    # csproj 文件名可能带 Plugin. 等标记前缀，与程序集名不一致时优先以 <AssemblyName> 为准
+    assembly_name = project.stem
+    try:
+        for elem in ET.parse(project).getroot().iter():
+            if elem.tag.rsplit("}", 1)[-1] == "AssemblyName" and (elem.text or "").strip():
+                assembly_name = elem.text.strip()
+                break
+    except ET.ParseError:
+        pass
+    expected = build_dir / f"{assembly_name}.dll"
     if expected.is_file():
         return expected
     candidates = [
@@ -419,7 +429,7 @@ def find_main_dll(build_dir: Path, project: Path) -> Path:
         and not p.name.startswith(("System.", "Microsoft."))
     ]
     if not candidates:
-        raise RuntimeError(f"编译产物里找不到主 DLL：{project.stem}.dll")
+        raise RuntimeError(f"编译产物里找不到主 DLL：{assembly_name}.dll")
     return candidates[0]
 
 

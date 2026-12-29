@@ -38,7 +38,7 @@
 | `OreUI/`                       | `net10.0`        | .NET 10 SDK         | 内部动效与配色库（动效曲线、主题色板）                                         |
 | `Mofumofu.Skin3D/`             | `net10.0`        | .NET 10 SDK         | 3D 皮肤预览与纹理捕获                                                |
 | `Mofumofu.SeedMap/`            | `net10.0` + C    | .NET 10 SDK + C 编译器 | 种子地图：cubiomes 原生库与 .NET 封装                                  |
-| `Mofumofu.Extension.MofuPulse` | `net10.0`        | .NET 10 SDK         | 官方插件示例（API 1.0）：沙箱 + 响应式小组件 + 页面                            |
+| `Plugin.MofuPulse`             | `net10.0`        | .NET 10 SDK         | 官方插件示例（API 1.0）：沙箱 + 响应式小组件 + 页面                            |
 | `Installer/`                   | Rust 1.89 / NSIS | Rust 工具链 + NSIS     | 自解压安装器：CPUI 外壳 + NSIS 内核（`NekoSolo` 整合包格式）                  |
 | `Mofumofu.NekoProbe`           | Java 21          | **Java 21+**        | Paper 服务端插件，用仓库自带的 `gradlew` 构建                             |
 | `tests/*`                      | `net10.0`        | .NET 10 SDK         | xUnit 测试（`MofuCore.Tests` / `Mofumofu.Launcher.Tests` 两个项目） |

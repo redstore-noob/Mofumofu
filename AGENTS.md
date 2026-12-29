@@ -16,7 +16,7 @@ Mofumofu 是一套以 Mofumofu Launcher(.NET 10 + Avalonia)为中心的 Minecraf
 | `Mofumofu.ExtensionAPI/` | C# | 插件 API:UI 扩展、主题、托盘、壁纸、页面注册 |
 | `Mofumofu.PluginProtocol/` | C# | 宿主 ↔ 插件工作进程 RPC 协议与消息契约 |
 | `Mofumofu.PluginHost/` | C# / .NET 10 | 插件独立工作进程宿主(进程隔离、沙箱加载与崩溃上报) |
-| `Mofumofu.Extension.MofuPulse/` | C# / 插件 API 1.0 | 官方示例插件「Mofu 面板示例」(演示沙箱、响应式小组件、页面与工具注册) |
+| `Plugin.MofuPulse/` | C# / 插件 API 1.0 | 官方示例插件「Mofu 面板示例」(演示沙箱、响应式小组件、页面与工具注册) |
 | `Mofumofu.RemoteProtocol/` | C# | Launcher ↔ Agent 通信协议 + DTO,**跨语言契约,改字段要同步 Go 侧** |
 | `NekoUI/` | C# / Avalonia | 内部 UI 控件库与主题(`NekoTokens.axaml` / `NekoTheme.axaml`) |
 | `OreUI/` | C# / Avalonia | 第二套界面风格(`OreTheme` 挂载 Fluent + Ore 样式,与 NekoUI 并存、可运行时切换) |

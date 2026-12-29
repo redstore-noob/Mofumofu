@@ -251,7 +251,7 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Build sample plugin
         shell: bash
-        run: dotnet build Mofumofu.Extension.MofuPulse/Mofumofu.Extension.MofuPulse.csproj -c Release --nologo
+        run: dotnet build Plugin.MofuPulse/Plugin.MofuPulse.csproj -c Release --nologo
       - name: Publish launcher and verify PluginHost layout
         shell: bash
         run: |
@@ -319,7 +319,7 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-
       - name: Build sample plugin
         shell: bash
-        run: dotnet build Mofumofu.Extension.MofuPulse/Mofumofu.Extension.MofuPulse.csproj -c Release --nologo
+        run: dotnet build Plugin.MofuPulse/Plugin.MofuPulse.csproj -c Release --nologo
       - name: Publish launcher and verify PluginHost layout
         shell: bash
         run: |

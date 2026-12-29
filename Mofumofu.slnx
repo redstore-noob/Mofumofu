@@ -3,7 +3,7 @@
   <Project Path="Mofumofu.ExtensionAPI/Mofumofu.ExtensionAPI.csproj" />
   <Project Path="Mofumofu.PluginProtocol/Mofumofu.PluginProtocol.csproj" />
   <Project Path="Mofumofu.PluginHost/Mofumofu.PluginHost.csproj" />
-  <Project Path="Mofumofu.Extension.MofuPulse/Mofumofu.Extension.MofuPulse.csproj" />
+  <Project Path="Plugin.MofuPulse/Plugin.MofuPulse.csproj" />
   <Project Path="Mofumofu.Launcher/Mofumofu.Launcher.csproj" />
   <Project Path="NekoUI/NekoUI.csproj" />
   <Project Path="OreUI/OreUI.csproj" />
