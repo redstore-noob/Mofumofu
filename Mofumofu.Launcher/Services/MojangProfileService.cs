@@ -22,6 +22,19 @@ internal static class MojangProfileService
     private static readonly TimeSpan CacheTtl = TimeSpan.FromHours(24);
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
     private static readonly HttpClient Http = CreateHttpClient();
+    private static readonly object HttpForTestsGate = new();
+    private static HttpClient? _httpForTests;
+
+    internal static HttpClient? HttpForTests
+    {
+        get { lock (HttpForTestsGate) return _httpForTests; }
+        set { lock (HttpForTestsGate) _httpForTests = value; }
+    }
+
+    private static HttpClient ActiveHttp
+    {
+        get { lock (HttpForTestsGate) return _httpForTests ?? Http; }
+    }
 
     private static HttpClient CreateHttpClient()
     {
@@ -35,7 +48,7 @@ internal static class MojangProfileService
     // ---------------- Mojang 档案 ----------------
 
     internal static async Task<SkinTexture?> FetchAsync(
-        string username, CancellationToken cancellationToken)
+        string username, CancellationToken cancellationToken, string? knownUuid = null)
     {
         if (string.IsNullOrWhiteSpace(username)) return null;
 
@@ -44,28 +57,52 @@ internal static class MojangProfileService
 
         try
         {
-            var name = username.Trim();
-            var userUrl = $"https://api.mojang.com/users/profiles/minecraft/{Uri.EscapeDataString(name)}";
-            using var userResponse = await Http.GetAsync(
-                userUrl, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-            if (!userResponse.IsSuccessStatusCode) return null;
+            string name = username.Trim();
+            string uuid;
+            string? compactKnown = (knownUuid ?? string.Empty).Replace("-", string.Empty).Trim();
+            HttpClient http = ActiveHttp;
 
-            var userJson = await userResponse.Content.ReadAsStringAsync(timeout.Token);
-            using var userDocument = JsonDocument.Parse(userJson);
-            if (!userDocument.RootElement.TryGetProperty("id", out var idElement)) return null;
-            var uuid = idElement.GetString();
-            if (string.IsNullOrWhiteSpace(uuid)) return null;
+            if (!string.IsNullOrEmpty(compactKnown))
+            {
+                // 已有不可变账号 UUID 时直接按 UUID 拉 sessionserver 档案，避免本地旧名字去反查别人当前占用的同名角色。
+                uuid = compactKnown;
+            }
+            else
+            {
+                var userUrl = $"https://api.mojang.com/users/profiles/minecraft/{Uri.EscapeDataString(name)}";
+                using var userResponse = await http.GetAsync(
+                    userUrl, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+                if (!userResponse.IsSuccessStatusCode) return null;
 
-            var displayName = userDocument.RootElement.TryGetProperty("name", out var nameElement)
-                ? nameElement.GetString()
-                : name;
+                var userJson = await userResponse.Content.ReadAsStringAsync(timeout.Token);
+                using var userDocument = JsonDocument.Parse(userJson);
+                if (!userDocument.RootElement.TryGetProperty("id", out var idElement)) return null;
+                var lookedUpId = idElement.GetString();
+                if (string.IsNullOrWhiteSpace(lookedUpId)) return null;
+                uuid = lookedUpId;
+            }
 
-            using var profileResponse = await Http.GetAsync(
+            using var profileResponse = await http.GetAsync(
                 $"https://sessionserver.mojang.com/session/minecraft/profile/{uuid}",
                 HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             if (!profileResponse.IsSuccessStatusCode) return null;
 
             var profileJson = await profileResponse.Content.ReadAsStringAsync(timeout.Token);
+            string? profileName = null;
+            try
+            {
+                using var profileDoc = JsonDocument.Parse(profileJson);
+                if (profileDoc.RootElement.ValueKind == JsonValueKind.Object &&
+                    profileDoc.RootElement.TryGetProperty("name", out var nameProp) &&
+                    nameProp.ValueKind == JsonValueKind.String)
+                {
+                    profileName = nameProp.GetString();
+                }
+            }
+            catch (JsonException)
+            {
+            }
+
             var textures = ParseTextures(profileJson);
             if (textures is not { } set || set.SkinUrl.Length == 0) return null;
 
@@ -79,7 +116,7 @@ internal static class MojangProfileService
             }
 
             return new SkinTexture(
-                string.IsNullOrWhiteSpace(displayName) ? name : displayName,
+                string.IsNullOrWhiteSpace(profileName) ? name : profileName!,
                 SkinTextureService.ToDataUrl(skinBytes),
                 capeBytes is null ? null : SkinTextureService.ToDataUrl(capeBytes),
                 set.Slim,
@@ -181,16 +218,34 @@ internal static class MojangProfileService
 
     private static async Task<byte[]?> DownloadBytesAsync(string url, CancellationToken cancellationToken)
     {
-        using var response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        using var response = await ActiveHttp.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (!response.IsSuccessStatusCode) return null;
         if (response.Content.Headers.ContentLength is > MaxTextureBytes) return null;
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var buffer = new MemoryStream();
-        await stream.CopyToAsync(buffer, cancellationToken);
-        if (buffer.Length == 0 || buffer.Length > MaxTextureBytes) return null;
+        return await ReadBoundedBytesAsync(stream, MaxTextureBytes, cancellationToken);
+    }
 
-        return buffer.ToArray();
+    /// <summary>边读边累计字节数，一旦超过 maxBytes 立即中止读取，绝不把整个分块响应无上限读进内存后再判断。</summary>
+    internal static async Task<byte[]?> ReadBoundedBytesAsync(
+        Stream stream, long maxBytes, CancellationToken cancellationToken)
+    {
+        if (maxBytes <= 0) return null;
+        int bufferSize = (int)Math.Min(16 * 1024, maxBytes);
+        byte[] chunk = new byte[Math.Max(1, bufferSize)];
+        using var buffer = new MemoryStream((int)Math.Min(maxBytes, 64 * 1024));
+        long total = 0;
+
+        while (true)
+        {
+            int read = await stream.ReadAsync(chunk.AsMemory(0, chunk.Length), cancellationToken).ConfigureAwait(false);
+            if (read <= 0) break;
+            total += read;
+            if (total > maxBytes) return null;
+            buffer.Write(chunk, 0, read);
+        }
+
+        return total == 0 ? null : buffer.ToArray();
     }
 
     // ---------------- 档案缓存 ----------------
@@ -248,11 +303,18 @@ internal static class MojangProfileService
                 FetchedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             };
 
-            var temp = path + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(entry, JsonOptions));
-            File.Move(temp, path, overwrite: true);
+            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, JsonSerializer.Serialize(entry, JsonOptions));
+                File.Move(temp, path, overwrite: true);
+            }
+            finally
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+            }
         }
-        catch (IOException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             // 缓存写失败不影响本次使用
         }

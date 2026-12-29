@@ -205,17 +205,24 @@ public static class SkinHeadService
 
     private static void TryWriteBitmap(Bitmap bitmap, string path)
     {
+        string temp = string.Empty;
         try
         {
             var directory = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
 
-            var temp = path + ".tmp";
+            // 唯一临时名：账户页头像与开始栏/主页并发加载同一账号时不再互相覆盖固定 .tmp
+            temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             bitmap.Save(temp, PngBitmapEncoderOptions.Default);
             File.Move(temp, path, overwrite: true);
+            temp = string.Empty;
         }
         catch (Exception)
         {
+        }
+        finally
+        {
+            try { if (temp.Length > 0 && File.Exists(temp)) File.Delete(temp); } catch { }
         }
     }
 
@@ -245,18 +252,5 @@ public static class SkinHeadService
         }
     }
 
-    private static string Sanitize(string value)
-    {
-        if (string.IsNullOrWhiteSpace(value)) return "account";
-
-        var builder = new System.Text.StringBuilder(value.Length);
-        foreach (var ch in value.Trim())
-        {
-            builder.Append(char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '_');
-        }
-
-        var result = builder.ToString().Trim('_');
-
-        return result.Length == 0 ? "account" : result;
-    }
+    private static string Sanitize(string value) => SkinTextureService.SanitizeAccountFileName(value);
 }

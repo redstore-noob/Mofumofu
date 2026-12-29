@@ -85,7 +85,7 @@ internal static class SkinTextureService
                 return WithLocalCape(cached.ToTexture(), row);
             }
 
-            var fetched = await MojangProfileService.FetchAsync(row.Name, cancellationToken);
+            var fetched = await MojangProfileService.FetchAsync(row.Name, cancellationToken, row.Uuid);
             if (fetched is not null)
             {
                 MojangProfileService.WriteCache(row.Name, fetched);
@@ -203,8 +203,11 @@ internal static class SkinTextureService
     public static string? ExistingCustomSkin(string accountName)
     {
         var path = CustomSkinPath(accountName);
+        if (File.Exists(path)) return path;
 
-        return File.Exists(path) ? path : null;
+        // 兼容旧版本按旧清洗规则保存的自定义皮肤：新哈希路径不存在时回读旧文件名
+        string legacy = Path.Combine(CustomDirectory, LegacySanitizeAccountFileName(accountName) + ".png");
+        return !string.Equals(path, legacy, StringComparison.Ordinal) && File.Exists(legacy) ? legacy : null;
     }
 
     public static string SaveCustomSkin(string sourcePath, string accountName)
@@ -240,8 +243,10 @@ internal static class SkinTextureService
     public static string? ExistingCape(string accountName)
     {
         var path = CapePath(accountName);
+        if (File.Exists(path)) return path;
 
-        return File.Exists(path) ? path : null;
+        string legacy = Path.Combine(CapeDirectory, LegacySanitizeAccountFileName(accountName) + ".png");
+        return !string.Equals(path, legacy, StringComparison.Ordinal) && File.Exists(legacy) ? legacy : null;
     }
 
     public static string SaveCape(string sourcePath, string accountName)
@@ -407,16 +412,59 @@ internal static class SkinTextureService
     public static string ToDataUrl(byte[] bytes) =>
         "data:image/png;base64," + Convert.ToBase64String(bytes);
 
-    private static string Sanitize(string value)
+    private static string Sanitize(string value) => SanitizeAccountFileName(value);
+
+    private static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
     {
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
+    /// <summary>
+    /// 账号本地文件名清洗：常规字母数字下划线名保持原样（Alex → Alex），保留前导下划线避免 _Alex 与 Alex 撞文件；
+    /// 含特殊字符或被替换成下划线、或命中 Windows 保留设备名（CON/COM1 等）时附加稳定哈希后缀，彻底消除碰撞。
+    /// </summary>
+    internal static string SanitizeAccountFileName(string? value)
+    {
+        string trimmed = (value ?? string.Empty).Trim();
+        var builder = new StringBuilder(trimmed.Length);
+        bool hadUnsafe = false;
+        foreach (char ch in trimmed)
+        {
+            if (char.IsLetterOrDigit(ch) || ch is '-' or '_') builder.Append(ch);
+            else
+            {
+                builder.Append('_');
+                hadUnsafe = true;
+            }
+        }
+
+        string mapped = builder.ToString();
+        bool empty = mapped.Length == 0;
+        if (empty) mapped = "account";
+
+        bool reserved = ReservedDeviceNames.Contains(mapped.Split('.')[0]);
+        if (hadUnsafe || reserved || empty || !string.Equals(trimmed, value, StringComparison.Ordinal))
+        {
+            string hash = Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(value ?? string.Empty)))
+                .ToLowerInvariant()[..8];
+            return mapped + "_" + hash;
+        }
+
+        return mapped;
+    }
+
+    /// <summary>旧版清洗结果：仅用于读已有自定义皮肤 / 披风文件时的兼容回退，新写入一律走新路径。</summary>
+    internal static string LegacySanitizeAccountFileName(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "account";
         var builder = new StringBuilder(value.Length);
-        foreach (var ch in value)
+        foreach (char ch in value.Trim())
         {
             builder.Append(char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '_');
         }
-
-        var result = builder.ToString().Trim('_');
-
+        string result = builder.ToString().Trim('_');
         return result.Length == 0 ? "account" : result;
     }
 }
