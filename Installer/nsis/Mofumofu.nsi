@@ -31,7 +31,7 @@ Unicode true
 SetCompressor lzma
 
 !ifndef VERSION
-  !define VERSION "Mofu_Snapshot"
+  !define VERSION "1.0.0"
 !endif
 !ifndef OUT_FILE
   !define OUT_FILE "Mofumofu-Kernel.exe"

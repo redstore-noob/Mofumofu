@@ -1,7 +1,7 @@
 [package]
 name = "mofumofu-installer"
 # 包元数据版本；界面与注册项显示的版本由 build.rs 注入（MOFUMOFU_VERSION）
-version = "2.4.0"
+version = "1.0.0"
 description = "Mofumofu Launcher 安装器"
 authors = ["Mofumofu Project"]
 license = "Apache-2.0"

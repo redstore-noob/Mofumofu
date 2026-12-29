@@ -10,7 +10,7 @@
     5. pack_kernel.py 把内核追加到外壳 exe 尾部，得到 dist/Mofumofu-Setup-win-x64.exe
 
 .PARAMETER Version
-    覆盖版本号（例如 v2.5.0 或 v2.5.0-preview.1）；留空则按 MOFUMOFU_VERSION → CI 的 MOFU_BUILD_TAG → Mofu_Snapshot 依次取。
+    覆盖版本号（例如 v1.0.0 或 v1.0.0-preview.1）；留空则按 MOFUMOFU_VERSION → CI 的 MOFU_BUILD_TAG → 1.0.0 依次取。
 
 .PARAMETER SkipPublish
     跳过 dotnet publish（publish/win-x64 已经有产物时用）。
@@ -50,12 +50,12 @@ function Resolve-Makensis {
     throw '找不到 makensis：请先安装 NSIS（winget install NSIS.NSIS）'
 }
 
-# 版本号：命令行 > 环境变量 MOFUMOFU_VERSION > CI 的 MOFU_BUILD_TAG > Mofu_Snapshot。
+# 版本号：命令行 > 环境变量 MOFUMOFU_VERSION > CI 的 MOFU_BUILD_TAG > 1.0.0。
 # 与启动器的 Directory.Build.props、src-shell/build.rs 是同一套规则；
 # 壳界面、NSIS 内核的卸载注册项与安装标记都用这一个版本号。
 if (-not $Version) { $Version = $env:MOFUMOFU_VERSION }
 if (-not $Version -and $env:GITHUB_ACTIONS -eq 'true' -and $env:MOFU_BUILD_TAG) { $Version = $env:MOFU_BUILD_TAG }
-if (-not $Version) { $Version = 'Mofu_Snapshot' }
+if (-not $Version) { $Version = '1.0.0' }
 # 交给 build.rs 注入外壳
 $env:MOFUMOFU_VERSION = $Version
 Write-Host "安装器版本：$Version"

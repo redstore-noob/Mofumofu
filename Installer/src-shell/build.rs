@@ -1,11 +1,11 @@
 //! 版本号注入：与启动器的 Directory.Build.props 是同一套规则。
 //!
-//! 优先级：MOFUMOFU_VERSION（构建脚本显式指定） > CI 的 MOFU_BUILD_TAG > Mofu_Snapshot。
+//! 优先级：MOFUMOFU_VERSION（构建脚本显式指定） > CI 的 MOFU_BUILD_TAG > 默认 1.0.0。
 //! 壳界面、NSIS 内核的卸载注册项与安装标记都用这一个版本号。
 
 use std::env;
 
-const SNAPSHOT: &str = "Mofu_Snapshot";
+const DEFAULT_VERSION: &str = "1.0.0";
 
 fn resolve() -> String {
     if let Ok(explicit) = env::var("MOFUMOFU_VERSION") {
@@ -23,7 +23,7 @@ fn resolve() -> String {
         return tag.to_string();
     }
 
-    SNAPSHOT.to_string()
+    DEFAULT_VERSION.to_string()
 }
 
 fn main() {

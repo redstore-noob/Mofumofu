@@ -17,7 +17,7 @@ pub struct AppConfig {
 }
 
 /// 安装器版本：构建时由 build.rs 注入，规则与启动器的 Directory.Build.props 一致——
-/// CI 用当前 tag（MOFU_BUILD_TAG），本地 / 分支构建一律 Mofu_Snapshot。
+/// CI 用当前 tag（MOFU_BUILD_TAG），本地 / 非 tag 分支构建默认 1.0.0。
 pub const VERSION: &str = env!("MOFUMOFU_VERSION");
 
 pub const CONFIG: AppConfig = AppConfig {

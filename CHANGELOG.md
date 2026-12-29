@@ -4,6 +4,19 @@
 >
 > 文件由原本的UPDATE_LOG.md迁移而来，因为原本的更新日志命名好像不符合主流
 
+## 1.0.0
+
+- **1.0 发布与跨平台管线加固**：默认版本号统一为 `1.0.0`（tag 构建继续取 `v1.0.0` / `v1.0.0-preview.N`），安装器默认展示/元数据版本同步到 `1.0.0`；发布硬门禁覆盖全平台核心逻辑、全量无头 UI、原生库、插件沙箱、NuGet 高危漏洞审计、Go / Rust / NekoProbe 测试与脚本 lint。除应用代码签名外全部发布准备就绪。
+- **账户 · Linux 与系统包数据根修复**：修复官方 deb/rpm/Arch 包安装到只读 `/usr/lib/mofumofu` 时配置、OOBE 状态与选中账号写不进去的问题——程序目录不可写时自动改用 XDG 用户数据目录（`~/.local/share/Mofumofu`），可写便携目录仍保持原位便携，支持 `MOFUMOFU_DATA_ROOT` 指定；`LocalSettings.Save()` 返回真实落盘结果，OOBE 保存失败不再静默关闭假装成功；日志默认跟随数据根。
+- **账户 · 主密钥与保险库安全**：主密钥缓存按目录隔离；macOS Keychain / Linux libsecret 与 `0600` 本地密钥文件同源镜像、钥匙串暂时锁定时不再另起新密钥锁死旧库；密钥文件存在但损坏、已有加密库但密钥缺失、密文空白/解不开时一律 fail-closed 拒绝覆盖；密钥与凭据目录收紧 `0700`、文件创建即 `0600`；`secret-tool` 调用加 5 秒超时与 stderr 并发排空，防止锁死界面。固定 `/tmp` 诊断日志统一改为带脱敏的数据根日志。
+- **账户 · Yggdrasil 协议对齐与安全**：普通已绑定角色 refresh 按规范省略 `selectedProfile`（修复严格服务端上刷新必被拒的问题）；新增显式选角绑定 `SelectProfileAsync` 与登录多角色内联选择（单角色未绑定令牌自动完成绑定后再保存）；`agent.name` 规范为 `Minecraft`；认证 POST 关闭自动重定向并拦截 3xx / 跨主机最终地址，防止密码与 accessToken 被 307/308 转发外泄；门户发现信任基准固定为原始输入域，ApiRoot 剥离 query/fragment；启动前按 TTL 预获取最新 Yggdrasil 元数据并离线回退缓存。
+- **账户 · 微软令牌刷新与并发一致性**：微软与 Authlib 并发刷新做单飞合并（避免保活/启动/上传同时拿旧令牌刷新互相吊销），刷新写库改 CAS / 只改用户名字段防止旧快照覆盖新 RT；轮换后用户取消原样传播取消异常并尽力保存新 RT；`refresh` 使用账号自身保存的 OAuth `ClientId`；`ExpiresAt` 从令牌签发时刻起算；`ValidateAsync` 同步官网改名并回写选中账号名；超时/429/5xx 标为瞬时错误提示稍后重试，不再误报“登录状态已失效请删号重登”；主 API 调用补齐 profile 瞬时重试与皮肤上传超时预算。
+- **账户 · 选择与皮肤体验**：修复“账户页先写设置再 `SetAccount` 导致开始栏/托盘不刷新、实际启动新账号”的顺序问题；删除账号只删当前行对应类型与那条凭据（不再跨类型/跨皮肤站连坐同名账号），删除失败保留列表与当前选择不动；皮肤站上传皮肤入口启用，舞台上传统一走自动刷新令牌的服务并清除旧本地自定义皮肤文件；Mojang 皮肤预览优先按账号 UUID 拉取并限制贴图体积上限，缓存 `.tmp` 文件名并发唯一；自定义皮肤文件名修复保留字与特殊字符碰撞并兼容旧文件。
+- **启动 · 规则引擎统一与 Linux 原生库**：合并下载侧与启动侧两套同名但语义分裂的 `MinecraftRuleEvaluator`——`amd64` 等架构别名/正则、`os.version` 数字版本正则（带超时防 ReDoS）、`features=false` 缺键语义在下载、安装自检与启动 classpath 之间完全一致；补全 `${natives_directory}` 子目录解压、旧 LWJGL 非 ASCII 路径 ASCII 符号链接别名、进程树 `/proc` 解析等 Linux 路径均已核验。
+- **Java · Linux 适配与回退链**：`VendorJavaInstaller` 解压 ZIP JDK 补齐 Unix 可执行权限（`bin/*`、`lib/jspawnhelper`），根目录 `bin/java` 优先于 `jre/bin/java`（避免 JDK 8 根目录误认）；Java 定位检查 Unix 可执行位、支持传 JDK 目录、`~` 与 `$VAR` 展开、`JDK_HOME` 与 `/usr/lib/jvm`/`~/.jdks`/SDKMAN 等候选，消除“设置页扫到、启动时找不到”；跳过符号链接目录遍历；Mojang 官方 JRE 不可用（如 Linux ARM64）或下载失败时自动回退 Zulu / Temurin（带 SHA-256 校验，安装器安装同样接入）。
+- **下载与解压跨平台**：库路径统一下载与启动的反斜杠/正斜杠归一化并加 `libraries` 目录越界校验，路径集合比较按平台大小写敏感区分；整合包解压保留归档内 Unix 可执行权限（自带脚本/内置 JRE 不再丢 `+x`）；authlib-injector 下载临时文件改唯一名避免跨进程互删半成品；修复暂停门测试自旋占满线程池造成的 Linux CI 误报丢失唤醒。
+- **Linux 桌面与安装包**：Tooltip 主题改为永不拦截鼠标，修复悬停气泡盖住按钮吃掉点击的问题；非 Windows 不再进入 Win32 `WebRegionHost` 皮肤编辑器调用（明确提示并保留 3D 预览、本地皮肤与上传）；Linux 浏览器 `$BROWSER` 按引号分词、支持 `%s` 占位或追加 URL，`xdg-open` 非零退出自动回退 `gio` / `sensible-browser` / `x-www-browser`；Linux 包去掉未使用的重量级 `libwebkit2gtk` 硬依赖，改为真实运行依赖并内置 `libsecret`/`libsecret-tools`（`secret-tool`）与 `xdg-utils`；`.gitattributes` 固定 `*.sh` / `*.desktop` / `gradlew` 为 LF。
+
 ## 0.6.0
 
 - **内置代码编辑器**：新增共用 `CodeEditor`（行号、语法高亮、补全），资源包文本页支持 Ctrl+S 保存、JSON 校验错误行列定位和未保存改动确认；顶栏保存、导出前与离开页面都会先把尚未保存的文本写回项目，自动保存保留 `pack.mcmeta` 的对象型 `description`、`supported_formats` 数组、`overlays` 等扩展字段。命令生成器的自定义 SNBT 与 MCP 配置 JSON 导入改用同款编辑器；补全支持 JSON（含 `.mcmeta`）、C#、JavaScript、Python、SNBT，Ctrl+Space 或输入即触发，并补齐七个语言文案。
