@@ -36,22 +36,26 @@ public sealed class WallpaperDefaultsCleanupTests : IDisposable
     {
         string library = WallpaperDefaults.WallpaperDirectory;
         Directory.CreateDirectory(library);
-        string keep = Path.Combine(library, "1.png");
+        string keep = Path.Combine(library, "2.png");
         string retired = Path.Combine(library, "default-mofu-01.png");
         string retiredOther = Path.Combine(library, "default-mofu-13.png");
         string retiredNine = Path.Combine(library, "9.png");
         string retiredTen = Path.Combine(library, "10.png");
+        string retiredOne = Path.Combine(library, "1.png");
+        string retiredEight = Path.Combine(library, "8.png");
         File.WriteAllText(keep, "keep");
         File.WriteAllText(retired, "retired");
         File.WriteAllText(retiredOther, "retired");
         File.WriteAllText(retiredNine, "retired");
         File.WriteAllText(retiredTen, "retired");
+        File.WriteAllText(retiredOne, "retired");
+        File.WriteAllText(retiredEight, "retired");
 
         var settings = new WallpaperSettings
         {
             Enabled = true,
             Mode = WallpaperModes.Image,
-            Images = { keep, retired, retiredOther, retiredNine, retiredTen },
+            Images = { keep, retired, retiredOther, retiredNine, retiredTen, retiredOne, retiredEight },
             Current = retiredTen,
             LastIndex = 3,
             DefaultsVersion = WallpaperStore.CurrentDefaultsVersion,
@@ -64,13 +68,17 @@ public sealed class WallpaperDefaultsCleanupTests : IDisposable
         Assert.DoesNotContain(loaded.Images, path => FileNameIs(path, "default-mofu-13.png"));
         Assert.DoesNotContain(loaded.Images, path => FileNameIs(path, "9.png"));
         Assert.DoesNotContain(loaded.Images, path => FileNameIs(path, "10.png"));
-        Assert.Contains(loaded.Images, path => FileNameIs(path, "1.png"));
-        Assert.True(FileNameIs(loaded.Current, "1.png"));
+        Assert.DoesNotContain(loaded.Images, path => FileNameIs(path, "1.png"));
+        Assert.DoesNotContain(loaded.Images, path => FileNameIs(path, "8.png"));
+        Assert.Contains(loaded.Images, path => FileNameIs(path, "2.png"));
+        Assert.True(FileNameIs(loaded.Current, "2.png"));
         Assert.Equal(-1, loaded.LastIndex);
         Assert.False(File.Exists(retired));
         Assert.False(File.Exists(retiredOther));
         Assert.False(File.Exists(retiredNine));
         Assert.False(File.Exists(retiredTen));
+        Assert.False(File.Exists(retiredOne));
+        Assert.False(File.Exists(retiredEight));
         Assert.True(File.Exists(keep));
     }
 
@@ -103,36 +111,44 @@ public sealed class WallpaperDefaultsCleanupTests : IDisposable
             Assert.False(File.Exists(retired));
 
             // 「没动过默认状态」的老配置换成新的一组默认壁纸，而不是被清成空列表。
-            Assert.Equal(10, loaded.Images.Count);
-            Assert.True(FileNameIs(loaded.Images[0], "1.png"));
+            Assert.Equal(8, loaded.Images.Count);
+            Assert.True(FileNameIs(loaded.Images[0], "2.png"));
             Assert.True(FileNameIs(loaded.Images[^1], "12.png"));
             Assert.DoesNotContain(loaded.Images, path => FileNameIs(path, "9.png"));
             Assert.DoesNotContain(loaded.Images, path => FileNameIs(path, "10.png"));
-            Assert.True(FileNameIs(loaded.Current, "1.png"));
+            Assert.DoesNotContain(loaded.Images, path => FileNameIs(path, "1.png"));
+            Assert.DoesNotContain(loaded.Images, path => FileNameIs(path, "8.png"));
+            Assert.True(FileNameIs(loaded.Current, "2.png"));
             Assert.Equal(WallpaperStore.CurrentDefaultsVersion, loaded.DefaultsVersion);
         });
     }
 
     [Fact]
-    public void Load_on_current_version_removes_only_the_retired_9_and_10_and_keeps_custom_wallpapers()
+    public void Load_on_current_version_removes_only_the_retired_defaults_and_keeps_custom_wallpapers()
     {
         HeadlessUi.Run(() =>
         {
             string library = WallpaperDefaults.WallpaperDirectory;
             Directory.CreateDirectory(library);
 
-            // 新装 / 默认补齐出来的是 10 张（1~8、11、12），9 与 10 不再内嵌。
+            // 新装 / 默认补齐出来的是 8 张（2~7、11、12），1、8、9、10 都不再内嵌。
             List<string> seeded = WallpaperDefaults.EnsureSeeded();
-            Assert.Equal(10, seeded.Count);
+            Assert.Equal(8, seeded.Count);
             Assert.DoesNotContain(seeded, path => FileNameIs(path, "9.png"));
             Assert.DoesNotContain(seeded, path => FileNameIs(path, "10.png"));
+            Assert.DoesNotContain(seeded, path => FileNameIs(path, "1.png"));
+            Assert.DoesNotContain(seeded, path => FileNameIs(path, "8.png"));
 
-            // 模拟已是最新版本、但磁盘上还留着旧默认 9.png / 10.png 的安装。
+            // 模拟已是最新版本、但磁盘上还留着已下线默认壁纸（1 / 8 / 9 / 10）的安装。
             string nine = Path.Combine(library, "9.png");
             string ten = Path.Combine(library, "10.png");
+            string one = Path.Combine(library, "1.png");
+            string eight = Path.Combine(library, "8.png");
             string custom = Path.Combine(library, "custom.png");
             File.WriteAllText(nine, "retired");
             File.WriteAllText(ten, "retired");
+            File.WriteAllText(one, "retired");
+            File.WriteAllText(eight, "retired");
             File.WriteAllText(custom, "custom");
 
             var settings = new WallpaperSettings
@@ -147,14 +163,18 @@ public sealed class WallpaperDefaultsCleanupTests : IDisposable
             settings.Images.AddRange(seeded);
             settings.Images.Add(nine);
             settings.Images.Add(ten);
+            settings.Images.Add(one);
+            settings.Images.Add(eight);
             WallpaperStore.Save(settings);
 
             WallpaperSettings loaded = WallpaperStore.Load();
 
-            // 只清掉 9 / 10，不触发默认补齐，也不动用户自己的壁纸和当前模式。
-            Assert.Equal(11, loaded.Images.Count);
+            // 只清掉已下线的默认壁纸，不触发默认补齐，也不动用户自己的壁纸和当前模式。
+            Assert.Equal(9, loaded.Images.Count);
             Assert.DoesNotContain(loaded.Images, path => FileNameIs(path, "9.png"));
             Assert.DoesNotContain(loaded.Images, path => FileNameIs(path, "10.png"));
+            Assert.DoesNotContain(loaded.Images, path => FileNameIs(path, "1.png"));
+            Assert.DoesNotContain(loaded.Images, path => FileNameIs(path, "8.png"));
             Assert.Contains(loaded.Images, path => FileNameIs(path, "custom.png"));
             Assert.True(FileNameIs(loaded.Current, "custom.png"));
             Assert.Equal(-1, loaded.LastIndex);
@@ -163,6 +183,8 @@ public sealed class WallpaperDefaultsCleanupTests : IDisposable
             Assert.Equal(WallpaperStore.CurrentDefaultsVersion, loaded.DefaultsVersion);
             Assert.False(File.Exists(nine));
             Assert.False(File.Exists(ten));
+            Assert.False(File.Exists(one));
+            Assert.False(File.Exists(eight));
             Assert.True(File.Exists(custom));
             Assert.All(loaded.Images, path => Assert.True(File.Exists(path)));
         });

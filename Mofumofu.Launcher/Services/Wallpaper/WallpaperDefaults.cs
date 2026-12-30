@@ -12,14 +12,12 @@ public static class WallpaperDefaults
     /// <summary>随启动器发行的默认壁纸：资源内相对路径 -> 释放到壁纸目录的文件名（数组顺序即默认顺序）。</summary>
     private static readonly (string Asset, string FileName)[] Defaults =
     [
-        ("Wallpapers/1.png", "1.png"),
         ("Wallpapers/2.png", "2.png"),
         ("Wallpapers/3.png", "3.png"),
         ("Wallpapers/4.png", "4.png"),
         ("Wallpapers/5.png", "5.png"),
         ("Wallpapers/6.png", "6.png"),
         ("Wallpapers/7.png", "7.png"),
-        ("Wallpapers/8.png", "8.png"),
         ("Wallpapers/11.png", "11.png"),
         ("Wallpapers/12.png", "12.png"),
     ];
@@ -45,6 +43,8 @@ public static class WallpaperDefaults
         "default-mofu-15.png",
         "9.png",
         "10.png",
+        "1.png",
+        "8.png",
     ];
 
     internal static IReadOnlyList<string> RetiredDefaults => RetiredFileNames;
@@ -53,9 +53,6 @@ public static class WallpaperDefaults
         MofuCore.Config.YamlRead.DataRoot,
         MofuCore.Config.YamlRead.DataDirectoryName,
         "wallpapers");
-
-    /// <summary>默认壁纸组里第一张的落地路径。</summary>
-    public static string DefaultPath => Path.Combine(WallpaperDirectory, "1.png");
 
     /// <summary>把缺失的默认壁纸释放到壁纸目录，返回当前可用的全部默认壁纸（按默认顺序）。</summary>
     public static List<string> EnsureSeeded()
