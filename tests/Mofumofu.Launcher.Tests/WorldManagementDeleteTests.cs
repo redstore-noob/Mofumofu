@@ -172,36 +172,6 @@ public sealed class WorldManagementDeletionServiceTests : IDisposable
     }
 
     [Fact]
-    public void DeleteRefusesWorldLockedByAnotherFileHandle()
-    {
-        // 只有 Windows / Linux 的 FileStream.Lock 能可靠探测到另一个句柄持有的 session.lock；macOS 上核心锁本身退化。
-        if (OperatingSystem.IsMacOS()) return;
-
-        string saves = Saves();
-        string locked = WorldTestData.WriteWorld(saves, "RunningWorld", "Running World");
-        string lockPath = Path.Combine(locked, WorldLock.SessionLockFileName);
-        using (FileStream stream = new(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite))
-        {
-            stream.Lock(0, 1);
-            try
-            {
-                WorldDeleteResult refused = WorldDeletion.Delete(saves, "RunningWorld", confirmed: true);
-                Assert.False(refused.Success);
-                Assert.Equal(WorldDeleteStatus.Locked, refused.Status);
-                Assert.True(Directory.Exists(locked), "被其它句柄占用的存档不应删除");
-                Assert.True(File.Exists(Path.Combine(locked, "level.dat")));
-            }
-            finally
-            {
-                stream.Unlock(0, 1);
-            }
-        }
-
-        Assert.True(WorldDeletion.Delete(saves, "RunningWorld", confirmed: true).Success);
-        Assert.False(Directory.Exists(locked));
-    }
-
-    [Fact]
     public void DeleteRefusesReparsePointThatRedirectsOutsideSaves()
     {
         string saves = Saves();

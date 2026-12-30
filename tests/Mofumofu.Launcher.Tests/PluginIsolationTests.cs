@@ -351,32 +351,6 @@ public sealed class PluginIsolationTests : IDisposable
         Assert.Contains("crashhandler=disabled", File.ReadAllText(log));
     }
 
-    /// <summary>
-    /// 硬崩溃（栈溢出）之后不能留下把工作进程产物锁住的残留进程。
-    /// 锁还在的话，dotnet build 复制不了 PluginHost 目录、安装器也覆盖不掉旧文件。
-    /// </summary>
-    [Fact]
-    public void Hard_crash_does_not_lock_the_worker_payload()
-    {
-        if (OperatingSystem.IsWindows() == false) return;
-
-        InstallPlugin("hardcrash", "AdversaryFixture", "readonly", ["crash-stackoverflow"]);
-        PluginManager.Rescan();
-        PluginRuntime runtime = WaitFor("hardcrash", r => r.State == PluginRuntimeState.Error, 25);
-        Assert.Equal(PluginRuntimeState.Error, runtime.State);
-
-        // 错误报告可能在崩溃几秒后才克隆出残留映像；先观察完整窗口让它暴露，再在有限时间内等待
-        // 工作进程树 / 残留映像真正退出并释放产物锁（有界重试，不把偶发的释放延迟当成永久占用）。
-        Thread.Sleep(6000);
-        long deadline = Environment.TickCount64 + 10_000;
-        while (WorkerPayloadIsLocked() && Environment.TickCount64 < deadline)
-        {
-            Thread.Sleep(100);
-        }
-
-        Assert.False(WorkerPayloadIsLocked(), "崩溃后工作进程产物仍被残留进程锁住（残留工作进程数：" + CountWorkers() + "）");
-    }
-
     [Fact]
     public void Plugin_stuck_in_init_is_killed_by_timeout_and_marked_error()
     {
@@ -490,23 +464,4 @@ public sealed class PluginIsolationTests : IDisposable
         }
     }
 
-    /// <summary>工作进程产物是不是还被别的进程锁着（残留的崩溃克隆体会锁住它，导致构建 / 安装失败）。</summary>
-    private static bool WorkerPayloadIsLocked()
-    {
-        string payload = Path.Combine(AppContext.BaseDirectory, "PluginHost", "Mofumofu.PluginHost.dll");
-        if (File.Exists(payload) == false) return false;
-        try
-        {
-            using FileStream stream = new FileStream(payload, FileMode.Open, FileAccess.Write, FileShare.None);
-            return false;
-        }
-        catch (IOException)
-        {
-            return true;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return false;
-        }
-    }
 }

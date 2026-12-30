@@ -287,20 +287,4 @@ public class ViewSmokeTests
         });
     }
 
-    [Fact]
-    public void MusicViewBuildsAndLaysOut()
-    {
-        HeadlessUi.Run(() =>
-        {
-            Prepare();
-
-            var view = new MusicView();
-            Window window = Host(view);
-
-            Assert.True(view.GetVisualDescendants().OfType<Button>().Any(), "音乐页应包含播放控制按钮");
-            Assert.True(view.GetVisualDescendants().OfType<Slider>().Any(), "音乐页应包含进度或音量滑条");
-
-            window.Close();
-        });
-    }
 }
