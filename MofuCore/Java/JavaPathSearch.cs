@@ -394,7 +394,14 @@ public class JavaPathSearch
         string directJava = Path.Combine(directory, JavaExecutableName);
         if (File.Exists(directJava) && string.Equals(Path.GetFileName(directory), "bin", StringComparison.OrdinalIgnoreCase))
         {
-            result.Add(new JavaCandidate(directJava, false));
+            // 必须带可执行位才算候选：与 ResolveJavaFile / VendorJavaInstaller.FindJavaExecutable 的口径一致。
+            // 否则目录扫描会把没有执行权限的 java 当成可用运行时（安装后校验、运行时目录枚举都走这里），
+            // 真正的失败被推迟到启动游戏时。命中 bin 目录后依旧不再下探，保持原有遍历语义。
+            if (IsExecutableOnPlatform(directJava))
+            {
+                result.Add(new JavaCandidate(directJava, false));
+            }
+
             return;
         }
 
