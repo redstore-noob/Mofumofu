@@ -596,22 +596,6 @@
         <Setter Property="Background" Value="{DynamicResource NekoAccentSoftBrush}" />
     </Style>
 
-    <Style Selector="ComboBoxItem">
-        <Setter Property="Padding" Value="15,7" />
-    </Style>
-    <Style Selector="ComboBoxItem /template/ ContentPresenter">
-        <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="{DynamicResource ShapeListItem}" />
-    </Style>
-    <Style Selector="ComboBoxItem:pointerover /template/ ContentPresenter">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-    </Style>
-    <Style Selector="ComboBoxItem:pressed /template/ ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource NekoPressBrush}" />
-    </Style>
-
     <Style Selector="Button.instance-chip">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="Transparent" />

@@ -1,41 +1,67 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:ripple="clr-namespace:NekoUI.Ripple;assembly=NekoUI">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- shadcn SelectItem：rounded-sm / px-2 py-1.5 / focus:bg-accent，选中项右侧出一个 Check -->
   <ControlTheme x:Key="NekoComboBoxItem" TargetType="ComboBoxItem">
-    <Setter Property="Padding" Value="16, 8" />
-    <Setter Property="FocusAdorner" Value="{x:Null}"></Setter>
+    <Setter Property="Padding" Value="8,6" />
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
     <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
     <Setter Property="Template">
       <ControlTemplate>
         <Grid>
           <Border Name="PointerOverBorder"
                   Opacity="0"
-                  Background="{TemplateBinding Foreground}" />
-          <ripple:RippleEffect RippleFill="{DynamicResource NekoFlatButtonRippleBrush}">
+                  CornerRadius="{TemplateBinding CornerRadius}"
+                  Background="{DynamicResource NekoAccentSoftHoverBrush}" />
+          <Grid ColumnDefinitions="*, Auto">
             <ContentPresenter Name="PART_ContentPresenter"
-                              Background="{TemplateBinding Background}"
-                              BorderBrush="{TemplateBinding BorderBrush}"
-                              BorderThickness="{TemplateBinding BorderThickness}"
+                              Grid.Column="0"
+                              Background="Transparent"
+                              BorderBrush="Transparent"
+                              BorderThickness="0"
+                              CornerRadius="{TemplateBinding CornerRadius}"
                               ContentTemplate="{TemplateBinding ContentTemplate}"
                               Content="{TemplateBinding Content}"
                               HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
                               VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
                               Padding="{TemplateBinding Padding}" />
-          </ripple:RippleEffect>
+            <Path Name="PART_Check"
+                  Grid.Column="1"
+                  Width="16" Height="16"
+                  Margin="0,0,8,0"
+                  VerticalAlignment="Center"
+                  Stretch="None"
+                  Data="M3,8.5 L6.5,12 L13,5"
+                  Stroke="{DynamicResource NekoAccentTextBrush}"
+                  StrokeThickness="1.8"
+                  StrokeLineCap="Round"
+                  StrokeJoin="Round"
+                  Opacity="0" />
+          </Grid>
         </Grid>
       </ControlTemplate>
     </Setter>
-    <Style Selector="^:selected /template/ Border#PointerOverBorder">
-      <Setter Property="Opacity" Value="0.1" />
+
+    <!-- shadcn: focus:bg-accent —— 悬停与键盘焦点同一个底色 -->
+    <Style Selector="^:pointerover /template/ Border#PointerOverBorder,
+                     ^:focus-visible /template/ Border#PointerOverBorder">
+      <Setter Property="Opacity" Value="1" />
     </Style>
+
     <Style Selector="^:pressed /template/ Border#PointerOverBorder">
-      <Setter Property="Opacity" Value="0.15" />
+      <Setter Property="Opacity" Value="1" />
+      <Setter Property="Background" Value="{DynamicResource NekoPressBrush}" />
     </Style>
-    <Style Selector="^:pointerover /template/ Border#PointerOverBorder">
-      <Setter Property="Opacity" Value="0.12" />
+
+    <!-- shadcn: 选中项不换底色，只在右侧出 Check -->
+    <Style Selector="^:selected /template/ Path#PART_Check">
+      <Setter Property="Opacity" Value="1" />
     </Style>
-    <Style Selector="^:focus-visible /template/ Border#PointerOverBorder">
-      <Setter Property="Opacity" Value="0.12" />
+
+    <Style Selector="^:disabled">
+      <Setter Property="Opacity" Value="0.5" />
     </Style>
   </ControlTheme>
 
