@@ -92,7 +92,12 @@ internal sealed class PluginSession : IDisposable
 
         // 进程在平台沙箱里启动（Windows 受限令牌+ACL+Job / Linux bubblewrap / 其它平台独立进程）；
         // 失败的异常由调用方按 fail-closed 处理（不加载插件）。
-        IPluginWorkerProcess process = PluginProcessSandbox.Start(_pluginId, pluginDir, sandboxDir, workerDir, pipeName);
+        // 沙箱启动是纯 Win32 / ACL 工作（递归给限制 SID 授权 + 受限令牌建进程），冷启动实测 6 秒级。
+        // 它原来跑在调用线程（UI 线程）上，会把整个界面冻住：窗口不会报「未响应」，但点什么都没反应。
+        // 挪到线程池，宿主界面在插件启动期间保持可交互。
+        IPluginWorkerProcess process = await Task.Run(
+            () => PluginProcessSandbox.Start(_pluginId, pluginDir, sandboxDir, workerDir, pipeName),
+            cancellationToken).ConfigureAwait(true);
         _process = process;
         PluginLog.Host($"{_pluginId} 工作进程已启动（pid {process.Process.Id}，隔离方式：{process.Isolation}）");
 
