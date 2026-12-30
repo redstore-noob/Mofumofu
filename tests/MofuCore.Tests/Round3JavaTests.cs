@@ -40,6 +40,15 @@ public sealed class Round3JavaTests : IDisposable
             string path = Path.Combine(directory, file);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, "fake");
+            // 真实安装产物的 java 带可执行位，而目录扫描会跳过没有执行权限的 java：
+            // 夹具必须对齐真实产物，否则 Unix 上「有效标记」这条路径会被误判成未安装。
+            if (!OperatingSystem.IsWindows() && Path.GetFileName(path) == JavaExeName)
+            {
+                File.SetUnixFileMode(path,
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                    UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                    UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+            }
         }
 
         return directory;
