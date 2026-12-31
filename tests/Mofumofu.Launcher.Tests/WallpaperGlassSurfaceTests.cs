@@ -388,6 +388,109 @@ public sealed class WallpaperGlassSurfaceTests
             }
         });
     }
+    [Trait("Gate", "Smoke")]
+    [Fact]
+    public void NekoPanelBlurToggleDisablesAndRestoresGlass()
+    {
+        HeadlessUi.Run(() =>
+        {
+            using var env = new Env("panel-blur-toggle");
+            MainWindow? window = null;
+            Window? probeWindow = null;
+            object? oldLifetime = null;
+            try
+            {
+                var settings = LocalSettings.Current;
+                settings.UiAnimations = false;
+                settings.Theme = "dark";
+                settings.UiStyle = "neko";
+                settings.PanelBlur = true;
+                settings.PanelOpacity = 100;
+                ThemeManager.Apply("dark", "klein");
+
+                string png = Path.Combine(env.RootDir, "wall.png");
+                File.WriteAllBytes(png, Convert.FromBase64String(LandscapePngBase64));
+                var wp = WallpaperService.Instance.Settings;
+                wp.Enabled = true;
+                wp.Mode = WallpaperModes.Image;
+                wp.Images.Clear();
+                wp.Images.Add(png);
+                wp.Current = png;
+                wp.BlurPercent = 0;
+                wp.DimPercent = 0;
+
+                window = new MainWindow { AnimationsEnabled = false, Width = 1000, Height = 1600 };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                WallpaperService.AttachToMainWindow(window);
+                WallpaperService.Instance.Refresh();
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(WaitForWallpaperImage(window.WallpaperSurface));
+                var card = new NekoCard { Width = 200, Height = 100, Content = new TextBlock { Text = "glass" } };
+                probeWindow = new Window { Width = 300, Height = 200, Content = card };
+                probeWindow.Show();
+                Dispatcher.UIThread.RunJobs();
+                oldLifetime = InstallHeadlessLifetime(window, probeWindow);
+                if (Application.Current?.ApplicationLifetime is not ClassicDesktopStyleApplicationLifetime desktop)
+                    throw new Xunit.Sdk.XunitException("需要桌面生命周期");
+                desktop.MainWindow = window;
+
+                window.Navigate("settings");
+                Dispatcher.UIThread.RunJobs();
+                var pages = (Dictionary<string, Control>)typeof(MainWindow)
+                    .GetField("_pageCache", BindingFlags.NonPublic | BindingFlags.Instance)!
+                    .GetValue(window)!;
+                var view = Assert.IsType<SettingsView>(pages["settings"]);
+                view.ShowAppearanceTab();
+                Dispatcher.UIThread.RunJobs();
+
+                var appearance = Assert.Single(
+                    view.FindControl<StackPanel>("TabsHost")!.Children.OfType<StackPanel>(),
+                    panel => panel.Name == "AppearancePanel");
+                var toggle = appearance.FindControl<ToggleSwitch>("PanelBlurToggle");
+                Assert.NotNull(toggle);
+                Assert.True(toggle!.IsChecked);
+                Assert.True(GlassEffects.BlurActive);
+                Assert.NotNull(card.BackgroundEffect);
+                var windowCard = window.GetVisualDescendants().OfType<NekoCard>().First(candidate => candidate.IsEffectivelyVisible);
+                Assert.True(windowCard.BackgroundEffect is not null || windowCard.GlassBackdropLayer?.IsVisible == true);
+
+                toggle.IsChecked = false;
+                for (int attempt = 0; attempt < 40 && card.BackgroundEffect is not null; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    Thread.Sleep(20);
+                }
+                Assert.False(LocalSettings.Current.PanelBlur,
+                    $"点击模糊开关后设置未关闭：checked={toggle.IsChecked} bounds={toggle.Bounds} hit={window.InputHitTest(toggle.TranslatePoint(new Point(toggle.Bounds.Width / 2, toggle.Bounds.Height / 2), window) ?? default)?.GetType().FullName}");
+                Assert.False(GlassEffects.Enabled);
+                Assert.False(GlassEffects.BlurActive);
+                Assert.Null(card.BackgroundEffect);
+                Assert.Null(windowCard.BackgroundEffect);
+                Assert.False(windowCard.GlassBackdropLayer?.IsVisible == true);
+
+                toggle.IsChecked = true;
+                for (int attempt = 0; attempt < 40 && card.BackgroundEffect is null; attempt++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    Thread.Sleep(20);
+                }
+                Assert.True(LocalSettings.Current.PanelBlur);
+                Assert.True(GlassEffects.Enabled);
+                Assert.True(GlassEffects.BlurActive);
+                Assert.NotNull(card.BackgroundEffect);
+                Assert.True(windowCard.BackgroundEffect is not null || windowCard.GlassBackdropLayer?.IsVisible == true);
+            }
+            finally
+            {
+                RestoreLifetime(oldLifetime);
+                probeWindow?.Close();
+                window?.Close();
+                Dispatcher.UIThread.RunJobs();
+            }
+        });
+    }
+
     [Fact]
     public void NekoPanelBlurToggleWorksAfterOreUiRoundTrip()
     {
