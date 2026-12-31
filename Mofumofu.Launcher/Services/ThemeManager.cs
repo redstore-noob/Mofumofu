@@ -222,22 +222,25 @@ public static class ThemeManager
     {
         if (on)
         {
+            // 摘除时保留实例缓存（见下方 else 分支），因此这里不能只在「首次创建」时挂载：
+            // Neko → Ore → Neko → Ore 第二次切回时实例已存在但不在 app.Styles 里，必须补挂。
             if (_oreWindowChrome is null)
             {
                 _oreWindowChrome = new StyleInclude(new Uri("avares://Mofumofu.Launcher/"))
                 {
                     Source = new Uri("avares://Mofumofu.Launcher/Styles/OreWindowChrome.axaml")
                 };
-                app.Styles.Add(_oreWindowChrome);
             }
+            if (!app.Styles.Contains(_oreWindowChrome)) app.Styles.Add(_oreWindowChrome);
+
             if (_oreCustomControls is null)
             {
                 _oreCustomControls = new StyleInclude(new Uri("avares://Mofumofu.Launcher/"))
                 {
                     Source = new Uri("avares://Mofumofu.Launcher/Styles/OreCustomControls.axaml")
                 };
-                app.Styles.Add(_oreCustomControls);
             }
+            if (!app.Styles.Contains(_oreCustomControls)) app.Styles.Add(_oreCustomControls);
         }
         else
         {
