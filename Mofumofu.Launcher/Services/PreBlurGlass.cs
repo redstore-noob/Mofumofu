@@ -177,7 +177,9 @@ public static class PreBlurGlass
             return;
         }
 
-        Panel? host = FindPageHost(window);
+        // 沿卡片自身祖先链找 PageHost（O(深度)），而不是对每张卡都遍历整棵窗口视觉树（O(全窗口节点数)）。
+        // IsEligible 本就要求 PageHost 是卡片的祖先，语义一致但复杂度从平方级降为线性。
+        Panel? host = FindPageHostForCard(card);
         if (host is null)
         {
             Disable(card);
@@ -256,6 +258,16 @@ public static class PreBlurGlass
 
     private static void OnCardDetached(NekoCard card)
     {
+        // 离树（含窗口关闭）时同步移出候选表：重新挂上会走 CardAttached -> Evaluate 重新登记，
+        // 避免候选表在长时间运行里堆积大量已关闭窗口的卡片。
+        for (int i = Candidates.Count - 1; i >= 0; i--)
+        {
+            if (!Candidates[i].TryGetTarget(out NekoCard? target) || ReferenceEquals(target, card))
+            {
+                Candidates.RemoveAt(i);
+            }
+        }
+
         if (Find(card) is not { } link) return;
 
         link.DetachScroll();
@@ -281,9 +293,15 @@ public static class PreBlurGlass
 
     private static void Remember(NekoCard card)
     {
-        foreach (WeakReference<NekoCard> candidate in Candidates)
+        for (int i = Candidates.Count - 1; i >= 0; i--)
         {
-            if (candidate.TryGetTarget(out NekoCard? known) && ReferenceEquals(known, card)) return;
+            if (!Candidates[i].TryGetTarget(out NekoCard? known))
+            {
+                Candidates.RemoveAt(i);
+                continue;
+            }
+
+            if (ReferenceEquals(known, card)) return;
         }
 
         Candidates.Add(new WeakReference<NekoCard>(card));
@@ -351,6 +369,22 @@ public static class PreBlurGlass
             _offsetUpdateQueued = false;
             UpdateOffsets();
         }, DispatcherPriority.Render);
+    }
+
+    private static Panel? FindPageHostForCard(NekoCard card)
+    {
+        try
+        {
+            foreach (Visual ancestor in card.GetVisualAncestors())
+            {
+                if (ancestor is Panel { Name: "PageHost" } panel) return panel;
+            }
+        }
+        catch
+        {
+        }
+
+        return null;
     }
 
     private static Panel? FindPageHost(Window window)
@@ -446,7 +480,7 @@ public static class PreBlurGlass
         }
 
         snapshot = null!;
-        RequestBuild(window);
+        if (window.IsVisible) RequestBuild(window);
         return false;
     }
 
