@@ -106,11 +106,12 @@
     </Style>
     
     <!-- popup direction variants -->
-    <!-- TODO: make flyout placement changeable by style (not sure yet possible or not) -->
+    <!-- 弹出方向：MenuFlyout.Placement 是 flyout 实例自己的属性，写在按钮样式里只会存到按钮上、flyout 读不到；
+         改由 SplitButtonAssist.FlyoutPlacement 把值转发给 Flyout。 -->
     
     <!-- direction to up by default -->
     <Style Selector="^">
-      <Setter Property="MenuFlyout.Placement" Value="RightEdgeAlignedTop"/>
+      <Setter Property="assists:SplitButtonAssist.FlyoutPlacement" Value="RightEdgeAlignedTop"/>
       
       <Style Selector="^ /template/ Button#PART_SecondaryButton > Path#ExpandPath">
         <Setter Property="RenderTransform" Value="rotate(-90deg)"/>
@@ -118,7 +119,7 @@
     </Style>
     
     <Style Selector="^.down">
-      <Setter Property="MenuFlyout.Placement" Value="RightEdgeAlignedBottom"/>
+      <Setter Property="assists:SplitButtonAssist.FlyoutPlacement" Value="RightEdgeAlignedBottom"/>
       
       <Style Selector="^ /template/ Button#PART_SecondaryButton > Path#ExpandPath">
         <Setter Property="RenderTransform" Value="rotate(90deg)"/>
