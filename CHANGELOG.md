@@ -22,6 +22,7 @@
 - **OreUI 切换性能**：覆盖令牌先在离屏 `ResourceDictionary` 填好再一次性挂入或摘除，整次切换只触发一次 `ResourcesChanged`，替代逐键写入引发的上百次全窗口通知；`FluentTheme` 与 `OreTheme` 样式表实例缓存复用，切换风格不再重复解析 XAML；`app.Resources` 本地已有同名键时仍直接覆盖并备份原值。
 - **毛玻璃与壁纸读取性能**：卡片沿自身祖先链定位 `PageHost`，不再对每张卡遍历整棵窗口视觉树（平方级降为线性），离树时同步移出候选表避免长时间运行堆积已关闭窗口的卡片，窗口不可见时不再请求重建；壁纸播放列表加 1 秒 TTL 缓存并在设置变更时立即失效，避免几百张卡片时上万次 `File.Exists` 磁盘探测。
 - **下载页列表**：版本行与 Java 行去掉行尾的「下载」标签，点击整行即进入安装 / 下载。
+- **插件源**：默认预置 GitCode 插件镜像源 `https://gitcode.com/redstore_noob/Mofumofu-Plugin-Repository`；旧配置首次加载会补入一次，手动移除后不再自动加回。
 
 ## 0.6.0
 
