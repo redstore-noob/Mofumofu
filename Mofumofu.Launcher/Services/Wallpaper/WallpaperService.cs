@@ -22,6 +22,13 @@ public sealed class WallpaperService
     internal static void WallpaperStartupLog(string message)
         => MofuCore.Log.LogWrite.Write("INFO", $"[WallpaperStartup] {StartupClock.ElapsedMilliseconds} ms {message}");
 
+    // 有效壁纸列表缓存：IsEnabled / IsStaticWallpaper / GlassEffects.IsActive 会在一次主题或玻璃刷新里
+    // 被每张卡片反复读取。原先每次读取都对整个播放列表做 File.Exists + LINQ ToList，几百张卡时就是上万次磁盘探测。
+    private readonly object _validImagesGate = new();
+    private List<string>? _validImagesCache;
+    private long _validImagesCacheTicks;
+    private const long ValidImagesCacheTtlMilliseconds = 1000;
+
     private Window? _main;
     private Bitmap? _preloadedImage;
     private string _preloadedPath = string.Empty;
@@ -245,6 +252,7 @@ public sealed class WallpaperService
     private void Update(Action<WallpaperSettings> mutate)
     {
         mutate(Settings);
+        InvalidateValidImages();
         WallpaperStore.Save(Settings);
         Apply();
     }
@@ -305,8 +313,33 @@ public sealed class WallpaperService
         Changed?.Invoke();
     }
 
-    private List<string> ValidImages() =>
-        Settings.Images.Where(IsImageFile).ToList();
+    private List<string> ValidImages()
+    {
+        long now = Environment.TickCount64;
+        lock (_validImagesGate)
+        {
+            // 引用整体替换而不原地改列表，已拿到旧快照的调用方（ShowSlideshow 等）不受影响；
+            // 短 TTL 兜底用户在外部直接删改壁纸库文件的情况，Update 内改设置则立即失效。
+            if (_validImagesCache is not null &&
+                now - _validImagesCacheTicks < ValidImagesCacheTtlMilliseconds)
+            {
+                return _validImagesCache;
+            }
+
+            List<string> valid = Settings.Images.Where(IsImageFile).ToList();
+            _validImagesCache = valid;
+            _validImagesCacheTicks = now;
+            return valid;
+        }
+    }
+
+    private void InvalidateValidImages()
+    {
+        lock (_validImagesGate)
+        {
+            _validImagesCache = null;
+        }
+    }
 
     /// <summary>rotate 模式：每次启动推进一张，按列表顺序循环。</summary>
     private void AdvanceStartupRotation()
