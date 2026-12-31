@@ -113,6 +113,9 @@ public sealed class WallpaperService
 
         Detach();
         _main = main;
+        // 挂到主窗口是重新求值壁纸状态的自然时机：有效壁纸列表的短 TTL 缓存可能还是旧壁纸库的画面，
+        // 直接沿用会让刚改过的设置 / 刚补进来的文件在最初这一秒内被判成「没有有效壁纸」。
+        InvalidateValidImages();
 
         if (main.IsVisible)
         {
@@ -241,7 +244,12 @@ public sealed class WallpaperService
         }
     });
 
-    public void Refresh() => Apply();
+    /// <summary>重新读一遍有效壁纸并应用；外部改了播放列表 / 文件时调用方指望立刻看到结果，不能吃缓存。</summary>
+    public void Refresh()
+    {
+        InvalidateValidImages();
+        Apply();
+    }
 
     public void NotifyThemeChanged()
     {
