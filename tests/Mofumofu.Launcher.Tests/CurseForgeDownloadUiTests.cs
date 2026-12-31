@@ -809,9 +809,12 @@ public sealed class CurseForgeDownloadUiTests
             Button details = list.GetVisualDescendants().OfType<Button>().First(button => button.Tag is ResourceItem && button.Classes.Contains("download-row"));
             Click(details);
             env.Relayout();
-            Assert.True(WaitFor(() => env.View.FindControl<TextBlock>("DetailTitleText")!.Text == "JEI 物品管理器"),
+            Assert.True(WaitFor(() =>
+                    env.View.FindControl<TextBlock>("DetailTitleText")!.Text == "JEI 物品管理器" &&
+                    env.View.FindControl<Grid>("DownloadDetailPage")!.IsVisible &&
+                    !env.View.FindControl<Grid>("DownloadHome")!.IsVisible),
                 "点击 CurseForge 行应打开 CF 详情并加载项目标题；实际标题=" + env.View.FindControl<TextBlock>("DetailTitleText")!.Text + "；详情可见=" + env.View.FindControl<Grid>("DownloadDetailPage")!.IsVisible + "；首页可见=" + env.View.FindControl<Grid>("DownloadHome")!.IsVisible + "；CF请求=" + string.Join(",", env.Server.Requests.Select(u => u.AbsolutePath)) + "；items=" + list.ItemCount);
-            Assert.True(env.View.FindControl<Grid>("DownloadDetailPage")!.IsVisible);
+            Assert.True(env.View.FindControl<Grid>("DownloadDetailPage")!.IsVisible, "打开的详情页应可见");
             Assert.False(env.View.FindControl<Grid>("DownloadHome")!.IsVisible);
             Assert.Equal("CurseForge", env.View.FindControl<TextBlock>("DetailTabHintText")!.Text);
             Click(env.View.FindControl<Button>("DetailPageBackButton")!);
