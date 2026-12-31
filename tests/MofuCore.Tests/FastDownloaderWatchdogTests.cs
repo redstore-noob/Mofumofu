@@ -111,6 +111,52 @@ public sealed class FastDownloaderWatchdogTests : IDisposable
         Assert.Equal(1, singleRequests);
     }
 
+    [Fact]
+    public async Task Stalled_range_segment_fallback_is_deterministic_over_repeated_rounds()
+    {
+        byte[] data = CreatePayload(8 * 1024 * 1024 + 256);
+        long segmentSize = data.Length / 4;
+        long stalledStart = segmentSize * 2;
+        int singleRequests = 0;
+        using var handler = new DelegateRangeHandler(request =>
+        {
+            RangeItemHeaderValue? range = request.Headers.Range?.Ranges.FirstOrDefault();
+            if (range is null || range.To is null)
+            {
+                Interlocked.Increment(ref singleRequests);
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(data) };
+            }
+            int from = (int)range.From!.Value;
+            int to = (int)range.To.Value;
+            if (range.From.Value == stalledStart)
+            {
+                var stalled = new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = new StreamContent(new NeverStream()) };
+                stalled.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, to, data.Length);
+                return stalled;
+            }
+            var normal = new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = new ByteArrayContent(data[from..(to + 1)]) };
+            normal.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, to, data.Length);
+            return normal;
+        });
+        using var client = new HttpClient(handler);
+        FastDownloader.SetHttpForTests(client);
+        FastDownloader.IdleTimeoutForTests = TimeSpan.FromMilliseconds(120);
+        FastDownloader.AttemptTimeoutForTests = TimeSpan.FromSeconds(4);
+
+        const int rounds = 10;
+        for (int round = 0; round < rounds; round++)
+        {
+            string path = Path.Combine(_root, $"segment-stall-fallback-{round}.bin");
+            await FastDownloader.DownloadFileAsync(
+                new FastDownloadItem("https://downloads.example/stall-segment-repeat.bin", path, data.Length,
+                    Convert.ToHexStringLower(SHA1.HashData(data))),
+                segments: 4, onBytes: null, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(12));
+            Assert.Equal(data, await File.ReadAllBytesAsync(path));
+        }
+
+        Assert.Equal(rounds, Volatile.Read(ref singleRequests));
+    }
+
     private sealed class DelegateRangeHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

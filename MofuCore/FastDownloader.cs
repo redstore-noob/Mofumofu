@@ -177,11 +177,17 @@ public static class FastDownloader
                 // 每次尝试单独兜底超时：只要仍持续收到字节 / 校验进度就重新获得完整预算，
                 // 因此慢速大文件不会被固定的 10 分钟总时长截断；真正卡住时由空闲看门狗和本超时兜底。
                 // 暂停期间不计入超时：否则一次长暂停会把尝试取消，重试预算耗尽后下载在用户仍暂停时失败。
+                bool preferSegmented = item.Size >= MinSegmentedSize && segments > 1;
                 using CancellationTokenSource attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                // 分段阶段由每个分片自己的 readCts 空闲计时器检测停滞并触发单流回退；若外层空闲看门狗同时跑，
+                // 两个同阈值计时器会抢跑——外层先取消 attemptCts 时，内层过滤 !cancellationToken.IsCancellationRequested
+                // 不成立，既不转 SegmentStalledException，也让后续回退拿到已取消的 token 直接失败。
+                // 因此分段阶段只保留外层总尝试预算计时，进入单流（含回退单流）前再开启外层空闲看门狗。
                 using PauseAwareAttemptTimeout timeoutGuard = new(
                     attemptCts, pauseGate ?? DownloadPauseGate.Shared,
                     AttemptTimeoutForTests ?? NetworkDefaults.DownloadHttpTimeout,
-                    IdleTimeoutForTests ?? DefaultIdleTimeout);
+                    IdleTimeoutForTests ?? DefaultIdleTimeout,
+                    idleEnabled: !preferSegmented);
 
                 // 本次尝试累计的字节；失败或分片回退时按同一数值扣回，保证增减同源。
                 // 即使调用方不需要进度，也给读循环挂上回调：收到字节就喂空闲看门狗，
@@ -199,7 +205,7 @@ public static class FastDownloader
                 try
                 {
                     var segmented = false;
-                    if (item.Size >= MinSegmentedSize && segments > 1)
+                    if (preferSegmented)
                     {
                         // 分段合并时顺带累计摘要：读分片拼装的同时算哈希，下完不再为校验重读整个更新包。
                         computedHashes = new HashAccumulator(item);
@@ -216,6 +222,8 @@ public static class FastDownloader
 
                     if (!segmented)
                     {
+                        // 进入单连接阶段开启（或重新开启）外层空闲看门狗并重置基准：分段耗时不会挤压单流首轮空闲预算。
+                        timeoutGuard.SetIdleEnabled(true);
                         // 分段不可用回退单连接：先扣回分段阶段已计入的字节，避免重复累计。
                         // 全新写入（非续传追加）同样边写边算摘要；续传追加缺少前缀，落盘后再重读校验。
                         RollbackAttemptProgress(onBytes, ref attemptBytes);
@@ -924,15 +932,19 @@ public static class FastDownloader
         private long _lastTicks;
         private long _lastProgressTicks;
         private long _remainingMs;
+        private int _idleEnabled;
         private int _disposed;
 
-        public PauseAwareAttemptTimeout(CancellationTokenSource cts, PauseGate pauseGate, TimeSpan timeout, TimeSpan? idleTimeout)
+        public PauseAwareAttemptTimeout(
+            CancellationTokenSource cts, PauseGate pauseGate, TimeSpan timeout, TimeSpan? idleTimeout,
+            bool idleEnabled = true)
         {
             _cts = cts;
             _pauseGate = pauseGate;
             _remainingMs = Math.Max(1L, (long)timeout.TotalMilliseconds);
             _attemptTimeoutMs = _remainingMs;
             _idleTimeoutMs = idleTimeout is { } idle && idle > TimeSpan.Zero ? (long)idle.TotalMilliseconds : 0;
+            _idleEnabled = idleEnabled ? 1 : 0;
             _lastTicks = Environment.TickCount64;
             _lastProgressTicks = _lastTicks;
             long tickBase = _idleTimeoutMs > 0 ? Math.Min(_remainingMs, _idleTimeoutMs) : _remainingMs;
@@ -961,7 +973,8 @@ public static class FastDownloader
                 return;
             }
 
-            if (_idleTimeoutMs > 0 && now - Interlocked.Read(ref _lastProgressTicks) >= _idleTimeoutMs)
+            if (Volatile.Read(ref _idleEnabled) != 0 && _idleTimeoutMs > 0 &&
+                now - Interlocked.Read(ref _lastProgressTicks) >= _idleTimeoutMs)
             {
                 Cancel();
                 return;
@@ -976,6 +989,21 @@ public static class FastDownloader
             }
 
             Interlocked.Exchange(ref _remainingMs, remaining);
+        }
+
+        public void SetIdleEnabled(bool enabled)
+        {
+            if (enabled)
+            {
+                long now = Environment.TickCount64;
+                Interlocked.Exchange(ref _lastProgressTicks, now);
+                Interlocked.Exchange(ref _lastTicks, now);
+                Volatile.Write(ref _idleEnabled, 1);
+            }
+            else
+            {
+                Volatile.Write(ref _idleEnabled, 0);
+            }
         }
 
         private void Cancel()
