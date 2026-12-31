@@ -10,8 +10,11 @@ public static class GameState
     private static bool _isRunning;
     private static bool _versionExplicitlySet;
     private static bool _accountExplicitlySet;
-    private static string _selectedVersion = DefaultVersion();
-    private static string _selectedAccount = DefaultAccount();
+    // 内部只保存原始选中值（空串表示未选择），绝不缓存本地化占位文案：
+    // 否则在 A 语言下缓存「No version」，切到 B 语言后 HasSelectedVersion 与 B 语言占位文案比较不相等，
+    // 就会把占位文案当成真实实例名去解析 servers.dat / 启动路径。
+    private static string _selectedVersion = string.Empty;
+    private static string _selectedAccount = string.Empty;
 
     public static bool IsRunning { get { lock (_sync) return _isRunning; } }
 
@@ -21,9 +24,10 @@ public static class GameState
         {
             lock (_sync)
             {
-                if (_versionExplicitlySet) return _selectedVersion;
-                var saved = LocalSettings.Current.SelectedInstanceId;
-                return string.IsNullOrWhiteSpace(saved) ? _selectedVersion : saved;
+                string raw = EffectiveVersionRawUnsafe();
+                return string.IsNullOrWhiteSpace(raw)
+                    ? L.T("Shell.StartBar.NoVersion", "未选择版本")
+                    : raw;
             }
         }
     }
@@ -34,9 +38,10 @@ public static class GameState
         {
             lock (_sync)
             {
-                if (_accountExplicitlySet) return _selectedAccount;
-                var saved = LocalSettings.Current.SelectedAccountName;
-                return string.IsNullOrWhiteSpace(saved) ? _selectedAccount : saved;
+                string raw = EffectiveAccountRawUnsafe();
+                return string.IsNullOrWhiteSpace(raw)
+                    ? L.T("Shell.StartBar.NoAccount", "未选择账号")
+                    : raw;
             }
         }
     }
@@ -49,10 +54,10 @@ public static class GameState
     {
         get
         {
-            var version = SelectedVersion;
-            return !string.IsNullOrWhiteSpace(version)
-                   && !string.Equals(version, L.T("Shell.StartBar.NoVersion", "未选择版本"),
-                       StringComparison.Ordinal);
+            lock (_sync)
+            {
+                return !string.IsNullOrWhiteSpace(EffectiveVersionRawUnsafe());
+            }
         }
     }
 
@@ -64,10 +69,10 @@ public static class GameState
     {
         get
         {
-            var account = SelectedAccount;
-            return !string.IsNullOrWhiteSpace(account)
-                   && !string.Equals(account, L.T("Shell.StartBar.NoAccount", "未选择账号"),
-                       StringComparison.Ordinal);
+            lock (_sync)
+            {
+                return !string.IsNullOrWhiteSpace(EffectiveAccountRawUnsafe());
+            }
         }
     }
 
@@ -102,10 +107,11 @@ public static class GameState
     public static void SetVersion(string version)
     {
         string trimmed = (version ?? string.Empty).Trim();
-        if (trimmed.Length == 0) return;
+        bool changed;
         lock (_sync)
         {
-            if (trimmed == SelectedVersion) return;
+            string previousEffective = EffectiveVersionRawUnsafe();
+            changed = !string.Equals(trimmed, previousEffective, StringComparison.Ordinal);
             _selectedVersion = trimmed;
             _versionExplicitlySet = true;
         }
@@ -113,8 +119,9 @@ public static class GameState
         // 当前实例选择必须同时落进 LocalSettings：启动管线、Agent 工具、插件 API 以及下次启动
         // 都按 LocalSettings.SelectedInstanceId 读取「当前实例」。只在 GameState 里记一份的话，
         // 下载页安装新版本 / 实例更新 / 桌面小组件选中实例后，按启动键拉起的仍是旧实例。
+        // 空串同样要落盘与标记显式：删除最后一个实例时（MainWindow / InstancesView）调用 SetVersion("") 清空选择。
         PersistSelectedVersion(trimmed);
-        RaiseChanged();
+        if (changed) RaiseChanged();
     }
 
     private static void PersistSelectedVersion(string version)
@@ -139,11 +146,7 @@ public static class GameState
         bool changed;
         lock (_sync)
         {
-            string previousEffective = _accountExplicitlySet
-                ? _selectedAccount
-                : (string.IsNullOrWhiteSpace(LocalSettings.Current.SelectedAccountName)
-                    ? _selectedAccount
-                    : LocalSettings.Current.SelectedAccountName);
+            string previousEffective = EffectiveAccountRawUnsafe();
             changed = !_accountExplicitlySet || !string.Equals(trimmed, previousEffective, StringComparison.Ordinal);
             _selectedAccount = trimmed;
             _accountExplicitlySet = true;
@@ -161,7 +164,7 @@ public static class GameState
         lock (_sync)
         {
             _accountExplicitlySet = false;
-            _selectedAccount = DefaultAccount();
+            _selectedAccount = string.Empty;
         }
         RaiseChanged();
     }
@@ -173,8 +176,8 @@ public static class GameState
         {
             _versionExplicitlySet = false;
             _accountExplicitlySet = false;
-            _selectedVersion = DefaultVersion();
-            _selectedAccount = DefaultAccount();
+            _selectedVersion = string.Empty;
+            _selectedAccount = string.Empty;
         }
     }
 
@@ -187,19 +190,17 @@ public static class GameState
         else Dispatcher.UIThread.Post(handler);
     }
 
-    private static string DefaultVersion()
+    private static string EffectiveVersionRawUnsafe()
     {
+        if (_versionExplicitlySet) return _selectedVersion;
         var saved = LocalSettings.Current.SelectedInstanceId;
-        return string.IsNullOrWhiteSpace(saved)
-            ? L.T("Shell.StartBar.NoVersion", "未选择版本")
-            : saved;
+        return string.IsNullOrWhiteSpace(saved) ? _selectedVersion : saved;
     }
 
-    private static string DefaultAccount()
+    private static string EffectiveAccountRawUnsafe()
     {
+        if (_accountExplicitlySet) return _selectedAccount;
         var saved = LocalSettings.Current.SelectedAccountName;
-        return string.IsNullOrWhiteSpace(saved)
-            ? L.T("Shell.StartBar.NoAccount", "未选择账号")
-            : saved;
+        return string.IsNullOrWhiteSpace(saved) ? _selectedAccount : saved;
     }
 }

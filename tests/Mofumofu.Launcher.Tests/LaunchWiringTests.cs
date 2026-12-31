@@ -8,6 +8,7 @@ using MofuCore.Account;
 using MofuCore.Config;
 using Mofumofu.Launcher.Services;
 using Xunit;
+using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Tests;
 
@@ -114,6 +115,94 @@ public sealed class LaunchWiringTests : IDisposable
         Assert.True(resolved, reason);
         Assert.Equal("old-instance", options.VersionId);
         Assert.Equal("old-instance", versionLabel);
+    }
+
+    [Fact]
+    public void Empty_selection_placeholder_is_not_treated_as_selected_after_language_switch()
+    {
+        HeadlessUi.Run(() =>
+        {
+            string previousLang = L.CurrentLanguage;
+            string previousSelectedInstance = LocalSettings.Current.SelectedInstanceId;
+            string previousSelectedAccount = LocalSettings.Current.SelectedAccountName;
+            bool previousSuppress = LocalSettings.SuppressPersistence;
+            try
+            {
+                LocalSettings.SuppressPersistence = true;
+                LocalSettings.Current.SelectedInstanceId = string.Empty;
+                LocalSettings.Current.SelectedAccountName = string.Empty;
+
+                // 复刻全量混跑污染路径：在英文环境下 Reset（旧实现把 "No version" 存进字段），再切中文。
+                L.SetLanguage("en-US");
+                GameState.ResetForTests();
+                L.SetLanguage("zh-CN");
+
+                Assert.False(GameState.HasSelectedVersion);
+                Assert.False(GameState.HasSelectedAccount);
+                Assert.Equal(L.T("Shell.StartBar.NoVersion", "未选择版本"), GameState.SelectedVersion);
+                Assert.Equal(L.T("Shell.StartBar.NoAccount", "未选择账号"), GameState.SelectedAccount);
+
+                L.SetLanguage("en-US");
+                Assert.False(GameState.HasSelectedVersion);
+                Assert.False(GameState.HasSelectedAccount);
+                Assert.False(string.IsNullOrWhiteSpace(GameState.SelectedVersion));
+            }
+            finally
+            {
+                LocalSettings.Current.SelectedInstanceId = previousSelectedInstance;
+                LocalSettings.Current.SelectedAccountName = previousSelectedAccount;
+                LocalSettings.SuppressPersistence = previousSuppress;
+                GameState.ResetForTests();
+                L.SetLanguage(previousLang);
+            }
+        });
+    }
+
+    [Fact]
+    public void SetVersion_empty_clears_selection_and_persists_without_repeating_notifications()
+    {
+        HeadlessUi.Run(() =>
+        {
+            string previousSelectedInstance = LocalSettings.Current.SelectedInstanceId;
+            bool previousSuppress = LocalSettings.SuppressPersistence;
+            try
+            {
+                LocalSettings.SuppressPersistence = true;
+                LocalSettings.Current.SelectedInstanceId = "old-instance";
+                GameState.ResetForTests();
+                Assert.True(GameState.HasSelectedVersion);
+
+                int changedCount = 0;
+                void Handler() => changedCount++;
+                GameState.Changed += Handler;
+                try
+                {
+                    GameState.SetVersion(string.Empty);
+                    Assert.Equal(1, changedCount);
+                    Assert.False(GameState.HasSelectedVersion);
+                    Assert.Equal(string.Empty, LocalSettings.Current.SelectedInstanceId);
+                    Assert.Equal(L.T("Shell.StartBar.NoVersion", "未选择版本"), GameState.SelectedVersion);
+
+                    GameState.SetVersion("   ");
+                    Assert.Equal(1, changedCount);
+
+                    GameState.SetVersion("new-instance");
+                    Assert.Equal(2, changedCount);
+                    Assert.True(GameState.HasSelectedVersion);
+                    Assert.Equal("new-instance", GameState.SelectedVersion);
+                }
+                finally
+                {
+                    GameState.Changed -= Handler;
+                }
+            }
+            finally
+            {
+                LocalSettings.Current.SelectedInstanceId = previousSelectedInstance;
+                LocalSettings.SuppressPersistence = previousSuppress;
+                GameState.ResetForTests();
+            }
+        });
     }
 
     // ── 正版令牌过期判定 ─────────────────────────────────────────────────────────
