@@ -241,15 +241,14 @@ public static class ThemeManager
         }
         else
         {
-            if (_oreWindowChrome is not null)
+            // 摘出但保留实例缓存：下次切回 Ore 直接复用，不重复解析两张 XAML 样式表。
+            if (_oreWindowChrome is not null && app.Styles.Contains(_oreWindowChrome))
             {
                 app.Styles.Remove(_oreWindowChrome);
-                _oreWindowChrome = null;
             }
-            if (_oreCustomControls is not null)
+            if (_oreCustomControls is not null && app.Styles.Contains(_oreCustomControls))
             {
                 app.Styles.Remove(_oreCustomControls);
-                _oreCustomControls = null;
             }
         }
     }

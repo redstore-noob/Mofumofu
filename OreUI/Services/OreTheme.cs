@@ -77,11 +77,17 @@ public static class OreTheme
     private static object Materialize(object value) =>
         value is BrushSpec spec ? new SolidColorBrush(Color.Parse(spec.Hex)) : value;
 
-    private static readonly Dictionary<string, object?> PreviousAppResources = new(StringComparer.Ordinal);
-    private static readonly Dictionary<string, object?> PreviousOreResources = new(StringComparer.Ordinal);
+    private static FluentTheme? _cachedFluent;
+    private static StyleInclude? _cachedOverlay;
     private static Styles? _fluent;
     private static StyleInclude? _overlay;
     private static bool? _variantLight;
+
+    // 覆盖令牌统一放进一个独立 ResourceDictionary，整体挂进 app.Resources.MergedDictionaries。
+    // 先在未挂载状态下填好字典再一次性 Add，整次挂载只产生 1 次 ResourcesChanged 通知（摘除同理），
+    // 替代原先逐个写 app.Resources[key] 触发上百次全窗口 NotifyChildResourcesChanged 递归扫描。
+    private static ResourceDictionary? _overrideResources;
+    private static readonly Dictionary<string, KeyValuePair<bool, object?>> LocalKeyBackups = new(StringComparer.Ordinal);
 
     public static bool IsAttached => _overlay is not null;
 
@@ -92,34 +98,15 @@ public static class OreTheme
     {
         if (_overlay is null)
         {
-            var fluent = new FluentTheme();
-            app.Styles.Add(fluent);
+            // 复用主题实例，避免每次 Neko/Ore 切换都重新解析整张 FluentTheme / OreTheme XAML。
+            var fluent = _cachedFluent ??= new FluentTheme();
+            if (!app.Styles.Contains(fluent)) app.Styles.Add(fluent);
 
-            var overlay = new StyleInclude(new Uri("avares://OreUI/"))
+            var overlay = _cachedOverlay ??= new StyleInclude(new Uri("avares://OreUI/"))
             {
                 Source = new Uri("avares://OreUI/Themes/OreTheme.axaml"),
             };
-            app.Styles.Add(overlay);
-
-            foreach (var key in AppResourceOverridesByVariant[false].Keys)
-            {
-                if (!PreviousAppResources.ContainsKey(key))
-                {
-                    PreviousAppResources[key] = app.Resources.TryGetResource(key, null, out var previous)
-                        ? previous
-                        : null;
-                }
-            }
-
-            foreach (var key in OrePalette.OreTokensFor(false).Keys)
-            {
-                if (!PreviousOreResources.ContainsKey(key))
-                {
-                    PreviousOreResources[key] = app.Resources.TryGetResource(key, null, out var previous)
-                        ? previous
-                        : null;
-                }
-            }
+            if (!app.Styles.Contains(overlay)) app.Styles.Add(overlay);
 
             _fluent = fluent;
             _overlay = overlay;
@@ -131,25 +118,63 @@ public static class OreTheme
 
     private static void ApplyResources(Application app, bool light)
     {
+        bool attached = _overrideResources is not null &&
+                        app.Resources.MergedDictionaries.Contains(_overrideResources);
+        var map = attached ? _overrideResources! : new ResourceDictionary();
+
         foreach (var (key, value) in AppResourceOverridesByVariant[light])
         {
-            AssignOrUpdate(app.Resources, key, Materialize(value));
+            ApplyOverrideToken(app, map, attached, key, Materialize(value));
         }
 
         foreach (var (key, stops) in OrePalette.OreTokensFor(light))
         {
-            AssignOrUpdate(app.Resources, key, new SolidColorBrush(Color.Parse(stops[0])));
+            ApplyOverrideToken(app, map, attached, key, new SolidColorBrush(Color.Parse(stops[0])));
         }
+
+        if (!attached)
+        {
+            // 一次整体挂入：只触发一次 ResourcesChanged；Application.TryGetResource 先查 Resources
+            // 再查 Styles，因此与直接写 app.Resources[key] 对 Styles 令牌的覆盖优先级一致。
+            app.Resources.MergedDictionaries.Add(map);
+            _overrideResources = map;
+        }
+    }
+
+    private static void ApplyOverrideToken(Application app, ResourceDictionary map, bool alreadyAttached, string key, object value)
+    {
+        // 极少数情况下 app.Resources 本地已有同名键（本地键优先于 MergedDictionaries）：
+        // 必须直接写本地键才能覆盖，备份原值供 Detach 精确恢复。
+        if (LocalKeyBackups.ContainsKey(key))
+        {
+            AssignOrUpdate(app.Resources, key, value);
+            return;
+        }
+
+        if (app.Resources.ContainsKey(key))
+        {
+            LocalKeyBackups[key] = new KeyValuePair<bool, object?>(true, app.Resources[key]);
+            app.Resources[key] = value;
+            return;
+        }
+
+        if (alreadyAttached) AssignOrUpdate(map, key, value);
+        else map[key] = value; // 离屏字典尚未挂载，写入不会触发任何通知
     }
 
     /// <summary>
     /// 同一个资源键优先沿用已有画刷实例并原地改色：代码搭出来的控件可能在创建时取过该画刷引用，
-    /// 只换新实例会让它们在深 / 浅色切换后停在旧颜色上。
+    /// 只换新实例会让它们在深 / 浅色切换后停在旧颜色上；原地改色也不会触发 ResourcesChanged 全树扫描。
     /// </summary>
     private static void AssignOrUpdate(IResourceDictionary resources, string key, object value)
     {
-        bool found = resources.TryGetResource(key, null, out object? existing);
-        if (value is SolidColorBrush incoming && found && existing is SolidColorBrush brush)
+        bool found = resources.TryGetValue(key, out object? localExisting);
+        if (!found)
+        {
+            found = resources.TryGetResource(key, null, out localExisting);
+        }
+
+        if (value is SolidColorBrush incoming && found && localExisting is SolidColorBrush brush)
         {
             if (brush.Color != incoming.Color) brush.Color = incoming.Color;
             return;
@@ -157,7 +182,7 @@ public static class OreTheme
 
         // 浅/深切换时形状令牌与部分常量完全相同（都是 0 / 同一字号），值没变就别再写一遍资源、
         // 触发 DynamicResource 重新求值。
-        if (found && Equals(existing, value)) return;
+        if (found && Equals(localExisting, value)) return;
         resources[key] = value;
     }
 
@@ -165,25 +190,29 @@ public static class OreTheme
     {
         if (_overlay is null) return;
 
-        app.Styles.Remove(_overlay);
-        if (_fluent is not null) app.Styles.Remove(_fluent);
+        if (_overrideResources is not null)
+        {
+            if (app.Resources.MergedDictionaries.Contains(_overrideResources))
+            {
+                // 一次性整体移除全部覆盖令牌：只产生一次 ResourcesChanged。
+                app.Resources.MergedDictionaries.Remove(_overrideResources);
+            }
+
+            _overrideResources = null;
+        }
+
+        foreach (var (key, hadLocal) in LocalKeyBackups)
+        {
+            if (!hadLocal.Key) continue;
+            AssignOrUpdate(app.Resources, key, hadLocal.Value);
+        }
+        LocalKeyBackups.Clear();
+
+        if (app.Styles.Contains(_overlay)) app.Styles.Remove(_overlay);
+        if (_fluent is not null && app.Styles.Contains(_fluent)) app.Styles.Remove(_fluent);
         _overlay = null;
         _fluent = null;
         _variantLight = null;
-
-        foreach (var (key, previous) in PreviousOreResources)
-        {
-            if (previous is null) app.Resources.Remove(key);
-            else app.Resources[key] = previous;
-        }
-        PreviousOreResources.Clear();
-
-        foreach (var (key, previous) in PreviousAppResources)
-        {
-            if (previous is null) app.Resources.Remove(key);
-            else app.Resources[key] = previous;
-        }
-        PreviousAppResources.Clear();
     }
 
     /// <summary>
