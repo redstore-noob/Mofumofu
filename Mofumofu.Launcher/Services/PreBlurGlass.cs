@@ -52,6 +52,7 @@ public static class PreBlurGlass
     // 渲染 + 模糊，和开场动画抢同一段帧；延后到动画结束、卡片先继续用原生毛玻璃（画面等价）。
     private static bool _holdBuilds;
     private static long _deferBuildUntilTicks;
+    private static bool _drainScheduled;
     private static readonly List<WeakReference<Window>> DeferredBuildWindows = [];
 
     // 尺寸 / DPI 变了，快照的采样坐标就全错了，必须重建。
@@ -100,19 +101,48 @@ public static class PreBlurGlass
         long until = Stopwatch.GetTimestamp() + (long)(duration.TotalSeconds * Stopwatch.Frequency);
         bool extend = until > _deferBuildUntilTicks;
         if (extend) _deferBuildUntilTicks = until;
+        ScheduleDrain();
+    }
 
+    // 排空计时器只有一把：计时器可能比 Stopwatch 到点早一两毫秒（系统计时器粒度），
+    // 回调若直接 return 就再也没人唤醒登记过的窗口，快照会永远缺一张。到点前醒来时按剩余时间续上一次。
+    private static void ScheduleDrain()
+    {
+        if (_drainScheduled) return;
+
+        long remainingTicks = _deferBuildUntilTicks - Stopwatch.GetTimestamp();
+        if (remainingTicks <= 0)
+        {
+            DrainDeferred();
+            return;
+        }
+
+        _drainScheduled = true;
+        TimeSpan wait = TimeSpan.FromSeconds((double)remainingTicks / Stopwatch.Frequency);
         DispatcherTimer.RunOnce(() =>
         {
-            if (_holdBuilds || Stopwatch.GetTimestamp() < _deferBuildUntilTicks) return;
-            List<Window> windows = [];
-            foreach (WeakReference<Window> reference in DeferredBuildWindows)
+            _drainScheduled = false;
+            if (_holdBuilds) return;
+            if (Stopwatch.GetTimestamp() < _deferBuildUntilTicks)
             {
-                if (reference.TryGetTarget(out Window? window) && !windows.Contains(window)) windows.Add(window);
+                ScheduleDrain();
+                return;
             }
 
-            DeferredBuildWindows.Clear();
-            foreach (Window window in windows) RequestBuild(window);
-        }, duration);
+            DrainDeferred();
+        }, wait);
+    }
+
+    private static void DrainDeferred()
+    {
+        List<Window> windows = [];
+        foreach (WeakReference<Window> reference in DeferredBuildWindows)
+        {
+            if (reference.TryGetTarget(out Window? window) && !windows.Contains(window)) windows.Add(window);
+        }
+
+        DeferredBuildWindows.Clear();
+        foreach (Window window in windows) RequestBuild(window);
     }
 
     /// <summary>壁纸 / 主题 / 透明度变了：作废所有快照，下次求值时重建。</summary>
@@ -506,6 +536,8 @@ public static class PreBlurGlass
             }
 
             if (!known) DeferredBuildWindows.Add(new WeakReference<Window>(window));
+            // 时间窗已设但排空计时器可能还没挂上（例如首帧前的 HoldBuilds 已被解除），补挂一次。
+            if (!_holdBuilds) ScheduleDrain();
             return;
         }
 
