@@ -38,6 +38,7 @@ public sealed class StartupWarmupSchedulingTests
             var previousProfile = PerformancePolicy.Profile;
             bool originalPersistence = LocalSettings.SuppressPersistence;
             bool originalGlass = GlassEffects.Enabled;
+            bool originalPanelBlur = settings.PanelBlur;
             bool originalSuspended = UiAnimations.Suspended;
             bool originalWindowActive = UiAnimations.WindowActive;
             bool originalAnimations = UiAnimations.Enabled;
@@ -56,6 +57,8 @@ public sealed class StartupWarmupSchedulingTests
                 PerformancePolicy.SetProfile(PerformanceProfile.Beautiful, persist: false);
                 settings.UiStyle = "neko";
                 settings.Theme = "dark";
+                // MainWindow 构造时会按设置刷新 GlassEffects；预热的前置条件是毛玻璃处于开启状态。
+                settings.PanelBlur = true;
                 ThemeManager.Apply("dark", "klein");
                 GlassEffects.SetEnabled(true);
 
@@ -69,14 +72,22 @@ public sealed class StartupWarmupSchedulingTests
                 window.Show();
                 // 首帧渲染会执行 Opened 的 Background 任务（记 first-frame 并挂起延时候选）。
                 Dispatcher.UIThread.RunJobs();
-                // 走真实调度器时钟，让 320 ms 的预热计时器到点。
-                using (var wait = new CancellationTokenSource(TimeSpan.FromMilliseconds(1800)))
-                    Dispatcher.UIThread.MainLoop(wait.Token);
-                Dispatcher.UIThread.RunJobs();
+                // 走真实调度器时钟，让 320 ms 的预热计时器到点；按标记轮询而不是固定等一段，
+                // 机器负载高时慢一点也能等到，计时正确性仍由 PerfTrace 的实际时间戳差值判定。
+                var waitLimit = System.Diagnostics.Stopwatch.StartNew();
+                while (waitLimit.ElapsedMilliseconds < 3000 &&
+                       !PerfTrace.Snapshot().Any(mark => mark.Name == "preblur-snapshot"))
+                {
+                    using var slice = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+                    Dispatcher.UIThread.MainLoop(slice.Token);
+                    Dispatcher.UIThread.RunJobs();
+                }
 
                 Dictionary<string, double> marks = PerfTrace.Snapshot().ToDictionary(m => m.Name, m => m.Milliseconds);
                 Assert.True(marks.ContainsKey("main-window-first-frame"), "启动首帧标记缺失");
-                Assert.True(marks.ContainsKey("preblur-snapshot"), "预模糊快照没有在延时后自动补建");
+                Assert.True(marks.ContainsKey("preblur-snapshot"),
+                    $"预模糊快照没有在延时后自动补建：玻璃={GlassEffects.Enabled}/{GlassEffects.BlurActive}" +
+                    $" 面板模糊={settings.PanelBlur} 静态壁纸={PreBlurGlass.IsStaticWallpaper()} 风格={settings.UiStyle}");
                 double gap = marks["preblur-snapshot"] - marks["main-window-first-frame"];
                 _output.WriteLine($"first-frame→preblur-snapshot={gap:F1}ms");
                 // NekoWindow 开场动画 210 ms；基准实现快照在首帧后 122–192 ms 就被同步构建（动画中途卡 60–100 ms）。
@@ -107,6 +118,7 @@ public sealed class StartupWarmupSchedulingTests
                 UiAnimations.Suspended = originalSuspended;
                 UiAnimations.Enabled = originalAnimations;
                 PerformancePolicy.SetProfile(previousProfile, persist: false);
+                settings.PanelBlur = originalPanelBlur;
                 if (GlassEffects.Enabled != originalGlass) GlassEffects.SetEnabled(originalGlass);
                 ThemeManager.Apply(originalTheme, settings.AccentColor);
                 try { root?.Delete(recursive: true); } catch { }

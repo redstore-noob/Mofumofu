@@ -290,8 +290,15 @@ public sealed class InstanceHealthMenuTests
                 return new InstanceHealthReport { Request = request };
             };
 
+            Assert.True(view.CurrentInstanceId == "alpha",
+                $"实例页应选中 alpha，实际 {view.CurrentInstanceId}；设置为 {LocalSettings.Current.SelectedInstanceId}；" +
+                $"列表={string.Join(",", page.InstanceList.Items.Cast<InstanceInfo>().Select(instance => instance.Id))}");
+
             ClickButton(health);
-            PumpUntil(() => entered.IsSet, "体检任务没有开始");
+            PumpUntil(() => entered.IsSet,
+                $"体检任务没有开始 current={view.CurrentInstanceId} enabled={health.IsEnabled} " +
+                $"requests={string.Join(",", requests)} threads={ThreadPool.ThreadCount} " +
+                $"pending={ThreadPool.PendingWorkItemCount} toasts={string.Join("|", page.Shell.Toasts)}");
             PumpUntil(() => !health.IsEnabled, "体检进行中按钮应禁用");
             Assert.Equal("正在体检…", label.Text);
             Assert.Equal("实例体检", AutomationProperties.GetName(health));

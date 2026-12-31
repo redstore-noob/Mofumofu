@@ -318,6 +318,9 @@ public sealed class Round3UiInteractionTests
             env.Pump(40);
 
             // 鼠标停在按钮上不动直到悬停提示出现，随后直接点击按钮中心。
+            // 悬停延迟走 DispatcherTimer，headless 下它不会随 RunJobs 推进（单独跑时永远等不到 400ms），
+            // 这里把延迟归零让气泡同步弹出，测的仍是「气泡显示期间点击不被拦截」这件事。
+            ToolTip.SetShowDelay(start, 0);
             Point center = start.TranslatePoint(new Point(start.Bounds.Width / 2, start.Bounds.Height / 2), window)!.Value;
             window.MouseMove(center);
             ToolTip? openTip = null;
@@ -325,7 +328,10 @@ public sealed class Round3UiInteractionTests
             {
                 openTip = window.GetVisualDescendants().OfType<ToolTip>().FirstOrDefault(t => t.IsVisible);
                 return openTip is not null;
-            }, timeoutMs: 4000);
+            }, timeoutMs: 4000, diagnose: () =>
+                $"pointerOver={start.IsPointerOver} tip={ToolTip.GetTip(start) ?? "null"} center={center} " +
+                $"hit={string.Join(">", window.GetVisualsAt(center).Select(v => v.GetType().Name + ":" + (v as Control)?.Name))} " +
+                $"tipCount={window.GetVisualDescendants().OfType<ToolTip>().Count()} popups={window.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.Popup>().Count()}");
             Assert.False(openTip!.IsHitTestVisible, "Tooltip 不能拦截鼠标点击");
 
             Click(window, start);

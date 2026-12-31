@@ -301,28 +301,51 @@ public sealed class HomeWidgetEditModeTests
 
     private static Point FindNonInteractivePointOnHost(Control host, Window window, HomeView view)
     {
-        try { window.Activate(); } catch { }
-        window.Measure(new Size(window.Width, window.Height));
-        window.Arrange(new Rect(0, 0, window.Width, window.Height));
-        Dispatcher.UIThread.RunJobs();
-
+        // 卡片挂进视觉树后 Loaded 还会触发 GlassEffects.ApplyToCard 写底色；CI 机子慢时这一步可能排在
+        // 第一次布局之后，过早命中测试会穿透透明卡片落到下面的画布上。这里按就绪状态轮询一小段时间。
         MethodInfo interactive = typeof(HomeView).GetMethod("IsInteractiveSource",
             BindingFlags.NonPublic | BindingFlags.Static)!;
-        for (double x = 4; x < host.Bounds.Width - 4; x += 5)
+        var wait = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
         {
-            for (double y = 4; y < host.Bounds.Height - 4; y += 5)
+            try { window.Activate(); } catch { }
+            window.Measure(new Size(window.Width, window.Height));
+            window.Arrange(new Rect(0, 0, window.Width, window.Height));
+            Dispatcher.UIThread.RunJobs();
+
+            for (double x = 4; x < host.Bounds.Width - 4; x += 5)
             {
-                Point inWindow = host.TranslatePoint(new Point(x, y), window) ?? default;
-                if (window.InputHitTest(inWindow) is not Visual hit) continue;
-                bool isInteractive = (bool)interactive.Invoke(null, new object?[] { hit, host })!;
-                if (!isInteractive && IsDescendantOrSelf(hit, host)) return inWindow;
+                for (double y = 4; y < host.Bounds.Height - 4; y += 5)
+                {
+                    Point inWindow = host.TranslatePoint(new Point(x, y), window) ?? default;
+                    if (window.InputHitTest(inWindow) is not Visual hit) continue;
+                    bool isInteractive = (bool)interactive.Invoke(null, new object?[] { hit, host })!;
+                    if (!isInteractive && IsDescendantOrSelf(hit, host)) return inWindow;
+                }
             }
+
+            if (wait.ElapsedMilliseconds >= 2500) break;
+            Thread.Sleep(15);
         }
 
         Point origin = host.TranslatePoint(new Point(0, 0), window) ?? default;
         var sampleHit = window.InputHitTest(origin + new Vector(host.Bounds.Width / 2, host.Bounds.Height / 2));
+        string children = host is Panel panel
+            ? string.Join(",", panel.Children.Select(child =>
+            {
+                string background = child is NekoUI.Controls.NekoCard card
+                    ? $" bg={card.Background?.GetType().Name ?? "null"}:{card.Background}"
+                    : string.Empty;
+                return $"{child.GetType().Name}(visible={child.IsVisible},hit={child.IsHitTestVisible}," +
+                       $"effective={child.IsEffectivelyVisible},bounds={child.Bounds}{background})";
+            }))
+            : host.GetType().Name;
         throw new InvalidOperationException(
-            $"找不到小组件上的非交互按压点 hostBounds={host.Bounds} originInWindow={origin} centerHit={sampleHit?.GetType().FullName} windowVisible={window.IsVisible}");
+            $"找不到小组件上的非交互按压点 hostBounds={host.Bounds} originInWindow={origin} " +
+            $"centerHit={sampleHit?.GetType().FullName} windowVisible={window.IsVisible} " +
+            $"hostVisible={host.IsVisible} hostEffectiveVisible={host.IsEffectivelyVisible} " +
+            $"hostHitVisible={host.IsHitTestVisible} editMode={view.IsEditMode} windowBounds={window.Bounds} " +
+            $"children=[{children}]");
     }
 
     private static Point FindBlankBoardPoint(HomeView view, Window window)

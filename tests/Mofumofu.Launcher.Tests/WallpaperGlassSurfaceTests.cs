@@ -457,11 +457,40 @@ public sealed class WallpaperGlassSurfaceTests
 
                 void ClickToggle()
                 {
-                    Point? center = toggle.TranslatePoint(new Point(toggle.Bounds.Width / 2, toggle.Bounds.Height / 2), window);
-                    Assert.NotNull(center);
-                    window.MouseDown(center!.Value, MouseButton.Left);
-                    window.MouseUp(center.Value, MouseButton.Left);
-                    Dispatcher.UIThread.RunJobs();
+                    // 切到「界面」分栏后布局可能还没落定：等开关量出实际尺寸、中心点命中的确实是开关自己再点，
+                    // 否则 click 会落在旧坐标上被页面其它控件吃掉。
+                    for (int attempt = 0; attempt < 80; attempt++)
+                    {
+                        Dispatcher.UIThread.RunJobs();
+                        if (toggle.Bounds.Width > 1 && toggle.Bounds.Height > 1 &&
+                            toggle.TranslatePoint(new Point(toggle.Bounds.Width / 2, toggle.Bounds.Height / 2), window) is { } center)
+                        {
+                            bool inside = false;
+                            for (Visual? node = window.InputHitTest(center) as Visual; node is not null; node = node.GetVisualParent())
+                            {
+                                if (ReferenceEquals(node, toggle))
+                                {
+                                    inside = true;
+                                    break;
+                                }
+                                if (ReferenceEquals(node, window)) break;
+                            }
+
+                            if (inside)
+                            {
+                                window.MouseDown(center, MouseButton.Left);
+                                window.MouseUp(center, MouseButton.Left);
+                                Dispatcher.UIThread.RunJobs();
+                                return;
+                            }
+                        }
+
+                        Thread.Sleep(15);
+                    }
+
+                    Point? fallback = toggle.TranslatePoint(new Point(toggle.Bounds.Width / 2, toggle.Bounds.Height / 2), window);
+                    Assert.Fail($"模糊开关找不到可点击的命中点：bounds={toggle.Bounds} center={fallback} " +
+                        $"hit={window.InputHitTest(fallback ?? default)?.GetType().FullName} visible={toggle.IsEffectivelyVisible}");
                 }
 
                 ClickToggle();
@@ -470,7 +499,8 @@ public sealed class WallpaperGlassSurfaceTests
                     Dispatcher.UIThread.RunJobs();
                     Thread.Sleep(20);
                 }
-                Assert.False(LocalSettings.Current.PanelBlur);
+                Assert.False(LocalSettings.Current.PanelBlur,
+                    $"点击模糊开关后设置未关闭：checked={toggle.IsChecked} bounds={toggle.Bounds} hit={window.InputHitTest(toggle.TranslatePoint(new Point(toggle.Bounds.Width / 2, toggle.Bounds.Height / 2), window) ?? default)?.GetType().FullName}");
                 Assert.False(GlassEffects.Enabled);
                 Assert.False(GlassEffects.BlurActive);
                 Assert.Null(card.BackgroundEffect);

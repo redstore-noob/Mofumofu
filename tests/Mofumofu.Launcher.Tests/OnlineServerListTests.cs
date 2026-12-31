@@ -769,25 +769,25 @@ public sealed class OnlineServerListTests
             var addressBox = view.FindControl<TextBox>("SavedServerAddressBox")!;
 
             // 损坏状态：清晰的错误面板 + 原始详情，不是普通空状态；表单禁用、重新加载仍可用。
-            Assert.True(errorPanel.IsVisible);
+            Assert.True(errorPanel.IsVisible, "损坏文件应显示错误面板");
             Assert.Contains("损坏", errorTitle.Text);
             Assert.Contains("无法解析 servers.dat", errorDetail.Text);
             Assert.False(list.IsVisible);
             Assert.False(emptyText.IsVisible);
             Assert.False(form.IsEnabled);
             Assert.False(submit.IsEnabled);
-            Assert.True(reload.IsEnabled);
+            Assert.True(reload.IsEnabled, "损坏状态下重新加载按钮仍应可用");
 
             // 即便有人绕过禁用状态触发提交，也不会覆盖原文件。
             nameBox.Text = "Overwrite";
             addressBox.Text = "mc.example.com";
             Click(submit, env.Window);
             Assert.Equal(garbage, File.ReadAllBytes(datPath));
-            Assert.True(errorPanel.IsVisible);
+            Assert.True(errorPanel.IsVisible, "绕过禁用提交后仍应显示错误面板");
 
             // 重新加载仍是损坏状态：继续保留原文件并 Toast 报错。
             Click(reload, env.Window);
-            Assert.True(errorPanel.IsVisible);
+            Assert.True(errorPanel.IsVisible, "重新加载损坏文件后仍应显示错误面板");
             Assert.Equal(garbage, File.ReadAllBytes(datPath));
             Assert.Contains(env.Toasts, toast => toast.Contains("操作失败", StringComparison.Ordinal));
 
@@ -798,11 +798,11 @@ public sealed class OnlineServerListTests
             File.Copy(validPath, datPath, overwrite: true);
 
             Click(reload, env.Window);
-            Assert.False(errorPanel.IsVisible);
-            Assert.True(list.IsVisible);
+            Assert.False(errorPanel.IsVisible, "修好文件后错误面板应消失");
+            Assert.True(list.IsVisible, "修好文件后列表应可见");
             Assert.False(emptyText.IsVisible);
-            Assert.True(form.IsEnabled);
-            Assert.True(submit.IsEnabled);
+            Assert.True(form.IsEnabled, "修好文件后表单应可用");
+            Assert.True(submit.IsEnabled, "修好文件后提交按钮应可用");
             List<ServerListRow> rows = Assert.IsAssignableFrom<IEnumerable<ServerListRow>>(list.ItemsSource).ToList();
             Assert.Equal("Fixed", Assert.Single(rows).Name);
             Assert.Contains(env.Toasts, toast => toast.Contains("服务器列表已重新加载", StringComparison.Ordinal));

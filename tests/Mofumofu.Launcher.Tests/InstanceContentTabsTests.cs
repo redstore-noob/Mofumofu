@@ -449,6 +449,21 @@ public sealed class InstanceContentTabsTests
         return (view, window);
     }
 
+    private static void WaitTabContent(InstancesView view, ContentControl control, string expected, string message)
+    {
+        try
+        {
+            PumpUntil(() => control.Content is not null && UiText.Of(control).Contains(expected, StringComparison.Ordinal), message);
+        }
+        catch (Xunit.Sdk.XunitException)
+        {
+            throw new Xunit.Sdk.XunitException(
+                $"{message}：期望=\"{expected}\" current={view.CurrentInstanceId} 设置选中={LocalSettings.Current.SelectedInstanceId} " +
+                $"当前标签={LocalSettings.Current.InstancesActiveTab} 隔离={YamlRead.DefaultVersionIsolation} " +
+                $"content={(control.Content?.GetType().Name ?? "null")} text={UiText.Of(control)}");
+        }
+    }
+
     [Fact]
     public void ContentTabStartsOnNoInstanceEmptyStateWhenNoInstancesExist()
     {
@@ -524,7 +539,7 @@ public sealed class InstanceContentTabsTests
                     TabControl tabs = view.FindControl<TabControl>("DetailTabs")!;
                     ContentControl replay = view.FindControl<ContentControl>("ReplayPanel")!;
                     ContentControl packs = view.FindControl<ContentControl>("PacksPanel")!;
-                    PumpUntil(() => packs.Content is not null, "进入 Packs 标签页后没有构建当前实例内容");
+                    WaitTabContent(view, packs, "alpha-pack.zip", "进入 Packs 标签页后没有构建当前实例内容");
                     Assert.Equal(7, tabs.SelectedIndex);
                     Assert.Contains("alpha-pack.zip", UiText.Of(packs));
                     Assert.DoesNotContain("beta-pack.zip", UiText.Of(packs));
@@ -535,7 +550,7 @@ public sealed class InstanceContentTabsTests
                     Assert.Null(replay.Content);
                     Assert.Null(packs.Content);
                     ((IRetainedPage)view).ActivatePage();
-                    PumpUntil(() => packs.Content is not null, "返回实例页后没有重建 Packs 标签页");
+                    WaitTabContent(view, packs, "alpha-pack.zip", "返回实例页后没有重建 Packs 标签页");
                     Assert.Contains("alpha-pack.zip", UiText.Of(packs));
 
                     // 关闭版本隔离：内容根换成共享目录（既有 CollectContentRoots 语义）。
@@ -543,7 +558,7 @@ public sealed class InstanceContentTabsTests
                     Assert.True(YamlRead.SaveDefaultVersionIsolation(false));
                     InstanceCatalog.ClearCaches();
                     ((IRetainedPage)view).ActivatePage();
-                    PumpUntil(() => packs.Content is not null, "切换版本隔离后没有重建 Packs 标签页");
+                    WaitTabContent(view, packs, "shared-pack.zip", "切换版本隔离后没有重建 Packs 标签页");
                     string sharedText = UiText.Of(packs);
                     Assert.Contains("shared-pack.zip", sharedText);
                     Assert.DoesNotContain("alpha-pack.zip", sharedText);
@@ -556,7 +571,7 @@ public sealed class InstanceContentTabsTests
                     ((IRetainedPage)view).ActivatePage();
                     tabs.SelectedIndex = 6;
                     Dispatcher.UIThread.RunJobs();
-                    PumpUntil(() => replay.Content is not null, "切换到 Replay 标签页后没有构建内容");
+                    WaitTabContent(view, replay, "alpha-replay.mp4", "切换到 Replay 标签页后没有构建内容");
                     Assert.Contains("alpha-replay.mp4", UiText.Of(replay));
                     Assert.DoesNotContain("beta-replay.mp4", UiText.Of(replay));
                     Assert.DoesNotContain("shared-replay.mp4", UiText.Of(replay));
@@ -572,8 +587,7 @@ public sealed class InstanceContentTabsTests
                     Assert.Equal("beta", view.CurrentInstanceId);
                     tabs.SelectedIndex = 7;
                     Dispatcher.UIThread.RunJobs();
-                    PumpUntil(() => packs.Content is not null && UiText.Of(packs).Contains("beta-pack.zip", StringComparison.Ordinal),
-                        "删除当前实例后 Packs 标签页没有跟随新的选中实例");
+                    WaitTabContent(view, packs, "beta-pack.zip", "删除当前实例后 Packs 标签页没有跟随新的选中实例");
                     Assert.DoesNotContain("alpha-pack.zip", UiText.Of(packs));
 
                     // 删光实例后同一标签页显示可读空态，不保留旧列表。
@@ -582,8 +596,7 @@ public sealed class InstanceContentTabsTests
                     rescan.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Dispatcher.UIThread.RunJobs();
                     ViewSmokeTests.Relayout(window);
-                    PumpUntil(() => packs.Content is not null && UiText.Of(packs).Contains("请先选择一个实例。", StringComparison.Ordinal),
-                        "删除全部实例后 Packs 标签页没有显示无实例空态");
+                    WaitTabContent(view, packs, "请先选择一个实例。", "删除全部实例后 Packs 标签页没有显示无实例空态");
                     Assert.DoesNotContain("beta-pack.zip", UiText.Of(packs));
                 }
                 finally
