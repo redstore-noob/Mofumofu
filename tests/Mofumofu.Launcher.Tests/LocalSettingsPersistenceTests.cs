@@ -188,6 +188,26 @@ public sealed class LocalSettingsPersistenceTests : IDisposable
     }
 
     [Fact]
+    public void Builtin_plugin_repo_is_seeded_by_default_and_removal_is_respected()
+    {
+        Assert.Contains(LocalSettings.DefaultPluginRepoUrl, new LocalSettings().PluginRepos);
+
+        LocalSettings legacyEmpty = LocalSettings.DeserializeFromYaml("Theme: dark\nPluginRepos: []\n");
+        Assert.Equal(new[] { LocalSettings.DefaultPluginRepoUrl }, legacyEmpty.PluginRepos);
+        Assert.True(legacyEmpty.DefaultPluginRepoSeeded);
+
+        var removedSource = new LocalSettings { PluginRepos = new(), DefaultPluginRepoSeeded = true };
+        LocalSettings removed = LocalSettings.DeserializeFromYaml(LocalSettings.SerializeToYaml(removedSource));
+        Assert.Empty(removed.PluginRepos);
+
+        LocalSettings customOnly = LocalSettings.DeserializeFromYaml(
+            "PluginRepos:\n  - https://github.com/octocat/Hello-World\n");
+        Assert.Equal(
+            new[] { "https://github.com/octocat/Hello-World", LocalSettings.DefaultPluginRepoUrl },
+            customOnly.PluginRepos);
+    }
+
+    [Fact]
     public void Settings_tab_index_is_clamped_on_both_ends()
     {
         Assert.Equal(0, LauncherUiState.NormalizeSettingsTab(-5));

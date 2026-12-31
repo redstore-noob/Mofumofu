@@ -276,7 +276,13 @@ public sealed class LocalSettings
 
     public List<PluginStateEntry> PluginStates { get; set; } = new();
 
-    public List<string> PluginRepos { get; set; } = new();
+    /// <summary>首次启动默认预置的插件镜像源。</summary>
+    public const string DefaultPluginRepoUrl = "https://gitcode.com/redstore_noob/Mofumofu-Plugin-Repository";
+
+    public List<string> PluginRepos { get; set; } = new() { DefaultPluginRepoUrl };
+
+    /// <summary>是否已把内置默认插件源补进配置；只补一次，用户手动移除后不会再自动加回。</summary>
+    public bool DefaultPluginRepoSeeded { get; set; }
 
     public List<PluginSourceCustomEntry> PluginSourceCustoms { get; set; } = new();
 
@@ -350,7 +356,14 @@ public sealed class LocalSettings
     /// <summary>实例详情页当前停在哪个标签（0 概览 / 1 启动设置 / 2 Java / 3 内容 / 4 游戏设置 / 5 管理）。</summary>
     public int InstancesActiveTab { get; set; }
 
-    public static LocalSettings Current { get; private set; } = new();
+    public static LocalSettings Current { get; private set; } = CreateDefaultSettings();
+
+    private static LocalSettings CreateDefaultSettings()
+    {
+        var settings = new LocalSettings();
+        settings.Normalize();
+        return settings;
+    }
 
     private static readonly object Gate = new();
 
@@ -440,6 +453,16 @@ public sealed class LocalSettings
     /// </summary>
     public void Normalize()
     {
+        PluginRepos ??= new();
+        if (!DefaultPluginRepoSeeded)
+        {
+            bool hasDefaultRepo = PluginRepos.Exists(repo =>
+                string.Equals((repo ?? string.Empty).Trim().TrimEnd('/'),
+                    DefaultPluginRepoUrl, StringComparison.OrdinalIgnoreCase));
+            if (!hasDefaultRepo) PluginRepos.Add(DefaultPluginRepoUrl);
+            DefaultPluginRepoSeeded = true;
+        }
+
         DownloadActiveTab = LauncherUiState.NormalizeDownloadTab(DownloadActiveTab);
         MusicSource = LauncherUiState.NormalizeMusicSource(MusicSource);
         MusicSortOrder = LauncherUiState.NormalizeMusicSortOrder(MusicSortOrder);
@@ -613,6 +636,7 @@ public sealed class LocalSettings
                 SelectedInstanceId = Current.SelectedInstanceId,
                 SelectedAccountName = Current.SelectedAccountName,
             };
+            Current.Normalize();
             SaveCore();
         }
     }
