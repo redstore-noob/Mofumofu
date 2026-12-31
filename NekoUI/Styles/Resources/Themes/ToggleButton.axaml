@@ -48,8 +48,8 @@
       </StackPanel>
     </StackPanel>
   </Design.PreviewWith>
-  <!-- TODO: Replace with 0.04 when https://github.com/AvaloniaUI/Avalonia/issues/11332 fixed -->
-  <system:Double x:Key="ButtonToggledOpacity">0.08</system:Double>
+  <!-- 0.04 依赖 AvaloniaUI/Avalonia#11332（2024-04-20 已关闭；Avalonia 12.2 实测该透明度仍能渲染） -->
+  <system:Double x:Key="ButtonToggledOpacity">0.04</system:Double>
 
   <ControlTheme x:Key="NekoFlatToggleButton" TargetType="ToggleButton">
     <Setter Property="CornerRadius" Value="{DynamicResource ShapeButton}" />
