@@ -94,8 +94,6 @@
   "Settings.Appearance.Window.UiAnimationsHint": "Übergänge für Seiten, Seitenleiste und Tabs",
   "Settings.Appearance.Window.WindowAnimations": "Fensteranimationen",
   "Settings.Appearance.Window.WindowAnimationsHint": "Öffnen, Schließen und Maximieren mit Skalierung und Federung",
-  "Settings.Appearance.Window.SkipSplash": "Startanimation überspringen",
-  "Settings.Appearance.Window.SkipSplashHint": "Beim nächsten Start wird der Startbildschirm nicht angezeigt, das Hauptfenster öffnet sich direkt",
   "Settings.Appearance.Window.CustomChrome": "Eigene Fensterleiste",
   "Settings.Appearance.Window.CustomChromeHint": "Aus: native System-Titelleiste und Fensterrahmen verwenden",
   "Settings.Appearance.Window.PanelOpacity": "Paneldeckkraft",

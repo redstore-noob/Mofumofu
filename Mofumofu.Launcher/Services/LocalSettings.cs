@@ -110,9 +110,6 @@ public sealed class LocalSettings
     /// <summary>NekoWindow 打开、关闭、最大化 / 还原的动画。</summary>
     public bool WindowAnimations { get; set; } = true;
 
-    /// <summary>启动时不显示启动页，直接进主窗口（省掉约 1.7s 的启动动画）。下次启动生效。</summary>
-    public bool SkipSplash { get; set; }
-
     /// <summary>使用 NekoUI 自绘标题栏；关闭后使用系统原生窗口栏。</summary>
     public bool CustomWindowChrome { get; set; } = true;
 

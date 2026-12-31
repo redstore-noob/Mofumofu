@@ -2357,7 +2357,7 @@ public partial class MainWindow : NekoWindow
     {
         if (_navigationClosed || generation != _accountRefreshGeneration) return;
 
-        // 应用时读取当前选择，不让 Splash 期间的快照覆盖后来选中的账号。
+        // 应用时读取当前选择，不让后台预读期间的快照覆盖后来选中的账号。
         string selected = GameState.SelectedAccount;
         var accounts = names.Select(name => new AccountChoice { Name = name }).ToList();
 

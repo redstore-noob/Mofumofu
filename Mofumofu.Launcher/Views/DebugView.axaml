@@ -254,18 +254,6 @@
 
                                 <Grid ColumnDefinitions="Auto,*,Auto">
                                     <StackPanel Spacing="2" VerticalAlignment="Center">
-                                        <TextBlock Text="跳过启动动画" FontSize="12.5"
-                                                   Foreground="{DynamicResource NekoTextBrush}" />
-                                        <TextBlock Text="下次启动直接进入主窗口"
-                                                   Classes="debug-section-desc" />
-                                    </StackPanel>
-                                    <ToggleSwitch Grid.Column="2" x:Name="SkipSplashToggle" Width="54"
-                                                  VerticalAlignment="Center"
-                                                  IsCheckedChanged="OnSkipSplashChanged" />
-                                </Grid>
-
-                                <Grid ColumnDefinitions="Auto,*,Auto">
-                                    <StackPanel Spacing="2" VerticalAlignment="Center">
                                         <TextBlock Text="性能诊断" FontSize="12.5"
                                                    Foreground="{DynamicResource NekoTextBrush}" />
                                         <TextBlock Text="采样启动耗时、内存、GC 与缓存占用"

@@ -51,7 +51,6 @@ public class Round2UiFluffTests
                 Assert.Contains("控件调试台", text);
                 Assert.Contains("打开 NekoUI 控件展示", text);
                 Assert.Contains("打开 OreUI 控件展示", text);
-                Assert.Contains("下次启动直接进入主窗口", text);
                 Assert.Contains("采样启动耗时、内存、GC 与缓存占用", text);
                 Assert.Contains("显示 FPS 叠层与 UI 帧间隔", text);
                 Assert.Contains("打开完整弹窗", text);
@@ -59,7 +58,6 @@ public class Round2UiFluffTests
                 Assert.Contains("按住 10 秒发射", text);
                 Assert.Contains("仅播放演示动画，不会修改设置", text);
                 Assert.NotNull(view.FindControl<ToggleSwitch>("PerfDiagnosticsToggle"));
-                Assert.NotNull(view.FindControl<ToggleSwitch>("SkipSplashToggle"));
                 Assert.NotNull(view.FindControl<ToggleSwitch>("DebugBlurToggle"));
                 Assert.NotNull(view.FindControl<ToggleSwitch>("FpsOverlayToggle"));
                 Assert.NotNull(view.FindControl<Button>("OpenNekoGalleryButton"));

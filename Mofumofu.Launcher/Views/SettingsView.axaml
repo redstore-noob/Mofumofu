@@ -1330,16 +1330,6 @@
                                                       IsCheckedChanged="OnWindowAnimationsChanged" />
                                     </Grid>
                                 </Border>
-                                <Border Classes="setting-row" Tag="跳过启动动画 skip splash 启动页 startup 启动 startup animation">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="2" Margin="0,0,16,0">
-                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.SkipSplash}" Classes="row-label" />
-                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.SkipSplashHint}" Classes="row-hint" />
-                                        </StackPanel>
-                                        <ToggleSwitch Grid.Column="1" x:Name="SkipSplashToggle"
-                                                      IsCheckedChanged="OnSkipSplashChanged" />
-                                    </Grid>
-                                </Border>
                                 <Border Classes="setting-row" Tag="自绘窗口栏 custom chrome 标题栏 title bar 系统原生 native">
                                     <Grid ColumnDefinitions="*,Auto">
                                         <StackPanel Spacing="2" Margin="0,0,16,0">
@@ -2530,16 +2520,6 @@
                                         </StackPanel>
                                         <ToggleSwitch Grid.Column="1" x:Name="WindowAnimationsToggle"
                                                       IsCheckedChanged="OnWindowAnimationsChanged" />
-                                    </Grid>
-                                </Border>
-                                <Border Classes="setting-row ore-row" Tag="跳过启动动画 skip splash 启动页 startup 启动 startup animation">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="2" Margin="0,0,16,0">
-                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.SkipSplash}" Classes="row-label" />
-                                            <TextBlock Text="{DynamicResource L.Settings.Appearance.Window.SkipSplashHint}" Classes="row-hint" />
-                                        </StackPanel>
-                                        <ToggleSwitch Grid.Column="1" x:Name="SkipSplashToggle"
-                                                      IsCheckedChanged="OnSkipSplashChanged" />
                                     </Grid>
                                 </Border>
                                 <Border Classes="setting-row ore-row" Tag="自绘窗口栏 custom chrome 标题栏 title bar 系统原生 native">

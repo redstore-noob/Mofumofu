@@ -58,7 +58,6 @@ public sealed class PageFeatureAuditToolsTests
         private readonly List<string> _oldRecentAccents = new(LocalSettings.Current.RecentAccentColors);
         private readonly int _oldCoreParallel = DownloadSettings.ParallelDownloads;
         private readonly int _oldSettingsTab = LocalSettings.Current.SettingsActiveTab;
-        private readonly bool _oldSkipSplash = LocalSettings.Current.SkipSplash;
         private readonly bool _oldPerfDiagnostics = LocalSettings.Current.PerfDiagnostics;
         private readonly string _oldLogRoot = LogWrite.DataRoot;
 
@@ -88,7 +87,6 @@ public sealed class PageFeatureAuditToolsTests
             LocalSettings.Current.CustomDownloadSourceUrl = "";
             LocalSettings.Current.RecentAccentColors = new List<string>();
             LocalSettings.Current.SettingsActiveTab = 1;
-            LocalSettings.Current.SkipSplash = false;
             LocalSettings.Current.PerfDiagnostics = false;
             DownloadSettings.ParallelDownloads = 32;
 
@@ -118,7 +116,6 @@ public sealed class PageFeatureAuditToolsTests
             LocalSettings.Current.CustomDownloadSourceUrl = _oldCustomUrl;
             LocalSettings.Current.RecentAccentColors = _oldRecentAccents;
             LocalSettings.Current.SettingsActiveTab = _oldSettingsTab;
-            LocalSettings.Current.SkipSplash = _oldSkipSplash;
             LocalSettings.Current.PerfDiagnostics = _oldPerfDiagnostics;
             LogWrite.DataRoot = _oldLogRoot;
             DownloadSettings.ParallelDownloads = _oldCoreParallel;
@@ -1051,7 +1048,6 @@ public sealed class PageFeatureAuditToolsTests
             try
             {
                 var blur = Named<ToggleSwitch>(view, "DebugBlurToggle");
-                var skipSplash = Named<ToggleSwitch>(view, "SkipSplashToggle");
                 var perf = Named<ToggleSwitch>(view, "PerfDiagnosticsToggle");
                 var fps = Named<ToggleSwitch>(view, "FpsOverlayToggle");
 
@@ -1069,15 +1065,6 @@ public sealed class PageFeatureAuditToolsTests
                 Assert.True(GlassEffects.Enabled);
                 Assert.Equal(GlassEffects.BlurActive ? "BLUR on" : "BLUR off",
                     Named<TextBlock>(view, "BlurChipText").Text);
-
-                // 跳过启动动画开关 → 写入 LocalSettings.Current.SkipSplash。
-                Assert.True(skipSplash.IsChecked == false);
-                skipSplash.IsChecked = true;
-                Dispatcher.UIThread.RunJobs();
-                Assert.True(LocalSettings.Current.SkipSplash);
-                skipSplash.IsChecked = false;
-                Dispatcher.UIThread.RunJobs();
-                Assert.False(LocalSettings.Current.SkipSplash);
 
                 // 性能诊断：打开后立即采样出一段诊断文本，关闭后复位。
                 Assert.True(perf.IsChecked == false);

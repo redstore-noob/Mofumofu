@@ -280,7 +280,6 @@ public partial class SettingsView : UserControl, IRetainedPage
         GlowToggle.IsChecked = settings.ControlGlow;
         UiAnimationsToggle.IsChecked = settings.UiAnimations;
         WindowAnimationsToggle.IsChecked = settings.WindowAnimations;
-        SkipSplashToggle.IsChecked = settings.SkipSplash;
         CustomChromeToggle.IsChecked = settings.CustomWindowChrome;
         int panelOpacity = LocalSettings.NormalizePanelOpacity(settings.PanelOpacity);
         if (panelOpacity != settings.PanelOpacity) settings.PanelOpacity = panelOpacity;
@@ -1559,15 +1558,6 @@ public partial class SettingsView : UserControl, IRetainedPage
         LocalSettings.Save();
     }
 
-    private void OnSkipSplashChanged(object? sender, RoutedEventArgs e)
-    {
-        if (_loading) return;
-
-        // 启动页只在启动时出现，改完要下次启动才看得到。
-        LocalSettings.Current.SkipSplash = SkipSplashToggle.IsChecked == true;
-        LocalSettings.Save();
-    }
-
     private void OnCustomChromeChanged(object? sender, RoutedEventArgs e)
     {
         if (_loading) return;
@@ -2297,7 +2287,6 @@ public partial class SettingsView : UserControl, IRetainedPage
     private ToggleSwitch GlowToggle => Part<ToggleSwitch>(Tab.Appearance);
     private ToggleSwitch UiAnimationsToggle => Part<ToggleSwitch>(Tab.Appearance);
     private ToggleSwitch WindowAnimationsToggle => Part<ToggleSwitch>(Tab.Appearance);
-    private ToggleSwitch SkipSplashToggle => Part<ToggleSwitch>(Tab.Appearance);
     private ToggleSwitch CustomChromeToggle => Part<ToggleSwitch>(Tab.Appearance);
     private TextBlock HomeGridColumnsValue => Part<TextBlock>(Tab.Appearance);
     private Slider HomeGridColumnsSlider => Part<Slider>(Tab.Appearance);

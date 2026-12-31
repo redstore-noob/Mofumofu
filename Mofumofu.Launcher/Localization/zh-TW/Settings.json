@@ -94,8 +94,6 @@
   "Settings.Appearance.Window.UiAnimationsHint": "頁面、側欄與標籤頁的過渡動畫",
   "Settings.Appearance.Window.WindowAnimations": "視窗動畫",
   "Settings.Appearance.Window.WindowAnimationsHint": "開啟 / 關閉 / 最大化時的縮放與回彈",
-  "Settings.Appearance.Window.SkipSplash": "跳過啟動動畫",
-  "Settings.Appearance.Window.SkipSplashHint": "下次啟動不顯示啟動頁，直接進入主視窗",
   "Settings.Appearance.Window.CustomChrome": "自繪視窗欄",
   "Settings.Appearance.Window.CustomChromeHint": "關閉後使用系統原生標題欄與視窗邊框",
   "Settings.Appearance.Window.PanelOpacity": "面板不透明度",

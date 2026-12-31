@@ -77,7 +77,6 @@ public partial class DebugView : UserControl
 
         _loading = true;
         DebugBlurToggle.IsChecked = GlassEffects.Enabled;
-        SkipSplashToggle.IsChecked = LocalSettings.Current.SkipSplash;
         PerfDiagnosticsToggle.IsChecked = LocalSettings.Current.PerfDiagnostics;
         _loading = false;
         UpdateBlurStatus();
@@ -280,15 +279,6 @@ public partial class DebugView : UserControl
         }
 
         UpdateBlurStatus();
-    }
-
-    private void OnSkipSplashChanged(object? sender, RoutedEventArgs e)
-    {
-        if (_loading) return;
-
-        // 启动页只在启动时出现，改完要下次启动才看得到。
-        LocalSettings.Current.SkipSplash = SkipSplashToggle.IsChecked == true;
-        LocalSettings.Save();
     }
 
     // ---------------------------------------------------------------- 性能诊断

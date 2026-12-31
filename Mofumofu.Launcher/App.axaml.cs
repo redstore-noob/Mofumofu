@@ -84,11 +84,7 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            if (Views.SplashWindow.TryHandleDebugArguments(desktop))
-            {
-                // --splash-shot：渲染完启动页自己退出，不建主窗口。
-            }
-            else if (LocalSettings.Current.OobeCompleted || SoloAutoStartRequested)
+            if (LocalSettings.Current.OobeCompleted || SoloAutoStartRequested)
             {
                 // 静默整合包＝即开即玩：首次向导等同于用户点「跳过」，
                 // 游戏目录与随包 Java 已经由 solo.json 绑定好了。
@@ -130,38 +126,20 @@ public partial class App : Application
     private static bool _autoUpdateCheckScheduled;
 
     /// <summary>
-    /// 启动页先上屏，播完才建主窗口：<see cref="MainWindow"/> 的构造会同步解析 XAML，
-    /// 放在动画期间会把启动页卡住。动效关掉时启动页直接摆终态，不等时间线。
+    /// 直接建主窗口：<see cref="MainWindow"/> 的构造会同步解析 XAML，
+    /// 实例扫描与账户快照先在后台发起，构造时通常已经就绪。
     /// </summary>
     private static void StartMainWindow(IClassicDesktopStyleApplicationLifetime desktop)
     {
-        // 启动页只负责播放动画：实例扫描和它并行跑，动画结束时快照通常已经好了，
-        // 主窗口构造就不用再同步读游戏目录。
         _ = Services.InstanceCatalog.ScanAsync();
         var accountPreload = Services.StartBarAccountSnapshot.ReadAsync();
 
-        if (!Views.SplashWindow.ShouldShow())
-        {
-            CreateMainWindow(desktop, accountPreload);
-            return;
-        }
-
-        PerfTrace.Mark("splash-created");
-        var splash = new Views.SplashWindow();
-        desktop.MainWindow = splash;
-        splash.Show();
-        PerfTrace.Mark("splash-shown");
-        splash.Play(UiAnimations.Enabled, () =>
-        {
-            CreateMainWindow(desktop, accountPreload);
-            splash.Close();
-        });
+        CreateMainWindow(desktop, accountPreload);
     }
 
     private static void CreateMainWindow(IClassicDesktopStyleApplicationLifetime desktop,
         Task<IReadOnlyList<string>>? accountPreload = null)
     {
-        PerfTrace.Mark("splash-finished");
         var window = new MainWindow(accountPreload);
         desktop.MainWindow = window;
         WallpaperService.AttachToMainWindow(window);
