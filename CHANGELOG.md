@@ -16,6 +16,12 @@
 - **Java · Linux 适配与回退链**：`VendorJavaInstaller` 解压 ZIP JDK 补齐 Unix 可执行权限（`bin/*`、`lib/jspawnhelper`），根目录 `bin/java` 优先于 `jre/bin/java`（避免 JDK 8 根目录误认）；Java 定位检查 Unix 可执行位、支持传 JDK 目录、`~` 与 `$VAR` 展开、`JDK_HOME` 与 `/usr/lib/jvm`/`~/.jdks`/SDKMAN 等候选，消除“设置页扫到、启动时找不到”；跳过符号链接目录遍历；Mojang 官方 JRE 不可用（如 Linux ARM64）或下载失败时自动回退 Zulu / Temurin（带 SHA-256 校验，安装器安装同样接入）。
 - **下载与解压跨平台**：库路径统一下载与启动的反斜杠/正斜杠归一化并加 `libraries` 目录越界校验，路径集合比较按平台大小写敏感区分；整合包解压保留归档内 Unix 可执行权限（自带脚本/内置 JRE 不再丢 `+x`）；authlib-injector 下载临时文件改唯一名避免跨进程互删半成品；修复暂停门测试自旋占满线程池造成的 Linux CI 误报丢失唤醒。
 - **Linux 桌面与安装包**：Tooltip 主题改为永不拦截鼠标，修复悬停气泡盖住按钮吃掉点击的问题；非 Windows 不再进入 Win32 `WebRegionHost` 皮肤编辑器调用（明确提示并保留 3D 预览、本地皮肤与上传）；Linux 浏览器 `$BROWSER` 按引号分词、支持 `%s` 占位或追加 URL，`xdg-open` 非零退出自动回退 `gio` / `sensible-browser` / `x-www-browser`；Linux 包去掉未使用的重量级 `libwebkit2gtk` 硬依赖，改为真实运行依赖并内置 `libsecret`/`libsecret-tools`（`secret-tool`）与 `xdg-utils`；`.gitattributes` 固定 `*.sh` / `*.desktop` / `gradlew` 为 LF。
+- **启动页下线**：不再播放启动动画，启动直接进主窗口；实例扫描与账户快照继续后台预读，主窗口构造时通常已经就绪。设置页与调试页的「跳过启动动画」开关、`SkipSplash` 配置项与七个语言的对应词条一并移除。
+- **选中状态 · 占位文案不跨语言泄漏**：`GameState` 内部只保存原始选中值，占位文案按当前语言实时取，修复在 A 语言下缓存占位、切到 B 语言后 `HasSelectedVersion` 误判为已选中并把占位文案当真实实例名去解析启动路径的问题；`SetVersion("")` 现在会清空选择并落盘，且不重复触发 `Changed`。
+- **高速下载器 · 分段空闲看门狗**：分段阶段只保留外层总尝试预算计时，空闲检测交给每个分片自己的计时器，避免两个同阈值计时器抢跑让单流回退拿到已取消的 token；进入单流（含回退单流）时再开启并重置空闲基准，并补 10 轮重复回退的确定性用例。
+- **OreUI 切换性能**：覆盖令牌先在离屏 `ResourceDictionary` 填好再一次性挂入或摘除，整次切换只触发一次 `ResourcesChanged`，替代逐键写入引发的上百次全窗口通知；`FluentTheme` 与 `OreTheme` 样式表实例缓存复用，切换风格不再重复解析 XAML；`app.Resources` 本地已有同名键时仍直接覆盖并备份原值。
+- **毛玻璃与壁纸读取性能**：卡片沿自身祖先链定位 `PageHost`，不再对每张卡遍历整棵窗口视觉树（平方级降为线性），离树时同步移出候选表避免长时间运行堆积已关闭窗口的卡片，窗口不可见时不再请求重建；壁纸播放列表加 1 秒 TTL 缓存并在设置变更时立即失效，避免几百张卡片时上万次 `File.Exists` 磁盘探测。
+- **下载页列表**：版本行与 Java 行去掉行尾的「下载」标签，点击整行即进入安装 / 下载。
 
 ## 0.6.0
 
