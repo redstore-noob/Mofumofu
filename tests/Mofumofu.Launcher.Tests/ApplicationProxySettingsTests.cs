@@ -14,11 +14,22 @@ public sealed class ApplicationProxySettingsTests : IDisposable
     private readonly string _previousDataRoot;
     private readonly string _root;
     private readonly bool _previousSuppress;
+    private readonly string _previousProxyMode;
+    private readonly string _previousProxyHost;
+    private readonly int _previousProxyPort;
+    private readonly string _previousProxyUsername;
+    private readonly string _previousProxyPassword;
 
     public ApplicationProxySettingsTests()
     {
         _previousDataRoot = YamlRead.DataRoot;
         _previousSuppress = LocalSettings.SuppressPersistence;
+        LocalSettings current = LocalSettings.Current;
+        _previousProxyMode = current.GameProxyMode;
+        _previousProxyHost = current.GameProxyHost;
+        _previousProxyPort = current.GameProxyPort;
+        _previousProxyUsername = current.GameProxyUsername;
+        _previousProxyPassword = current.GameProxyPassword;
         _root = Path.Combine(AppContext.BaseDirectory, "test-data", "application-proxy-" + Guid.NewGuid().ToString("N"));
         YamlRead.DataRoot = _root;
         Directory.CreateDirectory(YamlRead.ConfigDirectory);
@@ -29,6 +40,16 @@ public sealed class ApplicationProxySettingsTests : IDisposable
         YamlRead.DataRoot = _previousDataRoot;
         LocalSettings.SuppressPersistence = _previousSuppress;
         LocalSettings.Load();
+        // 原数据根没有 settings.yaml 时 Load() 会沿用本用例改过的 Current，
+        // 进程默认代理会停在 127.0.0.1:18081，污染后续走默认 HttpClient 的用例。
+        // 这里把构造前保存的代理配置写回去并立即刷新进程代理。
+        LocalSettings current = LocalSettings.Current;
+        current.GameProxyMode = _previousProxyMode;
+        current.GameProxyHost = _previousProxyHost;
+        current.GameProxyPort = _previousProxyPort;
+        current.GameProxyUsername = _previousProxyUsername;
+        current.GameProxyPassword = _previousProxyPassword;
+        LocalSettings.RefreshApplicationProxy();
         try
         {
             if (Directory.Exists(_root)) Directory.Delete(_root, true);
