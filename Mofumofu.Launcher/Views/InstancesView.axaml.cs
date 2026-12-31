@@ -96,6 +96,7 @@ public partial class InstancesView : UserControl, IRetainedPage
     private InstanceInfo? _current;
     private bool _ready;
     private bool _initializationStarted;
+    private int _initGeneration;
     private bool _suppressSelection;
     private int _activeTabIndex;
     private int _lastInstanceIndex;
@@ -137,9 +138,12 @@ public partial class InstancesView : UserControl, IRetainedPage
     {
         if (_initializationStarted) return;
         _initializationStarted = true;
+        int generation = ++_initGeneration;
+        bool StillCurrent() => _pageActive && generation == _initGeneration;
 
         // 先让页面骨架完成一次布局与绘制，再开始数据工作。
         await YieldToRenderAsync();
+        if (!StillCurrent()) return;
 
         _gameDirectory = EnsureGameDirectory();
         try
@@ -148,12 +152,15 @@ public partial class InstancesView : UserControl, IRetainedPage
         }
         catch (Exception ex)
         {
+            if (!StillCurrent()) return;
             Shell.Toast(L.T("Instances.Update.RecoveryFailed",
                 "检测到未完成的实例更新，自动恢复失败：{0}", ex.Message));
         }
+        if (!StillCurrent()) return;
 
         // 目录枚举 / 版本 JSON 读取都在后台线程完成，UI 线程只负责把结果装进列表。
         await Task.Run(ScanInstances);
+        if (!StillCurrent()) return;
         _ = UpdateDiskUsageAsync(_gameDirectory);
         JavaListStatus.Text = L.T("Instances.Java.Detecting", "正在检测本机 Java 运行时…");
         RefreshGameDirectoryChip();
@@ -186,6 +193,7 @@ public partial class InstancesView : UserControl, IRetainedPage
         // 第二阶段只放标题和选中态；存档、模组、Java、options 等磁盘读取放到下一帧。
         ShowInstance(selected, loadDetails: false);
         await YieldToRenderAsync();
+        if (!StillCurrent()) return;
         LoadInstanceDetails(selected);
         _ready = true;
     }
@@ -979,9 +987,17 @@ public partial class InstancesView : UserControl, IRetainedPage
         (this.TryFindResource(key, out var local) ? local : null)
         ?? (Application.Current is { } app && app.TryFindResource(key, out var global) ? global : null);
 
+    private Window? _hostWindow;
+
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        if (TopLevel.GetTopLevel(this) is Window window && !ReferenceEquals(_hostWindow, window))
+        {
+            if (_hostWindow is not null) _hostWindow.Closed -= OnHostWindowClosed;
+            _hostWindow = window;
+            window.Closed += OnHostWindowClosed;
+        }
         ((IRetainedPage)this).ActivatePage();
     }
 
@@ -1001,13 +1017,33 @@ public partial class InstancesView : UserControl, IRetainedPage
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         ((IRetainedPage)this).DeactivatePage();
+        if (_hostWindow is not null)
+        {
+            _hostWindow.Closed -= OnHostWindowClosed;
+            _hostWindow = null;
+        }
         base.OnDetachedFromVisualTree(e);
+    }
+
+    private void OnHostWindowClosed(object? sender, EventArgs e)
+    {
+        // 关闭窗口不一定会把内容从视觉树摘下（不一定触发 DetachedFromVisualTree），
+        // 但页面已不可能再回来：立刻让挂起的后台初始化失效，别让迟到的续体在窗口关闭后
+        // 继续按新配置选中实例、把选中实例写回 LocalSettings，污染后续状态。
+        ((IRetainedPage)this).DeactivatePage();
+        if (_hostWindow is not null)
+        {
+            _hostWindow.Closed -= OnHostWindowClosed;
+            _hostWindow = null;
+        }
     }
 
     void IRetainedPage.DeactivatePage()
     {
         if (!_pageActive) return;
         _pageActive = false;
+        _initGeneration++;
+        if (!_ready) _initializationStarted = false;
         LaunchController.Shared.StateChanged -= OnLaunchStateChanged;
         DragImportService.Imported -= OnDragImported;
         CancelCts(ref _javaCts);

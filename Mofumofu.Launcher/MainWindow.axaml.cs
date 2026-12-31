@@ -288,7 +288,14 @@ public partial class MainWindow : NekoWindow
         {
             UiAnimations.WindowActive = true;
         };
-        InstanceCatalog.Changed += (_, _) => ReloadInstanceChoices();
+        InstanceCatalog.Changed += OnInstanceCatalogChanged;
+    }
+
+    private void OnInstanceCatalogChanged(object? sender, EventArgs e)
+    {
+        // 窗口已关闭就什么都不做：关闭后的旧窗口不应该再按新的目录快照改写选中实例。
+        if (_navigationClosed) return;
+        ReloadInstanceChoices();
     }
 
     private string _dropPreviewKey = string.Empty;
@@ -4525,6 +4532,7 @@ public partial class MainWindow : NekoWindow
         L.LanguageChanged -= OnLanguageChanged;
         CreatorToolCatalog.Changed -= OnCreatorToolCatalogChanged;
         WallpaperService.Instance.Changed -= OnWallpaperChanged;
+        InstanceCatalog.Changed -= OnInstanceCatalogChanged;
         _currentHost = null;
         foreach (string id in _pageCache.Keys.ToArray()) ReleasePage(id);
         PageHost.Children.Clear();
