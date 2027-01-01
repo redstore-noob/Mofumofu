@@ -34,6 +34,39 @@ namespace Mofumofu.Launcher.Tests;
 public sealed class DownloadRowAndRefreshTests
 {
     [Fact]
+    public void Background_manifest_refresh_reuses_unchanged_rows_and_updates_changed_install_state()
+    {
+        RunWithDownload((view, window, _) =>
+        {
+            var list = view.FindControl<ItemsControl>("VersionList")!;
+            var scroll = view.FindControl<ScrollViewer>("VersionListScroll")!;
+            var versions = Enumerable.Range(0, 40)
+                .Select(i => new GameVersion($"test-{i}", "正式版", "2026-01-01", false, "vanilla"))
+                .ToList();
+            SetField(view, "_allVersions", versions);
+            InvokePrivate(view, "RefreshVersions", false);
+            Relayout(window);
+            scroll.Offset = new Vector(0, scroll.Extent.Height);
+            Relayout(window);
+            Assert.True(scroll.Offset.Y > 0);
+            Assert.Contains(list.GetVisualDescendants().OfType<Button>(), row => Equals(row.Tag, "test-39"));
+            var offset = scroll.Offset;
+            var original = list.ItemsSource;
+
+            var fresh = versions.Select(version => version with { }).ToList();
+            SetField(view, "_allVersions", fresh);
+            InvokePrivate(view, "RefreshVersions", true);
+            PumpJobs();
+            Assert.Same(original, list.ItemsSource);
+            Assert.Equal(offset, scroll.Offset);
+
+            fresh[0] = fresh[0] with { Installed = true };
+            InvokePrivate(view, "RefreshVersions", true);
+            Assert.True(PageItems(view)[0].Installed);
+        });
+    }
+
+    [Fact]
     public void VersionRowWholeRowIsSingleButtonAndRefreshUsesButtonAnimationSkeletonAndNoToast()
     {
         RunWithDownload((view, window, harness) =>

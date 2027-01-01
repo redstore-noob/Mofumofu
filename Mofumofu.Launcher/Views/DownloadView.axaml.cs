@@ -351,8 +351,7 @@ public partial class DownloadView : UserControl, IRetainedPage
         VersionOfflineHint.Text = L.T("Download.Version.Error", "获取版本列表失败：{0}", message);
         VersionOfflineHint.IsVisible = true;
         VersionRetryButton.IsVisible = true;
-        VersionLoadingOverlay.IsVisible = false;
-        RefreshVersions();
+        // 加载遮罩与列表统一由 LoadVersionsAsync 的 finally 更新一次。
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -1016,7 +1015,8 @@ public partial class DownloadView : UserControl, IRetainedPage
             if (list.Count > 0)
             {
                 _allVersions = list;
-                _versionPage = 0;
+                // 后台校验缓存时用户可能已经翻页，仅手动刷新回到第一页。
+                if (forceRefresh) _versionPage = 0;
             }
             VersionOfflineHint.IsVisible = false;
             VersionRetryButton.IsVisible = false;
@@ -1036,7 +1036,7 @@ public partial class DownloadView : UserControl, IRetainedPage
             {
                 VersionLoadingOverlay.IsVisible = false;
                 SetRefreshButtonBusy(VersionRefreshButton, false);
-                RefreshVersions();
+                RefreshVersions(preserveIfUnchanged: !forceRefresh);
             }
         }
     }
@@ -1092,7 +1092,7 @@ public partial class DownloadView : UserControl, IRetainedPage
         _ => L.T("Download.Version.Type.Release", "正式版"),
     };
 
-    private void RefreshVersions()
+    private void RefreshVersions(bool preserveIfUnchanged = false)
     {
         var query = VersionSearchBox.Text?.Trim() ?? string.Empty;
         bool hasQuery = query.Length > 0;
@@ -1118,12 +1118,17 @@ public partial class DownloadView : UserControl, IRetainedPage
             .Take(VersionPageSize)
             .ToList();
 
-        VersionList.ItemsSource = pageItems;
         VersionCountText.Text = L.T("Download.Version.Count", "共 {0} 个版本", filtered.Count);
         VersionPager.SetPageCount(pageCount, _versionPage);
-        VersionListScroll.Offset = new Vector(0, 0);
         if (VersionEmptyState is not null)
             VersionEmptyState.IsVisible = filtered.Count == 0 && !VersionLoadingOverlay.IsVisible;
+
+        // 缓存首屏和在线清单通常完全相同。按记录值比较当前页，避免滚动中拆掉整页按钮并跳回顶部。
+        if (preserveIfUnchanged && VersionList.ItemsSource is IEnumerable<GameVersion> current &&
+            current.SequenceEqual(pageItems)) return;
+
+        VersionList.ItemsSource = pageItems;
+        VersionListScroll.Offset = default;
         AnimateListRefresh(VersionList);
     }
 
