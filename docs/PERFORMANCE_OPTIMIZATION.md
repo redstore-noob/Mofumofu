@@ -1439,19 +1439,20 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 ## 28. 第十五轮：游戏会话即时释放（挂起毛玻璃 + 只留当前页）
 
 ### 28.1 行为
-- 触发点沿用现有游戏会话：`GameState.Start()` → `PerformancePolicy.EnterGameSession()`（点击启动进入「正在启动」即触发；启动失败 / 取消 / 退出由 `LaunchController.OnCompleted` → `GameState.Stop()` 收尾）。**所有性能策略档位都生效**，不改写用户的 `PanelBlur` / 动效偏好。
-- 进入游戏会话时：
+- **触发时机（游戏窗口就绪后）**：游戏会话本身仍由点击启动进入「正在启动…」时开始（`GameState.Start()` → `PerformancePolicy.EnterGameSession()`，动态动效策略沿用）；省内存清理改由独立信号 `GameState.IsGameWindowReady` 驱动：`LaunchController` 订阅 `LaunchProgress.WindowReady`（检测到游戏渲染线程输出、窗口确实就绪）后调用 `GameState.MarkWindowReady()` 并广播 `GameWindowReadyChanged`。点击启动的准备 / 校验 / 补全阶段与窗口就绪前失败 / 取消都不会清理。`GameState.Stop()`（失败 / 取消 / 游戏退出统一走 `LaunchController.OnCompleted`）清零该状态并在曾就绪时广播恢复。**所有性能策略档位都生效**，不改写用户的 `PanelBlur` / 动效偏好。
+- 窗口就绪时（`MainWindow.OnGameWindowReadyChanged`）：
   - `GlassEffects.SetSessionSuspended(true)`：只挂起生效状态（`IsActive()` 直接返回 false，`NekoGlass.Enabled` 同步关闭），设置页 / 主题切换 / 新建页面都不会把模糊重新打开；`StartMenuBackdrop.ResolveCurrent()` 同步退回黑白半透明遮罩。
   - `PreBlurGlass.Suspend()`：把已接管的 `NekoCard` 与普通 `Border` 玻璃面立即退回原背景（等 `Refresh` 清掉剩余原生 backdrop），并释放 1960×1292 的预模糊快照位图；挂起期间 `RequestBuild` 拒绝重建快照。
-  - `MainWindow.TrimPageCache()` 在游戏会话中预算为 1：立刻只保留当前展示页；`IsPageProtected` 仍保护当前页与 `mofuagent` 页（保留进行中的会话与未发送草稿，用户确认选择）。转场中受保护的旧宿主会在转场收尾时按同一预算淘汰。
-  - 进入会话的当次立刻叫醒闲置回收计时器（`TriggerIdleReclaimNow`）：后台 GC + 空闲时 `EmptyWorkingSet`，不等 2.5 秒停手窗口。
-- 退出游戏会话：`PreBlurGlass.DeferBuildFor(320 ms)` 后再 `GlassEffects.SetSessionSuspended(false)` → `Refresh` 按当前 `PanelBlur` / 界面风格恢复原生毛玻璃，预模糊底图延后到 320 ms 后重建（与启动开场动画后的延后窗口一致，期间原生 backdrop 兜底，避免刚切回启动器就同步构建 60–100 ms）；页面缓存预算回到正常值。
-- 窗口在游戏运行期间关闭时，`OnClosed` 复位 `SessionSuspended`；若窗口在游戏会话中重新创建，构造时也会按 `GameSessionActive` 挂起毛玻璃，避免同进程后续窗口状态不一致。
+  - `MainWindow.TrimPageCache()` 在窗口就绪后预算为 1：立刻只保留当前展示页；`IsPageProtected` 仍保护当前页与 `mofuagent` 页（保留进行中的会话与未发送草稿，用户确认选择）。转场中受保护的旧宿主会在转场收尾时按同一预算淘汰。
+  - 立刻叫醒闲置回收计时器（`TriggerIdleReclaimNow`）：后台 GC + 空闲时 `EmptyWorkingSet`，不等 2.5 秒停手窗口。
+- 游戏结束收尾（`GameState.Stop()` 广播 `GameWindowReadyChanged`）：`PreBlurGlass.DeferBuildFor(320 ms)` 后再 `GlassEffects.SetSessionSuspended(false)` → `Refresh` 按当前 `PanelBlur` / 界面风格恢复原生毛玻璃，预模糊底图延后到 320 ms 后重建（与启动开场动画后的延后窗口一致，期间原生 backdrop 兜底，避免刚切回启动器就同步构建 60–100 ms）；页面缓存预算回到正常值。
+- 窗口在游戏窗口就绪后关闭时，`OnClosed` 复位 `SessionSuspended`；若窗口是在窗口就绪后重新创建的，构造时也会按 `GameState.IsGameWindowReady` 挂起毛玻璃，避免同进程后续窗口状态不一致。
+- 说明：现有闲置回收在完全无操作 2.5 秒后本来就会把页面缓存压到 1；本轮改动的价值是把清理从「闲置之后」提前到「游戏窗口就绪」这一刻，并同时挂起毛玻璃与释放预模糊快照位图。
 
 ### 28.2 验证
 - 新增 `tests/Mofumofu.Launcher.Tests/GameSessionGlassTests.cs`：
   - 挂起期间 `BlurActive=false`、`Enabled` 与设置里的 `PanelBlur` 不被改写；会话中切换开关只记录选择，恢复后按最新选择生效；
-  - 真实 `MainWindow`：导航缓存多个页面后 `PerformancePolicy.EnterGameSession()` 立刻只留下当前页与 `mofuagent`，毛玻璃挂起且用户设置不变；`LeaveGameSession()` 后恢复；「关闭 / 动态」档位下同样挂起并恢复。
+  - 真实 `MainWindow` + `LaunchProgress` 模拟运行：`BeginSimulatedRun`（点击启动）后页面缓存与毛玻璃保持原样；`SimulateWindowReady()` 后立刻只留下当前页与 `mofuagent`、毛玻璃挂起且用户设置不变；`Cancel()` 后恢复；窗口就绪前取消不清理；「关闭 / 动态」档位下同样挂起并恢复；窗口在就绪状态关闭时复位挂起标志。
 - `PreBlurGlassTests` 补充游戏会话挂起断言：Border 玻璃面退回原背景、`SnapshotCount == 0`，恢复后重新接管并重建快照。
-- 受影响回归集合（`GameSessionGlassTests`、`PreBlurGlassTests`、`HomeWidgetGlassTests`、`StartupWarmupSchedulingTests`、`RetainedPageNavigationTests`、`WallpaperGlassSurfaceTests`、`DebugViewPerfTests`、`PerformancePolicyTests`、`OreUiThemeTests`、`ThemeSwitchStabilityTests`、`StartMenuBackdropTests`、`PerformanceSettingsUiTests`）：**82 / 82 通过**。
+- 受影响回归集合（`GameSessionGlassTests`、`PreBlurGlassTests`、`HomeWidgetGlassTests`、`StartupWarmupSchedulingTests`、`RetainedPageNavigationTests`、`WallpaperGlassSurfaceTests`、`DebugViewPerfTests`、`PerformancePolicyTests`、`OreUiThemeTests`、`ThemeSwitchStabilityTests`、`StartMenuBackdropTests`、`PerformanceSettingsUiTests`）+ 启动反馈回归（`LaunchFeedbackTests`）：**89 / 89 通过**（约 63 s，`artifacts/perf/test-window-ready-wide.log`）。
 - 未在真实 Minecraft 启动过程中实测内存曲线（需真实游戏进程）；行为与状态切换由无头 UI 用例覆盖。

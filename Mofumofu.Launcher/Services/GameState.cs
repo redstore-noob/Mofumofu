@@ -8,6 +8,7 @@ public static class GameState
 {
     private static readonly object _sync = new();
     private static bool _isRunning;
+    private static bool _gameWindowReady;
     private static bool _versionExplicitlySet;
     private static bool _accountExplicitlySet;
     // 内部只保存原始选中值（空串表示未选择），绝不缓存本地化占位文案：
@@ -17,6 +18,12 @@ public static class GameState
     private static string _selectedAccount = string.Empty;
 
     public static bool IsRunning { get { lock (_sync) return _isRunning; } }
+
+    /// <summary>
+    /// 本轮游戏窗口是否已就绪（<see cref="LaunchProgress.WindowReady"/> 检测到渲染线程输出）。
+    /// 游戏会话本身在点击启动（进入「正在启动…」）时开始，但省内存清理只在这个信号置位后才执行。
+    /// </summary>
+    public static bool IsGameWindowReady { get { lock (_sync) return _gameWindowReady; } }
 
     public static string SelectedVersion
     {
@@ -78,12 +85,16 @@ public static class GameState
 
     public static event Action? Changed;
 
+    /// <summary>游戏窗口就绪状态变化（就绪 / 会话结束）；只由 <see cref="MarkWindowReady"/> 与 <see cref="Stop"/> 触发。</summary>
+    public static event Action? GameWindowReadyChanged;
+
     public static void Start()
     {
         lock (_sync)
         {
             if (_isRunning) return;
             _isRunning = true;
+            _gameWindowReady = false;
         }
 
         // 游戏真的跑起来了：进入游戏会话，让动态动效策略自动停用动效。
@@ -91,17 +102,33 @@ public static class GameState
         RaiseChanged();
     }
 
-    public static void Stop()
+    /// <summary>LaunchProgress 检测到游戏窗口就绪：只在本次启动仍在进行时生效，旧运行的迟到回调会被忽略。</summary>
+    internal static void MarkWindowReady()
     {
         lock (_sync)
         {
-            if (!_isRunning) return;
+            if (!_isRunning || _gameWindowReady) return;
+            _gameWindowReady = true;
+        }
+
+        GameWindowReadyChanged?.Invoke();
+    }
+
+    public static void Stop()
+    {
+        bool wasReady;
+        lock (_sync)
+        {
+            if (!_isRunning && !_gameWindowReady) return;
+            wasReady = _gameWindowReady;
             _isRunning = false;
+            _gameWindowReady = false;
         }
 
         // 最后一个游戏进程退出：结束游戏会话，动态动效策略随之恢复。
         PerformancePolicy.LeaveGameSession();
         RaiseChanged();
+        if (wasReady) GameWindowReadyChanged?.Invoke();
     }
 
     public static void SetVersion(string version)

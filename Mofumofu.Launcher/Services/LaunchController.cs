@@ -52,7 +52,12 @@ public sealed class LaunchController
             ProgressChanged?.Invoke(_overall, _activity);
         });
 
-        _progress.WindowReady += () => OnUi(() => SetState(LaunchUiState.Running));
+        _progress.WindowReady += () => OnUi(() =>
+        {
+            // 先置位窗口就绪状态（触发启动器省内存清理），再切到「游戏运行中」。
+            GameState.MarkWindowReady();
+            SetState(LaunchUiState.Running);
+        });
 
         _progress.Completed += (_, e) => OnUi(() => OnCompleted(e));
     }

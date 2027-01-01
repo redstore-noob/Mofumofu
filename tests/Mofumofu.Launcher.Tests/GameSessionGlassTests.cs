@@ -14,8 +14,9 @@ using Xunit;
 namespace Mofumofu.Launcher.Tests;
 
 /// <summary>
-/// 游戏会话期间：临时挂起毛玻璃（不改写用户的 PanelBlur 设置）、立即把页面缓存压到只留当前展示页
-/// （MofuAgent 页仍受保护），退出游戏后按当前设置恢复。所有性能策略档位都生效。
+/// 游戏窗口就绪后（不是点击启动的瞬间）：临时挂起毛玻璃（不改写用户的 PanelBlur 设置）、
+/// 立即把页面缓存压到只留当前展示页（MofuAgent 页仍受保护），退出游戏后按当前设置恢复。
+/// 所有性能策略档位都生效；窗口就绪前失败 / 取消不会触发清理。
 /// </summary>
 [Collection("AgentSettings")]
 [Trait("Category", "UI")]
@@ -83,7 +84,7 @@ public sealed class GameSessionGlassTests
     }
 
     [Fact]
-    public void Starting_a_game_session_trims_cached_pages_to_current_keeps_agent_and_suspends_glass()
+    public void Launching_cleans_up_only_after_the_game_window_is_ready_and_restores_on_exit()
     {
         HeadlessUi.Run(() =>
         {
@@ -126,6 +127,7 @@ public sealed class GameSessionGlassTests
                 Dispatcher.UIThread.RunJobs();
                 UiAnimations.Enabled = false;
                 Assert.True(GlassEffects.BlurActive);
+                _ = LaunchController.Shared;
 
                 var pages = (Dictionary<string, Control>)typeof(MainWindow)
                     .GetField("_pageCache", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
@@ -142,10 +144,19 @@ public sealed class GameSessionGlassTests
                 Assert.Contains("cached2", pages.Keys);
                 Assert.Contains("mofuagent", pages.Keys);
 
-                // 游戏启动：立即把页面缓存压到 1（只留当前展示页；MofuAgent 页仍受保护）。
-                PerformancePolicy.EnterGameSession();
+                // 点击启动（进入「正在启动…」准备阶段）：会话开始，但窗口还没就绪，不清理。
+                Assert.True(LaunchProgress.Shared.BeginSimulatedRun("测试实例 Alpha", "1.20.4"));
                 Dispatcher.UIThread.RunJobs();
+                Assert.True(PerformancePolicy.GameSessionActive);
+                Assert.True(GameState.IsRunning);
+                Assert.False(GameState.IsGameWindowReady);
+                Assert.Contains("cached2", pages.Keys);
+                Assert.True(GlassEffects.BlurActive);
 
+                // 游戏窗口就绪：立刻压页面缓存到 1（只留当前页；MofuAgent 页受保护）并挂起毛玻璃。
+                LaunchProgress.Shared.SimulateWindowReady();
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(GameState.IsGameWindowReady);
                 Assert.True(PerformancePolicy.GameSessionActive);
                 Assert.Equal(new[] { "cached1", "mofuagent" }, pages.Keys.OrderBy(k => k).ToArray());
                 Assert.Contains("cached1", hosts.Keys);
@@ -154,25 +165,41 @@ public sealed class GameSessionGlassTests
                 Assert.True(GlassEffects.Enabled);
                 Assert.True(settings.PanelBlur);
 
-                PerformancePolicy.LeaveGameSession();
+                // 取消 / 退出：恢复毛玻璃与页面缓存预算。
+                LaunchProgress.Shared.Cancel();
                 Dispatcher.UIThread.RunJobs();
+                Assert.False(GameState.IsRunning);
+                Assert.False(GameState.IsGameWindowReady);
                 Assert.False(PerformancePolicy.GameSessionActive);
                 Assert.True(GlassEffects.BlurActive);
 
-                // 所有性能策略档位都生效：关闭 / 动态下也同样随游戏会话挂起并恢复。
+                // 窗口就绪前取消：从未清理，页面缓存与毛玻璃都保持原样。
+                pages["cached2"] = new Probe();
+                Assert.True(LaunchProgress.Shared.BeginSimulatedRun("测试实例 Beta", "1.20.4"));
+                Dispatcher.UIThread.RunJobs();
+                LaunchProgress.Shared.Cancel();
+                Dispatcher.UIThread.RunJobs();
+                Assert.Contains("cached2", pages.Keys);
+                Assert.True(GlassEffects.BlurActive);
+
+                // 所有性能策略档位都生效：关闭 / 动态下同样在窗口就绪时挂起、结束时恢复。
                 foreach (PerformanceProfile profile in new[] { PerformanceProfile.Off, PerformanceProfile.Dynamic })
                 {
                     PerformancePolicy.SetProfile(profile, persist: false);
-                    PerformancePolicy.EnterGameSession();
+                    Assert.True(LaunchProgress.Shared.BeginSimulatedRun("测试实例 档位", "1.20.4"));
+                    Dispatcher.UIThread.RunJobs();
+                    LaunchProgress.Shared.SimulateWindowReady();
                     Dispatcher.UIThread.RunJobs();
                     Assert.False(GlassEffects.BlurActive);
-                    PerformancePolicy.LeaveGameSession();
+                    LaunchProgress.Shared.Cancel();
                     Dispatcher.UIThread.RunJobs();
                     Assert.True(GlassEffects.BlurActive);
                 }
 
-                // 游戏运行中关闭窗口：挂起标志必须在关闭清理里复位，避免同进程后续窗口一直没毛玻璃。
-                PerformancePolicy.EnterGameSession();
+                // 游戏窗口已就绪时关闭窗口：挂起标志必须在关闭清理里复位，避免同进程后续窗口一直没毛玻璃。
+                Assert.True(LaunchProgress.Shared.BeginSimulatedRun("测试实例 关闭", "1.20.4"));
+                Dispatcher.UIThread.RunJobs();
+                LaunchProgress.Shared.SimulateWindowReady();
                 Dispatcher.UIThread.RunJobs();
                 Assert.False(GlassEffects.BlurActive);
                 window.Close();
@@ -183,8 +210,18 @@ public sealed class GameSessionGlassTests
             }
             finally
             {
-                if (PerformancePolicy.GameSessionActive) PerformancePolicy.LeaveGameSession();
+                try
+                {
+                    if (LaunchProgress.Shared.IsRunning) LaunchProgress.Shared.Cancel();
+                    if (LaunchController.Shared.State != LaunchUiState.Idle) LaunchController.Shared.Cancel();
+                }
+                catch
+                {
+                }
+
+                if (GameState.IsRunning) GameState.Stop();
                 GlassEffects.SetSessionSuspended(false);
+                Dispatcher.UIThread.RunJobs();
                 window?.Close();
                 wallpaper.Enabled = originalWallpaperEnabled;
                 settings.CloseAction = closeAction;

@@ -122,8 +122,8 @@ public partial class MainWindow : NekoWindow
     /// <summary>上一次套毛玻璃 / 背景快照时用的背景不透明度；变了要作废预模糊底图。</summary>
     private int _appliedBackgroundOpacity = -1;
 
-    /// <summary>是否已按游戏会话挂起毛玻璃并清过页面缓存（进入 / 退出游戏会话时翻转）。</summary>
-    private bool _gameSessionSuspended;
+    /// <summary>游戏窗口就绪后是否已挂起毛玻璃并清过页面缓存（窗口就绪 / 游戏结束收尾时翻转）。</summary>
+    private bool _gameWindowReady;
     private bool _styleRebuildQueued;
 
     public MainWindow() : this(null) { }
@@ -177,6 +177,7 @@ public partial class MainWindow : NekoWindow
         Shell.ChristmasCardRequested += OpenChristmasCard;
         PageComposer.Changed += OnPluginContentChanged;
         GameState.Changed += SyncLaunchState;
+        GameState.GameWindowReadyChanged += OnGameWindowReadyChanged;
         AccountsChanged.Changed += OnAccountsChanged;
         LaunchController.Shared.StateChanged += OnLaunchStateChanged;
         LaunchController.Shared.ProgressChanged += OnLaunchProgressChanged;
@@ -232,10 +233,10 @@ public partial class MainWindow : NekoWindow
         CreatorToolCatalog.Changed += OnCreatorToolCatalogChanged;
         Title = L.T("Shell.AppTitle", "Mofumofu Launcher");
         GlassEffects.SetEnabled(LocalSettings.Current.PanelBlur);
-        // 若窗口是在游戏运行期间重新创建的：同样按游戏会话挂起毛玻璃，避免状态与当前会话不一致。
-        if (PerformancePolicy.GameSessionActive)
+        // 若窗口是在游戏窗口已就绪后重新创建的：同样按游戏会话挂起毛玻璃，避免状态不一致。
+        if (GameState.IsGameWindowReady)
         {
-            _gameSessionSuspended = true;
+            _gameWindowReady = true;
             GlassEffects.SetSessionSuspended(true);
             PreBlurGlass.Suspend();
         }
@@ -792,38 +793,41 @@ public partial class MainWindow : NekoWindow
         TouchIdleReclaim();
     }
 
-    /// <summary>策略切换 / 进出游戏会话 / 页面缓存预算被覆盖时，重新评估缓存、毛玻璃与壁纸动效。</summary>
+    /// <summary>策略切换 / 进出游戏会话 / 页面缓存预算被覆盖时，重新评估缓存与壁纸动效。</summary>
     private void OnPerformancePolicyChanged()
     {
-        bool gameSession = PerformancePolicy.GameSessionActive;
-        bool sessionEntered = gameSession && !_gameSessionSuspended;
-        if (gameSession != _gameSessionSuspended)
-        {
-            _gameSessionSuspended = gameSession;
-            if (gameSession)
-            {
-                // 游戏会话期间临时挂起毛玻璃（不改写用户的 PanelBlur 设置），并释放预模糊底图位图。
-                GlassEffects.SetSessionSuspended(true);
-                PreBlurGlass.Suspend();
-            }
-            else
-            {
-                // 退出游戏恢复毛玻璃时把预模糊快照重建延后一点（与启动空闲窗口同值）：
-                // 期间原生 backdrop 兜底，画面等价，避免用户刚切回启动器就吃到 60–100 ms 同步构建。
-                PreBlurGlass.DeferBuildFor(TimeSpan.FromMilliseconds(PostOpenWarmupDelayMs));
-                GlassEffects.SetSessionSuspended(false);
-            }
-        }
-
-        // 游戏会话里页面缓存预算按 1 算：立刻只留当前展示页（MofuAgent 页仍受保护）。
         TrimPageCache();
         ApplyWallpaperBackdrop();
         TouchIdleReclaim();
+    }
 
-        if (sessionEntered)
+    /// <summary>
+    /// 游戏窗口就绪（<see cref="LaunchProgress.WindowReady"/>）后才省内存：
+    /// 挂起毛玻璃（不改写用户的 PanelBlur 设置）、释放预模糊底图位图、页面缓存压到只留当前展示页并立刻回收。
+    /// 窗口就绪前启动失败 / 取消不会触发清理；游戏结束收尾时按当前设置恢复毛玻璃并延后重建预模糊快照。
+    /// </summary>
+    private void OnGameWindowReadyChanged()
+    {
+        bool ready = GameState.IsGameWindowReady;
+        if (ready == _gameWindowReady) return;
+        _gameWindowReady = ready;
+
+        if (ready)
         {
-            // 刚启动游戏：不等 2.5 秒停手窗口，立刻回收一次页面与工作集，把内存尽快让给游戏。
+            GlassEffects.SetSessionSuspended(true);
+            PreBlurGlass.Suspend();
+            TrimPageCache();
+            TouchIdleReclaim();
+            // 刚就绪：不等 2.5 秒停手窗口，立刻回收一次页面与工作集，把内存尽快让给游戏。
             TriggerIdleReclaimNow();
+        }
+        else
+        {
+            // 恢复毛玻璃时把预模糊快照重建延后一点（与启动空闲窗口同值）：
+            // 期间原生 backdrop 兜底，画面等价，避免用户刚切回启动器就吃到 60–100 ms 同步构建。
+            PreBlurGlass.DeferBuildFor(TimeSpan.FromMilliseconds(PostOpenWarmupDelayMs));
+            GlassEffects.SetSessionSuspended(false);
+            TouchIdleReclaim();
         }
     }
 
@@ -932,8 +936,8 @@ public partial class MainWindow : NekoWindow
     /// </summary>
     private void TrimPageCache()
     {
-        // 游戏会话里只留当前展示页（IsPageProtected 仍保护当前页与 MofuAgent 页）。
-        int budget = PerformancePolicy.GameSessionActive
+        // 游戏窗口就绪后只留当前展示页（IsPageProtected 仍保护当前页与 MofuAgent 页）。
+        int budget = _gameWindowReady
             ? 1
             : Math.Max(2, PerformancePolicy.PageCacheBudget);
         TrimPageCacheTo(budget);
@@ -4583,6 +4587,7 @@ public partial class MainWindow : NekoWindow
         ResetClosePrompt();
         PageComposer.Changed -= OnPluginContentChanged;
         GameState.Changed -= SyncLaunchState;
+        GameState.GameWindowReadyChanged -= OnGameWindowReadyChanged;
         AccountsChanged.Changed -= OnAccountsChanged;
         LaunchController.Shared.StateChanged -= OnLaunchStateChanged;
         LaunchController.Shared.ProgressChanged -= OnLaunchProgressChanged;
@@ -4593,10 +4598,10 @@ public partial class MainWindow : NekoWindow
         DownloadTaskService.Flush();
         LaunchBarRefresh.Requested -= OnLaunchBarRefreshRequested;
         PerformancePolicy.Changed -= OnPerformancePolicyChanged;
-        // 窗口关闭后不会再收到游戏会话结束通知：这里复位挂起标志，避免同进程后续窗口一直没毛玻璃。
-        if (_gameSessionSuspended)
+        // 窗口关闭后不会再收到游戏结束通知：这里复位挂起标志，避免同进程后续窗口一直没毛玻璃。
+        if (_gameWindowReady)
         {
-            _gameSessionSuspended = false;
+            _gameWindowReady = false;
             GlassEffects.SetSessionSuspended(false);
         }
         ThemeManager.ThemeChanged -= OnThemeChanged;
