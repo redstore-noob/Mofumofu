@@ -160,6 +160,7 @@ public partial class MainWindow : NekoWindow
         {
             WebRegionHost.ResumeAll();
             UpdateStartBarVisibility();
+            TryShowAnnouncement();
         };
 
         Shell.PageRequested += Navigate;
@@ -225,6 +226,7 @@ public partial class MainWindow : NekoWindow
                 RunFrameProbeIfRequested();
                 SchedulePostOpenWarmup();
                 TouchIdleReclaim();
+                _ = CheckAnnouncementAsync();
             }, DispatcherPriority.Background);
         };
 
@@ -257,7 +259,10 @@ public partial class MainWindow : NekoWindow
             if (e.Property == WindowStateProperty && WindowState != WindowState.Minimized)
                 _stateBeforeTrayHide = WindowState;
             if (e.Property == WindowStateProperty || e.Property == IsVisibleProperty)
+            {
                 UpdateAmbientSuspension();
+                TryShowAnnouncement();
+            }
         };
 
         // 自动隐藏：指针靠近栏所在那条边就唤出，离开就收起。
@@ -793,6 +798,7 @@ public partial class MainWindow : NekoWindow
         // 过渡动画中的旧页面还挂在 PageHost 上，TrimPageCache 会跳过它们。
         if (created) TrimPageCache();
         TouchIdleReclaim();
+        TryShowAnnouncement();
     }
 
     /// <summary>策略切换 / 进出游戏会话 / 页面缓存预算被覆盖时，重新评估缓存与壁纸动效。</summary>

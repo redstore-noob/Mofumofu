@@ -167,6 +167,8 @@ public sealed class LocalSettings
     /// <summary>关闭时组件必须摆进固定网格；开启后可以无限向下放置并滚动。</summary>
     public bool HomeFreeScroll { get; set; }
 
+    public List<string> ShownAnnouncementIds { get; set; } = new();
+
     public string DownloadSource { get; set; } = "official";
     public string DownloadFallbackSource { get; set; } = "official";
     public string CustomDownloadSourceName { get; set; } = "自定义源";
@@ -453,6 +455,7 @@ public sealed class LocalSettings
     /// </summary>
     public void Normalize()
     {
+        ShownAnnouncementIds ??= new();
         PluginRepos ??= new();
         if (!DefaultPluginRepoSeeded)
         {
