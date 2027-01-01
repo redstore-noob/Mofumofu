@@ -623,8 +623,8 @@ public partial class MainWindow : NekoWindow
     private bool _navigationClosed;
     private int _pageZIndex;
 
-    /// <summary>用户停手多久之后做一次闲置内存回收。</summary>
-    private const int IdleReclaimDelayMs = 2500;
+    private (int DelayMs, bool Repeat) IdleReclaimPolicy =>
+        PerformancePolicy.IdleReclaimPolicy(!IsVisible || WindowState == WindowState.Minimized, _gameWindowReady);
 
     /// <summary>上一轮回收后若仍无操作，隔这么久再看一次，防止后台载入的页慢慢把工作集涨回去。</summary>
     private const int IdleReclaimRepeatMs = 8_000;
@@ -832,11 +832,11 @@ public partial class MainWindow : NekoWindow
     }
 
     /// <summary>
-    /// 记下最近一次活动并安排闲置回收。只把截止时间往后推：如果计时器已经在跑，
-    /// 它到点后会先看剩余时间再顺延，不必每次鼠标移动都 Stop/Start 计时器。
+    /// 记下最近一次活动并安排闲置回收。顺延时沿用原计时器，到点再检查；
+    /// 最小化或内存紧张导致截止时间提前时，立即改用较短的计时。
     /// 无头测试 / 设计器没有桌面生命周期，不启动任何后台回收。
     /// </summary>
-    private void TouchIdleReclaim(int quietDelayMs = IdleReclaimDelayMs)
+    private void TouchIdleReclaim()
     {
         if (_navigationClosed) return;
         // 帧率探针只量交互期间的帧时间，不让后台 GC 插进来左右结果。
@@ -844,11 +844,14 @@ public partial class MainWindow : NekoWindow
         if (Application.Current?.ApplicationLifetime is not Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)
             return;
 
+        int quietDelayMs = IdleReclaimPolicy.DelayMs;
+        long previousDueAt = _idleReclaimDueAt;
         _idleReclaimDueAt = Environment.TickCount64 + quietDelayMs;
         if (_idleReclaimRunning) return;
 
         DispatcherTimer timer = EnsureIdleReclaimTimer();
-        if (timer.IsEnabled) return;
+        if (timer.IsEnabled && _idleReclaimDueAt >= previousDueAt) return;
+        timer.Stop();
         timer.Interval = TimeSpan.FromMilliseconds(quietDelayMs);
         timer.Start();
     }
@@ -915,17 +918,20 @@ public partial class MainWindow : NekoWindow
         finally
         {
             _idleReclaimRunning = false;
-            // 没有新活动就隔一段时间再检查；GC 期间有过活动则等到那个新的截止时间。
+            // 普通闲置只回收一次。游戏、隐藏或内存紧张时继续周期回收。
             if (!_navigationClosed && _idleReclaimTimer is not null && !_idleReclaimTimer.IsEnabled)
             {
                 long wait = _idleReclaimDueAt - Environment.TickCount64;
-                if (wait <= 0)
+                if (wait <= 0 && IdleReclaimPolicy.Repeat)
                 {
                     _idleReclaimDueAt = Environment.TickCount64 + IdleReclaimRepeatMs;
                     wait = IdleReclaimRepeatMs;
                 }
-                _idleReclaimTimer.Interval = TimeSpan.FromMilliseconds(wait);
-                _idleReclaimTimer.Start();
+                if (wait > 0)
+                {
+                    _idleReclaimTimer.Interval = TimeSpan.FromMilliseconds(wait);
+                    _idleReclaimTimer.Start();
+                }
             }
         }
     }
@@ -3601,15 +3607,8 @@ public partial class MainWindow : NekoWindow
         WallpaperSurface.SetAmbientPaused(idle || !PerformancePolicy.AnimationsAllowed);
 
         // 最小化 / 托盘是回收内存的好时机：把图片缓存压回当前预算，用户看不见但立刻省内存。
-        if (idle)
-        {
-            PerformancePolicy.TrimCaches();
-            TouchIdleReclaim(400);
-        }
-        else
-        {
-            TouchIdleReclaim();
-        }
+        if (idle) PerformancePolicy.TrimCaches();
+        TouchIdleReclaim();
     }
 
     private void HideToTray()

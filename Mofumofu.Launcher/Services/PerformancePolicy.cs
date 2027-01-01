@@ -72,6 +72,15 @@ public static class PerformancePolicy
     /// <summary>保留在内存里的页面宿主数量上限。</summary>
     public static int PageCacheBudget => Shrink(PageCacheBudgetBase);
 
+    // 可见窗口短暂停顿时保留 LRU 中的页面，避免刚预热完就清空并反复触发完整 GC。
+    // 游戏窗口首次就绪仍由 MainWindow 立即回收，这里只决定后续闲置策略。
+    internal static (int DelayMs, bool Repeat) IdleReclaimPolicy(bool hidden, bool gameWindowReady)
+    {
+        if (hidden) return (400, true);
+        if (gameWindowReady || UnderMemoryPressure) return (2_500, true);
+        return (60_000, false);
+    }
+
     public static int IconCacheBudget => Shrink(BaseIconCacheBudget);
 
     public static int CoverCacheBudget => Shrink(BaseCoverCacheBudget);

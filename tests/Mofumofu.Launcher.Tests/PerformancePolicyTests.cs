@@ -79,6 +79,16 @@ public sealed class PerformancePolicyTests : IDisposable
     }
 
     [Fact]
+    public void Short_reading_breaks_keep_pages_warm_but_memory_sensitive_states_reclaim_early()
+    {
+        Assert.Equal((60_000, false), PerformancePolicy.IdleReclaimPolicy(hidden: false, gameWindowReady: false));
+        Assert.Equal((400, true), PerformancePolicy.IdleReclaimPolicy(hidden: true, gameWindowReady: false));
+        Assert.Equal((2_500, true), PerformancePolicy.IdleReclaimPolicy(hidden: false, gameWindowReady: true));
+        PerformancePolicy.MemoryPressureOverride = true;
+        Assert.Equal((2_500, true), PerformancePolicy.IdleReclaimPolicy(hidden: false, gameWindowReady: false));
+    }
+
+    [Fact]
     public void Policy_exposes_exactly_three_modes()
     {
         Assert.Equal(
