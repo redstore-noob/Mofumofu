@@ -1,10 +1,15 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Mofumofu.Launcher.Services;
+using Mofumofu.Launcher.Services.Wallpaper;
 using NekoUI.Controls;
 using Xunit;
 
@@ -59,5 +64,130 @@ public sealed class PreBlurGlassTests
         Assert.Equal(-64, rect.Rect.Y);
         Assert.Equal(1960, rect.Rect.Width);
         Assert.Equal(1292, rect.Rect.Height);
+    }
+
+    /// <summary>
+    /// 普通 Border 做的玻璃面（Border.card / stat-card / ComboBox 字段模糊层等）也必须走预模糊：
+    /// 原生 backdrop 在滚动时每帧重算；切到预模糊后 Background 变成 DrawingBrush、BackdropEffect 摘掉。
+    /// 关闭毛玻璃时要原样还原背景与特效，重新打开后再切回预模糊。
+    /// </summary>
+    [Trait("Category", "UI")]
+    [Fact]
+    public void Border_glass_surfaces_adopt_preblurred_background_and_restore_it_when_glass_is_disabled()
+    {
+        HeadlessUi.Run(() =>
+        {
+            LocalSettings settings = LocalSettings.Current;
+            string originalStyle = settings.UiStyle;
+            string originalTheme = settings.Theme;
+            string originalAccent = settings.AccentColor;
+            bool originalPanelBlur = settings.PanelBlur;
+            bool originalGlass = GlassEffects.Enabled;
+            WallpaperSettings wallpaper = WallpaperService.Instance.Settings;
+            bool originalWallpaperEnabled = wallpaper.Enabled;
+            var window = new Window { Width = 600, Height = 500 };
+            try
+            {
+                settings.UiStyle = "neko";
+                settings.PanelBlur = true;
+                wallpaper.Enabled = false;
+                ThemeManager.Apply("dark", originalAccent);
+                GlassEffects.SetEnabled(true);
+                PreBlurGlass.DeferBuildFor(TimeSpan.Zero);
+
+                IBrush outerBrush = ThemeTokens.Brush("NekoCardBrush");
+                IBrush innerBrush = ThemeTokens.Brush("NekoCardSoftBrush");
+                var inner = new Border
+                {
+                    Name = "InnerCard",
+                    Width = 140,
+                    Height = 70,
+                    Background = innerBrush,
+                    BackdropEffect = new BlurEffect { Radius = GlassEffects.BlurRadius },
+                };
+                var outer = new Border
+                {
+                    Name = "OuterCard",
+                    Width = 320,
+                    Height = 220,
+                    Background = outerBrush,
+                    CornerRadius = new CornerRadius(8),
+                    BackdropEffect = new BlurEffect { Radius = GlassEffects.BlurRadius },
+                    Child = inner,
+                };
+                var page = new Grid();
+                page.Children.Add(outer);
+                var host = new Panel { Name = "PageHost" };
+                host.Children.Add(page);
+                window.Content = host;
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+
+                GlassEffects.ApplyToPage(page);
+                Assert.True(WaitUntil(() => outer.Background is DrawingBrush && inner.Background is DrawingBrush),
+                    $"外层={outer.Background?.GetType().Name} 内层={inner.Background?.GetType().Name} " +
+                    $"外层Backdrop={(outer.BackdropEffect is null ? "null" : "native")} 内层Backdrop={(inner.BackdropEffect is null ? "null" : "native")} " +
+                    $"BlurActive={GlassEffects.BlurActive} Static={PreBlurGlass.IsStaticWallpaper()}");
+
+                Assert.Null(outer.BackdropEffect);
+                Assert.Null(inner.BackdropEffect);
+
+                // 内层玻璃：预模糊位图 + 外层底色（Red）+ 自己的底色（Blue），与原生 backdrop 背后的复合画面一致。
+                var outerGroup = Assert.IsType<DrawingGroup>(Assert.IsType<DrawingBrush>(outer.Background).Drawing);
+                Assert.Equal(2, outerGroup.Children.Count);
+                var innerGroup = Assert.IsType<DrawingGroup>(Assert.IsType<DrawingBrush>(inner.Background).Drawing);
+                Assert.Equal(3, innerGroup.Children.Count);
+                var outerTint = Assert.IsType<GeometryDrawing>(outerGroup.Children[^1]);
+                Assert.Same(outerBrush, outerTint.Brush);
+                var innerAncestorTint = Assert.IsType<GeometryDrawing>(innerGroup.Children[1]);
+                Assert.Same(outerBrush, innerAncestorTint.Brush);
+                var innerTint = Assert.IsType<GeometryDrawing>(innerGroup.Children[^1]);
+                Assert.Same(innerBrush, innerTint.Brush);
+
+                // 关闭毛玻璃：原背景与「不模糊」状态要还原（背景变回原画刷、特效摘除）。
+                // 无头宿主没有桌面生命周期，GlassEffects.Refresh 不会遍历窗口，这里直接按页面重刷。
+                GlassEffects.SetEnabled(false);
+                GlassEffects.ApplyToPage(page);
+                Assert.True(WaitUntil(() => ReferenceEquals(outer.Background, outerBrush) &&
+                                            ReferenceEquals(inner.Background, innerBrush)),
+                    $"关闭后 外层={outer.Background?.GetType().Name} 内层={inner.Background?.GetType().Name}");
+                Assert.Null(outer.BackdropEffect);
+                Assert.Null(inner.BackdropEffect);
+
+                // 重新打开：回到预模糊底图。
+                GlassEffects.SetEnabled(true);
+                GlassEffects.ApplyToPage(page);
+                Assert.True(WaitUntil(() => outer.Background is DrawingBrush && inner.Background is DrawingBrush),
+                    "重新打开毛玻璃后没有切回预模糊底图");
+                Assert.Null(outer.BackdropEffect);
+
+                window.Close();
+                Dispatcher.UIThread.RunJobs();
+            }
+            finally
+            {
+                try { window.Close(); } catch { }
+                wallpaper.Enabled = originalWallpaperEnabled;
+                settings.UiStyle = originalStyle;
+                settings.PanelBlur = originalPanelBlur;
+                if (GlassEffects.Enabled != originalGlass) GlassEffects.SetEnabled(originalGlass);
+                ThemeManager.Apply(originalTheme, originalAccent);
+            }
+        });
+    }
+
+    private static bool WaitUntil(Func<bool> condition, int timeoutMs = 4000)
+    {
+        var watch = Stopwatch.StartNew();
+        while (watch.ElapsedMilliseconds < timeoutMs)
+        {
+            Dispatcher.UIThread.RunJobs();
+            if (condition()) return true;
+            using var slice = new CancellationTokenSource(TimeSpan.FromMilliseconds(30));
+            Dispatcher.UIThread.MainLoop(slice.Token);
+        }
+
+        Dispatcher.UIThread.RunJobs();
+        return condition();
     }
 }

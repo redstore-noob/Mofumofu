@@ -246,9 +246,28 @@ public static class GlassEffects
             return;
         }
 
+        ApplyNativeBlur(border);
+    }
+
+    private static void ApplyNativeBlur(Border border)
+    {
         border.BackdropEffectCache = IsChromeSurface(border) ? VolatileCache : NekoGlass.RetainedCache;
         if (border.BackdropEffect is BlurEffect existing && Math.Abs(existing.Radius - BlurRadius) < 0.01) return;
         border.BackdropEffect = new BlurEffect { Radius = BlurRadius };
+    }
+
+    /// <summary>
+    /// <see cref="PreBlurGlass"/> 的预模糊底图退回原生毛玻璃时调用：缓存策略与半径和统一套用时一致。
+    /// </summary>
+    internal static void RestoreNativeBlur(Border border)
+    {
+        if (!BlurActive)
+        {
+            if (border.BackdropEffect is not null) border.BackdropEffect = null;
+            return;
+        }
+
+        ApplyNativeBlur(border);
     }
 
     private static bool IsCardSurface(Border border, object?[] surfaceBrushes)

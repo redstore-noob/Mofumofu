@@ -41,11 +41,20 @@ public static class PreBlurGlass
     private static readonly ConditionalWeakTable<Window, Snapshot> Snapshots = new();
     private static readonly List<CardGlass> Cards = [];
 
+    // 普通 Border 做的玻璃面（Border.card / card-soft / stat-card / ComboBox 字段模糊层等）：
+    // 它们没有 NekoCard 模板里的玻璃层，改用「预模糊位图 + 原底色」合成的 DrawingBrush 直接替换 Background，
+    // 准入条件与 NekoCard 相同（只有 backdrop 就是壁纸时才启用）。
+    private static readonly List<BorderGlass> GlassBorders = [];
+    private static readonly List<WeakReference<Border>> BorderCandidates = [];
+    private static readonly ConditionalWeakTable<Border, object> WatchedBorders = new();
+
     // 见过但还没启用的卡片：快照构建完成之后要回头重新求值，否则它们会一直停在原生毛玻璃上。
     private static readonly List<WeakReference<NekoCard>> Candidates = [];
     private static readonly HashSet<Window> Building = [];
 
     private static bool _offsetUpdateQueued;
+    private static bool _updateAllOffsets;
+    private static readonly HashSet<ScrollViewer> PendingScrolls = [];
     private static bool _hooked;
 
     // 开场动画（NekoWindow 210 ms 缩放淡入）期间暂缓构建：一次快照是 UI 线程同步 60–100 ms 的
@@ -161,12 +170,14 @@ public static class PreBlurGlass
         Hook();
 
         if (root is NekoCard rootCard) Evaluate(rootCard);
+        if (root is Border rootBorder) EvaluateBorder(rootBorder);
 
         try
         {
             foreach (Visual visual in root.GetVisualDescendants())
             {
                 if (visual is NekoCard card) Evaluate(card);
+                else if (visual is Border border) EvaluateBorder(border);
             }
         }
         catch
@@ -209,7 +220,7 @@ public static class PreBlurGlass
 
         // 沿卡片自身祖先链找 PageHost（O(深度)），而不是对每张卡都遍历整棵窗口视觉树（O(全窗口节点数)）。
         // IsEligible 本就要求 PageHost 是卡片的祖先，语义一致但复杂度从平方级降为线性。
-        Panel? host = FindPageHostForCard(card);
+        Panel? host = FindPageHostForVisual(card);
         if (host is null)
         {
             Disable(card);
@@ -248,6 +259,194 @@ public static class PreBlurGlass
         link.AttachScroll();
         WatchSize(window);
         RequestOffsetUpdate();
+    }
+
+    /// <summary>
+    /// 普通 Border 玻璃面求值：只在「它本来就是 GlassEffects 套上的毛玻璃面，且 backdrop 只含壁纸」时接管。
+    /// 不符合任何一条就保持原生毛玻璃，不改变 GlassEffects 已经做好的状态。
+    /// </summary>
+    private static void EvaluateBorder(Border border)
+    {
+        // NekoCard 模板自己的两层由卡片属性管理。
+        if (border.Name is "PART_BorderCard" or "PART_GlassBackdrop") return;
+
+        BorderGlass? link = FindBorder(border);
+        if (!GlassEffects.BlurActive)
+        {
+            if (link is not null) DisableBorder(link, restoreNative: false);
+            RemoveBorderCandidate(border);
+            return;
+        }
+
+        // 已接管的 Border 也继续跟踪：即使这次因祖先底色 / 动态壁纸被拒，之后条件恢复还能重新接管。
+        bool hasNativeGlass = border.BackdropEffect is not null || link is not null;
+        if (!hasNativeGlass) return;
+
+        Window? window = TopLevel.GetTopLevel(border) as Window;
+        if (window is null)
+        {
+            if (link is not null) DisableBorder(link, restoreNative: false);
+            RemoveBorderCandidate(border);
+            return;
+        }
+
+        Panel? host = FindPageHostForVisual(border);
+        List<IBrush>? ancestorTints = null;
+        string? reject = host is null ? "不在 PageHost 页面里" : IsEligibleBorder(border, host, out ancestorTints);
+        if (reject is not null)
+        {
+            // 嵌套玻璃 / 祖先有底色 / 不在页面里：交回原生 backdrop。
+            // 带原生玻璃的 Border 仍然记进候选表：外层玻璃先接管后，内层会在这里重新求值并通过；
+            // 页面离树时由 DetachedFromVisualTree 移出。
+            if (hasNativeGlass)
+            {
+                WatchBorder(border);
+                RememberBorder(border);
+            }
+            else
+            {
+                RemoveBorderCandidate(border);
+            }
+
+            if (link is not null) DisableBorder(link, restoreNative: true);
+            return;
+        }
+
+        if (!TryGetSnapshot(window, out Snapshot snapshot))
+        {
+            // 快照还没好：先保持原生毛玻璃，等快照构建完成后回头求值。
+            if (link is not null) DisableBorder(link, restoreNative: true);
+            WatchBorder(border);
+            RememberBorder(border);
+            return;
+        }
+
+        ApplyBorder(border, window, snapshot, ancestorTints);
+    }
+
+    private static void ApplyBorder(Border border, Window window, Snapshot snapshot, List<IBrush> ancestorTints)
+    {
+        BorderGlass? link = FindBorder(border);
+        if (link is null)
+        {
+            link = new BorderGlass(border) { OriginalBackground = border.Background };
+            GlassBorders.Add(link);
+            WatchBorder(border);
+        }
+
+        // 已接管的 Border 留在候选表里：主题 / 壁纸 / 尺寸变化（Invalidate）时重新求值。
+        RememberBorder(border);
+
+        bool changed = !ReferenceEquals(link.Snapshot, snapshot) || !SameBrushes(link.AncestorTints, ancestorTints);
+        link.Snapshot = snapshot;
+        if (changed)
+        {
+            link.LastSource = null;
+
+            // 玻璃层顺序（从下到上）：预模糊壁纸 → 外层预模糊玻璃的底色（嵌套时）→ 自己的底色。
+            var rect = new Rect(0, 0, snapshot.Width, snapshot.Height);
+            var geometry = new RectangleGeometry(rect);
+            link.ImageDrawing.ImageSource = snapshot.Image;
+            link.ImageDrawing.Rect = rect;
+            link.TintDrawing.Brush = link.OriginalBackground;
+            link.TintDrawing.Geometry = geometry;
+
+            link.Group.Children.Clear();
+            link.Group.Children.Add(link.ImageDrawing);
+            foreach (IBrush tint in ancestorTints)
+            {
+                link.Group.Children.Add(new GeometryDrawing { Brush = tint, Geometry = geometry });
+            }
+
+            link.Group.Children.Add(link.TintDrawing);
+
+            link.AncestorTints.Clear();
+            link.AncestorTints.AddRange(ancestorTints);
+        }
+
+        link.Applied = true;
+
+        // 原生 backdrop 必须摘掉，否则同一块玻璃会算两遍。
+        if (border.BackdropEffect is not null) border.BackdropEffect = null;
+        if (!ReferenceEquals(border.Background, link.Brush)) border.Background = link.Brush;
+
+        link.AttachScroll();
+        WatchSize(window);
+        RequestOffsetUpdate();
+    }
+
+    private static void DisableBorder(BorderGlass link, bool restoreNative)
+    {
+        Border border = link.Border;
+        link.DetachScroll();
+        GlassBorders.Remove(link);
+        link.Applied = false;
+        link.Snapshot = null;
+        link.LastSource = null;
+
+        if (ReferenceEquals(border.Background, link.Brush))
+        {
+            border.Background = link.OriginalBackground;
+        }
+
+        if (!GlassEffects.BlurActive)
+        {
+            if (border.BackdropEffect is not null) border.BackdropEffect = null;
+            return;
+        }
+
+        if (restoreNative) GlassEffects.RestoreNativeBlur(border);
+    }
+
+    private static void WatchBorder(Border border)
+    {
+        WatchedBorders.GetValue(border, static watched =>
+        {
+            watched.AttachedToVisualTree += (_, _) => EvaluateBorder(watched);
+            watched.DetachedFromVisualTree += (_, _) =>
+            {
+                RemoveBorderCandidate(watched);
+                if (FindBorder(watched) is { } link) DisableBorder(link, restoreNative: true);
+            };
+            return new object();
+        });
+    }
+
+    private static BorderGlass? FindBorder(Border border)
+    {
+        foreach (BorderGlass link in GlassBorders)
+        {
+            if (ReferenceEquals(link.Border, border)) return link;
+        }
+
+        return null;
+    }
+
+    private static void RememberBorder(Border border)
+    {
+        for (int i = BorderCandidates.Count - 1; i >= 0; i--)
+        {
+            if (!BorderCandidates[i].TryGetTarget(out Border? known))
+            {
+                BorderCandidates.RemoveAt(i);
+                continue;
+            }
+
+            if (ReferenceEquals(known, border)) return;
+        }
+
+        BorderCandidates.Add(new WeakReference<Border>(border));
+    }
+
+    private static void RemoveBorderCandidate(Border border)
+    {
+        for (int i = BorderCandidates.Count - 1; i >= 0; i--)
+        {
+            if (!BorderCandidates[i].TryGetTarget(out Border? known) || ReferenceEquals(known, border))
+            {
+                BorderCandidates.RemoveAt(i);
+            }
+        }
     }
 
     private static void Disable(NekoCard card)
@@ -337,7 +536,7 @@ public static class PreBlurGlass
         Candidates.Add(new WeakReference<NekoCard>(card));
     }
 
-    /// <summary>快照 / 壁纸变化之后回头求值：包括上次因为「还没有快照」而被拒的卡片。</summary>
+    /// <summary>快照 / 壁纸变化之后回头求值：包括上次因为「还没有快照」而被拒的卡片与 Border。</summary>
     private static void ReevaluateAll()
     {
         for (int i = Candidates.Count - 1; i >= 0; i--)
@@ -350,16 +549,32 @@ public static class PreBlurGlass
 
             Evaluate(card);
         }
+
+        // 先把仍然存活的 Border 候选复制出来：EvaluateBorder 会增删候选表（启用后移除、离树移除）。
+        List<Border> borders = [];
+        for (int i = BorderCandidates.Count - 1; i >= 0; i--)
+        {
+            if (!BorderCandidates[i].TryGetTarget(out Border? border))
+            {
+                BorderCandidates.RemoveAt(i);
+                continue;
+            }
+
+            if (!borders.Contains(border)) borders.Add(border);
+        }
+
+        // 两遍：内层玻璃依赖外层先接管（外层先接管后，内层才看得到它的预模糊底色链）。
+        foreach (Border border in borders) EvaluateBorder(border);
+        foreach (Border border in borders) EvaluateBorder(border);
     }
 
     /// <summary>
-    /// 滚动时把每张卡的采样矩形挪到它当前的位置：笔刷坐标是卡片本地坐标，
-    /// 所以把壁纸原点平移到 -卡片屏幕坐标，画面就与原生 backdrop 完全对上。
+    /// 把采样矩形挪到各个玻璃面当前的位置：笔刷坐标是控件本地坐标，
+    /// <c>all</c> 为 false 时只更新挂在本次滚动容器里的玻璃面——停用页（保留挂载）的卡片
+    /// 不会跟着刷新，笔刷矩形没变时也不重复写，避免每帧白白作废停用页的渲染。
     /// </summary>
-    private static void UpdateOffsets()
+    private static void UpdateOffsets(bool all, HashSet<ScrollViewer>? scrolls)
     {
-        if (Cards.Count == 0) return;
-
         for (int i = Cards.Count - 1; i >= 0; i--)
         {
             CardGlass link = Cards[i];
@@ -368,6 +583,8 @@ public static class PreBlurGlass
             {
                 continue;
             }
+
+            if (!all && (scrolls is null || !link.Touches(scrolls))) continue;
 
             if (TopLevel.GetTopLevel(card) is not Window window)
             {
@@ -378,7 +595,36 @@ public static class PreBlurGlass
             Point? position = card.TranslatePoint(default, window);
             if (position is null) continue;
 
-            link.Brush.DestinationRect = CreateDestinationRect(position.Value, snapshot.Width, snapshot.Height);
+            RelativeRect rect = CreateDestinationRect(position.Value, snapshot.Width, snapshot.Height);
+            if (link.LastDestination is { } last && last.Unit == rect.Unit && last.Rect == rect.Rect) continue;
+            link.LastDestination = rect;
+            link.Brush.DestinationRect = rect;
+        }
+
+        for (int i = GlassBorders.Count - 1; i >= 0; i--)
+        {
+            BorderGlass link = GlassBorders[i];
+            if (!link.Applied || link.Snapshot is not { } snapshot) continue;
+
+            if (!all && (scrolls is null || !link.Touches(scrolls))) continue;
+
+            if (TopLevel.GetTopLevel(link.Border) is not Window window)
+            {
+                DisableBorder(link, restoreNative: false);
+                continue;
+            }
+
+            Point? position = link.Border.TranslatePoint(default, window);
+            if (position is null) continue;
+
+            double width = link.Border.Bounds.Width;
+            double height = link.Border.Bounds.Height;
+            if (width < 1 || height < 1) continue;
+
+            var source = new RelativeRect(position.Value.X, position.Value.Y, width, height, RelativeUnit.Absolute);
+            if (link.LastSource is { } last && last.Unit == source.Unit && last.Rect == source.Rect) continue;
+            link.LastSource = source;
+            link.Brush.SourceRect = source;
         }
     }
 
@@ -392,20 +638,36 @@ public static class PreBlurGlass
     /// <summary>同一轮里有多次滚动 / 布局变化时合并成一次，在渲染前写一次笔刷矩形。</summary>
     public static void RequestOffsetUpdate()
     {
+        _updateAllOffsets = true;
+        ScheduleOffsetUpdate();
+    }
+
+    private static void RequestOffsetUpdate(ScrollViewer source)
+    {
+        if (!_updateAllOffsets) PendingScrolls.Add(source);
+        ScheduleOffsetUpdate();
+    }
+
+    private static void ScheduleOffsetUpdate()
+    {
         if (_offsetUpdateQueued) return;
         _offsetUpdateQueued = true;
         Dispatcher.UIThread.Post(() =>
         {
             _offsetUpdateQueued = false;
-            UpdateOffsets();
+            bool all = _updateAllOffsets;
+            _updateAllOffsets = false;
+            HashSet<ScrollViewer>? pending = PendingScrolls.Count > 0 ? new HashSet<ScrollViewer>(PendingScrolls) : null;
+            PendingScrolls.Clear();
+            UpdateOffsets(all, pending);
         }, DispatcherPriority.Render);
     }
 
-    private static Panel? FindPageHostForCard(NekoCard card)
+    private static Panel? FindPageHostForVisual(Visual visual)
     {
         try
         {
-            foreach (Visual ancestor in card.GetVisualAncestors())
+            foreach (Visual ancestor in visual.GetVisualAncestors())
             {
                 if (ancestor is Panel { Name: "PageHost" } panel) return panel;
             }
@@ -475,6 +737,82 @@ public static class PreBlurGlass
         }
 
         return insideHost ? null : "不在 PageHost 页面里";
+    }
+
+    /// <summary>
+    /// 普通 Border 的准入判定：与卡片同一条原则——从自己到 PageHost 之间没有任何非透明底色、
+    /// 特效或嵌套玻璃，否则 backdrop 里混着别的画面，采样快照就不等价。
+    /// </summary>
+    private static string? IsEligibleBorder(Border border, Panel host, out List<IBrush> ancestorTints)
+    {
+        ancestorTints = [];
+        if (Environment.GetEnvironmentVariable("MOFU_PREBLUR") == "0") return "诊断开关关闭";
+        if (!GlassEffects.BlurActive) return "全局毛玻璃关闭";
+        if (!IsStaticWallpaper()) return "壁纸是动态的（轮播 / 视频）";
+
+        bool insideHost = false;
+        try
+        {
+            foreach (Visual ancestor in border.GetVisualAncestors())
+            {
+                if (ReferenceEquals(ancestor, host))
+                {
+                    insideHost = true;
+                    break;
+                }
+
+                // 祖先本身也是已接管的预模糊玻璃面：它的底色会画在壁纸快照之上，
+                // 子玻璃的 backdrop 就是这层复合画面（再套一层高斯模糊在近不透明的底色上几乎无差），
+                // 所以把它的原底色记为额外一层，跟着快照一起采样，画面与原生 backdrop 等价。
+                if (ancestor is Border glass && FindBorder(glass) is { Applied: true, OriginalBackground: { } tint })
+                {
+                    ancestorTints.Add(tint);
+                    continue;
+                }
+
+                if (ancestor is NekoCard) return "嵌套在卡片里的玻璃面";
+                if (ancestor.Effect is not null) return "祖先有特效";
+
+                IBrush? background = ancestor switch
+                {
+                    Border surface => surface.Background,
+                    Panel panel => panel.Background,
+                    TemplatedControl templated => templated.Background,
+                    _ => null,
+                };
+
+                if (background is not null && !IsFullyTransparent(background))
+                {
+                    string label = ancestor is Control control && control.Name is { Length: > 0 } name
+                        ? ancestor.GetType().Name + "#" + name
+                        : ancestor is Control styled && styled.Classes.Count > 0
+                            ? ancestor.GetType().Name + "." + string.Join('.', styled.Classes)
+                            : ancestor.GetType().Name;
+                    return "祖先有不透明底色：" + label;
+                }
+            }
+        }
+        catch
+        {
+            return "祖先链不可用";
+        }
+
+        if (!insideHost) return "不在 PageHost 页面里";
+
+        // 从最近祖先收集到最远祖先，绘制顺序要反过来（外层在下、内层在上）。
+        ancestorTints.Reverse();
+        return null;
+    }
+
+    private static bool SameBrushes(List<IBrush> left, List<IBrush> right)
+    {
+        if (left.Count != right.Count) return false;
+        for (int i = 0; i < left.Count; i++)
+        {
+            if (!ReferenceEquals(left[i], right[i])) return false;
+        }
+
+        return true;
     }
 
     private static string _lastReject = string.Empty;
@@ -662,7 +1000,7 @@ public static class PreBlurGlass
     /// <summary>一张卡的玻璃层状态：笔刷 + 祖先滚动容器订阅。</summary>
     private sealed class CardGlass
     {
-        private ScrollViewer? _scroll;
+        private readonly List<ScrollViewer> _scrolls = [];
 
         public CardGlass(NekoCard card)
         {
@@ -676,38 +1014,163 @@ public static class PreBlurGlass
 
         public Snapshot? Snapshot { get; set; }
 
+        public RelativeRect? LastDestination { get; set; }
+
         public void AttachScroll()
         {
-            ScrollViewer? scroll = FindScroll();
-            if (ReferenceEquals(scroll, _scroll)) return;
-            DetachScroll();
-            _scroll = scroll;
-            if (_scroll is not null) _scroll.ScrollChanged += OnScrollChanged;
-        }
-
-        public void DetachScroll()
-        {
-            if (_scroll is null) return;
-            _scroll.ScrollChanged -= OnScrollChanged;
-            _scroll = null;
-        }
-
-        private ScrollViewer? FindScroll()
-        {
+            List<ScrollViewer> scrolls = [];
             try
             {
                 foreach (Visual ancestor in Card.GetVisualAncestors())
                 {
-                    if (ancestor is ScrollViewer viewer) return viewer;
+                    if (ancestor is ScrollViewer viewer) scrolls.Add(viewer);
                 }
             }
             catch
             {
             }
 
-            return null;
+            if (SameScrolls(scrolls)) return;
+            DetachScroll();
+            foreach (ScrollViewer viewer in scrolls)
+            {
+                _scrolls.Add(viewer);
+                viewer.ScrollChanged += OnScrollChanged;
+            }
         }
 
-        private void OnScrollChanged(object? sender, ScrollChangedEventArgs e) => RequestOffsetUpdate();
+        public void DetachScroll()
+        {
+            foreach (ScrollViewer viewer in _scrolls) viewer.ScrollChanged -= OnScrollChanged;
+            _scrolls.Clear();
+        }
+
+        public bool Touches(HashSet<ScrollViewer> scrolls)
+        {
+            foreach (ScrollViewer viewer in _scrolls)
+            {
+                if (scrolls.Contains(viewer)) return true;
+            }
+
+            return false;
+        }
+
+        private bool SameScrolls(List<ScrollViewer> scrolls)
+        {
+            if (scrolls.Count != _scrolls.Count) return false;
+            for (int i = 0; i < scrolls.Count; i++)
+            {
+                if (!ReferenceEquals(scrolls[i], _scrolls[i])) return false;
+            }
+
+            return true;
+        }
+
+        private void OnScrollChanged(object? sender, ScrollChangedEventArgs e)
+        {
+            if (sender is ScrollViewer viewer) RequestOffsetUpdate(viewer);
+        }
+    }
+
+    /// <summary>
+    /// 普通 Border 玻璃面的状态：预模糊位图 + 原背景画刷合成 DrawingBrush 替换 Background。
+    /// 采样用 DrawingBrush 的源矩形（Viewbox）平移到控件在窗口里的位置，效果与卡片位图笔刷一致。
+    /// </summary>
+    private sealed class BorderGlass
+    {
+        private readonly List<ScrollViewer> _scrolls = [];
+
+        public BorderGlass(Border border)
+        {
+            Border = border;
+            ImageDrawing = new ImageDrawing();
+            TintDrawing = new GeometryDrawing();
+            Group = new DrawingGroup();
+            Group.Children.Add(ImageDrawing);
+            Group.Children.Add(TintDrawing);
+            Brush = new DrawingBrush
+            {
+                Drawing = Group,
+                Stretch = Stretch.Fill,
+                TileMode = TileMode.None,
+            };
+        }
+
+        public Border Border { get; }
+
+        public ImageDrawing ImageDrawing { get; }
+
+        public GeometryDrawing TintDrawing { get; }
+
+        public DrawingGroup Group { get; }
+
+        public DrawingBrush Brush { get; }
+
+        /// <summary>外层已接管玻璃面的底色（从外到内），嵌套玻璃按同一顺序叠加在壁纸快照上。</summary>
+        public List<IBrush> AncestorTints { get; } = [];
+
+        /// <summary>替换前的 Background（共享画刷，主题 / 面板不透明度切换会原地改色）。</summary>
+        public IBrush? OriginalBackground { get; init; }
+
+        public Snapshot? Snapshot { get; set; }
+
+        public bool Applied { get; set; }
+
+        public RelativeRect? LastSource { get; set; }
+
+        public void AttachScroll()
+        {
+            List<ScrollViewer> scrolls = [];
+            try
+            {
+                foreach (Visual ancestor in Border.GetVisualAncestors())
+                {
+                    if (ancestor is ScrollViewer viewer) scrolls.Add(viewer);
+                }
+            }
+            catch
+            {
+            }
+
+            if (SameScrolls(scrolls)) return;
+            DetachScroll();
+            foreach (ScrollViewer viewer in scrolls)
+            {
+                _scrolls.Add(viewer);
+                viewer.ScrollChanged += OnScrollChanged;
+            }
+        }
+
+        public void DetachScroll()
+        {
+            foreach (ScrollViewer viewer in _scrolls) viewer.ScrollChanged -= OnScrollChanged;
+            _scrolls.Clear();
+        }
+
+        public bool Touches(HashSet<ScrollViewer> scrolls)
+        {
+            foreach (ScrollViewer viewer in _scrolls)
+            {
+                if (scrolls.Contains(viewer)) return true;
+            }
+
+            return false;
+        }
+
+        private bool SameScrolls(List<ScrollViewer> scrolls)
+        {
+            if (scrolls.Count != _scrolls.Count) return false;
+            for (int i = 0; i < scrolls.Count; i++)
+            {
+                if (!ReferenceEquals(scrolls[i], _scrolls[i])) return false;
+            }
+
+            return true;
+        }
+
+        private void OnScrollChanged(object? sender, ScrollChangedEventArgs e)
+        {
+            if (sender is ScrollViewer viewer) RequestOffsetUpdate(viewer);
+        }
     }
 }

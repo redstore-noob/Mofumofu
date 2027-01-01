@@ -1378,3 +1378,56 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 - `dotnet build Mofumofu.Launcher/Mofumofu.Launcher.csproj -c Release -v:minimal`：0 警告 0 错误；Release 输出不再含 `Avalonia.Fonts.Inter.dll`；`git grep` 无产品代码/项目引用。
 - 相关回归子集（`HomeWidgetGlassTests`、`RetainedPageNavigationTests`、`SoftwareRenderingSettingsTests`、`PerformancePolicyTests`、`PageCacheLruTests`、`StartupWarmupSchedulingTests`、`PreBlurGlassTests`、`MemoryReclaimerTests`、`DebugViewPerfTests`、`ThreadAffineStatics`）：**50 / 50 通过**（18 s，未跳过）。其中较窄的内存/预热/性能 5 类 **9 / 9 通过**（4 s）。完整测试套件两次运行（约 4 分钟与约 10 分钟）均超时未产出结果，未计入通过，也未定位到具体慢测；检查后无残留 testhost/launcher 进程。
 - 临时 402–403 MB 堆转储和诊断脚本在取证后删除；保留文本报告与截图供复核。此前未提交的无关文件未纳入本次改动，本轮产品改动仅上述两行。
+
+---
+
+## 27. 第十四轮：普通 Border 玻璃面接入预模糊底图与滚动采样作用域
+
+### 27.1 先量出回退点
+第 26 轮之后帧率探针在真机（120 Hz / 200% DPI / ANGLE）复测滚动场景，发现实例页与下载页滚动回到约 30–40 fps：
+- `scroll-instances-plain` 平均约 29–33 ms，`scroll-download-plain` 平均约 31 ms；同轮 `dropbackdrop`（临时摘掉全部原生 backdrop）只有约 8–18 ms。
+- `CollectGlass` 列出的原生毛玻璃面：实例页 6 块（`DetailPanel` 672×474、4 张 `stat-card`、1 张 `card-soft`，合计约 1.11M 设备像素），下载页 1 块（资源列表外层的 `Border.card` 688×424，约 1.11M 设备像素）。
+- 这些面都是普通 `Border`，没有 `NekoCard` 模板里的 `PART_GlassBackdrop` 玻璃层，所以第 16 轮的预模糊底图没有覆盖它们；滚动时每帧仍重算原生 backdrop 模糊。
+- 另外 `PreBlurGlass.UpdateOffsets` 每次滚动都会遍历全部已接管的 `NekoCard`（含停用保留在树上的页面），笔刷矩形没变也重复写入，造成每帧对停用页的无谓失效。
+
+### 27.2 改动
+- `Services/PreBlurGlass.cs`：
+  - 预模糊底图扩展到普通 `Border` 玻璃面：用「预模糊壁纸位图 + 原背景画刷」合成的 `DrawingBrush` 直接替换 `Background`，`SourceRect`（Viewbox）按 Border 在窗口中的位置逐帧平移；`Border` 自己的描边、圆角裁剪、透明度与子内容保持原样。关闭 / 失配时还原原 `Background` 并交回原生 backdrop。
+  - 准入条件与 `NekoCard` 相同（在 `PageHost` 页面内、到宿主之间没有非透明祖先底色 / 特效）；嵌套玻璃允许祖先本身是**已接管的预模糊 Border**，把祖先原底色作为额外图层叠加在快照之上，再叠自己的底色（底色都是约 95% 不透明的画刷，二次模糊的量级可忽略）。外层先接管、内层再求值，候选表跨 `Invalidate` 保留，窗口尺寸 / 主题 / 壁纸变化后自动重建。
+  - 滚动采样按来源滚动容器定向更新：每块玻璃面订阅祖先链上所有 `ScrollViewer`，某容器滚动时只更新挂在它上面的玻璃面；停用页（保留挂载）不再跟着刷新，采样矩形未变化时跳过写入。
+- `Services/GlassEffects.cs`：抽出 `ApplyNativeBlur` 并新增内部 `RestoreNativeBlur(Border)`，让预模糊退回原生毛玻璃时缓存策略与半径与统一套用一致。
+
+### 27.3 实测（同机 Release，新旧二进制交替 A/B）
+本机同一时间有 IDE / 音乐等后台负载（约 44% CPU），绝对帧时间整体偏高且波动大，因此用交替成对运行比较：
+
+| 运行 | 场景 | 平均 ms | P50 ms | P95 ms | 原生玻璃面 |
+|---|---|---:|---:|---:|---:|
+| 旧（ab-base1） | scroll-instances-plain | 32.50 | 33.19 | 42.79 | 6 |
+| 新（ab-new1） | scroll-instances-plain | **18.08** | **16.75** | **25.29** | **0** |
+| 旧（ab-base2） | scroll-instances-plain | 28.95 | 25.84 | 41.21 | 6 |
+| 新（ab-new2） | scroll-instances-plain | **13.87** | **16.19** | **25.04** | **0** |
+| 旧（ab-base1） | scroll-download-plain | 31.22 | 33.04 | 40.75 | 1 |
+| 新（ab-new1） | scroll-download-plain | **22.59** | **24.27** | **26.85** | **0** |
+| 旧（ab-base2） | scroll-download-plain | 31.51 | 33.07 | 50.34 | 1 |
+| 新（ab-new2） | scroll-download-plain | **20.52** | **16.89** | **25.58** | **0** |
+| 旧（ab-base1） | scroll-settings-plain | 16.74 | 16.70 | 25.71 | 0 |
+| 新（ab-new1） | scroll-settings-plain | 22.67 | 24.35 | 33.53 | 0 |
+| 旧（ab-base2） | scroll-settings-plain | 19.17 | 18.73 | 26.77 | 0 |
+| 新（ab-new2） | scroll-settings-plain | 19.69 | 16.80 | 32.96 | 0 |
+
+- 实例页滚动平均帧时间两组成对下降约 **42%–52%**（P50 从 33.19 / 25.84 回到 16.75 / 16.19 ms，约 60 fps）；下载页平均下降约 **28%–35%**（P50 从 33.04 / 33.07 回到 24.27 / 16.89 ms）；原生玻璃面 6 / 1 → 0。
+- 设置页原本就由预模糊卡片覆盖，两轮分别 16.74→22.67 与 19.17→19.69，落在本机负载波动范围内，本轮不为它宣称收益。
+- 改后同轮对照：实例页 `plain` 19.58 vs `dropbackdrop` 20.29、下载页 19.27 vs 22.13、设置页 15.98 vs 19.82（均在同轮噪声内），说明三页滚动时已量不到毛玻璃附加成本。
+
+### 27.4 画面核对
+- 与 `MOFU_PREBLUR=0`（全部原生 backdrop）在同一滚动位置抓帧逐像素对比（980×606）：
+  - 下载页：差异像素 46.6%，最大通道差 **5/255**，差异像素平均约 2；卡片底色区域典型值 `(37,29,24)` → `(38,30,26)`，属于 DrawingBrush 内图像与底色合成与原生分层合成的取整差，无可见变化。
+  - 实例页：最大 **6/255**，差异像素平均 1.3；嵌套玻璃的祖先底色链只省略了「对近不透明父底色再模糊一次」，二阶贡献 <1%。
+  - 设置页：差异仅来自页面上的动态内存数值（两次运行系统可用内存不同），玻璃区域一致。
+- 未改变任何圆角、描边、模糊半径、颜色或布局。
+
+### 27.5 验证
+- `tests/Mofumofu.Launcher.Tests/PreBlurGlassTests.cs` 新增 `Border_glass_surfaces_adopt_preblurred_background_and_restore_it_when_glass_is_disabled`：覆盖普通 Border 接入 `DrawingBrush`、嵌套底色图层顺序、关闭毛玻璃还原原背景 / 摘除特效、重新开启恢复预模糊。
+- 受影响回归子集（`PreBlurGlassTests`、`HomeWidgetGlassTests`、`StartupWarmupSchedulingTests`、`RetainedPageNavigationTests`、`WallpaperGlassSurfaceTests`、`DebugViewPerfTests`、`PerformancePolicyTests`、`OreUiThemeTests`、`ThemeSwitchStabilityTests`）：最终重跑 **67 / 67 通过**（46.9 s）；同一子集前一次运行在主机高负载下有 1 项失败，重跑全绿，未复现。
+- Release 构建 `Mofumofu.Launcher`：0 错误。
+- 基线对照用的临时 git worktree 已移除；帧率报告与对照截图保留在 `artifacts/perf/`（未跟踪）。
