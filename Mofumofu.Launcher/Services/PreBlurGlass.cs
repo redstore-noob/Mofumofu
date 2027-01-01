@@ -39,6 +39,7 @@ public static class PreBlurGlass
     private static int _revision;
 
     private static readonly ConditionalWeakTable<Window, Snapshot> Snapshots = new();
+    private static readonly HashSet<Window> SnapshotWindows = [];
     private static readonly List<CardGlass> Cards = [];
 
     // 普通 Border 做的玻璃面（Border.card / card-soft / stat-card / ComboBox 字段模糊层等）：
@@ -89,10 +90,10 @@ public static class PreBlurGlass
     /// </summary>
     public static void Prewarm(Window window)
     {
-        // OreUI 不用毛玻璃，没必要在启动空闲时渲染并模糊一张底图。
+        // OreUI / 游戏会话 / 关闭毛玻璃时没必要在启动空闲时渲染并模糊一张底图。
         if (ThemeManager.IsOreUI) return;
         if (!IsStaticWallpaper()) return;
-        if (!GlassEffects.Enabled) return;
+        if (!GlassEffects.BlurActive) return;
         RequestBuild(window);
     }
 
@@ -187,6 +188,39 @@ public static class PreBlurGlass
         }
 
         foreach (Window window in windows) RequestBuild(window);
+    }
+
+    /// <summary>当前持有预模糊快照的窗口数（测试用于确认游戏会话挂起后位图已释放）。</summary>
+    internal static int SnapshotCount => SnapshotWindows.Count;
+
+    /// <summary>
+    /// 游戏会话开始：立刻把所有已接管的玻璃面退回原背景（不重建快照），再释放预模糊位图占用的内存。
+    /// 候选表保留；会话结束、毛玻璃恢复后由 `EvaluateTree` 重新求值并按需重建。
+    /// </summary>
+    public static void Suspend()
+    {
+        for (int i = Cards.Count - 1; i >= 0; i--)
+        {
+            Disable(Cards[i].Card);
+        }
+
+        for (int i = GlassBorders.Count - 1; i >= 0; i--)
+        {
+            DisableBorder(GlassBorders[i], restoreNative: false);
+        }
+
+        ReleaseSnapshots();
+    }
+
+    private static void ReleaseSnapshots()
+    {
+        foreach (Window window in SnapshotWindows)
+        {
+            if (Snapshots.TryGetValue(window, out Snapshot? snapshot)) snapshot?.Dispose();
+            Snapshots.Remove(window);
+        }
+
+        SnapshotWindows.Clear();
     }
 
     /// <summary>
@@ -319,8 +353,10 @@ public static class PreBlurGlass
         }
 
         Panel? host = FindPageHostForVisual(border);
-        List<IBrush>? ancestorTints = null;
-        string? reject = host is null ? "不在 PageHost 页面里" : IsEligibleBorder(border, host, out ancestorTints);
+        List<IBrush> ancestorTints = [];
+        string? reject = host is null
+            ? "不在 PageHost 页面里"
+            : IsEligibleBorder(border, host, out ancestorTints);
         if (reject is not null)
         {
             // 嵌套玻璃 / 祖先有底色 / 不在页面里：交回原生 backdrop。
@@ -509,6 +545,7 @@ public static class PreBlurGlass
         {
             if (Snapshots.TryGetValue(window, out Snapshot? snapshot)) snapshot?.Dispose();
             Snapshots.Remove(window);
+            SnapshotWindows.Remove(window);
             SizedWindows.Remove(window);
         };
     }
@@ -886,6 +923,9 @@ public static class PreBlurGlass
     /// </summary>
     private static void RequestBuild(Window window)
     {
+        // 游戏会话挂起 / 关闭毛玻璃期间不构建快照，等恢复后重新求值再按需建。
+        if (!GlassEffects.BlurActive) return;
+
         // 已有当前代次、当前尺寸的快照就不重复构建：按需构建和预热计时器可能先后到达。
         if (Snapshots.TryGetValue(window, out Snapshot? current) && IsFresh(current, window)) return;
 
@@ -912,6 +952,7 @@ public static class PreBlurGlass
         Dispatcher.UIThread.Post(() =>
         {
             Building.Remove(window);
+            if (!GlassEffects.BlurActive) return;
             if (!window.IsVisible || window.Bounds.Width < 2 || window.Bounds.Height < 2) return;
             if (_holdBuilds || Stopwatch.GetTimestamp() < _deferBuildUntilTicks)
             {
@@ -927,6 +968,7 @@ public static class PreBlurGlass
             if (Snapshots.TryGetValue(window, out Snapshot? previous)) previous.Dispose();
             Snapshots.Remove(window);
             Snapshots.Add(window, snapshot);
+            SnapshotWindows.Add(window);
 
             LogWrite.Write("INFO",
                 $"[PreBlurGlass] 预模糊底图 {snapshot.PixelSize.Width}x{snapshot.PixelSize.Height}，" +

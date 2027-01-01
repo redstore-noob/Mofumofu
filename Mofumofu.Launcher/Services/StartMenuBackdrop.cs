@@ -105,7 +105,8 @@ public static class StartMenuBackdrop
         WallpaperService wallpaper = WallpaperService.Instance;
         return Resolve(new StartMenuBackdropContext(
             MaskEnabled: LocalSettings.Current.StartMenuFullscreenMask,
-            PanelBlurEnabled: LocalSettings.Current.PanelBlur,
+            // 游戏会话挂起毛玻璃时同样按不可用处理，退回黑白半透明遮罩。
+            PanelBlurEnabled: LocalSettings.Current.PanelBlur && !GlassEffects.SessionSuspended,
             GlassEffectsEnabled: GlassEffects.Enabled,
             IsOreUi: ThemeManager.IsOreUI,
             IsLight: ThemeManager.IsLight,

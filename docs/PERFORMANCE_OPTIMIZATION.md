@@ -1433,3 +1433,24 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 - 受影响回归子集（`PreBlurGlassTests`、`HomeWidgetGlassTests`、`StartupWarmupSchedulingTests`、`RetainedPageNavigationTests`、`WallpaperGlassSurfaceTests`、`DebugViewPerfTests`、`PerformancePolicyTests`、`OreUiThemeTests`、`ThemeSwitchStabilityTests`）：最终连续两轮重跑均 **67 / 67 通过**（各约 47 s，`artifacts/perf/test-ext-final-1.log` / `-2.log`）；该子集此前一次运行在主机高负载下有 1 项失败，随后三轮均全绿、未复现。
 - Release 构建 `Mofumofu.Launcher`：0 错误。
 - 基线对照用的临时 git worktree 已移除；帧率报告与对照截图保留在 `artifacts/perf/`（未跟踪）。
+
+---
+
+## 28. 第十五轮：游戏会话即时释放（挂起毛玻璃 + 只留当前页）
+
+### 28.1 行为
+- 触发点沿用现有游戏会话：`GameState.Start()` → `PerformancePolicy.EnterGameSession()`（点击启动进入「正在启动」即触发；启动失败 / 取消 / 退出由 `LaunchController.OnCompleted` → `GameState.Stop()` 收尾）。**所有性能策略档位都生效**，不改写用户的 `PanelBlur` / 动效偏好。
+- 进入游戏会话时：
+  - `GlassEffects.SetSessionSuspended(true)`：只挂起生效状态（`IsActive()` 直接返回 false，`NekoGlass.Enabled` 同步关闭），设置页 / 主题切换 / 新建页面都不会把模糊重新打开；`StartMenuBackdrop.ResolveCurrent()` 同步退回黑白半透明遮罩。
+  - `PreBlurGlass.Suspend()`：把已接管的 `NekoCard` 与普通 `Border` 玻璃面立即退回原背景（等 `Refresh` 清掉剩余原生 backdrop），并释放 1960×1292 的预模糊快照位图；挂起期间 `RequestBuild` 拒绝重建快照。
+  - `MainWindow.TrimPageCache()` 在游戏会话中预算为 1：立刻只保留当前展示页；`IsPageProtected` 仍保护当前页与 `mofuagent` 页（保留进行中的会话与未发送草稿，用户确认选择）。转场中受保护的旧宿主会在转场收尾时按同一预算淘汰。
+  - 进入会话的当次立刻叫醒闲置回收计时器（`TriggerIdleReclaimNow`）：后台 GC + 空闲时 `EmptyWorkingSet`，不等 2.5 秒停手窗口。
+- 退出游戏会话：`GlassEffects.SetSessionSuspended(false)` → `Refresh` 按当前 `PanelBlur` / 界面风格恢复毛玻璃；预模糊底图在恢复后的求值里按需重建；页面缓存预算回到正常值。
+
+### 28.2 验证
+- 新增 `tests/Mofumofu.Launcher.Tests/GameSessionGlassTests.cs`：
+  - 挂起期间 `BlurActive=false`、`Enabled` 与设置里的 `PanelBlur` 不被改写；会话中切换开关只记录选择，恢复后按最新选择生效；
+  - 真实 `MainWindow`：导航缓存多个页面后 `PerformancePolicy.EnterGameSession()` 立刻只留下当前页与 `mofuagent`，毛玻璃挂起且用户设置不变；`LeaveGameSession()` 后恢复；「关闭 / 动态」档位下同样挂起并恢复。
+- `PreBlurGlassTests` 补充游戏会话挂起断言：Border 玻璃面退回原背景、`SnapshotCount == 0`，恢复后重新接管并重建快照。
+- 受影响回归集合（`GameSessionGlassTests`、`PreBlurGlassTests`、`HomeWidgetGlassTests`、`StartupWarmupSchedulingTests`、`RetainedPageNavigationTests`、`WallpaperGlassSurfaceTests`、`DebugViewPerfTests`、`PerformancePolicyTests`、`OreUiThemeTests`、`ThemeSwitchStabilityTests`、`StartMenuBackdropTests`、`PerformanceSettingsUiTests`）：**82 / 82 通过**。
+- 未在真实 Minecraft 启动过程中实测内存曲线（需真实游戏进程）；行为与状态切换由无头 UI 用例覆盖。

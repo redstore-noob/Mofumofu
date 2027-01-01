@@ -121,6 +121,9 @@ public partial class MainWindow : NekoWindow
 
     /// <summary>上一次套毛玻璃 / 背景快照时用的背景不透明度；变了要作废预模糊底图。</summary>
     private int _appliedBackgroundOpacity = -1;
+
+    /// <summary>是否已按游戏会话挂起毛玻璃并清过页面缓存（进入 / 退出游戏会话时翻转）。</summary>
+    private bool _gameSessionSuspended;
     private bool _styleRebuildQueued;
 
     public MainWindow() : this(null) { }
@@ -782,12 +785,29 @@ public partial class MainWindow : NekoWindow
         TouchIdleReclaim();
     }
 
-    /// <summary>策略切换 / 进出游戏会话 / 页面缓存预算被覆盖时，重新评估缓存与壁纸动效。</summary>
+    /// <summary>策略切换 / 进出游戏会话 / 页面缓存预算被覆盖时，重新评估缓存、毛玻璃与壁纸动效。</summary>
     private void OnPerformancePolicyChanged()
     {
+        bool gameSession = PerformancePolicy.GameSessionActive;
+        bool sessionEntered = gameSession && !_gameSessionSuspended;
+        if (gameSession != _gameSessionSuspended)
+        {
+            _gameSessionSuspended = gameSession;
+            // 游戏会话期间临时挂起毛玻璃（不改写用户的 PanelBlur 设置），并释放预模糊底图位图。
+            GlassEffects.SetSessionSuspended(gameSession);
+            if (gameSession) PreBlurGlass.Suspend();
+        }
+
+        // 游戏会话里页面缓存预算按 1 算：立刻只留当前展示页（MofuAgent 页仍受保护）。
         TrimPageCache();
         ApplyWallpaperBackdrop();
         TouchIdleReclaim();
+
+        if (sessionEntered)
+        {
+            // 刚启动游戏：不等 2.5 秒停手窗口，立刻回收一次页面与工作集，把内存尽快让给游戏。
+            TriggerIdleReclaimNow();
+        }
     }
 
     /// <summary>
@@ -806,15 +826,39 @@ public partial class MainWindow : NekoWindow
         _idleReclaimDueAt = Environment.TickCount64 + quietDelayMs;
         if (_idleReclaimRunning) return;
 
+        DispatcherTimer timer = EnsureIdleReclaimTimer();
+        if (timer.IsEnabled) return;
+        timer.Interval = TimeSpan.FromMilliseconds(quietDelayMs);
+        timer.Start();
+    }
+
+    private DispatcherTimer EnsureIdleReclaimTimer()
+    {
         if (_idleReclaimTimer is null)
         {
             _idleReclaimTimer = new DispatcherTimer();
             _idleReclaimTimer.Tick += OnIdleReclaimTick;
         }
 
-        if (_idleReclaimTimer.IsEnabled) return;
-        _idleReclaimTimer.Interval = TimeSpan.FromMilliseconds(quietDelayMs);
-        _idleReclaimTimer.Start();
+        return _idleReclaimTimer;
+    }
+
+    /// <summary>
+    /// 立刻触发一次闲置回收（进入游戏会话时）：把截止时间设为当前并马上叫醒回收计时器，
+    /// 回收内容仍是闲置回收那套（TrimPageCacheTo(1) + 后台 GC + 空闲时裁工作集）。
+    /// </summary>
+    private void TriggerIdleReclaimNow()
+    {
+        if (_navigationClosed || _idleReclaimRunning) return;
+        if (FrameProbe.ProbeMode) return;
+        if (Application.Current?.ApplicationLifetime is not Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)
+            return;
+
+        _idleReclaimDueAt = Environment.TickCount64;
+        DispatcherTimer timer = EnsureIdleReclaimTimer();
+        timer.Stop();
+        timer.Interval = TimeSpan.FromMilliseconds(1);
+        timer.Start();
     }
 
     private async void OnIdleReclaimTick(object? sender, EventArgs e)
@@ -871,7 +915,11 @@ public partial class MainWindow : NekoWindow
     /// </summary>
     private void TrimPageCache()
     {
-        TrimPageCacheTo(Math.Max(2, PerformancePolicy.PageCacheBudget));
+        // 游戏会话里只留当前展示页（IsPageProtected 仍保护当前页与 MofuAgent 页）。
+        int budget = PerformancePolicy.GameSessionActive
+            ? 1
+            : Math.Max(2, PerformancePolicy.PageCacheBudget);
+        TrimPageCacheTo(budget);
     }
 
     /// <summary>

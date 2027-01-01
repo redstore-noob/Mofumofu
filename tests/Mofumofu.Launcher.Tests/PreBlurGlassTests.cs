@@ -168,6 +168,22 @@ public sealed class PreBlurGlassTests
                                             outer.BackdropEffect is null && inner.BackdropEffect is null),
                     $"尺寸变化后没有恢复预模糊：外层={outer.Background?.GetType().Name} 内层={inner.Background?.GetType().Name}");
 
+                // 游戏会话挂起：尽快退回原背景并释放快照位图；恢复后重新接管。
+                GlassEffects.SetSessionSuspended(true);
+                PreBlurGlass.Suspend();
+                Assert.False(GlassEffects.BlurActive);
+                Assert.True(ReferenceEquals(outer.Background, outerBrush) && ReferenceEquals(inner.Background, innerBrush));
+                Assert.Null(outer.BackdropEffect);
+                Assert.Null(inner.BackdropEffect);
+                Assert.Equal(0, PreBlurGlass.SnapshotCount);
+
+                GlassEffects.SetSessionSuspended(false);
+                Assert.True(GlassEffects.BlurActive);
+                GlassEffects.ApplyToPage(page);
+                Assert.True(WaitUntil(() => outer.Background is DrawingBrush && inner.Background is DrawingBrush &&
+                                            PreBlurGlass.SnapshotCount > 0),
+                    "游戏会话结束后没有重新接管预模糊底图");
+
                 window.Close();
                 Dispatcher.UIThread.RunJobs();
             }
@@ -177,6 +193,7 @@ public sealed class PreBlurGlassTests
                 wallpaper.Enabled = originalWallpaperEnabled;
                 settings.UiStyle = originalStyle;
                 settings.PanelBlur = originalPanelBlur;
+                GlassEffects.SetSessionSuspended(false);
                 if (GlassEffects.Enabled != originalGlass) GlassEffects.SetEnabled(originalGlass);
                 ThemeManager.Apply(originalTheme, originalAccent);
             }

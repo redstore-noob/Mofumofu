@@ -37,6 +37,12 @@ public static class GlassEffects
 
     public static bool Enabled { get; private set; } = true;
 
+    /// <summary>
+    /// 游戏会话期间临时挂起毛玻璃：不改写用户的 `PanelBlur` 设置，
+    /// 游戏退出后 `Refresh` 会按当前设置恢复。所有判定都走 <see cref="IsActive"/>，避免设置页 / 主题切换把它重新打开。
+    /// </summary>
+    public static bool SessionSuspended { get; private set; }
+
     // 同一轮 UI 更新里可能有多处请求刷新（页面创建、Loaded、弹层打开）。
     // 合并成一次，避免为同一棵新子树连续做两遍全量扫描。
     private static bool _refreshQueued;
@@ -50,10 +56,28 @@ public static class GlassEffects
     public static void SetEnabled(bool enabled)
     {
         Enabled = enabled;
-        // OreUI 下保持 NekoGlass 关闭：Refresh 在玻璃已清干净后会跳过整树扫描，这里不能再把它打开。
-        NekoGlass.Enabled = enabled && !ThemeManager.IsOreUI;
+        // OreUI / 游戏会话下保持 NekoGlass 关闭：Refresh 在玻璃已清干净后会跳过整树扫描，这里不能再把它打开。
+        ApplyNekoGlassEnabled();
         NekoGlass.BlurRadius = BlurRadius;
         Refresh();
+    }
+
+    /// <summary>
+    /// 进入 / 退出游戏会话：只挂起或恢复生效状态，不覆盖用户保存的 `PanelBlur`。
+    /// 挂起期间所有窗口的毛玻璃都会被清掉（包括预模糊底图接管过的表面）。
+    /// </summary>
+    public static void SetSessionSuspended(bool suspended)
+    {
+        if (SessionSuspended == suspended) return;
+        SessionSuspended = suspended;
+        ApplyNekoGlassEnabled();
+        NekoGlass.BlurRadius = BlurRadius;
+        Refresh();
+    }
+
+    private static void ApplyNekoGlassEnabled()
+    {
+        NekoGlass.Enabled = Enabled && !ThemeManager.IsOreUI && !SessionSuspended;
     }
 
     public static void Refresh()
@@ -101,6 +125,9 @@ public static class GlassEffects
     {
         // OreUI 界面风格是硬边实色平面（深浅色都是），官方没有毛玻璃，全部关掉。
         if (ThemeManager.IsOreUI) return false;
+
+        // 游戏会话期间临时挂起：不改用户的 PanelBlur 设置，退出后按当前设置恢复。
+        if (SessionSuspended) return false;
 
         // 视频壁纸走独立窗口，主窗口内容采样不到，开玻璃只是白耗性能
         var hasBackdrop = !WallpaperService.Instance.IsEnabled
