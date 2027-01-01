@@ -69,10 +69,14 @@ public sealed class LaunchFeedbackTests
                 Assert.All(overlay.Rows, row => Assert.Equal("待开始", row.State.Text));
                 Assert.Equal("0%", overlay.PercentText);
                 Assert.Equal(0d, overlay.OverallValue);
+                Assert.True(window.FindControl<Grid>("LaunchStatus")!.IsVisible);
+                Assert.Equal("0%", window.FindControl<TextBlock>("LaunchPercent")!.Text);
                 Assert.Contains("取消启动", overlay.ActionTexts);
                 Assert.Contains("目标实例：", overlay.TargetText);
 
                 LaunchController.Shared.Cancel();
+                Assert.False(window.FindControl<Grid>("LaunchStatus")!.IsVisible);
+                Assert.True(window.FindControl<StackPanel>("LaunchAction")!.IsVisible);
                 Dispatcher.UIThread.RunJobs();
 
                 Assert.Equal(LaunchUiState.Idle, LaunchController.Shared.State);
@@ -157,6 +161,8 @@ public sealed class LaunchFeedbackTests
                 Assert.Equal(nativesDetail, overlay.Rows[2].Detail.Text);
                 Assert.InRange(overlay.OverallValue, 21.42, 21.44);
                 Assert.Equal("21%", overlay.PercentText);
+                Assert.Equal("21%", window.FindControl<TextBlock>("LaunchPercent")!.Text);
+                Assert.InRange(window.FindControl<ProgressBar>("LaunchProgressBar")!.Value, 21.42, 21.44);
 
                 LaunchProgress.Shared.MarkStage("natives");
                 LaunchProgress.Shared.MarkStage("java");

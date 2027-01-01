@@ -3061,11 +3061,10 @@ public partial class MainWindow : NekoWindow
         SetChipCompact(AccountChip, AccountChipName, AccountChipChevron, icons);
         LaunchButton.MinWidth = icons ? 42 : LaunchWideWidth;
         LaunchButton.Width = icons ? 42 : double.NaN;
-        LaunchButton.Padding = icons ? new Thickness(0) : new Thickness(18, 0);
-        LaunchProgressBar.Margin = icons ? new Thickness(0) : new Thickness(-18, 0);
+        LaunchStatus.Width = icons ? 32 : 150;
         LaunchText.IsVisible = !icons;
-        LaunchCancelHint.IsVisible = !icons && LaunchController.Shared.State == LaunchUiState.Launching;
-        ToolTip.SetTip(LaunchButton, icons ? LaunchText.Text : null);
+        LaunchActivity.IsVisible = LaunchCancelHint.IsVisible = !icons;
+        UpdateLaunchTip();
     }
 
     /// <summary>
@@ -3887,21 +3886,24 @@ public partial class MainWindow : NekoWindow
         bool launching = state == LaunchUiState.Launching;
 
         LaunchIcon.Kind = state == LaunchUiState.Idle ? "IconPlay" : "IconStop";
-        LaunchIcon.IsVisible = !launching;
-        LaunchSpinner.IsVisible = launching;
-        LaunchProgressBar.IsVisible = launching;
-        // 纯图标密度下取消提示没有位置放，改由悬停提示承担。
-        LaunchCancelHint.IsVisible = launching && !_startBarIconsOnly;
-
-        LaunchText.Text = state switch
+        bool changed = LaunchStatus.IsVisible != launching;
+        LaunchAction.IsVisible = !launching;
+        LaunchStatus.IsVisible = launching;
+        if (launching)
         {
-            LaunchUiState.Launching => LaunchController.Shared.Activity,
-            LaunchUiState.Running => L.T("Shell.StartBar.Stop", "停止游戏"),
-            _ => L.T("Shell.StartBar.Launch", "启动游戏"),
-        };
-
-        if (launching) LaunchProgressBar.Value = LaunchController.Shared.OverallProgress;
-        if (_startBarIconsOnly) ToolTip.SetTip(LaunchButton, LaunchText.Text);
+            LaunchProgressBar.Value = LaunchController.Shared.OverallProgress;
+            LaunchPercent.Text = $"{LaunchProgressBar.Value:0}%";
+            LaunchActivity.Text = LaunchController.Shared.Activity;
+        }
+        else
+        {
+            LaunchText.Text = state == LaunchUiState.Running
+                ? L.T("Shell.StartBar.Stop", "停止游戏")
+                : L.T("Shell.StartBar.Launch", "启动游戏");
+        }
+        UpdateLaunchTip();
+        if (changed)
+            UiAnimations.PopInSpring(launching ? LaunchStatus : LaunchAction, 0.82, 4, 380);
 
         SyncStartBarSelection();
         RefreshTrayMenu();
@@ -3909,12 +3911,20 @@ public partial class MainWindow : NekoWindow
 
     private void OnLaunchStateChanged(LaunchUiState state) => SyncLaunchState();
 
+    private void UpdateLaunchTip() => ToolTip.SetTip(LaunchButton, LaunchStatus.IsVisible
+        ? $"{LaunchActivity.Text} · {LaunchCancelText.Text}"
+        : _startBarIconsOnly ? LaunchText.Text : null);
+
     private void OnLaunchProgressChanged(double overall, string activity)
     {
         if (LaunchController.Shared.State != LaunchUiState.Launching) return;
 
         LaunchProgressBar.Value = overall;
-        LaunchText.Text = activity;
+        LaunchPercent.Text = $"{overall:0}%";
+        if (LaunchActivity.Text == activity) return;
+        LaunchActivity.Text = activity;
+        UpdateLaunchTip();
+        UiAnimations.Pulse(LaunchPercent, 1.14, 240);
     }
 
     private bool _startMenuClosing;
