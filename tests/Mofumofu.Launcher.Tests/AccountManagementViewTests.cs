@@ -297,6 +297,36 @@ public sealed class AccountManagementViewTests
         ui.WaitFor(() => !(Find<TextBlock>(view, "ContentUsernameHintText").Text ?? string.Empty).Contains("正在读取", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Parked_account_pauses_the_preview_and_resubscribes_once_on_return()
+    {
+        HeadlessUi.Run(() =>
+        {
+            using var ui = new UiHarness("placeholder");
+            int loads = 0;
+            var view = new AccountView(() => { loads++; return []; });
+            ui.Show(view);
+            IRetainedPage retained = view;
+            var viewer = Find<SkinView3D>(view, "NativeSkinViewer");
+            Assert.True(viewer.IsEffectivelyVisible);
+            int initial = loads;
+
+            retained.DeactivatePage();
+            retained.DeactivatePage();
+            Assert.False(viewer.IsEffectivelyVisible);
+            Assert.NotNull(TopLevel.GetTopLevel(viewer));
+            AccountsChanged.Notify();
+            Assert.Equal(initial, loads);
+
+            retained.ActivatePage();
+            retained.ActivatePage();
+            Assert.True(viewer.IsEffectivelyVisible);
+            Assert.Equal(initial + 1, loads);
+            AccountsChanged.Notify();
+            Assert.Equal(initial + 2, loads);
+        });
+    }
+
     // ---------------- 微软账号：分区、披风列表、OptiFine、用户名入口 ----------------
 
     [Fact]

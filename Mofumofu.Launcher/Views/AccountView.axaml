@@ -277,7 +277,7 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid>
+    <Grid x:Name="AccountSurface">
         <!-- 浮层网格：舞台跨满三行，首尾两行只有控件本身可点击，空白处照常透给 3D 预览 -->
         <Grid RowDefinitions="Auto,*,Auto">
 

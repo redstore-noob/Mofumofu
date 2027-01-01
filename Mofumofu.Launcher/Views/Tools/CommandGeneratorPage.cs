@@ -26,7 +26,7 @@ using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
 
-public sealed class CommandGeneratorPage : UserControl
+public sealed class CommandGeneratorPage : UserControl, IRetainedPage
 {
     private const string LineBreak = "\n";
     private const int ChatLimit = 256;
@@ -68,6 +68,7 @@ public sealed class CommandGeneratorPage : UserControl
     private readonly Border _historyCard = new();
     private readonly StackPanel _tabsHost = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly Dictionary<string, Control> _fieldPanels = new();
+    private readonly List<Popup> _suggestionPopups = new();
     private readonly CheckBox _namespaceCheck = new();
     private readonly Button _resetButton = new();
     private readonly Button _copyButton = new();
@@ -95,6 +96,16 @@ public sealed class CommandGeneratorPage : UserControl
                                item.Id == LocalSettings.Current.CreatorCommandSpecId)
                            ?? CommandSpecs.All[0];
         SelectSpec(spec, animate: false);
+    }
+
+    // 表单无常驻任务，重新激活时直接复用原有输入、布局和滚动位置。
+    void IRetainedPage.ActivatePage() { }
+
+    void IRetainedPage.DeactivatePage()
+    {
+        // 建议列表可由下拉按钮打开，此时文本框未必持有焦点，不能仅靠 LostFocus 收起。
+        foreach (Popup popup in _suggestionPopups)
+            popup.IsOpen = false;
     }
 
     private void BuildLayout()
@@ -697,6 +708,7 @@ public sealed class CommandGeneratorPage : UserControl
         _formHost.Children.Clear();
         _fieldsHost.Children.Clear();
         _fieldPanels.Clear();
+        _suggestionPopups.Clear();
         _refreshComponents = null;
 
         if (_spec.NeedsTarget)
@@ -1051,6 +1063,7 @@ public sealed class CommandGeneratorPage : UserControl
             PlacementTarget = box,
             Placement = PlacementMode.Bottom,
         };
+        _suggestionPopups.Add(popup);
 
         if (field.Catalog is not null && ItemCatalog.Count(field.Catalog) > 0)
         {

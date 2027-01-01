@@ -398,6 +398,12 @@ public sealed class CommandGeneratorPageTests
                 Assert.Equal(2, suggestions.ItemCount);
                 Assert.True(suggestions.Bounds.Height > 40, $"建议列表高度只有 {suggestions.Bounds.Height}");
                 Shot(window, "summon-autocomplete-1400x900");
+
+                IRetainedPage retained = page;
+                retained.DeactivatePage();
+                Assert.DoesNotContain(page.GetLogicalDescendants().OfType<Popup>(), popup => popup.IsOpen);
+                retained.ActivatePage();
+                Assert.Equal("dia", entity.Text);
             }
             finally
             {

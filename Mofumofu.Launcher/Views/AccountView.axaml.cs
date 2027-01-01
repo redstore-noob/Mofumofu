@@ -33,7 +33,7 @@ namespace Mofumofu.Launcher.Views;
 /// </list>
 /// </para>
 /// </summary>
-public partial class AccountView : UserControl
+public partial class AccountView : UserControl, IRetainedPage
 {
     private const int SkinSwapDelayMs = 160;
 
@@ -56,8 +56,8 @@ public partial class AccountView : UserControl
     private bool _ready;
     private bool _syncingModel;
     private bool _syncingCape;
-    private bool _themeSubscribed;
-    private bool _accountsSubscribed;
+    private bool _pageActive;
+    private bool _resumeEditorTimer;
     private string? _nativeSkinSource;
     private string? _nativeCapeSource;
 
@@ -83,8 +83,8 @@ public partial class AccountView : UserControl
 
         _skinEditorTimer.Tick += OnSkinEditorTick;
 
-        AttachedToVisualTree += OnAttached;
-        DetachedFromVisualTree += OnDetached;
+        AttachedToVisualTree += (_, _) => ((IRetainedPage)this).ActivatePage();
+        DetachedFromVisualTree += (_, _) => ((IRetainedPage)this).DeactivatePage();
 
         LoadAccounts();
 
@@ -213,53 +213,53 @@ public partial class AccountView : UserControl
 
     // ---------------- 生命周期 ----------------
 
-    private void OnAttached(object? sender, VisualTreeAttachmentEventArgs e)
+    void IRetainedPage.ActivatePage()
     {
-        if (!_themeSubscribed)
-        {
-            ThemeManager.ThemeChanged += OnThemeChanged;
-            _themeSubscribed = true;
-        }
+        if (_pageActive) return;
+        _pageActive = true;
+        ThemeManager.ThemeChanged += OnThemeChanged;
+        AccountsChanged.Changed += OnAccountsChanged;
 
-        if (!_accountsSubscribed)
-        {
-            AccountsChanged.Changed += OnAccountsChanged;
-            _accountsSubscribed = true;
-        }
+        AccountSurface.IsVisible = true;
+        if (_resumeEditorTimer && SkinEditorOverlay.IsVisible && _skinEditorHost is not null)
+            _skinEditorTimer.Start();
+        _resumeEditorTimer = false;
 
         ApplyTheme();
 
         // 页面缓存会保留控件：离开期间账号可能已被别处（开始栏浮层 / 向导）增删，回来先重读存储
+        AccountRow? previous = SelectedRow;
         if (_ready) LoadAccounts();
 
         // 页面缓存会保留控件；若离开期间取消了皮肤解析，回来后必须重新开始。
         if (_ready && _skinCts?.IsCancellationRequested == true)
             _ = ApplySkinPaletteAsync(SelectedRow);
 
-        // 离开期间账户内容面板若还开着，重新读取一次（期间令牌可能过期或账号已变化）。
-        if (_ready && _contentOpen) _ = ReloadContentAsync(clearStatus: false);
+        // 行对象变化时 Select 已经触发了读取，避免取消刚发出的请求再读一遍。
+        if (_ready && _contentOpen && ReferenceEquals(previous, SelectedRow))
+            _ = ReloadContentAsync(clearStatus: false);
     }
 
-    private void OnDetached(object? sender, VisualTreeAttachmentEventArgs e)
+    void IRetainedPage.DeactivatePage()
     {
-        if (_themeSubscribed)
-        {
-            ThemeManager.ThemeChanged -= OnThemeChanged;
-            _themeSubscribed = false;
-        }
+        if (!_pageActive) return;
+        _pageActive = false;
+        ThemeManager.ThemeChanged -= OnThemeChanged;
+        AccountsChanged.Changed -= OnAccountsChanged;
 
-        if (_accountsSubscribed)
-        {
-            AccountsChanged.Changed -= OnAccountsChanged;
-            _accountsSubscribed = false;
-        }
-
+        // 宿主只改透明度。显式隐藏内部容器，让 3D 预览停表、原生编辑器随锚点隐藏。
+        AccountSurface.IsVisible = false;
+        _resumeEditorTimer = _skinEditorTimer.IsEnabled;
+        _skinEditorTimer.Stop();
         _skinCts?.Cancel();
         _contentCts?.Cancel();
     }
 
     /// <summary>凭据存储变了（开始栏浮层 / 向导 / 本页动作）：重读存储，列表与预览跟着刷新。</summary>
-    private void OnAccountsChanged() => LoadAccounts();
+    private void OnAccountsChanged()
+    {
+        if (_pageActive) LoadAccounts();
+    }
 
     // ---------------- 主题 ----------------
 
