@@ -184,16 +184,16 @@
                                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                 <Panel x:Name="LaunchCancelHint" Grid.Column="2" VerticalAlignment="Center">
                                                     <Border Background="{DynamicResource NekoAccentOnBrush}"
-                                                            CornerRadius="9" Opacity="0.18" />
+                                                            CornerRadius="{DynamicResource ShapeCornerFull}" Opacity="0.18" />
                                                     <TextBlock x:Name="LaunchCancelText" Margin="6,2" FontSize="11"
                                                                Text="{DynamicResource L.Launch.Button.CancelHint}" />
                                                 </Panel>
                                             </Grid>
                                             <Panel Grid.Row="2">
                                                 <Border Background="{DynamicResource NekoAccentOnBrush}" Opacity="0.24"
-                                                        CornerRadius="1.5" />
+                                                        CornerRadius="{DynamicResource ShapeCornerFull}" />
                                                 <ProgressBar x:Name="LaunchProgressBar" Height="3" MinHeight="0"
-                                                             Minimum="0" Maximum="100" CornerRadius="1.5"
+                                                             Minimum="0" Maximum="100" CornerRadius="{DynamicResource ShapeCornerFull}"
                                                              Background="Transparent" Foreground="{DynamicResource NekoAccentOnBrush}" />
                                             </Panel>
                                         </Grid>
