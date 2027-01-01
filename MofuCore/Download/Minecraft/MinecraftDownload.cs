@@ -1138,18 +1138,12 @@ public sealed class MinecraftDownload
             counters.AddTotalFiles(1);
         }
 
-        await DownloadStageAsync(3, StageNames[2], clientFiles, progress, counters, started, cancellationToken, pauseGate).ConfigureAwait(false);
-        await DownloadStageAsync(4, StageNames[3], libraryFiles, progress, counters, started, cancellationToken, pauseGate).ConfigureAwait(false);
-
         if (assetIndexFile is not null)
         {
+            Report(progress, 2, StageNames[1], "正在读取资源索引，计算完整下载量", 0, 0, 0, 0, 0);
             // 资源索引是元数据：优先走带磁盘缓存 / ETag 304 / 离线回退的元数据通道预取；失败再退回常规下载阶段。
             await TryPrefetchAssetIndexAsync(assetIndexFile, cancellationToken).ConfigureAwait(false);
-            await DownloadStageAsync(5, StageNames[4], [assetIndexFile], progress, counters, started, cancellationToken, pauseGate).ConfigureAwait(false);
-        }
-        if (loggingFile is not null)
-        {
-            await DownloadStageAsync(5, "下载日志配置", [loggingFile], progress, counters, started, cancellationToken, pauseGate).ConfigureAwait(false);
+            await DownloadStageAsync(5, StageNames[4], [assetIndexFile], null, counters, started, cancellationToken, pauseGate).ConfigureAwait(false);
         }
 
         List<MinecraftDownloadFile> assetFiles = assetIndexFile is null
@@ -1157,6 +1151,12 @@ public sealed class MinecraftDownload
             : await CreateAssetPlanAsync(assetIndexFile.TargetPath, cancellationToken).ConfigureAwait(false);
         foreach (MinecraftDownloadFile file in assetFiles) counters.AddTotalBytes(Math.Max(0, file.Size));
         counters.AddTotalFiles(assetFiles.Count);
+        await DownloadStageAsync(3, StageNames[2], clientFiles, progress, counters, started, cancellationToken, pauseGate).ConfigureAwait(false);
+        await DownloadStageAsync(4, StageNames[3], libraryFiles, progress, counters, started, cancellationToken, pauseGate).ConfigureAwait(false);
+        if (loggingFile is not null)
+        {
+            await DownloadStageAsync(5, "下载日志配置", [loggingFile], progress, counters, started, cancellationToken, pauseGate).ConfigureAwait(false);
+        }
         await DownloadStageAsync(6, StageNames[5], assetFiles, progress, counters, started, cancellationToken, pauseGate).ConfigureAwait(false);
 
         int extracted = await ExtractNativesAsync(versionId, metadata, cancellationToken).ConfigureAwait(false);

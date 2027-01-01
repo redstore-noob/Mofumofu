@@ -173,6 +173,7 @@ internal sealed class DownloadTaskCore
         public string ResumeKind = string.Empty;
         public string ResumePayload = string.Empty;
         public bool Restored;
+        public bool Restoring;
 
         public string ShortIdText => ShortId.ToString("0000");
 
@@ -184,6 +185,7 @@ internal sealed class DownloadTaskCore
     // Persist 的快照和落盘必须串行，否则早拿快照的调用可能晚落盘，把新任务记录覆盖掉。
     private readonly object _persistSync = new();
     private readonly List<Entry> _tasks = [];
+    private readonly AsyncLocal<Entry?> _resumeHandoff = new();
     private int _sequence;
     private int _nextShortId = 1;
     private bool _restored;
@@ -204,15 +206,21 @@ internal sealed class DownloadTaskCore
         };
 
         DownloadTaskSnapshot addedSnapshot;
+        Entry? replaced = _resumeHandoff.Value;
         lock (_sync)
         {
+            if (replaced is not null && (!_tasks.Contains(replaced) || replaced.State == DownloadTaskState.Cancelled))
+                throw new OperationCanceledException("恢复任务已取消。");
             entry.ShortId = AllocateShortId();
             _tasks.Add(entry);
+            if (replaced is not null && _tasks.Remove(replaced)) _resumeHandoff.Value = null;
+            else replaced = null;
             AddLine(entry, L.T("Download.Log.Start", "任务开始"));
             if (detail.Length > 0) AddLine(entry, detail);
             addedSnapshot = entry.Snapshot();
         }
 
+        if (replaced is not null) Post(() => DownloadTaskService.Removed?.Invoke(replaced.Id));
         Post(() => DownloadTaskService.Added?.Invoke(addedSnapshot));
         Persist();
         return new DownloadTaskHandle(this, entry.Id, entry.ShortId, entry.Cancellation?.Token ?? CancellationToken.None, entry.Gate);
@@ -498,28 +506,54 @@ internal sealed class DownloadTaskCore
         lock (_sync)
         {
             entry = _tasks.FirstOrDefault(item => item.Id == id);
-            if (entry is null || !entry.Restored) return false;
+            if (entry is null || !entry.Restored || entry.Restoring) return false;
 
             handler = DownloadTaskService.FindResumeHandler(entry.ResumeKind);
             if (handler is null) return false;
 
-            _tasks.Remove(entry);
+            entry.Restoring = true;
+            entry.CanPause = false;
+            entry.Detail = "正在恢复下载…";
         }
 
-        Post(() => DownloadTaskService.Removed?.Invoke(id));
+        Post(() => DownloadTaskService.Changed?.Invoke(entry.Snapshot()));
         Persist();
 
         string payload = entry.ResumePayload;
         _ = Task.Run(async () =>
         {
+            _resumeHandoff.Value = entry;
             try
             {
                 await handler(payload).ConfigureAwait(false);
+                bool removed;
+                lock (_sync) removed = _tasks.Remove(entry);
+                Persist();
+                if (removed) Post(() => DownloadTaskService.Removed?.Invoke(id));
             }
-            catch (Exception)
+            catch (Exception error)
             {
-                // 处理者自己负责把失败写回新任务；这里只兜底未观察异常
+                bool handedOff;
+                lock (_sync)
+                {
+                    handedOff = !_tasks.Contains(entry);
+                    if (!handedOff && entry.State == DownloadTaskState.Cancelled) return;
+                    entry.Restoring = false;
+                    entry.CanPause = true;
+                    entry.Detail = "恢复下载失败：" + error.Message;
+                    AddLine(entry, entry.Detail);
+                }
+                if (handedOff)
+                {
+                    _resumeHandoff.Value = null;
+                    DownloadTaskHandle failed = Start(entry.Title, "恢复下载失败", false, null);
+                    failed.Fail(error.Message);
+                    return;
+                }
+                Persist();
+                Post(() => DownloadTaskService.Changed?.Invoke(entry.Snapshot()));
             }
+            finally { _resumeHandoff.Value = null; }
         });
 
         return true;

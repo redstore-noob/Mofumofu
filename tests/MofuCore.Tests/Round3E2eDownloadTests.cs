@@ -384,7 +384,16 @@ public sealed class Round3E2eDownloadTests : IDisposable
         scope.UseRewritingClient(server.Port);
         {
             var download = new MinecraftDownload(minecraftDirectory);
-            await download.InstallFromMetadataBytesAsync(versionId, metadataBytes);
+            List<MinecraftInstallProgress> reports = [];
+            var progress = new SyncProgress<MinecraftInstallProgress>(value =>
+            {
+                lock (reports) reports.Add(value);
+            });
+            await download.InstallFromMetadataBytesAsync(versionId, metadataBytes, progress);
+            long expectedTotal = clientBytes.Length + libraryBytes.Length + nativeBytes.Length +
+                                 assetIndexBytes.Length + logBytes.Length + assetBytes.Length;
+            Assert.NotEmpty(reports.Where(value => value.TotalBytes > 0));
+            Assert.All(reports.Where(value => value.TotalBytes > 0), value => Assert.Equal(expectedTotal, value.TotalBytes));
 
             string versionDirectory = Path.Combine(minecraftDirectory, "versions", versionId);
             string clientJar = Path.Combine(versionDirectory, versionId + ".jar");

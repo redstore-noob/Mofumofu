@@ -154,6 +154,49 @@ public sealed class DownloadTaskWiringTests : IDisposable
     }
 
     [Fact]
+    public void Resume_failure_before_task_creation_remains_visible()
+    {
+        HeadlessUi.Run(() =>
+        {
+            string kind = "test-resume-failure-" + Guid.NewGuid().ToString("N");
+            DownloadTaskService.Start("Resume Failure", "detail", true, new DownloadTaskResume(kind, "payload"));
+            DownloadTaskService.ResetForTests();
+            DownloadTaskService.RegisterResumeHandler(kind, _ => throw new InvalidOperationException("network unavailable"));
+            Assert.Equal(1, DownloadTaskService.Restore());
+            var restored = Assert.Single(DownloadTaskService.Snapshots);
+            Assert.True(DownloadTaskService.TrySetPaused(restored.Id, false));
+            WaitFor(() => DownloadTaskService.Snapshots.Any(item => item.Detail.Contains("network unavailable")));
+            Assert.Contains(DownloadTaskService.Snapshots, item => item.State == DownloadTaskState.Paused && item.CanPause && item.Detail.Contains("network unavailable"));
+            Assert.Single(DownloadTaskStore.Load());
+        });
+    }
+
+    [Fact]
+    public void Resume_hands_off_persistence_to_the_new_task()
+    {
+        HeadlessUi.Run(() =>
+        {
+            string kind = "test-handoff-" + Guid.NewGuid().ToString("N");
+            DownloadTaskService.Start("Original", "detail", true, new DownloadTaskResume(kind, "payload"));
+            DownloadTaskService.ResetForTests();
+            var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            DownloadTaskService.RegisterResumeHandler(kind, async _ =>
+            {
+                var next = DownloadTaskService.Start("Replacement", "detail", true, new DownloadTaskResume(kind, "payload"));
+                await finish.Task;
+                next.Complete();
+            });
+            Assert.Equal(1, DownloadTaskService.Restore());
+            var restored = Assert.Single(DownloadTaskService.Snapshots);
+            Assert.True(DownloadTaskService.TrySetPaused(restored.Id, false));
+            WaitFor(() => DownloadTaskService.Snapshots.Any(item => item.Title == "Replacement"));
+            Assert.Equal("Replacement", Assert.Single(DownloadTaskStore.Load()).Title);
+            finish.SetResult();
+            WaitFor(() => DownloadTaskService.Snapshots.Any(item => item.Title == "Replacement" && item.State == DownloadTaskState.Done));
+        });
+    }
+
+    [Fact]
     public void ResetForTests_clears_the_restore_gate_so_the_store_can_be_restored_again()
     {
         HeadlessUi.Run(() =>

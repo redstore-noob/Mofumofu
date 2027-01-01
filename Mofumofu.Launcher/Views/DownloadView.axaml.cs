@@ -95,7 +95,8 @@ public partial class DownloadView : UserControl, IRetainedPage
         string VersionId,
         string LoaderVersion,
         string InstallSource,
-        string InstanceName);
+        string InstanceName,
+        string? GameDirectory = null);
 
     private sealed record ModrinthResourceResumePayload(
         string VersionId,
@@ -103,7 +104,11 @@ public partial class DownloadView : UserControl, IRetainedPage
         string? GameVersion,
         string? Loader,
         string DisplayName,
-        string? TargetInstanceId);
+        string? TargetInstanceId,
+        string? GameDirectory = null,
+        bool? Isolated = null,
+        bool? IncludeDependencies = null,
+        IReadOnlyList<MissingDependencyItem>? ExtraDependencies = null);
 
     private const int VersionPageSize = 50;
 
@@ -478,24 +483,30 @@ public partial class DownloadView : UserControl, IRetainedPage
         DownloadTaskService.RegisterResumeHandler("minecraft-install", static async payload =>
         {
             MinecraftInstallResumePayload? data = JsonSerializer.Deserialize<MinecraftInstallResumePayload>(payload);
-            if (data is null || !Enum.TryParse(data.Kind, ignoreCase: true, out ModLoaderKind kind)) return;
+            if (data is null || !Enum.TryParse(data.Kind, ignoreCase: true, out ModLoaderKind kind))
+                throw new InvalidOperationException("无法读取下载任务参数。");
+            if (string.IsNullOrWhiteSpace(data.GameDirectory) || !Directory.Exists(data.GameDirectory))
+                throw new InvalidOperationException("原游戏目录不可用或旧任务未记录目录，请重新发起下载。");
 
             ModLoaderVersionInfo? loader = kind == ModLoaderKind.Vanilla
                 ? null
                 : new ModLoaderVersionInfo(kind, data.VersionId, data.LoaderVersion,
                     ModLoaderInstaller.DisplayName(kind), true, data.InstallSource);
 
-            await InstallMinecraftAsync(kind, data.VersionId, loader, data.InstanceName);
+            await InstallMinecraftAsync(kind, data.VersionId, loader, data.InstanceName, gameDirectoryOverride: data.GameDirectory);
         });
 
         DownloadTaskService.RegisterResumeHandler("modrinth-resource", static async payload =>
         {
             ModrinthResourceResumePayload? data = JsonSerializer.Deserialize<ModrinthResourceResumePayload>(payload);
-            if (data is null || string.IsNullOrWhiteSpace(data.VersionId)) return;
+            if (data is null || string.IsNullOrWhiteSpace(data.VersionId)) throw new InvalidOperationException("无法读取下载任务参数。");
+            if (string.IsNullOrWhiteSpace(data.GameDirectory) || !Directory.Exists(data.GameDirectory) || data.Isolated is null || data.IncludeDependencies is null)
+                throw new InvalidOperationException("原游戏目录或安装选项不可用，请重新发起下载。");
 
             ModrinthVersion version = await ModrinthResourceDownload.GetVersionAsync(data.VersionId);
             await InstallResourceAsync(data.Type, version, data.GameVersion, data.Loader,
-                data.DisplayName, data.TargetInstanceId);
+                data.DisplayName, data.TargetInstanceId, data.IncludeDependencies.Value, data.ExtraDependencies,
+                data.GameDirectory, data.Isolated.Value);
         });
     }
 
@@ -1519,7 +1530,8 @@ public partial class DownloadView : UserControl, IRetainedPage
         string versionId,
         ModLoaderVersionInfo? loader,
         string instanceName,
-        MinecraftVersion? version = null)
+        MinecraftVersion? version = null,
+        string? gameDirectoryOverride = null)
     {
         // 最后一道拦截：包括断点续传在内的所有安装路径都必须在创建下载任务前通过版本支持性校验。
         if (!IsMinecraftLoaderAvailable(kind, versionId))
@@ -1532,32 +1544,35 @@ public partial class DownloadView : UserControl, IRetainedPage
             ? $"Minecraft {versionId}"
             : $"Minecraft {versionId} · {ModLoaderInstaller.DisplayName(kind)} {loader!.LoaderVersion}";
 
+        string gameDirectory = gameDirectoryOverride ?? EnsureGameDirectory();
         var resume = new DownloadTaskResume(
             "minecraft-install",
             JsonSerializer.Serialize(new MinecraftInstallResumePayload(
                 kind.ToString(), versionId, loader?.LoaderVersion ?? string.Empty,
-                loader?.InstallSource ?? string.Empty, instanceName)));
+                loader?.InstallSource ?? string.Empty, instanceName, gameDirectory)));
 
         var task = DownloadTaskService.Start(title,
             L.T("Download.Version.Preparing", "准备下载"), canPause: true, resume);
+        double displayedProgress = 0;
 
         try
         {
-            string gameDirectory = EnsureGameDirectory();
-
             string installDirectory = Path.Combine(
                 gameDirectory, "versions", kind == ModLoaderKind.Vanilla ? versionId : instanceName);
             if (!Directory.Exists(installDirectory)) task.RegisterCleanup(installDirectory);
             task.Log(L.T("Download.Log.TargetDir", "安装目录：{0}", installDirectory));
             if (kind == ModLoaderKind.Vanilla)
             {
-                var progress = new Progress<MinecraftInstallProgress>(value => task.Report(
-                    value.Percentage,
-                    string.IsNullOrWhiteSpace(value.Detail) ? value.StageName : $"{value.StageName} · {value.Detail}",
-                    value.BytesPerSecond > 0 ? MemoryRead.FormatBytes((long)value.BytesPerSecond) + "/s" : null,
-                    value.TotalBytes > 0
-                        ? $"{MemoryRead.FormatBytes(value.CompletedBytes)} / {MemoryRead.FormatBytes(value.TotalBytes)}"
-                        : null));
+                var progress = new Progress<MinecraftInstallProgress>(value =>
+                {
+                    displayedProgress = Math.Max(displayedProgress, Math.Min(99, value.Percentage));
+                    task.Report(displayedProgress,
+                        string.IsNullOrWhiteSpace(value.Detail) ? value.StageName : $"{value.StageName} · {value.Detail}",
+                        value.BytesPerSecond > 0 ? MemoryRead.FormatBytes((long)value.BytesPerSecond) + "/s" : null,
+                        value.TotalBytes > 0
+                            ? $"{MemoryRead.FormatBytes(Math.Min(value.CompletedBytes, value.TotalBytes))} / {MemoryRead.FormatBytes(value.TotalBytes)} · {value.CompletedFiles}/{value.TotalFiles} 文件"
+                            : null);
+                });
 
                 var download = new MinecraftDownload(gameDirectory);
                 if (version is not null)
@@ -1579,19 +1594,23 @@ public partial class DownloadView : UserControl, IRetainedPage
             }
             else
             {
-                var progress = new Progress<ModLoaderInstallProgress>(value => task.Report(
-                    value.Percentage,
-                    value.StageName,
-                    value.BytesPerSecond > 0 ? MemoryRead.FormatBytes((long)value.BytesPerSecond) + "/s" : null,
-                    value.TotalBytes > 0
-                        ? $"{MemoryRead.FormatBytes(value.CompletedBytes)} / {MemoryRead.FormatBytes(value.TotalBytes)}"
-                        : null));
+                var progress = new Progress<ModLoaderInstallProgress>(value =>
+                {
+                    displayedProgress = Math.Max(displayedProgress, Math.Min(99, value.Percentage));
+                    task.Report(displayedProgress, value.StageName,
+                        value.BytesPerSecond > 0 ? MemoryRead.FormatBytes((long)value.BytesPerSecond) + "/s" : null,
+                        value.TotalBytes > 0
+                            ? $"{MemoryRead.FormatBytes(Math.Min(value.CompletedBytes, value.TotalBytes))} / {MemoryRead.FormatBytes(value.TotalBytes)}"
+                            : null);
+                });
                 await ModLoaderInstaller.InstallAsync(
                     loader!, gameDirectory, instanceName, progress, task.Token, task.Gate);
             }
 
             task.Complete();
-            GameState.SetVersion(instanceName);
+            if (string.Equals(Path.GetFullPath(YamlRead.GameDirectory), Path.GetFullPath(gameDirectory),
+                    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                GameState.SetVersion(instanceName);
             LaunchBarRefresh.Request();
             Shell.Toast(L.T("Download.Version.InstallDone", "Minecraft {0} 安装完成", instanceName));
             return true;
@@ -1872,13 +1891,17 @@ public partial class DownloadView : UserControl, IRetainedPage
         string displayName,
         string? targetInstanceId = null,
         bool includeDependencies = true,
-        IReadOnlyList<MissingDependencyItem>? extraDependencies = null)
+        IReadOnlyList<MissingDependencyItem>? extraDependencies = null,
+        string? gameDirectoryOverride = null,
+        bool? isolationOverride = null)
     {
-        string gameDirectory = EnsureGameDirectory();
+        string gameDirectory = gameDirectoryOverride ?? EnsureGameDirectory();
+        bool isolated = isolationOverride ?? YamlRead.DefaultVersionIsolation;
         var resume = new DownloadTaskResume(
             "modrinth-resource",
             JsonSerializer.Serialize(new ModrinthResourceResumePayload(
-                version.Id, type, gameVersion, loader, displayName, targetInstanceId)));
+                version.Id, type, gameVersion, loader, displayName, targetInstanceId,
+                gameDirectory, isolated, includeDependencies, extraDependencies)));
         var task = DownloadTaskService.Start(displayName,
             L.T("Download.Resource.InstallDetail", "正在准备安装…"), canPause: false, resume);
 
@@ -1900,7 +1923,7 @@ public partial class DownloadView : UserControl, IRetainedPage
             else
             {
                 string contentRoot = gameDirectory;
-                if (!string.IsNullOrWhiteSpace(targetInstanceId) && YamlRead.DefaultVersionIsolation)
+                if (!string.IsNullOrWhiteSpace(targetInstanceId) && isolated)
                 {
                     contentRoot = Path.Combine(gameDirectory, "versions", targetInstanceId);
                 }
