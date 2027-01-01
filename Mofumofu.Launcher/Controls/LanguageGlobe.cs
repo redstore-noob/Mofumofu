@@ -1,8 +1,9 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
@@ -17,372 +18,419 @@ namespace Mofumofu.Launcher.Controls;
 
 public sealed class LanguageGlobe : Control
 {
-    private const double GlobeRadius = 50;
-    private const double OrbitRadius = 82;
-    private const double OrbitTilt = 9;
-    private const double FlagWidth = 36;
-    private const double FlagHeight = 24;
-    private const double CheckSize = 10;
-    private const double NameGap = 6;
+    private const double Radius = 44;
+    private const double OrbitWidth = 81;
+    private const double OrbitDepth = 25;
+    private const double FullTurn = Math.PI * 2;
+    private const double AxisTilt = 0.24;
 
-    private static readonly Dictionary<string, Bitmap> FlagCache = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly double[] LatitudeTilts = [-0.55, 0.0, 0.55];
+    private static readonly Cursor Hand = new(StandardCursorType.Hand);
+    private static readonly Cursor Grab = new(StandardCursorType.SizeWestEast);
+    private static readonly Dictionary<string, Bitmap?> FlagCache = new(StringComparer.OrdinalIgnoreCase);
+
+    // 简化的大陆轮廓用于生成点阵。旋转时只投影可见半球。
+    private static readonly Point[][] Continents =
+    [
+        [new(-168, 65), new(-142, 59), new(-125, 47), new(-117, 31), new(-98, 19), new(-81, 24),
+            new(-77, 36), new(-59, 51), new(-65, 63), new(-92, 74), new(-130, 71)],
+        [new(-82, 11), new(-61, 9), new(-50, 0), new(-35, -7), new(-44, -23), new(-62, -40),
+            new(-70, -55), new(-77, -40), new(-72, -17)],
+        [new(-55, 60), new(-42, 62), new(-23, 74), new(-32, 82), new(-58, 82), new(-69, 72)],
+        [new(-10, 36), new(-12, 47), new(4, 52), new(5, 60), new(22, 70), new(52, 69), new(78, 75),
+            new(120, 72), new(161, 68), new(178, 63), new(151, 53), new(132, 43), new(122, 28),
+            new(114, 21), new(102, 5), new(90, 21), new(78, 8), new(68, 25), new(55, 26), new(47, 13),
+            new(36, 31), new(26, 39), new(13, 38), new(5, 44)],
+        [new(-17, 15), new(-10, 29), new(1, 36), new(30, 33), new(37, 16), new(51, 11), new(41, -9),
+            new(30, -31), new(19, -35), new(9, -4), new(-1, 4), new(-12, 6)],
+        [new(113, -22), new(125, -14), new(138, -16), new(146, -11), new(153, -26), new(147, -39),
+            new(132, -34), new(116, -35)],
+    ];
+    private static readonly (double X, double Y, double Z)[] LandDots = CreateLandDots();
 
     private readonly IReadOnlyList<L.LanguageOption> _options = L.Languages;
-    private readonly double _step;
+    private readonly List<(int Index, double Depth, Rect Bounds)> _flags = new();
     private readonly DispatcherTimer _timer;
-    private readonly List<(Rect Bounds, int Index, double Depth)> _flagHits = new();
-    private readonly List<(int Index, double Depth, Rect Bounds)> _items = new();
-    private readonly Random _random = new();
+    private readonly double _step;
+    private readonly StreamGeometry _rearOrbit = CreateOrbit(false);
+    private readonly StreamGeometry _frontOrbit = CreateOrbit(true);
 
+    private enum SpinState { Idle, Pressed, Dragging, Inertia, Snap }
+
+    private SpinState _state;
+    private IPointer? _pointer;
+    private Point _pressPoint;
+    private double _lastX;
+    private long _lastMove;
+    private int _pressedFlag = -1;
     private double _rotation;
     private double _velocity;
     private double _snapTarget;
-    private SpinState _state;
-    private bool _dragMoved;
-    private double _lastX;
-    private double _pressX;
-    private int _pressedFlag = -1;
-    private DateTime _lastMoveTime;
-
     private string? _appliedCode;
+    private string? _resolvedName;
 
-    private IBrush _textBrush = Brushes.White;
-    private IBrush _mutedBrush = Brushes.Gray;
-    private IBrush _wireBrush = Brushes.White;
-    private IBrush _borderBrush = Brushes.White;
-    private IBrush _sphereBrush = Brushes.Transparent;
-    private IBrush _accentBrush = Brushes.Teal;
-    private SolidColorBrush? _shadowBrush;
-    private Pen? _wirePen;
-    private Pen? _borderPen;
-    private Pen? _appliedPen;
-    private Pen? _hoverPen;
-    private Pen? _checkPen;
-    private ThemeVariant? _lastThemeVariant;
-    private Color _lastAccent;
-    private bool _brushesReady;
-    private FormattedText? _frontText;
-    private string? _frontTextName;
-    private string? _frontTextCulture;
-    private bool _frontTextApplied;
-
-    private enum SpinState { Idle, Drag, Inertia, Snap }
+    private ThemeVariant? _theme;
+    private Color _accent;
+    private IBrush _ocean = Brushes.Transparent;
+    private IBrush _light = Brushes.Transparent;
+    private IBrush _land = Brushes.Transparent;
+    private IBrush _flagFill = Brushes.Transparent;
+    private IBrush _shadow = Brushes.Transparent;
+    private Pen _rim = null!;
+    private Pen _grid = null!;
+    private Pen _frontOrbitPen = null!;
+    private Pen _rearOrbitPen = null!;
+    private Pen _flagBorder = null!;
+    private Pen _selectedBorder = null!;
+    private Pen _arrowPen = null!;
+    private Pen _checkPen = null!;
+    private FormattedText? _nameText;
+    private string? _name;
+    private bool _nameApplied;
 
     public LanguageGlobe()
     {
-        _step = Math.PI * 2 / _options.Count;
-        Width = 216;
+        _step = FullTurn / _options.Count;
+        Width = 220;
         Height = 158;
+        ClipToBounds = true;
         Focusable = true;
-        Cursor = new Cursor(StandardCursorType.Hand);
+        Cursor = Hand;
 
         _timer = AmbientTimers.Create(TimeSpan.FromMilliseconds(16));
         _timer.Tick += (_, _) => Tick();
-        DetachedFromVisualTree += (_, _) =>
-        {
-            _timer.Stop();
-            L.LanguageChanged -= OnLanguageChanged;
-        };
         AttachedToVisualTree += (_, _) =>
         {
-            L.LanguageChanged -= OnLanguageChanged;
             L.LanguageChanged += OnLanguageChanged;
+            ThemeManager.ThemeChanged += OnThemeChanged;
             _appliedCode = LocalSettings.Current.Language;
-            InvalidateVisual();
+            _theme = null;
+            UpdateResolvedName();
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            L.LanguageChanged -= OnLanguageChanged;
+            ThemeManager.ThemeChanged -= OnThemeChanged;
+            CancelInteraction();
         };
         ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+        GotFocus += (_, _) => InvalidateVisual();
+        LostFocus += (_, _) => InvalidateVisual();
     }
 
     public event Action<string>? LanguageSelected;
 
-    private int FrontIndex
-    {
-        get
-        {
-            var k = (int)Math.Round(_rotation / _step);
-            return ((-k) % _options.Count + _options.Count) % _options.Count;
-        }
-    }
+    private int FrontIndex => Wrap(-(int)Math.Round(_rotation / _step));
+    private Point Center => new(Bounds.Width / 2, 54);
+
+    private int Wrap(int index) => (index % _options.Count + _options.Count) % _options.Count;
 
     public void SetLanguage(string? code)
     {
+        CancelInteraction();
         _appliedCode = code;
-
-        var index = 0;
-        for (var i = 0; i < _options.Count; i++)
+        int index = 0;
+        for (int i = 0; i < _options.Count; i++)
         {
-            if (string.Equals(_options[i].Code, code, StringComparison.OrdinalIgnoreCase))
-            {
-                index = i;
-                break;
-            }
+            if (!string.Equals(_options[i].Code, code, StringComparison.OrdinalIgnoreCase)) continue;
+            index = i;
+            break;
         }
-
         _rotation = -index * _step;
-        _state = SpinState.Idle;
-        _timer.Stop();
+        UpdateResolvedName();
+    }
+
+    private void OnLanguageChanged() => Dispatcher.UIThread.Post(() =>
+    {
+        _appliedCode = LocalSettings.Current.Language;
+        UpdateResolvedName();
+    });
+
+    private void OnThemeChanged()
+    {
+        _theme = null;
         InvalidateVisual();
     }
 
+    private void UpdateResolvedName()
+    {
+        _resolvedName = _options.FirstOrDefault(option =>
+            string.Equals(option.Code, L.CurrentLanguage, StringComparison.OrdinalIgnoreCase))?.Name ?? L.CurrentLanguage;
+        _nameText = null;
+        UpdateAutomationName();
+        InvalidateVisual();
+    }
+
+    private string DisplayName(L.LanguageOption option) => option.Code == L.SystemLanguage
+        ? $"{L.T("Settings.General.Language.System", option.Name)} · {_resolvedName}"
+        : option.Name;
+
+    private void UpdateAutomationName() => AutomationProperties.SetName(this, DisplayName(_options[FrontIndex]));
+
     private void RefreshBrushes()
     {
-        var theme = ActualThemeVariant;
-        var accent = ThemeTokens.Color("NekoAccentBrush");
-        if (_brushesReady && _lastThemeVariant == theme && _lastAccent == accent) return;
+        Color accent = ThemeTokens.Color("NekoAccentBrush");
+        if (_theme == ActualThemeVariant && _accent == accent) return;
+        _theme = ActualThemeVariant;
+        _accent = accent;
+        _nameText = null;
 
-        _brushesReady = true;
-        _lastThemeVariant = theme;
-        _lastAccent = accent;
-        _frontText = null;
-
-        var dark = theme == ThemeVariant.Dark;
-        _textBrush = ThemeTokens.Brush("NekoTextBrush");
-        _mutedBrush = ThemeTokens.Brush("NekoMutedBrush");
-        _borderBrush = ThemeTokens.Brush("NekoBorderBrush");
-        _accentBrush = new SolidColorBrush(accent);
-        _wireBrush = new SolidColorBrush(dark ? Color.FromArgb(72, 255, 255, 255) : Color.FromArgb(52, 0, 0, 0));
-        _shadowBrush = new SolidColorBrush(Color.FromArgb(45, 0, 0, 0));
-        _wirePen = new Pen(_wireBrush, 1);
-        _borderPen = new Pen(_borderBrush, 1);
-        _appliedPen = new Pen(_accentBrush, 2);
-        _hoverPen = new Pen(_borderBrush, 1.4);
-        _checkPen = new Pen(_accentBrush, 1.8, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
-
-        var highlight = ThemeTokens.Blend(accent, Colors.White, dark ? 0.35 : 0.6);
-        var shade = ThemeTokens.Blend(accent, Colors.Black, dark ? 0.3 : 0.05);
-        _sphereBrush = new RadialGradientBrush
+        bool dark = _theme == ThemeVariant.Dark;
+        Color surface = ThemeTokens.Color("NekoFieldBrush");
+        Color ocean = ThemeTokens.Blend(surface, accent, dark ? 0.45 : 0.31);
+        Color highlight = ThemeTokens.Blend(ocean, Colors.White, dark ? 0.26 : 0.65);
+        Color shade = ThemeTokens.Blend(ocean, dark ? Colors.Black : accent, 0.44);
+        _ocean = new RadialGradientBrush
         {
-            Center = new RelativePoint(0.35, 0.3, RelativeUnit.Relative),
-            GradientOrigin = new RelativePoint(0.35, 0.3, RelativeUnit.Relative),
-            RadiusX = new RelativeScalar(0.75, RelativeUnit.Relative),
-            RadiusY = new RelativeScalar(0.75, RelativeUnit.Relative),
-            GradientStops =
-            {
-                new GradientStop(Color.FromArgb(150, highlight.R, highlight.G, highlight.B), 0),
-                new GradientStop(Color.FromArgb(60, shade.R, shade.G, shade.B), 1),
-            },
+            Center = new RelativePoint(0.33, 0.26, RelativeUnit.Relative),
+            GradientOrigin = new RelativePoint(0.29, 0.22, RelativeUnit.Relative),
+            RadiusX = new RelativeScalar(0.77, RelativeUnit.Relative),
+            RadiusY = new RelativeScalar(0.77, RelativeUnit.Relative),
+            GradientStops = { new GradientStop(highlight, 0), new GradientStop(ocean, 0.64), new GradientStop(shade, 1) },
         };
+        _light = new SolidColorBrush(Color.FromArgb(30, 255, 255, 255));
+        _land = new SolidColorBrush(dark ? Color.FromArgb(188, 235, 250, 255) : Color.FromArgb(172, 31, 57, 92));
+        _grid = new Pen(new SolidColorBrush(dark ? Color.FromArgb(44, 235, 250, 255) : Color.FromArgb(42, 31, 57, 92)), 0.75);
+        _rim = new Pen(new SolidColorBrush(ThemeTokens.Blend(ocean, Colors.White, 0.39)), 1.2);
+        _frontOrbitPen = new Pen(ThemeTokens.WithAlpha("NekoAccentTextBrush", 0.58), 1.15, lineCap: PenLineCap.Round);
+        _rearOrbitPen = new Pen(ThemeTokens.WithAlpha("NekoAccentTextBrush", 0.34), 1, DashStyle.Dot, PenLineCap.Round);
+        _flagFill = new SolidColorBrush(ThemeTokens.Blend(surface, dark ? Colors.Black : Colors.White, 0.54));
+        _shadow = new SolidColorBrush(Color.FromArgb(47, 0, 0, 0));
+        _flagBorder = new Pen(ThemeTokens.Brush("NekoBorderStrongBrush"), 1);
+        _selectedBorder = new Pen(new SolidColorBrush(accent), 1.6);
+        _arrowPen = new Pen(ThemeTokens.Brush("NekoMutedBrush"), 1.6, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+        _checkPen = new Pen(ThemeTokens.Brush("NekoAccentTextBrush"), 1.65, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
     }
 
     public override void Render(DrawingContext context)
     {
         RefreshBrushes();
-        var center = new Point(Bounds.Width / 2, 64);
-        _flagHits.Clear();
-
-        _items.Clear();
-        for (var i = 0; i < _options.Count; i++)
+        context.DrawRectangle(Brushes.Transparent, null, new Rect(Bounds.Size));
+        Point center = Center;
+        using (context.PushTransform(Matrix.CreateTranslation(center.X, center.Y)))
         {
-            var theta = _rotation + i * _step;
-            var depth = Math.Cos(theta);
-            var scale = 0.55 + 0.45 * (depth + 1) / 2;
-            var w = FlagWidth * scale;
-            var h = FlagHeight * scale;
-            var x = center.X + OrbitRadius * Math.Sin(theta);
-            var y = center.Y + OrbitTilt * depth;
-            var bounds = new Rect(x - w / 2, y - h / 2, w, h);
-            _items.Add((i, depth, bounds));
-            _flagHits.Add((bounds.Inflate(4), i, depth));
+            context.DrawGeometry(null, _rearOrbitPen, _rearOrbit);
+            DrawGlobe(context);
+            context.DrawGeometry(null, _frontOrbitPen, _frontOrbit);
         }
 
-        // 原来两次 OrderBy 会创建排序器和迭代器；地球动画每帧都跑这里，改为复用列表原地排序。
-        _items.Sort(static (left, right) =>
+        LayoutFlags();
+        foreach (var flag in _flags)
         {
-            int comparison = left.Depth.CompareTo(right.Depth);
-            return comparison != 0 ? comparison : left.Index.CompareTo(right.Index);
-        });
-
-        foreach (var item in _items)
-        {
-            if (item.Depth < 0) DrawFlag(context, item.Index, item.Depth, item.Bounds);
+            DrawFlag(context, flag.Index, flag.Depth, flag.Bounds);
         }
-
-        DrawGlobe(context, center);
-
-        foreach (var item in _items)
-        {
-            if (item.Depth >= 0) DrawFlag(context, item.Index, item.Depth, item.Bounds);
-        }
-
-        DrawFrontName(context, center);
+        DrawArrow(context, new Point(11, center.Y + 31), -1);
+        DrawArrow(context, new Point(Bounds.Width - 11, center.Y + 31), 1);
+        DrawName(context);
     }
 
-    private void DrawGlobe(DrawingContext context, Point center)
+    private void DrawGlobe(DrawingContext context)
     {
-        context.DrawEllipse(_sphereBrush, _borderPen!, center, GlobeRadius, GlobeRadius);
-
-        var wirePen = _wirePen!;
-        for (var k = 0; k < 4; k++)
+        context.DrawEllipse(_shadow, null, new Point(0, 4), Radius + 1, Radius);
+        context.DrawEllipse(_ocean, null, default, Radius, Radius);
+        for (int i = -2; i <= 2; i++)
         {
-            var phi = _rotation + k * Math.PI / 4;
-            var rx = GlobeRadius * Math.Abs(Math.Sin(phi));
-            if (rx < 2) continue;
-            context.DrawEllipse(null, wirePen, center, rx, GlobeRadius);
+            double latitude = i * Math.PI / 8;
+            double radius = Radius * Math.Cos(latitude);
+            double offset = -Radius * Math.Sin(latitude) * Math.Cos(AxisTilt);
+            context.DrawEllipse(null, _grid, new Point(0, offset), radius, radius * 0.23);
         }
 
-        foreach (var t in LatitudeTilts)
+        double cosine = Math.Cos(_rotation);
+        double sine = Math.Sin(_rotation);
+        double tiltCosine = Math.Cos(AxisTilt);
+        double tiltSine = Math.Sin(AxisTilt);
+        foreach (var (x, y, z) in LandDots)
         {
-            var rx = GlobeRadius * Math.Sqrt(1 - t * t);
-            context.DrawEllipse(null, wirePen,
-                new Point(center.X, center.Y + GlobeRadius * t), rx, rx * 0.22);
+            double rotatedZ = z * cosine - x * sine;
+            double depth = rotatedZ * tiltCosine + y * tiltSine;
+            if (depth <= 0.04) continue;
+            var point = new Point(
+                Radius * (x * cosine + z * sine),
+                Radius * (rotatedZ * tiltSine - y * tiltCosine));
+            double size = 0.45 + depth * 0.59;
+            context.DrawEllipse(_land, null, point, size, size);
         }
+        context.DrawEllipse(_light, null, new Point(-16, -25), 13, 5);
+        context.DrawEllipse(null, _rim, default, Radius, Radius);
+    }
+
+    private void LayoutFlags()
+    {
+        _flags.Clear();
+        for (int i = 0; i < _options.Count; i++)
+        {
+            double angle = _rotation + i * _step;
+            double depth = Math.Cos(angle);
+            if (depth < 0.15) continue;
+            Point center = Center + new Vector(OrbitWidth * Math.Sin(angle), 31 + OrbitDepth * depth);
+            double scale = 0.68 + depth * 0.32;
+            var bounds = new Rect(center.X - 23 * scale, center.Y - 15 * scale, 46 * scale, 30 * scale);
+            _flags.Add((i, depth, bounds));
+        }
+        _flags.Sort(static (left, right) => left.Depth.CompareTo(right.Depth));
     }
 
     private void DrawFlag(DrawingContext context, int index, double depth, Rect bounds)
     {
-        if (TryGetFlag(_options[index].FlagImage) is not { } bitmap) return;
-
-        var opacity = 0.45 + 0.55 * (depth + 1) / 2;
-        using (context.PushOpacity(opacity))
+        bool front = index == FrontIndex;
+        using (context.PushOpacity(front ? 1 : 0.56 + depth * 0.38))
         {
-            var px = bitmap.PixelSize;
-            var scale = Math.Min(bounds.Width / px.Width, bounds.Height / px.Height);
-            var w = px.Width * scale;
-            var h = px.Height * scale;
-            var dest = new Rect(bounds.X + (bounds.Width - w) / 2, bounds.Y + (bounds.Height - h) / 2, w, h);
-
-            context.DrawRectangle(_shadowBrush!, null, dest.Translate(new Vector(0, 1.5)).Inflate(1), 3, 3);
-            context.DrawImage(bitmap, dest);
-
-            if (IsApplied(_options[index].Code))
-            {
-                // 当前语言：不管转到哪一面都带强调色描边，拨动时也认得出"哪个是已经生效的"。
-                context.DrawRectangle(null, _appliedPen!, dest.Inflate(3), 4, 4);
-            }
-            else if (depth > 0.92)
-            {
-                // 只是转到了正面、还没生效：用中性描边表示"点它才会切换"。
-                context.DrawRectangle(null, _hoverPen!, dest.Inflate(2.5), 4, 4);
-            }
+            context.DrawRectangle(_shadow, null, bounds.Translate(new Vector(0, 2)), 7, 7);
+            context.DrawRectangle(_flagFill, front ? _selectedBorder : _flagBorder, bounds, 7, 7);
+            if (GetFlag(_options[index].FlagImage) is not { } bitmap) return;
+            double scale = Math.Min((bounds.Width - 10) / bitmap.PixelSize.Width, (bounds.Height - 8) / bitmap.PixelSize.Height);
+            double width = bitmap.PixelSize.Width * scale;
+            double height = bitmap.PixelSize.Height * scale;
+            var image = new Rect(bounds.Center.X - width / 2, bounds.Center.Y - height / 2, width, height);
+            using (context.PushClip(new RoundedRect(image, 2, 2)))
+                context.DrawImage(bitmap, image);
         }
     }
 
-    /// <summary>
-    /// 地球下方的名字：正面就是当前语言时带对勾；只是路过、还没生效时用弱化色。
-    /// 「跟随系统」额外带上解析出来的实际语言，省得选了不知道会变成什么。
-    /// </summary>
-    private void DrawFrontName(DrawingContext context, Point center)
+    private void DrawArrow(DrawingContext context, Point center, int direction)
     {
-        var option = _options[FrontIndex];
-        bool applied = IsApplied(option.Code);
-        string name = option.Code == L.SystemLanguage
-            ? $"{L.T("Settings.General.Language.System", option.Name)} · {ResolvedName()}"
-            : option.Name;
+        context.DrawEllipse(_flagFill, _flagBorder, center, 9, 9);
+        Point tip = center + new Vector(direction * 2, 0);
+        context.DrawLine(_arrowPen, center + new Vector(-direction, -3), tip);
+        context.DrawLine(_arrowPen, tip, center + new Vector(-direction, 3));
+    }
 
-        string cultureName = CultureInfo.CurrentUICulture.Name;
-        if (_frontText is null || _frontTextName != name || _frontTextApplied != applied ||
-            _frontTextCulture != cultureName)
+    private void DrawName(DrawingContext context)
+    {
+        L.LanguageOption option = _options[FrontIndex];
+        string name = DisplayName(option);
+        bool applied = string.Equals(option.Code, _appliedCode, StringComparison.OrdinalIgnoreCase);
+        if (_nameText is null || _name != name || _nameApplied != applied)
         {
-            _frontText = new FormattedText(name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold), 13,
-                applied ? _textBrush : _mutedBrush);
-            _frontTextName = name;
-            _frontTextApplied = applied;
-            _frontTextCulture = cultureName;
+            _nameText = new FormattedText(name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold), 12.5,
+                ThemeTokens.Brush(applied ? "NekoTextBrush" : "NekoMutedBrush"))
+            {
+                MaxTextWidth = Math.Max(1, Bounds.Width - 30),
+                MaxLineCount = 1,
+                Trimming = TextTrimming.CharacterEllipsis,
+            };
+            _name = name;
+            _nameApplied = applied;
         }
-        var text = _frontText;
 
-        double y = center.Y + GlobeRadius + 14;
-        double total = text.Width + (applied ? CheckSize + NameGap : 0);
-        double x = center.X - total / 2;
-
+        double width = _nameText.Width + (applied ? 15 : 0);
+        double x = Center.X - width / 2;
+        double y = 133;
+        if (IsFocused)
+            context.DrawRectangle(null, _selectedBorder, new Rect(x - 6, y - 3, width + 12, _nameText.Height + 6), 6, 6);
         if (applied)
         {
-            DrawCheck(context, new Point(x + CheckSize / 2, y + text.Height / 2));
-            x += CheckSize + NameGap;
+            double middle = y + _nameText.Height / 2;
+            context.DrawLine(_checkPen, new Point(x, middle), new Point(x + 3, middle + 3));
+            context.DrawLine(_checkPen, new Point(x + 3, middle + 3), new Point(x + 9, middle - 3));
         }
-
-        context.DrawText(text, new Point(x, y));
+        context.DrawText(_nameText, new Point(x + (applied ? 15 : 0), y));
     }
 
-    private void DrawCheck(DrawingContext context, Point center)
+    private static Bitmap? GetFlag(string uri)
     {
-        var pen = _checkPen!;
-        var left = new Point(center.X - CheckSize / 2, center.Y + 0.5);
-        var bottom = new Point(center.X - CheckSize / 6, center.Y + CheckSize / 3);
-        var right = new Point(center.X + CheckSize / 2, center.Y - CheckSize / 3);
-
-        context.DrawLine(pen, left, bottom);
-        context.DrawLine(pen, bottom, right);
-    }
-
-    private bool IsApplied(string code) =>
-        string.Equals(code, _appliedCode, StringComparison.OrdinalIgnoreCase);
-
-    private static string ResolvedName() =>
-        L.Languages.FirstOrDefault(option =>
-            string.Equals(option.Code, L.CurrentLanguage, StringComparison.OrdinalIgnoreCase))?.Name
-        ?? L.CurrentLanguage;
-
-    /// <summary>别处切了语言：只更新"当前语言"标记，不打断正在拨的转动。</summary>
-    private void OnLanguageChanged()
-    {
-        // 事件触发时设置可能还没写回（SetLanguage 是先广播再落盘），推到下一轮再读。
-        Dispatcher.UIThread.Post(() =>
-        {
-            _appliedCode = LocalSettings.Current.Language;
-            InvalidateVisual();
-        });
-    }
-
-    private static Bitmap? TryGetFlag(string uri)
-    {
-        if (FlagCache.TryGetValue(uri, out var cached)) return cached;
-
+        if (FlagCache.TryGetValue(uri, out Bitmap? bitmap)) return bitmap;
         try
         {
             using var stream = AssetLoader.Open(new Uri(uri));
-            var bitmap = new Bitmap(stream);
-            FlagCache[uri] = bitmap;
-            return bitmap;
+            bitmap = new Bitmap(stream);
         }
         catch
         {
-            return null;
+            bitmap = null;
         }
+        FlagCache[uri] = bitmap;
+        return bitmap;
+    }
+
+    private static StreamGeometry CreateOrbit(bool front)
+    {
+        var orbit = new StreamGeometry();
+        using var path = orbit.Open();
+        path.BeginFigure(OrbitPoint(0), false);
+        for (int i = 1; i <= 30; i++) path.LineTo(OrbitPoint(Math.PI * i / 30));
+        path.EndFigure(false);
+        return orbit;
+
+        Point OrbitPoint(double angle) =>
+            new(OrbitWidth * Math.Cos(angle), 31 + (front ? 1 : -1) * OrbitDepth * Math.Sin(angle));
+    }
+
+    private static (double X, double Y, double Z)[] CreateLandDots()
+    {
+        var dots = new List<(double, double, double)>();
+        for (int lat = -55; lat <= 82; lat += 5)
+        {
+            double latitude = lat * Math.PI / 180;
+            double ringRadius = Math.Cos(latitude);
+            double step = 5 / ringRadius;
+            for (double lon = -180; lon < 180; lon += step)
+            {
+                if (!Continents.Any(outline => Contains(outline, lon, lat))) continue;
+                double longitude = lon * Math.PI / 180;
+                dots.Add((ringRadius * Math.Sin(longitude), Math.Sin(latitude), ringRadius * Math.Cos(longitude)));
+            }
+        }
+        return dots.ToArray();
+    }
+
+    private static bool Contains(Point[] outline, double longitude, double latitude)
+    {
+        bool inside = false;
+        Point previous = outline[^1];
+        foreach (Point point in outline)
+        {
+            if ((point.Y > latitude) != (previous.Y > latitude) &&
+                longitude < (previous.X - point.X) * (latitude - point.Y) / (previous.Y - point.Y) + point.X)
+                inside = !inside;
+            previous = point;
+        }
+        return inside;
+    }
+
+    private int HitFlag(Point point)
+    {
+        LayoutFlags();
+        for (int i = _flags.Count - 1; i >= 0; i--)
+        {
+            if (_flags[i].Bounds.Inflate(3).Contains(point)) return _flags[i].Index;
+        }
+        return -1;
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-
-        var point = e.GetPosition(this);
-        _state = SpinState.Drag;
+        if (_pointer is not null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        _timer.Stop();
+        _state = SpinState.Pressed;
+        _pressPoint = e.GetPosition(this);
+        _lastX = _pressPoint.X;
+        _lastMove = Environment.TickCount64;
         _velocity = 0;
-        _dragMoved = false;
-        _pressX = point.X;
-        _lastX = point.X;
-        _lastMoveTime = DateTime.UtcNow;
-        _pressedFlag = _flagHits
-            .Where(hit => hit.Bounds.Contains(point))
-            .OrderByDescending(hit => hit.Depth)
-            .Select(hit => (int?)hit.Index)
-            .FirstOrDefault() ?? -1;
-
+        _pressedFlag = HitFlag(_pressPoint);
+        _pointer = e.Pointer;
         e.Pointer.Capture(this);
-        e.Handled = true;
         Focus();
+        e.Handled = true;
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (_state != SpinState.Drag) return;
+        if (e.Pointer != _pointer) return;
+        Point point = e.GetPosition(this);
+        if (_state == SpinState.Pressed && Math.Abs(point.X - _pressPoint.X) < 5) return;
 
-        var point = e.GetPosition(this);
-        var dx = point.X - _lastX;
-        var now = DateTime.UtcNow;
-        var dt = Math.Max((now - _lastMoveTime).TotalMilliseconds, 1);
-        var delta = dx / OrbitRadius;
-
-        _rotation += delta;
-        _velocity = 0.7 * _velocity + 0.3 * (delta / dt * 16);
+        _state = SpinState.Dragging;
+        Cursor = Grab;
+        long now = Environment.TickCount64;
+        double delta = (point.X - _lastX) / OrbitWidth;
+        _rotation = Math.IEEERemainder(_rotation + delta, FullTurn);
+        _velocity = Math.Clamp(0.65 * _velocity + 0.35 * delta * 16 / Math.Max(now - _lastMove, 1), -0.24, 0.24);
         _lastX = point.X;
-        _lastMoveTime = now;
-        if (Math.Abs(point.X - _pressX) > 4) _dragMoved = true;
-
+        _lastMove = now;
         InvalidateVisual();
         e.Handled = true;
     }
@@ -390,58 +438,61 @@ public sealed class LanguageGlobe : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
-        if (_state != SpinState.Drag) return;
+        if (e.Pointer != _pointer || e.InitialPressMouseButton != MouseButton.Left) return;
 
+        bool dragged = _state == SpinState.Dragging;
+        _pointer = null;
+        _state = SpinState.Idle;
+        Cursor = Hand;
         e.Pointer.Capture(null);
         e.Handled = true;
-
-        if (!_dragMoved)
+        if (dragged)
         {
-            if (_pressedFlag >= 0)
+            if (Environment.TickCount64 - _lastMove <= 90 && Math.Abs(_velocity) >= 0.006)
             {
-                if (_pressedFlag == FrontIndex)
-                {
-                    _state = SpinState.Idle;
-                    LanguageSelected?.Invoke(_options[_pressedFlag].Code);
-                }
-                else
-                {
-                    SnapTo(_pressedFlag);
-                }
+                _state = SpinState.Inertia;
+                _timer.Start();
             }
             else
             {
-                var center = new Point(Bounds.Width / 2, 64);
-                var d = e.GetPosition(this) - center;
-                if (d.X * d.X + d.Y * d.Y <= GlobeRadius * GlobeRadius)
-                {
-                    // 点地球本体：随手一拨，方向随机
-                    _velocity = (_random.NextDouble() < 0.5 ? -1 : 1) * (0.10 + _random.NextDouble() * 0.06);
-                    _state = SpinState.Inertia;
-                    _timer.Start();
-                }
-                else
-                {
-                    _state = SpinState.Idle;
-                }
+                SnapToNearest();
             }
             return;
         }
 
-        if (Math.Abs(_velocity) < 0.006)
+        Point point = e.GetPosition(this);
+        if (!new Rect(Bounds.Size).Contains(point) || Math.Abs(point.Y - _pressPoint.Y) > 8)
         {
             SnapToNearest();
+            return;
         }
+        if (_pressedFlag >= 0 && _pressedFlag == HitFlag(point))
+            SnapTo(_pressedFlag);
+        else if (point.Y is >= 65 and <= 94 && point.X < 24)
+            Step(-1);
+        else if (point.Y is >= 65 and <= 94 && point.X > Bounds.Width - 24)
+            Step(1);
+        else if (point.Y >= 128)
+            SnapToNearest();
+        else if (Math.Pow(point.X - Center.X, 2) + Math.Pow(point.Y - Center.Y, 2) <= Radius * Radius)
+            Step(1);
         else
-        {
-            _state = SpinState.Inertia;
-            _timer.Start();
-        }
+            SnapToNearest();
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        if (e.Pointer != _pointer) return;
+        _pointer = null;
+        Cursor = Hand;
+        SnapToNearest();
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
+        if (!IsFocused || _pointer is not null || e.Delta.Y == 0) return;
         Step(e.Delta.Y > 0 ? -1 : 1);
         e.Handled = true;
     }
@@ -449,77 +500,80 @@ public sealed class LanguageGlobe : Control
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (_pointer is not null) return;
         switch (e.Key)
         {
-            case Key.Left:
-                Step(1);
-                e.Handled = true;
-                break;
-            case Key.Right:
-                Step(-1);
-                e.Handled = true;
-                break;
+            case Key.Left: Step(-1); break;
+            case Key.Right: Step(1); break;
             case Key.Enter:
             case Key.Space:
-                LanguageSelected?.Invoke(_options[FrontIndex].Code);
-                e.Handled = true;
+                SnapToNearest();
                 break;
+            default: return;
         }
+        e.Handled = true;
+    }
+
+    private void CancelInteraction()
+    {
+        IPointer? pointer = _pointer;
+        _pointer = null;
+        _timer.Stop();
+        _state = SpinState.Idle;
+        Cursor = Hand;
+        if (pointer?.Captured == this) pointer.Capture(null);
     }
 
     private void Step(int direction)
     {
-        _snapTarget = (Math.Round(_rotation / _step) + direction) * _step;
-        _state = SpinState.Snap;
-        _timer.Start();
+        double origin = _state == SpinState.Snap ? _snapTarget : _rotation;
+        StartSnap((Math.Round(origin / _step) - direction) * _step);
     }
 
     private void SnapTo(int index)
     {
-        var target = -index * _step;
-        var diff = (target - _rotation) % (Math.PI * 2);
-        if (diff > Math.PI) diff -= Math.PI * 2;
-        if (diff < -Math.PI) diff += Math.PI * 2;
-        _snapTarget = _rotation + diff;
+        double distance = Math.IEEERemainder(-index * _step - _rotation, FullTurn);
+        StartSnap(_rotation + distance);
+    }
+
+    private void SnapToNearest() => StartSnap(Math.Round(_rotation / _step) * _step);
+
+    private void StartSnap(double target)
+    {
+        _snapTarget = target;
+        if (Math.Abs(_snapTarget - _rotation) < 0.003)
+        {
+            CompleteSnap();
+            return;
+        }
         _state = SpinState.Snap;
         _timer.Start();
     }
 
-    private void SnapToNearest()
+    private void CompleteSnap()
     {
-        _snapTarget = Math.Round(_rotation / _step) * _step;
-        _state = SpinState.Snap;
-        _timer.Start();
+        _rotation = Math.IEEERemainder(_snapTarget, FullTurn);
+        _state = SpinState.Idle;
+        _timer.Stop();
+        UpdateAutomationName();
+        InvalidateVisual();
+        LanguageSelected?.Invoke(_options[FrontIndex].Code);
     }
 
     private void Tick()
     {
-        switch (_state)
+        if (_state == SpinState.Inertia)
         {
-            case SpinState.Inertia:
-                _rotation += _velocity;
-                _velocity *= 0.94;
-                if (Math.Abs(_velocity) < 0.006) SnapToNearest();
-                break;
-            case SpinState.Snap:
-                var diff = _snapTarget - _rotation;
-                if (Math.Abs(diff) < 0.003)
-                {
-                    _rotation = _snapTarget;
-                    _state = SpinState.Idle;
-                    _timer.Stop();
-                    LanguageSelected?.Invoke(_options[FrontIndex].Code);
-                }
-                else
-                {
-                    _rotation += diff * 0.22;
-                }
-                break;
-            default:
-                _timer.Stop();
-                break;
+            _rotation = Math.IEEERemainder(_rotation + _velocity, FullTurn);
+            _velocity *= 0.88;
+            if (Math.Abs(_velocity) < 0.006) SnapToNearest();
         }
-
+        else if (_state == SpinState.Snap)
+        {
+            double difference = _snapTarget - _rotation;
+            if (Math.Abs(difference) < 0.003) CompleteSnap();
+            else _rotation += difference * 0.26;
+        }
         InvalidateVisual();
     }
 }
