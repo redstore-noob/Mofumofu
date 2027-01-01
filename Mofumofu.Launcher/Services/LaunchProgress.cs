@@ -281,6 +281,15 @@ public sealed class LaunchProgress
         {
             if (IsCurrentRun(runGeneration)) WriteLog(LaunchLogLevel.Info, "[launch] " + message);
         };
+        options.JavaInstallProgressCallback = value =>
+        {
+            if (!IsCurrentRun(runGeneration)) return;
+            AdvanceStage("java", 0);
+            string detail = value.TotalBytes > 0
+                ? $"{value.Phase} · {value.Percent:0}% · {value.CompletedBytes / 1048576d:0.0} / {value.TotalBytes / 1048576d:0.0} MiB"
+                : value.Phase;
+            ReportStage("java", value.TotalBytes > 0 ? value.Percent / 100 : 0, detail);
+        };
         options.GameOutputCallback = (line, isError) => HandleGameOutput(line, isError, runGeneration);
 
         WriteLog(LaunchLogLevel.Info, L.T("Launch.Log.Real.Start", "[launcher] 游戏目录：{0}", options.MinecraftDirectory));

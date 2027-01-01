@@ -426,7 +426,7 @@ public sealed class LaunchFlowOverlay : UserControl
         {
             Minimum = 0,
             Maximum = 100,
-            Height = 5,
+            Height = 9,
             IsIndeterminate = false,
             Foreground = accent,
             Background = ThemeTokens.Brush("NekoFieldSoftBrush"),
@@ -434,7 +434,8 @@ public sealed class LaunchFlowOverlay : UserControl
         };
         _percentText = new TextBlock
         {
-            FontSize = 11.5,
+            FontSize = 13,
+            FontWeight = FontWeight.SemiBold,
             FontFamily = ThemeTokens.MonoFont,
             Foreground = text,
             VerticalAlignment = VerticalAlignment.Center,

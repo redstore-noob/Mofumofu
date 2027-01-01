@@ -300,8 +300,7 @@ public class GameLaunch
                 $"未检测到兼容的 Java（{JavaRuntimeLocator.DescribeRequirement(required, maximumMajorVersion)}），正在自动下载所需运行时…");
             try
             {
-                var progress = new Progress<JavaRuntimeInstallProgress>(value =>
-                    options.LogCallback?.Invoke("下载 Java：" + value.Phase));
+                var progress = new JavaInstallProgressReporter(options);
                 InstalledJavaRuntime? installed = await JavaDownload.InstallForMajorVersionAsync(
                     required, minecraftDirectory, progress, cancellationToken).ConfigureAwait(false);
                 if (installed?.JavaExecutablePath is { Length: > 0 } installedPath)
@@ -334,8 +333,7 @@ public class GameLaunch
             {
                 options.LogCallback?.Invoke(
                     $"正在尝试从 Zulu / Temurin 获取兼容的 Java {required} 运行时…");
-                var vendorProgress = new Progress<VendorJavaProgress>(value =>
-                    options.LogCallback?.Invoke("下载 Java：" + value.Phase));
+                var vendorProgress = new VendorInstallProgressReporter(options);
                 VendorJavaRuntime? vendorRuntime = await VendorJavaInstaller
                     .TryInstallWithVendorFallbackAsync(required, minecraftDirectory, vendorProgress, cancellationToken)
                     .ConfigureAwait(false);
@@ -764,6 +762,32 @@ public class GameLaunch
     {
         public void Report(string value) => callback?.Invoke(value);
     }
+
+    private sealed class JavaInstallProgressReporter(MinecraftLaunchOptions options) : IProgress<JavaRuntimeInstallProgress>
+    {
+        private readonly HashSet<string> _phases = new(StringComparer.Ordinal);
+        public void Report(JavaRuntimeInstallProgress value)
+        {
+            if (_phases.Add(value.Phase)) options.LogCallback?.Invoke("下载 Java：" + value.Phase);
+            options.JavaInstallProgressCallback?.Invoke(value);
+        }
+    }
+
+    private sealed class VendorInstallProgressReporter(MinecraftLaunchOptions options) : IProgress<VendorJavaProgress>
+    {
+        private readonly HashSet<string> _phases = new(StringComparer.Ordinal);
+        public void Report(VendorJavaProgress value)
+        {
+            if (_phases.Add(value.Phase)) options.LogCallback?.Invoke("下载 Java：" + value.Phase);
+            options.JavaInstallProgressCallback?.Invoke(new JavaRuntimeInstallProgress
+            {
+                Phase = value.Phase,
+                CompletedBytes = value.CompletedBytes,
+                TotalBytes = value.TotalBytes,
+                BytesPerSecond = (long)value.BytesPerSecond,
+            });
+        }
+    }
 }
 
 /// <summary>
@@ -1026,6 +1050,8 @@ public sealed class MinecraftLaunchOptions
     public bool AllowUnsafeVersionJvmArguments { get; set; }
 
     public Action<string>? LogCallback { get; set; }
+
+    public Action<JavaRuntimeInstallProgress>? JavaInstallProgressCallback { get; set; }
 
     public Action<string, bool>? GameOutputCallback { get; set; }
 
@@ -2152,7 +2178,7 @@ public sealed class MinecraftArgumentBuilder
 public sealed class JavaRuntimeLocator
 {
     private static readonly Regex JavaVersionPattern =
-        new("version\\s+\"(\\d+)(?:\\.(\\d+))?", RegexOptions.Compiled);
+        new("version\\s+\"?(\\d+)(?:\\.(\\d+))?", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     public async Task<string> FindJavaExecutableAsync(
         string configuredPath,
@@ -2274,19 +2300,7 @@ public sealed class JavaRuntimeLocator
             Task<string> stderr = process.StandardError.ReadToEndAsync(timeout.Token);
             await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
             string output = await stdout.ConfigureAwait(false) + await stderr.ConfigureAwait(false);
-            Match match = JavaVersionPattern.Match(output);
-            if (!match.Success || !int.TryParse(match.Groups[1].Value, out int major))
-            {
-                return null;
-            }
-
-            // 旧式版本号（如 1.8.0_202）的主版本是次版本号 8
-            if (major == 1 && int.TryParse(match.Groups[2].Value, out int minor))
-            {
-                return minor;
-            }
-
-            return major;
+            return ParseJavaMajorVersion(output);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -2308,6 +2322,13 @@ public sealed class JavaRuntimeLocator
         {
             process?.Dispose();
         }
+    }
+
+    internal static int? ParseJavaMajorVersion(string output)
+    {
+        Match match = JavaVersionPattern.Match(output);
+        if (!match.Success || !int.TryParse(match.Groups[1].Value, out int major)) return null;
+        return major == 1 && int.TryParse(match.Groups[2].Value, out int minor) ? minor : major;
     }
 
     private static void KillProbeProcess(Process? process)

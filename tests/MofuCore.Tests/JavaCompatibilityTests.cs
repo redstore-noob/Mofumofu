@@ -8,6 +8,15 @@ namespace MofuCore.Tests;
 public sealed class JavaCompatibilityTests
 {
     [Theory]
+    [InlineData("openjdk version \"21.0.2\"", 21)]
+    [InlineData("openjdk version 25.0.1", 25)]
+    [InlineData("JAVA VERSION \"1.8.0_442\"", 8)]
+    public void Launcher_recognizes_the_same_java_version_formats_as_settings(string output, int expected)
+    {
+        Assert.Equal(expected, JavaRuntimeLocator.ParseJavaMajorVersion(output));
+    }
+
+    [Theory]
     [InlineData("1.7.10", 8)]
     [InlineData("1.12.2", 8)]
     [InlineData("1.16.5", 8)]
