@@ -35,6 +35,7 @@ internal sealed class StarMapEdgeLayout
     public Point Control2 { get; init; }
     public Point End { get; init; }
     public Geometry Geometry { get; init; } = null!;
+    public Rect Bounds { get; init; }
     public bool IsRootEdge { get; init; }
 }
 
@@ -81,21 +82,20 @@ public sealed class StarMapView : Control
     internal const double MaxZoom = 2.0;
     private const double MinFitZoom = 0.72;
 
-    private const double LaneWidth = LanePadX * 2 + ColumnsPerRow * NodeWidth + (ColumnsPerRow - 1) * NodeGapX;
-    internal const double WorldWidth = Pad + RootWidth + RootGap + LaneWidth + Pad;
-
     // 两套完整配色：深色保持原来的「夜空」画布，浅色是明亮的「日轨」画布；跟随应用主题实时切换。
+    private static readonly StarPoint[] Stars = CreateStars();
     private static readonly StarMapPalette DarkPalette = StarMapPalette.CreateDark();
     private static readonly StarMapPalette LightPalette = StarMapPalette.CreateLight();
-
-    private static readonly StarPoint[] Stars = CreateStars();
     private static readonly Cursor HandCursor = new(StandardCursorType.Hand);
     private static readonly Cursor ArrowCursor = new(StandardCursorType.Arrow);
+    private static readonly Cursor PanCursor = new(StandardCursorType.SizeAll);
 
     private StarMapGraph? _graph;
     private readonly List<StarMapNodeLayout> _nodes = new();
     private readonly List<StarMapEdgeLayout> _edges = new();
     private readonly List<StarMapLaneBand> _laneBands = new();
+    private readonly Dictionary<(string Value, double Size, FontWeight Weight, Color Color, double Width), FormattedText> _labels = new();
+    private string? _labelCulture;
     private readonly Dictionary<string, Bitmap> _icons = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _iconRequests = new(StringComparer.OrdinalIgnoreCase);
     private int _iconGeneration;
@@ -104,6 +104,7 @@ public sealed class StarMapView : Control
     private double _viewHeight;
     private double _layoutWidth;
     private double _layoutHeight;
+    private string? _layoutLanguage;
     private StarMapGraph? _layoutGraph;
     private bool _layoutValid;
     private Rect _world;
@@ -116,8 +117,9 @@ public sealed class StarMapView : Control
 
     private string? _hoverKey;
     private Point? _pressPoint;
+    private IPointer? _panPointer;
     private bool _dragging;
-    private bool _pressedOnNode;
+    private string? _pressedKey;
 
     public StarMapView()
     {
@@ -137,8 +139,9 @@ public sealed class StarMapView : Control
             _graph = value;
             _icons.Clear();
             _iconRequests.Clear();
+            _labels.Clear();
             _iconGeneration++;
-            _hoverKey = null;
+            ClearPointerInteraction();
             _userAdjusted = false;
             _layoutValid = false;
             _layoutGraph = null;
@@ -199,7 +202,7 @@ public sealed class StarMapView : Control
         Size arranged = base.ArrangeOverride(finalSize);
         _viewWidth = finalSize.Width;
         _viewHeight = finalSize.Height;
-        BuildLayout(finalSize.Width, finalSize.Height);
+        EnsureLayout();
         NotifyZoomIfChanged();
         return arranged;
     }
@@ -219,6 +222,7 @@ public sealed class StarMapView : Control
         double height = ViewHeight;
         if (width <= 1 || height <= 1) return;
         if (_layoutValid && ReferenceEquals(_layoutGraph, _graph) &&
+            _layoutLanguage == L.CurrentLanguage &&
             Math.Abs(_layoutWidth - width) < 0.5 && Math.Abs(_layoutHeight - height) < 0.5)
         {
             return;
@@ -233,6 +237,7 @@ public sealed class StarMapView : Control
         _layoutWidth = viewWidth;
         _layoutHeight = viewHeight;
         _layoutGraph = _graph;
+        _layoutLanguage = L.CurrentLanguage;
         _layoutValid = true;
         _nodes.Clear();
         _edges.Clear();
@@ -242,30 +247,35 @@ public sealed class StarMapView : Control
         if (graph?.Root is null)
         {
             _world = new Rect(0, 0, Math.Max(viewWidth, 320), Math.Max(viewHeight, 180));
+            _zoom = 1;
+            _panX = 0;
+            _panY = 0;
             return;
         }
 
         double laneX = Pad + RootWidth + RootGap;
         double y = Pad;
-        var lanes = new List<(StarMapLaneKind Kind, double Top, double Height, List<StarMapNode> Nodes)>();
-        foreach (StarMapLaneKind kind in Enum.GetValues<StarMapLaneKind>())
+        var lanes = Enum.GetValues<StarMapLaneKind>()
+            .Select(kind => (Kind: kind, Nodes: graph.NodesInLane(kind).ToList()))
+            .Where(lane => lane.Nodes.Count > 0)
+            .ToList();
+        int columns = Math.Min(ColumnsPerRow, lanes.Count == 0 ? 0 : lanes.Max(lane => lane.Nodes.Count));
+        double laneWidth = LanePadX * 2 + columns * NodeWidth + Math.Max(0, columns - 1) * NodeGapX;
+        foreach (var (kind, laneNodes) in lanes)
         {
-            List<StarMapNode> laneNodes = graph.NodesInLane(kind).ToList();
-            if (laneNodes.Count == 0) continue;
-            int rows = (laneNodes.Count + ColumnsPerRow - 1) / ColumnsPerRow;
+            int rows = (laneNodes.Count + columns - 1) / columns;
             double laneHeight = LaneHeader + rows * NodeHeight + Math.Max(0, rows - 1) * NodeGapY + LanePadBottom;
-            lanes.Add((kind, y, laneHeight, laneNodes));
             _laneBands.Add(new StarMapLaneBand
             {
                 Kind = kind,
-                Bounds = new Rect(laneX, y, LaneWidth, laneHeight),
+                Bounds = new Rect(laneX, y, laneWidth, laneHeight),
                 Count = laneNodes.Count,
                 Label = LaneLabel(kind),
             });
             for (int i = 0; i < laneNodes.Count; i++)
             {
-                int column = i % ColumnsPerRow;
-                int row = i / ColumnsPerRow;
+                int column = i % columns;
+                int row = i / columns;
                 double nx = laneX + LanePadX + column * (NodeWidth + NodeGapX);
                 double ny = y + LaneHeader + row * (NodeHeight + NodeGapY);
                 _nodes.Add(new StarMapNodeLayout
@@ -280,7 +290,8 @@ public sealed class StarMapView : Control
 
         double lanesBottom = lanes.Count > 0 ? y - LaneGap : Pad;
         double worldHeight = Math.Max(lanesBottom + Pad, RootHeight + Pad * 2);
-        _world = new Rect(0, 0, WorldWidth, worldHeight);
+        double worldWidth = lanes.Count == 0 ? RootWidth + Pad * 2 : laneX + laneWidth + Pad;
+        _world = new Rect(0, 0, worldWidth, worldHeight);
 
         double rootY = (worldHeight - RootHeight) / 2;
         var rootLayout = new StarMapNodeLayout
@@ -373,6 +384,7 @@ public sealed class StarMapView : Control
                 Control2 = c2,
                 End = end,
                 Geometry = geometry,
+                Bounds = geometry.Bounds.Inflate(6),
                 IsRootEdge = from.IsRoot,
             });
         }
@@ -507,7 +519,7 @@ public sealed class StarMapView : Control
 
     private void ApplyFit(double viewWidth, double viewHeight)
     {
-        if (_world.Width <= 0 || _world.Height <= 0) return;
+        if (_graph?.Root is null || _world.Width <= 0 || _world.Height <= 0) return;
         double fitWidth = (viewWidth - 12) / _world.Width;
         double fitHeight = (viewHeight - 12) / _world.Height;
         double fit = Math.Clamp(Math.Min(1.0, Math.Min(fitWidth, fitHeight)), MinFitZoom, 1.0);
@@ -537,11 +549,9 @@ public sealed class StarMapView : Control
     {
         _userAdjusted = false;
         _hoverKey = null;
-        if (ViewWidth > 1 && ViewHeight > 1)
-        {
-            _layoutValid = false;
-            BuildLayout(ViewWidth, ViewHeight);
-        }
+        Cursor = ArrowCursor;
+        EnsureLayout();
+        ApplyFit(ViewWidth, ViewHeight);
         NotifyZoomIfChanged();
         InvalidateVisual();
     }
@@ -550,7 +560,7 @@ public sealed class StarMapView : Control
     {
         double viewWidth = ViewWidth;
         double viewHeight = ViewHeight;
-        if (viewWidth <= 1 || viewHeight <= 1 || _world.Width <= 0) return;
+        if (_graph?.Root is null || viewWidth <= 1 || viewHeight <= 1 || _world.Width <= 0) return;
         target = Math.Clamp(target, MinZoom, MaxZoom);
         if (Math.Abs(target - _zoom) < 0.0001) return;
         Point pivot = anchor ?? new Point(viewWidth / 2, viewHeight / 2);
@@ -592,12 +602,11 @@ public sealed class StarMapView : Control
 
     internal void HoverAt(Point point)
     {
-        EnsureLayout();
         StarMapNode? node = HitTestNode(point);
-        string? key = node is { CanOpen: true } ? node.KeyOrDefault : null;
+        string? key = node?.KeyOrDefault;
+        Cursor = node is { CanOpen: true } ? HandCursor : ArrowCursor;
         if (string.Equals(key, _hoverKey, StringComparison.OrdinalIgnoreCase)) return;
         _hoverKey = key;
-        Cursor = key is not null ? HandCursor : ArrowCursor;
         InvalidateVisual();
     }
 
@@ -605,12 +614,13 @@ public sealed class StarMapView : Control
     {
         base.OnPointerPressed(e);
         PointerPoint point = e.GetCurrentPoint(this);
-        if (!point.Properties.IsLeftButtonPressed) return;
+        if (_panPointer is not null || !point.Properties.IsLeftButtonPressed || _graph?.Root is null) return;
         Point position = point.Position;
         StarMapNode? node = HitTestNode(position);
         _pressPoint = position;
+        _panPointer = e.Pointer;
         _dragging = false;
-        _pressedOnNode = node is { CanOpen: true };
+        _pressedKey = node is { CanOpen: true } ? node.KeyOrDefault : null;
         e.Pointer.Capture(this);
         e.Handled = true;
     }
@@ -619,8 +629,9 @@ public sealed class StarMapView : Control
     {
         base.OnPointerMoved(e);
         Point position = e.GetPosition(this);
-        if (_pressPoint is Point start)
+        if (_panPointer is not null)
         {
+            if (e.Pointer != _panPointer || _pressPoint is not Point start) return;
             double dx = position.X - start.X;
             double dy = position.Y - start.Y;
             if (!_dragging && Math.Abs(dx) + Math.Abs(dy) > 4) _dragging = true;
@@ -631,8 +642,10 @@ public sealed class StarMapView : Control
                 _userAdjusted = true;
                 ClampPan(ViewWidth, ViewHeight);
                 _pressPoint = position;
-                Cursor = ArrowCursor;
+                _hoverKey = null;
+                Cursor = PanCursor;
                 InvalidateVisual();
+                e.Handled = true;
             }
             return;
         }
@@ -642,17 +655,18 @@ public sealed class StarMapView : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
-        if (_pressPoint is null) return;
+        if (e.Pointer != _panPointer || e.InitialPressMouseButton != MouseButton.Left) return;
         Point position = e.GetPosition(this);
         bool wasDrag = _dragging;
-        bool wasOnNode = _pressedOnNode;
-        _pressPoint = null;
-        _dragging = false;
-        _pressedOnNode = false;
-        e.Pointer.Capture(null);
-        if (!wasDrag && wasOnNode && e.InitialPressMouseButton == MouseButton.Left)
+        string? pressedKey = _pressedKey;
+        ClearPointerInteraction();
+        e.Handled = true;
+        if (!new Rect(Bounds.Size).Contains(position)) return;
+        if (!wasDrag && pressedKey is not null &&
+            HitTestNode(position) is { CanOpen: true } node &&
+            string.Equals(pressedKey, node.KeyOrDefault, StringComparison.OrdinalIgnoreCase))
         {
-            ActivateAt(position);
+            NodeActivated?.Invoke(this, node);
         }
         HoverAt(position);
     }
@@ -660,16 +674,17 @@ public sealed class StarMapView : Control
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
-        if (Math.Abs(e.Delta.Y) < 0.0001) return;
-        double factor = e.Delta.Y > 0 ? 1.12 : 1 / 1.12;
+        if (_graph?.Root is null || _panPointer is not null || Math.Abs(e.Delta.Y) < 0.0001) return;
+        double factor = Math.Pow(1.12, e.Delta.Y);
         SetZoomCore(_zoom * factor, e.GetPosition(this));
+        HoverAt(e.GetPosition(this));
         e.Handled = true;
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
-        if (_pressPoint is not null) return;
+        if (_panPointer is not null) return;
         if (_hoverKey is null) return;
         _hoverKey = null;
         Cursor = ArrowCursor;
@@ -679,9 +694,20 @@ public sealed class StarMapView : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        if (e.Pointer == _panPointer) ClearPointerInteraction();
+    }
+
+    private void ClearPointerInteraction()
+    {
+        IPointer? pointer = _panPointer;
+        _panPointer = null;
         _pressPoint = null;
         _dragging = false;
-        _pressedOnNode = false;
+        _pressedKey = null;
+        _hoverKey = null;
+        Cursor = ArrowCursor;
+        if (pointer?.Captured == this) pointer.Capture(null);
+        InvalidateVisual();
     }
 
     private void LoadIcons(StarMapGraph? graph)
@@ -724,15 +750,23 @@ public sealed class StarMapView : Control
         if (width <= 1 || height <= 1) return;
         EnsureLayout();
         var full = new Rect(0, 0, width, height);
+        var visible = new Rect(ToWorld(full.TopLeft), ToWorld(full.BottomRight)).Inflate(8);
         StarMapPalette palette = UsesLightPalette ? LightPalette : DarkPalette;
+        if (_labelCulture != CultureInfo.CurrentUICulture.Name)
+        {
+            _labelCulture = CultureInfo.CurrentUICulture.Name;
+            _labels.Clear();
+        }
         using (context.PushClip(new RoundedRect(full, SurfaceRadius, SurfaceRadius)))
         {
             DrawBackdrop(context, full, palette);
             using (context.PushTransform(Matrix.CreateScale(_zoom, _zoom) * Matrix.CreateTranslation(_panX, _panY)))
             {
-                foreach (StarMapLaneBand band in _laneBands) DrawLaneBand(context, band, palette);
-                DrawEdges(context, palette);
-                foreach (StarMapNodeLayout node in _nodes) DrawNode(context, node, palette);
+                foreach (StarMapLaneBand band in _laneBands)
+                    if (band.Bounds.Intersects(visible)) DrawLaneBand(context, band, palette);
+                DrawEdges(context, palette, visible);
+                foreach (StarMapNodeLayout node in _nodes)
+                    if (node.Bounds.Intersects(visible)) DrawNode(context, node, palette);
             }
         }
         context.DrawRectangle(null, palette.SurfaceBorderPen, full.Deflate(0.5), SurfaceRadius, SurfaceRadius);
@@ -743,25 +777,15 @@ public sealed class StarMapView : Control
         context.DrawRectangle(palette.BackdropBrush, null, full);
         context.DrawEllipse(palette.BlueGlow, null, new Point(full.Width * 0.16, full.Height * 0.34), full.Width * 0.46, full.Height * 0.62);
         context.DrawEllipse(palette.VioletGlow, null, new Point(full.Width * 0.86, full.Height * 0.78), full.Width * 0.42, full.Height * 0.55);
-        Color starColor = palette.StarColor;
-        foreach (StarPoint star in Stars)
+        foreach (var (star, brush) in palette.StarBrushes)
         {
             double x = star.X * full.Width;
             double y = star.Y * full.Height;
-            // 浅色下星点变成低透明度的蓝紫色微光，避免白点在亮底上消失或显得脏。
-            byte alpha = (byte)Math.Clamp(Math.Round(star.Alpha * palette.StarOpacity), 0, 255);
-            context.DrawEllipse(new SolidColorBrush(Color.FromArgb(alpha, starColor.R, starColor.G, starColor.B)), null,
-                new Point(x, y), star.Size, star.Size);
-        }
-        // 极淡的纵向网格线，给画布一点空间感。
-        var gridPen = new Pen(new SolidColorBrush(palette.GridColor), 1);
-        for (double x = 64; x < full.Width; x += 64)
-        {
-            context.DrawLine(gridPen, new Point(x, 0), new Point(x, full.Height));
+            context.DrawEllipse(brush, null, new Point(x, y), star.Size, star.Size);
         }
     }
 
-    private static void DrawLaneBand(DrawingContext context, StarMapLaneBand band, StarMapPalette palette)
+    private void DrawLaneBand(DrawingContext context, StarMapLaneBand band, StarMapPalette palette)
     {
         Color accent = palette.Accent(band.Kind);
         var fill = new SolidColorBrush(Color.FromArgb(palette.BandFillAlpha, accent.R, accent.G, accent.B));
@@ -787,37 +811,30 @@ public sealed class StarMapView : Control
         }
     }
 
-    private string? RootHoverKey => _graph?.Root?.KeyOrDefault;
-
-    private void DrawEdges(DrawingContext context, StarMapPalette palette)
+    private void DrawEdges(DrawingContext context, StarMapPalette palette, Rect visible)
     {
         string? hover = _hoverKey;
         foreach (StarMapEdgeLayout edge in _edges)
         {
-            if (hover is not null && (string.Equals(edge.ToKey, hover, StringComparison.OrdinalIgnoreCase) ||
-                                      string.Equals(edge.FromKey, hover, StringComparison.OrdinalIgnoreCase)))
-            {
-                continue;
-            }
-            Color accent = palette.Accent(edge.Kind);
-            var pen = new Pen(new SolidColorBrush(Color.FromArgb(palette.EdgeAlpha, accent.R, accent.G, accent.B)), 1.5, lineCap: PenLineCap.Round);
-            context.DrawGeometry(null, pen, edge.Geometry);
+            if (!edge.Bounds.Intersects(visible) || IsRelated(edge, hover)) continue;
+            var paints = palette.EdgePaints[edge.Kind];
+            context.DrawGeometry(null, hover is null ? paints.Line : paints.Dimmed, edge.Geometry);
         }
 
-        // 高亮悬停节点相关的连线：加粗、加亮，并给终点画一个小圆点。
+        if (hover is null) return;
         foreach (StarMapEdgeLayout edge in _edges)
         {
-            if (hover is null) continue;
-            if (!string.Equals(edge.ToKey, hover, StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(edge.FromKey, hover, StringComparison.OrdinalIgnoreCase)) continue;
-            Color accent = palette.Accent(edge.Kind);
-            var glowPen = new Pen(new SolidColorBrush(Color.FromArgb(palette.EdgeHoverGlowAlpha, accent.R, accent.G, accent.B)), 5.5, lineCap: PenLineCap.Round);
-            var pen = new Pen(new SolidColorBrush(Color.FromArgb(palette.EdgeHoverAlpha, accent.R, accent.G, accent.B)), 1.9, lineCap: PenLineCap.Round);
-            context.DrawGeometry(null, glowPen, edge.Geometry);
-            context.DrawGeometry(null, pen, edge.Geometry);
-            context.DrawEllipse(new SolidColorBrush(accent), null, edge.End, 3.2, 3.2);
+            if (!edge.Bounds.Intersects(visible) || !IsRelated(edge, hover)) continue;
+            var paints = palette.EdgePaints[edge.Kind];
+            context.DrawGeometry(null, paints.Halo, edge.Geometry);
+            context.DrawGeometry(null, paints.Highlight, edge.Geometry);
+            context.DrawEllipse(paints.Port, null, edge.End, 3.2, 3.2);
         }
     }
+
+    private static bool IsRelated(StarMapEdgeLayout edge, string? key) => key is not null &&
+        (string.Equals(edge.ToKey, key, StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(edge.FromKey, key, StringComparison.OrdinalIgnoreCase));
 
     private void DrawNode(DrawingContext context, StarMapNodeLayout layout, StarMapPalette palette)
     {
@@ -919,7 +936,7 @@ public sealed class StarMapView : Control
         string trimmed = (title ?? string.Empty).Trim();
         if (trimmed.Length == 0) return "?";
         // 中文取第一个字；拉丁字母取大写首字母。
-        return trimmed[..1].ToUpperInvariant();
+        return StringInfo.GetNextTextElement(trimmed).ToUpperInvariant();
     }
 
     private static Color Mix(Color a, Color b, double amount)
@@ -932,25 +949,22 @@ public sealed class StarMapView : Control
             (byte)Math.Round(a.B + (b.B - a.B) * amount));
     }
 
-    private static FormattedText MakeText(string text, double fontSize, FontWeight weight, Color color, double maxWidth)
+    private FormattedText MakeText(string text, double fontSize, FontWeight weight, Color color, double maxWidth)
     {
         string value = text ?? string.Empty;
+        var key = (value, fontSize, weight, color, maxWidth);
+        if (_labels.TryGetValue(key, out FormattedText? cached)) return cached;
         var typeface = new Typeface(FontFamily.Default, FontStyle.Normal, weight);
-        var brush = new SolidColorBrush(color);
-        FormattedText Create(string content) => new(content, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, fontSize, brush);
-        FormattedText formatted = Create(value);
-        if (maxWidth <= 0 || formatted.Width <= maxWidth || value.Length == 0) return formatted;
-        // 按实际字宽二分截断，保证中英文混排都能贴着右边界收成省略号。
-        int low = 0;
-        int high = value.Length;
-        while (low < high)
+        var formatted = new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            typeface, fontSize, new SolidColorBrush(color));
+        if (maxWidth > 0)
         {
-            int mid = (low + high + 1) / 2;
-            FormattedText candidate = Create(value[..mid].TrimEnd() + "…");
-            if (candidate.Width <= maxWidth) low = mid;
-            else high = mid - 1;
+            formatted.MaxTextWidth = maxWidth;
+            formatted.MaxLineCount = 1;
+            formatted.Trimming = TextTrimming.CharacterEllipsis;
         }
-        return Create(value[..Math.Max(0, low)].TrimEnd() + "…");
+        _labels.Add(key, formatted);
+        return formatted;
     }
 
     private static StarPoint[] CreateStars()
@@ -982,7 +996,6 @@ public sealed class StarMapView : Control
         public Color SurfaceBorderColor { get; init; }
         public Color StarColor { get; init; }
         public double StarOpacity { get; init; }
-        public Color GridColor { get; init; }
         public Color RequiredAccent { get; init; }
         public Color OptionalAccent { get; init; }
         public Color IncompatibleAccent { get; init; }
@@ -1011,6 +1024,26 @@ public sealed class StarMapView : Control
         public byte RootHighlightAlpha { get; init; }
         public byte RootBadgeBackdropAlpha { get; init; }
         public byte IconBorderAlpha { get; init; }
+        public (StarPoint Star, IBrush Brush)[] StarBrushes { get; private set; } = [];
+        public Dictionary<StarMapLaneKind, (Pen Line, Pen Dimmed, Pen Halo, Pen Highlight, IBrush Port)> EdgePaints { get; } = new();
+
+        private void PreparePaints()
+        {
+            StarBrushes = Stars.Select(star =>
+            {
+                byte alpha = (byte)Math.Clamp(Math.Round(star.Alpha * StarOpacity), 0, 255);
+                return (star, (IBrush)new SolidColorBrush(Color.FromArgb(alpha, StarColor.R, StarColor.G, StarColor.B)));
+            }).ToArray();
+            foreach (StarMapLaneKind kind in Enum.GetValues<StarMapLaneKind>())
+            {
+                Color accent = Accent(kind);
+                EdgePaints.Add(kind, (Line(EdgeAlpha, 1.5), Line((byte)(EdgeAlpha / 3), 1.2),
+                    Line(EdgeHoverGlowAlpha, 5), Line(EdgeHoverAlpha, 2), new SolidColorBrush(accent)));
+
+                Pen Line(byte alpha, double width) =>
+                    new(new SolidColorBrush(Color.FromArgb(alpha, accent.R, accent.G, accent.B)), width, lineCap: PenLineCap.Round);
+            }
+        }
 
         public Color Accent(StarMapLaneKind kind) => kind switch
         {
@@ -1074,7 +1107,6 @@ public sealed class StarMapView : Control
                 SurfaceBorderColor = Color.Parse("#2B3D5E"),
                 StarColor = Color.Parse("#FFFFFF"),
                 StarOpacity = 1.0,
-                GridColor = Color.FromArgb(12, 255, 255, 255),
                 RequiredAccent = Color.Parse("#5B9DFF"),
                 OptionalAccent = Color.Parse("#F5B955"),
                 IncompatibleAccent = Color.Parse("#F87171"),
@@ -1115,6 +1147,7 @@ public sealed class StarMapView : Control
             palette.NodeHoverBrush = new SolidColorBrush(Color.Parse("#1D3050"));
             palette.SurfaceBorderPen = new Pen(new SolidColorBrush(palette.SurfaceBorderColor), 1);
             palette.RootBorderPen = new Pen(new SolidColorBrush(rootBorderColor), 1.3);
+            palette.PreparePaints();
             return palette;
         }
 
@@ -1132,7 +1165,6 @@ public sealed class StarMapView : Control
                 SurfaceBorderColor = Color.Parse("#C7D6EC"),
                 StarColor = Color.Parse("#6C8CD5"),
                 StarOpacity = 0.42,
-                GridColor = Color.FromArgb(18, 47, 95, 184),
                 RequiredAccent = Color.Parse("#2563EB"),
                 OptionalAccent = Color.Parse("#B45309"),
                 IncompatibleAccent = Color.Parse("#DC2626"),
@@ -1172,6 +1204,7 @@ public sealed class StarMapView : Control
             palette.NodeHoverBrush = new SolidColorBrush(Color.Parse("#F0F6FF"));
             palette.SurfaceBorderPen = new Pen(new SolidColorBrush(palette.SurfaceBorderColor), 1);
             palette.RootBorderPen = new Pen(new SolidColorBrush(palette.RootBorderColor), 1.3);
+            palette.PreparePaints();
             return palette;
         }
     }
