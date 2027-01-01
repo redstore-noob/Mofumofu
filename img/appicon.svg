@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">Mofumofu Launcher</title>
+  <defs>
+    <linearGradient id="ears" x2="0.25" y2="1">
+      <stop stop-color="#3B94FF"/>
+      <stop offset="1" stop-color="#216EF2"/>
+    </linearGradient>
+    <linearGradient id="cloud" x2="0" y2="1">
+      <stop stop-color="#92C8FF"/>
+      <stop offset="1" stop-color="#67A9FF"/>
+    </linearGradient>
+    <linearGradient id="top" x2="0.3" y2="1">
+      <stop stop-color="#99CDFF"/>
+      <stop offset="1" stop-color="#70AFFF"/>
+    </linearGradient>
+    <linearGradient id="left" x2="0.75" y2="1">
+      <stop stop-color="#409AFF"/>
+      <stop offset="1" stop-color="#2279F6"/>
+    </linearGradient>
+    <linearGradient id="right" x1="1" x2="0.25" y2="1">
+      <stop stop-color="#287FFC"/>
+      <stop offset="1" stop-color="#1556DA"/>
+    </linearGradient>
+    <path id="ear" d="M122 346 V163
+      C122 82 168 57 237 90
+      L362 150 Q423 179 364 211
+      L271 262 C230 285 218 306 218 352
+      V391 C218 441 181 449 148 405
+      Q122 370 122 346Z"/>
+    <path id="face" d="M258 392
+      Q258 343 301 367 L466 458
+      Q496 475 496 509 V702
+      Q496 752 452 728 L291 639
+      Q258 621 258 583Z"/>
+  </defs>
+
+  <path fill="#FFF" d="M300 0 H724
+    C942 0 1024 82 1024 300 V724
+    C1024 942 942 1024 724 1024 H300
+    C82 1024 0 942 0 724 V300
+    C0 82 82 0 300 0Z"/>
+
+  <g fill="url(#ears)">
+    <use xlink:href="#ear"/>
+    <use xlink:href="#ear" transform="translate(1024 0) scale(-1 1)"/>
+  </g>
+  <path fill="url(#cloud)" d="M212 542 V590
+    Q212 648 264 677 L461 786
+    Q512 814 563 786 L760 677
+    Q812 648 812 590 V542
+    C812 503 830 493 865 515
+    C916 547 948 606 948 674
+    C948 781 861 863 755 837
+    C721 829 715 832 694 858
+    C649 915 587 946 512 946
+    C437 946 375 915 330 858
+    C309 832 303 829 269 837
+    C163 863 76 781 76 674
+    C76 606 108 547 159 515
+    C194 493 212 503 212 542Z"/>
+
+  <path fill="url(#top)" d="M461 193
+    Q512 165 563 193 L710 274
+    Q769 306 710 338 L555 423
+    Q512 447 469 423 L314 338
+    Q255 306 314 274Z"/>
+  <use xlink:href="#face" fill="url(#left)"/>
+  <use xlink:href="#face" fill="url(#right)" transform="translate(1024 0) scale(-1 1)"/>
+</svg>
