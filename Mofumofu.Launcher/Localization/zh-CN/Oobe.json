@@ -48,6 +48,7 @@
   "Oobe.Account.AuthlibNoProfile": "该账号没有可用角色",
   "Oobe.Account.LoggedIn": "已登录：{0}",
   "Oobe.Account.WaitingBrowser": "请在浏览器完成 Microsoft 登录…",
+  "Oobe.Account.Authorized": "已授权，正在获取 Minecraft 档案…",
   "Oobe.Account.LoginCancelled": "已取消登录",
   "Oobe.Account.LoginFailed": "登录失败：{0}",
   "Oobe.Step.Welcome": "语言",

@@ -48,6 +48,7 @@
   "Oobe.Account.AuthlibNoProfile": "La konto ne havas profilon",
   "Oobe.Account.LoggedIn": "Ensalutis: {0}",
   "Oobe.Account.WaitingBrowser": "Kompletigu la Microsoft-ensaluton en la retumilo…",
+  "Oobe.Account.Authorized": "Rajtigita, akirante Minecraft-profilon…",
   "Oobe.Account.LoginCancelled": "Ensaluto nuligita",
   "Oobe.Account.LoginFailed": "Ensaluto malsukcesis: {0}",
   "Oobe.Step.Welcome": "Lingvo",

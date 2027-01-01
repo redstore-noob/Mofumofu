@@ -195,6 +195,14 @@ public sealed class AddAccountPanel : UserControl
         SetStatus(_microsoftStatus, L.T("Oobe.Account.WaitingBrowser", "请在浏览器完成 Microsoft 登录…"),
             "NekoMutedBrush");
 
+        // 授权码到手后登录窗必须停止「关窗即取消」的语义，否则用户在「登录已完成」页关窗会掐掉令牌交换。
+        var progress = new Progress<LoginStep>(step =>
+        {
+            if (step != LoginStep.Authorized) return;
+            // Progress 回调可能落在后台线程：状态文字与关窗都要回 UI 线程。
+            Dispatcher.UIThread.Post(() => OnMicrosoftAuthorized(cts));
+        });
+
         try
         {
             MicrosoftAccount account = await MinecraftTokenHandle.StartBrowserLoginAsync(
@@ -208,6 +216,7 @@ public sealed class AddAccountPanel : UserControl
                     OpenLoginPage(url, cts);
                     return Task.CompletedTask;
                 },
+                onStep: progress,
                 cancellationToken: cts.Token);
 
             string name = string.IsNullOrWhiteSpace(account.Username) ? "Minecraft" : account.Username.Trim();
@@ -253,6 +262,19 @@ public sealed class AddAccountPanel : UserControl
             MofuDialog.SetText(_microsoftButton, L.T("Oobe.Account.MicrosoftLogin", "登录 Microsoft"));
             SetBusy(false);
         }
+    }
+
+    /// <summary>
+    /// 授权码已到手：登录窗不再算「取消」并自动收起，剩余的令牌 / Xbox / Minecraft 交换继续跑完。
+    /// </summary>
+    private void OnMicrosoftAuthorized(CancellationTokenSource cts)
+    {
+        // 迟到的回调（登录已结束或已开新一轮）不能动当前这一轮的状态与窗口。
+        if (!ReferenceEquals(_loginCts, cts)) return;
+
+        SetStatus(_microsoftStatus, L.T("Oobe.Account.Authorized", "已授权，正在获取 Minecraft 档案…"),
+            "NekoMutedBrush");
+        _loginWindow?.MarkAuthorized();
     }
 
     private void OpenLoginPage(string url, CancellationTokenSource cts)

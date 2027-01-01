@@ -48,6 +48,7 @@
   "Oobe.Account.AuthlibNoProfile": "Dieses Konto hat kein Profil",
   "Oobe.Account.LoggedIn": "Angemeldet: {0}",
   "Oobe.Account.WaitingBrowser": "Microsoft-Anmeldung im Browser abschließen…",
+  "Oobe.Account.Authorized": "Autorisiert, Minecraft-Profil wird abgerufen…",
   "Oobe.Account.LoginCancelled": "Anmeldung abgebrochen",
   "Oobe.Account.LoginFailed": "Anmeldung fehlgeschlagen: {0}",
   "Oobe.Step.Welcome": "Sprache",

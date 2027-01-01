@@ -48,6 +48,7 @@
   "Oobe.Account.AuthlibNoProfile": "У аккаунта нет доступного профиля",
   "Oobe.Account.LoggedIn": "Вход выполнен: {0}",
   "Oobe.Account.WaitingBrowser": "Завершите вход Microsoft в браузере…",
+  "Oobe.Account.Authorized": "Доступ получен, загружается профиль Minecraft…",
   "Oobe.Account.LoginCancelled": "Вход отменён",
   "Oobe.Account.LoginFailed": "Ошибка входа: {0}",
   "Oobe.Step.Welcome": "Язык",

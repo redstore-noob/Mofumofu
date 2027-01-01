@@ -48,6 +48,7 @@
   "Oobe.Account.AuthlibNoProfile": "このアカウントにはプロファイルがありません",
   "Oobe.Account.LoggedIn": "ログイン済み：{0}",
   "Oobe.Account.WaitingBrowser": "ブラウザで Microsoft ログインを完了してください…",
+  "Oobe.Account.Authorized": "認可済み。Minecraft プロフィールを取得中…",
   "Oobe.Account.LoginCancelled": "ログインをキャンセル",
   "Oobe.Account.LoginFailed": "ログイン失敗：{0}",
   "Oobe.Step.Welcome": "言語",

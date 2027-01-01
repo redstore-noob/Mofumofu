@@ -6,6 +6,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Microsoft.Web.WebView2.Core;
 using Mofumofu.Launcher.Web;
 using L = Mofumofu.Launcher.Localization.Localization;
@@ -26,6 +27,9 @@ public partial class LoginBrowserWindow : NekoUI.Controls.NekoWindow
     private const uint SwpShowWindow = 0x0040;
     private const int SwHide = 0;
     private const int SwShow = 5;
+
+    /// <summary>授权到手后停留的时长：够「登录已完成」页面画出来，又不让用户干等。</summary>
+    private static readonly TimeSpan AuthorizedCloseDelay = TimeSpan.FromMilliseconds(800);
 
     private readonly string _url;
     private readonly Action? _cancel;
@@ -70,6 +74,24 @@ public partial class LoginBrowserWindow : NekoUI.Controls.NekoWindow
         var window = new LoginBrowserWindow(url, cancel, fallback);
         window.Show();
         return window;
+    }
+
+    /// <summary>
+    /// 授权码已到手：此后关窗不再触发取消回调（否则用户在「登录已完成」页关窗，
+    /// 会把正在进行的令牌交换一起取消），并短暂停留后自动收起窗口。必须在 UI 线程调用。
+    /// </summary>
+    public void MarkAuthorized()
+    {
+        _suppressCancel = true;
+        if (_closed) return;
+
+        var timer = new DispatcherTimer { Interval = AuthorizedCloseDelay };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (!_closed) CloseSilently();
+        };
+        timer.Start();
     }
 
     /// <summary>登录流程结束（成功或取消）后关闭窗口，不再触发取消回调。</summary>
