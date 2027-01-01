@@ -171,8 +171,15 @@ public sealed class GameSessionGlassTests
                     Assert.True(GlassEffects.BlurActive);
                 }
 
+                // 游戏运行中关闭窗口：挂起标志必须在关闭清理里复位，避免同进程后续窗口一直没毛玻璃。
+                PerformancePolicy.EnterGameSession();
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(GlassEffects.BlurActive);
                 window.Close();
                 window = null;
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(GlassEffects.SessionSuspended);
+                Assert.True(GlassEffects.BlurActive);
             }
             finally
             {

@@ -1445,7 +1445,8 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
   - `PreBlurGlass.Suspend()`：把已接管的 `NekoCard` 与普通 `Border` 玻璃面立即退回原背景（等 `Refresh` 清掉剩余原生 backdrop），并释放 1960×1292 的预模糊快照位图；挂起期间 `RequestBuild` 拒绝重建快照。
   - `MainWindow.TrimPageCache()` 在游戏会话中预算为 1：立刻只保留当前展示页；`IsPageProtected` 仍保护当前页与 `mofuagent` 页（保留进行中的会话与未发送草稿，用户确认选择）。转场中受保护的旧宿主会在转场收尾时按同一预算淘汰。
   - 进入会话的当次立刻叫醒闲置回收计时器（`TriggerIdleReclaimNow`）：后台 GC + 空闲时 `EmptyWorkingSet`，不等 2.5 秒停手窗口。
-- 退出游戏会话：`GlassEffects.SetSessionSuspended(false)` → `Refresh` 按当前 `PanelBlur` / 界面风格恢复毛玻璃；预模糊底图在恢复后的求值里按需重建；页面缓存预算回到正常值。
+- 退出游戏会话：`PreBlurGlass.DeferBuildFor(320 ms)` 后再 `GlassEffects.SetSessionSuspended(false)` → `Refresh` 按当前 `PanelBlur` / 界面风格恢复原生毛玻璃，预模糊底图延后到 320 ms 后重建（与启动开场动画后的延后窗口一致，期间原生 backdrop 兜底，避免刚切回启动器就同步构建 60–100 ms）；页面缓存预算回到正常值。
+- 窗口在游戏运行期间关闭时，`OnClosed` 复位 `SessionSuspended`；若窗口在游戏会话中重新创建，构造时也会按 `GameSessionActive` 挂起毛玻璃，避免同进程后续窗口状态不一致。
 
 ### 28.2 验证
 - 新增 `tests/Mofumofu.Launcher.Tests/GameSessionGlassTests.cs`：

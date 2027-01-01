@@ -232,6 +232,13 @@ public partial class MainWindow : NekoWindow
         CreatorToolCatalog.Changed += OnCreatorToolCatalogChanged;
         Title = L.T("Shell.AppTitle", "Mofumofu Launcher");
         GlassEffects.SetEnabled(LocalSettings.Current.PanelBlur);
+        // 若窗口是在游戏运行期间重新创建的：同样按游戏会话挂起毛玻璃，避免状态与当前会话不一致。
+        if (PerformancePolicy.GameSessionActive)
+        {
+            _gameSessionSuspended = true;
+            GlassEffects.SetSessionSuspended(true);
+            PreBlurGlass.Suspend();
+        }
         NekoGlow.SetEnabled(LocalSettings.Current.ControlGlow);
         WallpaperService.Instance.Changed += OnWallpaperChanged;
         ApplyWallpaperBackdrop();
@@ -793,9 +800,19 @@ public partial class MainWindow : NekoWindow
         if (gameSession != _gameSessionSuspended)
         {
             _gameSessionSuspended = gameSession;
-            // 游戏会话期间临时挂起毛玻璃（不改写用户的 PanelBlur 设置），并释放预模糊底图位图。
-            GlassEffects.SetSessionSuspended(gameSession);
-            if (gameSession) PreBlurGlass.Suspend();
+            if (gameSession)
+            {
+                // 游戏会话期间临时挂起毛玻璃（不改写用户的 PanelBlur 设置），并释放预模糊底图位图。
+                GlassEffects.SetSessionSuspended(true);
+                PreBlurGlass.Suspend();
+            }
+            else
+            {
+                // 退出游戏恢复毛玻璃时把预模糊快照重建延后一点（与启动空闲窗口同值）：
+                // 期间原生 backdrop 兜底，画面等价，避免用户刚切回启动器就吃到 60–100 ms 同步构建。
+                PreBlurGlass.DeferBuildFor(TimeSpan.FromMilliseconds(PostOpenWarmupDelayMs));
+                GlassEffects.SetSessionSuspended(false);
+            }
         }
 
         // 游戏会话里页面缓存预算按 1 算：立刻只留当前展示页（MofuAgent 页仍受保护）。
@@ -4576,6 +4593,12 @@ public partial class MainWindow : NekoWindow
         DownloadTaskService.Flush();
         LaunchBarRefresh.Requested -= OnLaunchBarRefreshRequested;
         PerformancePolicy.Changed -= OnPerformancePolicyChanged;
+        // 窗口关闭后不会再收到游戏会话结束通知：这里复位挂起标志，避免同进程后续窗口一直没毛玻璃。
+        if (_gameSessionSuspended)
+        {
+            _gameSessionSuspended = false;
+            GlassEffects.SetSessionSuspended(false);
+        }
         ThemeManager.ThemeChanged -= OnThemeChanged;
         L.LanguageChanged -= OnLanguageChanged;
         CreatorToolCatalog.Changed -= OnCreatorToolCatalogChanged;
