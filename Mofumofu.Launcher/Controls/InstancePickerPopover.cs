@@ -31,7 +31,7 @@ public sealed class InstancePickerPopover : Border
         IReadOnlyList<InstanceSnapshot> items,
         string? selectedId,
         string? runningId,
-        Action<string> onPick,
+        Action<InstanceSnapshot> onPick,
         Action onManage,
         Action onDownload)
     {
@@ -80,7 +80,7 @@ public sealed class InstancePickerPopover : Border
         IReadOnlyList<InstanceSnapshot> items,
         string? selectedId,
         string? runningId,
-        Action<string> onPick,
+        Action<InstanceSnapshot> onPick,
         Action onManage)
     {
         var searchHost = BuildSearchHost(out var search);
@@ -256,15 +256,17 @@ public sealed class InstancePickerPopover : Border
         IEnumerable<InstanceSnapshot> items,
         string? selectedId,
         string? runningId,
-        Action<string> onPick)
+        Action<InstanceSnapshot> onPick)
     {
         var container = new StackPanel { Spacing = 2 };
         var rows = new List<(Button Row, string Haystack)>();
 
         foreach (var item in items)
         {
-            var selected = string.Equals(item.Id, selectedId, StringComparison.OrdinalIgnoreCase);
-            var running = string.Equals(item.Id, runningId, StringComparison.OrdinalIgnoreCase);
+            bool currentRoot = string.IsNullOrEmpty(item.GameDirectory) ||
+                string.Equals(item.GameDirectory, MofuCore.Config.YamlRead.GameDirectory, StringComparison.OrdinalIgnoreCase);
+            var selected = currentRoot && string.Equals(item.Id, selectedId, StringComparison.OrdinalIgnoreCase);
+            var running = currentRoot && string.Equals(item.Id, runningId, StringComparison.OrdinalIgnoreCase);
             var row = BuildRow(item, selected, running, onPick);
             container.Children.Add(row);
             rows.Add((row, BuildHaystack(item)));
@@ -279,7 +281,7 @@ public sealed class InstancePickerPopover : Border
         InstanceSnapshot item,
         bool selected,
         bool running,
-        Action<string> onPick)
+        Action<InstanceSnapshot> onPick)
     {
         var iconHost = new Border
         {
@@ -330,7 +332,7 @@ public sealed class InstancePickerPopover : Border
         });
         text.Children.Add(new TextBlock
         {
-            Text = BuildMeta(item),
+            Text = string.IsNullOrWhiteSpace(item.GameDirectory) ? BuildMeta(item) : BuildMeta(item) + " · " + item.GameDirectory,
             FontSize = 11.5,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
@@ -408,7 +410,7 @@ public sealed class InstancePickerPopover : Border
         button.Click += (_, _) =>
         {
             MofuPopover.Close(this);
-            onPick(item.Id);
+            onPick(item);
         };
         return button;
     }

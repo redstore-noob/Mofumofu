@@ -41,10 +41,9 @@ public static class VersionIsolation
 
             return isolated;
         }
-        catch (Exception)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            // 目录建不出来就退回共享根目录，至少还能启动。
-            return minecraftDirectory;
+            throw new MinecraftLaunchException($"无法创建实例隔离目录：{error.Message}");
         }
     }
 

@@ -69,6 +69,16 @@ public sealed class InstanceCatalogRefreshTests : IDisposable
     }
 
     [Fact]
+    public async Task Instances_with_the_same_id_keep_their_game_directory()
+    {
+        InstanceCatalog.DirectoryProvider = () => new[] { _rootA, _rootB };
+        var items = await InstanceCatalog.ScanAsync(force: true);
+        Assert.Equal(2, items.Count(item => item.Id == "base-instance"));
+        Assert.Contains(items, item => item.Id == "base-instance" && item.GameDirectory == _rootA);
+        Assert.Contains(items, item => item.Id == "base-instance" && item.GameDirectory == _rootB);
+    }
+
+    [Fact]
     public async Task Invalidate_while_a_scan_is_in_flight_does_not_hand_back_the_stale_result()
     {
         var entered = new ManualResetEventSlim(false);

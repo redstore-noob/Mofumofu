@@ -13,6 +13,15 @@ namespace MofuCore.Tests;
 /// </summary>
 public sealed class VersionIsolationTests : IDisposable
 {
+    [Fact]
+    public void Isolation_failure_does_not_silently_use_shared_directory()
+    {
+        string version = Path.Combine(_root, "versions", "blocked");
+        Directory.CreateDirectory(version);
+        File.WriteAllText(Path.Combine(version, "mods"), "not a directory");
+        Assert.Throws<MinecraftLaunchException>(() => VersionIsolation.ResolveGameDirectory(_root, "blocked", true));
+    }
+
     private readonly string _root;
 
     public VersionIsolationTests()

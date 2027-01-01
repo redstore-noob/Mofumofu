@@ -1069,8 +1069,17 @@ internal static class LaunchRequestResolver
         string javaExecutable = ResolveJavaExecutable(instanceConfig.JavaExecutable, settings.JavaExecutable);
 
         // 隔离目录缺失时创建而不是静默退回共根目录，否则存档/mods 会落回公共目录。
-        string gameDirectory = MofuCore.Launch.VersionIsolation.ResolveGameDirectory(
-            minecraftDirectory, versionLabel, YamlRead.DefaultVersionIsolation);
+        string gameDirectory;
+        try
+        {
+            gameDirectory = MofuCore.Launch.VersionIsolation.ResolveGameDirectory(
+                minecraftDirectory, versionLabel, YamlRead.DefaultVersionIsolation);
+        }
+        catch (MofuCore.Launch.MinecraftLaunchException error)
+        {
+            reason = error.Message;
+            return false;
+        }
 
         int modCount = instance.ModCount;
         try
@@ -1141,7 +1150,7 @@ internal static class LaunchRequestResolver
                 {
                     candidateIds.Insert(0, name);
                 }
-                else
+                else if (selectedId.Length == 0)
                 {
                     candidateIds.Add(name);
                 }
@@ -1160,6 +1169,12 @@ internal static class LaunchRequestResolver
                 }
             }
 
+            // 保留选中的实例，让启动管线有机会修复损坏的版本描述；绝不换成其他实例。
+            if (profile is null && selectedId.Length > 0 && candidateIds.Count > 0)
+            {
+                id = candidateIds[0];
+                profile = new MofuCore.Launch.LaunchProfile();
+            }
             if (profile is null) return null;
             string probe = (profile.InheritsFrom + " " + profile.MainClass + " " + profile.SourceId + " " + id).ToLowerInvariant();
             string loader = probe.Contains("neoforge") ? "NeoForge"

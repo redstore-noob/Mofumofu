@@ -17,7 +17,8 @@ public sealed record InstanceSnapshot(
     string Loader,
     DateTime LastPlayed,
     int ModCount,
-    string IconUri)
+    string IconUri,
+    string GameDirectory = "")
 {
     private IImage? _icon;
     private bool _iconResolved;
@@ -221,7 +222,6 @@ public static class InstanceCatalog
     {
         IReadOnlyList<string> roots = ResolveGameDirectories();
 
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var result = new List<InstanceSnapshot>();
 
         // 多个游戏目录之间互不依赖，用后台线程并行扫描；结果仍按目录登记顺序合并。
@@ -249,7 +249,7 @@ public static class InstanceCatalog
         {
             foreach (InstanceSnapshot snapshot in snapshots)
             {
-                if (seen.Add(snapshot.Id)) result.Add(snapshot);
+                result.Add(snapshot);
             }
         }
 
@@ -429,7 +429,7 @@ public static class InstanceCatalog
                 summary.Loader,
                 SafeLastWriteTime(entry.JsonPath),
                 CountFiles(ContentDirectoryFor(root, entry.Id, "mods")),
-                IconUriFor(summary.Loader)));
+                IconUriFor(summary.Loader), root));
         }
 
         result.Sort(CompareSnapshots);

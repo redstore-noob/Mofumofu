@@ -69,6 +69,22 @@ public sealed class LaunchWiringTests : IDisposable
             "{\"id\":\"" + id + "\",\"type\":\"release\",\"mainClass\":\"net.minecraft.client.main.Main\",\"libraries\":[]}");
     }
 
+    [Fact]
+    public void Broken_selected_instance_is_not_replaced_by_another_instance()
+    {
+        File.WriteAllText(Path.Combine(_root, ".minecraft", "versions", "new-instance", "new-instance.json"), "{");
+        GameState.SetVersion("new-instance");
+        Assert.True(LaunchRequestResolver.TryResolve(out var options, out _, out _, out var reason), reason);
+        Assert.Equal("new-instance", options.VersionId);
+    }
+
+    [Fact]
+    public void Missing_selected_instance_does_not_launch_another_instance()
+    {
+        GameState.SetVersion("missing-instance");
+        Assert.False(LaunchRequestResolver.TryResolve(out _, out _, out _, out _));
+    }
+
     // ── 实例选择：选中的实例必须被启动解析器采用，且同步落盘 ─────────────────────
 
     [Fact]

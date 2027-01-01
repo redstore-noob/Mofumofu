@@ -2507,7 +2507,8 @@ public partial class MainWindow : NekoWindow
     {
         _instanceSnapshots = snapshots;
 
-        var desired = FindSelectedInstance() ?? snapshots.FirstOrDefault();
+        var desired = FindSelectedInstance() ?? snapshots.FirstOrDefault(item =>
+            string.Equals(item.GameDirectory, MofuCore.Config.YamlRead.GameDirectory, StringComparison.OrdinalIgnoreCase));
         if (desired is null)
         {
             GameState.SetVersion(string.Empty);
@@ -2526,8 +2527,10 @@ public partial class MainWindow : NekoWindow
     {
         var selectedId = GameState.SelectedVersion;
         return _instanceSnapshots.FirstOrDefault(item =>
+                   string.Equals(item.GameDirectory, MofuCore.Config.YamlRead.GameDirectory, StringComparison.OrdinalIgnoreCase) &&
                    string.Equals(item.Id, selectedId, StringComparison.OrdinalIgnoreCase))
                ?? _instanceSnapshots.FirstOrDefault(item =>
+                   string.Equals(item.GameDirectory, MofuCore.Config.YamlRead.GameDirectory, StringComparison.OrdinalIgnoreCase) &&
                    string.Equals(item.Name, selectedId, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -2577,9 +2580,16 @@ public partial class MainWindow : NekoWindow
         MofuPopover.Show(InstanceChip, picker, true);
     }
 
-    private void SelectInstance(string id)
+    private void SelectInstance(InstanceSnapshot instance)
     {
+        string id = instance.Id;
         if (string.IsNullOrWhiteSpace(id)) return;
+        if (!string.IsNullOrWhiteSpace(instance.GameDirectory) &&
+            !string.Equals(instance.GameDirectory, MofuCore.Config.YamlRead.GameDirectory, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!MofuCore.Config.YamlRead.SetPrimaryGameDirectory(instance.GameDirectory)) return;
+            InstanceCatalog.Invalidate();
+        }
         if (!string.Equals(GameState.SelectedVersion, id, StringComparison.Ordinal))
         {
             GameState.SetVersion(id);
@@ -2587,8 +2597,7 @@ public partial class MainWindow : NekoWindow
 
         LocalSettings.Current.SelectedInstanceId = id;
         LocalSettings.Save();
-        UpdateInstanceChip(_instanceSnapshots.FirstOrDefault(item =>
-            string.Equals(item.Id, id, StringComparison.OrdinalIgnoreCase)));
+        UpdateInstanceChip(instance);
         RefreshTrayMenu();
     }
 
