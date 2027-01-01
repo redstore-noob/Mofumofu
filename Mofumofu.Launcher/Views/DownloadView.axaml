@@ -825,7 +825,7 @@
                     </StackPanel>
                 </Grid>
             </Border>
-            <Grid Grid.Row="1" Margin="0,12,0,0">
+            <Grid x:Name="DetailPanelHost" Grid.Row="1" Margin="0,12,0,0">
                 <neko:NekoCard x:Name="ResourceDetailPanel" IsVisible="False"
                                          Padding="0"
                                          CornerRadius="{DynamicResource ShapeCard}">

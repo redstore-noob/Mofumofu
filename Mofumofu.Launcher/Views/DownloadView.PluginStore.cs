@@ -899,10 +899,6 @@ public partial class DownloadView
     internal void OpenExtensionDetail(PluginStoreEntry entry)
     {
         _extensionDetailEntry = entry;
-        ResourceDetailPanel.IsVisible = false;
-        MinecraftInstallPanel.IsVisible = false;
-        ExtensionDetailPanel.IsVisible = true;
-
         ExtensionDetailIcon.Source = null;
         ExtensionDetailIconFallback.Text = entry.Name.Length > 0 ? entry.Name[..1].ToUpperInvariant() : "P";
         SetImageSourceAsync(entry.IconUrl, ExtensionDetailIcon, ExtensionDetailIconFallback);
@@ -938,7 +934,7 @@ public partial class DownloadView
 
         PopulateExtensionDetailSource(entry);
         RefreshExtensionDetailInstallState();
-        ShowDownloadDetailPage(entry.Name);
+        ShowDownloadDetailPage(ExtensionDetailPanel, entry.Name);
     }
 
     private void PopulateExtensionDetailSource(PluginStoreEntry entry)

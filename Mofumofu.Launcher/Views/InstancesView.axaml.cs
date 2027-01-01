@@ -129,6 +129,10 @@ public partial class InstancesView : UserControl, IRetainedPage
         });
 
         RestoreActiveTab();
+        // 隐藏的面板挂树时也要解析样式和动态资源。保留命名控件供数据初始化，首次选中才挂树。
+        for (int i = 0; i < _tabPanels.Count; i++)
+            if (i != _activeTabIndex) DetailPanelHost.Children.Remove(_tabPanels[i]);
+
         WorldsList.ItemsSource = Array.Empty<WorldRow>();
         ApplyStaticText();
         ShowContentSection(0);
@@ -1927,7 +1931,14 @@ public partial class InstancesView : UserControl, IRetainedPage
             LocalSettings.Save();
         }
 
-        // 四个面板叠放在 DetailScroll 里同一个 Grid 格子：旧面板荡出、新面板荡入叠成交叉过渡。
+        Control incoming = _tabPanels[next];
+        if (incoming.Parent is null)
+        {
+            DetailPanelHost.Children.Add(incoming);
+            GlassEffects.ApplyToPage(incoming);
+        }
+
+        // 面板叠放在 DetailScroll 里同一个 Grid 格子：旧面板荡出、新面板荡入叠成交叉过渡。
         // 其余面板藏掉、ZIndex 归零，保证只有这两层参与叠放。
         for (var i = 0; i < _tabPanels.Count; i++)
         {

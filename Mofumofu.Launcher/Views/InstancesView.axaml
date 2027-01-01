@@ -508,7 +508,7 @@
                     <ScrollViewer x:Name="DetailScroll" Grid.Row="2"
                                   HorizontalScrollBarVisibility="Disabled"
                                   VerticalScrollBarVisibility="Auto">
-                        <Grid>
+                        <Grid x:Name="DetailPanelHost">
                             <!-- ═══════════════ 概览：指标卡 → 最近世界 ═══════════════ -->
                             <StackPanel x:Name="OverviewPanel" Spacing="12" Margin="0,0,4,8">
                                 <!-- 四张等宽指标卡（窄窗口由 ApplyResponsiveLayout 改成两列），数值不再被挤成省略号 -->

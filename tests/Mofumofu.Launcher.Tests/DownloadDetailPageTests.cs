@@ -53,6 +53,8 @@ public sealed class DownloadDetailPageTests
 
                     Grid home = view.FindControl<Grid>("DownloadHome")!;
                     Grid detail = view.FindControl<Grid>("DownloadDetailPage")!;
+                    Grid host = view.FindControl<Grid>("DetailPanelHost")!;
+                    Assert.Empty(host.Children);
                     Button back = view.FindControl<Button>("DetailPageBackButton")!;
                     TextBlock pageTitle = view.FindControl<TextBlock>("DetailPageTitle")!;
                     NekoCard installPanel = view.FindControl<NekoCard>("MinecraftInstallPanel")!;
@@ -74,6 +76,7 @@ public sealed class DownloadDetailPageTests
                     Assert.True(detail.IsVisible);
                     Assert.True(back.IsVisible);
                     Assert.True(installPanel.IsVisible);
+                    Assert.Same(installPanel, Assert.Single(host.Children));
                     Assert.False(resourcePanel.IsVisible);
                     Assert.NotNull(view.FindControl<NekoImageSideView>("MinecraftLoaderSide"));
                     Assert.NotNull(view.FindControl<TextBox>("MinecraftInstanceNameBox"));
@@ -114,6 +117,9 @@ public sealed class DownloadDetailPageTests
                     Assert.True(detail.IsVisible);
                     Assert.True(back.IsVisible);
                     Assert.True(resourcePanel.IsVisible);
+                    Assert.Same(host, resourcePanel.Parent);
+                    Assert.Same(host, installPanel.Parent);
+                    Assert.Equal(2, host.Children.Count);
                     Assert.False(installPanel.IsVisible);
                     Assert.Equal("测试资源", pageTitle.Text);
 

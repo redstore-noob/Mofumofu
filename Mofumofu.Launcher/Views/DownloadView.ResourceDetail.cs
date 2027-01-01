@@ -228,9 +228,7 @@ public partial class DownloadView
         SelectDetailTab("download", raiseEvents: false);
 
         CancelCts(ref _minecraftLoaderCts);
-        MinecraftInstallPanel.IsVisible = false;
-        ResourceDetailPanel.IsVisible = true;
-        ShowDownloadDetailPage(title);
+        ShowDownloadDetailPage(ResourceDetailPanel, title);
         UiAnimations.Reset(ResourceDetailPanel);
         UiAnimations.FadeSlideIn(ResourceDetailPanel, 0.99, 6, 170);
         _ = LoadDetailRequestIconAsync(request);

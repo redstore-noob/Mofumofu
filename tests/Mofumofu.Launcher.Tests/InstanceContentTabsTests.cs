@@ -382,6 +382,8 @@ public sealed class InstanceContentTabsTests
                     Assert.Equal(5, tabs.SelectedIndex);
                     Assert.True(firstView.FindControl<StackPanel>("ManagePanel")!.IsVisible);
                     Assert.False(firstView.FindControl<StackPanel>("OverviewPanel")!.IsVisible);
+                    Grid host = firstView.FindControl<Grid>("DetailPanelHost")!;
+                    Assert.Same(firstView.FindControl<StackPanel>("ManagePanel"), Assert.Single(host.Children));
                 }
                 finally
                 {
@@ -398,6 +400,8 @@ public sealed class InstanceContentTabsTests
                     Assert.Equal(0, tabs.SelectedIndex);
                     Assert.True(secondView.FindControl<StackPanel>("OverviewPanel")!.IsVisible);
                     Assert.False(secondView.FindControl<StackPanel>("ManagePanel")!.IsVisible);
+                    Grid host = secondView.FindControl<Grid>("DetailPanelHost")!;
+                    Assert.Same(secondView.FindControl<StackPanel>("OverviewPanel"), Assert.Single(host.Children));
 
                     tabs.SelectedIndex = 6;
                     Dispatcher.UIThread.RunJobs();
@@ -406,6 +410,11 @@ public sealed class InstanceContentTabsTests
                     ContentControl replay = secondView.FindControl<ContentControl>("ReplayPanel")!;
                     Assert.True(replay.IsVisible);
                     Assert.NotNull(replay.Content);
+                    Assert.Same(host, replay.Parent);
+                    tabs.SelectedIndex = 0;
+                    tabs.SelectedIndex = 6;
+                    Assert.Equal(2, host.Children.Count);
+                    Assert.Same(host, replay.Parent);
                 }
                 finally
                 {

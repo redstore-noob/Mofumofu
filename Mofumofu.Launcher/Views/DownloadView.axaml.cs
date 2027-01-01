@@ -191,6 +191,10 @@ public partial class DownloadView : UserControl, IRetainedPage
     public DownloadView()
     {
         InitializeComponent();
+        // 首页不需要为三种互斥的详情页挂树。命名控件仍留在本页，首次打开后复用。
+        DetailPanelHost.Children.Remove(ResourceDetailPanel);
+        DetailPanelHost.Children.Remove(MinecraftInstallPanel);
+        DetailPanelHost.Children.Remove(ExtensionDetailPanel);
         ApplyStarMapTheme();
 
         _gameDirectory = EnsureGameDirectory();
@@ -1183,15 +1187,22 @@ public partial class DownloadView : UserControl, IRetainedPage
         MinecraftInstallButton.IsEnabled = true;
         _minecraftInstallReady = true;
 
-        ResourceDetailPanel.IsVisible = false;
-        MinecraftInstallPanel.IsVisible = true;
-        ShowDownloadDetailPage(L.T("Download.Minecraft.PageTitle", "安装 Minecraft {0}", versionId));
+        ShowDownloadDetailPage(MinecraftInstallPanel, L.T("Download.Minecraft.PageTitle", "安装 Minecraft {0}", versionId));
         UiAnimations.Reset(MinecraftInstallPanel);
         UiAnimations.FadeSlideIn(MinecraftInstallPanel, 0.99, 6, 170);
     }
 
-    private void ShowDownloadDetailPage(string title)
+    private void ShowDownloadDetailPage(NekoCard panel, string title)
     {
+        if (panel.Parent is null)
+        {
+            DetailPanelHost.Children.Add(panel);
+            GlassEffects.ApplyToPage(panel);
+        }
+
+        ResourceDetailPanel.IsVisible = panel == ResourceDetailPanel;
+        MinecraftInstallPanel.IsVisible = panel == MinecraftInstallPanel;
+        ExtensionDetailPanel.IsVisible = panel == ExtensionDetailPanel;
         DetailPageTitle.Text = title;
         DownloadHome.IsVisible = false;
         DownloadDetailPage.IsVisible = true;
