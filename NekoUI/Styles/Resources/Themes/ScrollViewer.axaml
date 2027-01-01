@@ -7,16 +7,13 @@
   <ControlTheme x:Key="NekoScrollViewer" TargetType="ScrollViewer">
     <Setter Property="Background" Value="Transparent" />
 
-    <!-- 惯性滚动默认关掉：滚轮停下内容就停下，不会有「飘一段」的手感。
-         需要动感的场合可以单独把某个 ScrollViewer 的 IsScrollInertiaEnabled 设回 True。 -->
     <Setter Property="IsScrollInertiaEnabled" Value="False" />
+    <Setter Property="AllowAutoHide" Value="False" />
     <Setter Property="Template">
       <ControlTemplate>
         <Grid ColumnDefinitions="*, Auto"
               RowDefinitions="*, Auto">
-          <ScrollContentPresenter Grid.Row="0" Grid.RowSpan="2"
-                                  Grid.Column="0" Grid.ColumnSpan="2"
-                                  Name="PART_ContentPresenter"
+          <ScrollContentPresenter Name="PART_ContentPresenter"
                                   Background="{TemplateBinding Background}"
                                   Padding="{TemplateBinding Padding}"
                                   ScrollViewer.IsScrollInertiaEnabled="{TemplateBinding IsScrollInertiaEnabled}"
@@ -34,12 +31,10 @@
 
           <ScrollBar Grid.Row="1" Grid.Column="0"
                      Name="PART_HorizontalScrollBar"
-                     Orientation="Horizontal"
-                     ClipToBounds="False" />
+                     Orientation="Horizontal" />
           <ScrollBar Grid.Row="0" Grid.Column="1"
                      Name="PART_VerticalScrollBar"
-                     Orientation="Vertical"
-                     ClipToBounds="False" />
+                     Orientation="Vertical" />
           <Rectangle Grid.Row="1" Grid.Column="1"
                      Name="PART_CornerFillRectangle"
                      Fill="{DynamicResource NekoSelectionBrush}" />
@@ -47,9 +42,11 @@
       </ControlTemplate>
     </Setter>
 
-    <!-- 滚动条自身的宽高由 ScrollBar 主题（NekoSlimScrollBar）统一决定：
-         之前这两条选择器写的是 PART_HScrollBar / PART_VScrollBar，和模板里的
-         PART_HorizontalScrollBar / PART_VerticalScrollBar 对不上，等于没生效。 -->
+    <!-- 固定轨道预留空间。显式启用自动隐藏的视图保持覆盖式布局。 -->
+    <Style Selector="^[AllowAutoHide=True] /template/ ScrollContentPresenter#PART_ContentPresenter">
+      <Setter Property="Grid.RowSpan" Value="2" />
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+    </Style>
 
     <Style Selector="^ /template/ Rectangle#PART_CornerFillRectangle">
       <Setter Property="Opacity" Value="0" />

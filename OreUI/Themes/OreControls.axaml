@@ -2,6 +2,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:conv="clr-namespace:Avalonia.Data.Converters;assembly=Avalonia.Base">
 
+    <Style Selector="ScrollViewer">
+        <Setter Property="AllowAutoHide" Value="False"/>
+    </Style>
+
     <Styles.Resources>
         <!-- ============================== Button ============================== -->
         <ControlTheme x:Key="{x:Type Button}" TargetType="Button">
@@ -647,10 +651,12 @@
             <Setter Property="CornerRadius" Value="0"/>
             <Setter Property="Template">
                 <ControlTemplate>
-                    <Border Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="0"/>
+                    <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+                        <Border Name="PART_ThumbFill"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"/>
+                    </Border>
                 </ControlTemplate>
             </Setter>
             <Style Selector="^:pointerover">
@@ -691,27 +697,29 @@
                             <Track.IncreaseButton>
                                 <RepeatButton Name="PART_PageDownButton" Theme="{StaticResource OreScrollPageButton}"/>
                             </Track.IncreaseButton>
-                            <Thumb Name="PART_Thumb" Theme="{StaticResource OreScrollThumb}" Margin="1"/>
+                            <Thumb Name="PART_Thumb" Theme="{StaticResource OreScrollThumb}"/>
                         </Track>
                     </Border>
                 </ControlTemplate>
             </Setter>
             <Style Selector="^:vertical">
-                <Setter Property="Width" Value="12"/>
+                <Setter Property="Width" Value="14"/>
                 <Style Selector="^ /template/ Track#PART_Track">
                     <Setter Property="IsDirectionReversed" Value="True"/>
                 </Style>
                 <Style Selector="^ /template/ Thumb#PART_Thumb">
-                    <Setter Property="MinHeight" Value="24"/>
+                    <Setter Property="MinHeight" Value="28"/>
+                    <Setter Property="Padding" Value="2,0"/>
                 </Style>
             </Style>
             <Style Selector="^:horizontal">
-                <Setter Property="Height" Value="12"/>
+                <Setter Property="Height" Value="14"/>
                 <Style Selector="^ /template/ Track#PART_Track">
                     <Setter Property="IsDirectionReversed" Value="False"/>
                 </Style>
                 <Style Selector="^ /template/ Thumb#PART_Thumb">
-                    <Setter Property="MinWidth" Value="24"/>
+                    <Setter Property="MinWidth" Value="28"/>
+                    <Setter Property="Padding" Value="0,2"/>
                 </Style>
             </Style>
             <Style Selector="^:disabled">

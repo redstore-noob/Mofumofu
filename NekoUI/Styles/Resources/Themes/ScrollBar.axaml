@@ -1,19 +1,6 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:system="clr-namespace:System;assembly=netstandard">
-  <!--
-      NekoUI 原生 ScrollBar 样式（重写版 + 轻量动效）：
-      - 直接基于 Avalonia 原生 ScrollBar（PART_Track / PART_Thumb / PART_PageUpButton / PART_PageDownButton），
-        只通过 ControlTheme 改外观，不改滚动行为。
-      - 无箭头按钮。小动画只允许出现在「不影响布局」的属性上：
-        滑块 / 轨道底色的 Opacity 用 120ms 缓动过渡，按下切强调色即时生效（拖拽反馈要跟手）；
-        滑块的粗细、边距、圆角在任何状态下都恒定且不参与过渡，
-        Track 不会因滑块尺寸变化重算位置，拖动时不会来回跳。
-      - 命中区固定 12px，滑块 6px 胶囊；轨道底色只在指针移上滚动条时淡入、移开淡出，
-        用更高一档的边框令牌，浅色 / 深色主题下都看得见。
-      - 状态反馈只动透明度与颜色：常态 0.6、悬停 0.85、拖拽满不透明并切强调色，
-        禁用态保留 0.35 的可见度（不再整个隐形）。
-  -->
   <Design.PreviewWith>
     <Border Padding="20">
       <StackPanel Spacing="12">
@@ -32,8 +19,8 @@
     </Border>
   </Design.PreviewWith>
 
-  <system:Double x:Key="ScrollBarThumbMinimumLength">24</system:Double>
-  <system:Double x:Key="NekoScrollBarHitThickness">12</system:Double>
+  <system:Double x:Key="ScrollBarThumbMinimumLength">28</system:Double>
+  <system:Double x:Key="NekoScrollBarHitThickness">14</system:Double>
 
   <!-- 轨道两侧的翻页按钮：整条命中区都能点一下翻一页，但不绘制任何内容、不抢焦点。 -->
   <ControlTheme x:Key="NekoScrollPageButton" TargetType="RepeatButton">
@@ -54,9 +41,11 @@
     <Setter Property="Opacity" Value="0.6" />
     <Setter Property="Template">
       <ControlTemplate>
-        <Border Name="PART_RootBorder"
-                Background="{TemplateBinding Background}"
-                CornerRadius="{TemplateBinding CornerRadius}" />
+        <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+          <Border Name="PART_ThumbFill"
+                  Background="{TemplateBinding Background}"
+                  CornerRadius="{TemplateBinding CornerRadius}" />
+        </Border>
       </ControlTemplate>
     </Setter>
 
@@ -129,10 +118,10 @@
         <Setter Property="IsDirectionReversed" Value="True" />
       </Style>
 
-      <!-- 滑块宽度固定 6px（12px 命中区 - 左右各 3px 透明边），任何状态都不改尺寸。 -->
+      <!-- 滑块独立绘制，透明的两侧也可拖动。轨道按整个 Thumb 计算位置。 -->
       <Style Selector="^ /template/ Thumb#PART_Thumb">
         <Setter Property="MinHeight" Value="{DynamicResource ScrollBarThumbMinimumLength}" />
-        <Setter Property="Margin" Value="3,2" />
+        <Setter Property="Padding" Value="4,0" />
       </Style>
     </Style>
 
@@ -145,7 +134,7 @@
 
       <Style Selector="^ /template/ Thumb#PART_Thumb">
         <Setter Property="MinWidth" Value="{DynamicResource ScrollBarThumbMinimumLength}" />
-        <Setter Property="Margin" Value="2,3" />
+        <Setter Property="Padding" Value="0,4" />
       </Style>
     </Style>
 

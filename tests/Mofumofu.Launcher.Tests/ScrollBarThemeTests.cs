@@ -16,7 +16,7 @@ namespace Mofumofu.Launcher.Tests;
 
 /// <summary>
 /// NekoUI / OreUI 原生 ScrollBar 回归：两套主题都基于原生 Track + Thumb，
-/// 无过渡动画；Neko 是 12px 命中区 + 6px 胶囊，Ore 是 12px 方块轨道 + 8px 方块滑块。
+/// 无过渡动画。两套主题都能从滑块留白处拖拽，Neko 保留圆角，Ore 保留方角。
 /// </summary>
 [Trait("Category", "UI")]
 public class ScrollBarThemeTests
@@ -71,14 +71,15 @@ public class ScrollBarThemeTests
             ScrollBar bar = Host(Viewer(Orientation.Vertical), out Window window);
 
             Assert.True(bar.IsVisible, "内容溢出时纵向滚动条应可见");
-            Assert.Equal(12, bar.Bounds.Width, 3);
+            Assert.Equal(14, bar.Bounds.Width, 0.5);
 
             // 新主题不再画上下箭头按钮：只有轨道两侧的翻页按钮。
             Assert.DoesNotContain(bar.GetVisualDescendants().OfType<RepeatButton>(),
                 button => button.Name is "PART_LineUpButton" or "PART_LineDownButton");
 
             Thumb thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
-            Assert.True(thumb.Bounds.Width <= 8.5, "静默态滑块应是一条细胶囊");
+            Assert.Equal(bar.Bounds.Width, thumb.Bounds.Width, 0.5);
+            Assert.Equal(6, ThumbFill(thumb).Bounds.Width, 0.5);
 
             window.Close();
         });
@@ -92,11 +93,12 @@ public class ScrollBarThemeTests
             ScrollBar bar = Host(Viewer(Orientation.Horizontal), out Window window);
 
             Assert.True(bar.IsVisible, "内容溢出时横向滚动条应可见");
-            Assert.Equal(12, bar.Bounds.Height, 3);
+            Assert.Equal(14, bar.Bounds.Height, 0.5);
 
             Thumb thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
-            Assert.True(thumb.Bounds.Height <= 8.5, "静默态滑块应是一条细胶囊");
-            Assert.True(thumb.Bounds.Width >= 24, "滑块长度不应短于最小长度");
+            Assert.Equal(bar.Bounds.Height, thumb.Bounds.Height, 0.5);
+            Assert.Equal(6, ThumbFill(thumb).Bounds.Height, 0.5);
+            Assert.True(thumb.Bounds.Width >= 28, "滑块长度不应短于最小长度");
 
             window.Close();
         });
@@ -137,7 +139,7 @@ public class ScrollBarThemeTests
             Dispatcher.UIThread.RunJobs();
 
             Thumb thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
-            Assert.Equal(6, thumb.Bounds.Width, 0.5);
+            Assert.Equal(6, ThumbFill(thumb).Bounds.Width, 0.5);
 
             window.Close();
         });
@@ -221,12 +223,12 @@ public class ScrollBarThemeTests
 
             Thumb expanded = bar.GetVisualDescendants().OfType<Thumb>().Single();
             Assert.Equal(collapsedWidth, expanded.Bounds.Width, 0.5);
-            Assert.Equal(6, collapsedWidth, 0.5);
+            Assert.Equal(14, collapsedWidth, 0.5);
+            Assert.Equal(6, ThumbFill(expanded).Bounds.Width, 0.5);
 
-            // 尺寸（Margin）不能参与过渡动画，否则每一帧都会重排 Track。
             Assert.DoesNotContain(
                 expanded.Transitions?.OfType<ThicknessTransition>() ?? Enumerable.Empty<ThicknessTransition>(),
-                transition => transition.Property == Thumb.MarginProperty);
+                transition => transition.Property == Thumb.MarginProperty || transition.Property == Thumb.PaddingProperty);
 
             window.Close();
         });
@@ -306,7 +308,7 @@ public class ScrollBarThemeTests
                 try
                 {
                     Assert.True(vertical.IsVisible, "内容溢出时纵向滚动条应可见");
-                    Assert.Equal(12, vertical.Bounds.Width, 0.5);
+                    Assert.Equal(14, vertical.Bounds.Width, 0.5);
                     Assert.DoesNotContain(vertical.GetVisualDescendants().OfType<RepeatButton>(),
                         button => button.Name is "PART_LineUpButton" or "PART_LineDownButton");
 
@@ -316,10 +318,10 @@ public class ScrollBarThemeTests
 
                     Thumb thumb = vertical.GetVisualDescendants().OfType<Thumb>().Single();
                     Assert.Equal(new CornerRadius(0), thumb.CornerRadius);
-                    Assert.Equal(8, thumb.Bounds.Width, 1.0);
-                    Assert.True(thumb.Bounds.Height >= 24, "纵向滑块长度不应短于最小长度");
+                    Assert.Equal(8, ThumbFill(thumb).Bounds.Width, 1.0);
+                    Assert.True(thumb.Bounds.Height >= 28, "纵向滑块长度不应短于最小长度");
 
-                    Border thumbBorder = thumb.GetVisualDescendants().OfType<Border>().First();
+                    Border thumbBorder = ThumbFill(thumb);
                     Assert.Equal(new CornerRadius(0), thumbBorder.CornerRadius);
                     Assert.Equal(Color.Parse("#F4F6F9"), Assert.IsType<SolidColorBrush>(vertical.Background).Color);
 
@@ -334,7 +336,7 @@ public class ScrollBarThemeTests
                 try
                 {
                     Assert.True(horizontal.IsVisible, "内容溢出时横向滚动条应可见");
-                    Assert.Equal(12, horizontal.Bounds.Height, 0.5);
+                    Assert.Equal(14, horizontal.Bounds.Height, 0.5);
 
                     Track track = horizontal.GetVisualDescendants().OfType<Track>().Single();
                     Assert.Equal(Orientation.Horizontal, track.Orientation);
@@ -342,8 +344,8 @@ public class ScrollBarThemeTests
 
                     Thumb thumb = horizontal.GetVisualDescendants().OfType<Thumb>().Single();
                     Assert.Equal(new CornerRadius(0), thumb.CornerRadius);
-                    Assert.Equal(8, thumb.Bounds.Height, 1.0);
-                    Assert.True(thumb.Bounds.Width >= 24, "横向滑块长度不应短于最小长度");
+                    Assert.Equal(8, ThumbFill(thumb).Bounds.Height, 1.0);
+                    Assert.True(thumb.Bounds.Width >= 28, "横向滑块长度不应短于最小长度");
                     AssertScrollBarTreeHasNoAnimations(horizontal);
                 }
                 finally
@@ -395,7 +397,7 @@ public class ScrollBarThemeTests
                 try
                 {
                     Thumb thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
-                    Assert.Equal(6, thumb.Bounds.Width, 0.5);
+                    Assert.Equal(6, ThumbFill(thumb).Bounds.Width, 0.5);
                     Assert.NotEqual(new CornerRadius(0), thumb.CornerRadius);
 
                     settings.UiStyle = "oreui";
@@ -410,7 +412,7 @@ public class ScrollBarThemeTests
                         .First(candidate => candidate.Orientation == Orientation.Vertical);
                     thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
                     Assert.Equal(new CornerRadius(0), thumb.CornerRadius);
-                    Assert.Equal(8, thumb.Bounds.Width, 1.0);
+                    Assert.Equal(8, ThumbFill(thumb).Bounds.Width, 1.0);
                     AssertScrollBarTreeHasNoAnimations(bar);
 
                     settings.UiStyle = "neko";
@@ -423,7 +425,7 @@ public class ScrollBarThemeTests
                     bar = viewer.GetVisualDescendants().OfType<ScrollBar>()
                         .First(candidate => candidate.Orientation == Orientation.Vertical);
                     thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
-                    Assert.Equal(6, thumb.Bounds.Width, 0.5);
+                    Assert.Equal(6, ThumbFill(thumb).Bounds.Width, 0.5);
                     Assert.NotEqual(new CornerRadius(0), thumb.CornerRadius);
                 }
                 finally
@@ -454,6 +456,9 @@ public class ScrollBarThemeTests
     private static Point ToWindow(Control control, Window window, Point local) =>
         control.TranslatePoint(local, window)!.Value;
 
+    private static Border ThumbFill(Thumb thumb) =>
+        thumb.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "PART_ThumbFill");
+
     private static SolidColorBrush TokenBrush(string key)
     {
         Assert.True(Application.Current!.TryFindResource(key, out var value), "缺少令牌 " + key);
@@ -475,7 +480,7 @@ public class ScrollBarThemeTests
             {
                 Thumb thumb = bar.GetVisualDescendants().OfType<Thumb>().Single();
                 Point start = ToWindow(thumb, window,
-                    new Point(thumb.Bounds.Width / 2, thumb.Bounds.Height / 2));
+                    new Point(1, thumb.Bounds.Height / 2));
 
                 window.MouseDown(start, MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
@@ -533,6 +538,77 @@ public class ScrollBarThemeTests
                 window.MouseUp(aboveThumb, MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
                 Assert.Equal(0, viewer.Offset.Y, 1);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData("neko", Orientation.Vertical)]
+    [InlineData("neko", Orientation.Horizontal)]
+    [InlineData("oreui", Orientation.Vertical)]
+    [InlineData("oreui", Orientation.Horizontal)]
+    public void WheelOverTrackScrollsTheSameViewer(string style, Orientation orientation)
+    {
+        HeadlessUi.Run(() =>
+        {
+            var settings = LocalSettings.Current;
+            string originalStyle = settings.UiStyle;
+            try
+            {
+                settings.UiStyle = style;
+                ThemeManager.Apply(settings.Theme, settings.AccentColor);
+                ScrollViewer viewer = Viewer(orientation);
+                ScrollBar bar = Host(viewer, out Window window);
+                try
+                {
+                    Point overTrack = ToWindow(bar, window, new Point(bar.Bounds.Width / 2, bar.Bounds.Height / 2));
+                    window.MouseWheel(overTrack, new Vector(0, -0.5));
+                    Dispatcher.UIThread.RunJobs();
+                    Assert.True(orientation == Orientation.Vertical ? viewer.Offset.Y > 0 : viewer.Offset.X > 0);
+                    window.MouseWheel(overTrack, new Vector(0, 0.5));
+                    Dispatcher.UIThread.RunJobs();
+                    Assert.Equal(default, viewer.Offset);
+                }
+                finally
+                {
+                    window.Close();
+                }
+            }
+            finally
+            {
+                settings.UiStyle = originalStyle;
+                ThemeManager.Apply(settings.Theme, settings.AccentColor);
+            }
+        });
+    }
+
+    [Fact]
+    public void HorizontalTrackPassesTheWheelToTheOuterViewerAtItsBoundary()
+    {
+        HeadlessUi.Run(() =>
+        {
+            ScrollViewer inner = Viewer(Orientation.Horizontal);
+            var outer = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Content = new StackPanel { Children = { inner, new Border { Height = 300 } } },
+            };
+            var window = new Window { Width = 280, Height = 180, Content = outer };
+            try
+            {
+                window.Show();
+                Relayout(window, 280, 180);
+                inner.Offset = new Vector(inner.Extent.Width, 0);
+                Relayout(window, 280, 180);
+                ScrollBar bar = inner.GetVisualDescendants().OfType<ScrollBar>().Single(b => b.Orientation == Orientation.Horizontal);
+                window.MouseWheel(ToWindow(bar, window, new Point(bar.Bounds.Width / 2, bar.Bounds.Height / 2)), new Vector(0, -1));
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(outer.Offset.Y > 0);
             }
             finally
             {

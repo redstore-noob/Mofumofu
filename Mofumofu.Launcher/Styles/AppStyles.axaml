@@ -149,6 +149,9 @@
             </Style>
         </ControlTheme>
     </Styles.Resources>
+    <Style Selector="ScrollBar">
+        <Setter Property="controls:ScrollBarWheel.ForwardToContent" Value="True" />
+    </Style>
 
 <!-- 焦点框默认值：不画焦点虚线框 -->
     
