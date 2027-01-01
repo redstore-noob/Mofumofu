@@ -161,6 +161,13 @@ public sealed class PreBlurGlassTests
                     "重新打开毛玻璃后没有切回预模糊底图");
                 Assert.Null(outer.BackdropEffect);
 
+                // 尺寸变化：准入不变，换一张新尺寸的快照后要重新接管（期间退回原生 backdrop）。
+                window.Width = 640;
+                window.Height = 540;
+                Assert.True(WaitUntil(() => outer.Background is DrawingBrush && inner.Background is DrawingBrush &&
+                                            outer.BackdropEffect is null && inner.BackdropEffect is null),
+                    $"尺寸变化后没有恢复预模糊：外层={outer.Background?.GetType().Name} 内层={inner.Background?.GetType().Name}");
+
                 window.Close();
                 Dispatcher.UIThread.RunJobs();
             }

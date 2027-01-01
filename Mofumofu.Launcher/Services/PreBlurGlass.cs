@@ -162,6 +162,34 @@ public static class PreBlurGlass
     }
 
     /// <summary>
+    /// 窗口尺寸 / DPI 变了：准入条件没有变化，只需要换一张新快照。
+    /// 已接管的玻璃面先退回原生 backdrop，再为已知窗口排一次重建；重建完成后统一重新求值。
+    /// 不遍历停用页与结构性被拒的候选表，避免拖拽缩放时每来一次 SizeChanged 就重走一遍全部求值。
+    /// </summary>
+    private static void InvalidateForSize()
+    {
+        _revision++;
+
+        for (int i = Cards.Count - 1; i >= 0; i--)
+        {
+            Disable(Cards[i].Card);
+        }
+
+        for (int i = GlassBorders.Count - 1; i >= 0; i--)
+        {
+            DisableBorder(GlassBorders[i], restoreNative: true);
+        }
+
+        List<Window> windows = [];
+        foreach (Window window in SizedWindows)
+        {
+            if (!windows.Contains(window)) windows.Add(window);
+        }
+
+        foreach (Window window in windows) RequestBuild(window);
+    }
+
+    /// <summary>
     /// 对一棵子树里所有卡片重新求值：能走预模糊底图就走，不能就走回原生 backdrop。
     /// 由 <see cref="GlassEffects"/> 在套完毛玻璃之后调用，保证两边不会互相覆盖。
     /// </summary>
@@ -475,8 +503,8 @@ public static class PreBlurGlass
     {
         if (!SizedWindows.Add(window)) return;
 
-        window.SizeChanged += (_, _) => Invalidate();
-        window.ScalingChanged += (_, _) => Invalidate();
+        window.SizeChanged += (_, _) => InvalidateForSize();
+        window.ScalingChanged += (_, _) => InvalidateForSize();
         window.Closed += (_, _) =>
         {
             if (Snapshots.TryGetValue(window, out Snapshot? snapshot)) snapshot?.Dispose();

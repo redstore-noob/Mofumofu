@@ -1395,6 +1395,7 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
   - 预模糊底图扩展到普通 `Border` 玻璃面：用「预模糊壁纸位图 + 原背景画刷」合成的 `DrawingBrush` 直接替换 `Background`，`SourceRect`（Viewbox）按 Border 在窗口中的位置逐帧平移；`Border` 自己的描边、圆角裁剪、透明度与子内容保持原样。关闭 / 失配时还原原 `Background` 并交回原生 backdrop。
   - 准入条件与 `NekoCard` 相同（在 `PageHost` 页面内、到宿主之间没有非透明祖先底色 / 特效）；嵌套玻璃允许祖先本身是**已接管的预模糊 Border**，把祖先原底色作为额外图层叠加在快照之上，再叠自己的底色（底色都是约 95% 不透明的画刷，二次模糊的量级可忽略）。外层先接管、内层再求值，候选表跨 `Invalidate` 保留，窗口尺寸 / 主题 / 壁纸变化后自动重建。
   - 滚动采样按来源滚动容器定向更新：每块玻璃面订阅祖先链上所有 `ScrollViewer`，某容器滚动时只更新挂在它上面的玻璃面；停用页（保留挂载）不再跟着刷新，采样矩形未变化时跳过写入。
+  - 窗口尺寸 / DPI 变化不再走 `ReevaluateAll`（一次 `SizeChanged` 会重复求值全部卡片与 Border 候选）：`InvalidateForSize` 只作废代次、把已接管的玻璃面退回原生 backdrop，并为已知窗口排一次快照重建，重建完成后统一重新求值。
 - `Services/GlassEffects.cs`：抽出 `ApplyNativeBlur` 并新增内部 `RestoreNativeBlur(Border)`，让预模糊退回原生毛玻璃时缓存策略与半径与统一套用一致。
 
 ### 27.3 实测（同机 Release，新旧二进制交替 A/B）
@@ -1427,7 +1428,8 @@ Avalonia 12 的 `Visual.CacheMode` 支持 `CacheMode.Parse("BitmapCache")`：
 - 未改变任何圆角、描边、模糊半径、颜色或布局。
 
 ### 27.5 验证
-- `tests/Mofumofu.Launcher.Tests/PreBlurGlassTests.cs` 新增 `Border_glass_surfaces_adopt_preblurred_background_and_restore_it_when_glass_is_disabled`：覆盖普通 Border 接入 `DrawingBrush`、嵌套底色图层顺序、关闭毛玻璃还原原背景 / 摘除特效、重新开启恢复预模糊。
-- 受影响回归子集（`PreBlurGlassTests`、`HomeWidgetGlassTests`、`StartupWarmupSchedulingTests`、`RetainedPageNavigationTests`、`WallpaperGlassSurfaceTests`、`DebugViewPerfTests`、`PerformancePolicyTests`、`OreUiThemeTests`、`ThemeSwitchStabilityTests`）：最终重跑 **67 / 67 通过**（46.9 s）；同一子集前一次运行在主机高负载下有 1 项失败，重跑全绿，未复现。
+- `tests/Mofumofu.Launcher.Tests/PreBlurGlassTests.cs` 新增 `Border_glass_surfaces_adopt_preblurred_background_and_restore_it_when_glass_is_disabled`：覆盖普通 Border 接入 `DrawingBrush`、嵌套底色图层顺序、关闭毛玻璃还原原背景 / 摘除特效、重新开启恢复预模糊、窗口尺寸变化后重新接管。
+- 目视核对：实例页 / 下载页滚动中段截图（`r27-after3.*.mid.png`）与切页转场帧（`r27-trans.*.png`，设置页、账号页转场 45/120/140 ms）圆角、描边、卡片底色无接缝或偏移。
+- 受影响回归子集（`PreBlurGlassTests`、`HomeWidgetGlassTests`、`StartupWarmupSchedulingTests`、`RetainedPageNavigationTests`、`WallpaperGlassSurfaceTests`、`DebugViewPerfTests`、`PerformancePolicyTests`、`OreUiThemeTests`、`ThemeSwitchStabilityTests`）：最终连续两轮重跑均 **67 / 67 通过**（各约 47 s，`artifacts/perf/test-ext-final-1.log` / `-2.log`）；该子集此前一次运行在主机高负载下有 1 项失败，随后三轮均全绿、未复现。
 - Release 构建 `Mofumofu.Launcher`：0 错误。
 - 基线对照用的临时 git worktree 已移除；帧率报告与对照截图保留在 `artifacts/perf/`（未跟踪）。
