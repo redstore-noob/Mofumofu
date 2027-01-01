@@ -16,6 +16,8 @@
   "Shell.Tray.LaunchNone": "起動（インスタンス未選択）",
   "Shell.Close.Title": "ランチャーを閉じる",
   "Shell.Close.Prompt": "終了しますか、トレイに最小化しますか？",
+  "Shell.Close.FirstPrompt": "ランチャーを終了しますか、それともシステムトレイに格納しますか？選択は保存され、設定で変更できます。",
+  "Shell.Close.NoTray": "システムトレイを利用できないため、ランチャーを格納できません。",
   "Shell.Close.Minimize": "トレイに最小化",
   "Shell.Close.Exit": "終了",
   "Shell.StartBar.AccountTip": "アカウントを選択（スキンの頭文字が表示）",

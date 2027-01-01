@@ -43,6 +43,7 @@
   "Settings.General.Window.CloseActionMinimize": "システムトレイに最小化",
   "Settings.General.Window.CloseActionExit": "ランチャーを終了",
   "Settings.General.Window.CloseActionAsk": "毎回確認",
+  "Settings.General.Window.CloseActionFirst": "初回終了時に確認",
   "Settings.General.Window.SingleInstance": "単一インスタンスで実行",
   "Settings.General.Window.PerformanceProfile": "パフォーマンス方針",
   "Settings.General.Window.PerformanceProfileHint": "高品質はすべての演出を維持、オフはすべての演出を停止、動的はゲーム実行中のみ自動で停止し終了後に復元します",

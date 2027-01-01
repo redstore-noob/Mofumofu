@@ -43,6 +43,7 @@
   "Settings.General.Window.CloseActionMinimize": "最小化到系統系統匣",
   "Settings.General.Window.CloseActionExit": "退出啟動器",
   "Settings.General.Window.CloseActionAsk": "每次詢問",
+  "Settings.General.Window.CloseActionFirst": "首次關閉時詢問",
   "Settings.General.Window.SingleInstance": "單實例執行",
   "Settings.General.Window.PerformanceProfile": "效能策略",
   "Settings.General.Window.PerformanceProfileHint": "精緻保留全部動效；關閉停用全部動效；動態在遊戲執行時自動關閉，結束後恢復",

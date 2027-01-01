@@ -37,7 +37,7 @@ public sealed class OobeJavaItem
 
 public partial class OobeWindow : NekoWindow
 {
-    private static readonly string[] CloseActions = ["tray", "exit", "ask"];
+    private static readonly string[] CloseActions = ["tray", "exit", "ask", "first"];
 
     private static readonly (string Key, string Fallback)[] StepLabelKeys =
     [

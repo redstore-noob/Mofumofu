@@ -254,6 +254,8 @@ public partial class MainWindow : NekoWindow
         // 最小化 / 收进托盘时挂起装饰动画：窗口不可见时没必要每 16ms 转一次加载圈。
         PropertyChanged += (_, e) =>
         {
+            if (e.Property == WindowStateProperty && WindowState != WindowState.Minimized)
+                _stateBeforeTrayHide = WindowState;
             if (e.Property == WindowStateProperty || e.Property == IsVisibleProperty)
                 UpdateAmbientSuspension();
         };
@@ -3626,11 +3628,14 @@ public partial class MainWindow : NekoWindow
 
     public void RestoreFromTray()
     {
+        bool needsRestore = !IsVisible || WindowState == WindowState.Minimized;
+        WindowState previousState = _stateBeforeTrayHide;
         if (!IsVisible) Show();
 
-        WindowState = _stateBeforeTrayHide == WindowState.Maximized
-            ? WindowState.Maximized
-            : WindowState.Normal;
+        if (needsRestore)
+            WindowState = previousState == WindowState.Maximized
+                ? WindowState.Maximized
+                : WindowState.Normal;
         Activate();
     }
 
@@ -3754,7 +3759,8 @@ public partial class MainWindow : NekoWindow
             return;
         }
 
-        if (string.Equals(action, "ask", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(action, "ask", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(action, "first", StringComparison.OrdinalIgnoreCase))
         {
             e.Cancel = true;
             ShowClosePrompt();
@@ -3783,7 +3789,11 @@ public partial class MainWindow : NekoWindow
             var panel = new StackPanel { Spacing = 14, Width = 340 };
             panel.Children.Add(new TextBlock
             {
-                Text = L.T("Shell.Close.Prompt", "要退出启动器，还是最小化到系统托盘？"),
+                Text = HasTray
+                    ? (string.Equals(LocalSettings.Current.CloseAction, "first", StringComparison.OrdinalIgnoreCase)
+                        ? L.T("Shell.Close.FirstPrompt", "要退出启动器，还是最小化到系统托盘？将记住这次选择，可在设置中更改。")
+                        : L.T("Shell.Close.Prompt", "要退出启动器，还是最小化到系统托盘？"))
+                    : L.T("Shell.Close.NoTray", "系统托盘不可用，无法将启动器收进托盘。"),
                 TextWrapping = TextWrapping.Wrap,
             });
 
@@ -3794,11 +3804,16 @@ public partial class MainWindow : NekoWindow
                 HorizontalAlignment = HorizontalAlignment.Right,
             };
 
-            var minimize = new Button { Content = L.T("Shell.Close.Minimize", "最小化到托盘"), Classes = { "dialog-secondary", "dialog-action" } };
+            var minimize = new Button { Content = L.T("Shell.Close.Minimize", "最小化到托盘"), IsEnabled = HasTray, Classes = { "dialog-secondary", "dialog-action" } };
             minimize.WithIcon(DialogIcon.Minimize);
             minimize.Click += (_, _) =>
             {
                 DialogHost.Manager?.DismissDialog();
+                if (string.Equals(LocalSettings.Current.CloseAction, "first", StringComparison.OrdinalIgnoreCase))
+                {
+                    LocalSettings.Current.CloseAction = "tray";
+                    LocalSettings.Save();
+                }
                 HideToTray();
             };
 
@@ -3807,6 +3822,8 @@ public partial class MainWindow : NekoWindow
             exit.Click += (_, _) =>
             {
                 DialogHost.Manager?.DismissDialog();
+                if (string.Equals(LocalSettings.Current.CloseAction, "first", StringComparison.OrdinalIgnoreCase))
+                    LocalSettings.Current.CloseAction = "exit";
                 ExitApplication();
             };
 

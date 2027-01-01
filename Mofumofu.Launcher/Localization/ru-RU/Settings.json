@@ -43,6 +43,7 @@
   "Settings.General.Window.CloseActionMinimize": "Свернуть в трей",
   "Settings.General.Window.CloseActionExit": "Выйти из лаунчера",
   "Settings.General.Window.CloseActionAsk": "Спрашивать каждый раз",
+  "Settings.General.Window.CloseActionFirst": "Спросить при первом закрытии",
   "Settings.General.Window.SingleInstance": "Один экземпляр лаунчера",
   "Settings.General.Window.PerformanceProfile": "Профиль производительности",
   "Settings.General.Window.PerformanceProfileHint": "Красиво сохраняет всю анимацию; Выкл. отключает все эффекты; Динамически отключает их во время игры и восстанавливает после выхода",

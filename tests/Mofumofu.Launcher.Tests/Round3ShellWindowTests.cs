@@ -102,6 +102,37 @@ public sealed class Round3ShellWindowTests
     }
 
     [Fact]
+    public void New_settings_ask_on_first_close()
+    {
+        Assert.Equal("first", new LocalSettings().CloseAction);
+    }
+
+    [Fact]
+    public void Activating_visible_maximized_window_preserves_its_state()
+    {
+        HeadlessUi.Run(() =>
+        {
+            SavedState state = SaveState();
+            MainWindow? window = null;
+            try
+            {
+                window = ShowMainWindow();
+                window.WindowState = WindowState.Maximized;
+                window.RestoreFromTray();
+                Assert.Equal(WindowState.Maximized, window.WindowState);
+                window.WindowState = WindowState.Minimized;
+                window.RestoreFromTray();
+                Assert.Equal(WindowState.Maximized, window.WindowState);
+            }
+            finally
+            {
+                if (window is not null) CloseAndWait(window);
+                RestoreState(state);
+            }
+        });
+    }
+
+    [Fact]
     public void Closing_window_unsubscribes_static_download_task_events()
     {
         HeadlessUi.Run(() =>

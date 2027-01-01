@@ -16,6 +16,8 @@
   "Shell.Tray.LaunchNone": "Lanĉi (neniu instanco elektita)",
   "Shell.Close.Title": "Fermi la lanĉilon",
   "Shell.Close.Prompt": "Eliri aŭ minimumigi al la pleto?",
+  "Shell.Close.FirstPrompt": "Ĉu eliri la lanĉilon aŭ minimumigi ĝin al la sistema pleto? Via elekto estos konservita kaj ŝanĝebla en la agordoj.",
+  "Shell.Close.NoTray": "La sistema pleto ne disponeblas, do la lanĉilo ne povas esti kaŝita tie.",
   "Shell.Close.Minimize": "Minimumigi al la pleto",
   "Shell.Close.Exit": "Eliri",
   "Shell.StartBar.AccountTip": "Elekti konton (montras la haŭton)",

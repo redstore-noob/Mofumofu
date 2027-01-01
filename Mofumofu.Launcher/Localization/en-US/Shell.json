@@ -16,6 +16,8 @@
   "Shell.Tray.LaunchNone": "Launch (no instance selected)",
   "Shell.Close.Title": "Close launcher",
   "Shell.Close.Prompt": "Exit the launcher or minimize to the system tray?",
+  "Shell.Close.FirstPrompt": "Exit the launcher or minimize to the system tray? Your choice will be saved and can be changed in settings.",
+  "Shell.Close.NoTray": "The system tray is unavailable, so the launcher cannot be hidden there.",
   "Shell.Close.Minimize": "Minimize to tray",
   "Shell.Close.Exit": "Exit",
   "Shell.StartBar.AccountTip": "Choose a game account (player skin head)",

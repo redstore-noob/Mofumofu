@@ -16,6 +16,8 @@
   "Shell.Tray.LaunchNone": "啟動（未選擇實例）",
   "Shell.Close.Title": "關闭啟動器",
   "Shell.Close.Prompt": "要退出啟動器，还是最小化到系統系統匣？",
+  "Shell.Close.FirstPrompt": "要退出啟動器，還是最小化到系統匣？將記住這次選擇，可在設定中變更。",
+  "Shell.Close.NoTray": "系統匣無法使用，無法將啟動器收進系統匣。",
   "Shell.Close.Minimize": "最小化到系統匣",
   "Shell.Close.Exit": "退出",
   "Shell.StartBar.AccountTip": "選擇遊戲帳號（显示玩家皮膚頭像）",

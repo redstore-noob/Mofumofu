@@ -360,6 +360,7 @@
                                                 <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.CloseActionMinimize}" />
                                                 <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.CloseActionExit}" />
                                                 <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.CloseActionAsk}" />
+                                                <ComboBoxItem Content="{DynamicResource L.Settings.General.Window.CloseActionFirst}" />
                                             </ComboBox>
                                         </Grid>
                                     </Border>

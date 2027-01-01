@@ -45,6 +45,7 @@
   "Settings.General.Window.CloseActionMinimize": "最小化到系统托盘",
   "Settings.General.Window.CloseActionExit": "退出启动器",
   "Settings.General.Window.CloseActionAsk": "每次询问",
+  "Settings.General.Window.CloseActionFirst": "首次关闭时询问",
   "Settings.General.Window.SingleInstance": "单实例运行",
   "Settings.General.Window.PerformanceProfile": "性能策略",
   "Settings.General.Window.PerformanceProfileHint": "精美保留全部动效；关闭停用全部动效；动态在游戏运行时自动关闭，退出后恢复",

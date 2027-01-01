@@ -43,6 +43,7 @@
   "Settings.General.Window.CloseActionMinimize": "Minimumigi al la pleto",
   "Settings.General.Window.CloseActionExit": "Eliri el la lanĉilo",
   "Settings.General.Window.CloseActionAsk": "Ĉiam demandi",
+  "Settings.General.Window.CloseActionFirst": "Demandi je la unua fermo",
   "Settings.General.Window.SingleInstance": "Ruligi kiel unuopan instancon",
   "Settings.General.Window.PerformanceProfile": "Agada profilo",
   "Settings.General.Window.PerformanceProfileHint": "Bela konservas ĉiujn animaciojn; Malŝaltita forigas ĉiujn animaciojn; Dinamika forigas ilin dum ludo kaj restarigas poste",

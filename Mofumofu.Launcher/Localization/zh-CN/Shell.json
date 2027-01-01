@@ -16,6 +16,8 @@
   "Shell.Tray.LaunchNone": "启动（未选择实例）",
   "Shell.Close.Title": "关闭启动器",
   "Shell.Close.Prompt": "要退出启动器，还是最小化到系统托盘？",
+  "Shell.Close.FirstPrompt": "要退出启动器，还是最小化到系统托盘？将记住这次选择，可在设置中更改。",
+  "Shell.Close.NoTray": "系统托盘不可用，无法将启动器收进托盘。",
   "Shell.Close.Minimize": "最小化到托盘",
   "Shell.Close.Exit": "退出",
   "Shell.StartBar.AccountTip": "选择游戏账号（显示玩家皮肤头像）",

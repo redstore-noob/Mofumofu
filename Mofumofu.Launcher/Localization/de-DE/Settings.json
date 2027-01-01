@@ -43,6 +43,7 @@
   "Settings.General.Window.CloseActionMinimize": "In den Tray minimieren",
   "Settings.General.Window.CloseActionExit": "Launcher beenden",
   "Settings.General.Window.CloseActionAsk": "Jedes Mal nachfragen",
+  "Settings.General.Window.CloseActionFirst": "Beim ersten Schließen fragen",
   "Settings.General.Window.SingleInstance": "Nur eine Instanz zulassen",
   "Settings.General.Window.PerformanceProfile": "Leistungsprofil",
   "Settings.General.Window.PerformanceProfileHint": "Schön behält alle Animationen; Aus deaktiviert alle Animationen; Dynamisch schaltet sie während eines laufenden Spiels ab und stellt sie danach wieder her",

@@ -52,7 +52,7 @@ public sealed class SettingsJavaRow
 
 public partial class SettingsView : UserControl, IRetainedPage
 {
-    private static readonly string[] CloseActions = ["tray", "exit", "ask"];
+    private static readonly string[] CloseActions = ["tray", "exit", "ask", "first"];
 
     private bool _loading = true;
     private int _activeTab;

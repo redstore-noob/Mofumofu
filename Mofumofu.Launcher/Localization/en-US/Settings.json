@@ -45,6 +45,7 @@
   "Settings.General.Window.CloseActionMinimize": "Minimize to tray",
   "Settings.General.Window.CloseActionExit": "Exit launcher",
   "Settings.General.Window.CloseActionAsk": "Ask every time",
+  "Settings.General.Window.CloseActionFirst": "Ask on first close",
   "Settings.General.Window.SingleInstance": "Single instance",
   "Settings.General.Window.PerformanceProfile": "Performance profile",
   "Settings.General.Window.PerformanceProfileHint": "Beautiful keeps every animation; Off disables all animations; Dynamic turns them off while a game is running and restores them on exit",

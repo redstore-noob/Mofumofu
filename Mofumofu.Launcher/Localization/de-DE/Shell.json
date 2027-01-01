@@ -16,6 +16,8 @@
   "Shell.Tray.LaunchNone": "Starten (keine Instanz ausgewählt)",
   "Shell.Close.Title": "Launcher schließen",
   "Shell.Close.Prompt": "Beenden oder in den Tray minimieren?",
+  "Shell.Close.FirstPrompt": "Launcher beenden oder in den Infobereich minimieren? Die Auswahl wird gespeichert und kann in den Einstellungen geändert werden.",
+  "Shell.Close.NoTray": "Der Infobereich ist nicht verfügbar; der Launcher kann dort nicht ausgeblendet werden.",
   "Shell.Close.Minimize": "In Tray minimieren",
   "Shell.Close.Exit": "Beenden",
   "Shell.StartBar.AccountTip": "Konto wählen (zeigt den Spielerskin)",

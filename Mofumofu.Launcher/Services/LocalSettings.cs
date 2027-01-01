@@ -147,7 +147,7 @@ public sealed class LocalSettings
 
     public string IconPalette { get; set; } = "colorful";
 
-    public string CloseAction { get; set; } = "exit";
+    public string CloseAction { get; set; } = "first";
 
     public bool SingleInstance { get; set; } = true;
 
