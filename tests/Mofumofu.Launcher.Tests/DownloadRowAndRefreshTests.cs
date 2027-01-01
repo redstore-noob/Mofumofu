@@ -10,6 +10,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
@@ -19,6 +21,7 @@ using MofuCore.Config;
 using MofuCore.Download.Minecraft;
 using Mofumofu.Launcher.Models;
 using Mofumofu.Launcher.Services;
+using Mofumofu.Launcher.Services.Plugins;
 using Mofumofu.Launcher.Views;
 using NekoUI.Controls;
 using Xunit;
@@ -33,6 +36,38 @@ namespace Mofumofu.Launcher.Tests;
 [Trait("Category", "UI")]
 public sealed class DownloadRowAndRefreshTests
 {
+    [Fact]
+    public void ExtensionRowOpensDetailsWithASeparateInstallAction()
+    {
+        RunWithDownload((view, window, _) =>
+        {
+            var entry = new PluginStoreEntry("https://example.invalid/owner/demo", "owner/demo",
+                "Demo Extension", "1.0", "Release notes", "https://example.invalid/demo.zip", "demo.zip", 250);
+            var factory = typeof(DownloadView).GetMethod("BuildExtensionListRow", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            var row = Assert.IsType<Grid>(factory.Invoke(view, [entry]));
+            view.DeactivatePage();
+            view.FindControl<NekoSideView>("SideTabs")!.SelectedItem =
+                view.FindControl<NekoSideViewItem>("TabExtension")!;
+            view.FindControl<StackPanel>("ExtensionEntryList")!.Children.Add(row);
+            Relayout(window);
+
+            var buttons = row.GetVisualDescendants().OfType<Button>().ToArray();
+            Assert.Equal(2, buttons.Length);
+            var details = Assert.Single(buttons, button => button.Classes.Contains("download-row"));
+            var install = Assert.Single(buttons, button => button.Classes.Contains("primary"));
+            Assert.Empty(details.GetVisualDescendants().OfType<Button>());
+            Point installCenter = install.TranslatePoint(new Point(install.Bounds.Width / 2, install.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(installCenter);
+            Assert.True(install.IsPointerOver, $"安装按钮位于 {installCenter}，尺寸为 {install.Bounds.Size}");
+
+            Point rowStart = details.TranslatePoint(new Point(6, details.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(rowStart, MouseButton.Left);
+            window.MouseUp(rowStart, MouseButton.Left);
+            PumpJobs();
+            Assert.Equal(entry.Name, view.FindControl<TextBlock>("ExtensionDetailTitleText")!.Text);
+        });
+    }
+
     [Fact]
     public void Background_manifest_refresh_reuses_unchanged_rows_and_updates_changed_install_state()
     {

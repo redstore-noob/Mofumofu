@@ -12,13 +12,11 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
-using Avalonia.VisualTree;
 using MofuCore.Tools;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Services.Plugins;
 using NekoUI.Controls;
-using NekoUI.Ripple;
 using L = Mofumofu.Launcher.Localization.Localization;
 
 namespace Mofumofu.Launcher.Views;
@@ -837,11 +835,11 @@ public partial class DownloadView
         var rightStack = new StackPanel
         {
             Spacing = 5,
-            Width = 118,
+            MinWidth = 58,
+            Margin = new Thickness(0, 0, 10, 0),
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Right,
         };
-        var buttonsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
         var actionButton = new Button
         {
             Content = action,
@@ -850,47 +848,45 @@ public partial class DownloadView
             MinWidth = 58,
             Padding = new Thickness(10, 0),
             IsEnabled = canInstall && !running,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
         };
         actionButton.Click += (_, _) => _ = InstallExtensionEntryAsync(entry);
-        buttonsRow.Children.Add(actionButton);
-
-        var detailButton = new Button
-        {
-            Content = L.T("Download.Resource.Details", "详情"),
-            Classes = { "ghost" },
-            Height = 30,
-            Padding = new Thickness(10, 0),
-        };
-        detailButton.Click += (_, _) => OpenExtensionDetail(entry);
-        buttonsRow.Children.Add(detailButton);
-        rightStack.Children.Add(buttonsRow);
+        rightStack.Children.Add(actionButton);
 
         if (running && installState is not null)
         {
-            var bar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 3, Value = installState.Percent };
+            var bar = new ProgressBar
+            {
+                Minimum = 0, Maximum = 100, Height = 3, Value = installState.Percent, IsHitTestVisible = false,
+            };
             installState.Bars.Add(bar);
             rightStack.Children.Add(bar);
         }
-        Grid.SetColumn(rightStack, 2);
 
         grid.Children.Add(iconBorder);
         grid.Children.Add(info);
-        grid.Children.Add(rightStack);
 
-        var row = new RippleEffect
+        var detailRow = new Button
         {
-            Classes = { "row" },
+            Classes = { "download-row" },
             Padding = new Thickness(10, 8),
-            Margin = new Thickness(0, 1),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             Cursor = new Cursor(StandardCursorType.Hand),
             Content = grid,
         };
-        row.AddHandler(InputElement.PointerPressedEvent, (_, args) =>
-        {
-            if (args.Source is Control control &&
-                (control is Button || control.FindAncestorOfType<Button>() is not null)) return;
-            OpenExtensionDetail(entry);
-        }, RoutingStrategies.Bubble);
+        Avalonia.Automation.AutomationProperties.SetName(detailRow, entry.Name);
+        detailRow.Click += (_, _) => OpenExtensionDetail(entry);
+
+        // 详情与安装使用并列按钮，保留各自独立的点击和键盘焦点。
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 1) };
+        Grid.SetIsSharedSizeScope(row, true);
+        row.ColumnDefinitions[1].SharedSizeGroup = "ExtensionAction";
+        grid.ColumnDefinitions[2].SharedSizeGroup = "ExtensionAction";
+        Grid.SetColumnSpan(detailRow, 2);
+        Grid.SetColumn(rightStack, 1);
+        row.Children.Add(detailRow);
+        row.Children.Add(rightStack);
         return row;
     }
 

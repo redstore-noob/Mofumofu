@@ -15,6 +15,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -803,11 +804,15 @@ public sealed class CurseForgeDownloadUiTests
             Assert.Contains("优化", rowTexts);
             Assert.Contains("Fabric", rowTexts);
             Assert.Contains("CurseForge", rowTexts);
+            Assert.DoesNotContain("详情", rowTexts);
             Assert.Equal(3, pager.PageCount);
 
             // 从列表打开 CF 详情 → 同一详情页；返回键回到下载首页，列表状态保留。
-            Button details = list.GetVisualDescendants().OfType<Button>().First(button => button.Tag is ResourceItem && button.Classes.Contains("download-row"));
-            Click(details);
+            Button row = list.GetVisualDescendants().OfType<Button>().First(button => button.Tag is ResourceItem && button.Classes.Contains("download-row"));
+            Assert.Empty(row.GetVisualDescendants().OfType<Button>());
+            Point rowEnd = row.TranslatePoint(new Point(row.Bounds.Width - 6, row.Bounds.Height / 2), env.Window)!.Value;
+            env.Window.MouseDown(rowEnd, MouseButton.Left);
+            env.Window.MouseUp(rowEnd, MouseButton.Left);
             env.Relayout();
             Assert.True(WaitFor(() =>
                     env.View.FindControl<TextBlock>("DetailTitleText")!.Text == "JEI 物品管理器" &&

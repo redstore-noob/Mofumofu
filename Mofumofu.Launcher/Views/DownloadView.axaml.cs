@@ -905,7 +905,8 @@ public partial class DownloadView : UserControl, IRetainedPage
 
     private void SelectTab(string tab)
     {
-        if (_tabPanels.Count == 0) return;
+        int next = _tabButtons.FindIndex(button => string.Equals(button.Tag as string, tab, StringComparison.Ordinal));
+        if (next < 0 || next == _activeTabIndex) return;
 
         if (DownloadDetailPage.IsVisible || MinecraftInstallPanel.IsVisible || ResourceDetailPanel.IsVisible)
         {
@@ -915,17 +916,6 @@ public partial class DownloadView : UserControl, IRetainedPage
             ResourceDetailPanel.IsVisible = false;
             CloseDownloadDetailPage();
         }
-
-        var next = -1;
-        for (var i = 0; i < _tabButtons.Count; i++)
-        {
-            if (string.Equals((string?)_tabButtons[i].Tag, tab, StringComparison.Ordinal))
-            {
-                next = i;
-                break;
-            }
-        }
-        if (next < 0 || next == _activeTabIndex) return;
 
         _activeTabIndex = next;
 
