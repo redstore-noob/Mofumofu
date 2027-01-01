@@ -30,6 +30,7 @@ using MofuCore.Download.CurseForge;
 using MofuCore.Download.Minecraft;
 using MofuCore.Download.Modrinth;
 using MofuCore.Java;
+using MofuCore.Mods;
 using MofuCore.Tools;
 using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Mock;
@@ -2495,10 +2496,11 @@ public partial class DownloadView : UserControl, IRetainedPage
 
     private void OnDetailVersionClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: DetailVersionRow row }) return;
+        if (_detailInstallBusy || sender is not Button { Tag: DetailVersionRow row }) return;
         _detailSelectedVersion = row.Version;
         DetailStatusText.Text = L.T("Download.Detail.Selected", "已选择 {0}", row.Name);
         OnDetailVersionsFiltered();
+        OnDetailInstallClick(sender, e);
     }
 
     private void OnDetailInstallClick(object? sender, RoutedEventArgs e)
@@ -2515,13 +2517,8 @@ public partial class DownloadView : UserControl, IRetainedPage
     private static string? GameVersionOfInstance(string? id)
     {
         if (string.IsNullOrWhiteSpace(id)) return null;
-        foreach (string part in id.Split(['-', '_', ' '], StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (IsReleaseVersion(part)) return part;
-        }
-
-        int space = id.IndexOf(' ');
-        return space > 0 ? id[..space] : null;
+        string version = ModTargetContextResolver.Resolve(EnsureGameDirectory(), id).GameVersion;
+        return string.IsNullOrWhiteSpace(version) ? null : version;
     }
 
     private static string? LoaderOfInstance(string? id)

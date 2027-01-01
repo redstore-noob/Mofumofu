@@ -269,7 +269,7 @@ public partial class DownloadView
 
         string? targetId = (DetailTargetCombo.SelectedItem as TargetInstance)?.Id;
         string? targetName = (DetailTargetCombo.SelectedItem as TargetInstance)?.DisplayName;
-        string? gameVersion = string.IsNullOrWhiteSpace(targetId) ? _detailGameVersion : GameVersionOfInstance(targetId) ?? _detailGameVersion;
+        string? gameVersion = string.IsNullOrWhiteSpace(targetId) ? _detailGameVersion : GameVersionOfInstance(targetId);
         string? loader = LoaderOfInstance(targetId);
         if (string.IsNullOrWhiteSpace(targetId) && (string.IsNullOrWhiteSpace(loader) || string.Equals(loader, "vanilla", StringComparison.OrdinalIgnoreCase)) && _detailType is "mod" or "modpack")
         {

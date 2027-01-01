@@ -1112,7 +1112,6 @@ public sealed class CurseForgeDownloadUiTests
             // 切到旧文件：下载选择/安装目标切到旧文件，但更新日志仍是整个项目的两条，既不变内容也不重新折叠。
             Click(VersionRow(env, "JEI 15.2.0 for 1.21.4"));
             env.Relayout();
-            Assert.Contains("JEI 15.2.0", status.Text);
             Assert.True(WaitFor(() => changelogVersion.Text == "共 2 个版本"));
             Assert.True(expander.IsVisible);
             Assert.True(expander.IsExpanded, "切换下载版本不应影响项目级更新日志的展开状态");
@@ -1352,8 +1351,6 @@ public sealed class CurseForgeDownloadUiTests
             Click(VersionRow(env, "JEI 15.2.0 for 1.21.4"));
             env.Relayout();
             TextBlock status = view.FindControl<TextBlock>("DetailStatusText")!;
-            Assert.True(WaitFor(() => status.Text?.Contains("JEI 15.2.0") == true));
-            Click(view.FindControl<Button>("DetailInstallButton")!);
             Assert.True(WaitFor(() => status.Text?.Contains("无法安装") == true), "下载地址 403 应显示可读错误，实际：" + status.Text);
             Assert.Contains("分发", status.Text);
             Assert.Empty(env.FetcherCalls);

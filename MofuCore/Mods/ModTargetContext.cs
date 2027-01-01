@@ -140,7 +140,7 @@ public static class ModLoaderNames
 public static class ModTargetContextResolver
 {
     private static readonly Regex MinecraftVersionPattern = new(
-        @"(?<![\d.])(1\.\d{1,2}(?:\.\d{1,2})?)(?![\d.])",
+        @"(?<![\d.])((?:1|[2-9]\d+)\.\d{1,2}(?:\.\d{1,2})?)(?![\d.])",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private const int MaxInheritanceDepth = 16;
@@ -339,6 +339,9 @@ public static class ModTargetContextResolver
 
         if (chain.Count > 0)
         {
+            // 父版本 JSON 可能尚未下载，但 inheritsFrom 仍是权威的版本元数据。
+            string inherited = ExtractMinecraftVersion(chain[^1].InheritsFrom);
+            if (inherited.Length > 0) return inherited;
             // 根版本（没有 inheritsFrom 的那一层）的 id 通常就是原版版本号；也可能是 1.20.1-forge-47.2.0 这类带后缀的 ID。
             string rootId = chain[^1].Id;
             string extracted = ExtractMinecraftVersion(rootId);
@@ -353,6 +356,16 @@ public static class ModTargetContextResolver
     private static string ExtractMinecraftVersion(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return "";
+        // Fabric / Quilt 的 ID 先写加载器版本，最后才是游戏版本。
+        if (text.StartsWith("fabric-loader-", StringComparison.OrdinalIgnoreCase) ||
+            text.StartsWith("quilt-loader-", StringComparison.OrdinalIgnoreCase))
+        {
+            string[] parts = text.Split('-');
+            return parts.Length >= 4 ? ExtractMinecraftVersion(parts[^1]) : "";
+        }
+        // 只有加载器版本的 ID 不能作为游戏版本。
+        if (text.StartsWith("forge-", StringComparison.OrdinalIgnoreCase) ||
+            text.StartsWith("neoforge-", StringComparison.OrdinalIgnoreCase)) return "";
         Match match = MinecraftVersionPattern.Match(text);
         return match.Success ? match.Groups[1].Value : "";
     }

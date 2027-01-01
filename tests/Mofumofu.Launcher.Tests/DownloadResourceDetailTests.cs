@@ -1672,6 +1672,47 @@ public sealed class DownloadResourceDetailTests
     }
 
     [Fact]
+    public void Clicking_version_row_checks_and_installs_that_version()
+    {
+        HeadlessUi.Run(() =>
+        {
+            Localization.Localization.Initialize();
+            Localization.Localization.SetLanguage("zh-CN");
+            using var env = new DetailHarness();
+            OpenModForInstall(env, env.Checker);
+            env.Relayout();
+            Button row = env.View.FindControl<ItemsControl>("DetailVersionList")!
+                .GetVisualDescendants().OfType<Button>()
+                .First(button => button.Tag?.GetType().Name == "DetailVersionRow");
+            Click(row);
+            env.Relayout();
+            Assert.Equal(1, env.Checker.Calls);
+            Assert.Equal("v-new", Assert.Single(env.Installs).Version.Id);
+        });
+    }
+
+    [Fact]
+    public void Install_uses_instance_json_game_version_instead_of_loader_version()
+    {
+        HeadlessUi.Run(() =>
+        {
+            Localization.Localization.Initialize();
+            Localization.Localization.SetLanguage("zh-CN");
+            const string id = "fabric-loader-0.20.1-26.2";
+            using var env = new DetailHarness(tempInstanceId: id);
+            string json = Path.Combine(YamlRead.GameDirectory, "versions", id, id + ".json");
+            File.WriteAllText(json, "{\"id\":\"" + id + "\",\"inheritsFrom\":\"26.2\"}");
+            ResourceDetailRequest request = Request("example", "example", "Example");
+            env.Provider.InfoHandler = (req, _) => Task.FromResult(MinimalInfo(req));
+            OpenDetail(env, request, [Version("v26", "Example 26.2", "1.0", "2026-01-02T10:00:00Z", null, ["26.2"], ["fabric"])]);
+            Click(env.View.FindControl<Button>("DetailInstallButton")!);
+            env.Relayout();
+            Assert.Equal("26.2", Assert.Single(env.Checker.Requests).GameVersion);
+            Assert.Equal("26.2", Assert.Single(env.Installs).GameVersion);
+        });
+    }
+
+    [Fact]
     public void Warning_only_conflict_requires_explicit_confirmation_and_supports_cancel_or_install_anyway()
     {
         HeadlessUi.Run(() =>

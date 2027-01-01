@@ -14,6 +14,19 @@ public sealed class ModConflictTargetContextTests : IDisposable
 
     public void Dispose() => _ws.Dispose();
 
+    [Fact]
+    public void Resolve_prefers_version_json_and_recognizes_new_release_numbers()
+    {
+        string mc = Path.Combine(_ws.Root, "mc-new-releases");
+        WriteVersion(_ws, mc, "fabric-loader-0.20.1-26.2", "{\"id\":\"fabric-loader-0.20.1-26.2\",\"inheritsFrom\":\"26.2\"}");
+        Assert.Equal("26.2", ModTargetContextResolver.Resolve(mc, "fabric-loader-0.20.1-26.2").GameVersion);
+
+        WriteVersion(_ws, mc, "custom-instance", "{\"id\":\"custom-instance\",\"clientVersion\":\"26.1.2\"}");
+        Assert.Equal("26.1.2", ModTargetContextResolver.Resolve(mc, "custom-instance", "1.20.1 old name").GameVersion);
+        Assert.Equal("26.2", ModTargetContextResolver.Resolve(mc, "quilt-loader-0.20.1-26.2").GameVersion);
+        Assert.Equal("", ModTargetContextResolver.Resolve(mc, "forge-47.2.0").GameVersion);
+    }
+
     private static string WriteVersion(ModConflictTestWorkspace ws, string minecraftRoot, string id, string json)
     {
         string dir = Path.Combine(minecraftRoot, "versions", id);
