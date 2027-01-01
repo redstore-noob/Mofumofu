@@ -365,6 +365,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Download all artifacts
         uses: actions/download-artifact@v4
@@ -385,10 +387,14 @@ jobs:
           --rpm-release "${{ steps.version.outputs.rpm_release }}"
           --pacman "${{ steps.version.outputs.pacman }}"
 
+      - name: Prepare release notes
+        run: python3 .github/scripts/release_notes.py --tag "$MOFU_BUILD_TAG" --output release-notes.md
+
       # 通道归属只看 tag 形态：带 preview.N 的 tag 发成 GitHub 预发布。
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
+          body_path: release-notes.md
           generate_release_notes: true
           fail_on_unmatched_files: true
           prerelease: ${{ steps.version.outputs.prerelease == 'true' }}

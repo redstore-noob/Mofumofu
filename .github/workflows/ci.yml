@@ -613,3 +613,5 @@ jobs:
         run: shellcheck deploy/install.sh packaging/linux/mofumofu.sh
       - name: Python syntax
         run: python3 -m compileall -q .github/scripts packaging
+      - name: Release notes tests
+        run: python3 -m unittest discover -s .github/scripts -p 'test_release_notes.py' -v
