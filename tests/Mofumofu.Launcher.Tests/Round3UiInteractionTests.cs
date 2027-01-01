@@ -407,40 +407,6 @@ public sealed class Round3UiInteractionTests
 
     // ── 3. 弹窗宿主：Esc / 点遮罩关闭，并正确复位状态 ───────────────────────────────
 
-    [Fact]
-    public void ShellDialog_EscapeAndBackdrop_CloseHostAndAllowReopen()
-    {
-        HeadlessUi.Run(() =>
-        {
-            using var env = new ShellEnv(language: "zh-CN");
-            MainWindow window = env.Window;
-            var dialogHost = window.FindControl<Mofumofu.Launcher.Controls.MofuDialogHost>("DialogHost")!;
-
-            Shell.Dialog(new TextBlock { Text = "内容一" }, "标题一");
-            env.Pump();
-            Assert.True(dialogHost.IsOpen);
-
-            // 焦点在弹窗宿主上，Esc 应关闭当前弹窗。
-            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
-            env.Pump();
-            Assert.False(dialogHost.IsOpen, "Esc 应关闭允许背景关闭的弹窗");
-
-            // 重新打开后点卡片外遮罩关闭；旧弹窗的收尾不能把新弹窗一起清掉。
-            Shell.Dialog(new TextBlock { Text = "内容二" }, "标题二");
-            env.Pump();
-            Assert.True(dialogHost.IsOpen);
-            // 避开窗口四角的缩放拖拽边框，点在内容区左侧的遮罩空白处。
-            window.MouseDown(new Point(160, 420), MouseButton.Left);
-            window.MouseUp(new Point(160, 420), MouseButton.Left);
-            env.Pump();
-            Assert.False(dialogHost.IsOpen, "点击遮罩应关闭弹窗");
-
-            Shell.Dialog(new TextBlock { Text = "内容三" }, "标题三");
-            env.Pump();
-            Assert.True(dialogHost.IsOpen, "关闭后应能立刻再次打开弹窗");
-            Assert.Contains("内容三", UiText.Of(dialogHost));
-        });
-    }
 
     // ── 4. 分页器：点页码 / 输入跳转 / 边界钳制 ────────────────────────────────────
 

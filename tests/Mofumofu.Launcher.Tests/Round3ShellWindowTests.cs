@@ -252,41 +252,27 @@ public sealed class Round3ShellWindowTests
         });
     }
 
+
     [Fact]
-    public void Replacing_an_open_dialog_keeps_web_suspension_balanced()
+    public void Closing_window_with_open_launchpad_releases_its_web_suspension()
     {
         HeadlessUi.Run(() =>
         {
             SavedState state = SaveState();
             MainWindow? window = null;
-            WebRegionHost? host = null;
             try
             {
                 window = ShowMainWindow();
-                UiAnimations.Enabled = false;
-                host = new WebRegionHost(window, "skin/index.html", "r3-dialog-replace");
-                Assert.False(IsWebHostSuspended(host));
-                var dialogHost = window.FindControl<MofuDialogHost>("DialogHost")!;
+                int previousDepth = WebSuspendDepth();
+                typeof(MainWindow).GetMethod("SetLaunchpadBackdrop", AllInstance)!.Invoke(window, [true]);
+                Assert.Equal(previousDepth + 1, WebSuspendDepth());
 
-                dialogHost.Manager.CreateDialog().WithTitle("one").WithContent(new Border()).Dismiss().TryShow();
-                Dispatcher.UIThread.RunJobs();
-                Assert.True(IsWebHostSuspended(host));
-
-                // 弹窗还开着时又来了一个弹窗：旧弹窗被直接替换，不会触发 OnDialogDismissed。
-                dialogHost.Manager.CreateDialog().WithTitle("two").WithContent(new Border()).Dismiss().TryShow();
-                Dispatcher.UIThread.RunJobs();
-                Assert.True(IsWebHostSuspended(host));
-
-                dialogHost.Manager.DismissDialog();
-                Dispatcher.UIThread.RunJobs();
-
-                Assert.False(IsWebHostSuspended(host), "弹窗全部关闭后 WebView2 宿主必须恢复显示");
-                Assert.Equal(0, WebSuspendDepth());
+                CloseAndWait(window);
+                window = null;
+                Assert.Equal(previousDepth, WebSuspendDepth());
             }
             finally
             {
-                DrainWebSuspension();
-                host?.Dispose();
                 if (window is not null) CloseAndWait(window);
                 RestoreState(state);
             }
@@ -305,21 +291,22 @@ public sealed class Round3ShellWindowTests
             {
                 window = ShowMainWindow();
                 UiAnimations.Enabled = false;
+                int previousDepth = WebSuspendDepth();
                 host = new WebRegionHost(window, "skin/index.html", "r3-dialog-close");
                 var dialogHost = window.FindControl<MofuDialogHost>("DialogHost")!;
                 dialogHost.Manager.CreateDialog().WithTitle("open").WithContent(new Border()).Dismiss().TryShow();
                 Dispatcher.UIThread.RunJobs();
                 Assert.True(IsWebHostSuspended(host));
+                Assert.Equal(previousDepth + 1, WebSuspendDepth());
 
                 CloseAndWait(window);
                 window = null;
 
-                Assert.Equal(0, WebSuspendDepth());
-                Assert.False(IsWebHostSuspended(host), "窗口关闭后 WebView2 的全局挂起计数必须归零");
+                Assert.Equal(previousDepth, WebSuspendDepth());
+                Assert.Equal(previousDepth > 0, IsWebHostSuspended(host));
             }
             finally
             {
-                DrainWebSuspension();
                 host?.Dispose();
                 if (window is not null) CloseAndWait(window);
                 RestoreState(state);

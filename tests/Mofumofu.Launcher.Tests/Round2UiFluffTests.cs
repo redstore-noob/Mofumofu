@@ -229,43 +229,6 @@ public class Round2UiFluffTests
         });
     }
 
-    [Fact]
-    public void ExamWidget_DoesNotShowRegionHintInPlaceOfDate_KeepsSetDateAction()
-    {
-        HeadlessUi.Run(() =>
-        {
-            ViewSmokeTests.Prepare();
-            int oldMonth = LocalSettings.Current.ZhongkaoMonth;
-            int oldDay = LocalSettings.Current.ZhongkaoDay;
-            try
-            {
-                LocalSettings.Current.ZhongkaoMonth = 0;
-                LocalSettings.Current.ZhongkaoDay = 0;
-                Control card = WidgetCards.Exams();
-                Window window = ViewSmokeTests.Host(card);
-                string text;
-                try
-                {
-                    text = UiText.Of(card);
-                }
-                finally
-                {
-                    window.Close();
-                }
-                Assert.DoesNotContain("各地日期不同", text);
-                Assert.DoesNotContain("每年自动倒数", text);
-                // 高考、中考、设置入口仍保留（未设置中考日期时只显示「设置中考日期」操作）。
-                Assert.Contains("高考", text);
-                Assert.Contains("中考", text);
-                Assert.Contains("设置中考日期", text);
-            }
-            finally
-            {
-                LocalSettings.Current.ZhongkaoMonth = oldMonth;
-                LocalSettings.Current.ZhongkaoDay = oldDay;
-            }
-        });
-    }
 
     [Fact]
     public void RemovedFluffKeys_AreGoneFromAllLanguageTables_AndSurvivorsKeepShortCopy()

@@ -4610,6 +4610,11 @@ public partial class MainWindow : NekoWindow
         _navigationClosed = true;
         // 窗口关闭时若还有弹窗开着，同步收起并补发 dismissed，保证 WebView2 全局挂起计数归零。
         DialogHost.CloseImmediately();
+        if (_launchpadWebSuspended)
+        {
+            WebRegionHost.ResumeAll();
+            _launchpadWebSuspended = false;
+        }
         _idleReclaimTimer?.Stop();
         if (ReferenceEquals(_mainInstance, this)) _mainInstance = null;
         Shell.PageRequested -= Navigate;
