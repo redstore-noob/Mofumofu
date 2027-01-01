@@ -861,9 +861,10 @@ public partial class SettingsView : UserControl, IRetainedPage
             var runtimeDirectory = Path.Combine(CurrentGameDirectory(), "runtime");
             IReadOnlyList<JavaRuntime> runtimes =
                 await Task.Run(() => JavaPathSearch.FindAllJavaAsync(runtimeDirectory));
+            var usable = runtimes.Where(runtime => runtime.MajorVersion is > 0).ToList();
 
             var hadPrimary = YamlRead.GetJavaPaths().Count > 0;
-            foreach (var runtime in runtimes)
+            foreach (var runtime in usable)
             {
                 if (string.IsNullOrWhiteSpace(runtime.JavaPath)) continue;
                 YamlRead.AddJava(runtime.JavaPath, JavaVersionText(runtime));
@@ -871,7 +872,7 @@ public partial class SettingsView : UserControl, IRetainedPage
 
             if (!hadPrimary)
             {
-                var first = runtimes.FirstOrDefault(runtime => !string.IsNullOrWhiteSpace(runtime.JavaPath));
+                var first = usable.FirstOrDefault(runtime => !string.IsNullOrWhiteSpace(runtime.JavaPath));
                 if (first is not null)
                 {
                     YamlRead.SetPrimaryJava(first.JavaPath);
@@ -879,7 +880,9 @@ public partial class SettingsView : UserControl, IRetainedPage
             }
 
             RefreshJavaList();
-            Shell.Toast(L.T("Settings.Toast.JavaDetected", "自动检索完成：发现 {0} 个 Java 运行时", runtimes.Count));
+            Shell.Toast(L.T("Settings.Toast.JavaDetected", "自动检索完成：发现 {0} 个 Java 运行时", usable.Count));
+            if (usable.Count != runtimes.Count)
+                JavaStatusText.Text = $"另有 {runtimes.Count - usable.Count} 个 Java 路径无法识别版本，请检查是否可运行。";
         }
         catch (Exception ex)
         {
