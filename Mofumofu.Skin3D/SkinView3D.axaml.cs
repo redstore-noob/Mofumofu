@@ -72,6 +72,9 @@ public partial class SkinView3D : OpenGlControlBase
         AvaloniaProperty.Register<SkinView3D, double>(nameof(FieldOfView), 50.0,
             coerce: (_, value) => Math.Clamp(value, 20, 100));
 
+    public static readonly StyledProperty<double?> GroundAnchorYProperty =
+        AvaloniaProperty.Register<SkinView3D, double?>(nameof(GroundAnchorY));
+
     public static readonly StyledProperty<Color> BackgroundProperty =
         AvaloniaProperty.Register<SkinView3D, Color>(nameof(Background), Colors.Transparent);
 
@@ -128,6 +131,10 @@ public partial class SkinView3D : OpenGlControlBase
     public double CameraPitch { get => GetValue(CameraPitchProperty); set => SetValue(CameraPitchProperty, value); }
     public double Zoom { get => GetValue(ZoomProperty); set => SetValue(ZoomProperty, value); }
     public double FieldOfView { get => GetValue(FieldOfViewProperty); set => SetValue(FieldOfViewProperty, value); }
+
+    /// <summary>从视口顶部到地面原点的距离，以设备无关像素为单位。空值使用居中的镜头。</summary>
+    public double? GroundAnchorY { get => GetValue(GroundAnchorYProperty); set => SetValue(GroundAnchorYProperty, value); }
+
     public Color Background { get => GetValue(BackgroundProperty); set => SetValue(BackgroundProperty, value); }
     public bool EnableCameraControls { get => GetValue(EnableCameraControlsProperty); set => SetValue(EnableCameraControlsProperty, value); }
     public string? NameTag { get => GetValue(NameTagProperty); set => SetValue(NameTagProperty, value); }

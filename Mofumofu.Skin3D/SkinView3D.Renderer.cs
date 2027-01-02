@@ -234,6 +234,16 @@ public partial class SkinView3D
         Matrix4x4 projection = Matrix4x4.CreatePerspectiveFieldOfView(
             MathF.PI / 180f * (float)FieldOfView,
             (float)pixelWidth / pixelHeight, 1f, 256f);
+        if (GroundAnchorY is double groundY)
+        {
+            Vector4 ground = Vector4.Transform(Vector4.UnitW, view * projection);
+            if (ground.W > 1f)
+            {
+                float anchorY = 1f - (float)(2 * groundY * scaling / pixelHeight);
+                projection.M32 = ground.Y / ground.W - anchorY;
+            }
+        }
+
         // System.Numerics 的投影深度为 [0,1]，OpenGL 要求 [-1,1]。
         // 同时避免过小的近平面：ANGLE 的 16 位深度缓冲否则无法分开相距 0.25 的皮肤层。
         projection.M33 = projection.M33 * 2 + 1;

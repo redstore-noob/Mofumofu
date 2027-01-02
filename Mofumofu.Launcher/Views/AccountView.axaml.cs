@@ -270,6 +270,14 @@ public partial class AccountView : UserControl, IRetainedPage
         NativeSkinViewer.Background = ThemeTokens.Color("NekoFieldSoftBrush");
     }
 
+    private void OnStageSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        double stageHeight = e.NewSize.Height;
+        // 地砖光斑在舞台下方约三分之一处。矮窗还要给鞋底和接触阴影留空间。
+        double groundLimit = Math.Max(0, stageHeight - NativeSkinViewer.Margin.Bottom - 20);
+        NativeSkinViewer.GroundAnchorY = Math.Min(stageHeight * 2 / 3, groundLimit);
+    }
+
     private static void PushThemeTo(WebRegionHost host)
     {
         var light = ThemeManager.IsLight;

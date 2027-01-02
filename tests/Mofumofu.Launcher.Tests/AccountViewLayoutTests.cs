@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Mofumofu.Launcher.Views;
+using Mofumofu.Skin3D;
 using Xunit;
 
 namespace Mofumofu.Launcher.Tests;
@@ -59,20 +60,21 @@ public class AccountViewLayoutTests
     }
 
     [Theory]
+    [InlineData(980, 500)]
     [InlineData(960, 642)]
     [InlineData(1240, 720)]
-    public void SkinViewerDoesNotCoverNameplate(int width, int height)
+    [InlineData(1600, 900)]
+    public void SkinViewerFramesStageFloorAboveNameplate(int width, int height)
     {
         HeadlessUi.Run(() =>
         {
             (AccountView view, Window window) = Show(width, height);
 
-            Control? viewer = Find(view, "NativeSkinViewer");
+            var viewer = Assert.IsType<SkinView3D>(Find(view, "NativeSkinViewer"));
             Control? plate = Find(view, "Plate");
-            Assert.NotNull(viewer);
             Assert.NotNull(plate);
 
-            Point? viewerTop = viewer!.TranslatePoint(new Point(0, 0), window);
+            Point? viewerTop = viewer.TranslatePoint(new Point(0, 0), window);
             Point? plateTop = plate!.TranslatePoint(new Point(0, 0), window);
             Assert.NotNull(viewerTop);
             Assert.NotNull(plateTop);
@@ -82,6 +84,10 @@ public class AccountViewLayoutTests
             Assert.True(
                 viewerBottom <= plateTop!.Value.Y + 0.5,
                 $"3D 视口底部在 {viewerBottom:F1}，压到了名称牌顶部 {plateTop.Value.Y:F1}");
+
+            Assert.NotNull(viewer.GroundAnchorY);
+            Assert.InRange(viewer.GroundAnchorY.Value, height * 0.64, height * 0.67);
+            Assert.True(viewer.GroundAnchorY.Value + 19.5 <= viewer.Bounds.Height);
 
             window.Close();
         });

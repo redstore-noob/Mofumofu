@@ -286,7 +286,7 @@
 
             <!-- 3D 舞台 -->
             <Border Grid.RowSpan="3" Classes="stage" ClipToBounds="True">
-                <Grid>
+                <Grid SizeChanged="OnStageSizeChanged">
                     <!-- 模型脚下要给名称牌和工具坞留位置：
                          以前 3D 视图铺满整页，角色的腿被名称牌压在身上。
                          下边距把视口收到名称牌之上，模型因此整体上移。 -->
