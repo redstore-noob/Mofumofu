@@ -899,10 +899,11 @@ public sealed class PageFeatureAuditToolsTests
                 var list = Named<ListBox>(view, "LogLineList");
                 var all = Field<List<DebugLogLine>>(view, "_allLogLines");
 
-                // 默认选中最新的日志文件；4 行里有 1 行没有时间戳，应回退为 LOG 级别。
-                Assert.Equal(2, combo.ItemCount);
-                Assert.Equal(0, combo.SelectedIndex);
-                Assert.Equal("newest.txt", (combo.SelectedItem as ComboBoxItem)?.Content);
+                // 选中测试日志，避免后台诊断日志写入时改变默认项。
+                var newestItem = Assert.Single(combo.Items.OfType<ComboBoxItem>(), item => Equals(item.Content, "newest.txt"));
+                var olderItem = Assert.Single(combo.Items.OfType<ComboBoxItem>(), item => Equals(item.Content, "older.txt"));
+                combo.SelectedItem = newestItem;
+                Dispatcher.UIThread.RunJobs();
                 Assert.Equal("4 行", count.Text);
                 Assert.Equal(4, all.Count);
                 Assert.Contains(all, line => line.Level == "LOG" && line.Text.Contains("裸日志行"));
@@ -932,7 +933,7 @@ public sealed class PageFeatureAuditToolsTests
                 Assert.Equal("4 行", count.Text);
 
                 // 切到较旧的日志文件 → 同步重读并替换列表。
-                combo.SelectedIndex = 1;
+                combo.SelectedItem = olderItem;
                 Dispatcher.UIThread.RunJobs();
                 Assert.EndsWith("older.txt", Named<TextBlock>(view, "LogPathText").Text);
                 Assert.Equal("1 行", count.Text);

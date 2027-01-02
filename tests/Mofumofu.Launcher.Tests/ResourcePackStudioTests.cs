@@ -437,10 +437,10 @@ public sealed class ResourcePackStudioTests
                 Assert.Contains("语言文件（2 个）", unpackText);
 
                 Click(FindButton(page, "解包到当前资源包"));
-                PumpUntil(() => UiText.Of(page).Contains("已写入", StringComparison.Ordinal) && !UiText.Of(page).Contains("正在解包…", StringComparison.Ordinal), "原版解包未完成");
+                PumpUntil(() => UiText.Of(page).Contains("已写入 3 个文件（贴图 2，模型 1，语言 0）", StringComparison.Ordinal),
+                    "原版解包未报告完成");
                 Relayout(window, 1400, 900);
                 string done = UiText.Of(page);
-                Assert.Contains("已写入 3 个文件（贴图 2，模型 1，语言 0）", done);
                 Assert.Contains("5 个文件", done);
             }
             finally

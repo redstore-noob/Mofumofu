@@ -79,6 +79,8 @@ public sealed class InstancesLayoutTests
                 (InstancesView view, Window window) = OpenInstances(1100, 720, "alpha");
                 try
                 {
+                    ListBox list = view.FindControl<ListBox>("InstanceList")!;
+                    list.SelectedItem = list.Items.Cast<InstanceInfo>().Single(instance => instance.Id == "alpha");
                     TabControl tabs = view.FindControl<TabControl>("DetailTabs")!;
                     tabs.SelectedIndex = 3;
                     Arrange(window, 1100, 720);
@@ -98,7 +100,7 @@ public sealed class InstancesLayoutTests
                     Assert.False(shaders.IsVisible);
                     Assert.False(worlds.IsVisible);
                     Assert.Contains("active", modsTab.Classes);
-                    Assert.Equal("5 个", view.FindControl<TextBlock>("ModContentCount")!.Text);
+                    PumpUntil(() => view.FindControl<TextBlock>("ModContentCount")!.Text == "5 个", "alpha 的模组列表未加载");
                     Assert.Equal("2 个", view.FindControl<TextBlock>("PackContentCount")!.Text);
                     Assert.Equal("1 个", view.FindControl<TextBlock>("ShaderContentCount")!.Text);
                     Assert.Equal("3 个", view.FindControl<TextBlock>("WorldContentCount")!.Text);
@@ -145,7 +147,6 @@ public sealed class InstancesLayoutTests
                     Assert.Contains("导入存档", worldsText);
 
                     // 切到空实例 beta：分段保持不变，计数与空态刷新
-                    ListBox list = view.FindControl<ListBox>("InstanceList")!;
                     InstanceInfo beta = list.Items.Cast<InstanceInfo>().Single(instance => instance.Id == "beta");
                     list.SelectedItem = beta;
                     PumpUntil(() => view.FindControl<TextBlock>("ModContentCount")!.Text == "0 个", "切到 beta 后内容计数没有刷新");

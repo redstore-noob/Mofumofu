@@ -129,6 +129,7 @@ public sealed class InstanceContentTabsTests
                 ContentControl replay = view.FindControl<ContentControl>("ReplayPanel")!;
                 ContentControl packs = view.FindControl<ContentControl>("PacksPanel")!;
 
+                list.SelectedItem = list.Items.Cast<InstanceInfo>().Single(instance => instance.Id == "alpha");
                 tabs.SelectedIndex = 6;
                 Dispatcher.UIThread.RunJobs();
                 ViewSmokeTests.Relayout(window);
