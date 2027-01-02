@@ -15,6 +15,7 @@ public sealed class CdnDownloadMirrorTests : IDisposable
     private const string OfficialRoot = "https://official.test/v2";
     private const string MirrorRoot = "https://mirror.test/v2";
     private const string ModrinthCdn = "https://cdn.modrinth.com/data/abc/versions/1.jar?raw=1";
+    private const string StubModFileUrl = "https://93.184.216.34/data/mod.jar";
     private const string CurseForgeCdn = "https://edge.forgecdn.net/files/1234/567/mod.jar?token=a";
     private readonly string _root = Path.Combine(AppContext.BaseDirectory, "test-data", "cdn-mirror-" + Guid.NewGuid().ToString("N"));
     private readonly StubHttpHandler _handler = new();
@@ -69,6 +70,55 @@ public sealed class CdnDownloadMirrorTests : IDisposable
         Assert.Equal(2, sources.Count);
         Assert.StartsWith("https://mirror.test/", sources[0]);
         Assert.Equal(official, sources[1]);
+    }
+
+    [Fact]
+    public async Task Mod_update_preserves_destination_created_during_download()
+    {
+        string original = Path.Combine(_root, "old.jar");
+        string destination = Path.Combine(_root, "new.jar");
+        await File.WriteAllTextAsync(original, "original");
+        _handler.Responder = _ =>
+        {
+            Assert.Equal("original", File.ReadAllText(original));
+            File.WriteAllText(destination, "unrelated mod");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("update") };
+        };
+        ModrinthUpdateCandidate update = new()
+        {
+            FilePath = original,
+            FileName = "old.jar",
+            LatestFileName = "new.jar",
+            DownloadUrl = StubModFileUrl,
+        };
+
+        await Assert.ThrowsAnyAsync<IOException>(() => ModrinthUpdateChecker.ApplyUpdateAsync(update, _root));
+
+        Assert.Equal("original", await File.ReadAllTextAsync(original));
+        Assert.Equal("unrelated mod", await File.ReadAllTextAsync(destination));
+    }
+
+    [Fact]
+    public async Task Mod_update_replaces_same_filename_and_keeps_backup()
+    {
+        string original = Path.Combine(_root, "mod.jar");
+        await File.WriteAllTextAsync(original, "original");
+        _handler.Responder = _ =>
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("update") };
+        ModrinthUpdateCandidate update = new()
+        {
+            FilePath = original,
+            FileName = "mod.jar",
+            LatestFileName = "mod.jar",
+            DownloadUrl = StubModFileUrl,
+        };
+
+        Assert.Equal(original, await ModrinthUpdateChecker.ApplyUpdateAsync(update, _root));
+
+        Assert.Equal("update", await File.ReadAllTextAsync(original));
+        string backup = Assert.Single(Directory.GetFiles(Path.Combine(_root, ".mofu-backup"),
+            "mod.jar", SearchOption.AllDirectories));
+        Assert.Equal("original", await File.ReadAllTextAsync(backup));
     }
 
     [Fact]

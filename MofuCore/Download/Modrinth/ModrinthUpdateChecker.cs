@@ -261,20 +261,15 @@ public static class ModrinthUpdateChecker
 
         string targetName = SanitizeFileName(
             string.IsNullOrWhiteSpace(candidate.LatestFileName) ? candidate.FileName : candidate.LatestFileName);
-        string targetPath = Path.Combine(modsDirectory, targetName);
-        string tempPath = targetPath + ".mofu-download";
+        string targetPath = Path.GetFullPath(Path.Combine(modsDirectory, targetName));
+        string sourcePath = Path.GetFullPath(candidate.FilePath);
+        bool samePath = string.Equals(sourcePath, targetPath,
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        string tempPath = targetPath + ".mofu-update-" + Guid.NewGuid().ToString("N");
 
-        string? backupPath = null;
-        if (File.Exists(candidate.FilePath))
+        if (!samePath && (File.Exists(targetPath) || Directory.Exists(targetPath)))
         {
-            string backupDirectory = Path.Combine(
-                modsDirectory,
-                ".mofu-backup",
-                DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture));
-
-            Directory.CreateDirectory(backupDirectory);
-            backupPath = Path.Combine(backupDirectory, Path.GetFileName(candidate.FilePath));
-            File.Move(candidate.FilePath, backupPath, overwrite: true);
+            throw new IOException($"更新文件名已被占用：{targetName}");
         }
 
         try
@@ -283,27 +278,50 @@ public static class ModrinthUpdateChecker
                 .DownloadToFileAsync(
                     candidate.DownloadUrl, tempPath, progress, cancellationToken, candidate.DownloadSize)
                 .ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
 
-            if (File.Exists(targetPath)) File.Delete(targetPath);
-            File.Move(tempPath, targetPath);
-            return targetPath;
-        }
-        catch
-        {
-            TryDelete(tempPath);
+            if (!File.Exists(sourcePath) ||
+                (!string.IsNullOrWhiteSpace(candidate.CurrentSha1) &&
+                 !string.Equals(Sha1OfFile(sourcePath), candidate.CurrentSha1, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new IOException($"原模组已移动或变更，请重新检查更新：{candidate.FileName}");
+            }
 
-            if (backupPath is not null && File.Exists(backupPath) && !File.Exists(candidate.FilePath))
+            string backupDirectory = Path.Combine(modsDirectory, ".mofu-backup",
+                DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture) +
+                "-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(backupDirectory);
+            string backupPath = Path.Combine(backupDirectory, Path.GetFileName(sourcePath));
+            if (samePath)
+            {
+                File.Replace(tempPath, targetPath, backupPath);
+                return targetPath;
+            }
+
+            File.Move(sourcePath, backupPath);
+            try
+            {
+                // 目标可能在下载期间被其他操作创建，发布时仍禁止覆盖。
+                File.Move(tempPath, targetPath);
+            }
+            catch (Exception updateError)
             {
                 try
                 {
-                    File.Move(backupPath, candidate.FilePath);
+                    File.Move(backupPath, sourcePath);
                 }
-                catch
+                catch (Exception restoreError)
                 {
+                    throw new IOException($"更新失败且无法自动还原，旧模组保留在：{backupPath}",
+                        new AggregateException(updateError, restoreError));
                 }
+                throw;
             }
-
-            throw;
+            return targetPath;
+        }
+        finally
+        {
+            TryDelete(tempPath);
         }
     }
 
