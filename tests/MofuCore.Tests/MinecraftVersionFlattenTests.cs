@@ -61,6 +61,30 @@ public sealed class MinecraftVersionFlattenTests : IDisposable
     }
 
     [Fact]
+    public async Task Flatten_uses_explicit_jar_providers_download_metadata()
+    {
+        WriteVersion("parent", """
+            {"id":"parent","mainClass":"net.minecraft.client.main.Main",
+             "downloads":{"client":{"url":"https://example.invalid/parent.jar"}}}
+            """);
+        WriteVersion("provider", """
+            {"id":"provider","downloads":{"client":{"url":"https://example.invalid/provider.jar"}}}
+            """);
+        string childJson = WriteVersion("child", """
+            {"id":"child","inheritsFrom":"parent","jar":"provider"}
+            """);
+        WriteFile(Path.Combine(_root, "versions", "provider", "provider.jar"), [1, 2, 3]);
+
+        await new MinecraftVersionJsonFlattener().FlattenAsync(_root, "child");
+
+        using JsonDocument document = JsonDocument.Parse(await File.ReadAllTextAsync(childJson));
+        Assert.Equal("https://example.invalid/provider.jar", document.RootElement
+            .GetProperty("downloads").GetProperty("client").GetProperty("url").GetString());
+        var profile = await new VersionLoader().LoadAsync(_root, "child");
+        Assert.Equal(new byte[] { 1, 2, 3 }, await File.ReadAllBytesAsync(profile.ClientJarPath));
+    }
+
+    [Fact]
     public async Task Flatten_merges_inherited_chain_into_self_contained_instance()
     {
         WriteVersion("1.20.1", """

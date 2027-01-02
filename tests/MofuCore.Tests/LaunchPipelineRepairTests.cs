@@ -104,6 +104,59 @@ public sealed class LaunchPipelineRepairTests : IDisposable
     }
 
     [Fact]
+    public async Task Explicit_jar_provider_controls_both_validation_and_repair()
+    {
+        const string parentUrl = "https://piston-data.mojang.com/v1/objects/aa/parent-client.jar";
+        const string providerUrl = "https://piston-data.mojang.com/v1/objects/bb/provider-client.jar";
+        byte[] parentBytes = Encoding.UTF8.GetBytes("parent bytes");
+        byte[] providerBytes = Encoding.UTF8.GetBytes("provider bytes");
+        WriteVersion("parent", ClientMetadata("parent", parentUrl, parentBytes));
+        WriteVersion("provider", ClientMetadata("provider", providerUrl, providerBytes));
+        WriteVersion("child", """
+            {"id":"child","inheritsFrom":"parent","jar":"provider","libraries":[]}
+            """);
+        string jarPath = Path.Combine(_root, "versions", "provider", "provider.jar");
+        WriteFile(jarPath, providerBytes);
+        int requests = 0;
+        UseHttp(request =>
+        {
+            Interlocked.Increment(ref requests);
+            return request.RequestUri?.AbsoluteUri == providerUrl
+                ? ByteResponse(providerBytes)
+                : new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        MinecraftDownload download = new(_root);
+        var features = MofuCore.Launch.MinecraftRuleEvaluator.CreateDefaultFeatures(true);
+
+        Assert.Empty(await download.FindMissingOrInvalidInstallationFilesAsync("child"));
+        Assert.Equal(0, await download.RepairMissingLaunchFilesAsync("child", "provider", features));
+        Assert.Equal(0, requests);
+
+        File.Delete(jarPath);
+        Assert.Equal(jarPath, Assert.Single(await download.FindMissingOrInvalidInstallationFilesAsync("child")));
+        Assert.Equal(1, await download.RepairMissingLaunchFilesAsync("child", "provider", features));
+        Assert.Equal(providerBytes, await File.ReadAllBytesAsync(jarPath));
+        Assert.True(requests > 0);
+
+        byte[] childMetadata = await File.ReadAllBytesAsync(Path.Combine(_root, "versions", "child", "child.json"));
+        await download.InstallFromMetadataBytesAsync("child", childMetadata);
+        var flattened = await new VersionLoader().LoadAsync(_root, "child");
+        Assert.Equal("child", flattened.ClientJarVersionId);
+        Assert.Equal(providerBytes, await File.ReadAllBytesAsync(flattened.ClientJarPath));
+    }
+
+    private static string ClientMetadata(string id, string url, byte[] bytes) =>
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            id,
+            mainClass = "net.minecraft.client.main.Main",
+            downloads = new
+            {
+                client = new { url, size = bytes.Length, sha1 = Convert.ToHexStringLower(SHA1.HashData(bytes)) },
+            },
+        });
+
+    [Fact]
     public async Task Repair_rewrites_same_size_file_with_wrong_sha1()
     {
         byte[] libraryBytes = Encoding.UTF8.GetBytes("library");

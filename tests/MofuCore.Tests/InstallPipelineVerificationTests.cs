@@ -304,6 +304,40 @@ public sealed class InstallPipelineVerificationTests : IDisposable
     }
 
     [Fact]
+    public async Task Install_does_not_publish_version_json_when_final_verification_fails()
+    {
+        const string version = "final-check";
+        const string clientUrl = "https://piston-data.mojang.com/v1/objects/aa/final-check.jar";
+        byte[] clientBytes = Encoding.UTF8.GetBytes("client jar bytes");
+        byte[] metadata = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            id = version,
+            mainClass = "net.minecraft.client.main.Main",
+            downloads = new
+            {
+                client = new { url = clientUrl, size = clientBytes.Length },
+            },
+        });
+        UseHttp(request => request.RequestUri?.AbsoluteUri == clientUrl
+            ? ByteResponse(clientBytes)
+            : new HttpResponseMessage(HttpStatusCode.NotFound));
+        string directory = Path.Combine(_root, "versions", version);
+        var progress = new InlineProgress<MinecraftInstallProgress>(state =>
+        {
+            if (state.StageIndex == 7)
+            {
+                File.Delete(Path.Combine(directory, version + ".jar"));
+            }
+        });
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new MinecraftDownload(_root).InstallFromMetadataBytesAsync(version, metadata, progress));
+
+        Assert.Contains("文件自检未通过", error.Message);
+        Assert.False(File.Exists(Path.Combine(directory, version + ".json")));
+    }
+
+    [Fact]
     public async Task Install_merges_inherited_arguments_parent_then_child()
     {
         byte[] clientBytes = Encoding.UTF8.GetBytes("inherited client jar bytes");
@@ -324,6 +358,7 @@ public sealed class InstallPipelineVerificationTests : IDisposable
             {
                 client = new { url = parentUrl, sha1 = clientSha1, size = clientBytes.Length },
             },
+            javaVersion = new { component = "custom-runtime", majorVersion = 21 },
             libraries = Array.Empty<object>(),
         });
         await File.WriteAllTextAsync(Path.Combine(parentDirectory, "1.20.1.json"), parentJson);
@@ -353,6 +388,9 @@ public sealed class InstallPipelineVerificationTests : IDisposable
         JsonElement root = merged.RootElement;
         Assert.Equal("net.fabricmc.loader.impl.launch.knot.KnotClient", root.GetProperty("mainClass").GetString());
         Assert.False(root.TryGetProperty("inheritsFrom", out _));
+        Assert.Equal(21, root.GetProperty("javaVersion").GetProperty("majorVersion").GetInt32());
+        var profile = await new MofuCore.Launch.VersionLoader().LoadAsync(_root, "child-loader");
+        Assert.Equal(21, MofuCore.Launch.JavaCompatibility.GetMinimumJavaMajor(profile));
 
         string[] jvm = root.GetProperty("arguments").GetProperty("jvm")
             .EnumerateArray().Select(element => element.GetString() ?? string.Empty).ToArray();
@@ -365,6 +403,11 @@ public sealed class InstallPipelineVerificationTests : IDisposable
         Assert.Equal(
             new[] { "--username", "${auth_player_name}", "--gameDir", "${game_directory}", "--child-game-arg" },
             game);
+    }
+
+    private sealed class InlineProgress<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => report(value);
     }
 
     private (byte[] Metadata, string IndexUrl) AssetIndexMetadata(string versionId, byte[] indexBytes)

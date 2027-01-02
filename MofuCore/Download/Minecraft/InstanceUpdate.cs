@@ -639,7 +639,8 @@ public sealed class InstanceUpdate
             instanceId, cancellationToken).ConfigureAwait(false);
         LibraryResolver resolver = new();
 
-        MinecraftDownloadInfo? client = metadata.Downloads?.Client;
+        MinecraftDownloadInfo? client = await download.LoadClientJarDownloadAsync(
+            profile.ClientJarVersionId, cancellationToken).ConfigureAwait(false);
         if (client is not null)
         {
             string clientPath = Path.Combine(

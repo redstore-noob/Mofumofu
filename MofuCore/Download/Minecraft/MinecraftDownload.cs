@@ -840,6 +840,7 @@ public sealed class MinecraftVersionJson
     [JsonPropertyName("assetIndex")] public MinecraftDownloadInfo? AssetIndex { get; set; }
     [JsonPropertyName("logging")] public MinecraftLogging? Logging { get; set; }
     [JsonPropertyName("clientVersion")] public string? ClientVersion { get; set; }
+    [JsonPropertyName("javaVersion")] public JsonElement? JavaVersion { get; set; }
 }
 
 /// <summary>
@@ -1111,6 +1112,11 @@ public sealed class MinecraftDownload
             Report(progress, 1, StageNames[0], "正在合并继承的版本配置", 0, 0, 0, 0, 0);
             List<(string Id, MinecraftVersionJson Json)> chain = await LoadVersionChainAsync(versionId, metadata, cancellationToken).ConfigureAwait(false);
             metadata = await MergeVersionChainAsync(versionId, chain, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(metadata.Downloads?.Client?.Url))
+            {
+                // 安装会将解析出的客户端保存为本实例的 JAR，扁平化后的清单应使用该副本。
+                metadata.Jar = null;
+            }
             versionJsonBytes = JsonSerializer.SerializeToUtf8Bytes(metadata, JsonOptions);
         }
 
@@ -1166,15 +1172,14 @@ public sealed class MinecraftDownload
             counters.CompletedBytes, counters.TotalBytes, (int)counters.CompletedFiles, (int)counters.TotalFiles,
             counters.WindowBytesPerSecond());
 
-        await WriteAllBytesAtomicallyAsync(Path.Combine(versionDirectory, versionId + ".json"), versionJsonBytes, cancellationToken).ConfigureAwait(false);
-
-        // 写完版本描述后再按清单做一次最终自检：下载中被截断/被并发改写时，安装必须以失败收场，
-        // 不能「看起来装完了」却在启动阶段才发现缺文件。
+        // 实例列表会识别正式版本 JSON。所有下载文件通过自检后，才发布版本描述。
         List<MinecraftDownloadFile> installedFiles = [.. clientFiles, .. libraryFiles];
         if (assetIndexFile is not null) installedFiles.Add(assetIndexFile);
         if (loggingFile is not null) installedFiles.Add(loggingFile);
         installedFiles.AddRange(assetFiles);
         await VerifyInstalledFilesAsync(installedFiles, cancellationToken).ConfigureAwait(false);
+        await WriteAllBytesAtomicallyAsync(Path.Combine(versionDirectory, versionId + ".json"),
+            versionJsonBytes, cancellationToken).ConfigureAwait(false);
 
         Report(progress, 7, StageNames[6], $"Minecraft {versionId} 已安装完成",
             counters.TotalBytes, counters.TotalBytes, (int)counters.TotalFiles, (int)counters.TotalFiles,
@@ -1232,7 +1237,7 @@ public sealed class MinecraftDownload
             invalid.Add(target);
         }
 
-        MinecraftDownloadInfo? client = metadata.Downloads?.Client;
+        MinecraftDownloadInfo? client = await LoadClientJarDownloadAsync(jarId, cancellationToken).ConfigureAwait(false);
         if (client is not null && !string.IsNullOrWhiteSpace(client.Url))
         {
             string clientPath = ResolveRelativePath(Path.Combine(MinecraftDirectory, "versions", jarId), jarId + ".jar");
@@ -1333,7 +1338,8 @@ public sealed class MinecraftDownload
                 plan.Size));
         }
 
-        MinecraftDownloadInfo? client = metadata.Downloads?.Client;
+        MinecraftDownloadInfo? client = await LoadClientJarDownloadAsync(clientJarVersionId, cancellationToken)
+            .ConfigureAwait(false);
         if (client is not null && !string.IsNullOrWhiteSpace(client.Url))
         {
             string clientPath = Path.Combine(
@@ -1446,6 +1452,23 @@ public sealed class MinecraftDownload
         ValidateVersionId(versionId);
         List<(string Id, MinecraftVersionJson Json)> chain = await LoadVersionChainAsync(versionId, null, cancellationToken).ConfigureAwait(false);
         return chain.Count == 1 ? chain[0].Json : await MergeVersionChainAsync(versionId, chain, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal async Task<MinecraftDownloadInfo?> LoadClientJarDownloadAsync(
+        string jarVersionId, CancellationToken cancellationToken)
+    {
+        ValidateVersionId(jarVersionId);
+        string directory = Path.Combine(MinecraftDirectory, "versions", jarVersionId);
+        if (!File.Exists(Path.Combine(directory, jarVersionId + ".json")) &&
+            File.Exists(Path.Combine(directory, jarVersionId + ".jar")))
+        {
+            // 本地实例可能用 jar 引用一个没有清单的 JAR，不能套用继承链上其他版本的摘要。
+            return null;
+        }
+
+        MinecraftVersionJson provider = await LoadVersionJsonOneAsync(jarVersionId, cancellationToken)
+            .ConfigureAwait(false);
+        return provider.Downloads?.Client;
     }
 
     /// <summary>
@@ -2246,11 +2269,11 @@ public sealed class MinecraftDownload
             merged.MainClass = current.MainClass ?? merged.MainClass;
             merged.Assets = current.Assets ?? merged.Assets;
             merged.MinecraftArguments = current.MinecraftArguments ?? merged.MinecraftArguments;
-            merged.Jar = current.Jar ?? merged.Jar;
             merged.Type = current.Type ?? merged.Type;
             merged.Time = current.Time ?? merged.Time;
             merged.ReleaseTime = current.ReleaseTime ?? merged.ReleaseTime;
             merged.ClientVersion = current.ClientVersion ?? merged.ClientVersion;
+            merged.JavaVersion = current.JavaVersion ?? merged.JavaVersion;
             // 继承链的参数必须按「父 → 子」拼接，而不是子级整体覆盖：
             // 加载器（Fabric/Forge 等）的版本 JSON 只声明自己追加的 game/jvm 参数，
             // 若覆盖父级会丢掉原版的 -cp ${classpath}、--username 等关键启动参数。
@@ -2260,11 +2283,13 @@ public sealed class MinecraftDownload
             if (current.Downloads?.Client is not null)
             {
                 merged.Downloads = new MinecraftDownloads { Client = current.Downloads.Client, Server = merged.Downloads?.Server };
+                merged.Jar = null;
             }
             else if (merged.Downloads is null && current.Downloads is not null)
             {
                 merged.Downloads = current.Downloads;
             }
+            if (!string.IsNullOrWhiteSpace(current.Jar)) merged.Jar = current.Jar.Trim();
 
             foreach (MinecraftLibrary library in current.Libraries)
             {
@@ -2282,16 +2307,20 @@ public sealed class MinecraftDownload
         }
 
         if (!string.IsNullOrWhiteSpace(declaredId)) merged.Id = declaredId;
-        if (merged.Downloads?.Client is null && !string.IsNullOrWhiteSpace(merged.Jar) &&
-            !string.Equals(merged.Jar, versionId, StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(merged.Jar))
         {
             try
             {
-                MinecraftVersionJson jarProvider = await LoadVersionJsonOneAsync(merged.Jar, cancellationToken).ConfigureAwait(false);
-                if (jarProvider.Downloads?.Client is not null)
+                MinecraftVersionJson? jarProvider = chain.Find(entry =>
+                    string.Equals(entry.Id, merged.Jar, StringComparison.Ordinal)).Json;
+                MinecraftDownloadInfo? client = jarProvider is null
+                    ? await LoadClientJarDownloadAsync(merged.Jar, cancellationToken).ConfigureAwait(false)
+                    : jarProvider.Downloads?.Client;
+                merged.Downloads = new MinecraftDownloads
                 {
-                    merged.Downloads = new MinecraftDownloads { Client = jarProvider.Downloads.Client, Server = merged.Downloads?.Server };
-                }
+                    Client = client,
+                    Server = merged.Downloads?.Server,
+                };
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -2570,10 +2599,11 @@ public sealed class MinecraftDownload
 
     private static async Task WriteAllBytesAtomicallyAsync(string path, byte[] data, CancellationToken cancellationToken)
     {
-        string temporaryPath = path + TemporarySuffix;
+        string temporaryPath = path + TemporarySuffix + "-" + Guid.NewGuid().ToString("N");
         try
         {
             await File.WriteAllBytesAsync(temporaryPath, data, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             File.Move(temporaryPath, path, true);
         }
         finally

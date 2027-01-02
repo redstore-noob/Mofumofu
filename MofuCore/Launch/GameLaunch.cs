@@ -2866,6 +2866,27 @@ public sealed class MinecraftVersionJsonFlattener
         }
 
         string jarProviderId = ResolveClientJarProviderId(chain);
+        JsonObject merged = MergeChain(checkedVersionId, chain);
+        JsonObject? jarProvider = chain.Find(entry => string.Equals(entry.Id, jarProviderId, StringComparison.Ordinal)).Root;
+        if (jarProvider is null && jarProviderId.Length > 0)
+        {
+            string providerPath = VersionLoader.VersionJsonPath(minecraftDirectory, jarProviderId);
+            if (File.Exists(providerPath))
+            {
+                await using FileStream providerStream = File.OpenRead(providerPath);
+                jarProvider = await JsonNode.ParseAsync(providerStream, cancellationToken: cancellationToken)
+                    .ConfigureAwait(false) as JsonObject;
+            }
+        }
+        if (jarProvider is not null && DownloadsClientNode(jarProvider) is { } client)
+        {
+            merged["downloads"] = new JsonObject { ["client"] = client.DeepClone() };
+        }
+        else
+        {
+            merged["jar"] = checkedVersionId;
+        }
+
         string versionDirectory = Path.Combine(minecraftDirectory, "versions", checkedVersionId);
         string targetJar = Path.Combine(versionDirectory, checkedVersionId + ".jar");
         if (!File.Exists(targetJar))
@@ -2887,7 +2908,6 @@ public sealed class MinecraftVersionJsonFlattener
             File.Copy(sourceJar, targetJar);
         }
 
-        JsonObject merged = MergeChain(checkedVersionId, chain);
         if (!merged.ContainsKey("clientVersion"))
         {
             // 依赖结构消失后，详情页/导出功能无法再靠 inheritsFrom 推断基础 MC 版本
@@ -3106,17 +3126,6 @@ public sealed class MinecraftVersionJsonFlattener
             if (LastChainValue(chain, propertyName) is JsonNode value)
             {
                 merged[propertyName] = value.DeepClone();
-            }
-        }
-
-        // 客户端下载声明：沿链取最后一个含 downloads.client 的节点
-        foreach ((string _, JsonObject root) in chain)
-        {
-            if (DownloadsClientNode(root) is JsonObject clientNode)
-            {
-                JsonObject downloads = new();
-                downloads["client"] = clientNode.DeepClone();
-                merged["downloads"] = downloads;
             }
         }
 
