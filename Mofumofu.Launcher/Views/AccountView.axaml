@@ -16,7 +16,10 @@
 
         <!-- 舞台：整页就是 3D 预览，其余都是浮层 -->
         <Style Selector="Border.stage">
-            <Setter Property="Background" Value="{DynamicResource NekoFieldSoftBrush}" />
+            <Setter Property="Background">
+                <ImageBrush Source="avares://Mofumofu.Launcher/Assets/account-stage.jpg"
+                            Stretch="UniformToFill" />
+            </Setter>
             <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="{DynamicResource ShapePanel}" />
