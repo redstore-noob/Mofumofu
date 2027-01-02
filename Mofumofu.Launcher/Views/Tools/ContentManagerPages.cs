@@ -103,15 +103,15 @@ internal static class ContentManagerPages
         Action onOpenFolder,
         Action<Control> onDelete)
     {
-        bool withKind = !string.IsNullOrWhiteSpace(kindLabel);
+        // 文件名与元数据各占两行。操作栏按实际按钮宽度测量，窄窗口仍能完整显示时间。
         var grid = new Grid
         {
-            ColumnDefinitions = withKind
-                ? new ColumnDefinitions("*,80,110,80,130,Auto")
-                : new ColumnDefinitions("*,110,80,130,Auto"),
+            ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"),
+            ColumnSpacing = 12,
         };
 
-        var nameBlock = new StackPanel { Spacing = 2, MinWidth = 120 };
+        var nameBlock = new StackPanel { Spacing = 2 };
+        ToolTip.SetTip(nameBlock, relativePath);
         nameBlock.Children.Add(new TextBlock
         {
             Text = fileName,
@@ -128,38 +128,23 @@ internal static class ContentManagerPages
         });
         grid.Children.Add(nameBlock);
 
-        int index = 1;
-        if (withKind)
+        var metadata = new StackPanel { Spacing = 2, MaxWidth = 160, VerticalAlignment = VerticalAlignment.Center };
+        string source = string.IsNullOrWhiteSpace(kindLabel) ? instanceLabel : $"{kindLabel} · {instanceLabel}";
+        metadata.Children.Add(new TextBlock
         {
-            var kind = new TextBlock
-            {
-                Text = kindLabel,
-                Classes = { "caption" },
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 8, 0),
-                TextTrimming = TextTrimming.CharacterEllipsis,
-            };
-            Grid.SetColumn(kind, index++);
-            grid.Children.Add(kind);
-        }
-
-        void AddText(string text)
+            Text = source,
+            Classes = { "caption" },
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        metadata.Children.Add(new TextBlock
         {
-            var block = new TextBlock
-            {
-                Text = text,
-                Classes = { "caption" },
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 8, 0),
-                TextTrimming = TextTrimming.CharacterEllipsis,
-            };
-            Grid.SetColumn(block, index++);
-            grid.Children.Add(block);
-        }
-
-        AddText(instanceLabel);
-        AddText(GameContentCommon.FormatSize(size));
-        AddText(GameContentCommon.FormatTimestamp(modifiedAt));
+            Text = $"{GameContentCommon.FormatSize(size)} · {GameContentCommon.FormatTimestamp(modifiedAt)}",
+            Classes = { "caption" },
+            TextWrapping = TextWrapping.Wrap,
+        });
+        ToolTip.SetTip(metadata, source);
+        Grid.SetColumn(metadata, 1);
+        grid.Children.Add(metadata);
 
         var actions = new StackPanel
         {
@@ -179,7 +164,7 @@ internal static class ContentManagerPages
             "IconClose",
             L.T("Creator.Content.Action.Delete", "删除"),
             anchor => onDelete(anchor)));
-        Grid.SetColumn(actions, index);
+        Grid.SetColumn(actions, 2);
         grid.Children.Add(actions);
 
         return new Border

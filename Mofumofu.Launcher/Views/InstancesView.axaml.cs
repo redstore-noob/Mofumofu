@@ -184,6 +184,7 @@ public partial class InstancesView : UserControl, IRetainedPage
         if (selected is null)
         {
             _ready = true;
+            UpdateDetailVisibility();
             if (_activeTabIndex == ReplayTabIndex || _activeTabIndex == PacksTabIndex)
                 RefreshContentTab(_activeTabIndex);
             return;
@@ -215,26 +216,12 @@ public partial class InstancesView : UserControl, IRetainedPage
         ApplyResponsiveLayout(e.NewSize.Width);
     }
 
-    /// <summary>窗口变窄时收窄左侧实例列表卡片，把空间让给右侧详情区，避免两栏互相挤压。</summary>
     private void ApplyResponsiveLayout(double width)
     {
-        double sidebar = width < 1120 ? 268 : 330;
-        if (ContentGrid.ColumnDefinitions.Count > 0)
-        {
-            ColumnDefinition first = ContentGrid.ColumnDefinitions[0];
-            if (Math.Abs(first.Width.Value - sidebar) > 0.5)
-            {
-                first.Width = new GridLength(sidebar);
-            }
-        }
-
-        // 概览指标卡：宽窗口四列一行排开，窗口收窄后改成两列，数值不会因为卡片变窄而被省略号截断。
-        if (OverviewStatsGrid is not null)
-        {
-            OverviewStatsGrid.Columns = width < 1320 ? 2 : 4;
-        }
-
-        HeaderActionsPanel.MaxWidth = Math.Max(320, width - 80);
+        // 详情区至少留出约 680px，让八个标签和完整的启动日期在最小窗口下也能同排。
+        double sidebar = Math.Clamp(Math.Round(width * 0.27), 248, 330);
+        ContentGrid.ColumnDefinitions[0].Width = new GridLength(sidebar);
+        HeaderActionsPanel.MaxWidth = Math.Max(300, width - 440);
     }
 
     public string? CurrentInstanceId => _current?.Id;
@@ -771,15 +758,14 @@ public partial class InstancesView : UserControl, IRetainedPage
         // 切到别的实例或刷新列表时，作废还在路上的体检，按钮回到新实例的可点击状态。
         InvalidateInstanceHealthCheck();
         _current = info;
-        DetailContent.IsVisible = true;
-        DetailEmptyState.IsVisible = false;
+        UpdateDetailVisibility();
         for (var i = 0; i < _tabPanels.Count; i++) _tabPanels[i].IsVisible = i == _activeTabIndex;
         LocalSettings.Current.SelectedInstanceId = info.Id;
         LocalSettings.Save();
 
         DetailIcon.Source = LoadBitmap(info.Icon);
         DetailName.Text = info.Name;
-        DetailSub.Text = $"{info.Version} · {info.Loader}";
+        DetailSub.Text = info.HasDistinctVersion ? $"{info.Version} · {info.Loader}" : info.Loader;
         UpdateInstanceHealthAction();
         if (!loadDetails) return;
 
@@ -788,11 +774,22 @@ public partial class InstancesView : UserControl, IRetainedPage
 
     private void ShowEmptyInstanceDetail()
     {
-        // 内容标签保留在视觉树中并重建为无实例页；空态覆盖层置顶，挡住下面的旧详情骨架。
-        DetailContent.IsVisible = true;
-        DetailEmptyState.IsVisible = true;
-        DetailEmptyState.ZIndex = 1;
+        UpdateDetailVisibility();
         InstanceCatalog.Invalidate();
+    }
+
+    private void UpdateDetailVisibility()
+    {
+        bool selected = _current is not null;
+        DetailActionBar.IsEnabled = selected;
+        SyncLaunchState();
+        InstanceSubtitle.IsVisible = selected;
+        DetailIcon.IsVisible = selected;
+        if (!selected) DetailName.Text = L.T("Shell.Picker.Empty", "暂无实例");
+
+        // Replay 和资源包页自带空态，其余标签隐藏旧实例内容，避免空态与旧数据重叠。
+        DetailEmptyState.IsVisible = !selected && _activeTabIndex is not (ReplayTabIndex or PacksTabIndex);
+        DetailScroll.IsVisible = !DetailEmptyState.IsVisible;
     }
 
     private void LoadInstanceDetails(InstanceInfo info)
@@ -1075,6 +1072,7 @@ public partial class InstancesView : UserControl, IRetainedPage
         if (DetailLaunchText is null) return;
 
         LaunchUiState state = LaunchController.Shared.State;
+        DetailLaunchButton.IsEnabled = _current is not null || state != LaunchUiState.Idle;
         DetailLaunchText.Text = state switch
         {
             LaunchUiState.Launching => L.T("Launch.Button.Cancel", "取消启动"),
@@ -1922,6 +1920,7 @@ public partial class InstancesView : UserControl, IRetainedPage
 
         int previous = _activeTabIndex;
         _activeTabIndex = next;
+        if (_ready && _current is null) UpdateDetailVisibility();
         if (next == ReplayTabIndex || next == PacksTabIndex) RefreshContentTab(next);
 
         // 记住停在哪个标签，下次打开实例页直接接着看。

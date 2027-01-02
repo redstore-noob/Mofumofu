@@ -22,7 +22,7 @@ using static Mofumofu.Launcher.Tests.InstancesPageFixture;
 namespace Mofumofu.Launcher.Tests;
 
 /// <summary>
-/// 实例页整体结构 / 排版的回归：八个标签在宽（1400×900）窄（1100×720）窗口下都渲染对应面板、
+/// 实例页整体结构 / 排版的回归：八个标签在宽、窄窗口与最小窗口的实际内容区下都渲染对应面板、
 /// 没有控件横向越出所在面板或窗口；概览的指标卡与最近世界、内容页的分段子标签、
 /// 启动设置与游戏设置的分组卡片都由真实控件布局验证。
 /// 另提供环境变量 MOFU_INSTANCES_SHOTS 驱动的截图导出（仅在显式设置时写文件）。
@@ -39,7 +39,7 @@ public sealed class InstancesLayoutTests
 
     private static readonly (double Width, double Height)[] ViewportSizes =
     {
-        (1400, 900), (1100, 720),
+        (1400, 900), (1100, 720), (938, 502),
     };
 
     [Fact]
@@ -69,7 +69,7 @@ public sealed class InstancesLayoutTests
                     try
                     {
                         TabControl tabs = view.FindControl<TabControl>("DetailTabs")!;
-                        string tag = width >= 1400 ? "1400" : "1100";
+                        string tag = width.ToString(CultureInfo.InvariantCulture);
                         for (int index = 0; index < 8; index++)
                         {
                             ActivateTab(view, tabs, window, width, height, index);
@@ -146,6 +146,23 @@ public sealed class InstancesLayoutTests
                                     context + " 激活时 " + other + " 不应可见");
                             }
 
+                            if (index == 0)
+                            {
+                                TextBlock[] stats = new[] { "StatPlaytime", "StatMods", "StatWorlds", "StatLastPlayed" }
+                                    .Select(name => view.FindControl<TextBlock>(name)!).ToArray();
+                                foreach (TextBlock stat in stats)
+                                {
+                                    Assert.Equal(BoundsIn(stats[0], window).Top, BoundsIn(stat, window).Top);
+                                    Assert.True(MeasureTextWidth(stat) <= stat.Bounds.Width + 1.5, context + " 指标被截断：" + stat.Text);
+                                }
+
+                                Rect viewport = BoundsIn(view.FindControl<ScrollViewer>("DetailScroll")!, window);
+                                ItemsControl worlds = view.FindControl<ItemsControl>("WorldsList")!;
+                                Assert.Equal(3, worlds.ItemCount);
+                                Assert.True(BoundsIn(worlds, window).Bottom <= viewport.Bottom + 1,
+                                    context + " 首屏应能完整显示三个世界");
+                            }
+
                             List<string> problems = AuditLayout(view, window, panel, context);
                             Assert.True(problems.Count == 0,
                                 context + " 存在排版问题：" + Environment.NewLine + string.Join(Environment.NewLine, problems.Take(40)));
@@ -161,6 +178,46 @@ public sealed class InstancesLayoutTests
             finally
             {
                 UiAnimations.Enabled = oldAnimations;
+                LocalSettings.Current.InstancesActiveTab = oldTab;
+                LocalSettings.Current.SelectedInstanceId = oldSelected;
+            }
+        });
+    }
+
+    [Fact]
+    public void EmptyDirectoryReplacesThePreviousOverviewAndKeepsDirectoryActionsAvailable()
+    {
+        HeadlessUi.Run(() =>
+        {
+            ViewSmokeTests.Prepare();
+            using var folders = new MinecraftFolders();
+            int oldTab = LocalSettings.Current.InstancesActiveTab;
+            string oldSelected = LocalSettings.Current.SelectedInstanceId;
+            (InstancesView view, Window window) = OpenInstances(938, 502, "one");
+            try
+            {
+                Assert.Equal("one", view.CurrentInstanceId);
+                Button rescan = view.FindControl<WrapPanel>("HeaderActionsPanel")!.Children.OfType<Button>().First();
+                Directory.Delete(Path.Combine(folders.Primary, "versions", "one"), recursive: true);
+                InstanceCatalog.ClearCaches();
+                Click(rescan);
+                Assert.True(view.FindControl<StackPanel>("DetailEmptyState")!.IsEffectivelyVisible);
+                Assert.False(view.FindControl<StackPanel>("OverviewPanel")!.IsEffectivelyVisible);
+                Assert.False(view.FindControl<Button>("DetailLaunchButton")!.IsEnabled);
+                Assert.True(view.FindControl<Button>("ImportButton")!.IsEffectivelyEnabled);
+
+                MakeInstance(folders.Primary, "3D Shareware v1.34");
+                InstanceCatalog.ClearCaches();
+                Click(rescan);
+                Arrange(window, 938, 502);
+                Assert.True(view.FindControl<StackPanel>("OverviewPanel")!.IsEffectivelyVisible);
+                Assert.True(view.FindControl<TextBlock>("WorldsEmptyHint")!.IsEffectivelyVisible);
+                Assert.Equal("Vanilla", view.FindControl<TextBlock>("DetailSub")!.Text);
+                Assert.Equal("3D Shareware v1.34", view.FindControl<TextBlock>("DetailName")!.Text);
+            }
+            finally
+            {
+                window.Close();
                 LocalSettings.Current.InstancesActiveTab = oldTab;
                 LocalSettings.Current.SelectedInstanceId = oldSelected;
             }
@@ -719,9 +776,9 @@ public sealed class InstancesLayoutTests
         WriteFixture(Path.Combine(instance, "resourcepacks", "classic-ui.zip"), "pack");
         WriteFixture(Path.Combine(instance, "shaderpacks", "complementary-5.3.zip"), "shader");
         WriteFixture(Path.Combine(instance, "replays", "recording-2026-12-24.mp4"), "replay");
-        WriteFixture(Path.Combine(instance, "saves", "New World", "level.dat"), "level");
-        WriteFixture(Path.Combine(instance, "saves", "Survival 1.20", "level.dat"), "level");
-        WriteFixture(Path.Combine(root, "saves", "Skyblock", "level.dat"), "level");
+        WorldTestData.WriteWorld(Path.Combine(instance, "saves"), "New World", "New World");
+        WorldTestData.WriteWorld(Path.Combine(instance, "saves"), "Survival 1.20", "Survival 1.20", playerGameMode: 0);
+        WorldTestData.WriteWorld(Path.Combine(root, "saves"), "Skyblock", "Skyblock", playerGameMode: 0);
         File.WriteAllText(Path.Combine(instance, "options.txt"), "renderDistance:12\nmaxFps:120\n\n");
     }
 

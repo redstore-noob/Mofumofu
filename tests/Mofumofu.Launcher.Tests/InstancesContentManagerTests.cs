@@ -24,7 +24,7 @@ namespace Mofumofu.Launcher.Tests;
 public sealed class InstancesContentManagerTests
 {
     [Fact]
-    public void InstanceListItemShowsDateOnFirstRowAndDetailsOnSecondRow()
+    public void InstanceListItemGivesNameTheFullFirstRowAndPairsDetailsWithDate()
     {
         HeadlessUi.Run(() =>
         {
@@ -38,7 +38,7 @@ public sealed class InstancesContentManagerTests
             Assert.Equal(0, Grid.GetColumn(icon));
             Assert.Equal(1, Grid.GetRowSpan(icon));
 
-            // 右边是两行文字：名称 + 上次游玩占第一行，版本 / 加载器独占第二行
+            // 名称横跨两列，版本 / 加载器和相对时间分列第二行。
             var text = Assert.IsType<Grid>(root.Children.Single(child => child is Grid && !ReferenceEquals(child, root)));
             Assert.Equal(2, text.RowDefinitions.Count);
             Assert.Equal(2, text.ColumnDefinitions.Count);
@@ -46,9 +46,11 @@ public sealed class InstancesContentManagerTests
             var children = text.Children;
             Assert.Equal(3, children.Count);
             var name = children.OfType<TextBlock>().Single(block => Grid.GetRow(block) == 0 && Grid.GetColumn(block) == 0);
-            var date = children.OfType<TextBlock>().Single(block => Grid.GetRow(block) == 0 && Grid.GetColumn(block) == 1);
-            var details = children.OfType<StackPanel>().Single(panel => Grid.GetRow(panel) == 1);
-            Assert.Equal(2, Grid.GetColumnSpan(details));
+            var date = children.OfType<TextBlock>().Single(block => Grid.GetRow(block) == 1 && Grid.GetColumn(block) == 1);
+            var details = children.OfType<DockPanel>().Single(panel => Grid.GetRow(panel) == 1);
+            Assert.Equal(2, Grid.GetColumnSpan(name));
+            Assert.Equal(0, Grid.GetColumn(details));
+            Assert.Equal(1, Grid.GetColumnSpan(details));
             Assert.True(name.MaxLines == 1);
             Assert.True(date.MaxLines == 1);
         });

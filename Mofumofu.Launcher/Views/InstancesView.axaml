@@ -3,7 +3,8 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:controls="clr-namespace:Mofumofu.Launcher.Controls"
-        xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
+             xmlns:neko="clr-namespace:NekoUI.Controls;assembly=NekoUI"
+             xmlns:assists="clr-namespace:NekoUI.Assists;assembly=NekoUI"
              xmlns:views="clr-namespace:Mofumofu.Launcher.Views"
              mc:Ignorable="d" d:DesignWidth="1240" d:DesignHeight="694"
              x:Class="Mofumofu.Launcher.Views.InstancesView"
@@ -13,10 +14,7 @@
         <views:InstanceIconConverter x:Key="InstanceIcon" />
 
         <DataTemplate x:Key="InstanceItemTemplate">
-            <!-- 图标独占左边一列并垂直居中，右边是两行文字：名称 + 上次游玩占第一行，版本 / 加载器独占第二行，
-                 窄列表里时间不会挤掉版本信息。图标不跨行：Avalonia 12 的 Grid 里固定高度的元素跨两行 Auto，
-                 会把第一行莫名撑高好几像素，行高压不下来。
-                 上次游玩只写相对时间（今天 / 昨天 / 3 天前 / 月日），把宽度让给名称，完整时间在 ToolTip 里 -->
+            <!-- 第一行留给实例名，时间与版本信息共用第二行。 -->
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="0,2">
                 <Border Width="36" Height="36"
                         VerticalAlignment="Center"
@@ -26,29 +24,22 @@
                            Source="{Binding Icon, Converter={StaticResource InstanceIcon}}" />
                 </Border>
                 <Grid Grid.Column="1" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Name}"
+                    <TextBlock Grid.ColumnSpan="2" Text="{Binding Name}" ToolTip.Tip="{Binding Name}"
                                FontSize="13" FontWeight="SemiBold"
                                Foreground="{DynamicResource NekoTextBrush}"
-                               TextTrimming="CharacterEllipsis" MaxLines="1"
-                               VerticalAlignment="Center" />
-                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding LastPlayed}"
-                               FontSize="10.5" Foreground="{DynamicResource NekoDimBrush}"
-                               MaxLines="1" Margin="8,0,0,0"
-                               VerticalAlignment="Center"
-                               ToolTip.Tip="{Binding LastPlayedExact}" />
-                    <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
-                                Orientation="Horizontal" Spacing="4" Margin="0,3,0,0">
+                               TextTrimming="CharacterEllipsis" MaxLines="1" />
+                    <DockPanel Grid.Row="1" Margin="0,3,0,0">
                         <TextBlock Text="{Binding Version}" Classes="caption"
-                                   Foreground="{DynamicResource NekoDimBrush}"
                                    IsVisible="{Binding HasDistinctVersion}"
                                    MaxLines="1" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="·" Classes="caption"
-                                   Foreground="{DynamicResource NekoDimBrush}"
-                                   IsVisible="{Binding HasDistinctVersion}" />
+                        <TextBlock Text=" · " Classes="caption" IsVisible="{Binding HasDistinctVersion}" />
                         <TextBlock Text="{Binding Loader}" Classes="caption"
-                                   Foreground="{DynamicResource NekoDimBrush}"
                                    MaxLines="1" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
+                    </DockPanel>
+                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding LastPlayed}"
+                               FontSize="10.5" Foreground="{DynamicResource NekoDimBrush}"
+                               MaxLines="1" Margin="6,3,0,0" VerticalAlignment="Center"
+                               ToolTip.Tip="{Binding LastPlayedExact}" />
                 </Grid>
             </Grid>
         </DataTemplate>
@@ -168,25 +159,41 @@
         </DataTemplate>
     </UserControl.Resources>
     <UserControl.Styles>
-        <!-- 详情页标签：主题默认每个标签至少 90px 宽，八个标签在窄窗口下会挤成一团，这里放宽下限并收紧内边距 -->
-        <Style Selector="TabItem">
+        <Style Selector="neko|NekoTabControl#DetailTabs TabItem">
             <Setter Property="MinWidth" Value="0" />
-            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Padding" Value="10,6" />
         </Style>
-        <Style Selector="TabItem /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Margin" Value="14,8" />
+        <Style Selector="Button.ghost.toolbar">
+            <Setter Property="assists:ShadowAssist.ShadowDepth" Value="Depth0" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="9,0" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.ghost.toolbar:pointerover">
+            <Setter Property="Background" Value="{DynamicResource NekoButtonHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         </Style>
         <Style Selector="TextBlock.field-label">
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Foreground" Value="{DynamicResource NekoMutedBrush}" />
         </Style>
-        <!-- 概览统计卡：四张等宽（窄窗口自动排成两列），标签 + 图标在上、数值在下 -->
-        <Style Selector="Border.stat-card">
-            <Setter Property="Background" Value="{DynamicResource NekoCardBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{DynamicResource ShapeCard}" />
-            <Setter Property="Padding" Value="14,12" />
+        <Style Selector="StackPanel.stat">
+            <Setter Property="Spacing" Value="4" />
+            <Setter Property="Margin" Value="14,0" />
+        </Style>
+        <Style Selector="TextBlock.stat-value">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="MaxLines" Value="1" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="ToolTip.Tip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+        </Style>
+        <Style Selector="Border.stat-divider">
+            <Setter Property="Background" Value="{DynamicResource NekoBorderBrush}" />
+            <Setter Property="Width" Value="1" />
+            <Setter Property="Margin" Value="0,4" />
         </Style>
         <!-- 分区标题左侧的小图标底座，所有卡片共用同一套尺寸与配色 -->
         <Style Selector="Border.section-icon">
@@ -325,68 +332,68 @@
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
     </UserControl.Styles>
-    <Grid>
-        <Grid x:Name="InstancesHome" RowDefinitions="Auto,*">
-        <controls:PageHeader Grid.Row="0">
-            <controls:PageHeader.Actions>
-                <!-- 顶部操作条：改用 WrapPanel，窗口变窄时按钮换行而不是被挤成一团 -->
-                <WrapPanel x:Name="HeaderActionsPanel" Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-                    <Button Classes="ghost" Height="36" Padding="12,0" Click="OnRescanClick">
+    <Border x:Name="InstancesHome" Classes="card" Padding="0" ClipToBounds="True">
+        <Grid x:Name="ContentGrid" ColumnDefinitions="268,*" RowDefinitions="Auto,*">
+            <!-- 顶部是整个游戏目录的操作，左栏只负责查找与切换实例。 -->
+            <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,Auto,*,Auto" Margin="12,10">
+                <controls:PageHeader VerticalAlignment="Center" Margin="0,0,0,-10" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <TextBlock Text="{DynamicResource L.Shell.Page.Instances}" FontSize="17"
+                               FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <Border Classes="count-badge" Padding="8,3">
+                        <TextBlock x:Name="InstanceCountText" Text="0 / 0" Classes="count-badge-text" />
+                    </Border>
+                </StackPanel>
+                <Button x:Name="GameDirChip" Grid.Column="2" Classes="ghost" Height="34" MaxWidth="360"
+                        Margin="16,0" Padding="10,0"
+                        HorizontalAlignment="Left" HorizontalContentAlignment="Stretch"
+                        Click="OnGameDirChipClick">
+                    <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                        <neko:IconParkIcon Kind="IconFolder" Width="14" Height="14"
+                                           VerticalAlignment="Center" />
+                        <TextBlock x:Name="GameDirName" Grid.Column="1" Margin="8,0" FontSize="12"
+                                   MaxLines="1" TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" />
+                        <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
+                                           VerticalAlignment="Center" />
+                    </Grid>
+                </Button>
+                <WrapPanel x:Name="HeaderActionsPanel" Orientation="Horizontal" Grid.Column="3" ItemSpacing="3" LineSpacing="4">
+                    <Button Classes="ghost toolbar" Click="OnRescanClick">
                         <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                             <neko:IconParkIcon Kind="IconRefresh" Width="14" Height="14" />
                             <TextBlock Text="{DynamicResource L.Instances.Action.Rescan}" FontSize="12" />
                         </StackPanel>
                     </Button>
-                    <Button Classes="ghost" Height="36" Padding="12,0" Click="OnOpenGameDirClick">
+                    <Button Classes="ghost toolbar" Click="OnOpenGameDirClick">
                         <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                             <neko:IconParkIcon Kind="IconFolder" Width="14" Height="14" />
                             <TextBlock Text="{DynamicResource L.Instances.Action.OpenGameDir}" FontSize="12" />
                         </StackPanel>
                     </Button>
-                    <Button Classes="ghost" Height="36" Padding="12,0" Click="OnRewindClick">
+                    <Button Classes="ghost toolbar" Click="OnRewindClick">
                         <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                             <neko:IconParkIcon Kind="IconRestore" Width="14" Height="14" />
                             <TextBlock Text="{DynamicResource L.Instances.Action.Rewind}" FontSize="12" />
                         </StackPanel>
                     </Button>
                 </WrapPanel>
-            </controls:PageHeader.Actions>
-        </controls:PageHeader>
-
-        <Grid x:Name="ContentGrid" Grid.Row="1" ColumnDefinitions="330,*">
-            <neko:NekoCard Grid.Column="0" CornerRadius="{DynamicResource ShapeCard}" Padding="12" Margin="0,0,12,0"
-                            HorizontalContentAlignment="Stretch"
-                            VerticalContentAlignment="Stretch">
-                <Grid RowDefinitions="Auto,Auto,*,Auto">
-                    <!-- 游戏目录：一颗芯片显示当前文件夹，切换 / 新增 / 移除都收进点开的目录弹层 -->
-                    <Button x:Name="GameDirChip" Grid.Row="0" Classes="ghost" Height="36" Margin="2,0,2,10"
-                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                            Click="OnGameDirChipClick">
-                        <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
-                            <neko:IconParkIcon Kind="IconFolder" Width="14" Height="14"
-                                               VerticalAlignment="Center" />
-                            <TextBlock x:Name="GameDirName" Grid.Column="1" Margin="8,0" FontSize="12"
-                                       MaxLines="1" TextTrimming="CharacterEllipsis"
-                                       VerticalAlignment="Center" />
-                            <neko:IconParkIcon Grid.Column="2" Kind="IconChevronDown" Width="12" Height="12"
-                                               VerticalAlignment="Center" />
-                        </Grid>
-                    </Button>
-
-                    <!-- 实例计数 + 搜索：计数可截断，搜索框贴着右侧，卡片变窄时不会互相压住 -->
-                    <Grid Grid.Row="1" Margin="2,0,2,10" ColumnDefinitions="Auto,*">
-                        <TextBlock x:Name="InstanceCountText" Text="0 / 0" Classes="caption"
-                                   VerticalAlignment="Center" MaxLines="1"
-                                   TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
-                        <TextBox x:Name="InstanceSearchBox" Grid.Column="1" Width="140" MinWidth="100"
-                                 HorizontalAlignment="Right"
-                                 Classes="search" FontSize="12" Padding="10,6"
-                                 PlaceholderText="{DynamicResource L.Instances.Search.Placeholder}"
-                                 TextChanged="OnInstanceSearchChanged" />
-                    </Grid>
-
-                    <Grid Grid.Row="2">
+            </Grid>
+            <Border Grid.Row="1" Background="{DynamicResource NekoFieldSoftBrush}"
+                    BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="0,1,1,0" Padding="12,14">
+                <Grid RowDefinitions="Auto,*,Auto">
+                    <TextBox x:Name="InstanceSearchBox" Classes="search" FontSize="12" Height="36"
+                             VerticalContentAlignment="Center" Margin="0,0,0,10"
+                             PlaceholderText="{DynamicResource L.Instances.Search.Placeholder}"
+                             TextChanged="OnInstanceSearchChanged">
+                        <TextBox.InnerLeftContent>
+                            <neko:IconParkIcon Kind="IconSearch" Width="14" Height="14"
+                                               Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </TextBox.InnerLeftContent>
+                    </TextBox>
+                    <Grid Grid.Row="1">
                         <ListBox x:Name="InstanceList" Background="Transparent" BorderThickness="0"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                  Padding="0" ItemTemplate="{StaticResource InstanceItemTemplate}"
                                  SelectionChanged="OnInstanceSelectionChanged"
                                  ScrollViewer.VerticalScrollBarVisibility="Auto" />
@@ -397,248 +404,234 @@
                     </Grid>
 
                     <!-- 底部：磁盘占用 + 导入实例（从别的启动器复制实例到当前目录） -->
-                    <StackPanel Grid.Row="3" Margin="2,10,2,0" Spacing="4">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock x:Name="DiskUsageText" Text="—" Classes="caption"
-                                       MaxLines="1" TextTrimming="CharacterEllipsis"
-                                       VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <Button x:Name="ImportButton" Grid.Column="1" Classes="ghost" Height="28" Padding="10,0"
-                                    Click="OnImportClick"
-                                    ToolTip.Tip="{DynamicResource L.Instances.Import.PickFolder}">
-                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                    <neko:IconParkIcon Kind="IconFolder" Width="13" Height="13" />
-                                    <TextBlock Text="{DynamicResource L.Instances.Action.ImportInstances}" FontSize="12" />
-                                </StackPanel>
-                            </Button>
-                        </Grid>
-                    </StackPanel>
-                </Grid>
-            </neko:NekoCard>
-
-            <Border x:Name="DetailPanel" Grid.Column="1" Classes="card" Padding="18">
-                <Grid>
-                <Grid x:Name="DetailContent" RowDefinitions="Auto,Auto,*">
-                    <!-- 实例头部：左侧图标 + 名称 / 版本副标题 / 状态芯片，右侧主启动按钮，次要操作收在下一行 -->
-                    <Border Grid.Row="0" Classes="card-soft" Padding="16">
-                        <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto">
-                            <Border Grid.Row="0" Grid.Column="0" Width="54" Height="54"
-                                    VerticalAlignment="Center"
-                                    CornerRadius="{DynamicResource ShapeIconContainer}" Background="{DynamicResource NekoFieldBrush}">
-                                <Image x:Name="DetailIcon" Width="38" Height="38" />
-                            </Border>
-                            <StackPanel Grid.Row="0" Grid.Column="1" Margin="14,0,12,0" Spacing="3"
-                                        VerticalAlignment="Center">
-                                <!-- 实例名与「当前实例」徽标分列两格：名字再长也只截断自己，不会把徽标顶出卡片 -->
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock x:Name="DetailName" Grid.Column="0" Text="—" FontSize="19"
-                                               FontWeight="SemiBold" MaxLines="1"
-                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                    <Border Grid.Column="1" CornerRadius="{DynamicResource ShapeChip}" Padding="8,2"
-                                            Background="{DynamicResource NekoAccentSoftBrush}"
-                                            VerticalAlignment="Center" Margin="8,0,0,0">
-                                        <TextBlock Text="{DynamicResource L.Instances.Detail.Current}" FontSize="10"
-                                                   Foreground="{DynamicResource NekoAccentTextBrush}" />
-                                    </Border>
-                                </Grid>
-                                <TextBlock x:Name="DetailSub" Text="—"
-                                           Classes="muted" MaxLines="1"
-                                           TextTrimming="CharacterEllipsis" />
+                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+                        <TextBlock x:Name="DiskUsageText" Text="—" Classes="caption"
+                                   MaxLines="1" TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <Button x:Name="ImportButton" Grid.Column="1" Classes="ghost" Height="28" Padding="10,0"
+                                Click="OnImportClick"
+                                ToolTip.Tip="{DynamicResource L.Instances.Import.PickFolder}">
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <neko:IconParkIcon Kind="IconFolder" Width="13" Height="13" />
+                                <TextBlock Text="{DynamicResource L.Instances.Action.ImportInstances}" FontSize="12" />
                             </StackPanel>
+                        </Button>
+                    </Grid>
+                </Grid>
+            </Border>
 
-                            <!-- 主操作固定在头部右侧，主次分明；窄窗口下仍给名称留出足够宽度 -->
-                            <Button x:Name="DetailLaunchButton" Grid.Row="0" Grid.Column="2" Classes="primary" Height="40"
-                                    Padding="20,0" VerticalAlignment="Center" Click="OnLaunchClick">
-                                <StackPanel Orientation="Horizontal" Spacing="7"
-                                            VerticalAlignment="Center">
-                                    <neko:IconParkIcon x:Name="DetailLaunchIcon"
-                                              Kind="IconPlay" Width="14" Height="14" />
-                                    <TextBlock x:Name="DetailLaunchText"
-                                               Text="{DynamicResource L.Instances.Detail.Launch}"
-                                               FontSize="13.5" FontWeight="SemiBold" />
+            <Border x:Name="DetailPanel" Grid.Row="1" Grid.Column="1" Padding="16,12,16,8"
+                    BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="0,1,0,0">
+                <Grid x:Name="DetailContent" RowDefinitions="Auto,Auto,*">
+                    <!-- 山景只使用主题色，靠右贴底，左侧留给实例信息。 -->
+                    <Border Background="{DynamicResource NekoCardSoftBrush}"
+                            CornerRadius="{DynamicResource ShapeCard}" ClipToBounds="True">
+                        <Grid>
+                            <Canvas Width="360" Height="108" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                    IsHitTestVisible="False">
+                                <Path Fill="{DynamicResource NekoAccentBrush}" Opacity="0.12"
+                                      Data="M0 108 V100 H32 V92 H56 V84 H80 V76 H96 V68 H120 V60 H136 V48 H148 V36 H166 V44 H182 V56 H198 V64 H222 V56 H246 V48 H270 V36 H290 V24 H306 V32 H320 V40 H340 V52 H360 V108 Z" />
+                                <Path Fill="{DynamicResource NekoAccentBrush}" Opacity="0.19"
+                                      Data="M68 108 V100 H98 V92 H120 V84 H156 V76 H180 V84 H204 V92 H244 V84 H280 V76 H306 V68 H330 V60 H360 V108 Z
+                                            M128 84 V76 H116 V68 H120 V60 H124 V52 H132 V60 H136 V68 H140 V76 H132 V84 Z
+                                            M336 60 V48 H324 V40 H328 V32 H332 V24 H340 V32 H344 V40 H348 V48 H340 V60 Z" />
+                                <Path Fill="{DynamicResource NekoAccentBrush}" Opacity="0.32"
+                                      Data="M182 108 V102 H234 V96 H260 V90 H298 V84 H328 V76 H360 V108 Z
+                                            M202 102 V92 H190 V84 H194 V76 H198 V68 H206 V76 H210 V84 H214 V92 H206 V102 Z
+                                            M254 96 V90 H246 V84 H250 V78 H258 V84 H262 V90 H258 V96 Z" />
+                                <Path Fill="{DynamicResource NekoAccentBrush}" Opacity="0.14"
+                                      Data="M78 24 H92 V18 H110 V24 H120 V30 H78 Z M206 12 H222 V8 H238 V12 H250 V18 H206 Z M178 22 h16 v16 h-16 Z" />
+                            </Canvas>
+                            <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto" Margin="18,12,20,8">
+                                <Image x:Name="DetailIcon" Width="52" Height="52" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Spacing="4" Margin="14,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="DetailName" Text="—" FontSize="21" FontWeight="SemiBold"
+                                               MaxLines="1" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text, ElementName=DetailName}" />
+                                    <Grid x:Name="InstanceSubtitle" ColumnDefinitions="Auto,*">
+                                        <Border CornerRadius="{DynamicResource ShapeChip}" Padding="7,2"
+                                                Background="{DynamicResource NekoAccentSoftBrush}" Margin="0,0,8,0">
+                                            <TextBlock Text="{DynamicResource L.Instances.Detail.Current}" FontSize="10.5"
+                                                       Foreground="{DynamicResource NekoAccentTextBrush}" />
+                                        </Border>
+                                        <TextBlock x:Name="DetailSub" Grid.Column="1" Text="—" Classes="muted" MaxLines="1"
+                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    </Grid>
                                 </StackPanel>
-                            </Button>
-
-                            <!-- 次要操作独占一行并可换行：窗口变窄时按钮折行，不再和实例名挤在一起 -->
-                            <WrapPanel x:Name="DetailActionBar" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3"
-                                       Orientation="Horizontal" ItemSpacing="8" LineSpacing="8"
-                                       Margin="0,12,0,0">
-                                <Button Classes="ghost" Height="34" Padding="10,0" Click="OnAgentInstanceCheck"
-                                        ToolTip.Tip="{DynamicResource L.Agent.Task.Instance.Title}">
-                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                        <neko:IconParkIcon Kind="IconRobot" Width="13" Height="13" />
-                                        <TextBlock Text="{DynamicResource L.Agent.Task.Instance.Action}" FontSize="12" />
-                                    </StackPanel>
-                                </Button>
-                                <!-- 实例体检：离线扫描当前实例的模组依赖 / 版本 / 加载器，结果在弹窗里呈现；无实例时禁用 -->
-                                <Button x:Name="InstanceHealthButton" Classes="ghost" Height="34" Padding="10,0"
-                                        Click="OnInstanceHealthClick" IsEnabled="False"
-                                        AutomationProperties.Name="{DynamicResource L.Instances.Health.Action}"
-                                        ToolTip.Tip="{DynamicResource L.Instances.Health.ActionTip}">
-                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                        <neko:IconParkIcon Kind="IconFluentHeart" Width="13" Height="13" />
-                                        <TextBlock x:Name="InstanceHealthActionText"
-                                                   Text="{DynamicResource L.Instances.Health.Action}" FontSize="12" />
-                                    </StackPanel>
-                                </Button>
-                                <Button Classes="ghost" Height="34" Padding="12,0"
-                                        Click="OnOpenFolderClick">
-                                    <StackPanel Orientation="Horizontal" Spacing="6"
+                                <Button x:Name="DetailLaunchButton" Grid.Column="2" Grid.RowSpan="2" Classes="primary" Height="42"
+                                        Padding="22,0" Margin="12,0,0,0" VerticalAlignment="Center" Click="OnLaunchClick">
+                                    <StackPanel Orientation="Horizontal" Spacing="7"
                                                 VerticalAlignment="Center">
-                                        <neko:IconParkIcon Kind="IconFolder" Width="13" Height="13" />
-                                        <TextBlock Text="{DynamicResource L.Instances.Detail.OpenFolder}" FontSize="12" />
+                                        <neko:IconParkIcon x:Name="DetailLaunchIcon"
+                                                  Kind="IconPlay" Width="14" Height="14" />
+                                        <TextBlock x:Name="DetailLaunchText"
+                                                   Text="{DynamicResource L.Instances.Detail.Launch}"
+                                                   FontSize="13.5" FontWeight="SemiBold" />
                                     </StackPanel>
                                 </Button>
-                            </WrapPanel>
+                                <WrapPanel x:Name="DetailActionBar" Grid.Row="1" Grid.ColumnSpan="2"
+                                           Orientation="Horizontal" ItemSpacing="3" LineSpacing="4"
+                                           Margin="-6,6,0,0">
+                                    <Button Classes="ghost toolbar" Click="OnAgentInstanceCheck"
+                                            ToolTip.Tip="{DynamicResource L.Agent.Task.Instance.Title}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <neko:IconParkIcon Kind="IconRobot" Width="13" Height="13" />
+                                            <TextBlock Text="{DynamicResource L.Agent.Task.Instance.Action}" FontSize="12" />
+                                        </StackPanel>
+                                    </Button>
+                                    <!-- 实例体检：离线扫描当前实例的模组依赖 / 版本 / 加载器，结果在弹窗里呈现；无实例时禁用 -->
+                                    <Button x:Name="InstanceHealthButton" Classes="ghost toolbar"
+                                            Click="OnInstanceHealthClick" IsEnabled="False"
+                                            AutomationProperties.Name="{DynamicResource L.Instances.Health.Action}"
+                                            ToolTip.Tip="{DynamicResource L.Instances.Health.ActionTip}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <neko:IconParkIcon Kind="IconFluentHeart" Width="13" Height="13" />
+                                            <TextBlock x:Name="InstanceHealthActionText"
+                                                       Text="{DynamicResource L.Instances.Health.Action}" FontSize="12" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Classes="ghost toolbar"
+                                            Click="OnOpenFolderClick">
+                                        <StackPanel Orientation="Horizontal" Spacing="6"
+                                                    VerticalAlignment="Center">
+                                            <neko:IconParkIcon Kind="IconFolder" Width="13" Height="13" />
+                                            <TextBlock Text="{DynamicResource L.Instances.Detail.OpenFolder}" FontSize="12" />
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
+                            </Grid>
                         </Grid>
                     </Border>
 
-                    <neko:NekoTabControl x:Name="DetailTabs" Grid.Row="1" Classes="strip"
-                                         SelectedIndex="0" Margin="0,14,0,8"
-                                         SelectionChanged="OnDetailTabChanged">
-                        <TabItem Header="{DynamicResource L.Instances.Tab.Overview}" Tag="overview" />
-                        <TabItem Header="{DynamicResource L.Instances.Tab.Launch}" Tag="launch" />
-                        <TabItem Header="{DynamicResource L.Instances.Tab.Java}" Tag="java" />
-                        <TabItem Header="{DynamicResource L.Instances.Tab.Content}" Tag="content" />
-                        <TabItem Header="{DynamicResource L.Instances.Tab.Game}" Tag="game" />
-                        <TabItem Header="{DynamicResource L.Instances.Tab.Manage}" Tag="manage" />
-                        <TabItem Header="{DynamicResource L.Instances.Tab.Replay}" Tag="replay" />
-                        <TabItem Header="{DynamicResource L.Instances.Tab.Packs}" Tag="packs" />
-                    </neko:NekoTabControl>
+                    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                  Margin="0,8">
+                        <neko:NekoTabControl x:Name="DetailTabs" Classes="strip" SelectedIndex="0"
+                                             SelectionChanged="OnDetailTabChanged">
+                            <TabItem Header="{DynamicResource L.Instances.Tab.Overview}" Tag="overview" />
+                            <TabItem Header="{DynamicResource L.Instances.Tab.Launch}" Tag="launch" />
+                            <TabItem Header="{DynamicResource L.Instances.Tab.Java}" Tag="java" />
+                            <TabItem Header="{DynamicResource L.Instances.Tab.Content}" Tag="content" />
+                            <TabItem Header="{DynamicResource L.Instances.Tab.Game}" Tag="game" />
+                            <TabItem Header="{DynamicResource L.Instances.Tab.Manage}" Tag="manage" />
+                            <TabItem Header="{DynamicResource L.Instances.Tab.Replay}" Tag="replay" />
+                            <TabItem Header="{DynamicResource L.Instances.Tab.Packs}" Tag="packs" />
+                        </neko:NekoTabControl>
+                    </ScrollViewer>
 
                     <ScrollViewer x:Name="DetailScroll" Grid.Row="2"
                                   HorizontalScrollBarVisibility="Disabled"
                                   VerticalScrollBarVisibility="Auto">
                         <Grid x:Name="DetailPanelHost">
-                            <!-- ═══════════════ 概览：指标卡 → 最近世界 ═══════════════ -->
-                            <StackPanel x:Name="OverviewPanel" Spacing="12" Margin="0,0,4,8">
-                                <!-- 四张等宽指标卡（窄窗口由 ApplyResponsiveLayout 改成两列），数值不再被挤成省略号 -->
-                                <UniformGrid x:Name="OverviewStatsGrid" Columns="4">
-                                    <Border Classes="stat-card" Margin="0,0,8,8">
-                                        <StackPanel Spacing="6">
+                            <!-- 概览：给完整日期和游玩时长多留宽度，计数列收窄。 -->
+                            <StackPanel x:Name="OverviewPanel" Spacing="10">
+                                <Border BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="0,0,0,1"
+                                        Padding="0,4,0,10">
+                                    <Grid x:Name="OverviewStatsGrid" ColumnDefinitions="1.3*,Auto,*,Auto,*,Auto,1.65*">
+                                        <StackPanel Grid.Column="0" Classes="stat">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <neko:IconParkIcon Kind="IconFluentTimer" Width="13" Height="13" VerticalAlignment="Center" />
                                                 <TextBlock Text="{DynamicResource L.Instances.Stat.Playtime}" Classes="caption" VerticalAlignment="Center" />
                                             </StackPanel>
-                                            <TextBlock x:Name="StatPlaytime" Text="—"
-                                                       FontSize="18" FontWeight="SemiBold" MaxLines="1"
-                                                       Foreground="{DynamicResource NekoTextBrush}"
-                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock x:Name="StatPlaytime" Text="—" Classes="stat-value" />
                                         </StackPanel>
-                                    </Border>
-                                    <Border Classes="stat-card" Margin="0,0,8,8">
-                                        <StackPanel Spacing="6">
+                                        <Border Grid.Column="1" Classes="stat-divider" />
+                                        <StackPanel Grid.Column="2" Classes="stat">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <neko:IconParkIcon Kind="IconFluentBox" Width="13" Height="13" VerticalAlignment="Center" />
                                                 <TextBlock Text="{DynamicResource L.Instances.Stat.Mods}" Classes="caption" VerticalAlignment="Center" />
                                             </StackPanel>
-                                            <TextBlock x:Name="StatMods" Text="—"
-                                                       FontSize="18" FontWeight="SemiBold" MaxLines="1"
-                                                       Foreground="{DynamicResource NekoTextBrush}"
-                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock x:Name="StatMods" Text="—" Classes="stat-value" />
                                         </StackPanel>
-                                    </Border>
-                                    <Border Classes="stat-card" Margin="0,0,8,8">
-                                        <StackPanel Spacing="6">
+                                        <Border Grid.Column="3" Classes="stat-divider" />
+                                        <StackPanel Grid.Column="4" Classes="stat">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <neko:IconParkIcon Kind="IconFluentGlobe" Width="13" Height="13" VerticalAlignment="Center" />
                                                 <TextBlock Text="{DynamicResource L.Instances.Stat.Worlds}" Classes="caption" VerticalAlignment="Center" />
                                             </StackPanel>
-                                            <TextBlock x:Name="StatWorlds" Text="—"
-                                                       FontSize="18" FontWeight="SemiBold" MaxLines="1"
-                                                       Foreground="{DynamicResource NekoTextBrush}"
-                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock x:Name="StatWorlds" Text="—" Classes="stat-value" />
                                         </StackPanel>
-                                    </Border>
-                                    <Border Classes="stat-card" Margin="0,0,8,8">
-                                        <StackPanel Spacing="6">
+                                        <Border Grid.Column="5" Classes="stat-divider" />
+                                        <StackPanel Grid.Column="6" Classes="stat">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <neko:IconParkIcon Kind="IconFluentClock" Width="13" Height="13" VerticalAlignment="Center" />
                                                 <TextBlock Text="{DynamicResource L.Instances.Stat.LastLaunch}" Classes="caption" VerticalAlignment="Center" />
                                             </StackPanel>
-                                            <TextBlock x:Name="StatLastPlayed" Text="—"
-                                                       FontSize="18" FontWeight="SemiBold" MaxLines="1"
-                                                       Foreground="{DynamicResource NekoTextBrush}"
-                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock x:Name="StatLastPlayed" Text="—" Classes="stat-value" />
                                         </StackPanel>
-                                    </Border>
-                                </UniformGrid>
-
-                                <!-- 最近世界：快速进入 / 回退时间线，完整管理收在「内容」标签页 -->
-                                <Border Classes="card-soft" Padding="16">
-                                    <StackPanel Spacing="10">
-                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                                            <Border Classes="section-icon">
-                                                <neko:IconParkIcon Kind="IconFluentGlobe" Width="15" Height="15"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Border>
-                                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                                <TextBlock Text="{DynamicResource L.Instances.Worlds.Recent}" Classes="section-title" />
-                                            </StackPanel>
-                                            <Border Grid.Column="2" Classes="count-badge">
-                                                <TextBlock x:Name="WorldCountText" Classes="count-badge-text" Text="—" />
-                                            </Border>
-                                        </Grid>
-                                        <ItemsControl x:Name="WorldsList">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <Border Classes="row">
-                                                        <Grid ColumnDefinitions="Auto,*,Auto"
-                                                              Margin="0,4">
-                                                            <Border Width="34" Height="34" CornerRadius="{DynamicResource ShapeIconContainer}"
-                                                                    Background="{DynamicResource NekoFieldBrush}">
-                                                                <Grid>
-                                                                    <neko:IconParkIcon Kind="{Binding IconKey}"
-                                                                              Width="15" Height="15"
-                                                                              HorizontalAlignment="Center"
-                                                                              VerticalAlignment="Center" />
-                                                                    <Image Tag="{Binding}" Loaded="OnWorldIconLoaded"
-                                                                           Width="34" Height="34" Stretch="UniformToFill" />
-                                                                </Grid>
-                                                            </Border>
-                                                            <StackPanel Grid.Column="1" Margin="10,0" Spacing="1"
-                                                                        VerticalAlignment="Center">
-                                                                <TextBlock Text="{Binding Name}" FontSize="12.5" MaxLines="1"
-                                                                           TextTrimming="CharacterEllipsis"
-                                                                           ToolTip.Tip="{Binding ToolTipText}" />
-                                                                <TextBlock Text="{Binding Version}"
-                                                                           Classes="caption" MaxLines="1"
-                                                                           TextTrimming="CharacterEllipsis"
-                                                                           ToolTip.Tip="{Binding Version}" />
-                                                            </StackPanel>
-                                                            <StackPanel Grid.Column="2" Orientation="Horizontal"
-                                                                        Spacing="2" VerticalAlignment="Center">
-                                                                <Button Classes="icon" Width="30" Height="30"
-                                                                        ToolTip.Tip="{DynamicResource L.Instances.Worlds.Rewind}"
-                                                                        Click="OnWorldRewindClick">
-                                                                    <neko:IconParkIcon Kind="IconRestore"
-                                                                              Width="12" Height="12" />
-                                                                </Button>
-                                                                <Button Classes="icon" Width="30" Height="30"
-                                                                        ToolTip.Tip="{DynamicResource L.Instances.Worlds.Enter}"
-                                                                        Tag="{Binding}"
-                                                                        Click="OnEnterWorldClick">
-                                                                    <neko:IconParkIcon Kind="IconPlay"
-                                                                              Width="12" Height="12" />
-                                                                </Button>
-                                                            </StackPanel>
-                                                        </Grid>
-                                                    </Border>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                        <TextBlock x:Name="WorldsEmptyHint" Classes="muted" TextWrapping="Wrap"
-                                                   HorizontalAlignment="Center" Margin="0,10" IsVisible="False" />
-                                        <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,0">
-                                            <Button x:Name="WorldsManageButton" Grid.Column="1" Classes="pill"
-                                                    Click="OnOpenWorldsFromOverviewClick">
-                                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                    <neko:IconParkIcon Kind="IconFluentFolder" Width="13" Height="13" />
-                                                    <TextBlock x:Name="WorldsManageButtonText" FontSize="12" />
-                                                </StackPanel>
-                                            </Button>
-                                        </Grid>
-                                    </StackPanel>
+                                    </Grid>
                                 </Border>
+
+                                <!-- 最近世界：管理入口固定在标题旁，存档较多时无需滚到底。 -->
+                                <StackPanel Spacing="6">
+                                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+                                        <Border Classes="section-icon">
+                                            <neko:IconParkIcon Kind="IconFluentGlobe" Width="15" Height="15"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <TextBlock Grid.Column="1" Text="{DynamicResource L.Instances.Worlds.Recent}"
+                                                   Classes="section-title" VerticalAlignment="Center" />
+                                        <Border Grid.Column="2" Classes="count-badge">
+                                            <TextBlock x:Name="WorldCountText" Classes="count-badge-text" Text="—" />
+                                        </Border>
+                                        <Button x:Name="WorldsManageButton" Grid.Column="3" Classes="pill"
+                                                Click="OnOpenWorldsFromOverviewClick">
+                                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <neko:IconParkIcon Kind="IconFluentFolder" Width="13" Height="13" />
+                                                <TextBlock x:Name="WorldsManageButtonText" FontSize="12" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                    <ItemsControl x:Name="WorldsList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Classes="row" Background="{DynamicResource NekoCardSoftBrush}"
+                                                        Padding="10,4" Margin="0,0,0,4">
+                                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                                        <Border Width="34" Height="34" CornerRadius="{DynamicResource ShapeIconContainer}"
+                                                                Background="{DynamicResource NekoFieldBrush}">
+                                                            <Grid>
+                                                                <neko:IconParkIcon Kind="{Binding IconKey}"
+                                                                          Width="15" Height="15"
+                                                                          HorizontalAlignment="Center"
+                                                                          VerticalAlignment="Center" />
+                                                                <Image Tag="{Binding}" Loaded="OnWorldIconLoaded"
+                                                                       Width="34" Height="34" Stretch="UniformToFill" />
+                                                            </Grid>
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1" Margin="10,0" Spacing="1"
+                                                                    VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Name}" FontSize="12.5" MaxLines="1"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       ToolTip.Tip="{Binding ToolTipText}" />
+                                                            <TextBlock Text="{Binding Version}"
+                                                                       Classes="caption" MaxLines="1"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       ToolTip.Tip="{Binding Version}" />
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                                    Spacing="2" VerticalAlignment="Center">
+                                                            <Button Classes="icon" Width="30" Height="30"
+                                                                    ToolTip.Tip="{DynamicResource L.Instances.Worlds.Rewind}"
+                                                                    Click="OnWorldRewindClick">
+                                                                <neko:IconParkIcon Kind="IconRestore"
+                                                                          Width="12" Height="12" />
+                                                            </Button>
+                                                            <Button Classes="icon" Width="30" Height="30"
+                                                                    ToolTip.Tip="{DynamicResource L.Instances.Worlds.Enter}"
+                                                                    Tag="{Binding}"
+                                                                    Click="OnEnterWorldClick">
+                                                                <neko:IconParkIcon Kind="IconPlay"
+                                                                          Width="12" Height="12" />
+                                                            </Button>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock x:Name="WorldsEmptyHint" Classes="muted" TextWrapping="Wrap"
+                                               TextAlignment="Center" Padding="0,32" IsVisible="False"
+                                               Background="{DynamicResource NekoCardSoftBrush}" />
+                                </StackPanel>
                             </StackPanel>
 
                             <!-- ═══════════════ 启动设置：内存 / Java / JVM / 游戏窗口 四张卡片 + 底部保存栏 ═══════════════ -->
@@ -1341,17 +1334,13 @@
                                             HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
                         </Grid>
                     </ScrollViewer>
-                </Grid>
-                <StackPanel x:Name="DetailEmptyState" IsVisible="False"
-                            HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8"
-                            Background="{DynamicResource NekoSurfaceBrush}">
-                    <neko:IconParkIcon Kind="IconFolder" Width="36" Height="36" />
-                    <TextBlock Text="暂无实例" Classes="section-title" />
-                </StackPanel>
+                    <StackPanel x:Name="DetailEmptyState" Grid.Row="2" IsVisible="False"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+                        <neko:IconParkIcon Kind="IconFolder" Width="36" Height="36" HorizontalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource L.Instances.Content.NoInstance}" Classes="muted" />
+                    </StackPanel>
                 </Grid>
             </Border>
         </Grid>
-        </Grid>
-
-    </Grid>
+    </Border>
 </UserControl>

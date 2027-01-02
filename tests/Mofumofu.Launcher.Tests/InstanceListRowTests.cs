@@ -17,7 +17,7 @@ namespace Mofumofu.Launcher.Tests;
 
 /// <summary>
 /// 实例列表行的排版回归：行高收紧（主题默认内边距下同样的行有 64 高），
-/// 右上角的上次游玩写成相对时间，完整时间放进 ToolTip。
+/// 右下角用相对时间，完整时间放进 ToolTip。
 /// </summary>
 [Collection("AgentSettings")]
 [Trait("Category", "UI")]
@@ -67,9 +67,15 @@ public sealed class InstanceListRowTests
                 Assert.True(Math.Abs(icon.Center.Y - BoundsIn(row, window).Center.Y) <= 1.5,
                     $"图标应垂直居中，图标中心 {icon.Center.Y}");
 
-                // 右上角是相对时间，完整时间挂在 ToolTip 上
+                // 名称独占首行，日期与加载器对齐，完整时间挂在日期的 ToolTip 上。
                 TextBlock date = row.GetVisualDescendants().OfType<TextBlock>()
-                    .First(block => ToolTip.GetTip(block) is string);
+                    .Single(block => block.Text?.StartsWith("今天", StringComparison.Ordinal) == true);
+                TextBlock name = row.GetVisualDescendants().OfType<TextBlock>()
+                    .Single(block => block.IsEffectivelyVisible && block.Text == "one");
+                Rect nameRect = BoundsIn(name, window);
+                Rect dateRect = BoundsIn(date, window);
+                Assert.True(nameRect.Bottom <= dateRect.Top);
+                Assert.True(nameRect.Right >= dateRect.Right - 1);
                 Assert.StartsWith("今天", date.Text);
                 Assert.Matches(@"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$", Assert.IsType<string>(ToolTip.GetTip(date)));
                 Assert.True(date.Bounds.Width < 70, $"相对时间应比完整日期时间窄，实际 {date.Bounds.Width}");

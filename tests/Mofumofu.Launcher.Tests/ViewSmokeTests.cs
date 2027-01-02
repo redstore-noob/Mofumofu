@@ -241,20 +241,30 @@ public class ViewSmokeTests
         HeadlessUi.Run(() =>
         {
             Prepare();
-
+            using var folders = new InstancesPageFixture.MinecraftFolders();
+            int oldTab = LocalSettings.Current.InstancesActiveTab;
+            string oldSelected = LocalSettings.Current.SelectedInstanceId;
+            LocalSettings.Current.InstancesActiveTab = 0;
             var view = new InstancesView();
             Window window = Host(view);
-
-            // 详情头部重复的信息条已移除，游玩时长 / 世界数量 / 最近启动只在概览统计卡展示。
-            string text = AllText(view);
-            Assert.Contains("游玩时长", text);
-            Assert.Contains("世界数量", text);
-            Assert.Contains("最近启动", text);
-            Assert.DoesNotContain("存档数量", text);
-            Assert.DoesNotContain("上次游玩", text);
-            Assert.DoesNotContain("游玩时间", text);
-
-            window.Close();
+            try
+            {
+                InstancesPageFixture.PumpUntilReady(view);
+                Assert.True(view.FindControl<StackPanel>("OverviewPanel")!.IsEffectivelyVisible);
+                string text = AllText(view);
+                Assert.Contains("游玩时长", text);
+                Assert.Contains("世界数量", text);
+                Assert.Contains("最近启动", text);
+                Assert.DoesNotContain("存档数量", text);
+                Assert.DoesNotContain("上次游玩", text);
+                Assert.DoesNotContain("游玩时间", text);
+            }
+            finally
+            {
+                window.Close();
+                LocalSettings.Current.InstancesActiveTab = oldTab;
+                LocalSettings.Current.SelectedInstanceId = oldSelected;
+            }
         });
     }
 
