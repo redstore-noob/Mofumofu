@@ -502,6 +502,7 @@ public class ServerManage
 
     public static async Task StartAsync(string id, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         ValidateId(id);
         string directory = ServerDirectory(id);
         ServerConfig config = LoadServerConfigFromDirectory(directory)
@@ -519,6 +520,7 @@ public class ServerManage
             await Task.WhenAny(previousExit.Task, Task.Delay(ExitWaitLimit, cancellationToken))
                 .ConfigureAwait(false);
         }
+        cancellationToken.ThrowIfCancellationRequested();
 
         CancellationTokenSource startCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         TaskCompletionSource<bool> exitSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -540,6 +542,7 @@ public class ServerManage
             runtime.ExitDone = exitSignal;
         }
 
+        Process? process = null;
         bool processStarted = false;
         try
         {
@@ -579,19 +582,20 @@ public class ServerManage
                 startInfo.ArgumentList.Add(argument);
             }
 
-            Process process = new() { StartInfo = startInfo, EnableRaisingEvents = true };
+            process = new() { StartInfo = startInfo, EnableRaisingEvents = true };
             process.OutputDataReceived += (_, args) => OnProcessLine(id, runtime, args.Data);
             process.ErrorDataReceived += (_, args) => OnProcessLine(id, runtime, args.Data);
-            if (!process.Start())
-            {
-                throw new InvalidOperationException("启动 Java 进程失败");
-            }
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
-            process.StandardInput.AutoFlush = true;
 
             lock (runtime.Sync)
             {
+                // 与 StopAsync 共用临界区。停止要么取消尚未启动的任务，要么拿到已经发布的进程。
+                startCts.Token.ThrowIfCancellationRequested();
+                if (!process.Start())
+                {
+                    throw new InvalidOperationException("启动 Java 进程失败");
+                }
+                processStarted = true;
+
                 long previousCursor = runtime.Cursor;
                 List<string> initial = new(startupLogs.Count + orphanNotes.Count);
                 initial.AddRange(startupLogs);
@@ -607,32 +611,47 @@ public class ServerManage
                 runtime.MemoryMb = 0;
                 runtime.LastCpuTime = TimeSpan.Zero;
                 runtime.LastCpuSampleAt = DateTime.UtcNow;
+                runtime.Stdin.AutoFlush = true;
+                process.BeginOutputReadLine();
+                process.BeginErrorReadLine();
             }
-            processStarted = true;
             OrphanCleaner.WritePidFile(directory, process.Id);
-            _ = AwaitExitAsync(id, runtime, process, exitSignal);
             EnsurePlayerTicker();
+            _ = AwaitExitAsync(id, runtime, process, exitSignal);
         }
         catch
         {
-            lock (runtime.Sync)
+            if (processStarted)
             {
-                if (!processStarted)
+                lock (runtime.Sync)
+                {
+                    runtime.StopRequested = true;
+                    runtime.Status = StatusStopping;
+                }
+                OrphanCleaner.KillProcessTree(process!);
+                _ = AwaitExitAsync(id, runtime, process!, exitSignal);
+            }
+            else
+            {
+                process?.Dispose();
+                lock (runtime.Sync)
                 {
                     runtime.Status = StatusStopped;
-                    runtime.ExitDone = null;
                 }
+                exitSignal.TrySetResult(true);
             }
-            exitSignal.TrySetResult(true);
             throw;
         }
         finally
         {
             lock (runtime.Sync)
             {
-                runtime.CancelStart = null;
+                if (ReferenceEquals(runtime.CancelStart, startCts))
+                {
+                    runtime.CancelStart = null;
+                }
             }
-            startCts.Cancel();
+            startCts.Dispose();
         }
     }
 
@@ -649,8 +668,8 @@ public class ServerManage
         }
 
         StreamWriter? stdin;
-        CancellationTokenSource? cancelStart;
         Process? process;
+        Task? canceledStartup;
         lock (runtime.Sync)
         {
             bool active = runtime.Status is StatusRunning or StatusStarting or StatusStopping;
@@ -661,8 +680,18 @@ public class ServerManage
             runtime.StopRequested = true;
             runtime.Status = StatusStopping;
             stdin = runtime.Stdin;
-            cancelStart = runtime.CancelStart;
             process = runtime.Process;
+            canceledStartup = null;
+            if (process is null && runtime.CancelStart is { } cancelStart)
+            {
+                canceledStartup = runtime.ExitDone?.Task;
+                cancelStart.Cancel();
+            }
+        }
+        if (canceledStartup is not null)
+        {
+            await canceledStartup.ConfigureAwait(false);
+            return;
         }
 
         if (force)
@@ -670,10 +699,6 @@ public class ServerManage
             if (process is not null)
             {
                 OrphanCleaner.KillProcessTree(process);
-            }
-            else
-            {
-                cancelStart?.Cancel();
             }
             await WaitForExitAsync(runtime).ConfigureAwait(false);
             return;
@@ -691,12 +716,6 @@ public class ServerManage
                 // 管道已断说明进程正在退出，继续等状态收敛
             }
         }
-        else if (cancelStart is not null)
-        {
-            cancelStart.Cancel();
-            return;
-        }
-
         DateTime deadline = DateTime.UtcNow + StopGracePeriod;
         while (DateTime.UtcNow < deadline)
         {
@@ -860,16 +879,20 @@ public class ServerManage
         // 取引用、判状态与实际写入必须同处临界区：AwaitExitAsync 会在锁内把 Stdin 置空并 Dispose，避免写到已释放的 writer 或并发写。
         lock (runtime.Sync)
         {
-            StreamWriter? stdin = runtime.Stdin;
-            string status = runtime.Status;
-            if (stdin is null || (status != StatusRunning && status != StatusStarting))
-            {
-                throw new InvalidOperationException("服务器未运行");
-            }
-            stdin.Write(command.TrimEnd('\r', '\n') + "\n");
-            stdin.Flush();
+            SendConsoleCommandLocked(runtime, command);
         }
         return Task.CompletedTask;
+    }
+
+    internal static void SendConsoleCommandLocked(ServerRuntime runtime, string command)
+    {
+        StreamWriter? stdin = runtime.Stdin;
+        if (stdin is null || runtime.Status is not (StatusRunning or StatusStarting))
+        {
+            throw new InvalidOperationException("服务器未运行");
+        }
+        stdin.Write(command.TrimEnd('\r', '\n') + "\n");
+        stdin.Flush();
     }
 
     internal static async Task SendCommandAnyAsync(string id, string command)
@@ -1526,7 +1549,7 @@ public class ServerManage
         }
     }
 
-    private static ServerRuntime EnsureRuntime(string id)
+    internal static ServerRuntime EnsureRuntime(string id)
     {
         lock (RuntimesLock)
         {
@@ -1554,6 +1577,7 @@ public class ServerManage
     internal sealed class ServerRuntime
     {
         public readonly object Sync = new();
+        public readonly SemaphoreSlim BackupGate = new(1, 1);
         public Process? Process;
         public StreamWriter? Stdin;
         public string Status = StatusStopped;
@@ -2323,7 +2347,13 @@ public static class ServerBackup
     private const int DefaultKeepCount = 5;
     private const int DefaultIntervalHours = 6;
 
-    private static readonly TimeSpan FlushDelay = TimeSpan.FromMilliseconds(1500);
+    private static readonly TimeSpan SaveCommandTimeout = TimeSpan.FromMinutes(2);
+    private const string SavingDisabled = "Automatic saving is now disabled";
+    private const string SavingAlreadyOff = "Saving is already turned off";
+    private const string SavingEnabled = "Automatic saving is now enabled";
+    private const string SavingAlreadyOn = "Saving is already turned on";
+    private const string FlushCompleted = "Saved the game";
+    private const string FlushFailed = "Unable to save the game (is there enough disk space?)";
     private static readonly object SettingsLock = new();
     private static readonly object SchedulerLock = new();
     private static BackupSettings? _cachedSettings;
@@ -2392,24 +2422,51 @@ public static class ServerBackup
             throw new InvalidOperationException("服务器目录不存在");
         }
 
-        bool running = ServerManage.IsRunning(id);
+        ServerManage.ServerRuntime runtime = ServerManage.EnsureRuntime(id);
+        await runtime.BackupGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await CreateBackupWithLockAsync(id, directory, protectName, runtime, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            runtime.BackupGate.Release();
+        }
+    }
+
+    private static async Task<ServerBackupInfo> CreateBackupWithLockAsync(string id, string directory,
+        string? protectName, ServerManage.ServerRuntime runtime, CancellationToken cancellationToken)
+    {
+        Process? process;
+        TaskCompletionSource<bool>? processExit;
+        lock (runtime.Sync)
+        {
+            if (runtime.Status is not (ServerManage.StatusStopped or ServerManage.StatusRunning))
+            {
+                throw new InvalidOperationException("服务器正在启动或停止，暂时无法备份。");
+            }
+            process = runtime.Process;
+            processExit = runtime.ExitDone;
+        }
+
+        bool running = process is not null;
         bool worldSavingDisabled = false;
         try
         {
-            if (running)
+            if (process is not null)
             {
-                try
+                // 回执丢失时命令可能已经执行，退出备份前仍尝试恢复自动保存。
+                worldSavingDisabled = true;
+                string pauseReply = await SendSaveCommandAsync(runtime, process, "save-off", cancellationToken,
+                    SavingDisabled, SavingAlreadyOff, "Turned off world auto-saving").ConfigureAwait(false);
+                worldSavingDisabled = pauseReply != SavingAlreadyOff;
+                string flushReply = await SendSaveCommandAsync(runtime, process, "save-all flush",
+                    cancellationToken, FlushCompleted, FlushFailed, "Saved the world").ConfigureAwait(false);
+                if (flushReply == FlushFailed)
                 {
-                    await ServerManage.SendCommandAnyAsync(id, "save-off").ConfigureAwait(false);
-                    worldSavingDisabled = true;
+                    throw new IOException("服务器刷盘失败，备份已中止。");
                 }
-                catch (Exception e)
-                {
-                    ServerManage.LogWarn(
-                        $"服务器 {id} 无法暂停世界写入（{e.Message}），本次热备份可能包含未完全落盘的区块。");
-                }
-                await ServerManage.SendCommandAnyAsync(id, "save-all flush").ConfigureAwait(false);
-                await Task.Delay(FlushDelay, cancellationToken).ConfigureAwait(false);
             }
 
             string backupsDirectory = Path.Combine(directory, BackupsDirectoryName);
@@ -2425,7 +2482,17 @@ public static class ServerBackup
             try
             {
                 written = await WriteArchiveAsync(directory, temporary, cancellationToken).ConfigureAwait(false);
-                File.Move(temporary, target);
+                lock (runtime.Sync)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!ReferenceEquals(runtime.Process, process) ||
+                        !ReferenceEquals(runtime.ExitDone, processExit) || process?.HasExited == true ||
+                        runtime.Status != (running ? ServerManage.StatusRunning : ServerManage.StatusStopped))
+                    {
+                        throw new InvalidOperationException("服务器状态在备份期间发生变化，备份已中止。");
+                    }
+                    File.Move(temporary, target);
+                }
             }
             catch
             {
@@ -2453,17 +2520,121 @@ public static class ServerBackup
         }
         finally
         {
-            if (worldSavingDisabled)
+            if (worldSavingDisabled && process is not null)
             {
                 try
                 {
-                    await ServerManage.SendCommandAnyAsync(id, "save-on").ConfigureAwait(false);
+                    await SendSaveCommandAsync(runtime, process, "save-on", CancellationToken.None,
+                        SavingEnabled, SavingAlreadyOn, "Turned on world auto-saving").ConfigureAwait(false);
                 }
                 catch (Exception e)
                 {
-                    ServerManage.LogWarn($"服务器 {id} 恢复世界写入失败：{e.Message}");
+                    string warning = $"服务器 {id} 恢复世界自动保存失败：{e.Message}";
+                    ServerManage.LogWarn(warning);
+                    ServerManage.AppendConsole(id, warning);
                 }
             }
+        }
+    }
+
+    private static async Task<string> SendSaveCommandAsync(ServerManage.ServerRuntime runtime, Process process,
+        string command, CancellationToken cancellationToken, params string[] replies)
+    {
+        RconConfiguration rcon;
+        Task processExit;
+        lock (runtime.Sync)
+        {
+            RequireBackupProcess(runtime, process);
+            rcon = runtime.Rcon;
+            processExit = runtime.ExitDone!.Task;
+        }
+
+        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(SaveCommandTimeout);
+        RconClient? client = null;
+        if (rcon.Enabled)
+        {
+            try
+            {
+                client = await RconClient.ConnectAsync("127.0.0.1", rcon.Port, rcon.Password, timeout.Token)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception e) when (!timeout.IsCancellationRequested &&
+                                      e is IOException or SocketException or InvalidOperationException or OperationCanceledException)
+            {
+                // 连接或认证失败时还未发出命令，可以安全地使用 stdin。
+            }
+        }
+        if (client is not null)
+        {
+            using (client)
+            {
+                lock (runtime.Sync)
+                {
+                    RequireBackupProcess(runtime, process);
+                }
+                string reply = (await client.CommandAsync(command, timeout.Token).ConfigureAwait(false))
+                    .Trim().TrimEnd('.');
+                string? confirmed = Array.Find(replies, expected => reply.EndsWith(expected, StringComparison.Ordinal));
+                if (confirmed is not null) return confirmed;
+                if (command == "save-all flush" && reply.Contains("Saving failed:", StringComparison.Ordinal))
+                {
+                    return FlushFailed;
+                }
+                throw new InvalidOperationException($"服务器未确认执行 {command}，备份操作已中止。");
+            }
+        }
+
+        TaskCompletionSource<string> confirmation = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnOutput(object sender, DataReceivedEventArgs args)
+        {
+            if (args.Data is not { } line) return;
+            int logPrefixEnd = line.IndexOf("]: ", StringComparison.Ordinal);
+            string message = (logPrefixEnd < 0 ? line : line[(logPrefixEnd + 3)..]).Trim().TrimEnd('.');
+            if (replies.Contains(message, StringComparer.Ordinal))
+            {
+                confirmation.TrySetResult(message);
+            }
+            else if (command == "save-all flush" && message.StartsWith("Saving failed:", StringComparison.Ordinal))
+            {
+                confirmation.TrySetResult(FlushFailed);
+            }
+        }
+
+        process.OutputDataReceived += OnOutput;
+        process.ErrorDataReceived += OnOutput;
+        try
+        {
+            lock (runtime.Sync)
+            {
+                timeout.Token.ThrowIfCancellationRequested();
+                RequireBackupProcess(runtime, process);
+                ServerManage.SendConsoleCommandLocked(runtime, command);
+            }
+            Task completed = await Task.WhenAny(confirmation.Task, processExit).WaitAsync(timeout.Token)
+                .ConfigureAwait(false);
+            if (completed == processExit)
+            {
+                throw new InvalidOperationException($"服务器在确认 {command} 前已退出。");
+            }
+            return await confirmation.Task.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"等待服务器确认 {command} 超时。");
+        }
+        finally
+        {
+            process.OutputDataReceived -= OnOutput;
+            process.ErrorDataReceived -= OnOutput;
+        }
+    }
+
+    private static void RequireBackupProcess(ServerManage.ServerRuntime runtime, Process process)
+    {
+        if (!ReferenceEquals(runtime.Process, process) || runtime.Status is not ServerManage.StatusRunning)
+        {
+            throw new InvalidOperationException("服务器已停止或重启，无法继续备份操作。");
         }
     }
 

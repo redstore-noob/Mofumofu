@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -194,6 +195,166 @@ public sealed class Round3ServerFeatureTests : IDisposable
         Assert.Throws<InvalidOperationException>(() =>
             ServerProperties.Set("srv", [new ServerProperty { Key = " padded", Value = "x" }]));
         Assert.DoesNotContain("bad", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task Stopping_a_pending_start_waits_for_startup_to_unwind()
+    {
+        string id = "starting-" + Guid.NewGuid().ToString("N");
+        var runtime = ServerManage.EnsureRuntime(id);
+        using CancellationTokenSource startup = new();
+        TaskCompletionSource<bool> exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        runtime.Status = ServerManage.StatusStarting;
+        runtime.CancelStart = startup;
+        runtime.ExitDone = exit;
+
+        Task stopping = ServerManage.StopAsync(id);
+        try
+        {
+            Assert.True(startup.IsCancellationRequested);
+            Assert.False(stopping.IsCompleted);
+            Assert.Equal(ServerManage.StatusStopping, ServerManage.GetStatus(id));
+        }
+        finally
+        {
+            lock (runtime.Sync)
+            {
+                runtime.Status = ServerManage.StatusStopped;
+                runtime.CancelStart = null;
+                exit.TrySetResult(true);
+            }
+            await stopping.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [Fact]
+    public async Task Hot_backups_wait_for_console_flush_and_serialize_save_commands()
+    {
+        string serverId = "backup-" + Guid.NewGuid().ToString("N");
+        string directory = CreateServer(serverId);
+        string logs = Directory.CreateDirectory(Path.Combine(directory, "logs")).FullName;
+        string commandsPath = Path.Combine(logs, "commands.txt");
+        string flushGate = Path.Combine(logs, "allow-flush");
+        await File.WriteAllTextAsync(Path.Combine(directory, "world.txt"), "before flush");
+        using Process process = StartBackupConsole(directory);
+        var runtime = ServerManage.EnsureRuntime(serverId);
+        TaskCompletionSource<bool> exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (runtime.Sync)
+        {
+            runtime.Process = process;
+            runtime.Stdin = process.StandardInput;
+            runtime.Status = ServerManage.StatusRunning;
+            runtime.ExitDone = exit;
+        }
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
+        Task<ServerBackupInfo>? first = null;
+        Task<ServerBackupInfo>? second = null;
+        try
+        {
+            first = ServerBackup.CreateAsync(serverId, timeout.Token);
+            while (!File.Exists(commandsPath) ||
+                   !(await File.ReadAllTextAsync(commandsPath, timeout.Token)).Contains("save-all flush"))
+            {
+                await Task.Delay(25, timeout.Token);
+            }
+            second = ServerBackup.CreateAsync(serverId, timeout.Token);
+
+            await Task.Delay(TimeSpan.FromSeconds(2), timeout.Token);
+            Assert.False(first.IsCompleted);
+            Assert.False(second.IsCompleted);
+            Assert.Equal(new[] { "save-off", "save-all flush" }, await File.ReadAllLinesAsync(commandsPath, timeout.Token));
+            await File.WriteAllTextAsync(flushGate, string.Empty, timeout.Token);
+
+            ServerBackupInfo[] backups = await Task.WhenAll(first, second).WaitAsync(timeout.Token);
+            Assert.Equal(new[] { "save-off", "save-all flush", "save-on", "save-off", "save-all flush", "save-on" },
+                await File.ReadAllLinesAsync(commandsPath, timeout.Token));
+            Assert.NotEqual(backups[0].Path, backups[1].Path);
+            foreach (ServerBackupInfo backup in backups)
+            {
+                Assert.True(backup.Hot);
+                using ZipArchive zip = ZipFile.OpenRead(backup.Path);
+                using StreamReader reader = new(zip.GetEntry("world.txt")!.Open());
+                Assert.Equal("after flush", await reader.ReadToEndAsync(timeout.Token));
+            }
+        }
+        finally
+        {
+            lock (runtime.Sync)
+            {
+                runtime.Process = null;
+                runtime.Stdin = null;
+                runtime.Status = ServerManage.StatusStopped;
+                exit.TrySetResult(true);
+            }
+            await timeout.CancelAsync();
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync();
+            try
+            {
+                await Task.WhenAll(new Task?[] { first, second }.OfType<Task>());
+            }
+            catch (Exception)
+            {
+                // 原始断言或操作异常由测试主体报告。
+            }
+        }
+    }
+
+    private static Process StartBackupConsole(string directory)
+    {
+        bool windows = OperatingSystem.IsWindows();
+        ProcessStartInfo info = new()
+        {
+            FileName = windows ? "powershell.exe" : "/bin/sh",
+            WorkingDirectory = directory,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        if (windows)
+        {
+            info.ArgumentList.Add("-NoProfile");
+            info.ArgumentList.Add("-Command");
+            info.ArgumentList.Add("""
+                while ($null -ne ($line = [Console]::ReadLine())) {
+                    [IO.File]::AppendAllText('logs/commands.txt', $line + [Environment]::NewLine)
+                    switch ($line) {
+                        'save-off' { [Console]::WriteLine('Automatic saving is now disabled') }
+                        'save-all flush' {
+                            [Console]::WriteLine('Saving the game (this may take a moment!)')
+                            while (-not [IO.File]::Exists('logs/allow-flush')) { Start-Sleep -Milliseconds 25 }
+                            [IO.File]::WriteAllText('world.txt', 'after flush')
+                            [Console]::WriteLine('Saved the game')
+                        }
+                        'save-on' { [Console]::WriteLine('Automatic saving is now enabled') }
+                    }
+                }
+                """);
+        }
+        else
+        {
+            info.ArgumentList.Add("-c");
+            info.ArgumentList.Add("""
+                while IFS= read -r line; do
+                    printf '%s\n' "$line" >> logs/commands.txt
+                    case "$line" in
+                        save-off) echo 'Automatic saving is now disabled' ;;
+                        'save-all flush')
+                            echo 'Saving the game (this may take a moment!)'
+                            while [ ! -f logs/allow-flush ]; do sleep 0.025; done
+                            printf 'after flush' > world.txt
+                            echo 'Saved the game' ;;
+                        save-on) echo 'Automatic saving is now enabled' ;;
+                    esac
+                done
+                """);
+        }
+        Process process = Process.Start(info)!;
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        return process;
     }
 
     [Fact]
