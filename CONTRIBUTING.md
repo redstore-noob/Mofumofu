@@ -49,5 +49,21 @@
 
 - 使用Anthropic PBC及Claude下属工具/模型向项目提交贡献。
 
+## 5.回归测试
+
+优先覆盖启动、安装、读写用户数据、插件隔离、跨语言协议和关键交互。将回归定位在负责该行为的最小入口。测试使用临时目录、可控的 HTTP 替身或回环服务，避免访问公网和依赖固定等待。配色、圆角、像素和文案调整交给界面评审。关键操作是否仍可完成，可以用少量无头交互验证。
+
+| 范围 | 本地命令 |
+| --- | --- |
+| .NET 核心 | `dotnet test tests/MofuCore.Tests -c Release` |
+| Launcher 逻辑与原生库 | `dotnet test tests/Mofumofu.Launcher.Tests -c Release -p:BuildPluginTestFixtures=false --filter "Category!=UI&Category!=PluginIntegration"` |
+| Launcher 关键交互与原生库（Windows） | `dotnet test tests/Mofumofu.Launcher.Tests -c Release -p:BuildPluginTestFixtures=false --filter "((Category=UI&Gate=Smoke)\|Category=Native)&Category!=PluginIntegration"` |
+| Launcher 插件集成 | `dotnet test tests/Mofumofu.Launcher.Tests -c Release --filter "Category=PluginIntegration"` |
+| Server Agent | 在 `Mofumofu.ServerAgent` 运行 `go test ./...`，Linux CI 启用 `-race` |
+| NekoProbe | 在 `Mofumofu.NekoProbe` 使用 Java 21 运行 `./gradlew test`（Windows 用 `gradlew.bat test`） |
+| 安装器 | 在 `Installer/src-shell` 运行 `cargo test --locked` |
+
+日常 CI 跑上表的回归。其余保留的 Launcher UI 用例、Linux 安装包、Linux 插件沙箱和 macOS 随发版验证，也可以手动运行 CI 时勾选 `full_validation`。macOS 另有每日验证。失败时看 CI 附件里的测试结果和控制台日志。
+
 
 一个项目，真正健康的不是评判它是否多人协作、是否长线维护、是否设计优秀、是否……而是项目的相关人员，是否能收起那份傲慢，不去教用户做事，能够俯下腰。

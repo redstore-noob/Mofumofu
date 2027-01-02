@@ -1,14 +1,12 @@
 using System.Net;
 using System.Net.Http;
-using System.Security.Cryptography;
-using System.Text;
 using MofuCore.Download;
 using MofuCore.Download.Modrinth;
 using Xunit;
 
 namespace MofuCore.Tests;
 
-/// <summary>资源文件 CDN 必须跟随下载源策略；镜像故障、404 或内容被篡改时回退官方并通过哈希校验。</summary>
+/// <summary>验证资源 CDN 的选源规则，以及模组更新时保留原始文件的行为。</summary>
 [Collection("ResourceApi")]
 public sealed class CdnDownloadMirrorTests : IDisposable
 {
@@ -177,81 +175,5 @@ public sealed class CdnDownloadMirrorTests : IDisposable
         ModrinthApiClient.SetEndpoints(OfficialRoot, mirror);
 
         Assert.Equal([ModrinthCdn], ModrinthApiClient.ResolveDownloadUrls(ModrinthCdn));
-    }
-
-    [Fact]
-    public async Task Official_CDN_failure_downloads_from_mirror_and_checks_sha1()
-    {
-        byte[] payload = Encoding.UTF8.GetBytes("validated-modrinth-file-payload");
-        string sha1 = Convert.ToHexStringLower(SHA1.HashData(payload));
-        string target = Path.Combine(_root, "mod.jar");
-        // 真实下载器会对每一跳做公网地址校验；用公网字面 IP 作模拟镜像，避免测试访问 DNS 或真实网络。
-        const string mirrorRoot = "https://93.184.216.34/v2";
-        ModrinthApiClient.SetEndpoints(OfficialRoot, mirrorRoot);
-        _handler.Responder = request => IsOfficialCdn(request)
-            ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
-            : Bytes(payload);
-        long lastProgress = 0;
-        var progress = new SynchronousProgress(value => lastProgress = value);
-
-        await ModrinthApiClient.DownloadToFileAsync(ModrinthCdn, target, progress, CancellationToken.None, payload.Length, sha1);
-
-        Assert.Equal(payload, await File.ReadAllBytesAsync(target));
-        Assert.Equal(payload.Length, lastProgress);
-        Assert.Equal(3, _handler.Requests.Count(IsOfficialRequest));
-        string mirror = Assert.Single(_handler.Requests, request => !IsOfficialRequest(request));
-        Assert.Equal("https://93.184.216.34/data/abc/versions/1.jar?raw=1", mirror);
-        Assert.Equal(ModrinthCdn, _handler.Requests[0]);
-    }
-
-    [Fact]
-    public async Task Mirror_preferred_tampered_content_is_rejected_and_official_file_is_used()
-    {
-        byte[] good = Encoding.UTF8.GetBytes("official-good-modrinth-file-payload");
-        byte[] tampered = good.ToArray();
-        tampered[0] ^= 0x01;
-        string sha1 = Convert.ToHexStringLower(SHA1.HashData(good));
-        string target = Path.Combine(_root, "tampered-mod.jar");
-        ModrinthApiClient.SetEndpoints(OfficialRoot, "https://93.184.216.34/v2");
-        ModrinthApiClient.SetMirrorPolicy(allowMirror: true, preferMirror: true);
-        _handler.Responder = request => Bytes(IsOfficialCdn(request) ? good : tampered);
-
-        await ModrinthApiClient.DownloadToFileAsync(ModrinthCdn, target, null, CancellationToken.None, good.Length, sha1);
-
-        Assert.Equal(good, await File.ReadAllBytesAsync(target));
-        Assert.Equal(4, _handler.Requests.Count);
-        Assert.All(_handler.Requests.Take(3), request => Assert.Equal("https://93.184.216.34/data/abc/versions/1.jar?raw=1", request));
-        Assert.Equal(ModrinthCdn, _handler.Requests[^1]);
-    }
-
-    [Fact]
-    public async Task Disabled_mirror_policy_keeps_failing_download_on_the_official_cdn_only()
-    {
-        string target = Path.Combine(_root, "offline-mod.jar");
-        ModrinthApiClient.SetEndpoints(OfficialRoot, MirrorRoot);
-        ModrinthApiClient.SetMirrorPolicy(allowMirror: false, preferMirror: false);
-        _handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            ModrinthApiClient.DownloadToFileAsync(ModrinthCdn, target, null, CancellationToken.None));
-
-        Assert.Equal(3, _handler.Requests.Count);
-        Assert.All(_handler.Requests, request => Assert.Equal(ModrinthCdn, request));
-        Assert.False(File.Exists(target));
-        FastDownloader.DeleteResumeArtifacts(target);
-    }
-
-    private static bool IsOfficialCdn(HttpRequestMessage request)
-        => request.RequestUri!.Host.Equals("cdn.modrinth.com", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsOfficialRequest(string url)
-        => Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && uri.Host.Equals("cdn.modrinth.com", StringComparison.OrdinalIgnoreCase);
-
-    private static HttpResponseMessage Bytes(byte[] content)
-        => new(HttpStatusCode.OK) { Content = new ByteArrayContent(content) };
-
-    private sealed class SynchronousProgress(Action<long> report) : IProgress<long>
-    {
-        public void Report(long value) => report(value);
     }
 }

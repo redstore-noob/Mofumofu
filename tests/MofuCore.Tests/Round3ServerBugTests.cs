@@ -235,30 +235,28 @@ public sealed class Round3ServerBugTests : IDisposable
     public void KillOrphanServerProcesses_does_not_kill_unrelated_process_reusing_stale_pid()
     {
         string server = CreateServer();
-        Process child = StartSleeper();
+        ProcessStartInfo info = OperatingSystem.IsWindows()
+            ? new ProcessStartInfo("cmd.exe", "/d /c set /p ignored=")
+            : new ProcessStartInfo("/bin/sh", "-c \"read -r ignored\"");
+        info.UseShellExecute = false;
+        info.CreateNoWindow = true;
+        info.RedirectStandardInput = true;
+        using Process child = Process.Start(info) ?? throw new InvalidOperationException("无法启动子进程");
         try
         {
+            Assert.False(child.HasExited);
             OrphanCleaner.WritePidFile(server, child.Id);
             System.Collections.Generic.List<string> notes = OrphanCleaner.KillOrphanServerProcesses(server);
 
-            Assert.True(IsAlive(child), "过期 PID 文件指向无关进程时绝不能杀掉它");
+            Assert.False(child.HasExited, "过期 PID 文件指向无关进程时绝不能杀掉它");
             Assert.DoesNotContain(notes, note => note.Contains("已结束残留"));
             Assert.False(File.Exists(Path.Combine(server, ".mofu-pid")));
         }
         finally
         {
-            try
-            {
-                if (!child.HasExited)
-                {
-                    child.Kill(entireProcessTree: true);
-                }
-            }
-            catch (Exception)
-            {
-            }
-
-            child.Dispose();
+            child.StandardInput.Close();
+            if (!child.WaitForExit(5000))
+                child.Kill();
         }
     }
 
@@ -271,32 +269,6 @@ public sealed class Round3ServerBugTests : IDisposable
         OrphanCleaner.KillOrphanServerProcesses(server);
 
         Assert.False(File.Exists(Path.Combine(server, "logs", "latest.log")));
-    }
-
-    private static Process StartSleeper()
-    {
-        ProcessStartInfo info = OperatingSystem.IsWindows()
-            ? new ProcessStartInfo("ping", "-n 30 127.0.0.1")
-            : new ProcessStartInfo("sleep", "30");
-        info.UseShellExecute = false;
-        info.CreateNoWindow = true;
-        info.RedirectStandardOutput = true;
-        info.RedirectStandardError = true;
-        Process process = Process.Start(info) ?? throw new InvalidOperationException("无法启动子进程");
-        Thread.Sleep(150);
-        return process;
-    }
-
-    private static bool IsAlive(Process process)
-    {
-        try
-        {
-            return !process.HasExited;
-        }
-        catch (Exception)
-        {
-            return false;
-        }
     }
 
     // ---------------------------------------------------------------- Bug 4

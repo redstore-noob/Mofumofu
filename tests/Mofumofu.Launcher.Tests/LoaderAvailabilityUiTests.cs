@@ -21,7 +21,6 @@ namespace Mofumofu.Launcher.Tests;
 /// 适用版本仍可正常选择并加载版本列表。其余加载器不误伤。
 /// </summary>
 [Trait("Category", "UI")]
-[Trait("Gate", "Smoke")]
 public sealed class LoaderAvailabilityUiTests
 {
     private static readonly string[] LegacyOnlyLoaders = ["LiteLoader", "Cleanroom", "LegacyFabric"];

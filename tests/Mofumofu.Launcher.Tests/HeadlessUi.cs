@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.IO;
 using System.Runtime.ExceptionServices;
 using System.Threading;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -37,10 +38,9 @@ public sealed class HeadlessTestApp : Application
 /// </summary>
 public static class HeadlessUi
 {
-    private static readonly object Gate = new();
     private static readonly BlockingCollection<Action> Queue = new();
-    private static readonly ManualResetEventSlim Ready = new(false);
-    private static bool _started;
+    private static readonly Lazy<Task> Startup = new(Start);
+    private static TimeoutException? _dispatchTimeout;
 
     // 诊断用：设置 MOFU_HEADLESS_TRACE=1 会把每次排队 / 开始 / 结束写进日志，
     // 测试卡死时能直接看出是哪个测试体没有返回。
@@ -72,13 +72,14 @@ public static class HeadlessUi
     public static void Run(Action action, [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
     {
         EnsureStarted();
+        if (_dispatchTimeout is not null)
+            throw new InvalidOperationException("先前的测试阻塞了无头 UI 线程。", _dispatchTimeout);
 
-        Exception? error = null;
-        using var done = new ManualResetEventSlim(false);
-
+        var done = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
         Queue.Add(() =>
         {
             TraceLine("begin " + caller);
+            Exception? error = null;
             try
             {
                 action();
@@ -87,79 +88,73 @@ public static class HeadlessUi
             {
                 error = ex;
             }
-            finally
+
+            try
             {
-                try
-                {
-                    TraceLine("run jobs " + caller);
-                    Dispatcher.UIThread.RunJobs();
-                }
-                catch (Exception ex)
-                {
-                    error ??= ex;
-                }
-                finally
-                {
-                    done.Set();
-                }
+                Dispatcher.UIThread.RunJobs();
             }
+            catch (Exception ex)
+            {
+                error ??= ex;
+            }
+
+            done.SetResult(error);
         });
 
-        if (!done.Wait(TimeSpan.FromSeconds(TestTimeoutSeconds)))
+        Exception? testError;
+        try
+        {
+            testError = done.Task.WaitAsync(TimeSpan.FromSeconds(TestTimeoutSeconds)).GetAwaiter().GetResult();
+        }
+        catch (TimeoutException ex)
         {
             TraceLine("timeout " + caller);
-            throw new TimeoutException($"无头 UI 线程在 {TestTimeoutSeconds} 秒内没有执行完测试体。");
+            _dispatchTimeout = new TimeoutException($"无头 UI 测试 {caller} 在 {TestTimeoutSeconds} 秒内没有结束。", ex);
+            throw _dispatchTimeout;
         }
 
-        if (error is not null)
-        {
-            ExceptionDispatchInfo.Capture(error).Throw();
-        }
+        if (testError is not null)
+            ExceptionDispatchInfo.Capture(testError).Throw();
     }
 
-    internal static void EnsureStarted()
+    internal static void EnsureStarted() =>
+        Startup.Value.WaitAsync(TimeSpan.FromMinutes(2)).GetAwaiter().GetResult();
+
+    private static Task Start()
     {
-        lock (Gate)
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() => Loop(ready))
         {
-            if (_started) return;
-            _started = true;
+            IsBackground = true,
+            Name = "headless-ui",
+        };
 
-            var thread = new Thread(Loop)
-            {
-                IsBackground = true,
-                Name = "headless-ui",
-            };
-
-            if (OperatingSystem.IsWindows())
-            {
-                thread.SetApartmentState(ApartmentState.STA);
-            }
-
-            thread.Start();
-
-            if (!Ready.Wait(TimeSpan.FromSeconds(120)))
-            {
-                throw new TimeoutException("无头 Avalonia 应用启动超时。");
-            }
-        }
+        if (OperatingSystem.IsWindows())
+            thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return ready.Task;
     }
 
-    private static void Loop()
+    private static void Loop(TaskCompletionSource ready)
     {
-        AppBuilder.Configure<HeadlessTestApp>()
-            // UseHeadlessDrawing = false：走 Skia 真实渲染，
-            // 这样测试里可以用 CaptureRenderedFrame() 截图检查界面排版。
-            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
-            .UseSkia()
-            .SetupWithoutStarting();
+        try
+        {
+            AppBuilder.Configure<HeadlessTestApp>()
+                .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+                .UseSkia()
+                .SetupWithoutStarting();
 
-        Dispatcher.UIThread.RunJobs();
+            Dispatcher.UIThread.RunJobs();
 
-        // 关键顺序：先把所有「静态字段缓存 AvaloniaObject」的类型在本 UI 线程上初始化完，再放行测试。
-        // 否则后台线程（插件宿主请求等）可能抢先触发静态构造，把 Geometry/Brush 的归属线程钉在别的线程上，
-        // 之后本线程渲染时就会抛 The calling thread cannot access this object because a different thread owns it.
-        ThreadAffineStatics.WarmUp();
-        Ready.Set();
+            // 在后台线程使用缓存的几何图形和笔刷前，先在 UI 线程初始化它们。
+            ThreadAffineStatics.WarmUp();
+            ready.SetResult();
+        }
+        catch (Exception ex)
+        {
+            ready.SetException(ex);
+            return;
+        }
 
         // 空闲时也要持续泵 UI Dispatcher：HeadlessUi 启动后 Avalonia.Application.Current 一直存在，
         // 后续（非 UI）测试里的插件宿主仍会经 Dispatcher.UIThread.InvokeAsync 调度界面注册，不能把线程堵在阻塞队列上。

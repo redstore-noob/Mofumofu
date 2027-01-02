@@ -6,6 +6,7 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <_MSTestEnableParentProcessQuery>false</_MSTestEnableParentProcessQuery>
+    <BuildPluginTestFixtures Condition="'$(BuildPluginTestFixtures)' == ''">true</BuildPluginTestFixtures>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Headless" Version="12.2.0" />
@@ -18,11 +19,13 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Mofumofu.Launcher\Mofumofu.Launcher.csproj" />
+    <ProjectReference Include="..\..\Mofumofu.RemoteProtocol\Mofumofu.RemoteProtocol.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(BuildPluginTestFixtures)' == 'true'">
     <ProjectReference Include="..\..\Mofumofu.PluginHost\Mofumofu.PluginHost.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\PluginFixtures\AdversaryFixture\AdversaryFixture.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\PluginFixtures\BenignFixture\BenignFixture.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\Plugin.MofuPulse\Plugin.MofuPulse.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="..\..\Mofumofu.RemoteProtocol\Mofumofu.RemoteProtocol.csproj" />
   </ItemGroup>
   <!-- 通过 GetTargetPath 解析被引用项目的真实构建输出位置，避免自定义 artifacts 输出目录下
        把默认 bin/ 里的旧产物悄悄复制进测试输出。 -->
@@ -54,7 +57,8 @@
            Text="无法解析 Mofumofu.PluginHost 的构建输出路径" />
   </Target>
   <!-- 插件工作进程产物：测试里的插件会话需要真实的 Mofumofu.PluginHost 目录（只拷贝扁平文件，避开 bin 下的 RID 子目录）。 -->
-  <Target Name="CopyPluginHostToOutput" AfterTargets="Build" DependsOnTargets="ResolvePluginArtifactOutputs">
+  <Target Name="CopyPluginHostToOutput" AfterTargets="Build" DependsOnTargets="ResolvePluginArtifactOutputs"
+          Condition="'$(BuildPluginTestFixtures)' == 'true'">
     <ItemGroup>
       <PluginHostFiles Include="$(_PluginHostOutputDir)*.*" />
       <PluginHostFiles Include="$(_PluginHostOutputDir)Mofumofu.PluginHost" Condition="Exists('$(_PluginHostOutputDir)Mofumofu.PluginHost')" />
@@ -63,7 +67,8 @@
   </Target>
   <!-- 测试插件夹具：把恶意 / 正常夹具 DLL 复制到输出目录 TestPlugins/，测试里再装进临时插件目录。
        同时把官方示例插件 MofuPulse 的编译产物与真实 plugin.yaml 一起复制，供「能编译且能正常使用」测试直接安装。 -->
-  <Target Name="CopyPluginFixturesToOutput" AfterTargets="Build" DependsOnTargets="ResolvePluginArtifactOutputs">
+  <Target Name="CopyPluginFixturesToOutput" AfterTargets="Build" DependsOnTargets="ResolvePluginArtifactOutputs"
+          Condition="'$(BuildPluginTestFixtures)' == 'true'">
     <ItemGroup>
       <FixtureFiles Include="@(_AdversaryFixtureTargetPath);@(_BenignFixtureTargetPath)" />
       <SamplePluginStaticFiles Include="$(MSBuildProjectDirectory)/../../Plugin.MofuPulse/plugin.yaml" />
@@ -74,7 +79,8 @@
     <Copy SourceFiles="@(SamplePluginFiles)" DestinationFolder="$(OutDir)TestPlugins/MofuPulse" SkipUnchangedFiles="true" />
   </Target>
   <!-- 候选收录插件（official-plugins/）：在测试编译完成后统一构建，并连同清单/简介/图标一起拷到 TestPlugins/Official/<id>/ -->
-  <Target Name="BuildAndCopyOfficialCandidatePlugins" AfterTargets="Build" DependsOnTargets="ResolvePluginArtifactOutputs">
+  <Target Name="BuildAndCopyOfficialCandidatePlugins" AfterTargets="Build"
+          Condition="'$(BuildPluginTestFixtures)' == 'true'">
     <ItemGroup>
       <_CandidateCsproj Include="$(MSBuildProjectDirectory)/../../official-plugins/plugins/*/*.csproj" />
     </ItemGroup>

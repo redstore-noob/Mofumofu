@@ -14,6 +14,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 旧实现每次打开开关都 += Theme.Changed，关闭时从不退订：反复切换会重复弹 Toast、订阅无限累积。
 /// 这里用 DispatchProxy 伪造 IPluginContext 在进程内加载示例插件并直接驱动开关回调，不启动工作进程。
 /// </summary>
+[Trait("Category", "PluginIntegration")]
 public sealed class Round3MofuPulseTests
 {
     public class FakeProxy : DispatchProxy

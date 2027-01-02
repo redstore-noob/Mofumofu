@@ -21,6 +21,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 直连网络、让工作进程自杀 / 卡死、协议滥用），验证沙箱隔离与击杀策略确实生效。
 /// </summary>
 [Collection("AgentSettings")]
+[Trait("Category", "PluginIntegration")]
 public sealed class PluginIsolationTests : IDisposable
 {
     private readonly string _root;

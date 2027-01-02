@@ -11,7 +11,6 @@ namespace Mofumofu.Launcher.Tests;
 // （日常每次 push 也跑），避免在纯逻辑套件里受其他测试初始化 Avalonia 顺序影响而拿到 0 张壁纸。
 [Collection("AgentSettings")]
 [Trait("Category", "UI")]
-[Trait("Gate", "Smoke")]
 public sealed class WallpaperDefaultsCleanupTests : IDisposable
 {
     private readonly string _previousRoot;

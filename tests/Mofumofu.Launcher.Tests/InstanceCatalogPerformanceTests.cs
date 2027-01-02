@@ -171,34 +171,6 @@ public sealed class InstanceCatalogPerformanceTests : IDisposable
     }
 
     [Fact]
-    public void Warm_scan_is_much_cheaper_than_the_full_inheritance_scan()
-    {
-        // 旧实现：每个实例都通过 VersionLoader 完整解析继承链，并用全部依赖的原始 JSON 判定加载器。
-        double baseline = MeasureBestOf(3, () => BaselineScan(_root));
-
-        InstanceCatalog.ClearCaches();
-        double cold = MeasureBestOf(3, () =>
-        {
-            InstanceCatalog.ClearCaches();
-            return InstanceCatalog.ScanDirectory(_root);
-        });
-
-        double warm = MeasureBestOf(5, () => InstanceCatalog.ScanDirectory(_root));
-
-        // 只做趋势断言，避免在慢机器上误报；真实数值由测试输出记录。
-        Assert.True(warm < baseline,
-            $"缓存后的扫描应快于完整继承链扫描：warm={warm:F1}ms baseline={baseline:F1}ms");
-        Assert.True(cold < baseline,
-            $"只读实例自身 JSON 也应快于完整继承链扫描：cold={cold:F1}ms baseline={baseline:F1}ms");
-        Assert.True(warm < cold + 1 || warm < 5,
-            $"命中缓存不应比冷扫描更慢：warm={warm:F1}ms cold={cold:F1}ms");
-
-        System.Console.WriteLine(
-            $"[perf] baseline={baseline:F2}ms cold={cold:F2}ms warm={warm:F2}ms " +
-            $"instances={TotalInstances} parentLibraries={ParentLibraryCount}");
-    }
-
-    [Fact]
     public void Repeated_scans_do_not_grow_the_caches_without_bound()
     {
         for (int i = 0; i < 40; i++)

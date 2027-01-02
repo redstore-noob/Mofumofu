@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -49,58 +48,22 @@ func loadedModel(t *testing.T, width, height int) (*Model, *fakeBackend) {
 	return model, backend
 }
 
-func TestStableSnapshots(t *testing.T) {
+func TestAgentSidebarRequiresWideTerminal(t *testing.T) {
 	t.Run("80x24", func(t *testing.T) {
 		model, _ := loadedModel(t, 80, 24)
-		view := model.View()
-		if strings.Contains(view, "bind") || strings.Contains(view, "caps") {
+		if strings.Contains(ansi.Strip(model.View()), "127.0.0.1:17870") {
 			t.Fatal("sidebar must be hidden below 120 columns")
 		}
-		assertGolden(t, "console_80x24.golden", stableSnapshot(view))
 	})
 	t.Run("120x40", func(t *testing.T) {
 		model, _ := loadedModel(t, 120, 40)
-		view := model.View()
+		view := ansi.Strip(model.View())
 		for _, expected := range []string{"Agent", "bind", "probe", "tokens", "caps", "127.0.0.1:17870"} {
-			if !strings.Contains(ansi.Strip(view), expected) {
-				t.Fatalf("120-column snapshot missing %q", expected)
+			if !strings.Contains(view, expected) {
+				t.Fatalf("wide sidebar missing %q", expected)
 			}
 		}
-		assertGolden(t, "sidebar_120x40.golden", stableSnapshot(view))
 	})
-}
-
-func assertGolden(t *testing.T, name, actual string) {
-	t.Helper()
-	path := filepath.Join("testdata", name)
-	if os.Getenv("UPDATE_GOLDEN") == "1" {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(actual+"\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	expected, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Windows 的 checkout 在 core.autocrlf=true 下会把 golden 转成 CRLF，
-	// 逐字节比对会把行尾差异误判成 TUI 输出变化。比对前统一行尾。
-	want := strings.TrimSuffix(strings.ReplaceAll(string(expected), "\r\n", "\n"), "\n")
-	if actual != want {
-		t.Fatalf("golden mismatch for %s\nactual:\n%s\nexpected:\n%s", name, actual, want)
-	}
-}
-
-func stableSnapshot(view string) string {
-	clean := ansi.Strip(view)
-	lines := strings.Split(clean, "\n")
-	for index := range lines {
-		lines[index] = strings.TrimRight(lines[index], " ")
-	}
-	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
 }
 
 func TestLogLevelInference(t *testing.T) {

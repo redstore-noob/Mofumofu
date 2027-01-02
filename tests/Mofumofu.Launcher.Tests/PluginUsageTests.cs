@@ -17,6 +17,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 跨平台工作进程启动路径要能清理环境变量，工作进程目录探测要按平台识别扁平发布产物。
 /// </summary>
 [Collection("AgentSettings")]
+[Trait("Category", "PluginIntegration")]
 public sealed class PluginUsageTests : IDisposable
 {
     private readonly string _root;

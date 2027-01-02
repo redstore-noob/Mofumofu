@@ -20,7 +20,7 @@ namespace Mofumofu.Launcher.Tests;
 
 /// <summary>
 /// 页面级冒烟：创作中心工具列表与独立工具页（含模组版本修改工具的免责标注）、联机页（开房 / 进房 NekoTabControl）、
-/// 实例页（概览统计卡 + 全 SVG 示例图标）都在无头平台上真正构造、切换并布局一遍。
+/// 实例页（概览统计卡）都在无头平台上真正构造、切换并布局一遍。
 /// </summary>
 [Trait("Category", "UI")]
 public class ViewSmokeTests
@@ -54,7 +54,6 @@ public class ViewSmokeTests
 
     private static string AllText(Visual root) => UiText.Of(root);
 
-    [Trait("Gate", "Smoke")]
     [Fact]
     public void EveryToolBuildsItsOwnIndependentPageWithBackButton()
     {
@@ -128,7 +127,6 @@ public class ViewSmokeTests
         });
     }
 
-    [Trait("Gate", "Smoke")]
     [Fact]
     public void PluginToolPageFactoryIsOnlyCalledWhenPageIsActuallyBuilt()
     {
@@ -265,35 +263,6 @@ public class ViewSmokeTests
                 LocalSettings.Current.InstancesActiveTab = oldTab;
                 LocalSettings.Current.SelectedInstanceId = oldSelected;
             }
-        });
-    }
-
-    [Fact]
-    public void InstanceIconsAreAllVectorSvg()
-    {
-        HeadlessUi.Run(() =>
-        {
-            Prepare();
-
-            string[] names =
-            {
-                "vanilla", "snapshot_version", "old_version", "neoforge",
-                "liteloader", "forge", "fabric", "command_block",
-            };
-
-            foreach (string name in names)
-            {
-                Assert.NotNull(InstanceIcons.Load(InstanceIcons.AssetPath(name)));
-            }
-
-            Assert.EndsWith("fabric.svg", InstanceIcons.ForLoader("Fabric", "1.20.1", "release"));
-            Assert.EndsWith("forge.svg", InstanceIcons.ForLoader("Forge", "1.20.1", "release"));
-            Assert.EndsWith("neoforge.svg", InstanceIcons.ForLoader("NeoForge", "1.21.1", "release"));
-            Assert.EndsWith("snapshot_version.svg", InstanceIcons.ForLoader("Vanilla", "24w14a", "snapshot"));
-            Assert.EndsWith("vanilla.svg", InstanceIcons.ForLoader("Vanilla", "1.20.1", "release"));
-
-            // 不存在的资源返回 null 而不是抛异常
-            Assert.Null(InstanceIcons.Load(InstanceIcons.AssetPath("does-not-exist")));
         });
     }
 

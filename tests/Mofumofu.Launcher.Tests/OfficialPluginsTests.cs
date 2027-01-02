@@ -15,6 +15,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 对 official-plugins/ 下候选收录插件做「真实编译产物 + 假 IPluginContext」的行为测试：
 /// 通过 DispatchProxy 模拟宿主各能力域，直接点击 UiNode 回调验证交互与沙箱配置持久化。
 /// </summary>
+[Trait("Category", "PluginIntegration")]
 public sealed class OfficialPluginsTests
 {
     public class FakeProxy : DispatchProxy

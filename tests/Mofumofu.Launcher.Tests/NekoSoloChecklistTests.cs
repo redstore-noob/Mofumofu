@@ -59,7 +59,6 @@ public class NekoSoloChecklistTests
         return root;
     }
 
-    [Trait("Gate", "Smoke")]
     [Fact]
     public void SoloPageReplacesInlineListWithButtonOpenedChecklistDialog()
     {

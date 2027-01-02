@@ -20,6 +20,7 @@ namespace Mofumofu.Launcher.Tests;
 /// </summary>
 [Collection("AgentSettings")]
 [Trait("Category", "UI")]
+[Trait("Gate", "Smoke")]
 public sealed class DownloadTasksPanelTests
 {
     /// <summary>下载任务是进程级全局状态：每个用例都从空列表开始，

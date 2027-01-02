@@ -388,7 +388,6 @@ public sealed class WallpaperGlassSurfaceTests
             }
         });
     }
-    [Trait("Gate", "Smoke")]
     [Fact]
     public void NekoPanelBlurToggleDisablesAndRestoresGlass()
     {

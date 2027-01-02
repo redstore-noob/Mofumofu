@@ -13,7 +13,7 @@ namespace Mofumofu.Launcher.Tests;
 
 /// <summary>
 /// 下载任务接线回归：未完成任务落盘 / 完成与取消后从待恢复清单移除；意外退出后恢复占位卡并由处理者接续；
-/// 暂停中的任务被取消时能唤醒下载线程并执行登记的文件清理；测试复位后恢复闸门要能再次工作。
+/// 暂停中的任务被取消时能唤醒下载线程并执行登记的文件清理。
 /// 全部跑在无头 UI 线程上（任务服务会同步/异步派发通知）。
 /// </summary>
 [Collection("AgentSettings")]
@@ -179,44 +179,31 @@ public sealed class DownloadTaskWiringTests : IDisposable
             string kind = "test-handoff-" + Guid.NewGuid().ToString("N");
             DownloadTaskService.Start("Original", "detail", true, new DownloadTaskResume(kind, "payload"));
             DownloadTaskService.ResetForTests();
+            var persisted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             DownloadTaskService.RegisterResumeHandler(kind, async _ =>
             {
                 var next = DownloadTaskService.Start("Replacement", "detail", true, new DownloadTaskResume(kind, "payload"));
+                persisted.SetResult();
                 await finish.Task;
                 next.Complete();
+                completed.SetResult();
             });
             Assert.Equal(1, DownloadTaskService.Restore());
             var restored = Assert.Single(DownloadTaskService.Snapshots);
             Assert.True(DownloadTaskService.TrySetPaused(restored.Id, false));
-            WaitFor(() => DownloadTaskService.Snapshots.Any(item => item.Title == "Replacement"));
-            Assert.Equal("Replacement", Assert.Single(DownloadTaskStore.Load()).Title);
-            finish.SetResult();
-            WaitFor(() => DownloadTaskService.Snapshots.Any(item => item.Title == "Replacement" && item.State == DownloadTaskState.Done));
-        });
-    }
-
-    [Fact]
-    public void ResetForTests_clears_the_restore_gate_so_the_store_can_be_restored_again()
-    {
-        HeadlessUi.Run(() =>
-        {
-            DownloadTaskService.ResetForTests();
-            string kind = "test-restore-again-" + Guid.NewGuid().ToString("N");
-            DownloadTaskService.RegisterResumeHandler(kind, _ => Task.CompletedTask);
-            DownloadTaskService.Start("Restore Again", "detail", canPause: true, new DownloadTaskResume(kind, "payload"));
-            DownloadTaskService.ResetForTests(); // 模拟进程重启：只保留落盘记录
-
-            Assert.Equal(1, DownloadTaskService.Restore());
-            Assert.Equal(0, DownloadTaskService.Restore());
-
-            // 复位后（模拟下一次重启）同一进程内必须还能从同一份落盘记录恢复出占位卡。
-            DownloadTaskService.ResetForTests();
-            Assert.Equal(1, DownloadTaskService.Restore());
-
-            DownloadTaskSnapshot restored = Assert.Single(DownloadTaskService.Snapshots);
-            Assert.True(restored.IsRestored);
-            Assert.True(DownloadTaskService.TryCancel(restored.Id));
+            try
+            {
+                WaitFor(() => persisted.Task.IsCompleted);
+                Assert.Equal("Replacement", Assert.Single(DownloadTaskStore.Load()).Title);
+            }
+            finally
+            {
+                finish.SetResult();
+                WaitFor(() => completed.Task.IsCompleted);
+            }
+            Assert.Equal(DownloadTaskState.Done, Assert.Single(DownloadTaskService.Snapshots).State);
             Assert.Empty(DownloadTaskStore.Load());
         });
     }

@@ -16,6 +16,7 @@ namespace Mofumofu.Launcher.Tests;
 /// R1 工作进程的回调 / 工厂注册表必须随界面重建与句柄撤销释放、达到上限时淘汰最旧项而不是永久失败；
 /// R3 宿主与工作进程解析插件入口程序集时必须选中含 IMofuPlugin 实现的 DLL，而不是目录里排序靠前的依赖 DLL。
 /// </summary>
+[Trait("Category", "PluginIntegration")]
 public sealed class Round3PluginWorkspaceTests
 {
     private static readonly Lazy<Assembly> PluginHostAssembly = new(() =>

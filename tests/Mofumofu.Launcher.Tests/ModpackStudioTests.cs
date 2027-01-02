@@ -168,7 +168,6 @@ public class ModpackStudioTests
     }
 
     [Trait("Category", "UI")]
-    [Trait("Gate", "Smoke")]
     [Fact]
     public void ModpackStudioExportsAllThreeFormats()
     {

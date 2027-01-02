@@ -220,7 +220,6 @@ public sealed class ResourcePackStudioTests
         return document.RootElement.EnumerateObject().Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
     }
 
-    [Trait("Gate", "Smoke")]
     [Fact]
     public void Blank_page_initializes_with_meta_icon_and_inspector_warnings()
     {
@@ -295,7 +294,6 @@ public sealed class ResourcePackStudioTests
         });
     }
 
-    [Trait("Gate", "Smoke")]
     [Fact]
     public void Canvas_paints_saves_texture_and_exports_zip()
     {
@@ -379,7 +377,6 @@ public sealed class ResourcePackStudioTests
         });
     }
 
-    [Trait("Gate", "Smoke")]
     [Fact]
     public void Item_library_searches_extracts_and_unpacks_from_version_jar()
     {

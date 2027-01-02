@@ -18,6 +18,7 @@ namespace Mofumofu.Launcher.Tests;
 [Trait("Category", "UI")]
 public class DialogHostLifecycleTests
 {
+    [Trait("Gate", "Smoke")]
     [Fact]
     public void DialogOpenedRightAfterPopoverCloseSurvivesOldDismissTimer()
     {

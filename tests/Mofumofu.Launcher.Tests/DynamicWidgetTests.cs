@@ -23,7 +23,7 @@ using Xunit;
 namespace Mofumofu.Launcher.Tests;
 
 [Trait("Category", "UI")]
-public sealed class DynamicWidgetAndConsentTests
+public sealed class DynamicWidgetTests
 {
     private const BindingFlags Flags = BindingFlags.NonPublic | BindingFlags.Instance;
 
@@ -33,9 +33,6 @@ public sealed class DynamicWidgetAndConsentTests
 
     private static Control GetWidgetHostGrid(object entry) =>
         (Control)entry.GetType().GetProperty("Host")!.GetValue(entry)!;
-
-    private static NekoCard GetWidgetCard(object entry) =>
-        (NekoCard)entry.GetType().GetProperty("Card")!.GetValue(entry)!;
 
     private static Dictionary<string, DesktopWidgetPlacement> GetPlacements(HomeView view) =>
         (Dictionary<string, DesktopWidgetPlacement>)typeof(HomeView)
@@ -50,7 +47,7 @@ public sealed class DynamicWidgetAndConsentTests
     }
 
     [Fact]
-    public void DynamicWidget_keeps_placement_move_context_menu_and_inner_border_across_lifecycle()
+    public void Dynamic_widget_preserves_placement_until_removed()
     {
         HeadlessUi.Run(() =>
         {
@@ -115,11 +112,6 @@ public sealed class DynamicWidgetAndConsentTests
                 var items = menu!.ItemsSource!.Cast<object>().ToList();
                 Assert.Contains(items, m => (string)m.GetType().GetProperty("Header")!.GetValue(m)! == "移除组件");
 
-                Control innerContent = GetWidgetCard(entry).Content as Control
-                    ?? throw new Xunit.Sdk.XunitException("卡片内容为空");
-                Assert.IsType<Border>(innerContent);
-                Assert.Equal(new Thickness(16, 14, 16, 14), ((Border)innerContent).Padding);
-
                 // 模拟插件重载先注销再注册：摆放位置不被清掉也不丢持久化。
                 token.Dispose();
                 token = null;
@@ -167,67 +159,6 @@ public sealed class DynamicWidgetAndConsentTests
                 settings.ActiveDesktopWidgetPage = originalActive;
                 YamlRead.DataRoot = originalRoot;
                 try { root?.Delete(recursive: true); } catch { }
-            }
-        });
-    }
-
-    [Fact]
-    public void ConsentDialog_warning_and_permission_text_wrap_without_overflowing()
-    {
-        HeadlessUi.Run(() =>
-        {
-            var runtime = new PluginRuntime
-            {
-                Manifest = new PluginManifest
-                {
-                    Id = "TestConsentOverflowProbe",
-                    Name = "超长插件名称布局验证示例插件",
-                    Version = "1.0.0",
-                    Author = "Mofumofu",
-                    Directory = string.Empty,
-                    Permissions = { "notify", "an.unknown.extra.long.permission.zone.name" },
-                },
-            };
-
-            object? captured = null;
-            Action<string, object, Control?> handler = (_, content, _) => captured = content;
-            Shell.DialogRequested += handler;
-            Window? window = null;
-            try
-            {
-                PluginsView.ShowConsentDialog(runtime);
-                Assert.NotNull(captured);
-                var stack = Assert.IsType<StackPanel>(captured);
-                window = new Window { Width = 480, Height = 900, Content = stack };
-                window.Show();
-                Dispatcher.UIThread.RunJobs();
-                window.Measure(new Size(480, 900));
-                window.Arrange(new Rect(0, 0, 480, 900));
-                Dispatcher.UIThread.RunJobs();
-
-                var warningCard = Assert.IsType<Border>(stack.Children[0]);
-                var warningText = warningCard.GetVisualDescendants().OfType<TextBlock>()
-                    .First(t => (t.Text ?? string.Empty).Contains("插件与启动器拥有相同系统权限"));
-
-                Assert.True(warningText.Bounds.Height > 30,
-                    $"警告红字应当在卡片内换行（高度={warningText.Bounds.Height}）");
-                Assert.True(warningText.Bounds.Right <= warningCard.Bounds.Right - warningCard.Padding.Right + 2,
-                    $"警告红字右边界溢出卡片：text={warningText.Bounds.Right}, card={warningCard.Bounds.Right}");
-
-                foreach (TextBlock text in stack.GetVisualDescendants().OfType<TextBlock>())
-                {
-                    Assert.True(text.Bounds.Right <= stack.Bounds.Left + stack.Bounds.Width + 2,
-                        $"文本「{text.Text}」右边界溢出弹窗：{text.Bounds.Right}");
-                }
-            }
-            finally
-            {
-                Shell.DialogRequested -= handler;
-                if (window is not null)
-                {
-                    window.Close();
-                    Dispatcher.UIThread.RunJobs();
-                }
             }
         });
     }

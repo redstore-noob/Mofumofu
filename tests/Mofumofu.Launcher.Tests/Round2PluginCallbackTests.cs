@@ -20,6 +20,7 @@ namespace Mofumofu.Launcher.Tests;
 /// 读不到 Toast 的回包、宿主也读不到后续 ui.build 的响应，双方永久互等。
 /// </summary>
 [Collection("AgentSettings")]
+[Trait("Category", "PluginIntegration")]
 public sealed class Round2PluginCallbackTests : IDisposable
 {
     private readonly string _root;

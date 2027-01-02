@@ -194,6 +194,21 @@ func TestInstallNeoForgeRunsInstallerAndUsesArgsFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The Go test runner's executable path may contain start-script metacharacters.
+	// Use a command name so this test exercises installation with a valid Java setting.
+	java := "fake-java"
+	if runtime.GOOS == "windows" {
+		java += ".exe"
+	}
+	bin := t.TempDir()
+	binary, err := os.ReadFile(javaPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, java), binary, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
 	root := t.TempDir()
 
 	result, err := upstream.client.Install(context.Background(), Request{
@@ -202,7 +217,7 @@ func TestInstallNeoForgeRunsInstallerAndUsesArgsFile(t *testing.T) {
 		Core:             CoreNeoForge,
 		MinecraftVersion: "1.21.4",
 		AcceptEULA:       true,
-		JavaPath:         javaPath,
+		JavaPath:         java,
 	}, nil)
 	if err != nil {
 		t.Fatalf("neoforge install error = %v", err)

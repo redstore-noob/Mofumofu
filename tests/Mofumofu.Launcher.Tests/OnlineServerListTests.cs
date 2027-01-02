@@ -64,7 +64,7 @@ public sealed class OnlineServerListTests
             Assert.Equal(2, service.Entries.Count);
 
             ServerListOperationResult edited = service.Edit(0, "Renamed", "[::1]:25565", ServerPackPolicy.Disabled, hidden: true);
-            Assert.True(edited.Success);
+            Assert.True(edited.Success, $"{edited.Status} ({edited.InputError}): {edited.Detail}");
 
             // 重新打开一个服务实例，确认全部字段真的落盘（而不仅是内存快照）。
             var reopened = InstanceServerListService.ForInstance(gameDirectory, "alpha", isolated: true);

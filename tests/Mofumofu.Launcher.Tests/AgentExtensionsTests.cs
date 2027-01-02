@@ -676,7 +676,6 @@ public sealed class AgentExtensionsTests : IDisposable
     }
 
     [Trait("Category", "UI")]
-    [Trait("Gate", "Smoke")]
     [Fact]
     public void EmptyChatShowsDiscoverableQuickActionsAndLogSuggestion()
     {

@@ -32,8 +32,7 @@ jobs:
     permissions:
       contents: read
     with:
-      # 发版必须通过保留的全部 UI 测试；日常 push / PR 只跑关键交互。
-      full_ui: true
+      full_validation: true
 
   # ------------------------------------------------------------------
   # Windows：只出两个产物

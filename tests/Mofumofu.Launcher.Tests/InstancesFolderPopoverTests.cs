@@ -84,7 +84,6 @@ public sealed class InstancesFolderPopoverTests
         });
     }
 
-    [Trait("Gate", "Smoke")]
     [Fact]
     public void PickingAnotherFolderSwitchesToItAndClosesThePopover()
     {

@@ -84,7 +84,7 @@ func newPhase5Fixture(t *testing.T) *phase5Fixture {
 
 func TestWebSocketSnapshotReplayResetAndOperationFrames(t *testing.T) {
 	fixture := newPhase5Fixture(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	header := http.Header{"Authorization": []string{"Bearer " + fixture.token}}
 	url := "ws" + strings.TrimPrefix(fixture.server.URL, "http") + "/v1/servers/survival/ws?apiVersion=1.0"
@@ -92,7 +92,7 @@ func TestWebSocketSnapshotReplayResetAndOperationFrames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer connection.Close(websocket.StatusNormalClosure, "")
+	defer connection.CloseNow()
 	frame := readWSFrame(t, ctx, connection)
 	snapshot, ok := frame.(*protocol.SnapshotFrame)
 	if !ok || snapshot.Cursor != "0" || len(snapshot.RecentConsole) != 0 {
@@ -107,7 +107,7 @@ func TestWebSocketSnapshotReplayResetAndOperationFrames(t *testing.T) {
 	if err := fixture.journal.AppendEvent(ctx, event); err != nil {
 		t.Fatal(err)
 	}
-	operation, err := fixture.operations.Start(ctx, "control.start", protocol.ScopeControl, func(context.Context) (operations.Completion, error) {
+	operation, err := fixture.operations.Run(ctx, "control.start", protocol.ScopeControl, func(context.Context) (operations.Completion, error) {
 		return operations.Completion{Message: "started"}, nil
 	})
 	if err != nil {
@@ -124,25 +124,25 @@ func TestWebSocketSnapshotReplayResetAndOperationFrames(t *testing.T) {
 	if !ok || operationFrame.Operation.ID != operation.ID {
 		t.Fatalf("operation frame=%#v", gotOperation)
 	}
-	_ = connection.Close(websocket.StatusNormalClosure, "")
+	_ = connection.CloseNow()
 
 	url += "&cursor=1"
 	connection, _, err = websocket.Dial(ctx, url, &websocket.DialOptions{HTTPHeader: header})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer connection.Close(websocket.StatusNormalClosure, "")
+	defer connection.CloseNow()
 	if got := readWSFrame(t, ctx, connection); frameCursorForTest(got) != "2" {
 		t.Fatalf("replay cursor=%s", frameCursorForTest(got))
 	}
-	_ = connection.Close(websocket.StatusNormalClosure, "")
+	_ = connection.CloseNow()
 
 	url = "ws" + strings.TrimPrefix(fixture.server.URL, "http") + "/v1/servers/survival/ws?apiVersion=1.0&cursor="
 	connection, _, err = websocket.Dial(ctx, url, &websocket.DialOptions{HTTPHeader: header})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer connection.Close(websocket.StatusNormalClosure, "")
+	defer connection.CloseNow()
 	reset := readWSFrame(t, ctx, connection)
 	if _, ok := reset.(*protocol.ResetFrame); !ok {
 		t.Fatalf("reset=%#v", reset)

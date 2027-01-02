@@ -83,7 +83,6 @@ public sealed class GameStateAccountSelectionTests : IDisposable
 
 [Collection("AgentSettings")]
 [Trait("Category", "UI")]
-[Trait("Gate", "Smoke")]
 public sealed class AccountDeleteAndSkinUploadUiTests
 {
     [Fact]

@@ -19,9 +19,9 @@ namespace Mofumofu.Launcher.Tests;
 /// 左上角返回按钮回到原下载界面。
 /// </summary>
 [Trait("Category", "UI")]
-[Trait("Gate", "Smoke")]
 public sealed class DownloadDetailPageTests
 {
+    [Trait("Gate", "Smoke")]
     [Fact]
     public void DownloadContentOpensStandalonePageWithPageBackExit()
     {

@@ -114,20 +114,6 @@ public class IconThemeTests
     }
 
     [Fact]
-    public void 旧MDI图标不再存在()
-    {
-        HeadlessUi.Run(() =>
-        {
-            foreach (var kind in LegacyMdiKinds)
-            {
-                Assert.False(IconParkGlyphs.ByKey.ContainsKey(kind), "旧 MDI 图标 " + kind + " 还在字形表里");
-            }
-
-            Assert.Null(typeof(IconParkIcon).Assembly.GetType("NekoUI.Controls.NekoInternalIcon"));
-        });
-    }
-
-    [Fact]
     public void 标记扩展能构造图标()
     {
         HeadlessUi.Run(() =>

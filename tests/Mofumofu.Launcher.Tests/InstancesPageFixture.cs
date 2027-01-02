@@ -83,29 +83,44 @@ internal static class InstancesPageFixture
     /// <summary>一套隔离的游戏目录：primary 是主目录（1 个实例），extra 是额外登记的目录（2 个实例）。</summary>
     public sealed class MinecraftFolders : IDisposable
     {
+        private readonly string _root;
+        private readonly string _previousDataRoot;
+
         public string Primary { get; }
 
         public string Extra { get; }
 
         public MinecraftFolders()
         {
-            string root = Path.Combine(AppContext.BaseDirectory, "test-data", "folders-" + Guid.NewGuid().ToString("N"));
-            Primary = Path.Combine(root, "primary");
-            Extra = Path.Combine(root, "extra");
-            MakeInstance(Primary, "one");
-            MakeInstance(Extra, "two-a");
-            MakeInstance(Extra, "two-b");
-            YamlRead.SetPrimaryGameDirectory(Primary);
-            Assert.True(YamlRead.RegisterGameDirectory(Extra));
+            _root = Path.Combine(AppContext.BaseDirectory, "test-data", "folders-" + Guid.NewGuid().ToString("N"));
+            _previousDataRoot = YamlRead.DataRoot;
+            Primary = Path.Combine(_root, "primary");
+            Extra = Path.Combine(_root, "extra");
+
+            try
+            {
+                MakeInstance(Primary, "one");
+                MakeInstance(Extra, "two-a");
+                MakeInstance(Extra, "two-b");
+                YamlRead.DataRoot = _root;
+                Assert.True(YamlRead.SaveGameDirectory(Primary), "测试主游戏目录未能写入配置。");
+                Assert.True(YamlRead.RegisterGameDirectory(Extra), "测试附加游戏目录未能写入配置。");
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
 
         public void Dispose()
         {
+            YamlRead.DataRoot = _previousDataRoot;
             try
             {
-                if (Directory.Exists(Primary))
+                if (Directory.Exists(_root))
                 {
-                    Directory.Delete(Path.GetDirectoryName(Primary)!, recursive: true);
+                    Directory.Delete(_root, recursive: true);
                 }
             }
             catch (IOException)

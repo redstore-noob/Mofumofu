@@ -30,7 +30,6 @@ namespace Mofumofu.Launcher.Tests;
 [Trait("Category", "UI")]
 public sealed class StartMenuToolsTests
 {
-    [Trait("Gate", "Smoke")]
     [Fact]
     public void NonFullscreenStartMenuUsesToolsDropdownAndOpensSelectedTool()
     {
@@ -128,7 +127,6 @@ public sealed class StartMenuToolsTests
         });
     }
 
-    [Trait("Gate", "Smoke")]
     [Fact]
     public void FullscreenLaunchpadShowsToolsAsFolderAndOpensSelectedTool()
     {
@@ -263,7 +261,6 @@ public sealed class StartMenuToolsTests
         });
     }
 
-    [Trait("Gate", "Smoke")]
     [Fact]
     public void RevokingPluginToolReleasesItsPageAndFallsBackHome()
     {

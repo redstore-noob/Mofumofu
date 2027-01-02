@@ -7,8 +7,6 @@ namespace Mofumofu.Launcher.Tests;
 
 /// <summary>
 /// 调试页相关的轻量回归：性能探针报告格式与计时器登记表。
-/// 调试页整体渲染由 <c>ContrastTests</c> 覆盖（它会构造并布局 DebugView），
-/// 这里不再重复构造整页——那份成本会让整个无头套件明显变慢。
 /// </summary>
 [Collection("AgentSettings")]
 [Trait("Category", "UI")]

@@ -258,7 +258,6 @@ public sealed class StartMenuBackdropTests
 [Trait("Category", "UI")]
 public sealed class StartMenuBackdropWindowTests
 {
-    [Trait("Gate", "Smoke")]
     [Fact]
     public void DefaultFullscreenLaunchpad_WithGlass_UsesBlurredGlassBackdrop_AndReleasesOnClose()
     {

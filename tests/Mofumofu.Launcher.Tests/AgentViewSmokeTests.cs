@@ -40,7 +40,6 @@ public class AgentViewSmokeTests
     }
 
     [Trait("Category", "UI")]
-    [Trait("Gate", "Smoke")]
     [Fact]
     public void AgentChatViewBuildsAndRoutesEnterToTheComposer()
     {
@@ -95,45 +94,6 @@ public class AgentViewSmokeTests
             Assert.True(view.GetVisualDescendants().OfType<ComboBox>().Any(), "设置面板应包含供应商选择");
             Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(),
                 block => block.Text == "MCP 服务器");
-
-            window.Close();
-        });
-    }
-
-    [Trait("Category", "UI")]
-    [Fact]
-    public void AgentSettingsPanel_DropsAdvancedEnumerationsAndDuplicateMemoryHint()
-    {
-        HeadlessUi.Run(() =>
-        {
-            IsolateDataRoot();
-
-            var view = new AgentSettingsPanel();
-            Window window = Host(view);
-            string text = UiText.Of(view);
-
-            // 「高级选项」行只留开关，不再逐项复述折叠区里的字段名。
-            Assert.DoesNotContain("名称、接口类型、额外请求头、上下文窗口覆盖与工具调用开关", text);
-            Assert.DoesNotContain("单次最大输出、Top P、流式输出与单轮工具轮次", text);
-            Assert.DoesNotContain("全局上下文窗口、触发阈值与保留最近消息数", text);
-            Assert.DoesNotContain("允许操作启动器、单工具超时与逐个工具的开关", text);
-            Assert.DoesNotContain("是否允许自定义 / 本机端点使用 MCP 工具", text);
-            Assert.DoesNotContain("监听端口与外部工具的接入配置", text);
-
-            // 思考强度只留一句权衡说明。
-            Assert.DoesNotContain("推理模型想多少", text);
-            Assert.Contains("调高更准，但更慢更贵；接口不支持时会自动忽略。", text);
-
-            // 记忆输入框占位符已说明用途，行内 row-hint 不再重复同一句话。
-            Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(),
-                block => block.Classes.Contains("row-hint") && block.Text == "写一条想让 MofuAgent 长期记住的事");
-            Assert.Contains(view.GetVisualDescendants().OfType<TextBox>(),
-                box => box.PlaceholderText == "写一条想让 MofuAgent 长期记住的事");
-
-            // 高级选项开关、模型列表与 MCP 分组仍然保留。
-            Assert.Contains("高级选项", text);
-            Assert.Contains("MCP 服务器", text);
-            Assert.True(view.GetVisualDescendants().OfType<ToggleSwitch>().Any());
 
             window.Close();
         });

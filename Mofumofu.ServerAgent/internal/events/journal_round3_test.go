@@ -59,57 +59,44 @@ func TestJournalCloseClosesExistingSubscriptions(t *testing.T) {
 }
 
 func TestJournalCloseDrainsAcceptedRequests(t *testing.T) {
-	journal, err := OpenJournal(filepath.Join(t.TempDir(), "events.jsonl"), 64, nil, nil)
+	path := filepath.Join(t.TempDir(), "events.jsonl")
+	journal, err := OpenJournal(path, 16, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	const total = 25
-	// Hold the journal lock so the drain loop cannot pop while every request
-	// is being accepted; this makes "accepted before Close" deterministic.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	defer journal.Close(ctx)
+
+	// Keep the drain worker from writing to disk while Close seals the queue.
 	journal.mu.Lock()
-	results := make(chan error, total)
-	for index := 0; index < total; index++ {
-		event := protocol.NewServerEvent()
-		event.EventID = "evt-drain-" + string(rune('a'+index))
-		event.Type = protocol.EventTypeServerStateChanged
-		go func(event protocol.ServerEvent) {
-			results <- journal.AppendEvent(context.Background(), event)
-		}(event)
-	}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		journal.queueMu.Lock()
-		queued := len(journal.queue)
-		journal.queueMu.Unlock()
-		// One request may already be popped and blocked inside append().
-		if queued >= total-1 {
-			break
-		}
-		if time.Now().After(deadline) {
-			journal.mu.Unlock()
-			t.Fatalf("only %d requests were queued", queued)
-		}
-		time.Sleep(time.Millisecond)
-	}
-	closeResult := make(chan error, 1)
-	go func() { closeResult <- journal.Close(context.Background()) }()
-	journal.mu.Unlock()
-	for index := 0; index < total; index++ {
-		select {
-		case err := <-results:
-			if err != nil {
-				t.Fatalf("accepted AppendEvent() error = %v", err)
+	func() {
+		defer journal.mu.Unlock()
+		for _, line := range []string{"first", "second"} {
+			if err := journal.EnqueueConsole(line); err != nil {
+				t.Fatal(err)
 			}
-		case <-time.After(5 * time.Second):
-			t.Fatalf("only %d/%d accepted appends completed", index, total)
 		}
+		closeCtx, cancelClose := context.WithCancel(ctx)
+		cancelClose()
+		if err := journal.Close(closeCtx); !errors.Is(err, context.Canceled) {
+			t.Fatalf("Close while writes are pending: %v", err)
+		}
+		if err := journal.EnqueueConsole("after close"); !errors.Is(err, ErrClosed) {
+			t.Fatalf("enqueue after close: %v", err)
+		}
+	}()
+
+	if err := journal.Close(ctx); err != nil {
+		t.Fatal(err)
 	}
-	select {
-	case err := <-closeResult:
-		if err != nil {
-			t.Fatalf("Close() error = %v", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("Close() did not return")
+	reopened, err := OpenJournal(path, 16, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close(ctx)
+	entries, cursor, err := reopened.ConsoleAfter(ctx, 0, 10)
+	if err != nil || len(entries) != 2 || entries[0].Message != "first" || entries[1].Message != "second" {
+		t.Fatalf("reopened entries = %v, cursor = %q, error = %v", entries, cursor, err)
 	}
 }

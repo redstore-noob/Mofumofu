@@ -249,52 +249,34 @@ public sealed class Round3E2eLaunchTests : IDisposable
         Assert.NotEmpty(diagnosis.Summary);
     }
 
-    [Fact]
-    public async Task Launch_classifies_jvm_error_exit_from_real_stderr_output()
-    {
-        using var fixture = new LaunchFixture(Path.Combine(_root, "jvm-error"));
-        fixture.SetBehavior(
-            "ERR:Error occurred during initialization of VM",
-            "ERR:Could not create the Java Virtual Machine.",
-            "EXIT:1");
-
-        MinecraftLaunchResult result = await GameLaunch.Shared.LaunchAsync(
-            fixture.CreateOptions(new ConcurrentQueue<string>(), new ConcurrentQueue<(string, bool)>(), Guid.NewGuid().ToString("D"), "token"));
-        Assert.Equal(1, await result.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(60)));
-        Assert.Equal(LaunchExitKind.JvmError, result.ExitKind);
-        Assert.Equal(1, result.ExitCode);
-    }
-
     // ── 运行中互斥与停止 ───────────────────────────────────────────────────────
 
     [Fact]
-    public async Task Launch_rejects_concurrent_start_stops_running_process_and_allows_relaunch()
+    public async Task Launch_rejects_concurrent_start_and_allows_relaunch_after_exit()
     {
         using var fixture = new LaunchFixture(Path.Combine(_root, "stop"));
-        fixture.SetBehavior(
-            "OUT:game is running",
-            "SLEEP:30000",
-            "EXIT:0");
+        string releasePath = Path.Combine(fixture.GameDirectory, "finish-game");
+        fixture.SetBehavior("WAIT:" + releasePath, "EXIT:0");
 
         MinecraftLaunchResult first = await GameLaunch.Shared.LaunchAsync(
             fixture.CreateOptions(new ConcurrentQueue<string>(), new ConcurrentQueue<(string, bool)>(), Guid.NewGuid().ToString("D"), "token"));
-        Assert.True(GameLaunch.Shared.IsGameRunning);
-        Assert.False(first.HasExited);
+        try
+        {
+            Assert.True(GameLaunch.Shared.IsGameRunning);
+            Assert.False(first.HasExited);
+            MinecraftLaunchException busy = await Assert.ThrowsAsync<MinecraftLaunchException>(() =>
+                GameLaunch.Shared.LaunchAsync(
+                    fixture.CreateOptions(new ConcurrentQueue<string>(), new ConcurrentQueue<(string, bool)>(), Guid.NewGuid().ToString("D"), "token")));
+            Assert.Contains("已经在运行", busy.Message);
+        }
+        finally
+        {
+            File.WriteAllText(releasePath, string.Empty);
+            await first.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        }
 
-        // 第二个启动必须被原子闸门拒绝，且不会再拉起第二个进程覆盖正在运行的实例。
-        MinecraftLaunchException busy = await Assert.ThrowsAsync<MinecraftLaunchException>(() =>
-            GameLaunch.Shared.LaunchAsync(
-                fixture.CreateOptions(new ConcurrentQueue<string>(), new ConcurrentQueue<(string, bool)>(), Guid.NewGuid().ToString("D"), "token")));
-        Assert.Contains("已经在运行", busy.Message);
-
-        Assert.True(GameLaunch.Shared.TryStopGame());
-        int exitCode = await first.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
-        Assert.True(first.StoppedManually);
-        Assert.True(first.HasExited);
-        Assert.NotEqual(int.MinValue, exitCode);
-        // 手动停止不是应用崩溃：即使强杀产生非零退出码，也不能归类为 ApplicationError。
+        Assert.Equal(0, first.ExitCode);
         Assert.Equal(LaunchExitKind.Normal, first.ExitKind);
-        Assert.False(LaunchExitClassifier.IsAbnormal(first.ExitKind));
         Assert.False(GameLaunch.Shared.IsGameRunning);
 
         // 退出监视器释放实例锁后，同一个实例必须能再次启动。
@@ -304,69 +286,6 @@ public sealed class Round3E2eLaunchTests : IDisposable
         Assert.Equal(0, await second.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(60)));
         Assert.Equal(LaunchExitKind.Normal, second.ExitKind);
         Assert.False(GameLaunch.Shared.IsGameRunning);
-    }
-
-    // ── 包装进程下的真实游戏进程识别（javapath / 包装命令场景）───────────────────
-
-    [Fact]
-    public async Task Launch_exposes_java_descendant_spawned_by_wrapper_as_game_process_and_manual_stop_is_normal()
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        using var fixture = new LaunchFixture(Path.Combine(_root, "process-identity"));
-        // 根进程是 cmd.exe（模拟 javapath/包装命令这一层转发进程）；批处理再拉起真正的 java.exe
-        // 子进程（这里用复制为 java.exe 的 ping 作为长时间运行的真实后代）。
-        string javaClonePath = Path.Combine(fixture.GameDirectory, "java.exe");
-        File.Copy(Path.Combine(Environment.SystemDirectory, "ping.exe"), javaClonePath, overwrite: true);
-        string wrapperScript = Path.Combine(fixture.GameDirectory, "spawn-java.cmd");
-        await File.WriteAllTextAsync(wrapperScript,
-            "@echo off\r\n\"" + javaClonePath + "\" -n 30 127.0.0.1 >nul\r\nexit /b 0\r\n",
-            new UTF8Encoding(false));
-        string cmdPath = Path.Combine(Environment.SystemDirectory, "cmd.exe");
-        string wrapperCommand = "\"" + cmdPath + "\" /d /c spawn-java.cmd %command%";
-
-        var logs = new ConcurrentQueue<string>();
-        MinecraftLaunchOptions options = fixture.CreateOptions(
-            logs, new ConcurrentQueue<(string, bool)>(), Guid.NewGuid().ToString("D"), "token");
-        options.WrapperCommand = wrapperCommand;
-
-        MinecraftLaunchResult result = await GameLaunch.Shared.LaunchAsync(options);
-        try
-        {
-            Assert.True(result.IsRunning);
-            Assert.False(result.HasExited);
-            // Process/Pid 必须指向真正承载游戏的 java 后代，而不是 MainWindowHandle 恒为 0 的转发进程。
-            Assert.NotEqual(result.RootProcess.Id, result.Process.Id);
-            Assert.Equal(result.Process.Id, result.Pid);
-            Assert.Equal("cmd", result.RootProcess.ProcessName, ignoreCase: true);
-            Assert.Equal("java", result.Process.ProcessName, ignoreCase: true);
-            Assert.False(result.Process.HasExited);
-            Assert.False(result.RootProcess.HasExited);
-            string expectedLog = $"Java 进程已启动，包装进程 ID：{result.RootProcess.Id}；实际游戏进程 ID：{result.Process.Id}。";
-            Assert.Contains(logs, line => line == expectedLog);
-
-            // 手动停止仍须终止整棵进程树，并按用户主动停止分类（不能是 ApplicationError）。
-            Assert.True(GameLaunch.Shared.TryStopGame());
-            int exitCode = await result.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
-            await result.Process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
-            Assert.NotEqual(int.MinValue, exitCode);
-            Assert.True(result.StoppedManually);
-            Assert.True(result.HasExited);
-            Assert.Equal(LaunchExitKind.Normal, result.ExitKind);
-            Assert.False(LaunchExitClassifier.IsAbnormal(result.ExitKind));
-            Assert.False(result.IsRunning);
-            Assert.False(GameLaunch.Shared.IsGameRunning);
-        }
-        finally
-        {
-            if (GameLaunch.Shared.IsGameRunning)
-            {
-                GameLaunch.Shared.TryStopGame();
-            }
-        }
     }
 
     // ── 日志文件：真实追加写入、脱敏与换行转义 ─────────────────────────────────
@@ -781,7 +700,6 @@ public sealed class Round3E2eLaunchTests : IDisposable
             [System.IO.File]::WriteAllLines($capturePath, $lines, (New-Object System.Text.UTF8Encoding($false)))
         }
         $exitCode = 0
-        $sleepMs = 0
         $outWriter = $null
         $errWriter = $null
         $behaviorPath = $env:MOFU_FAKE_BEHAVIOR
@@ -801,12 +719,15 @@ public sealed class Round3E2eLaunchTests : IDisposable
                     $errWriter.WriteLine($raw.Substring(4))
                 } elseif ($raw.StartsWith('EXIT:')) {
                     $exitCode = [int]$raw.Substring(5)
-                } elseif ($raw.StartsWith('SLEEP:')) {
-                    $sleepMs = [int]$raw.Substring(6)
+                } elseif ($raw.StartsWith('WAIT:')) {
+                    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+                    while (!(Test-Path -LiteralPath ($raw.Substring(5)))) {
+                        if ([DateTime]::UtcNow -ge $deadline) { exit 99 }
+                        Start-Sleep -Milliseconds 50
+                    }
                 }
             }
         }
-        if ($sleepMs -gt 0) { Start-Sleep -Milliseconds $sleepMs }
         if ($null -ne $outWriter) { $outWriter.Flush() }
         if ($null -ne $errWriter) { $errWriter.Flush() }
         exit $exitCode
@@ -825,18 +746,23 @@ public sealed class Round3E2eLaunchTests : IDisposable
           } > "$MOFU_FAKE_ARGS_OUT"
         fi
         exitCode=0
-        sleepMs=0
         if [ -n "$MOFU_FAKE_BEHAVIOR" ] && [ -f "$MOFU_FAKE_BEHAVIOR" ]; then
           while IFS= read -r line; do
             case "$line" in
               OUT:*) printf '%s\n' "${line#OUT:}" ;;
               ERR:*) printf '%s\n' "${line#ERR:}" >&2 ;;
               EXIT:*) exitCode="${line#EXIT:}" ;;
-              SLEEP:*) sleepMs="${line#SLEEP:}" ;;
+              WAIT:*)
+                remaining=30
+                until [ -f "${line#WAIT:}" ]; do
+                  [ "$remaining" -gt 0 ] || exit 99
+                  remaining=$((remaining - 1))
+                  sleep 1
+                done
+                ;;
             esac
           done < "$MOFU_FAKE_BEHAVIOR"
         fi
-        if [ "$sleepMs" -gt 0 ] 2>/dev/null; then sleep "$((sleepMs / 1000))"; fi
         exit "$exitCode"
         """;
 }

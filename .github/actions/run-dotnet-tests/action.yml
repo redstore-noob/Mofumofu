@@ -1,0 +1,60 @@
+name: Run .NET regression tests
+description: Run the requested test suite and upload its TRX and console log
+inputs:
+  suite:
+    description: Result and artifact name
+    required: true
+  project:
+    description: Test project path
+    required: true
+  filter:
+    description: Optional VSTest filter
+    default: ''
+  plugin-fixtures:
+    description: Build the worker and plugin test fixtures
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Run tests
+      id: test
+      shell: bash
+      env:
+        SUITE: ${{ inputs.suite }}
+        TEST_PROJECT: ${{ inputs.project }}
+        TEST_FILTER: ${{ inputs.filter }}
+        BUILD_PLUGIN_TEST_FIXTURES: ${{ inputs.plugin-fixtures }}
+      run: |
+        set -euo pipefail
+        results="TestResults/$SUITE"
+        mkdir -p "$results"
+        args=()
+        if [[ -n "$TEST_FILTER" ]]; then
+          args+=(--filter "$TEST_FILTER")
+        fi
+        dotnet test "$TEST_PROJECT" -c Release \
+          "-p:BuildPluginTestFixtures=$BUILD_PLUGIN_TEST_FIXTURES" \
+          --logger "console;verbosity=normal" --logger "trx;LogFileName=tests.trx" \
+          --results-directory "$results" --blame-hang-timeout 5m --blame-hang-dump-type none \
+          "${args[@]}" 2>&1 | tee "$results/test-output.log"
+    - name: Summarize results
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        SUITE: ${{ inputs.suite }}
+        REPORT_ONLY: ${{ steps.test.outcome == 'failure' && '--report-only' || '' }}
+      run: |
+        results="TestResults/$SUITE"
+        python=python3
+        if [[ "$RUNNER_OS" == Windows ]]; then
+          python=python
+        fi
+        "$python" .github/scripts/summarize_trx.py --dir "$results" --title "$SUITE" --log "$results/test-output.log" ${REPORT_ONLY:+--report-only}
+    - name: Upload results
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.suite }}-test-results
+        path: TestResults/${{ inputs.suite }}/
+        if-no-files-found: warn
+        retention-days: 7
