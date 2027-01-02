@@ -3,7 +3,6 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using MofuCore.Config;
 using MofuCore.Tools;
-using Mofumofu.Launcher.Controls;
 using Mofumofu.Launcher.Services;
 using Mofumofu.Launcher.Views;
 using Xunit;
@@ -32,6 +31,8 @@ public sealed class InstanceHealthMenuTests
             var window = new Window { Width = 1100, Height = 720, Content = view };
             InstanceHealthDialogContent? result = null;
             Control? resultAnchor = null;
+            string? failure = null;
+            void RecordFailure(string message) => failure = message;
             void RecordResult(string title, object content, Control? anchor)
             {
                 if (content is InstanceHealthDialogContent report)
@@ -42,6 +43,7 @@ public sealed class InstanceHealthMenuTests
             }
 
             Shell.DialogRequested += RecordResult;
+            Shell.ToastRequested += RecordFailure;
             try
             {
                 Show(window);
@@ -49,7 +51,8 @@ public sealed class InstanceHealthMenuTests
                 var button = view.FindControl<Button>("InstanceHealthButton")!;
                 Assert.True(button.IsEnabled);
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                PumpUntil(() => result is not null, "体检未向 Shell 交付报告。");
+                PumpUntil(() => result is not null || failure is not null, "体检未向 Shell 交付报告。");
+                Assert.True(result is not null, failure);
                 Assert.Equal("one", result!.Report.Request.InstanceId);
                 Assert.Same(button, resultAnchor);
                 Assert.True(button.IsEnabled);
@@ -57,6 +60,7 @@ public sealed class InstanceHealthMenuTests
             finally
             {
                 Shell.DialogRequested -= RecordResult;
+                Shell.ToastRequested -= RecordFailure;
                 window.Close();
                 Dispatcher.UIThread.RunJobs();
                 LocalSettings.Current.InstancesActiveTab = previousTab;

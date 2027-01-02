@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.IO;
+using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,6 +10,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Threading;
+using Mofumofu.Launcher.Services;
 
 namespace Mofumofu.Launcher.Tests;
 
@@ -40,6 +42,9 @@ public static class HeadlessUi
 {
     private static readonly BlockingCollection<Action> Queue = new();
     private static readonly Lazy<Task> Startup = new(Start);
+    private static readonly FieldInfo DialogSubscribers = typeof(Shell).GetField(
+        nameof(Shell.DialogRequested), BindingFlags.Static | BindingFlags.NonPublic)
+        ?? throw new InvalidOperationException("无头测试无法隔离 Shell 的弹窗订阅。");
     private static TimeoutException? _dispatchTimeout;
 
     // 诊断用：设置 MOFU_HEADLESS_TRACE=1 会把每次排队 / 开始 / 结束写进日志，
@@ -79,6 +84,8 @@ public static class HeadlessUi
         Queue.Add(() =>
         {
             TraceLine("begin " + caller);
+            // 关闭动画可能让测试窗口的 Shell 订阅暂未注销。弹窗控件只能挂到一个宿主上。
+            object? previousDialogSubscribers = DialogSubscribers.GetValue(null);
             Exception? error = null;
             try
             {
@@ -96,6 +103,10 @@ public static class HeadlessUi
             catch (Exception ex)
             {
                 error ??= ex;
+            }
+            finally
+            {
+                DialogSubscribers.SetValue(null, previousDialogSubscribers);
             }
 
             done.SetResult(error);
